@@ -6,10 +6,13 @@
  */
 ?>
 <!-- Detailed Table -->
-<div class="fee-report-table-heading">
-    <h5 class="fw-bold text-dark mb-3">
+<div class="fee-report-table-heading d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <h5 class="fw-bold text-dark mb-0">
         <i class="fas fa-list-ol text-primary me-2"></i>Detailed Collection Records
     </h5>
+    <span class="badge bg-light text-secondary border px-3 py-1.5 rounded-pill font-size-12">
+        <i class="fas fa-calendar-check me-1 text-primary"></i> Date Basis: Payment Captured Date (<code>p.payment_date</code>)
+    </span>
 </div>
 <div class="lib-table-card fee-report-table-card" data-tour="reports-collections-table">
     <div class="table-responsive fee-report-table-responsive">

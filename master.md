@@ -2,9 +2,9 @@
 
 > **Document Classification:** Central Architectural Authority & Master Issue Tracker
 > **Audience:** Human Software Engineers, Solution Architects, QA Engineers, Product Owners, and AI Coding Agents (Antigravity / Pair Programmers)
-> **Current Working Version:** `4.3.0-dev` (`SA_VERSION = '4.3.0'`)
+> **Current Working Version:** `4.4.0-rc1` (`SA_VERSION = '4.4.0-rc1'`)
 > **Released Baseline:** `v4.3.0` at commit `8ad452d` (preceded by historical baseline `v4.2.0` at `aad3505`)
-> **Last Codebase Audit:** 2026-09-11
+> **Last Codebase Audit:** 2026-09-13
 
 ---
 
@@ -793,17 +793,20 @@ The **Bank Scroll Reconciliation** feature has been temporarily retired from the
    - Completely removed the `Bank Reconciliation` navigation link under the Finance menu (`#submenu-finance`).
 4. **App Router & Redirection (`student_management/assets/js/app_router.js` & `student_management/index.php`)**:
    - Updated `app_router.js` query interceptor: `?tab=bank_scroll` safely routes to `fee_invoices.php`.
-   - Updated `index.php` legacy route fallback: requests with `?tab=bank_scroll` redirect directly to clean `invoices`.
+   - Updated `index.php` legacy route fallback: requests with `?tab=bank_scroll` (whether targeting `fees.php`, `fee_invoices.php`, or without module) redirect directly to clean `invoices`.
 5. **Shared Finance JS & Tour Runtime (`student_management/assets/js/fees.js` & `finance_tour.js`)**:
    - Removed `upload-bank-scroll` form submission listener and client reconciliation controller (`loadScrollBatches`, `openBatchReview`, `renderBatchRows`, `postBatchMatchedRows`, `downloadBatchExceptions`).
-   - Removed 4 retired Bank Scroll tour steps targeting `#tab-bank-scroll-btn`, KPI cards, upload modal, and batches table from `finance_tour.js`.
+   - Removed 4 retired Bank Scroll tour steps targeting `#tab-bank-scroll-btn`, KPI cards, upload modal, and batches table from the Invoices tour in `finance_tour.js`.
+   - Preserved and clarified the Fee Reports "Bank Reconciliation Tab (Reporting Fallback)" tour step in `finance_tour.js`, clearly informing users that automated scroll processing is retired while read-only reconciliation reporting remains as a zero-balance fallback.
 6. **Documentation & Help Layout (`student_management/views/finance_help/layout.php` & `foxpro_updates.md`)**:
    - Marked Bank Scroll navigation chip, Section 4, and reports list item as `(Temporarily Retired)`.
    - Added explanatory notice in `foxpro_updates.md` documenting the temporary retirement from active UI.
 
 #### B. Backend & Service Layer Safety
 1. **Controller AJAX Fallback (`student_management/fee_invoices.php` & `student_management/fees.php`)**:
-   - The 5 bank scroll actions (`upload_bank_scroll`, `get_bank_scroll_batches`, `get_bank_scroll_batch_rows`, `post_bank_scroll_rows`, `export_bank_scroll_exceptions`) are intercepted at controller entry and fail safely with:
+   - In `fee_invoices.php`, retired bank scroll action rejection precedes tab redirection so that direct action calls fail safely with JSON rather than 302 redirects.
+   - In `fees.php`, the dispatcher is strictly POST-based: state-changing POST/AJAX compound requests (e.g., `POST fees.php?tab=bank_scroll` with `action=upload_bank_scroll`) bypass the tab redirect via `empty($_POST['action'])`, authenticate against RBAC and CSRF gates, and safely return the disabled JSON response. Standalone GET navigation requests (`fees.php?tab=bank_scroll`) continue to redirect cleanly to `invoices`.
+   - For authorized POST/AJAX calls across both controllers, all five actions fail safely with:
      ```json
      {"status": "error", "message": "Bank reconciliation is temporarily disabled."}
      ```
@@ -815,14 +818,16 @@ The **Bank Scroll Reconciliation** feature has been temporarily retired from the
 1. **Fresh-Install Base Schema (`install/schema.sql`)**:
    - Removed `fee_bank_scroll_batches` and `fee_bank_scroll_rows` table definitions, auto_increment statements, keys, and foreign key constraints.
    - Fresh installations will no longer create these tables.
-2. **Upgraded / Existing Installs**:
+2. **Migration Pipeline Parity (`includes/migrations/list/m056_fee_bank_scroll_reconciliation.php`)**:
+   - Neutralized `m056` migration as a safe no-op on fresh runs so that migrating from scratch maintains 100% schema parity with `install/schema.sql` (no retired tables created).
+3. **Upgraded / Existing Installs**:
    - In existing installations, `fee_bank_scroll_batches` and `fee_bank_scroll_rows` are left **dormant** without destructive `DROP TABLE` operations, preventing data loss in historical environments.
-   - Guarded E2E fixture cleanup (`tests/e2e/setup_finance_regression_fixtures.php`) with `SHOW TABLES LIKE 'fee_bank_scroll_batches'` so that fresh installs without the tables do not fail during cleanup.
+   - Guarded E2E fixture cleanup (`tests/e2e/setup_finance_regression_fixtures.php`) and unit test teardown (`tests/test_finance_reconciliation_and_lifecycle.php`) with `SHOW TABLES LIKE 'fee_bank_scroll_batches'` so fresh installs without dormant tables teardown cleanly.
 
 #### D. Automated Test Suites
 1. **Unit & Integration Tests**:
    - Rewrote `tests/test_bank_reconciliation_report.php` to verify feature retirement safety, tenant isolation, and safe failures for disabled service methods.
-   - Updated Case 11 in `tests/test_finance_reconciliation_and_lifecycle.php` to assert safe failure on upload and posting attempts while confirming standard fee payment via `bank_transfer` and Daybook BRV vouchers remain functional.
+   - Updated Case 11 in `tests/test_finance_reconciliation_and_lifecycle.php` to assert safe failure on upload and posting attempts while confirming standard fee payment via `bank_transfer` and Daybook BRV vouchers remain functional, with guarded teardown.
 2. **Playwright Browser E2E Specs**:
    - `tests/e2e/specs/40_finance_browser_regression_pack.spec.js`: Updated tests 40.01, 40.02, 40.03, and 40.08 to assert tab absence, `?tab=bank_scroll` fallback, and disabled AJAX action rejection.
    - `tests/e2e/specs/49_finance_dashboard_and_fee_management.spec.js`: Updated tests 49.01 and 49.02 to assert absence of `Bank Reconciliation` in the sidebar and safe fallback on `finance?tab=bank_scroll`.
@@ -833,23 +838,24 @@ The **Bank Scroll Reconciliation** feature has been temporarily retired from the
 
 | File | Change Description |
 | :--- | :--- |
-| [`student_management/fee_invoices.php`](file:///c:/xampp/htdocs/scholaraims/student_management/fee_invoices.php) | Removed bank scroll tab button, panel inclusion, and JS asset; added safe AJAX action rejection and query fallback. |
+| [`student_management/fee_invoices.php`](file:///c:/xampp/htdocs/scholaraims/student_management/fee_invoices.php) | Action rejection placed before tab redirect to ensure JSON error contract; removed bank scroll tab button, panel inclusion, and JS asset. |
 | [`student_management/views/fees/invoices_header.php`](file:///c:/xampp/htdocs/scholaraims/student_management/views/fees/invoices_header.php) | Removed `$isBankScroll` header view and upload modal trigger button. |
 | [`student_management/views/fees/overview_metrics.php`](file:///c:/xampp/htdocs/scholaraims/student_management/views/fees/overview_metrics.php) | Restored `.btn-go-invoices` shortcut alongside "Create Fee Plan". |
 | [`student_management/views/layout/sidebar.php`](file:///c:/xampp/htdocs/scholaraims/student_management/views/layout/sidebar.php) | Removed `Bank Reconciliation` sidebar navigation link under Finance menu. |
-| [`student_management/fees.php`](file:///c:/xampp/htdocs/scholaraims/student_management/fees.php) | Added safe rejection for the 5 bank scroll actions; fallback `?tab=bank_scroll` to `invoices`; passed `short_code` as 8th extra argument in `savePlan`. |
-| [`student_management/index.php`](file:///c:/xampp/htdocs/scholaraims/student_management/index.php) | Redirect `?tab=bank_scroll` requests directly to `invoices`. |
+| [`student_management/fees.php`](file:///c:/xampp/htdocs/scholaraims/student_management/fees.php) | Action rejection safely handled behind RBAC and CSRF gates; guarded tab redirect against POST actions; fallback `?tab=bank_scroll` to `invoices`; passed `short_code` as 8th extra argument in `savePlan`. |
+| [`student_management/index.php`](file:///c:/xampp/htdocs/scholaraims/student_management/index.php) | Server-side 302 redirect for `?tab=bank_scroll` across `fees.php`, `fee_invoices.php`, and empty module to `invoices`. |
 | [`student_management/assets/js/app_router.js`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/js/app_router.js) | Route `?tab=bank_scroll` queries cleanly to `fee_invoices.php`. |
 | [`student_management/assets/js/fees.js`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/js/fees.js) | Removed client bank scroll reconciliation module and upload form submission handlers. |
-| [`student_management/assets/js/finance_tour.js`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/js/finance_tour.js) | Removed the 4 retired Bank Scroll tour steps. |
+| [`student_management/assets/js/finance_tour.js`](file:///c:/xampp/htdocs/scholaraims/student_management/assets/js/finance_tour.js) | Removed 4 invoice bank scroll steps; updated fee reports reconciliation step as reporting fallback guide. |
 | [`student_management/views/finance_help/layout.php`](file:///c:/xampp/htdocs/scholaraims/student_management/views/finance_help/layout.php) | Marked Bank Scroll help chips and sections as `(Temporarily Retired)`. |
 | [`install/schema.sql`](file:///c:/xampp/htdocs/scholaraims/install/schema.sql) | Excluded `fee_bank_scroll_batches` and `fee_bank_scroll_rows` from fresh-install database creation. |
+| [`includes/migrations/list/m056_fee_bank_scroll_reconciliation.php`](file:///c:/xampp/htdocs/scholaraims/includes/migrations/list/m056_fee_bank_scroll_reconciliation.php) | Neutralized table creation on new runs for schema parity with `install/schema.sql`. |
 | [`includes/FeeService.php`](file:///c:/xampp/htdocs/scholaraims/includes/FeeService.php) | Added early returns to bank scroll methods; modified `getPaymentReport()` to return empty reconciliation data without querying dormant tables; persisted `short_code` in `savePlan`. |
 | [`tests/e2e/setup_finance_regression_fixtures.php`](file:///c:/xampp/htdocs/scholaraims/tests/e2e/setup_finance_regression_fixtures.php) | Guarded table cleanup with `SHOW TABLES LIKE 'fee_bank_scroll_batches'`. |
+| [`tests/test_finance_reconciliation_and_lifecycle.php`](file:///c:/xampp/htdocs/scholaraims/tests/test_finance_reconciliation_and_lifecycle.php) | Guarded teardown table cleanup with `SHOW TABLES LIKE 'fee_bank_scroll_batches'`; verified Case 11 safety. |
 | [`tests/e2e/specs/40_finance_browser_regression_pack.spec.js`](file:///c:/xampp/htdocs/scholaraims/tests/e2e/specs/40_finance_browser_regression_pack.spec.js) | Rewrote tests 40.01–40.03 to verify retirement absence and disabled action safety. |
 | [`tests/e2e/specs/49_finance_dashboard_and_fee_management.spec.js`](file:///c:/xampp/htdocs/scholaraims/tests/e2e/specs/49_finance_dashboard_and_fee_management.spec.js) | Verified absence of sidebar link and tab fallback. |
 | [`tests/test_bank_reconciliation_report.php`](file:///c:/xampp/htdocs/scholaraims/tests/test_bank_reconciliation_report.php) | Rewritten to verify feature retirement safety, tenant isolation, and safe failures. |
-| [`tests/test_finance_reconciliation_and_lifecycle.php`](file:///c:/xampp/htdocs/scholaraims/tests/test_finance_reconciliation_and_lifecycle.php) | Updated Case 11 to test bank scroll retirement safety and standard payment preservation. |
 | [`tests/test_foxpro_concession_import.php`](file:///c:/xampp/htdocs/scholaraims/tests/test_foxpro_concession_import.php) | Aligned Case 3 assertions with policy-applied discount expectations. |
 | [`foxpro_updates.md`](file:///c:/xampp/htdocs/scholaraims/foxpro_updates.md) | Documented temporary retirement from UI. |
 

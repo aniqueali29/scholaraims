@@ -356,7 +356,12 @@ try {
     $splitRes = $feeServiceA->splitInvoice($inv2Id, 2, [$normalDueDate, date('Y-m-d', strtotime('+20 days'))], $uEmailA);
     fin_test_assert(($splitRes['status'] ?? '') === 'success', "Invoice split failed: " . ($splitRes['message'] ?? ''));
 
-    $sChk = $conn->prepare("SELECT id, total_amount, title FROM fee_invoices WHERE student_id = ? AND title LIKE '%(Inst%' ORDER BY id ASC");
+    $sChk = $conn->prepare("SELECT i.id, i.total_amount, i.discount_amount, i.title, i.installment_group_id, i.installment_no, i.installment_count,
+                                  COALESCE(SUM(fii.amount), 0) AS item_gross, COALESCE(SUM(fii.discount_amount), 0) AS item_discount
+                           FROM fee_invoices i
+                           LEFT JOIN fee_invoice_items fii ON fii.invoice_id = i.id AND fii.institution_id = i.institution_id
+                           WHERE i.student_id = ? AND i.title LIKE '%(Inst%'
+                           GROUP BY i.id ORDER BY i.id ASC");
     $sChk->bind_param('i', $studentA2);
     $sChk->execute();
     $splitRows = $sChk->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -364,6 +369,13 @@ try {
     fin_test_assert(count($splitRows) === 2, "Expected 2 installment invoices after split.");
     fin_test_assert(abs((float)$splitRows[0]['total_amount'] - 500.00) < 0.01, "First installment amount incorrect.");
     fin_test_assert(abs((float)$splitRows[1]['total_amount'] - 500.00) < 0.01, "Second installment amount incorrect.");
+    fin_test_assert((int)$splitRows[0]['installment_group_id'] === (int)$splitRows[1]['installment_group_id'], "Split invoices did not share structured group metadata.");
+    fin_test_assert([(int)$splitRows[0]['installment_no'], (int)$splitRows[1]['installment_no']] === [1, 2], "Split installment sequence metadata is incorrect.");
+    fin_test_assert((int)$splitRows[0]['installment_count'] === 2 && (int)$splitRows[1]['installment_count'] === 2, "Split installment count metadata is incorrect.");
+    foreach ($splitRows as $splitRow) {
+        fin_test_assert(abs(((float)$splitRow['item_gross'] - (float)$splitRow['item_discount']) - (float)$splitRow['total_amount']) < 0.01, "Split invoice item totals do not reconcile to the header.");
+        fin_test_assert(abs((float)$splitRow['item_discount'] - (float)$splitRow['discount_amount']) < 0.01, "Split invoice item discounts do not reconcile to the header.");
+    }
     echo "  [PASS] Discount and installment split executed cleanly with audit compliance\n";
 
     // -----------------------------------------------------------------
@@ -882,8 +894,11 @@ try {
             $conn->query("DELETE FROM accounting_voucher_sequences WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM accounting_voucher_types WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM accounting_accounts WHERE institution_id = {$tId}");
-            $conn->query("DELETE FROM fee_bank_scroll_rows WHERE institution_id = {$tId}");
-            $conn->query("DELETE FROM fee_bank_scroll_batches WHERE institution_id = {$tId}");
+            $tblCheck = $conn->query("SHOW TABLES LIKE 'fee_bank_scroll_batches'");
+            if ($tblCheck && $tblCheck->num_rows > 0) {
+                $conn->query("DELETE FROM fee_bank_scroll_rows WHERE institution_id = {$tId}");
+                $conn->query("DELETE FROM fee_bank_scroll_batches WHERE institution_id = {$tId}");
+            }
             $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_heads WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM fee_payments WHERE institution_id = {$tId}");

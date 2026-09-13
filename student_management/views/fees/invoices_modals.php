@@ -299,7 +299,7 @@ if (!defined('CSP_NONCE')) exit;
                         <div class="col-8">
                             <label class="form-label small fw-bold text-muted text-start d-block">Number of Installments</label>
                             <select name="parts" id="splitParts" class="form-select fw-bold">
-                                <?php for ($i = 2; $i <= 12; $i++): ?><option value="<?php echo $i; ?>"><?php echo $i; ?> Installments</option><?php endfor; ?>
+                                <?php for ($i = 2; $i <= 14; $i++): ?><option value="<?php echo $i; ?>"><?php echo $i; ?> Installments</option><?php endfor; ?>
                             </select>
                         </div>
                         <div class="col-4">

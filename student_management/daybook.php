@@ -193,6 +193,31 @@ $daily_vouchers = $daybookService->getRecentVouchers(50, $filter_date);
 $recent_vouchers = $daybookService->getRecentVouchers(50);
 $account_mappings = $daybookService->getAccountMappings();
 
+// Date range for Accounting Reports tab (Trial Balance, Cash Book, Bank Book, Voucher Journal)
+$report_start_date = trim($_GET['start_date'] ?? date('Y-m-01'));
+$report_end_date = trim($_GET['end_date'] ?? date('Y-m-t'));
+if (!DateTime::createFromFormat('Y-m-d', $report_start_date)) {
+    $report_start_date = date('Y-m-01');
+}
+if (!DateTime::createFromFormat('Y-m-d', $report_end_date)) {
+    $report_end_date = date('Y-m-t');
+}
+if ($report_start_date > $report_end_date) {
+    [$report_start_date, $report_end_date] = [$report_end_date, $report_start_date];
+}
+
+$trial_balance = null;
+$cash_book = null;
+$bank_book = null;
+$voucher_summary = null;
+
+if ($active_tab === 'reports') {
+    $trial_balance = $daybookService->getTrialBalance($report_start_date, $report_end_date);
+    $cash_book = $daybookService->getCashBook($report_start_date, $report_end_date);
+    $bank_book = $daybookService->getBankBook($report_start_date, $report_end_date);
+    $voucher_summary = $daybookService->getVoucherSummary($report_start_date, $report_end_date);
+}
+
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 require_once(__DIR__ . '/views/daybook/daybook_layout.php');

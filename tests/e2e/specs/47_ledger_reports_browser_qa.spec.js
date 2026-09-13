@@ -40,8 +40,10 @@ test.describe('Phase 5 — General Ledger & Daybook Analytics Browser QA Suite',
     const ledgerPane = page.locator('#tab-ledger');
     await expect(ledgerPane).toBeVisible();
 
-    // Verify Tab Title & Double-Entry Reconciled Badge
+    // Verify the fee-domain boundary and audit-first default
     await expect(ledgerPane.locator('h5').first()).toContainText('General Ledger & Daybook Analytics');
+    await expect(ledgerPane).toContainText('Audit bridge linking student fee payments');
+    await expect(ledgerPane).toContainText('Accounting Domain Separation Notice');
     await expect(ledgerPane.locator('.badge').first()).toBeVisible();
 
     // Verify all 6 subtabs exist
@@ -52,7 +54,12 @@ test.describe('Phase 5 — General Ledger & Daybook Analytics Browser QA Suite',
     await expect(page.locator('#subtab-fee-recon-btn')).toBeVisible();
     await expect(page.locator('#subtab-aging-btn')).toBeVisible();
 
-    // Default subtab: Trial Balance active
+    // Default subtab: Fee-to-Voucher Audit active
+    await expect(page.locator('#subtab-fee-recon')).toBeVisible();
+    await expect(page.locator('#feeReconTable')).toBeVisible();
+
+    // Switch to the compatibility Trial Balance mirror
+    await page.locator('#subtab-trial-balance-btn').click();
     await expect(page.locator('#subtab-trial-balance')).toBeVisible();
     await expect(page.locator('#trialBalanceTable')).toBeVisible();
 
@@ -134,6 +141,31 @@ test.describe('Phase 5 — General Ledger & Daybook Analytics Browser QA Suite',
 
     const path = require('path');
     await previewPage.screenshot({ path: path.resolve(__dirname, '../../../playwright-screenshots/trial_balance_preview_fixed.png'), fullPage: false });
+    await previewPage.close();
+
+    errorMonitor.assertNoErrors();
+  });
+
+  test('47.04: Accounting Daybook owns financial reports and its export controls work', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('daybook?tab=reports', { waitUntil: 'domcontentloaded' });
+    await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+    await expect(page.locator('#pane-reports')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#pane-reports h5').first()).toContainText('Authoritative Financial Accounting Reports');
+    await expect(page.locator('#accountingReportForm')).toBeVisible();
+    await expect(page.locator('#subtab-ar-tb')).toBeVisible();
+
+    await page.locator('#pane-reports .dropdown-toggle').click();
+    const cashCsvOption = page.locator('#pane-reports button[data-ledger-export="cash_book"][data-doc-type="csv"]');
+    await expect(cashCsvOption).toBeVisible();
+
+    const [previewPage] = await Promise.all([
+      page.context().waitForEvent('page'),
+      cashCsvOption.click()
+    ]);
+    await previewPage.waitForLoadState('domcontentloaded');
+    await expect(previewPage.locator('.preview-title')).toContainText('Cash Book Report');
     await previewPage.close();
 
     errorMonitor.assertNoErrors();

@@ -131,7 +131,7 @@ window.FinanceModule = window.FinanceModule || {};
     fm.vRefModal = fm.vRefModal || null;
 
     function getModal(id) {
-        var el = document.getElementById(id);
+        var el = document.querySelector('#module-content #' + id) || document.getElementById(id);
         if (!el || typeof bootstrap === 'undefined') return null;
         if (el.parentNode !== document.body) {
             document.querySelectorAll('body > #' + id).forEach(node => {
@@ -1348,8 +1348,12 @@ window.FinanceModule = window.FinanceModule || {};
             case 'show-create-invoice-modal': return window.showCreateInvoiceModal();
             case 'open-scanner-modal': return window.openScannerModal();
             case 'start-scanner-scan': return window.startScannerScan();
-            case 'export-csv': return window.exportToCsv();
-            case 'export-pdf': return window.exportToPdf();
+            case 'export-csv':
+                closeExportMenus();
+                return window.exportToCsv();
+            case 'export-pdf':
+                closeExportMenus();
+                return window.exportToPdf();
             case 'refresh-module': return (typeof loadModule === 'function') ? loadModule(window.MODULE_SELF || 'fee_invoices.php') : null;
             case 'sort-table': return window.sortFeeInvoicesTable(Number(trigger.dataset.column), trigger);
             case 'open-payment-modal':
@@ -1454,7 +1458,6 @@ window.FinanceModule = window.FinanceModule || {};
             }
         });
         window.addEventListener('resize', closeExportMenus);
-        window.addEventListener('scroll', closeExportMenus, true);
     }
 
     // Restore focus if search is populated

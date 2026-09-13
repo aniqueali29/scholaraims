@@ -27,6 +27,8 @@
     var btnOpenPolicy = document.getElementById('btnOpenPolicyModal');
     var formPolicy = document.getElementById('formExamPolicy');
     var policyPresetSelect = document.getElementById('policyPresetSelect');
+    var btnAddClearanceRule = document.getElementById('btnAddClearanceRule');
+    var clearanceRulesContainer = document.getElementById('clearanceRulesContainer');
     var formWithhold = document.getElementById('formWithholdResult');
 
     function getCsrfToken() {
@@ -124,6 +126,20 @@
         if (policyPresetSelect) {
             policyPresetSelect.addEventListener('change', function () {
                 applyPolicyPreset(this.value);
+            });
+        }
+
+        if (btnAddClearanceRule) {
+            btnAddClearanceRule.addEventListener('click', function () {
+                addClearanceRuleRow({});
+            });
+        }
+        if (clearanceRulesContainer) {
+            clearanceRulesContainer.addEventListener('click', function (event) {
+                var removeButton = event.target.closest('[data-remove-clearance-rule]');
+                if (removeButton) {
+                    removeButton.closest('.clearance-rule-row').remove();
+                }
             });
         }
 
@@ -909,6 +925,29 @@
         }
     }
 
+    function addClearanceRuleRow(rule) {
+        if (!clearanceRulesContainer) return;
+        rule = rule || {};
+        var group = escapeHtml(rule.rule_group || 'final_exam');
+        var label = escapeHtml(rule.fee_head_label || '');
+        var planItemId = parseInt(rule.fee_plan_item_id || 0, 10) || 0;
+        var required = rule.required_status || 'zero_balance';
+        var option = function (value, text) {
+            return '<option value="' + value + '"' + (required === value ? ' selected' : '') + '>' + text + '</option>';
+        };
+        clearanceRulesContainer.insertAdjacentHTML('beforeend',
+            '<div class="row g-2 align-items-end mb-2 clearance-rule-row">' +
+                '<input type="hidden" class="clearance-plan-item-id" value="' + planItemId + '">' +
+                '<div class="col-md-3"><label class="form-label small fw-semibold">Stage</label><input type="text" class="form-control form-control-sm clearance-rule-group" maxlength="80" value="' + group + '" placeholder="final_exam"></div>' +
+                '<div class="col-md-5"><label class="form-label small fw-semibold">Fee head label</label><input type="text" class="form-control form-control-sm clearance-rule-label" maxlength="120" value="' + label + '" placeholder="e.g. Project Fee"></div>' +
+                '<div class="col-md-3"><label class="form-label small fw-semibold">Required</label><select class="form-select form-select-sm clearance-rule-status">' +
+                    option('zero_balance', 'Zero balance') + option('paid', 'Paid in full') + option('not_overdue', 'Not overdue') +
+                '</select></div>' +
+                '<div class="col-md-1"><button type="button" class="btn btn-sm btn-outline-danger w-100" data-remove-clearance-rule title="Remove clearance rule" aria-label="Remove clearance rule"><i class="ti ti-trash"></i></button></div>' +
+            '</div>'
+        );
+    }
+
     function populatePolicyModal(policy) {
         var inputId = document.getElementById('policyModalId');
         var inputName = document.getElementById('policyNameInput');
@@ -930,6 +969,7 @@
             if (switchDefault) switchDefault.checked = false;
             if (titleEl) titleEl.innerHTML = '<i class="ti ti-settings me-2"></i> Examination &amp; Sessional Policy';
             applyPolicyPreset('sessional_board_20_80');
+            if (clearanceRulesContainer) clearanceRulesContainer.innerHTML = '';
             return;
         }
 
@@ -957,6 +997,10 @@
                     '</div>';
             });
             container.innerHTML = html;
+        }
+        if (clearanceRulesContainer) {
+            clearanceRulesContainer.innerHTML = '';
+            (policy.clearance_rules || []).forEach(addClearanceRuleRow);
         }
     }
 
@@ -1008,8 +1052,21 @@
             grace_marks_limit: graceLimit,
             is_default: isDefault,
             components: components,
+            clearance_rules: [],
             csrf_token: getCsrfToken()
         };
+
+        document.querySelectorAll('#clearanceRulesContainer .clearance-rule-row').forEach(function (row) {
+            var label = row.querySelector('.clearance-rule-label').value.trim();
+            if (!label) return;
+            payload.clearance_rules.push({
+                rule_group: row.querySelector('.clearance-rule-group').value.trim() || 'default',
+                fee_head_label: label,
+                fee_plan_item_id: parseInt(row.querySelector('.clearance-plan-item-id').value || 0, 10) || null,
+                required_status: row.querySelector('.clearance-rule-status').value,
+                is_active: 1
+            });
+        });
 
         var btnSubmit = document.getElementById('btnSavePolicySubmit');
         if (btnSubmit) { btnSubmit.disabled = true; }

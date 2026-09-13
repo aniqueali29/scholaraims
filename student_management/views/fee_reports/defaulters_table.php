@@ -12,7 +12,7 @@ $grand_total_defaulter_balance = 0.0;
             <i class="fas fa-user-clock text-danger me-2"></i>Outstanding Balances & Defaulters
         </h5>
         <div class="small text-muted">
-            <i class="fas fa-info-circle me-1"></i>Shows all open and partially paid invoices in the active session with remaining balances.
+            <i class="fas fa-info-circle me-1"></i>Date Basis: Current Outstanding Session Balance as of today (<code><?= date('M d, Y') ?></code>). Shows all open and partially paid invoices.
         </div>
     </div>
     <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill font-size-13 fw-bold">

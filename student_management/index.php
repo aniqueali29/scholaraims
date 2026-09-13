@@ -40,7 +40,7 @@ if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUE
   // Retired bank_scroll tab redirection -> fallback to clean invoices
   if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
     $reqMod = basename($_GET['module'] ?? '');
-    if (in_array($reqMod, ['fees.php', 'fees'], true)) {
+    if (empty($reqMod) || in_array($reqMod, ['fees.php', 'fees', 'fee_invoices.php', 'fee_invoices'], true)) {
       header('Location: ' . getAppBaseUrl() . 'invoices', true, 302);
       exit;
     }

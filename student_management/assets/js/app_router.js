@@ -8,6 +8,8 @@
 
   var currentModule = config.initialModule || 'dashboard_home.php';
   window.currentModule = currentModule;
+  var activeModuleRequest = null;
+  var moduleRequestSerial = 0;
 
   if (typeof window.currentCsrfToken === 'undefined') {
     const metaCsrf = document.querySelector('meta[name="csrf-token"]');
@@ -275,6 +277,10 @@
   // Function to load modules
   function loadModule(url, element, pushState = true) {
     const $ = jQuery;
+    const requestSerial = ++moduleRequestSerial;
+    if (activeModuleRequest && activeModuleRequest.readyState !== 4) {
+      activeModuleRequest.abort();
+    }
 
     // Purge stale Bootstrap modal state left by the previous module.
     $('body > .modal').not('#smartConfirmModal, #smartPromptModal').each(function () {
@@ -334,11 +340,12 @@
 
     // Fetch content through the physical student_management path.
     let ajaxTarget = getAjaxTargetUrl(fileUrl);
-    $.ajax({
+    activeModuleRequest = $.ajax({
       url: ajaxTarget,
       type: 'GET',
       data: { ajax: 1 },
       success: function (response) {
+        if (requestSerial !== moduleRequestSerial) return;
         // Handle JSON License Errors
         if (typeof response === 'object' && response.status === 'license_error') {
           window.location.href = response.redirect;
@@ -363,6 +370,7 @@
         }
 
         preloadModuleStyles(normalizeModuleCspNonces(response), function (readyResponse) {
+          if (requestSerial !== moduleRequestSerial) return;
           $('.modal-backdrop').remove();
           $('body').removeClass('modal-open').css({ 'overflow': '', 'padding-right': '' });
           $('#module-content').html(readyResponse);
@@ -393,6 +401,7 @@
         });
       },
       error: function (xhr, status, error) {
+        if (status === 'abort' || requestSerial !== moduleRequestSerial) return;
         if (xhr.status === 401) {
           window.location.href = loginUrl;
           return;
@@ -405,6 +414,9 @@
         $('#top-loader').removeClass('loading').addClass('finished');
         $('#module-content').html('<div class="alert alert-danger">Error loading content. Please refresh the page and try again.</div>');
         $('#module-content').removeClass('is-loading');
+      },
+      complete: function () {
+        if (requestSerial === moduleRequestSerial) activeModuleRequest = null;
       }
     });
   }

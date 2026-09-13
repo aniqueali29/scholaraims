@@ -39,6 +39,9 @@ $boardLabel = $board_label ?? 'Board';
                 </p>
             </div>
             <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-light text-secondary border px-3 py-2 rounded-pill font-size-12">
+                    <i class="fas fa-calendar-alt me-1 text-primary"></i> Date Basis: Invoice Issue Date (<code>i.created_at</code>)
+                </span>
                 <span class="badge bg-light text-dark border px-3 py-2 rounded-pill font-size-12">
                     <i class="fas fa-tags me-1 text-primary"></i> <?= (int)$summary['total_categories'] ?> Heads Billed
                 </span>
@@ -264,8 +267,12 @@ $boardLabel = $board_label ?? 'Board';
                                             <span class="fw-bold text-dark font-size-13 d-block text-wrap">
                                                 <?= htmlspecialchars($it['title'], ENT_QUOTES, 'UTF-8') ?>
                                             </span>
-                                            <span class="font-size-11 text-muted">
-                                                Invoice-level category
+                                            <span class="font-size-11 <?= !empty($it['is_itemized']) ? 'text-success' : 'text-muted' ?>">
+                                                <?php if (!empty($it['is_itemized'])): ?>
+                                                    <i class="fas fa-check-circle text-success me-1"></i>Stored Itemized Head
+                                                <?php else: ?>
+                                                    <i class="fas fa-info-circle text-secondary me-1"></i>Approximate (Legacy Title Fallback)
+                                                <?php endif; ?>
                                             </span>
                                         </div>
                                     </div>

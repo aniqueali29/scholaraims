@@ -87,7 +87,8 @@ try {
         throw new RuntimeException("Failed to connect to $testDbUpgrade: " . $testConn->connect_error);
     }
 
-    // Create schema_version and seed m001–m023 as already applied
+    // Run only the historical m024-m031 window this fixture was built to exercise.
+    // Later migrations depend on domain tables intentionally absent from this minimal fixture.
     $testConn->query("CREATE TABLE schema_version (
         id INT AUTO_INCREMENT PRIMARY KEY,
         version VARCHAR(50) UNIQUE NOT NULL,
@@ -98,10 +99,13 @@ try {
     $files = scandir(__DIR__ . '/../includes/migrations/list');
     $seedStmt = $testConn->prepare("INSERT INTO schema_version (version, migration_name) VALUES (?, ?)");
     $seededCount = 0;
+    $migrationCount = 0;
     foreach ($files as $f) {
         if ($f === '.' || $f === '..' || pathinfo($f, PATHINFO_EXTENSION) !== 'php') continue;
+        $migrationCount++;
         $v = pathinfo($f, PATHINFO_FILENAME);
-        if ($v < 'm024') {
+        $migrationNumber = substr($v, 0, 4);
+        if ($migrationNumber < 'm024' || $migrationNumber > 'm031') {
             $seedStmt->bind_param("ss", $v, $f);
             $seedStmt->execute();
             $seededCount++;
@@ -109,7 +113,7 @@ try {
     }
     $seedStmt->close();
 
-    mig_assert($seededCount === 23, "Seeded schema_version with 23 prior migrations (m001–m023)");
+    mig_assert($seededCount === $migrationCount - 8, "Seeded unrelated migrations outside the m024-m031 test window");
 
     // Create base tables
     $testConn->query("CREATE TABLE institutions (
@@ -217,11 +221,11 @@ try {
     // Reconnect and verify data integrity & schema
     $testConn = new mysqli($servername, $username, $password, $testDbUpgrade);
 
-    // Verify schema_version recorded m024–m031
+    // Verify schema_version recorded m024-m031 alongside the pre-seeded migrations.
     $migRes = $testConn->query("SELECT version FROM schema_version ORDER BY version ASC");
     $appliedVersions = [];
     while ($r = $migRes->fetch_assoc()) $appliedVersions[] = $r['version'];
-    mig_assert(count($appliedVersions) === 31, "schema_version now records exactly 31 migrations (got " . count($appliedVersions) . ")");
+    mig_assert(count($appliedVersions) === $migrationCount, "schema_version records every discovered migration (got " . count($appliedVersions) . ")");
     mig_assert(in_array('m024_subject_code_uniqueness', $appliedVersions, true), "m024 recorded in schema_version");
     mig_assert(in_array('m025_subject_operational_metadata', $appliedVersions, true), "m025 recorded in schema_version");
     mig_assert(in_array('m026_subject_archiving', $appliedVersions, true), "m026 recorded in schema_version");
@@ -311,7 +315,7 @@ try {
 
     $testConn = new mysqli($servername, $username, $password, $testDbUpgrade);
     $finalVersionCount = (int)$testConn->query("SELECT COUNT(*) as cnt FROM schema_version")->fetch_assoc()['cnt'];
-    mig_assert($finalVersionCount === 31, "schema_version still records exactly 31 migrations (no duplicates)");
+    mig_assert($finalVersionCount === $migrationCount, "schema_version still records every discovered migration (no duplicates)");
 
     $finalSubjectCount = (int)$testConn->query("SELECT COUNT(*) as cnt FROM subjects")->fetch_assoc()['cnt'];
     mig_assert($finalSubjectCount === 16, "All 16 subject records preserved intact after second run");

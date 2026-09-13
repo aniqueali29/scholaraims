@@ -679,10 +679,10 @@
             {
                 element: '[data-tour="reports-tab-reconciliation"], #tab-reconciliation-btn',
                 activateTab: '[data-tour="reports-tab-reconciliation"], #tab-reconciliation-btn',
-                title: 'Bank Reconciliation Tab',
-                purpose: 'Compares bank statement scroll records against internal tuition payment entries.',
-                usage: 'Verify that the unreconciled difference remains at zero across all accounts.',
-                avoid: 'Unmatched entries indicate unrecorded bank charges or unidentified student deposits.'
+                title: 'Bank Reconciliation Tab (Reporting Fallback)',
+                purpose: 'Displays fallback and historical bank reconciliation metrics against internal payment transactions.',
+                usage: 'Verify that the unreconciled difference remains at zero; automated statement scroll processing is retired.',
+                avoid: 'Do not expect active scroll upload here; fee payments are verified directly via Daybook and Cashbook ledgers.'
             },
             {
                 element: '[data-tour="reports-tab-fee-heads"], #tab-fee-heads-btn',

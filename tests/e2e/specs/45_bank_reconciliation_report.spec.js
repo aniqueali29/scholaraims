@@ -27,7 +27,7 @@ test.describe('Phase 4.3 — Bank Reconciliation Reporting Browser QA Suite', ()
     await auth.login(credentials.accountant.email, credentials.accountant.password);
   });
 
-  test('45.01: Bank Reconciliation tab renders financial cards, status pills, and data table', async ({ page }) => {
+  test('45.01: retired Bank Reconciliation tab renders historical guidance and compatibility table', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
 
     await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
@@ -48,21 +48,15 @@ test.describe('Phase 4.3 — Bank Reconciliation Reporting Browser QA Suite', ()
     await expect(reconPane).toBeVisible();
 
     // Verify Tab Title
-    await expect(reconPane.locator('h5')).toContainText('Bank Reconciliation & Scroll Analytics');
+    await expect(reconPane.locator('h5')).toContainText('Bank Reconciliation (Retired / Historical Reference)');
+    await expect(reconPane).toContainText('Automated Statement Scroll Reconciliation Retired');
 
     // Verify 3 Financial Summary Cards
     const summaryBoxes = reconPane.locator('.fee-recon-stat-box');
     await expect(summaryBoxes).toHaveCount(3);
-    await expect(summaryBoxes.nth(0)).toContainText('Total Bank Scroll Amount');
-    await expect(summaryBoxes.nth(1)).toContainText('Total Realized / Posted Amount');
-    await expect(summaryBoxes.nth(2)).toContainText('Difference / Unreconciled');
-
-    // Verify Row Breakdown Badges
-    await expect(reconPane).toContainText('Matched (Ready):');
-    await expect(reconPane).toContainText('Posted:');
-    await expect(reconPane).toContainText('Partial:');
-    await expect(reconPane).toContainText('Duplicate:');
-    await expect(reconPane).toContainText('Unmatched:');
+    await expect(summaryBoxes.nth(0)).toContainText('Historical Scroll Batches');
+    await expect(summaryBoxes.nth(1)).toContainText('Legacy Realized Amount');
+    await expect(summaryBoxes.nth(2)).toContainText('Reconciliation Architecture');
 
     // Verify Bank Scroll Table
     const table = page.locator('#bankScrollTable');
@@ -125,7 +119,7 @@ test.describe('Phase 4.3 — Bank Reconciliation Reporting Browser QA Suite', ()
     expect(overflow).toBeLessThanOrEqual(1);
 
     // Verify 3 summary boxes stack
-    const summaryBoxes = page.locator('.fee-recon-stat-box');
+    const summaryBoxes = page.locator('#tab-reconciliation .fee-recon-stat-box');
     await expect(summaryBoxes).toHaveCount(3);
 
     await page.locator('#tab-reconciliation').screenshot({ path: path.join(screenshotDir, '08_bank_reconciliation_mobile_390px.png') });

@@ -122,7 +122,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     errorMonitor.assertNoErrors('32.03 Printable Bank Challan');
   });
 
-  test('32.04: Fee & Expenses page shell, header, KPI cards, and tab switching render without console errors', async ({ page }) => {
+  test('32.04: Fee Management shell and plan/catalog switching render without console errors', async ({ page }) => {
     test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
 
     const errorMonitor = new ErrorMonitor(page);
@@ -130,28 +130,19 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await auth.login(credentials.accountant.email, credentials.accountant.password);
 
     await page.goto('student_management/index.php?module=fees.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('#financeTabs')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
-    // Assert Header and Primary Button
-    await expect(page.locator('text=Finance Dashboard')).toBeVisible();
-    const invoiceBtn = page.locator('button[data-module="fee_invoices.php"]');
+    // Assert current header and primary action
+    await expect(page.getByRole('heading', { name: 'Fee Management' })).toBeVisible();
+    const invoiceBtn = page.getByRole('button', { name: /Go to Invoices/ });
     await expect(invoiceBtn).toBeVisible();
 
-    // Assert KPI cards with scoped selector
-    await expect(page.locator('.stat-card').first()).toBeVisible();
-    await expect(page.locator('.stat-card .stat-label', { hasText: 'TOTAL BILLED' })).toBeVisible();
-    await expect(page.locator('.stat-card .stat-label', { hasText: 'COLLECTED' })).toBeVisible();
-    await expect(page.locator('.stat-card .stat-label', { hasText: 'PENDING' })).toBeVisible();
-
-    // Switch tabs cleanly using data-bs-target
-    const tabs = ['button[data-bs-target="#expenses"]', 'button[data-bs-target="#settings"]', 'button[data-bs-target="#structures"]'];
-    for (const tabSelector of tabs) {
-      const tab = page.locator(tabSelector);
-      if (await tab.isVisible().catch(() => false)) {
-        await tab.click();
-        await page.waitForTimeout(200);
-      }
-    }
+    const subTabs = page.locator('#structuresSubTabs');
+    await expect(subTabs).toBeVisible();
+    await page.locator('#subtab-catalog-btn').click();
+    await expect(page.locator('#subview-catalog')).toBeVisible();
+    await page.locator('#subtab-plans-btn').click();
+    await expect(page.locator('#subview-plans')).toBeVisible();
 
     errorMonitor.assertNoErrors('32.04 Fees Shell');
   });

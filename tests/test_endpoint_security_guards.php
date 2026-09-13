@@ -56,10 +56,13 @@ try {
     endpoint_guard_assert(str_contains($bulkPrintContent, "/^[a-f0-9]{32,64}$/i"), 'Bulk challan printing accepts overly broad token shapes.');
 
     $feeServiceContent = file_get_contents(__DIR__ . '/../includes/FeeService.php');
+    $feePrintContent = file_get_contents(__DIR__ . '/../includes/FeePrintService.php');
+    $feeInvoiceContent = file_get_contents(__DIR__ . '/../includes/FeeInvoiceService.php');
     endpoint_guard_assert($feeServiceContent !== false && str_contains($feeServiceContent, '?int $studentId = null, bool $isStudentRole = false'), 'FeeService bulk voucher API lacks explicit student-scope parameters.');
-    endpoint_guard_assert(str_contains($feeServiceContent, '$sql .= " AND i.student_id = ?";'), 'FeeService bulk voucher query does not apply student_id filtering for student-role calls.');
+    endpoint_guard_assert($feePrintContent !== false && str_contains($feePrintContent, '$sql .= " AND i.student_id = ?";'), 'FeePrintService bulk voucher query does not apply student_id filtering for student-role calls.');
     endpoint_guard_assert(str_contains($feeServiceContent, 'public static function parseChallanCopies(?string $raw): array'), 'FeeService lacks the shared challan copy parser required by bulk challan printing.');
-    endpoint_guard_assert(str_contains($feeServiceContent, 'SELECT class_name FROM students WHERE id = ? AND institution_id = ?'), 'Student portal fee breadcrumb query is not tenant-scoped.');
+    endpoint_guard_assert($feeInvoiceContent !== false && str_contains($feeInvoiceContent, 'SELECT class_name FROM students WHERE id = ? AND institution_id = ?'), 'Student portal fee breadcrumb query is not tenant-scoped.');
+    endpoint_guard_assert(str_contains($feeServiceContent, 'FeeInvoiceService::getStudentPortalInvoices($conn, $student_id, $institution_id)'), 'FeeService does not delegate the student portal invoice query to FeeInvoiceService.');
 
     $qrGeneratorContent = file_get_contents(__DIR__ . '/../student_management/assets/js/qr_generator.js');
     endpoint_guard_assert($qrGeneratorContent !== false && str_contains($qrGeneratorContent, 'if(s.showName) parts.push(`<strong>${escapeHtml(st.name)}</strong>`)'), 'Bulk QR print path does not escape student/applicant names.');

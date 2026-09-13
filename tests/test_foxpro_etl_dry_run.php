@@ -190,11 +190,19 @@ try {
     assertEtl($resExecFakeTenant['exitCode'] === 1, "Execute mode with non-existent institution ID fails (fail-closed)");
     assertEtl(str_contains($resExecFakeTenant['output'], 'does not exist in database'), "Reports specific error for non-existent institution ID in execute mode");
 
-    // Execute mode now runs real import (even on empty dir, outputs execute header)
-    $resExecValid = runMigrationCli(['--source=' . $tempStagingDir, '--execute', '--institution-id=' . $validInstitutionId]);
+    // Execute mode requires an approved manifest (fails closed when omitted)
+    $resExecNoManifest = runMigrationCli(['--source=' . $tempStagingDir, '--execute', '--institution-id=' . $validInstitutionId]);
+    assertEtl($resExecNoManifest['exitCode'] === 1, "Execute mode requires manifest (fail-closed)");
+
+    $emptyManifest = $tempStagingDir . DIRECTORY_SEPARATOR . 'empty_manifest.json';
+    runMigrationCli(['--source=' . $tempStagingDir, '--generate-manifest=' . $emptyManifest, '--institution-id=' . $validInstitutionId]);
+    runMigrationCli(['--approve-manifest=' . $emptyManifest, '--approved-by=Tester']);
+
+    $resExecValid = runMigrationCli(['--source=' . $tempStagingDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $emptyManifest]);
     assertEtl($resExecValid['exitCode'] === 0, "Execute mode with valid existing institution ID runs cleanly");
     assertEtl(str_contains($resExecValid['output'], '[EXECUTE] COMPLETE'), "Execute mode outputs completion message for valid tenant");
     assertEtl(str_contains($resExecValid['output'], "#{$validInstitutionId}"), "Execute mode acknowledges target institution ID in header");
+    @unlink($emptyManifest);
 
     // --------------------------------------------------------------------------
     // TEST 5: Dry-Run Parses Binary Mock DBF Headers, Geometries & Records
@@ -591,7 +599,7 @@ try {
     assertEtl(($rec0['planned_student_identity']['admission_type'] ?? '') === 'regular', "Planned record 0 admission_type is 'regular'");
     assertEtl(($rec0['planned_student_identity']['admission_date'] ?? '') === '2026-08-15', "Planned record 0 admission_date is '2026-08-15'");
     assertEtl(($rec0['planned_student_identity']['is_direct_2nd_year'] ?? true) === false, "Planned record 0 is_direct_2nd_year is false");
-    assertEtl(($rec0['planned_target_tables'] ?? []) === ['students', 'admissions'], "Planned target tables are ['students', 'admissions']");
+    assertEtl(($rec0['planned_target_tables'] ?? []) === ['students'], "Student-only records do not claim empty installment snapshot writes");
 
     // Check record 0 legacy reference metadata
     $legRef0 = $rec0['legacy_reference'] ?? [];
@@ -1565,6 +1573,26 @@ try {
         $etlTestRoll2 = 'ETL-EXEC-' . mt_rand(100000, 999999) . '-B';
         $etlTestChall = 'CETL-' . mt_rand(10000, 99999);
         $etlTestVNo   = 'CRV-ETL-' . mt_rand(1000, 9999);
+        $etlTechCode  = 'ETL' . mt_rand(1000, 9999);
+        $etlSessionName = 'ETL-SESSION-' . mt_rand(1000, 9999);
+
+        $etlDeptName = 'DEV_TEST_ETL_DEPT_' . mt_rand(1000, 9999);
+        $etlDeptStmt = $conn->prepare('INSERT INTO departments (institution_id, name) VALUES (?, ?)');
+        $etlDeptStmt->bind_param('is', $validInstitutionId, $etlDeptName);
+        $etlDeptStmt->execute();
+        $etlDeptId = (int)$etlDeptStmt->insert_id;
+        $etlDeptStmt->close();
+        $etlTechName = 'DEV_TEST_ETL_TECH_' . mt_rand(1000, 9999);
+        $etlTechStmt = $conn->prepare('INSERT INTO technologies (dept_id, name, code) VALUES (?, ?, ?)');
+        $etlTechStmt->bind_param('iss', $etlDeptId, $etlTechName, $etlTechCode);
+        $etlTechStmt->execute();
+        $etlTechId = (int)$etlTechStmt->insert_id;
+        $etlTechStmt->close();
+        $etlSessionStmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, start_date, is_active) VALUES (?, ?, ?, '2099-01-01', 0)");
+        $etlSessionStmt->bind_param('iss', $validInstitutionId, $etlSessionName, $etlSessionName);
+        $etlSessionStmt->execute();
+        $etlSessionId = (int)$etlSessionStmt->insert_id;
+        $etlSessionStmt->close();
 
         // Create mock STUDENT DBF with 2 unique test roll numbers
         createMockDbf(
@@ -1572,15 +1600,28 @@ try {
             [
                 ['name' => 'R_NO',   'type' => 'C', 'length' => 30, 'decimals' => 0],
                 ['name' => 'C_NAME', 'type' => 'C', 'length' => 50, 'decimals' => 0],
-                ['name' => 'T_CODE', 'type' => 'C', 'length' => 10, 'decimals' => 0]
+                ['name' => 'T_CODE', 'type' => 'C', 'length' => 10, 'decimals' => 0],
+                ['name' => 'YEAR_ADM', 'type' => 'C', 'length' => 25, 'decimals' => 0],
+                ['name' => 'AMOUNTA1', 'type' => 'N', 'length' => 10, 'decimals' => 2],
+                ['name' => 'RET_AMOUN1', 'type' => 'N', 'length' => 10, 'decimals' => 2],
+                ['name' => 'DATE1', 'type' => 'D', 'length' => 8, 'decimals' => 0],
+                ['name' => 'V_NO1', 'type' => 'C', 'length' => 20, 'decimals' => 0],
+                ['name' => 'AMOUNT1', 'type' => 'N', 'length' => 10, 'decimals' => 2],
+                ['name' => 'AM1', 'type' => 'L', 'length' => 1, 'decimals' => 0],
+                ['name' => 'DA1', 'type' => 'D', 'length' => 8, 'decimals' => 0],
+                ['name' => 'TM1', 'type' => 'C', 'length' => 10, 'decimals' => 0],
+                ['name' => 'NAM1', 'type' => 'C', 'length' => 20, 'decimals' => 0]
             ],
             [
-                ['_deleted' => false, 'R_NO' => $etlTestRoll1, 'C_NAME' => 'ETL Test Student A', 'T_CODE' => 'CIT'],
+                ['_deleted' => false, 'R_NO' => $etlTestRoll1, 'C_NAME' => 'ETL Test Student A', 'T_CODE' => $etlTechCode, 'YEAR_ADM' => $etlSessionName,
+                    'AMOUNTA1' => '5000.00', 'RET_AMOUN1' => '500.00', 'DATE1' => '20260110',
+                    'V_NO1' => 'LEG-INST-1', 'AMOUNT1' => '3000.00', 'AM1' => true,
+                    'DA1' => '20260112', 'TM1' => '10:15:00', 'NAM1' => 'cashier1'],
                 ['_deleted' => false, 'R_NO' => $etlTestRoll2, 'C_NAME' => 'ETL Test Student B', 'T_CODE' => 'GEN']
             ]
         );
 
-        // Create mock FEEREC DBF with 1 fee payment tied to roll 1
+        // Create mock FEEREC DBF with 1 fee payment tied to roll 1 (FEEREC.DBF is on execute allowlist)
         createMockDbf(
             $etlTestDir . DIRECTORY_SEPARATOR . 'FEEREC.DBF',
             [
@@ -1614,9 +1655,92 @@ try {
         $prePayCount = (int)$conn->query("SELECT COUNT(*) FROM fee_payments WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $preVchCount = (int)$conn->query("SELECT COUNT(*) FROM accounting_vouchers WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $preLedCount = (int)$conn->query("SELECT COUNT(*) FROM accounting_ledger_entries WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
+        $preLegacyYearCount = (int)$conn->query("SELECT COUNT(*) FROM fee_legacy_year_balances WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
+        $preLegacyInstallmentCount = (int)$conn->query("SELECT COUNT(*) FROM fee_legacy_installments WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
 
-        // Run execute mode
-        $resExec = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId]);
+        // --------------------------------------------------------------------------
+        // Manifest Approval Gate Tests
+        // --------------------------------------------------------------------------
+        // Gate 1: Execute mode fails closed when --manifest is missing
+        $resNoManifest = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId]);
+        assertEtl($resNoManifest['exitCode'] === 1, "[Test 18] Execute mode exits with status 1 when --manifest is omitted");
+        assertEtl(str_contains($resNoManifest['output'], '--execute mode requires an approved manifest'), "[Test 18] Output requires approved manifest");
+
+        // Gate 2: Generate manifest
+        $manifestPathExec = $etlTestDir . DIRECTORY_SEPARATOR . 'exec_manifest.json';
+        $resGen = runMigrationCli(['--source=' . $etlTestDir, '--generate-manifest=' . $manifestPathExec, '--institution-id=' . $validInstitutionId]);
+        assertEtl($resGen['exitCode'] === 0, "[Test 18] Generate manifest exits with status 0");
+        assertEtl(file_exists($manifestPathExec), "[Test 18] Manifest JSON file was created on disk");
+
+        $resMissingApprover = runMigrationCli(['--approve-manifest=' . $manifestPathExec]);
+        assertEtl($resMissingApprover['exitCode'] === 1, "[Test 18] Manifest approval requires an explicit approver identity");
+        assertEtl(str_contains($resMissingApprover['output'], '--approved-by must be an explicit'), "[Test 18] Missing approver error is actionable");
+
+        // Gate 3: Execute mode rejects unapproved manifest
+        $resUnapproved = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $manifestPathExec]);
+        assertEtl($resUnapproved['exitCode'] === 1, "[Test 18] Execute mode rejects unapproved manifest");
+        assertEtl(str_contains($resUnapproved['output'], 'Manifest is not approved'), "[Test 18] Output reports unapproved manifest");
+
+        $driftPath = $etlTestDir . DIRECTORY_SEPARATOR . 'drift_manifest.json';
+        copy($manifestPathExec, $driftPath);
+        $driftData = json_decode(file_get_contents($driftPath), true);
+        $driftData['summary']['planned_students_count']++;
+        file_put_contents($driftPath, json_encode($driftData));
+        $resDriftApprove = runMigrationCli(['--approve-manifest=' . $driftPath, '--approved-by=ETL_Tester']);
+        assertEtl($resDriftApprove['exitCode'] === 0, "[Test 18] Altered review manifest can be explicitly approved");
+        $resDrift = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $driftPath]);
+        assertEtl($resDrift['exitCode'] === 1, "[Test 18] Execute rejects an approved plan that differs from the rebuilt pre-write plan");
+        assertEtl(str_contains($resDrift['output'], 'Migration plan changed after approval'), "[Test 18] Plan drift error is actionable");
+        @unlink($driftPath);
+
+        // Gate 4: Institution mismatch rejection
+        $mismatchPath = $etlTestDir . DIRECTORY_SEPARATOR . 'mismatch_manifest.json';
+        copy($manifestPathExec, $mismatchPath);
+        $misData = json_decode(file_get_contents($mismatchPath), true);
+        $misData['target_institution_id'] = 999999;
+        file_put_contents($mismatchPath, json_encode($misData));
+        runMigrationCli(['--approve-manifest=' . $mismatchPath, '--approved-by=ETL_Tester']);
+        $resMismatch = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $mismatchPath]);
+        assertEtl($resMismatch['exitCode'] === 1, "[Test 18] Execute mode rejects institution mismatch");
+        assertEtl(str_contains($resMismatch['output'], 'Institution mismatch'), "[Test 18] Output reports institution mismatch");
+        @unlink($mismatchPath);
+
+        // Gate 5: Approve valid manifest
+        $resApprove = runMigrationCli(['--approve-manifest=' . $manifestPathExec, '--approved-by=ETL_Tester']);
+        assertEtl($resApprove['exitCode'] === 0, "[Test 18] Approve manifest exits with status 0");
+        assertEtl(str_contains($resApprove['output'], 'Manifest approved successfully'), "[Test 18] Output reports successful approval");
+
+        // The HMAC binds the complete plan, not only source file hashes and warning totals.
+        $planTamperPath = $etlTestDir . DIRECTORY_SEPARATOR . 'plan_tamper_manifest.json';
+        copy($manifestPathExec, $planTamperPath);
+        $planTamperData = json_decode(file_get_contents($planTamperPath), true);
+        $planTamperData['summary']['planned_students_count']++;
+        file_put_contents($planTamperPath, json_encode($planTamperData));
+        $resPlanTamper = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $planTamperPath]);
+        assertEtl($resPlanTamper['exitCode'] === 1, "[Test 18] Execute rejects tampered planned record counts");
+        assertEtl(str_contains($resPlanTamper['output'], 'approval HMAC verification failed'), "[Test 18] Planned record tampering fails HMAC verification");
+        @unlink($planTamperPath);
+
+        // Gate 6: Tampered manifest hash rejection
+        $tamperPath = $etlTestDir . DIRECTORY_SEPARATOR . 'tamper_manifest.json';
+        copy($manifestPathExec, $tamperPath);
+        $tData = json_decode(file_get_contents($tamperPath), true);
+        $tData['source_files']['feerec.dbf']['sha256'] = str_repeat('0', 64);
+        file_put_contents($tamperPath, json_encode($tData));
+        $resTamper = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $tamperPath]);
+        assertEtl($resTamper['exitCode'] === 1, "[Test 18] Execute mode rejects tampered manifest / hash verification failure");
+        @unlink($tamperPath);
+
+        // Gate 7: Unapproved table rejection (Allowlist enforcement)
+        $unapprovedFile = $etlTestDir . DIRECTORY_SEPARATOR . 'UNAPPROVED_TABLE.DBF';
+        file_put_contents($unapprovedFile, 'DUMMY_DBF_DATA');
+        $resAllowlist = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $manifestPathExec]);
+        assertEtl($resAllowlist['exitCode'] === 1, "[Test 18] Execute mode fails closed when unapproved table exists on disk");
+        assertEtl(str_contains($resAllowlist['output'], 'Unapproved table found in source directory'), "[Test 18] Output reports allowlist enforcement");
+        @unlink($unapprovedFile);
+
+        // Run execute mode with verified, approved manifest
+        $resExec = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $manifestPathExec]);
         assertEtl($resExec['exitCode'] === 0, "[Test 18] Execute mode exits with status 0 on valid source and institution");
         assertEtl(str_contains($resExec['output'], '[EXECUTE] Students imported:'), "[Test 18] Execute mode prints students import line");
         assertEtl(str_contains($resExec['output'], '[EXECUTE] Fee payments imported:'), "[Test 18] Execute mode prints fee payments import line");
@@ -1630,23 +1754,34 @@ try {
         $postPayCount = (int)$conn->query("SELECT COUNT(*) FROM fee_payments WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $postVchCount = (int)$conn->query("SELECT COUNT(*) FROM accounting_vouchers WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $postLedCount = (int)$conn->query("SELECT COUNT(*) FROM accounting_ledger_entries WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
+        $postLegacyYearCount = (int)$conn->query("SELECT COUNT(*) FROM fee_legacy_year_balances WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
+        $postLegacyInstallmentCount = (int)$conn->query("SELECT COUNT(*) FROM fee_legacy_installments WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
 
         assertEtl($postStuCount >= $preStuCount + 2, "[Test 18] Students table gained at least 2 rows after execute (got " . ($postStuCount - $preStuCount) . ")");
         assertEtl($postInvCount >= $preInvCount + 1, "[Test 18] Fee invoices table gained at least 1 row after execute");
         assertEtl($postPayCount >= $prePayCount + 1, "[Test 18] Fee payments table gained at least 1 row after execute");
         assertEtl($postVchCount >= $preVchCount + 1, "[Test 18] Accounting vouchers table gained at least 1 row after execute");
         assertEtl($postLedCount >= $preLedCount + 1, "[Test 18] Ledger entries table gained at least 1 row after execute");
+        assertEtl($postLegacyYearCount === $preLegacyYearCount + 3, "[Test 18] Three annual FoxPro balance rows were normalized");
+        assertEtl($postLegacyInstallmentCount === $preLegacyInstallmentCount + 14, "[Test 18] All 14 FoxPro installment slots were normalized");
 
         // Verify field fidelity in DB for imported records
         $r1Safe = $conn->real_escape_string($etlTestRoll1);
-        $stuRow = $conn->query("SELECT name, status, class_name FROM students WHERE institution_id={$validInstitutionId} AND roll_no='{$r1Safe}' LIMIT 1")->fetch_assoc();
+        $stuRow = $conn->query("SELECT name, status, class_name, technology_id, session_id FROM students WHERE institution_id={$validInstitutionId} AND roll_no='{$r1Safe}' LIMIT 1")->fetch_assoc();
         assertEtl($stuRow !== null && $stuRow['name'] === 'ETL Test Student A', "[Test 18] Imported student name matches FoxPro record ('ETL Test Student A')");
         assertEtl($stuRow !== null && $stuRow['status'] === 'active', "[Test 18] Imported student has active status");
+        assertEtl((int)$stuRow['technology_id'] === $etlTechId && (int)$stuRow['session_id'] === $etlSessionId, "[Test 18] Tenant-scoped technology and session mappings were persisted");
 
         $chSafe = $conn->real_escape_string($etlTestChall);
         $invRow = $conn->query("SELECT total_amount, paid_amount, status FROM fee_invoices WHERE institution_id={$validInstitutionId} AND consumer_number='{$chSafe}' LIMIT 1")->fetch_assoc();
         assertEtl($invRow !== null && (float)$invRow['paid_amount'] === 3000.00, "[Test 18] Imported fee invoice has paid_amount 3000.00");
         assertEtl($invRow !== null && $invRow['status'] === 'paid', "[Test 18] Imported fee invoice status is 'paid'");
+
+        $legacyYear = $conn->query("SELECT annual_ceiling, recorded_paid, retained_credit, balance_amount FROM fee_legacy_year_balances ly JOIN students s ON s.id = ly.student_id WHERE ly.institution_id={$validInstitutionId} AND s.roll_no='{$r1Safe}' AND ly.academic_year_no=1")->fetch_assoc();
+        assertEtl($legacyYear !== null && abs((float)$legacyYear['balance_amount'] - 1500.00) < 0.01, "[Test 18] FoxPro year balance preserves ceiling - paid - retained formula");
+        $legacyInstallment = $conn->query("SELECT academic_year_no, paid_flag, paid_amount, payment_date, cashier_code FROM fee_legacy_installments li JOIN students s ON s.id = li.student_id WHERE li.institution_id={$validInstitutionId} AND s.roll_no='{$r1Safe}' AND li.installment_no=1")->fetch_assoc();
+        assertEtl($legacyInstallment !== null && (int)$legacyInstallment['academic_year_no'] === 1 && (int)$legacyInstallment['paid_flag'] === 1 && abs((float)$legacyInstallment['paid_amount'] - 3000.00) < 0.01, "[Test 18] FoxPro installment paid flag, amount, and academic-year mapping were preserved");
+        assertEtl($legacyInstallment !== null && $legacyInstallment['payment_date'] === '2026-01-12' && $legacyInstallment['cashier_code'] === 'cashier1', "[Test 18] FoxPro installment payment audit fields were preserved");
 
         $vNoSafe = $conn->real_escape_string($etlTestVNo);
         $vchRow = $conn->query("SELECT source_module, status FROM accounting_vouchers WHERE institution_id={$validInstitutionId} AND voucher_no='{$vNoSafe}' LIMIT 1")->fetch_assoc();
@@ -1656,7 +1791,7 @@ try {
         // --------------------------------------------------------------------------
         // TEST 19: Execute Mode — Idempotency (Re-run does not double-insert rows)
         // --------------------------------------------------------------------------
-        $resExec2 = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId]);
+        $resExec2 = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $manifestPathExec]);
         assertEtl($resExec2['exitCode'] === 0, "[Test 19] Re-execute exits with status 0");
 
         $postStu2 = (int)$conn->query("SELECT COUNT(*) FROM students WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
@@ -1664,19 +1799,22 @@ try {
         $postPay2 = (int)$conn->query("SELECT COUNT(*) FROM fee_payments WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $postVch2 = (int)$conn->query("SELECT COUNT(*) FROM accounting_vouchers WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $postLed2 = (int)$conn->query("SELECT COUNT(*) FROM accounting_ledger_entries WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
+        $postLegacyYear2 = (int)$conn->query("SELECT COUNT(*) FROM fee_legacy_year_balances WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
+        $postLegacyInstallment2 = (int)$conn->query("SELECT COUNT(*) FROM fee_legacy_installments WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
 
         assertEtl($postStu2 === $postStuCount, "[Test 19] Student count stable on re-execute (no double-insert): {$postStu2} == {$postStuCount}");
         assertEtl($postInv2 === $postInvCount, "[Test 19] Fee invoice count stable on re-execute (no double-insert): {$postInv2} == {$postInvCount}");
         assertEtl($postPay2 === $postPayCount, "[Test 19] Fee payment count stable on re-execute (no double-insert): {$postPay2} == {$postPayCount}");
         assertEtl($postVch2 === $postVchCount, "[Test 19] Voucher count stable on re-execute (no double-insert): {$postVch2} == {$postVchCount}");
         assertEtl($postLed2 === $postLedCount, "[Test 19] Ledger entry count stable on re-execute (no double-insert): {$postLed2} == {$postLedCount}");
+        assertEtl($postLegacyYear2 === $postLegacyYearCount, "[Test 19] Legacy annual balance count stable on re-execute");
+        assertEtl($postLegacyInstallment2 === $postLegacyInstallmentCount, "[Test 19] Legacy installment count stable on re-execute");
 
         // --------------------------------------------------------------------------
         // TEST 20: Execute Mode `database_writes > 0` vs Dry-Run `database_writes = 0`
         // --------------------------------------------------------------------------
         // Compare JSON manifest: dry-run always database_writes=0; execute reports actual writes
-        $manifestPathExec = $etlTestDir . DIRECTORY_SEPARATOR . 'exec_manifest.json';
-        $resExecJson = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--format=json']);
+        $resExecJson = runMigrationCli(['--source=' . $etlTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $manifestPathExec, '--format=json']);
         assertEtl($resExecJson['exitCode'] === 0, "[Test 20] Execute JSON mode exits with status 0");
         $execJsonOutput = '';
         // Extract JSON from execute output (may have leading echo lines before JSON)
@@ -1703,6 +1841,8 @@ try {
             $dryData = json_decode(file_get_contents($manifestPathDry), true);
             assertEtl(is_array($dryData), "[Test 20] Dry-run manifest is valid JSON");
             assertEtl(($dryData['summary']['database_writes'] ?? -1) === 0, "[Test 20] Dry-run manifest always shows database_writes=0");
+            assertEtl(($dryData['summary']['planned_legacy_year_balances_count'] ?? -1) === 3, "[Test 20] Dry-run manifest counts three planned annual balance rows");
+            assertEtl(($dryData['summary']['planned_legacy_installments_count'] ?? -1) === 14, "[Test 20] Dry-run manifest counts all 14 planned installment audit rows");
         } else {
             assertEtl(false, "[Test 20] Dry-run manifest file was not created");
         }
@@ -1718,6 +1858,9 @@ try {
             INNER JOIN students s ON fi.student_id = s.id
             WHERE s.institution_id = {$validInstitutionId} AND s.roll_no IN ({$rollList})");
         $conn->query("DELETE FROM students WHERE institution_id = {$validInstitutionId} AND roll_no IN ({$rollList})");
+        $conn->query("DELETE FROM technologies WHERE id = {$etlTechId} AND dept_id = {$etlDeptId}");
+        $conn->query("DELETE FROM departments WHERE id = {$etlDeptId} AND institution_id = {$validInstitutionId}");
+        $conn->query("DELETE FROM academic_sessions WHERE id = {$etlSessionId} AND institution_id = {$validInstitutionId}");
         // Vouchers: remove by voucher_no and institution_id
         $vNoSafe = $conn->real_escape_string($etlTestVNo);
         $conn->query("DELETE ale FROM accounting_ledger_entries ale
@@ -1774,19 +1917,27 @@ try {
         $preUnbalVch = (int)$conn->query("SELECT COUNT(*) FROM accounting_vouchers WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $preUnbalLed = (int)$conn->query("SELECT COUNT(*) FROM accounting_ledger_entries WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
 
-        $resUnbal = runMigrationCli(['--source=' . $unbalTestDir, '--execute', '--institution-id=' . $validInstitutionId]);
-        assertEtl($resUnbal['exitCode'] === 1, "[Test 21] Execute mode exits with status 1 on unbalanced voucher (fail-closed)");
-        assertEtl(str_contains($resUnbal['output'], 'Import failed — transaction rolled back'), "[Test 21] Output reports transaction rolled back on unbalanced voucher");
-        assertEtl(str_contains($resUnbal['output'], 'Unbalanced voucher'), "[Test 21] Output explicitly identifies unbalanced voucher");
+        $unbalManifest = $unbalTestDir . DIRECTORY_SEPARATOR . 'unbal_manifest.json';
+        $resGenUnbal = runMigrationCli(['--source=' . $unbalTestDir, '--generate-manifest=' . $unbalManifest, '--institution-id=' . $validInstitutionId]);
+        assertEtl($resGenUnbal['exitCode'] === 0, "[Test 21] Generate manifest on unbalanced source succeeds");
+
+        // Gate: Manifest approval fails closed because unbalanced voucher produces a blocking warning
+        $resApproveUnbal = runMigrationCli(['--approve-manifest=' . $unbalManifest, '--approved-by=Admin']);
+        assertEtl($resApproveUnbal['exitCode'] === 1, "[Test 21] Manifest approval rejected when blocking warnings exist (fail-closed)");
+        assertEtl(str_contains($resApproveUnbal['output'], 'blocking warning'), "[Test 21] Output specifies blocking warning threshold rejection");
+
+        // Gate: Execute rejected on unapproved manifest
+        $resUnbal = runMigrationCli(['--source=' . $unbalTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $unbalManifest]);
+        assertEtl($resUnbal['exitCode'] === 1, "[Test 21] Execute mode exits with status 1 on unapproved manifest / blocking warnings (fail-closed)");
 
         // Verify zero new rows committed across all tables
         $postUnbalStu = (int)$conn->query("SELECT COUNT(*) FROM students WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $postUnbalVch = (int)$conn->query("SELECT COUNT(*) FROM accounting_vouchers WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $postUnbalLed = (int)$conn->query("SELECT COUNT(*) FROM accounting_ledger_entries WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
 
-        assertEtl($postUnbalStu === $preUnbalStu, "[Test 21] Student row rolled back — zero student rows added ({$postUnbalStu} == {$preUnbalStu})");
-        assertEtl($postUnbalVch === $preUnbalVch, "[Test 21] Voucher row rolled back — zero voucher rows added ({$postUnbalVch} == {$preUnbalVch})");
-        assertEtl($postUnbalLed === $preUnbalLed, "[Test 21] Ledger entries rolled back — zero ledger rows added ({$postUnbalLed} == {$preUnbalLed})");
+        assertEtl($postUnbalStu === $preUnbalStu, "[Test 21] Student row untouched — zero student rows added ({$postUnbalStu} == {$preUnbalStu})");
+        assertEtl($postUnbalVch === $preUnbalVch, "[Test 21] Voucher row untouched — zero voucher rows added ({$postUnbalVch} == {$preUnbalVch})");
+        assertEtl($postUnbalLed === $preUnbalLed, "[Test 21] Ledger entries untouched — zero ledger rows added ({$postUnbalLed} == {$preUnbalLed})");
 
         $checkUnbalStu = (int)$conn->query("SELECT COUNT(*) FROM students WHERE institution_id={$validInstitutionId} AND roll_no='{$unbalRoll}'")->fetch_row()[0];
         assertEtl($checkUnbalStu === 0, "[Test 21] Specific staged student not present in DB");
@@ -1836,7 +1987,11 @@ try {
         $preUnresVch = (int)$conn->query("SELECT COUNT(*) FROM accounting_vouchers WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
         $preUnresLed = (int)$conn->query("SELECT COUNT(*) FROM accounting_ledger_entries WHERE institution_id={$validInstitutionId}")->fetch_row()[0];
 
-        $resUnres = runMigrationCli(['--source=' . $unresTestDir, '--execute', '--institution-id=' . $validInstitutionId]);
+        $unresManifest = $unresTestDir . DIRECTORY_SEPARATOR . 'unres_manifest.json';
+        runMigrationCli(['--source=' . $unresTestDir, '--generate-manifest=' . $unresManifest, '--institution-id=' . $validInstitutionId]);
+        runMigrationCli(['--approve-manifest=' . $unresManifest, '--approved-by=Admin']);
+
+        $resUnres = runMigrationCli(['--source=' . $unresTestDir, '--execute', '--institution-id=' . $validInstitutionId, '--manifest=' . $unresManifest]);
         assertEtl($resUnres['exitCode'] === 1, "[Test 22] Execute mode exits with status 1 on unresolvable account (fail-closed)");
         assertEtl(str_contains($resUnres['output'], 'Import failed — transaction rolled back'), "[Test 22] Output reports transaction rolled back on unresolvable account");
         assertEtl(str_contains($resUnres['output'], 'Could not resolve or create account'), "[Test 22] Output explicitly identifies account resolution failure");

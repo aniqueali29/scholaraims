@@ -87,6 +87,33 @@
                 window.openFeeReportPreview(docType, 'finance_rollup');
                 return;
             }
+
+            // Daily Cash collection tab navigation (when unloaded)
+            const lazyReportTab = event.target.closest('#tab-daily-cash-btn, #tab-challans-btn, #tab-installments-btn, #tab-clearance-btn, #tab-other-fees-btn, #tab-concessions-btn');
+            if (lazyReportTab && lazyReportTab.getAttribute('data-loaded') === 'false') {
+                event.preventDefault();
+                event.stopPropagation();
+                const targetUrl = lazyReportTab.getAttribute('href');
+                if (typeof loadModule === 'function') {
+                    loadModule(targetUrl);
+                } else {
+                    window.location.href = targetUrl;
+                }
+                return;
+            }
+
+            // Daily Cash reset filter button
+            const reportResetBtn = event.target.closest('#dailyCashResetBtn, #challanRegisterResetBtn, #installmentBalanceResetBtn, #admitCardClearanceResetBtn, #otherFeeResetBtn, #concessionResetBtn');
+            if (reportResetBtn) {
+                event.preventDefault();
+                const targetUrl = reportResetBtn.getAttribute('href');
+                if (typeof loadModule === 'function') {
+                    loadModule(targetUrl);
+                } else {
+                    window.location.href = targetUrl;
+                }
+                return;
+            }
         });
 
         function filterFeeHeads(filterType, filterLabel) {
@@ -155,6 +182,25 @@
             }
         });
         document.addEventListener('submit', function(event) {
+            const remoteReportForm = event.target.closest('#dailyCashFilterForm, #challanRegisterFilterForm, #installmentBalanceFilterForm, #admitCardClearanceFilterForm, #otherFeeFilterForm, #concessionFilterForm');
+            if (remoteReportForm) {
+                event.preventDefault();
+                const formData = new FormData(remoteReportForm);
+                const params = new URLSearchParams();
+                for (const [key, value] of formData.entries()) {
+                    if (value !== '') {
+                        params.set(key, value);
+                    }
+                }
+                const url = 'fee_reports.php?' + params.toString();
+                if (typeof loadModule === 'function') {
+                    loadModule(url);
+                } else {
+                    window.location.href = url;
+                }
+                return;
+            }
+
             if (!event.target.closest('[data-fee-reports-submit="filter"]')) return;
             window.applyReportFilter(event);
         });
@@ -321,10 +367,83 @@
                     }
                 });
             }
-            // Ensure columns adjust when switching between tabs
-            $('button[data-bs-toggle="pill"]').off('shown.bs.tab.feeReports').on('shown.bs.tab.feeReports', function () {
+            if (!$.fn.DataTable.isDataTable('#dailyCashTable') && $('#dailyCashTable tbody tr.daily-cash-row').length > 0) {
+                $('#dailyCashTable').DataTable({
+                    "paging": false,
+                    "ordering": true,
+                    "order": [[1, "desc"]],
+                    "info": false,
+                    "autoWidth": false,
+                    "dom": 'rt',
+                    "language": {
+                        "search": "",
+                        "searchPlaceholder": "Search daily cash..."
+                    }
+                });
+            }
+            if (!$.fn.DataTable.isDataTable('#challanRegisterTable') && $('#challanRegisterTable tbody tr.challan-register-row').length > 0) {
+                $('#challanRegisterTable').DataTable({
+                    "paging": false,
+                    "ordering": true,
+                    "order": [[2, "desc"]],
+                    "info": false,
+                    "autoWidth": false,
+                    "dom": 'rt'
+                });
+            }
+            if (!$.fn.DataTable.isDataTable('#installmentBalanceTable') && $('#installmentBalanceTable tbody tr.installment-balance-row').length > 0) {
+                $('#installmentBalanceTable').DataTable({
+                    "paging": false,
+                    "ordering": true,
+                    "order": [[0, "asc"], [3, "asc"]],
+                    "info": false,
+                    "autoWidth": false,
+                    "dom": 'rt'
+                });
+            }
+            if (!$.fn.DataTable.isDataTable('#admitCardClearanceTable') && $('#admitCardClearanceTable tbody tr.admit-card-clearance-row').length > 0) {
+                $('#admitCardClearanceTable').DataTable({
+                    "paging": false,
+                    "ordering": true,
+                    "order": [[0, "asc"]],
+                    "info": false,
+                    "autoWidth": false,
+                    "dom": 'rt'
+                });
+            }
+            if (!$.fn.DataTable.isDataTable('#otherFeeRegisterTable') && $('#otherFeeRegisterTable tbody tr.other-fee-register-row').length > 0) {
+                $('#otherFeeRegisterTable').DataTable({
+                    "paging": false,
+                    "ordering": true,
+                    "order": [[0, "desc"]],
+                    "info": false,
+                    "autoWidth": false,
+                    "dom": 'rt'
+                });
+            }
+            if (!$.fn.DataTable.isDataTable('#concessionRegisterTable') && $('#concessionRegisterTable tbody tr.concession-register-row').length > 0) {
+                $('#concessionRegisterTable').DataTable({
+                    "paging": false,
+                    "ordering": true,
+                    "order": [[0, "asc"]],
+                    "info": false,
+                    "autoWidth": false,
+                    "dom": 'rt'
+                });
+            }
+            // Ensure columns adjust when switching between tabs & sync active tab in URL
+            $('button[data-bs-toggle="pill"]').off('shown.bs.tab.feeReports').on('shown.bs.tab.feeReports', function (e) {
                 if ($.fn.dataTable) {
                     $($.fn.dataTable.tables(true)).DataTable().columns.adjust();
+                }
+                var target = $(e.target).attr('data-bs-target');
+                var tabKey = target ? target.replace('#tab-', '') : '';
+                if (tabKey === 'daily-cash') tabKey = 'daily_cash';
+                if (tabKey === 'other-fees') tabKey = 'other_fees';
+                if (tabKey && window.history && window.history.replaceState) {
+                    var currentUrl = new URL(window.location.href);
+                    currentUrl.searchParams.set('tab', tabKey);
+                    window.history.replaceState({}, '', currentUrl.toString());
                 }
             });
 

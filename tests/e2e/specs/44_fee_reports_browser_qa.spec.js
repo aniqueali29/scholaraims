@@ -254,4 +254,266 @@ test.describe('Phase 4.3 — Fee Reports & Analytics Browser QA Suite', () => {
     await page.screenshot({ path: path.join(screenshotDir, '06_fee_reports_mobile_390px.png'), fullPage: true });
     errorMonitor.assertNoErrors();
   });
+
+  test('44.07: Daily Collection Register tab navigates cleanly and loads daily cash register data without fallback empty state', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    // Initial state: Fee Collections active, Daily Cash tab in unloaded state
+    const dailyCashBtn = page.locator('#tab-daily-cash-btn');
+    await expect(dailyCashBtn).toBeVisible();
+    await expect(dailyCashBtn).toHaveAttribute('data-loaded', 'false');
+
+    // Click Daily Collection Register tab
+    await dailyCashBtn.click();
+
+    // Verify navigation to tab=daily_cash
+    await expect(page).toHaveURL(/tab=daily_cash/, { timeout: 10000 });
+    await expect(page.locator('#tab-daily-cash')).toBeVisible({ timeout: 10000 });
+
+    // Verify Daily Cash Register view components are present
+    await expect(page.locator('#dailyCashFilterForm')).toBeVisible();
+    await expect(page.locator('#exportDailyCashBtn')).toBeVisible();
+    await expect(page.locator('#dailyCashTable')).toBeVisible();
+
+    // Verify button is now rendered in loaded state
+    await expect(page.locator('#tab-daily-cash-btn')).toHaveAttribute('data-loaded', 'true');
+
+    // Verify switching to another tab and switching back preserves loaded state without full page reload
+    await page.locator('#tab-collections-btn').click();
+    await expect(page.locator('#tab-collections')).toBeVisible();
+
+    await page.locator('#tab-daily-cash-btn').click();
+    await expect(page.locator('#tab-daily-cash')).toBeVisible();
+    await expect(page).toHaveURL(/tab=daily_cash/);
+
+    // The canonical tab key must survive a browser refresh.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#tab-daily-cash')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-daily-cash-btn')).toHaveAttribute('data-loaded', 'true');
+
+    await page.screenshot({ path: path.join(screenshotDir, '07_fee_reports_daily_cash_tab.png'), fullPage: true });
+    errorMonitor.assertNoErrors();
+  });
+
+  test('44.08: Challan Register lazy-loads with filters, export, canonical URL, and refresh persistence', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    const challanTab = page.locator('#tab-challans-btn');
+    await expect(challanTab).toHaveAttribute('data-loaded', 'false');
+    await challanTab.click();
+
+    await expect(page).toHaveURL(/tab=challans/, { timeout: 10000 });
+    await expect(page.locator('#tab-challans')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-challans-btn')).toHaveAttribute('data-loaded', 'true');
+    await expect(page.locator('#challanRegisterFilterForm')).toBeVisible();
+    await expect(page.locator('#challanRegisterTable')).toBeVisible();
+    await expect(page.locator('#exportChallanRegisterBtn')).toHaveAttribute('href', /export_challan_register_csv/);
+
+    await page.locator('#tab-collections-btn').click();
+    await expect(page.locator('#tab-collections')).toBeVisible();
+    await page.locator('#tab-challans-btn').click();
+    await expect(page).toHaveURL(/tab=challans/);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#tab-challans')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-challans-btn')).toHaveAttribute('data-loaded', 'true');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: path.join(screenshotDir, '08_fee_reports_challan_register_mobile.png'), fullPage: true });
+
+    errorMonitor.assertNoErrors();
+  });
+
+  test('44.09: Installment Balances lazy-loads with source disclosures, filters, export, and mobile containment', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    const installmentTab = page.locator('#tab-installments-btn');
+    await expect(installmentTab).toHaveAttribute('data-loaded', 'false');
+    await installmentTab.click();
+
+    await expect(page).toHaveURL(/tab=installments/, { timeout: 10000 });
+    await expect(page.locator('#tab-installments')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-installments-btn')).toHaveAttribute('data-loaded', 'true');
+    await expect(page.locator('#installmentBalanceFilterForm')).toBeVisible();
+    await expect(page.locator('#installmentBalanceTable')).toBeVisible();
+    await expect(page.locator('#exportInstallmentBalancesBtn')).toHaveAttribute('href', /export_student_installment_balances_csv/);
+    await expect(page.locator('#installmentBalanceReport')).toContainText('structured invoice installments');
+    await expect(page.locator('#foxproInstallmentSnapshot')).toContainText('annual ceiling - recorded installment amounts - retained credit');
+    await expect(page.locator('#foxproYearBalanceTable')).toBeVisible();
+    await expect(page.locator('#foxproInstallmentAuditTable')).toBeVisible();
+
+    await page.locator('#tab-collections-btn').click();
+    await expect(page.locator('#tab-collections')).toBeVisible();
+    await page.locator('#tab-installments-btn').click();
+    await expect(page).toHaveURL(/tab=installments/);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#tab-installments')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-installments-btn')).toHaveAttribute('data-loaded', 'true');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: path.join(screenshotDir, '09_fee_reports_installment_balances_mobile.png'), fullPage: true });
+
+    errorMonitor.assertNoErrors();
+  });
+
+  test('44.10: Exam Clearance lazy-loads with policy state, filters, export, and mobile containment', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    const clearanceTab = page.locator('#tab-clearance-btn');
+    await expect(clearanceTab).toHaveAttribute('data-loaded', 'false');
+    await clearanceTab.click();
+
+    await expect(page).toHaveURL(/tab=clearance/, { timeout: 10000 });
+    await expect(page.locator('#tab-clearance')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-clearance-btn')).toHaveAttribute('data-loaded', 'true');
+    await expect(page.locator('#admitCardClearanceFilterForm')).toBeVisible();
+    await expect(page.locator('#admitCardClearanceTable')).toBeVisible();
+    await expect(page.locator('#exportAdmitCardClearanceBtn')).toHaveAttribute('href', /export_admit_card_clearance_csv/);
+    await expect(page.locator('#admitCardClearanceReport')).toContainText(/eligibility is evaluated|No student is marked eligible/);
+
+    await page.locator('#tab-collections-btn').click();
+    await expect(page.locator('#tab-collections')).toBeVisible();
+    await page.locator('#tab-clearance-btn').click();
+    await expect(page).toHaveURL(/tab=clearance/);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#tab-clearance')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-clearance-btn')).toHaveAttribute('data-loaded', 'true');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.locator('#admitCardClearanceReport h5').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshotDir, '10_fee_reports_exam_clearance_mobile.png'), fullPage: false });
+
+    errorMonitor.assertNoErrors();
+  });
+
+  test('44.11: Other Fee Register lazy-loads with category filters, export, canonical URL, and mobile containment', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    const otherFeeTab = page.locator('#tab-other-fees-btn');
+    await expect(otherFeeTab).toHaveAttribute('data-loaded', 'false');
+    await otherFeeTab.click();
+
+    await expect(page).toHaveURL(/tab=other_fees/, { timeout: 10000 });
+    await expect(page.locator('#tab-other-fees')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-other-fees-btn')).toHaveAttribute('data-loaded', 'true');
+    await expect(page.locator('#otherFeeFilterForm')).toBeVisible();
+    await expect(page.locator('#otherFeeRegisterTable')).toBeVisible();
+    await expect(page.locator('#exportOtherFeeRegisterBtn')).toHaveAttribute('href', /export_other_fee_csv/);
+    await expect(page.locator('#otherFeeRegisterReport')).toContainText('Invoice Issue Date');
+    await expect(page.locator('#otherFeeRegisterReport')).toContainText('cashier audit remains in Daily Collection');
+
+    await page.locator('#tab-collections-btn').click();
+    await expect(page.locator('#tab-collections')).toBeVisible();
+    await page.locator('#tab-other-fees-btn').click();
+    await expect(page).toHaveURL(/tab=other_fees/);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#tab-other-fees')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-other-fees-btn')).toHaveAttribute('data-loaded', 'true');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.locator('#otherFeeRegisterReport h5').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshotDir, '11_fee_reports_other_fee_register_mobile.png'), fullPage: false });
+
+    errorMonitor.assertNoErrors();
+  });
+
+  test('44.12: Daily Cash print action opens a CSP-safe A4 report', async ({ page, context }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('fee-reports?tab=daily_cash', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#tab-daily-cash')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#printDailyCashBtn')).toBeVisible();
+
+    const popupPromise = context.waitForEvent('page');
+    await page.locator('#printDailyCashBtn').click();
+    const printPage = await popupPromise;
+    const printErrorMonitor = new ErrorMonitor(printPage);
+    await printPage.waitForLoadState('domcontentloaded');
+
+    await expect(printPage).toHaveURL(/print-fee-report\?type=daily_cash/);
+    await expect(printPage.locator('.report-title')).toHaveText('DAILY CASH COLLECTION REGISTER & CASHIER AUDIT');
+    await expect(printPage.locator('.report-page-container')).toBeVisible();
+    const logo = printPage.locator('.header-logo img');
+    if (await logo.count()) {
+      await expect.poll(() => logo.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true);
+    }
+
+    await printPage.evaluate(() => {
+      window.__printCalled = false;
+      window.print = () => { window.__printCalled = true; };
+    });
+    await printPage.locator('#printReportButton').click();
+    expect(await printPage.evaluate(() => window.__printCalled)).toBe(true);
+
+    await printPage.emulateMedia({ media: 'print' });
+    await expect(printPage.locator('.screen-toolbar')).toBeHidden();
+    await expect(printPage.locator('.left-sidebar')).toBeHidden();
+    await expect(printPage.locator('.app-header')).toBeHidden();
+
+    printErrorMonitor.assertNoErrors();
+    errorMonitor.assertNoErrors();
+  });
+
+  test('44.13: Concession / Freeship Register lazy-loads with category filters, export, canonical URL, and mobile containment', async ({ page }) => {
+    const errorMonitor = new ErrorMonitor(page);
+
+    await page.goto('fee-reports', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.fee-reports-page-wrap')).toBeVisible({ timeout: 15000 });
+
+    const concessionTab = page.locator('#tab-concessions-btn');
+    await expect(concessionTab).toHaveAttribute('data-loaded', 'false');
+    await concessionTab.click();
+
+    await expect(page).toHaveURL(/tab=concessions/, { timeout: 10000 });
+    await expect(page.locator('#tab-concessions')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-concessions-btn')).toHaveAttribute('data-loaded', 'true');
+    await expect(page.locator('#concessionFilterForm')).toBeVisible();
+    await expect(page.locator('#concessionRegisterTable')).toBeVisible();
+    await expect(page.locator('#exportConcessionRegisterBtn')).toHaveAttribute('href', /export_concession_csv/);
+    await expect(page.locator('#concessionRegisterReport')).toContainText('Invoice Billing Date');
+    await expect(page.locator('#concessionRegisterReport')).toContainText('Stored itemized discount allocations');
+
+    await page.locator('#tab-collections-btn').click();
+    await expect(page.locator('#tab-collections')).toBeVisible();
+    await page.locator('#tab-concessions-btn').click();
+    await expect(page).toHaveURL(/tab=concessions/);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#tab-concessions')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#tab-concessions-btn')).toHaveAttribute('data-loaded', 'true');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+    await page.locator('#concessionRegisterReport h5').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(screenshotDir, '12_fee_reports_concession_register_mobile.png'), fullPage: false });
+
+    errorMonitor.assertNoErrors();
+  });
 });

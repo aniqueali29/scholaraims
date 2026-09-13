@@ -18,6 +18,7 @@ $tenantA = 0;
 $tenantB = 0;
 $policyA = 0;
 $policyB = 0;
+$noRulesPolicy = 0;
 $studentA = 0;
 $studentB = 0;
 
@@ -140,6 +141,7 @@ try {
     $status = 'unpaid';
     $invStmt->bind_param('iissddss', $tenantA, $studentA, $title, $pastDue, $total, $paid, $status, $token2);
     $invStmt->execute();
+    $boardInvoiceA = (int)$conn->insert_id;
 
     $title = 'Semester fee balance';
     $total = 750.00;
@@ -149,14 +151,35 @@ try {
     $invStmt->execute();
     $invStmt->close();
 
+    // The board rule must resolve the stored item even when the combined invoice title does not contain the rule label.
+    $combinedTitle = 'Combined Final Exam Charges';
+    $combinedUpdate = $conn->prepare('UPDATE fee_invoices SET title = ? WHERE id = ? AND institution_id = ?');
+    $combinedUpdate->bind_param('sii', $combinedTitle, $boardInvoiceA, $tenantA);
+    $combinedUpdate->execute();
+    $combinedUpdate->close();
+    $boardItem = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Board clearance fee', 'sbte_board', 500.00, 0.00, 0.00, 1)");
+    $boardItem->bind_param('ii', $tenantA, $boardInvoiceA);
+    $boardItem->execute();
+    $boardItemId = (int)$conn->insert_id;
+    $boardItem->close();
+
     $eligA = $serviceA->checkAdmitCardEligibility($studentA);
     exam_policy_assert(($eligA['success'] ?? false) === true, 'Checked Tenant A admit-card eligibility');
     exam_policy_assert(($eligA['eligible'] ?? true) === false, 'Tenant A is blocked by unpaid configured board fee');
     exam_policy_assert(count($eligA['blocked_reasons']) === 1 && str_contains($eligA['blocked_reasons'][0], 'Board clearance fee'), 'Tenant A block reason names the configured fee head');
 
-    $conn->query("UPDATE fee_invoices SET paid_amount = total_amount, status = 'paid' WHERE institution_id = {$tenantA} AND student_id = {$studentA} AND title = 'Board clearance fee'");
+    $blockedReport = $serviceA->getAdmitCardClearanceReport(null, ['clearance_status' => 'blocked']);
+    exam_policy_assert($blockedReport['total_students'] === 1 && $blockedReport['blocked_count'] === 1, 'Clearance report returns the blocked Tenant A student');
+    exam_policy_assert(abs((float)$blockedReport['rows'][0]['blocking_balance'] - 500.00) < 0.01, 'Clearance report uses the stored item balance from a combined invoice');
+    exam_policy_assert($blockedReport['rows'][0]['rules_passed'] === 1 && $blockedReport['rows'][0]['rules_total'] === 2, 'Clearance report exposes per-rule pass counts');
+
+    $conn->query("UPDATE fee_invoices SET paid_amount = total_amount, status = 'paid' WHERE id = {$boardInvoiceA} AND institution_id = {$tenantA}");
+    $conn->query("UPDATE fee_invoice_items SET paid_amount = amount - discount_amount WHERE id = {$boardItemId} AND institution_id = {$tenantA}");
     $eligACleared = $serviceA->checkAdmitCardEligibility($studentA);
     exam_policy_assert(($eligACleared['eligible'] ?? false) === true, 'Tenant A becomes eligible after configured fee clearance');
+
+    $eligibleReport = $serviceA->getAdmitCardClearanceReport(null, ['clearance_status' => 'eligible', 'search' => $rollA]);
+    exam_policy_assert($eligibleReport['total_students'] === 1 && $eligibleReport['eligible_count'] === 1, 'Clearance report status and roll-number filters return the cleared student');
 
     $eligB = $serviceB->checkAdmitCardEligibility($studentB);
     exam_policy_assert(($eligB['success'] ?? false) === true, 'Checked Tenant B admit-card eligibility');
@@ -164,6 +187,37 @@ try {
 
     $crossTenant = $serviceA->checkAdmitCardEligibility($studentB);
     exam_policy_assert(($crossTenant['success'] ?? true) === false, 'Tenant A service cannot check Tenant B student');
+
+    $noRules = $serviceA->savePolicy([
+        'name' => 'DEV_TEST No Clearance Rules',
+        'board_label' => 'SBTE',
+        'result_label' => 'Board Result',
+        'components' => [
+            ['component_key' => 'sessional', 'label' => 'Sessional', 'weight_percentage' => 20, 'max_marks' => 100],
+            ['component_key' => 'board', 'label' => 'Board', 'weight_percentage' => 80, 'max_marks' => 100],
+        ],
+        'clearance_rules' => [],
+    ]);
+    $noRulesPolicy = (int)$noRules['id'];
+    $noRulesEligibility = $serviceA->checkAdmitCardEligibility($studentA, $noRulesPolicy);
+    exam_policy_assert(($noRulesEligibility['success'] ?? true) === false && ($noRulesEligibility['eligible'] ?? true) === false, 'Admit-card eligibility fails closed when a policy has no active clearance rules');
+    $noRulesReport = $serviceA->getAdmitCardClearanceReport(null, ['policy_id' => $noRulesPolicy]);
+    exam_policy_assert($noRulesReport['configuration_status'] === 'no_rules' && $noRulesReport['not_configured_count'] === 1, 'Clearance report marks students not configured when the selected policy has no rules');
+
+    $tmpCsv = __DIR__ . '/tmp_exam_clearance_' . bin2hex(random_bytes(4)) . '.php';
+    $runner = "<?php\n"
+        . "require_once " . var_export(__DIR__ . '/../connection/db_config.php', true) . ";\n"
+        . "require_once " . var_export(__DIR__ . '/../includes/ExamPolicyService.php', true) . ";\n"
+        . "(new ExamPolicyService(\$conn, {$tenantA}))->exportAdmitCardClearanceCsv(null, ['policy_id' => {$policyA}]);\n";
+    file_put_contents($tmpCsv, $runner);
+    try {
+        $csvOutput = shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmpCsv));
+    } finally {
+        if (file_exists($tmpCsv)) @unlink($tmpCsv);
+    }
+    $csvLines = array_values(array_filter(array_map('trim', explode("\n", (string)$csvOutput))));
+    $csvRows = array_map('str_getcsv', $csvLines);
+    exam_policy_assert(count($csvRows) >= 3 && count($csvRows[0]) === 15 && count($csvRows[1]) === 15 && count(end($csvRows)) === 15, 'Clearance CSV preserves an exact 15-column header, data, and summary shape');
 
     $invalid = $serviceA->savePolicy([
         'name' => 'Broken Policy',
@@ -173,6 +227,18 @@ try {
         ],
     ]);
     exam_policy_assert(($invalid['success'] ?? true) === false, 'Rejects policies whose component weights do not total 100%');
+
+    $invalidLinkedRule = $serviceA->savePolicy([
+        'name' => 'Broken Linked Clearance Policy',
+        'components' => [
+            ['component_key' => 'internal', 'label' => 'Internal', 'weight_percentage' => 50, 'max_marks' => 100],
+            ['component_key' => 'external', 'label' => 'External', 'weight_percentage' => 50, 'max_marks' => 100],
+        ],
+        'clearance_rules' => [
+            ['fee_head_label' => 'Foreign fee item', 'fee_plan_item_id' => 999999999, 'required_status' => 'zero_balance'],
+        ],
+    ]);
+    exam_policy_assert(($invalidLinkedRule['success'] ?? true) === false, 'Rejects clearance rules linked outside the institution fee-plan boundary');
 
     echo "\n>>> ALL MODULE E EXAM POLICY TESTS PASSED <<<\n\n";
 } catch (Throwable $e) {
@@ -198,6 +264,11 @@ try {
         $conn->query("DELETE FROM admit_card_clearance_rules WHERE policy_id = {$policyB}");
         $conn->query("DELETE FROM exam_policy_components WHERE policy_id = {$policyB}");
         $conn->query("DELETE FROM exam_policies WHERE id = {$policyB}");
+    }
+    if ($noRulesPolicy > 0) {
+        $conn->query("DELETE FROM admit_card_clearance_rules WHERE policy_id = {$noRulesPolicy}");
+        $conn->query("DELETE FROM exam_policy_components WHERE policy_id = {$noRulesPolicy}");
+        $conn->query("DELETE FROM exam_policies WHERE id = {$noRulesPolicy}");
     }
     if ($tenantA > 0) {
         $conn->query("DELETE FROM institutions WHERE id = {$tenantA}");

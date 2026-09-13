@@ -15,9 +15,151 @@ require_once __DIR__ . '/cli_only.php';
  *   --dry-run                  Inspect files and report planned operations without DB writes (default)
  *   --execute                  Execute migration (requires --institution-id=<ID>)
  *   --institution-id=<ID>      Target institution ID for multi-tenant scoping
+ *   --generate-manifest=<path> Generate an unapproved execution manifest
+ *   --approve-manifest=<path>  Approve a generated manifest using APP_KEY HMAC
+ *   --approved-by=<identity>   Required operator identity for manifest approval
+ *   --manifest=<path>          Approved manifest required by --execute
  *   --format=<text|json>       Output format: text or json (default: text)
  *   --help, -h                 Display help and exit
  */
+
+/**
+ * Classifies migration warnings into security and severity tiers
+ */
+class FoxProWarningClassifier {
+    public const SEVERITY_BLOCKING = 'blocking';
+    public const SEVERITY_REVIEW_REQUIRED = 'review_required';
+    public const SEVERITY_INFORMATIONAL = 'informational';
+
+    public static function classify(string $message): string {
+        $lower = strtolower($message);
+
+        if (
+            str_contains($lower, 'unbalanced') ||
+            str_contains($lower, 'cannot be resolved') ||
+            str_contains($lower, 'missing or empty roll_no') ||
+            str_contains($lower, 'premature eof') ||
+            str_contains($lower, 'truncated record') ||
+            str_contains($lower, 'unapproved table') ||
+            str_contains($lower, 'hash mismatch') ||
+            str_contains($lower, 'tamper') ||
+            str_contains($lower, 'institution mismatch') ||
+            str_contains($lower, 'source directory mismatch') ||
+            str_contains($lower, 'negative fee amount') ||
+            str_contains($lower, 'negative amount') ||
+            str_contains($lower, '[blocking]')
+        ) {
+            return self::SEVERITY_BLOCKING;
+        }
+
+        if (
+            str_contains($lower, 'duplicate') ||
+            str_contains($lower, 'conflict') ||
+            str_contains($lower, 'orphan') ||
+            str_contains($lower, 'unmatched') ||
+            str_contains($lower, 'missing') ||
+            str_contains($lower, 'invalid date') ||
+            str_contains($lower, 'malformed date') ||
+            str_contains($lower, 'parse failure') ||
+            str_contains($lower, 'unexpected logical') ||
+            str_contains($lower, 'unknown') ||
+            str_contains($lower, 'unrecognized') ||
+            str_contains($lower, 'non-positive') ||
+            str_contains($lower, '[review_required]')
+        ) {
+            return self::SEVERITY_REVIEW_REQUIRED;
+        }
+
+        return self::SEVERITY_INFORMATIONAL;
+    }
+
+    public static function classifyAll(array $warnings): array {
+        $result = [
+            self::SEVERITY_BLOCKING => [],
+            self::SEVERITY_REVIEW_REQUIRED => [],
+            self::SEVERITY_INFORMATIONAL => []
+        ];
+        foreach ($warnings as $w) {
+            $msg = is_array($w) ? ($w['message'] ?? '') : (string)$w;
+            $sev = is_array($w) && isset($w['severity']) ? $w['severity'] : self::classify($msg);
+            $result[$sev][] = $msg;
+        }
+        return $result;
+    }
+}
+
+/**
+ * Security and allowlist governance for production FoxPro imports
+ */
+class FoxProMigrationSecurity {
+    /**
+     * Explicit allowlist of DBF tables permitted in --execute mode
+     */
+    public const ALLOWED_EXECUTE_DBFS = [
+        'addmition.dbf',
+        'student.dbf',
+        'students.dbf',
+        'voucher_mas.dbf',
+        'voucher_det.dbf',
+        'other_fee.dbf',
+        'other_fee_ii.dbf',
+        'fee.dbf',
+        'feerec.dbf',
+        'voucher.dbf',
+        'vouchers.dbf'
+    ];
+
+    public static function isAllowedForExecute(string $filename): bool {
+        return in_array(strtolower(basename($filename)), self::ALLOWED_EXECUTE_DBFS, true);
+    }
+
+    private static function canonicalize($value) {
+        if (!is_array($value)) {
+            return $value;
+        }
+
+        if (!array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
+        foreach ($value as $key => $item) {
+            $value[$key] = self::canonicalize($item);
+        }
+        return $value;
+    }
+
+    private static function getApprovalKey(): string {
+        require_once __DIR__ . '/../includes/EnvLoader.php';
+        EnvLoader::load();
+
+        $key = defined('APP_ENCRYPTION_KEY')
+            ? (string)APP_ENCRYPTION_KEY
+            : (string)($_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: '');
+        if ($key === '') {
+            throw new RuntimeException('APP_KEY is required to approve or verify a migration manifest.');
+        }
+        return $key;
+    }
+
+    public static function computeApprovalHash(array $manifest): string {
+        unset($manifest['approval_hash']);
+        $payload = json_encode(self::canonicalize($manifest), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($payload === false) {
+            throw new RuntimeException('Unable to serialize migration manifest for approval.');
+        }
+        return hash_hmac('sha256', $payload, self::getApprovalKey());
+    }
+
+    public static function computePlanHash(array $manifest): string {
+        foreach (['mode', 'manifest_version', 'migration_tool_sha256', 'created_at', 'approved', 'approved_by', 'approved_at', 'approval_hash', 'plan_sha256'] as $field) {
+            unset($manifest[$field]);
+        }
+        $payload = json_encode(self::canonicalize($manifest), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($payload === false) {
+            throw new RuntimeException('Unable to serialize migration plan.');
+        }
+        return hash('sha256', $payload);
+    }
+}
 
 class FoxProDbfReader {
     /**
@@ -384,6 +526,68 @@ class FoxProStudentMapper {
         return null;
     }
 
+    public static function installmentAcademicYear(int $installmentNo): int {
+        if (in_array($installmentNo, [1, 2, 3, 10, 13, 14], true)) return 1;
+        if (in_array($installmentNo, [4, 5, 6, 11], true)) return 2;
+        return 3;
+    }
+
+    /**
+     * Normalize the 14 FoxPro installment slots and three annual balance inputs.
+     */
+    public static function buildInstallmentSnapshot(array $legacy): array {
+        $truthy = static function ($value): bool {
+            if (is_bool($value)) return $value;
+            return in_array(strtoupper(trim((string)$value)), ['1', 'T', 'Y', '.T.', 'TRUE'], true);
+        };
+        $date = static function ($value): ?string {
+            return self::normalizeDate($value === null ? null : (string)$value);
+        };
+
+        $installments = [];
+        $paidByYear = [1 => 0.0, 2 => 0.0, 3 => 0.0];
+        $hasData = false;
+        for ($number = 1; $number <= 14; $number++) {
+            $year = self::installmentAcademicYear($number);
+            $amount = max(0.0, (float)($legacy['AMOUNT' . $number] ?? 0));
+            $paidFlag = $truthy($legacy['AM' . $number] ?? false);
+            $legacyDate = $date($legacy['DATE' . $number] ?? null);
+            $challan = trim((string)($legacy['V_NO' . $number] ?? ''));
+            $paymentDate = $date($legacy['DA' . $number] ?? null);
+            $paymentTime = trim((string)($legacy['TM' . $number] ?? ''));
+            $cashier = trim((string)($legacy['NAM' . $number] ?? ''));
+            $paidByYear[$year] += $amount;
+            if ($amount > 0 || $paidFlag || $legacyDate || $challan !== '' || $paymentDate || $paymentTime !== '' || $cashier !== '') $hasData = true;
+            $installments[] = [
+                'installment_no' => $number,
+                'academic_year_no' => $year,
+                'legacy_date' => $legacyDate,
+                'challan_number' => $challan !== '' ? $challan : null,
+                'paid_flag' => $paidFlag,
+                'paid_amount' => round($amount, 2),
+                'payment_date' => $paymentDate,
+                'payment_time' => $paymentTime !== '' ? $paymentTime : null,
+                'cashier_code' => $cashier !== '' ? $cashier : null,
+            ];
+        }
+
+        $years = [];
+        for ($year = 1; $year <= 3; $year++) {
+            $ceiling = max(0.0, (float)($legacy['AMOUNTA' . $year] ?? 0));
+            $retained = max(0.0, (float)($legacy['RET_AMOUN' . $year] ?? 0));
+            if ($ceiling > 0 || $retained > 0) $hasData = true;
+            $years[] = [
+                'academic_year_no' => $year,
+                'annual_ceiling' => round($ceiling, 2),
+                'recorded_paid' => round($paidByYear[$year], 2),
+                'retained_credit' => round($retained, 2),
+                'balance_amount' => round($ceiling - $paidByYear[$year] - $retained, 2),
+            ];
+        }
+
+        return ['has_data' => $hasData, 'installments' => $installments, 'years' => $years];
+    }
+
     /**
      * Build detailed student/admission dry-run import plan
      */
@@ -421,7 +625,7 @@ class FoxProStudentMapper {
         $validTechCodes = self::STANDARD_TECH_CODES;
         $tenantValidationSkipped = true;
         if ($conn instanceof mysqli && $institutionId !== null && $institutionId > 0) {
-            $stmt = $conn->prepare("SELECT code FROM technologies WHERE institution_id = ?");
+            $stmt = $conn->prepare("SELECT t.code FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ?");
             if ($stmt) {
                 $stmt->bind_param("i", $institutionId);
                 $stmt->execute();
@@ -516,6 +720,20 @@ class FoxProStudentMapper {
                 $valStr = trim((string)$parsed);
                 return $valStr === '' ? null : $valStr;
             };
+            $getExactField = function(string $fieldName) use ($fieldOffsets, $rawRecord, $encoding, $tableName, $r, &$rowWarnings) {
+                if (!isset($fieldOffsets[$fieldName])) return null;
+                $info = $fieldOffsets[$fieldName];
+                return FoxProDbfReader::parseFieldValue(
+                    substr($rawRecord, $info['offset'], $info['length']),
+                    $info['type'],
+                    $info['decimals'],
+                    $encoding,
+                    $tableName,
+                    $fieldName,
+                    $r,
+                    $rowWarnings
+                );
+            };
 
             $rollNoRaw      = $getFieldValue('roll_no');
             $oldRollNoRaw   = $getFieldValue('old_roll_no');
@@ -536,6 +754,17 @@ class FoxProStudentMapper {
             $techProgram = $techRaw !== null ? trim($techRaw) : null;
             $sessionYear = $sessionYearRaw !== null ? trim($sessionYearRaw) : null;
             $admissionDate = self::normalizeDate($admDateRaw);
+            $legacyInstallmentFields = [];
+            foreach (['AMOUNTA1', 'AMOUNTA2', 'AMOUNTA3', 'RET_AMOUN1', 'RET_AMOUN2', 'RET_AMOUN3'] as $fieldName) {
+                $legacyInstallmentFields[$fieldName] = $getExactField($fieldName);
+            }
+            for ($installmentNo = 1; $installmentNo <= 14; $installmentNo++) {
+                foreach (['DATE', 'V_NO', 'AMOUNT', 'AM', 'DA', 'TM', 'NAM'] as $prefix) {
+                    $fieldName = $prefix . $installmentNo;
+                    $legacyInstallmentFields[$fieldName] = $getExactField($fieldName);
+                }
+            }
+            $installmentSnapshot = self::buildInstallmentSnapshot($legacyInstallmentFields);
 
             // Direct-second-year lateral detection
             $isDirect2ndYear = false;
@@ -653,7 +882,10 @@ class FoxProStudentMapper {
                     'admission_date'     => $admissionDate,
                     'is_direct_2nd_year' => $isDirect2ndYear
                 ],
-                'planned_target_tables'    => ['students', 'admissions'],
+                'planned_installment_snapshot' => $installmentSnapshot['has_data'] ? $installmentSnapshot : null,
+                'planned_target_tables'    => $installmentSnapshot['has_data']
+                    ? ['students', 'fee_legacy_installments', 'fee_legacy_year_balances']
+                    : ['students'],
                 'warnings'                 => $rowWarnings
             ];
         }
@@ -884,7 +1116,7 @@ class FoxProFeeMapper {
         $tenantValidationSkipped = true;
         $notes = [];
         if ($conn instanceof mysqli && $institutionId !== null && $institutionId > 0) {
-            $stmt = $conn->prepare("SELECT roll_no, CONCAT(COALESCE(first_name,''), ' ', COALESCE(last_name,'')) AS full_name FROM students WHERE institution_id = ?");
+            $stmt = $conn->prepare("SELECT roll_no, name AS full_name FROM students WHERE institution_id = ?");
             if ($stmt) {
                 $stmt->bind_param("i", $institutionId);
                 $stmt->execute();
@@ -2087,14 +2319,17 @@ class FoxProMigrator {
      */
     public static function parseArgs(array $argv): array {
         $options = [
-            'mode'           => 'dry-run',
-            'source'         => null,
-            'institution_id' => null,
-            'format'         => 'text',
-            'encoding'       => 'CP1252',
-            'sample_size'    => 5,
-            'manifest'       => null,
-            'help'           => false
+            'mode'              => 'dry-run',
+            'source'            => null,
+            'institution_id'    => null,
+            'format'            => 'text',
+            'encoding'          => 'CP1252',
+            'sample_size'       => 5,
+            'manifest'          => null,
+            'generate_manifest' => null,
+            'approve_manifest'  => null,
+            'approved_by'       => null,
+            'help'              => false
         ];
 
         for ($i = 1; $i < count($argv); $i++) {
@@ -2134,10 +2369,139 @@ class FoxProMigrator {
                 $options['manifest'] = trim(substr($arg, 11));
             } elseif ($arg === '--manifest' && isset($argv[$i + 1])) {
                 $options['manifest'] = trim($argv[++$i]);
+            } elseif (str_starts_with($arg, '--generate-manifest=')) {
+                $options['generate_manifest'] = trim(substr($arg, 20));
+            } elseif ($arg === '--generate-manifest' && isset($argv[$i + 1])) {
+                $options['generate_manifest'] = trim($argv[++$i]);
+            } elseif (str_starts_with($arg, '--approve-manifest=')) {
+                $options['approve_manifest'] = trim(substr($arg, 19));
+            } elseif ($arg === '--approve-manifest' && isset($argv[$i + 1])) {
+                $options['approve_manifest'] = trim($argv[++$i]);
+            } elseif (str_starts_with($arg, '--approved-by=')) {
+                $options['approved_by'] = trim(substr($arg, 14));
+            } elseif ($arg === '--approved-by' && isset($argv[$i + 1])) {
+                $options['approved_by'] = trim($argv[++$i]);
             }
         }
 
         return $options;
+    }
+
+    /**
+     * Generate an auditable migration manifest file binding source hashes, file list, and target institution
+     */
+    public function generateManifestFile(string $sourceDir, array $options, string $manifestPath): int {
+        $manifest = $this->buildMigrationManifest($sourceDir, $options);
+        if (isset($manifest['_scan_error'])) {
+            $this->printError("Failed to open source directory: {$sourceDir}");
+            return 1;
+        }
+
+        $manifest['manifest_version'] = '1.0';
+        $manifest['migration_tool_sha256'] = hash_file('sha256', __FILE__);
+        $manifest['created_at'] = gmdate('c');
+        $manifest['approved'] = false;
+        $manifest['approved_by'] = null;
+        $manifest['approved_at'] = null;
+        $manifest['approval_hash'] = null;
+
+        $dir = dirname($manifestPath);
+        if (!is_dir($dir) && !@mkdir($dir, 0777, true) && !is_dir($dir)) {
+            $this->printError("Failed to create directory for manifest: {$dir}");
+            return 1;
+        }
+
+        $json = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if (file_put_contents($manifestPath, $json) === false) {
+            $this->printError("Failed to write manifest file: {$manifestPath}");
+            return 1;
+        }
+
+        $counts = $manifest['warning_counts'] ?? ['blocking' => 0, 'review_required' => 0, 'informational' => 0];
+        echo "Manifest generated successfully:\n";
+        echo "  Path: " . (realpath($manifestPath) ?: $manifestPath) . "\n";
+        echo "  Target Institution: #" . ($manifest['target_institution_id'] ?? '[none]') . "\n";
+        echo "  Files Tracked: " . count($manifest['source_files'] ?? []) . "\n";
+        echo "  Warnings: Blocking: {$counts['blocking']}, Review Required: {$counts['review_required']}, Informational: {$counts['informational']}\n";
+        echo "  Status: Unapproved (run with --approve-manifest=" . escapeshellarg($manifestPath) . " to approve)\n";
+
+        return 0;
+    }
+
+    /**
+     * Approve a migration manifest, binding source directory, file hashes, institution, and warning totals
+     */
+    public function approveManifestFile(string $manifestPath, string $approvedBy): int {
+        if (!file_exists($manifestPath) || !is_readable($manifestPath)) {
+            $this->printError("Manifest file not found or unreadable: {$manifestPath}");
+            return 1;
+        }
+
+        $content = file_get_contents($manifestPath);
+        $manifest = json_decode($content, true);
+        if (!is_array($manifest)) {
+            $this->printError("Invalid JSON in manifest file: {$manifestPath}");
+            return 1;
+        }
+
+        $approvedBy = trim($approvedBy);
+        if ($approvedBy === '' || strlen($approvedBy) > 120 || preg_match('/[\x00-\x1F\x7F]/', $approvedBy)) {
+            $this->printError('Cannot approve manifest: --approved-by must be an explicit printable identity of 1 to 120 characters.');
+            return 1;
+        }
+
+        $sourceDir = $manifest['source'] ?? '';
+        $targetInstId = (int)($manifest['target_institution_id'] ?? 0);
+        $sourceFiles = $manifest['source_files'] ?? [];
+        $counts = $manifest['warning_counts'] ?? ['blocking' => 0, 'review_required' => 0, 'informational' => 0];
+
+        if ($targetInstId <= 0) {
+            $this->printError("Cannot approve manifest: Target institution ID is missing or invalid.");
+            return 1;
+        }
+
+        // Check for unapproved tables
+        $unapproved = [];
+        foreach ($sourceFiles as $fname => $finfo) {
+            if (!FoxProMigrationSecurity::isAllowedForExecute($fname)) {
+                $unapproved[] = $fname;
+            }
+        }
+        if (!empty($unapproved)) {
+            $this->printError("Cannot approve manifest: Contains unapproved table(s): " . implode(', ', $unapproved) . ". Execute mode allowlist only permits: " . implode(', ', FoxProMigrationSecurity::ALLOWED_EXECUTE_DBFS));
+            return 1;
+        }
+
+        // Check blocking warnings
+        if (($counts['blocking'] ?? 0) > 0) {
+            $this->printError("Cannot approve manifest: Contains {$counts['blocking']} blocking warning(s). Execute mode requires 0 blocking warnings.");
+            return 1;
+        }
+
+        $manifest['approved'] = true;
+        $manifest['approved_by'] = $approvedBy;
+        $manifest['approved_at'] = gmdate('c');
+        try {
+            $manifest['plan_sha256'] = FoxProMigrationSecurity::computePlanHash($manifest);
+            $manifest['approval_hash'] = FoxProMigrationSecurity::computeApprovalHash($manifest);
+        } catch (RuntimeException $e) {
+            $this->printError('Cannot approve manifest: ' . $e->getMessage());
+            return 1;
+        }
+
+        $json = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+        if (file_put_contents($manifestPath, $json) === false) {
+            $this->printError("Failed to save approved manifest: {$manifestPath}");
+            return 1;
+        }
+
+        echo "Manifest approved successfully:\n";
+        echo "  Path: " . (realpath($manifestPath) ?: $manifestPath) . "\n";
+        echo "  Approved By: {$approvedBy}\n";
+        echo "  Approval HMAC: {$manifest['approval_hash']}\n";
+        echo "  Target Institution: #{$targetInstId}\n";
+
+        return 0;
     }
 
     /**
@@ -2151,6 +2515,11 @@ class FoxProMigrator {
             return 0;
         }
 
+        // 1. Handle Approve Manifest Mode (does not require --source)
+        if (!empty($options['approve_manifest'])) {
+            return $this->approveManifestFile($options['approve_manifest'], (string)($options['approved_by'] ?? ''));
+        }
+
         // Validate source directory
         $source = $options['source'];
         if (empty($source) || !is_dir($source)) {
@@ -2158,7 +2527,12 @@ class FoxProMigrator {
             return 1;
         }
 
-        // Handle Execute Mode
+        // 2. Handle Generate Manifest Mode
+        if (!empty($options['generate_manifest'])) {
+            return $this->generateManifestFile($source, $options, $options['generate_manifest']);
+        }
+
+        // 3. Handle Execute Mode
         if ($options['mode'] === 'execute') {
             $instId = $options['institution_id'];
             if (empty($instId) || !is_int($instId) || $instId <= 0) {
@@ -2180,7 +2554,7 @@ class FoxProMigrator {
             return $this->runExecute($source, $options, $instId, $db);
         }
 
-        // Handle Dry-Run Mode (Default)
+        // 4. Handle Dry-Run Mode (Default)
         return $this->runDryRun($source, $options);
     }
 
@@ -2247,6 +2621,7 @@ class FoxProMigrator {
         }
 
         $tablesReport           = [];
+        $sourceFiles            = [];
         $allWarnings            = [];
         $studentPlans           = [];
         $feePlans               = [];
@@ -2255,6 +2630,8 @@ class FoxProMigrator {
         $totalActiveRecords     = 0;
         $totalDeletedRecords    = 0;
         $totalPlannedStudents   = 0;
+        $totalPlannedLegacyYearBalances = 0;
+        $totalPlannedLegacyInstallments = 0;
         $totalDirect2ndYear     = 0;
         $totalDuplicates        = 0;
         $totalConflicts         = 0;
@@ -2280,16 +2657,30 @@ class FoxProMigrator {
                 'encoding'    => $options['encoding'],
                 'sample_size' => $options['sample_size']
             ]);
+            $fName = basename($filePath);
+            $isAllowed = FoxProMigrationSecurity::isAllowedForExecute($fName);
+            $sourceFiles[$fName] = [
+                'filename'               => $fName,
+                'sha256'                 => file_exists($filePath) ? hash_file('sha256', $filePath) : '',
+                'size'                   => file_exists($filePath) ? filesize($filePath) : 0,
+                'record_count'           => (int)($meta['record_count'] ?? 0),
+                'is_allowed_for_execute' => $isAllowed
+            ];
+
             if (!$meta) {
                 $errTable = [
-                    'file_name' => basename($filePath),
+                    'file_name' => $fName,
                     'status'    => 'error',
                     'message'   => 'Failed to parse DBF binary header.',
-                    'warnings'  => ["Failed to parse DBF binary header for " . basename($filePath)]
+                    'warnings'  => ["Failed to parse DBF binary header for " . $fName]
                 ];
                 $tablesReport[] = $errTable;
-                $allWarnings[]  = "Failed to parse DBF binary header for " . basename($filePath);
+                $allWarnings[]  = "Failed to parse DBF binary header for " . $fName;
                 continue;
+            }
+
+            if (($options['mode'] ?? '') === 'execute' && !$isAllowed) {
+                $meta['warnings'][] = "Table '{$fName}' is not in the execute mode allowlist. Execution blocked.";
             }
 
             $target = self::mapTargetTable($meta['table_name']);
@@ -2316,6 +2707,11 @@ class FoxProMigrator {
 
                 // Index planned rolls for student cross-referencing
                 foreach ($studentPlan['planned_records'] as $pRec) {
+                    $snapshot = $pRec['planned_installment_snapshot'] ?? null;
+                    if ($snapshot) {
+                        $totalPlannedLegacyYearBalances += count($snapshot['years'] ?? []);
+                        $totalPlannedLegacyInstallments += count($snapshot['installments'] ?? []);
+                    }
                     $pRoll = $pRec['planned_student_identity']['roll_no'] ?? null;
                     if ($pRoll !== null && $pRoll !== '') {
                         $normPRoll = strtoupper(trim($pRoll));
@@ -2441,6 +2837,13 @@ class FoxProMigrator {
             $tablesReport[] = $meta;
         }
 
+        $classifiedWarnings = FoxProWarningClassifier::classifyAll($allWarnings);
+        $warningCounts = [
+            'blocking'        => count($classifiedWarnings[FoxProWarningClassifier::SEVERITY_BLOCKING]),
+            'review_required' => count($classifiedWarnings[FoxProWarningClassifier::SEVERITY_REVIEW_REQUIRED]),
+            'informational'   => count($classifiedWarnings[FoxProWarningClassifier::SEVERITY_INFORMATIONAL]),
+        ];
+
         return [
             'status'                => 'success',
             'mode'                  => $options['mode'] ?? 'dry-run',
@@ -2454,8 +2857,11 @@ class FoxProMigrator {
                 'active_records'                     => $totalActiveRecords,
                 'deleted_records'                    => $totalDeletedRecords,
                 'total_warnings'                     => count($allWarnings),
+                'warning_counts'                     => $warningCounts,
                 'database_writes'                    => 0,
                 'planned_students_count'             => $totalPlannedStudents,
+                'planned_legacy_year_balances_count' => $totalPlannedLegacyYearBalances,
+                'planned_legacy_installments_count'  => $totalPlannedLegacyInstallments,
                 'direct_second_year_count'           => $totalDirect2ndYear,
                 'student_duplicates_count'           => $totalDuplicates,
                 'student_conflicts_count'            => $totalConflicts,
@@ -2471,6 +2877,13 @@ class FoxProMigrator {
                 'voucher_duplicate_count'            => $totalVoucherDuplicates,
                 'voucher_fee_cross_references_count' => $totalVoucherFeeCrossRefs
             ],
+            'source_files'             => $sourceFiles,
+            'warning_counts'           => $warningCounts,
+            'classified_warnings'      => $classifiedWarnings,
+            'approved'                 => false,
+            'approved_by'              => null,
+            'approved_at'              => null,
+            'approval_hash'            => null,
             'student_admissions_plan'  => $studentPlans,
             'fee_payments_plan'        => $feePlans,
             'accounting_vouchers_plan' => $voucherPlans,
@@ -2501,6 +2914,8 @@ class FoxProMigrator {
         $totalActiveRecords     = $s['active_records'];
         $totalDeletedRecords    = $s['deleted_records'];
         $totalPlannedStudents   = $s['planned_students_count'];
+        $totalPlannedLegacyYearBalances = $s['planned_legacy_year_balances_count'] ?? 0;
+        $totalPlannedLegacyInstallments = $s['planned_legacy_installments_count'] ?? 0;
         $totalDirect2ndYear     = $s['direct_second_year_count'];
         $totalDuplicates        = $s['student_duplicates_count'];
         $totalConflicts         = $s['student_conflicts_count'];
@@ -2714,10 +3129,12 @@ class FoxProMigrator {
             echo "STUDENT PROFILE & ADMISSIONS IMPORT SUMMARY (MODULE G):\n";
             echo "-----------------------------------------------------------------\n";
             echo " Total Planned Active Students : " . number_format($totalPlannedStudents) . "\n";
+            echo " Planned Annual Balance Rows   : " . number_format($totalPlannedLegacyYearBalances) . "\n";
+            echo " Planned Installment Audit Rows: " . number_format($totalPlannedLegacyInstallments) . "\n";
             echo " Direct Second Year Candidates : " . number_format($totalDirect2ndYear) . "\n";
             echo " Flagged Duplicate Roll Numbers: " . number_format($totalDuplicates) . "\n";
             echo " Flagged Name Conflicts        : " . number_format($totalConflicts) . "\n";
-            echo " Target Domain Tables          : students, admissions\n";
+            echo " Target Domain Tables          : students, fee_legacy_year_balances, fee_legacy_installments\n";
             echo " State Mutation                : 0 database writes (Manifest plan only)\n\n";
         }
 
@@ -2778,12 +3195,120 @@ class FoxProMigrator {
      * Idempotent: students already existing by roll_no are skipped (logged), not overwritten.
      */
     private function runExecute(string $sourceDir, array $options, int $instId, mysqli $db): int {
+        // Enforce Manifest Approval Gate for Execute Mode
+        if (empty($options['manifest'])) {
+            $this->printError("--execute mode requires an approved manifest via --manifest=<path>.");
+            return 1;
+        }
+
+        $manifestPath = $options['manifest'];
+        if (!file_exists($manifestPath) || !is_readable($manifestPath)) {
+            $this->printError("Manifest file not found or unreadable: {$manifestPath}");
+            return 1;
+        }
+
+        $approvedManifest = json_decode(file_get_contents($manifestPath), true);
+        if (!is_array($approvedManifest)) {
+            $this->printError("Invalid JSON in manifest file: {$manifestPath}");
+            return 1;
+        }
+
+        if (empty($approvedManifest['approved'])) {
+            $this->printError("Manifest is not approved: {$manifestPath}. Execute mode requires an approved manifest.");
+            return 1;
+        }
+
+        if ((int)($approvedManifest['target_institution_id'] ?? 0) !== $instId) {
+            $this->printError("Institution mismatch: Manifest approved for institution #{$approvedManifest['target_institution_id']}, but execute requested for #{$instId}.");
+            return 1;
+        }
+
+        $normManifestDir = str_replace('\\', '/', realpath($approvedManifest['source']) ?: $approvedManifest['source']);
+        $normSourceDir = str_replace('\\', '/', realpath($sourceDir) ?: $sourceDir);
+        if (strcasecmp($normManifestDir, $normSourceDir) !== 0) {
+            $this->printError("Source directory mismatch: Manifest source '{$normManifestDir}' does not match execute source '{$normSourceDir}'.");
+            return 1;
+        }
+
+        try {
+            $expectedHash = FoxProMigrationSecurity::computeApprovalHash($approvedManifest);
+        } catch (RuntimeException $e) {
+            $this->printError('Manifest approval verification failed: ' . $e->getMessage());
+            return 1;
+        }
+        if (!hash_equals($expectedHash, (string)($approvedManifest['approval_hash'] ?? ''))) {
+            $this->printError("Manifest approval HMAC verification failed: Manifest content or approval signature has been tampered with.");
+            return 1;
+        }
+
+        $approvedToolHash = (string)($approvedManifest['migration_tool_sha256'] ?? '');
+        $currentToolHash = (string)hash_file('sha256', __FILE__);
+        if ($approvedToolHash === '' || !hash_equals($approvedToolHash, $currentToolHash)) {
+            $this->printError('Migration tool changed after manifest generation. Generate and approve a new manifest before execution.');
+            return 1;
+        }
+
+        // Verify that source files on disk match the approved manifest hashes exactly
+        $sourceFiles = $approvedManifest['source_files'] ?? [];
+        foreach ($sourceFiles as $fname => $info) {
+            $fPath = rtrim($sourceDir, '/\\') . DIRECTORY_SEPARATOR . $fname;
+            if (!file_exists($fPath)) {
+                $this->printError("Source file missing after approval: {$fname}");
+                return 1;
+            }
+            if (!FoxProMigrationSecurity::isAllowedForExecute($fname)) {
+                $this->printError("Unapproved table in approved manifest: {$fname}. Execute mode allowlist only permits: " . implode(', ', FoxProMigrationSecurity::ALLOWED_EXECUTE_DBFS));
+                return 1;
+            }
+            $currentHash = hash_file('sha256', $fPath);
+            if (!hash_equals($info['sha256'] ?? '', $currentHash)) {
+                $this->printError("Source file changed after approval: {$fname} (hash mismatch). Expected {$info['sha256']}, got {$currentHash}.");
+                return 1;
+            }
+        }
+
+        // Check for unapproved or extra tables in source directory
+        $diskFiles = @scandir($sourceDir);
+        if ($diskFiles !== false) {
+            foreach ($diskFiles as $df) {
+                if ($df === '.' || $df === '..') continue;
+                if (preg_match('/\.dbf$/i', $df)) {
+                    if (!FoxProMigrationSecurity::isAllowedForExecute($df)) {
+                        $this->printError("Unapproved table found in source directory: {$df}. Execute mode allowlist only permits: " . implode(', ', FoxProMigrationSecurity::ALLOWED_EXECUTE_DBFS));
+                        return 1;
+                    }
+                    if (!isset($sourceFiles[$df]) && !isset($sourceFiles[strtolower($df)])) {
+                        $this->printError("Unapproved table added to source directory after approval: {$df}.");
+                        return 1;
+                    }
+                }
+            }
+        }
+
+        // Check blocking warnings in manifest
+        $blockingCount = (int)($approvedManifest['warning_counts']['blocking'] ?? 0);
+        if ($blockingCount > 0) {
+            $this->printError("Manifest contains {$blockingCount} blocking warning(s). Execute mode requires 0 blocking warnings.");
+            return 1;
+        }
+
         // Build the manifest (all three passes; no DB writes during planning)
         $opts = array_merge($options, ['mode' => 'execute', 'institution_id' => $instId]);
         $manifest = $this->buildMigrationManifest($sourceDir, $opts);
 
         if (isset($manifest['_scan_error'])) {
             $this->printError("Failed to open source directory: {$sourceDir}");
+            return 1;
+        }
+
+        try {
+            $currentPlanHash = FoxProMigrationSecurity::computePlanHash($manifest);
+        } catch (RuntimeException $e) {
+            $this->printError('Migration plan verification failed: ' . $e->getMessage());
+            return 1;
+        }
+        if (!hash_equals((string)($approvedManifest['plan_sha256'] ?? ''), $currentPlanHash)) {
+            $this->printError('Migration plan changed after approval. Generate and approve a new manifest before execution.');
             return 1;
         }
 
@@ -2810,6 +3335,8 @@ class FoxProMigrator {
         // Counters
         $studentsInserted   = 0;
         $studentsSkipped    = 0;
+        $legacyYearsWritten = 0;
+        $legacyInstallmentsWritten = 0;
         $invoicesInserted   = 0;
         $paymentsInserted   = 0;
         $feeSkipped         = 0;
@@ -2846,16 +3373,52 @@ class FoxProMigrator {
                 $rollToStudentId[$normRoll] = $sid;
             }
 
+            $technologyMap = [];
+            $technologyResult = $db->prepare("SELECT t.id, t.code, t.name FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ?");
+            if ($technologyResult) {
+                $technologyResult->bind_param('i', $instId);
+                $technologyResult->execute();
+                foreach ($technologyResult->get_result()->fetch_all(MYSQLI_ASSOC) as $technology) {
+                    foreach ([$technology['code'], $technology['name']] as $key) {
+                        $key = strtoupper(trim((string)$key));
+                        if ($key !== '') $technologyMap[$key] = (int)$technology['id'];
+                    }
+                }
+                $technologyResult->close();
+            }
+
+            $sessionMap = [];
+            $sessionYears = [];
+            $sessionResult = $db->prepare('SELECT id, name, session_name, start_date FROM academic_sessions WHERE institution_id = ?');
+            if ($sessionResult) {
+                $sessionResult->bind_param('i', $instId);
+                $sessionResult->execute();
+                foreach ($sessionResult->get_result()->fetch_all(MYSQLI_ASSOC) as $session) {
+                    foreach ([$session['name'], $session['session_name']] as $key) {
+                        $key = strtoupper(trim((string)$key));
+                        if ($key !== '') $sessionMap[$key] = (int)$session['id'];
+                    }
+                    $year = substr((string)($session['start_date'] ?? ''), 0, 4);
+                    if (preg_match('/^\d{4}$/', $year)) $sessionYears[$year][] = (int)$session['id'];
+                }
+                $sessionResult->close();
+            }
+            foreach ($sessionYears as $year => $ids) {
+                if (count(array_unique($ids)) === 1) $sessionMap[$year] = $ids[0];
+            }
+
             $stStu = $db->prepare(
                 "INSERT INTO students
-                    (institution_id, roll_no, old_roll_no, name, father_name,
+                    (institution_id, session_id, technology_id, roll_no, old_roll_no, name, father_name,
                      class_name, enrollment_date, admission_type, status, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', NOW(), NOW())"
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NOW(), NOW())"
             );
             if (!$stStu) {
                 throw new RuntimeException("Prepare failed for students INSERT: " . $db->error);
             }
 
+            $unmatchedPrograms = [];
+            $unmatchedSessions = [];
             foreach ($studentPlans as $fileName => $studentPlan) {
                 foreach ($studentPlan['planned_records'] as $rec) {
                     $identity = $rec['planned_student_identity'];
@@ -2878,6 +3441,17 @@ class FoxProMigrator {
                     $className     = $identity['class_year']       ?? null;
                     $admDate       = $identity['admission_date']   ?? null;
                     $rawAdmType    = $identity['admission_type']   ?? 'regular';
+                    $technologyKey = strtoupper(trim((string)($identity['technology_program'] ?? '')));
+                    $sessionKey    = strtoupper(trim((string)($identity['session_year'] ?? '')));
+                    $technologyId  = $technologyKey !== '' ? ($technologyMap[$technologyKey] ?? null) : null;
+                    $sessionId     = $sessionKey !== '' ? ($sessionMap[$sessionKey] ?? null) : null;
+
+                    if ($technologyKey !== '' && $technologyId === null) {
+                        $unmatchedPrograms[$technologyKey] = ($unmatchedPrograms[$technologyKey] ?? 0) + 1;
+                    }
+                    if ($sessionKey !== '' && $sessionId === null) {
+                        $unmatchedSessions[$sessionKey] = ($unmatchedSessions[$sessionKey] ?? 0) + 1;
+                    }
 
                     // Map admission_type to ENUM values accepted by students table
                     $admTypeMap = [
@@ -2889,8 +3463,10 @@ class FoxProMigrator {
                     $admissionType = $admTypeMap[strtolower($rawAdmType)] ?? 'regular';
 
                     $stStu->bind_param(
-                        "isssssss",
+                        "iiisssssss",
                         $instId,
+                        $sessionId,
+                        $technologyId,
                         $rollNo,
                         $oldRollNo,
                         $fullName,
@@ -2914,7 +3490,87 @@ class FoxProMigrator {
 
             if (!$isJson) {
                 echo "[EXECUTE] Students imported: {$studentsInserted} inserted, {$studentsSkipped} skipped (already exist).\n";
+                if (!empty($unmatchedPrograms)) {
+                    $upList = [];
+                    foreach ($unmatchedPrograms as $uProg => $uCount) {
+                        $upList[] = "{$uProg} ({$uCount}x)";
+                    }
+                    echo "  [NOTICE] Unmatched technology programs left null: " . implode(', ', $upList) . "\n";
+                }
+                if (!empty($unmatchedSessions)) {
+                    $usList = [];
+                    foreach ($unmatchedSessions as $uSess => $uCount) {
+                        $usList[] = "{$uSess} ({$uCount}x)";
+                    }
+                    echo "  [NOTICE] Unmatched academic sessions left null: " . implode(', ', $usList) . "\n";
+                }
             }
+
+            // Preserve FoxPro annual ceilings, retained credits, and all 14 installment audit slots.
+            $stLegacyYear = $db->prepare(
+                "INSERT INTO fee_legacy_year_balances
+                    (institution_id, student_id, source_hash, source_record_index, legacy_roll_no,
+                     academic_year_no, annual_ceiling, recorded_paid, retained_credit, balance_amount)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE student_id = VALUES(student_id), legacy_roll_no = VALUES(legacy_roll_no),
+                    annual_ceiling = VALUES(annual_ceiling), recorded_paid = VALUES(recorded_paid),
+                    retained_credit = VALUES(retained_credit), balance_amount = VALUES(balance_amount)"
+            );
+            $stLegacyInstallment = $db->prepare(
+                "INSERT INTO fee_legacy_installments
+                    (institution_id, student_id, source_hash, source_record_index, legacy_roll_no,
+                     installment_no, academic_year_no, legacy_date, challan_number, paid_flag,
+                     paid_amount, payment_date, payment_time, cashier_code)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE student_id = VALUES(student_id), legacy_roll_no = VALUES(legacy_roll_no),
+                    academic_year_no = VALUES(academic_year_no), legacy_date = VALUES(legacy_date),
+                    challan_number = VALUES(challan_number), paid_flag = VALUES(paid_flag),
+                    paid_amount = VALUES(paid_amount), payment_date = VALUES(payment_date),
+                    payment_time = VALUES(payment_time), cashier_code = VALUES(cashier_code)"
+            );
+            if (!$stLegacyYear || !$stLegacyInstallment) {
+                throw new RuntimeException('Prepare failed for FoxPro installment snapshots: ' . $db->error);
+            }
+            foreach ($studentPlans as $studentPlan) {
+                foreach ($studentPlan['planned_records'] as $rec) {
+                    $snapshot = $rec['planned_installment_snapshot'] ?? null;
+                    $rollNo = trim((string)($rec['planned_student_identity']['roll_no'] ?? ''));
+                    $studentId = $rollNo !== '' ? ($rollToStudentId[strtoupper($rollNo)] ?? null) : null;
+                    if (!$snapshot || !$studentId) continue;
+                    $sourceHash = (string)($rec['legacy_reference']['source_hash'] ?? '');
+                    $sourceRecordIndex = (int)($rec['legacy_record_index'] ?? 0);
+                    if (!preg_match('/^[a-f0-9]{64}$/i', $sourceHash)) {
+                        throw new RuntimeException("Invalid source hash for legacy installment record {$sourceRecordIndex}.");
+                    }
+                    foreach ($snapshot['years'] as $year) {
+                        $yearNo = (int)$year['academic_year_no'];
+                        $annual = (float)$year['annual_ceiling'];
+                        $recordedPaid = (float)$year['recorded_paid'];
+                        $retained = (float)$year['retained_credit'];
+                        $balance = (float)$year['balance_amount'];
+                        $stLegacyYear->bind_param('iisisidddd', $instId, $studentId, $sourceHash, $sourceRecordIndex, $rollNo, $yearNo, $annual, $recordedPaid, $retained, $balance);
+                        if (!$stLegacyYear->execute()) throw new RuntimeException('Legacy year snapshot write failed: ' . $stLegacyYear->error);
+                        if ($stLegacyYear->affected_rows > 0) $legacyYearsWritten++;
+                    }
+                    foreach ($snapshot['installments'] as $installment) {
+                        $number = (int)$installment['installment_no'];
+                        $yearNo = (int)$installment['academic_year_no'];
+                        $legacyDate = $installment['legacy_date'];
+                        $challan = $installment['challan_number'];
+                        $paidFlag = !empty($installment['paid_flag']) ? 1 : 0;
+                        $paidAmount = (float)$installment['paid_amount'];
+                        $paymentDate = $installment['payment_date'];
+                        $paymentTime = $installment['payment_time'];
+                        $cashier = $installment['cashier_code'];
+                        $stLegacyInstallment->bind_param('iisisiissidsss', $instId, $studentId, $sourceHash, $sourceRecordIndex, $rollNo, $number, $yearNo, $legacyDate, $challan, $paidFlag, $paidAmount, $paymentDate, $paymentTime, $cashier);
+                        if (!$stLegacyInstallment->execute()) throw new RuntimeException('Legacy installment snapshot write failed: ' . $stLegacyInstallment->error);
+                        if ($stLegacyInstallment->affected_rows > 0) $legacyInstallmentsWritten++;
+                    }
+                }
+            }
+            $stLegacyYear->close();
+            $stLegacyInstallment->close();
+            if (!$isJson) echo "[EXECUTE] Legacy installment snapshots: {$legacyYearsWritten} annual rows, {$legacyInstallmentsWritten} installment rows written.\n";
 
             // -------------------------------------------------------------------
             // PHASE 2: Fee Invoices & Payments
@@ -3324,7 +3980,7 @@ class FoxProMigrator {
             return 1;
         }
 
-        $totalDbWrites = $studentsInserted + $invoicesInserted + $paymentsInserted + $vouchersInserted + $ledgerInserted;
+        $totalDbWrites = $studentsInserted + $legacyYearsWritten + $legacyInstallmentsWritten + $invoicesInserted + $paymentsInserted + $vouchersInserted + $ledgerInserted;
 
         if (!$isJson) {
             if (!empty($errors)) {
@@ -3338,6 +3994,8 @@ class FoxProMigrator {
             echo "[EXECUTE] SUMMARY:\n";
             echo "  Students inserted   : {$studentsInserted}\n";
             echo "  Students skipped    : {$studentsSkipped}\n";
+            echo "  Legacy year rows    : {$legacyYearsWritten}\n";
+            echo "  Legacy inst. rows   : {$legacyInstallmentsWritten}\n";
             echo "  Fee invoices        : {$invoicesInserted}\n";
             echo "  Fee payments        : {$paymentsInserted}\n";
             echo "  Fee records skipped : {$feeSkipped}\n";
@@ -3350,13 +4008,6 @@ class FoxProMigrator {
             echo "=================================================================\n";
         }
 
-        // Optionally write manifest with updated database_writes count
-        if (!empty($options['manifest'])) {
-            $manifest['mode']                    = 'execute';
-            $manifest['summary']['database_writes'] = $totalDbWrites;
-            $this->writeManifestFile($options['manifest'], $manifest);
-        }
-
         // JSON format output
         if ($isJson) {
             $jsonOut = [
@@ -3365,6 +4016,8 @@ class FoxProMigrator {
                 'database_writes' => $totalDbWrites,
                 'students_inserted'   => $studentsInserted,
                 'students_skipped'    => $studentsSkipped,
+                'legacy_year_rows_written' => $legacyYearsWritten,
+                'legacy_installment_rows_written' => $legacyInstallmentsWritten,
                 'invoices_inserted'   => $invoicesInserted,
                 'payments_inserted'   => $paymentsInserted,
                 'fee_skipped'         => $feeSkipped,
@@ -3413,15 +4066,20 @@ Options:
   --institution-id=<ID>      Target institution ID for multi-tenant scoping
   --encoding=<enc>           Character encoding for legacy DBF text (default: CP1252)
   --sample-size=<N>          Number of active records to sample per table (default: 5)
-  --manifest=<path>          Output path to write dry-run JSON manifest
+  --manifest=<path>          Dry-run output path, or approved manifest for --execute
+  --generate-manifest=<path> Generate an unapproved execution manifest
+  --approve-manifest=<path>  Approve a generated manifest using APP_KEY HMAC
+  --approved-by=<identity>   Required operator identity for manifest approval
   --format=<text|json>       Output format: text or json (default: text)
   --help, -h                 Show this help message and exit
 
 Examples:
   php tools/migrate_foxpro_to_mysql.php --source=storage/staging/dbfs --dry-run
   php tools/migrate_foxpro_to_mysql.php --source=storage/staging/dbfs --sample-size=10 --manifest=manifest.json
+  php tools/migrate_foxpro_to_mysql.php --source=storage/staging/dbfs --institution-id=1 --generate-manifest=manifest.json
+  php tools/migrate_foxpro_to_mysql.php --approve-manifest=manifest.json --approved-by="Finance Administrator"
   php tools/migrate_foxpro_to_mysql.php --source=storage/staging/dbfs --dry-run --format=json
-  php tools/migrate_foxpro_to_mysql.php --source=storage/staging/dbfs --execute --institution-id=1
+  php tools/migrate_foxpro_to_mysql.php --source=storage/staging/dbfs --execute --institution-id=1 --manifest=manifest.json
 
 HELP;
     }

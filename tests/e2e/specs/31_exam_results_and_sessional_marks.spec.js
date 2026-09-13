@@ -52,7 +52,7 @@ test.describe('Module E — Board Exam & Sessional Marks Module', () => {
     errorMonitor.assertNoErrors('31.01 Page Load');
   });
 
-  test('31.02: Exam Policy modal opens with standard presets and component builder', async ({ page }) => {
+  test('31.02: Exam Policy modal opens with component and admit-card clearance rule builders', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
 
     await page.goto('student_management/exam_results.php', { waitUntil: 'domcontentloaded' });
@@ -68,6 +68,17 @@ test.describe('Module E — Board Exam & Sessional Marks Module', () => {
     await expect(modal.locator('#policyPassPctInput')).toBeVisible();
     await expect(modal.locator('#policyGraceLimitInput')).toBeVisible();
     await expect(modal.locator('#componentsContainer')).toBeVisible();
+    await expect(modal.locator('#clearanceRulesContainer')).toHaveCount(1);
+    await expect(modal.locator('#btnAddClearanceRule')).toBeVisible();
+
+    const initialRuleCount = await modal.locator('.clearance-rule-row').count();
+    await modal.locator('#btnAddClearanceRule').click();
+    await expect(modal.locator('.clearance-rule-row')).toHaveCount(initialRuleCount + 1);
+    const addedRule = modal.locator('.clearance-rule-row').last();
+    await expect(addedRule.locator('.clearance-rule-label')).toBeVisible();
+    await expect(addedRule.locator('.clearance-rule-status')).toHaveValue('zero_balance');
+    await addedRule.locator('[data-remove-clearance-rule]').click();
+    await expect(modal.locator('.clearance-rule-row')).toHaveCount(initialRuleCount);
 
     // Close modal
     await modal.locator('[data-bs-dismiss="modal"]').first().click();

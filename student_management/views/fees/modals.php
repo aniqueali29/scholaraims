@@ -540,6 +540,8 @@
                                 <option value="10">10 Installments</option>
                                 <option value="11">11 Installments</option>
                                 <option value="12">12 Installments</option>
+                                <option value="13">13 Installments</option>
+                                <option value="14">14 Installments</option>
                             </select>
                         </div>
                         <div class="col-4">

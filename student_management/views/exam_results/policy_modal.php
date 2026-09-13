@@ -120,6 +120,17 @@
                             </div>
                         </div>
                     </div>
+
+                    <div class="border rounded-3 p-3 mt-3">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                            <div>
+                                <h6 class="fw-bold mb-0 text-dark small"><i class="ti ti-shield-check me-1"></i> Admit-Card Financial Clearance Rules</h6>
+                                <div class="form-text">Each rule must find a matching charge and satisfy the selected condition.</div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btnAddClearanceRule"><i class="ti ti-plus me-1"></i>Add Rule</button>
+                        </div>
+                        <div id="clearanceRulesContainer"></div>
+                    </div>
                 </div>
 
                 <div class="modal-footer bg-light px-4 py-3">

@@ -140,18 +140,20 @@ test.describe('Institution Executive / Admin Dashboard MVP — E2E Verification'
 
     // 2. Navigate away to Students
     await page.evaluate(() => window['loadModule']('students.php'));
-    await expect(page.locator('#module-content')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#module-content')).not.toHaveClass(/is-loading/, { timeout: 10000 });
 
     // 3. Navigate back to Dashboard
     await page.evaluate(() => window['loadModule']('dashboard_home.php'));
+    await expect(page.locator('#module-content')).not.toHaveClass(/is-loading/, { timeout: 10000 });
     await expect(page.locator('.db-wrap')).toBeVisible({ timeout: 10000 });
 
     // 4. Navigate away to Fees
     await page.evaluate(() => window['loadModule']('fees.php'));
-    await expect(page.locator('#module-content')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#module-content')).not.toHaveClass(/is-loading/, { timeout: 10000 });
 
     // 5. Navigate back to Dashboard
     await page.evaluate(() => window['loadModule']('dashboard_home.php'));
+    await expect(page.locator('#module-content')).not.toHaveClass(/is-loading/, { timeout: 10000 });
     await expect(page.locator('.db-wrap')).toBeVisible({ timeout: 10000 });
 
     // Verify canvas elements are intact and healthy

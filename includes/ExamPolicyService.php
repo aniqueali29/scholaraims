@@ -100,6 +100,16 @@ class ExamPolicyService {
                         continue;
                     }
                     $feePlanItemId = !empty($rule['fee_plan_item_id']) ? (int)$rule['fee_plan_item_id'] : null;
+                    if ($feePlanItemId !== null) {
+                        $itemCheck = $this->conn->prepare("SELECT fpi.id FROM fee_plan_items fpi JOIN fee_plans fp ON fp.id = fpi.plan_id WHERE fpi.id = ? AND fp.institution_id = ? LIMIT 1");
+                        $itemCheck->bind_param('ii', $feePlanItemId, $this->institutionId);
+                        $itemCheck->execute();
+                        $ownsItem = (bool)$itemCheck->get_result()->fetch_assoc();
+                        $itemCheck->close();
+                        if (!$ownsItem) {
+                            throw new RuntimeException('A clearance rule references a fee-plan item outside this institution.');
+                        }
+                    }
                     $requiredStatus = in_array(($rule['required_status'] ?? 'zero_balance'), ['paid', 'not_overdue', 'zero_balance'], true)
                         ? (string)$rule['required_status']
                         : 'zero_balance';
@@ -338,6 +348,9 @@ class ExamPolicyService {
         if (!$policy) {
             return ['success' => false, 'eligible' => false, 'message' => 'No active exam policy found.'];
         }
+        if (empty($policy['clearance_rules'])) {
+            return ['success' => false, 'eligible' => false, 'message' => 'No active admit-card clearance rules are configured.'];
+        }
 
         $blocked = [];
         foreach ($policy['clearance_rules'] as $rule) {
@@ -391,54 +404,299 @@ class ExamPolicyService {
     }
 
     private function checkClearanceRule(int $studentId, array $rule): array {
-        $feePlanItemId = !empty($rule['fee_plan_item_id']) ? (int)$rule['fee_plan_item_id'] : null;
-        $feeHeadLabel = trim((string)($rule['fee_head_label'] ?? ''));
+        $metrics = $this->getClearanceRuleMetrics($rule, null, $studentId);
+        return $this->evaluateClearanceMetric($rule, $metrics[$studentId] ?? []);
+    }
+
+    private function evaluateClearanceMetric(array $rule, array $metric): array {
+        $chargeCount = (int)($metric['charge_count'] ?? 0);
+        $outstanding = round((float)($metric['outstanding'] ?? 0), 2);
+        $overdueCount = (int)($metric['overdue_count'] ?? 0);
+        $paidCount = (int)($metric['paid_count'] ?? 0);
         $requiredStatus = (string)($rule['required_status'] ?? 'zero_balance');
-
-        if ($feePlanItemId) {
-            $stmt = $this->conn->prepare("
-                SELECT COUNT(*) AS invoice_count,
-                       COALESCE(SUM(GREATEST(0, i.total_amount - i.paid_amount)), 0) AS outstanding,
-                       COALESCE(SUM(CASE WHEN i.due_date < CURDATE() AND GREATEST(0, i.total_amount - i.paid_amount) > 0 THEN 1 ELSE 0 END), 0) AS overdue_count,
-                       COALESCE(SUM(CASE WHEN i.status = 'paid' OR GREATEST(0, i.total_amount - i.paid_amount) <= 0 THEN 1 ELSE 0 END), 0) AS paid_count
-                FROM fee_invoices i
-                INNER JOIN fee_plan_items fpi ON fpi.plan_id = i.fee_plan_id AND fpi.id = ?
-                INNER JOIN fee_plans fp ON fp.id = fpi.plan_id AND fp.institution_id = i.institution_id
-                WHERE i.institution_id = ? AND i.student_id = ?
-            ");
-            $stmt->bind_param('iii', $feePlanItemId, $this->institutionId, $studentId);
-        } else {
-            $like = '%' . $feeHeadLabel . '%';
-            $stmt = $this->conn->prepare("
-                SELECT COUNT(*) AS invoice_count,
-                       COALESCE(SUM(GREATEST(0, total_amount - paid_amount)), 0) AS outstanding,
-                       COALESCE(SUM(CASE WHEN due_date < CURDATE() AND GREATEST(0, total_amount - paid_amount) > 0 THEN 1 ELSE 0 END), 0) AS overdue_count,
-                       COALESCE(SUM(CASE WHEN status = 'paid' OR GREATEST(0, total_amount - paid_amount) <= 0 THEN 1 ELSE 0 END), 0) AS paid_count
-                FROM fee_invoices
-                WHERE institution_id = ? AND student_id = ? AND title LIKE ?
-            ");
-            $stmt->bind_param('iis', $this->institutionId, $studentId, $like);
-        }
-
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc() ?: [];
-        $stmt->close();
-
-        $invoiceCount = (int)($row['invoice_count'] ?? 0);
-        $outstanding = round((float)($row['outstanding'] ?? 0), 2);
-        $overdueCount = (int)($row['overdue_count'] ?? 0);
-        $paidCount = (int)($row['paid_count'] ?? 0);
-        $label = $feeHeadLabel !== '' ? $feeHeadLabel : 'Fee clearance';
-
+        $label = trim((string)($rule['fee_head_label'] ?? '')) ?: 'Fee clearance';
         $passed = match ($requiredStatus) {
-            'paid' => $invoiceCount > 0 && $paidCount === $invoiceCount,
-            'not_overdue' => $invoiceCount > 0 && $overdueCount === 0,
-            default => $invoiceCount > 0 && $outstanding <= 0.0,
+            'paid' => $chargeCount > 0 && $paidCount === $chargeCount,
+            'not_overdue' => $chargeCount > 0 && $overdueCount === 0,
+            default => $chargeCount > 0 && $outstanding <= 0.005,
         };
 
         return [
             'passed' => $passed,
-            'reason' => $passed ? '' : "{$label} is not cleared.",
+            'reason' => $passed ? '' : ($chargeCount === 0 ? "{$label} has no matching charge record." : "{$label} is not cleared."),
+            'charge_count' => $chargeCount,
+            'outstanding' => $outstanding,
+            'overdue_count' => $overdueCount,
+            'paid_count' => $paidCount,
         ];
+    }
+
+    private function getClearanceRuleMetrics(array $rule, ?int $sessionId = null, ?int $studentId = null): array {
+        $feePlanItemId = !empty($rule['fee_plan_item_id']) ? (int)$rule['fee_plan_item_id'] : 0;
+        $feeHeadLabel = substr(trim((string)($rule['fee_head_label'] ?? '')), 0, 120);
+        if ($feePlanItemId > 0) {
+            $where = ['fii.institution_id = ?', 'i.institution_id = ?', 'fpi.id = ?'];
+            $params = [$this->institutionId, $this->institutionId, $feePlanItemId];
+            $types = 'iii';
+            if ($sessionId !== null && $sessionId > 0) {
+                $where[] = 'i.session_id = ?';
+                $params[] = $sessionId;
+                $types .= 'i';
+            }
+            if ($studentId !== null && $studentId > 0) {
+                $where[] = 'i.student_id = ?';
+                $params[] = $studentId;
+                $types .= 'i';
+            }
+            $sql = "
+                SELECT i.student_id, COUNT(*) AS charge_count,
+                       COALESCE(SUM(GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount)), 0) AS outstanding,
+                       COALESCE(SUM(CASE WHEN i.due_date < CURDATE() AND GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) > 0.005 THEN 1 ELSE 0 END), 0) AS overdue_count,
+                       COALESCE(SUM(CASE WHEN GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) <= 0.005 THEN 1 ELSE 0 END), 0) AS paid_count
+                FROM fee_invoice_items fii
+                JOIN fee_invoices i ON i.id = fii.invoice_id AND i.institution_id = fii.institution_id
+                JOIN fee_plan_items fpi ON fpi.id = fii.fee_plan_item_id
+                JOIN fee_plans fp ON fp.id = fpi.plan_id AND fp.institution_id = i.institution_id
+                WHERE " . implode(' AND ', $where) . "
+                GROUP BY i.student_id";
+        } else {
+            $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $feeHeadLabel) . '%';
+            $itemWhere = ['fii.institution_id = ?', 'i.institution_id = ?', 'fii.fee_head_title LIKE ?'];
+            $itemParams = [$this->institutionId, $this->institutionId, $like];
+            $itemTypes = 'iis';
+            $legacyWhere = ['i.institution_id = ?', 'i.title LIKE ?', 'NOT EXISTS (SELECT 1 FROM fee_invoice_items x WHERE x.invoice_id = i.id AND x.institution_id = i.institution_id)'];
+            $legacyParams = [$this->institutionId, $like];
+            $legacyTypes = 'is';
+            if ($sessionId !== null && $sessionId > 0) {
+                $itemWhere[] = 'i.session_id = ?';
+                $itemParams[] = $sessionId;
+                $itemTypes .= 'i';
+                $legacyWhere[] = 'i.session_id = ?';
+                $legacyParams[] = $sessionId;
+                $legacyTypes .= 'i';
+            }
+            if ($studentId !== null && $studentId > 0) {
+                $itemWhere[] = 'i.student_id = ?';
+                $itemParams[] = $studentId;
+                $itemTypes .= 'i';
+                $legacyWhere[] = 'i.student_id = ?';
+                $legacyParams[] = $studentId;
+                $legacyTypes .= 'i';
+            }
+            $params = array_merge($itemParams, $legacyParams);
+            $types = $itemTypes . $legacyTypes;
+            $sql = "
+                SELECT charges.student_id, COUNT(*) AS charge_count,
+                       COALESCE(SUM(charges.balance), 0) AS outstanding,
+                       COALESCE(SUM(CASE WHEN charges.due_date < CURDATE() AND charges.balance > 0.005 THEN 1 ELSE 0 END), 0) AS overdue_count,
+                       COALESCE(SUM(CASE WHEN charges.balance <= 0.005 THEN 1 ELSE 0 END), 0) AS paid_count
+                FROM (
+                    SELECT i.student_id, i.due_date,
+                           GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) AS balance
+                    FROM fee_invoice_items fii
+                    JOIN fee_invoices i ON i.id = fii.invoice_id AND i.institution_id = fii.institution_id
+                    WHERE " . implode(' AND ', $itemWhere) . "
+                    UNION ALL
+                    SELECT i.student_id, i.due_date, GREATEST(0, i.total_amount - i.paid_amount) AS balance
+                    FROM fee_invoices i
+                    WHERE " . implode(' AND ', $legacyWhere) . "
+                ) charges
+                GROUP BY charges.student_id";
+        }
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            throw new RuntimeException('Unable to prepare admit-card clearance rule evaluation.');
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        $byStudent = [];
+        foreach ($rows as $row) {
+            $byStudent[(int)$row['student_id']] = $row;
+        }
+        return $byStudent;
+    }
+
+    public function getAdmitCardClearanceReport(?int $sessionId = null, array $filters = []): array {
+        $policyId = max(0, (int)($filters['policy_id'] ?? 0));
+        $policy = $policyId > 0 ? $this->getPolicy($policyId) : $this->getDefaultPolicy();
+        $policies = $this->getAllPolicies();
+        $allRules = $policy['clearance_rules'] ?? [];
+        $groups = array_values(array_unique(array_filter(array_map(static fn(array $rule): string => trim((string)($rule['rule_group'] ?? 'default')), $allRules))));
+        sort($groups);
+        $requestedGroup = substr(trim((string)($filters['rule_group'] ?? 'all')), 0, 80);
+        $ruleGroup = $requestedGroup === 'all' || in_array($requestedGroup, $groups, true) ? $requestedGroup : 'all';
+        $rules = $ruleGroup === 'all' ? $allRules : array_values(array_filter($allRules, static fn(array $rule): bool => ($rule['rule_group'] ?? 'default') === $ruleGroup));
+
+        $validStatuses = ['all', 'eligible', 'blocked', 'not_configured'];
+        $requestedStatus = (string)($filters['clearance_status'] ?? 'all');
+        $clearanceStatus = in_array($requestedStatus, $validStatuses, true) ? $requestedStatus : 'all';
+        $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
+        $className = substr(trim((string)($filters['class_name'] ?? '')), 0, 100);
+        $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
+        $requestedShift = (string)($filters['shift'] ?? 'all');
+        $shift = in_array($requestedShift, $validShifts, true) ? $requestedShift : 'all';
+        $academicYear = in_array((string)($filters['academic_year'] ?? 'all'), ['all', '1', '2', '3'], true) ? (string)($filters['academic_year'] ?? 'all') : 'all';
+        $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
+        $rowLimit = isset($filters['limit']) ? max(1, min(20000, (int)$filters['limit'])) : 1000;
+
+        $where = ["s.institution_id = ?", "s.status = 'active'"];
+        $params = [$this->institutionId];
+        $types = 'i';
+        if ($sessionId !== null && $sessionId > 0) {
+            $where[] = 's.session_id = ?';
+            $params[] = $sessionId;
+            $types .= 'i';
+        }
+        if ($technologyId > 0) {
+            $where[] = 's.technology_id = ?';
+            $params[] = $technologyId;
+            $types .= 'i';
+        }
+        if ($className !== '') {
+            $where[] = 's.class_name = ?';
+            $params[] = $className;
+            $types .= 's';
+        }
+        if ($shift !== 'all') {
+            $where[] = 's.shift = ?';
+            $params[] = $shift;
+            $types .= 's';
+        }
+        if ($academicYear !== 'all') {
+            $ay = (int)$academicYear;
+            if ($ay === 1) {
+                $where[] = "(s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')";
+            } elseif ($ay === 2) {
+                $where[] = "(s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')";
+            } elseif ($ay === 3) {
+                $where[] = "(s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')";
+            }
+        }
+        if ($search !== '') {
+            $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+            $where[] = '(s.name LIKE ? OR s.roll_no LIKE ?)';
+            array_push($params, $like, $like);
+            $types .= 'ss';
+        }
+
+        $sql = "
+            SELECT s.id AS student_id, s.name AS student_name, s.roll_no, s.class_name, s.shift, s.admission_type,
+                   s.technology_id, COALESCE(t.name, d.name, 'N/A') AS program_name, sess.name AS session_name
+            FROM students s
+            LEFT JOIN academic_sessions sess ON sess.id = s.session_id AND sess.institution_id = s.institution_id
+            LEFT JOIN technologies t ON t.id = s.technology_id AND EXISTS (
+                SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
+            )
+            LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = s.institution_id
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY s.name, s.roll_no
+            LIMIT 20001";
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) throw new RuntimeException('Unable to prepare admit-card clearance roster.');
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $students = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $metricMaps = [];
+        foreach ($rules as $rule) {
+            $metricMaps[(int)$rule['id']] = $this->getClearanceRuleMetrics($rule, $sessionId);
+        }
+
+        $rows = [];
+        $statusCounts = ['eligible' => 0, 'blocked' => 0, 'not_configured' => 0];
+        $blockingBalance = 0.0;
+        foreach ($students as $student) {
+            $studentId = (int)$student['student_id'];
+            $ruleResults = [];
+            $blockedReasons = [];
+            $studentBlockingBalance = 0.0;
+            foreach ($rules as $rule) {
+                $result = $this->evaluateClearanceMetric($rule, $metricMaps[(int)$rule['id']][$studentId] ?? []);
+                $result['rule_id'] = (int)$rule['id'];
+                $result['label'] = $rule['fee_head_label'];
+                $result['rule_group'] = $rule['rule_group'];
+                $result['required_status'] = $rule['required_status'];
+                $ruleResults[] = $result;
+                if (!$result['passed']) {
+                    $blockedReasons[] = $result['reason'];
+                    $studentBlockingBalance += $result['outstanding'];
+                }
+            }
+            $status = empty($rules) ? 'not_configured' : (empty($blockedReasons) ? 'eligible' : 'blocked');
+            if ($clearanceStatus !== 'all' && $clearanceStatus !== $status) continue;
+            $student['clearance_status'] = $status;
+            $student['rules_passed'] = count($rules) - count($blockedReasons);
+            $student['rules_total'] = count($rules);
+            $student['blocking_balance'] = round($studentBlockingBalance, 2);
+            $student['blocked_reasons'] = $blockedReasons;
+            $student['rule_results'] = $ruleResults;
+            $rows[] = $student;
+            $statusCounts[$status]++;
+            $blockingBalance += $studentBlockingBalance;
+        }
+
+        $matchingCount = count($rows);
+        $technologies = [];
+        $classes = [];
+        foreach ($students as $student) {
+            if ((int)$student['technology_id'] > 0) $technologies[(int)$student['technology_id']] = $student['program_name'];
+            if (trim((string)$student['class_name']) !== '') $classes[$student['class_name']] = $student['class_name'];
+        }
+        asort($technologies);
+        ksort($classes);
+
+        return [
+            'configuration_status' => !$policy ? 'no_policy' : (empty($rules) ? 'no_rules' : 'configured'),
+            'policy' => $policy,
+            'policies' => $policies,
+            'rule_groups' => $groups,
+            'active_rules' => $rules,
+            'total_students' => $matchingCount,
+            'eligible_count' => $statusCounts['eligible'],
+            'blocked_count' => $statusCounts['blocked'],
+            'not_configured_count' => $statusCounts['not_configured'],
+            'blocking_balance' => round($blockingBalance, 2),
+            'is_truncated' => count($students) > $rowLimit || $matchingCount > $rowLimit,
+            'rows' => array_slice($rows, 0, $rowLimit),
+            'technologies' => $technologies,
+            'classes' => array_values($classes),
+            'filters' => [
+                'policy_id' => $policyId, 'rule_group' => $ruleGroup, 'clearance_status' => $clearanceStatus,
+                'technology_id' => $technologyId, 'class_name' => $className, 'shift' => $shift, 'academic_year' => $academicYear, 'search' => $search,
+            ],
+        ];
+    }
+
+    public function exportAdmitCardClearanceCsv(?int $sessionId = null, array $filters = []): void {
+        $filters['limit'] = 20000;
+        $report = $this->getAdmitCardClearanceReport($sessionId, $filters);
+        $currencyCode = defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR';
+        $sanitize = static function ($value): string {
+            $value = (string)$value;
+            return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
+        };
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="admit-card-clearance-' . date('Y-m-d-His') . '.csv"');
+        $out = fopen('php://output', 'w');
+        fputcsv($out, ['Student', 'Roll No', 'Program', 'Class', 'Shift', 'Admission Type', 'Policy', 'Board', 'Clearance Status', 'Rules Passed', 'Rules Total', 'Rule Balance (' . $currencyCode . ')', 'Failed Rules', 'Rule Results', 'Session']);
+        foreach ($report['rows'] as $row) {
+            $ruleResults = array_map(static function (array $rule): string {
+                return $rule['label'] . ': ' . ($rule['passed'] ? 'CLEARED' : 'BLOCKED') . ' (' . number_format((float)$rule['outstanding'], 2, '.', '') . ')';
+            }, $row['rule_results']);
+            fputcsv($out, array_map($sanitize, [
+                $row['student_name'], $row['roll_no'], $row['program_name'], $row['class_name'], $row['shift'], $row['admission_type'],
+                $report['policy']['name'] ?? 'Not configured', $report['policy']['board_label'] ?? 'Board', strtoupper(str_replace('_', ' ', $row['clearance_status'])),
+                $row['rules_passed'], $row['rules_total'], number_format((float)$row['blocking_balance'], 2, '.', ''),
+                implode(' | ', $row['blocked_reasons']), implode(' | ', $ruleResults), $row['session_name'],
+            ]));
+        }
+        fputcsv($out, []);
+        fputcsv($out, ['SUMMARY', $report['total_students'] . ' students', '', '', '', '', '', '', $report['eligible_count'] . ' eligible / ' . $report['blocked_count'] . ' blocked', '', '', number_format((float)$report['blocking_balance'], 2, '.', ''), '', '', '']);
+        fclose($out);
+        exit;
     }
 }

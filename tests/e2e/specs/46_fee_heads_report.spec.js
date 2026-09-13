@@ -40,7 +40,7 @@ test.describe('Phase 4.3 — Other Fees / SBTE / Fee Heads Reporting Browser QA 
     await expect(page.locator('#tab-reconciliation-btn')).toBeVisible();
     const feeHeadsTabBtn = page.locator('#tab-fee-heads-btn');
     await expect(feeHeadsTabBtn).toBeVisible();
-    await expect(feeHeadsTabBtn).toContainText('Other Fees / Fee Heads');
+    await expect(feeHeadsTabBtn).toContainText('Fee Head Summary');
 
     // Click Fee Heads tab
     await feeHeadsTabBtn.click();

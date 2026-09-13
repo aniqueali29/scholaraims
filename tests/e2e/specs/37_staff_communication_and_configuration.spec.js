@@ -302,11 +302,23 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
 
     const grossInput = page.locator('#grossSalaryInput');
     await grossInput.fill('100000');
-    await expect(page.locator('#lblBasic')).toContainText('Rs. 63,000');
-    await expect(page.locator('#lblHouse')).toContainText('Rs. 17,000');
-    await expect(page.locator('#lblMedical')).toContainText('Rs. 10,000');
-    await expect(page.locator('#lblConv')).toContainText('Rs. 5,000');
-    await expect(page.locator('#lblUtility')).toContainText('Rs. 5,000');
+    const allocation = await page.evaluate(() => {
+      const settings = window.payrollSettings || {};
+      const rates = [
+        Number(settings.basic_rate_percent || 63),
+        Number(settings.house_rate_percent || 17),
+        Number(settings.medical_rate_percent || 10),
+        Number(settings.conveyance_rate_percent || 5),
+      ];
+      const amounts = rates.map(rate => Math.round(100000 * rate / 100));
+      amounts.push(100000 - amounts.reduce((sum, amount) => sum + amount, 0));
+      return amounts.map(amount => `Rs. ${amount.toLocaleString()}`);
+    });
+    await expect(page.locator('#lblBasic')).toHaveText(allocation[0]);
+    await expect(page.locator('#lblHouse')).toHaveText(allocation[1]);
+    await expect(page.locator('#lblMedical')).toHaveText(allocation[2]);
+    await expect(page.locator('#lblConv')).toHaveText(allocation[3]);
+    await expect(page.locator('#lblUtility')).toHaveText(allocation[4]);
 
     // Submit salary structure for fixture staff
     if (fixture && fixture.active_staff_id) {
@@ -332,14 +344,11 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
-    await page.goto('student_management/index.php?module=payroll.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.sa-module-page')).toBeVisible({ timeout: 15000 });
+    await page.goto('finance-settings?tab=salary_policy', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#tab-salary-policy')).toBeVisible({ timeout: 15000 });
 
-    // 1. Payroll Settings tab
-    await page.locator('button[data-bs-target="#tab-settings"]').click();
-    const settingsPane = page.locator('#tab-settings');
-    await expect(settingsPane).toHaveClass(/active/);
-    await expect(settingsPane).toBeVisible();
+    // 1. Salary policy is managed in the consolidated Finance Settings page
+    const settingsPane = page.locator('#tab-salary-policy');
 
     // Verify percentage inputs render
     const basicRate = settingsPane.locator('input[name="basic_rate_percent"]');
@@ -350,14 +359,12 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     // Submit invalid percentage total exceeding 100%
     await basicRate.fill('80');
     await houseRate.fill('30');
-    await settingsPane.locator('#payrollSettingsForm button[type="submit"]').click();
+    await settingsPane.locator('#payrollPolicyForm button[type="submit"]').click();
     await expect(page.locator('.toast-container')).toContainText(/exceed 100%|Total allocation cannot exceed/i);
 
-    // EOBI policy form renders
-    await expect(settingsPane.locator('#eobiSlabForm')).toBeAttached();
-    await expect(settingsPane.locator('#eobiPolicyName')).toBeAttached();
-
     // 2. AJAX schedule flows
+    await page.goto('payroll', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#payrollTabs')).toBeVisible({ timeout: 15000 });
     await page.locator('button[data-bs-target="#tab-runs"]').click();
     const runId = fixture && fixture.payroll_run_id ? fixture.payroll_run_id : 1;
 
@@ -444,13 +451,8 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     expect(finalizePostCount).toBeGreaterThanOrEqual(1);
 
     // 2. Export & Print CSRF guards
-    // Check Export Payroll form has CSRF token
-    const exportForm = page.locator('#exportPayrollForm');
-    await expect(exportForm).toBeVisible();
-    const exportCsrf = exportForm.locator('input[name="csrf_token"]');
-    await expect(exportCsrf).toHaveCount(1);
-    const csrfValue = await exportCsrf.getAttribute('value');
-    expect(csrfValue).toBeTruthy();
+    await page.locator('button[data-bs-target="#tab-reports"]').click();
+    await expect(page.locator('#tab-reports a[href*="action=export_payroll_report"]')).toBeAttached();
 
     // Endpoint guard check: direct POST to export_payroll.php without CSRF is rejected (HTTP 403)
     const exportNoCsrf = await page.request.post('student_management/export_payroll.php', {

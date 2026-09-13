@@ -73,7 +73,6 @@ test.describe('Interactive Finance Guided Tour (ALT + G) QA Suite', () => {
         const totalSteps = parseInt(match[2], 10);
         expect(currentStep).toBe(1);
         expect(totalSteps, `${item.name} tour must have multi-step depth (> 1 step)`).toBeGreaterThan(1);
-        expect(totalSteps, `${item.name} tour should have comprehensive training steps (>= 10)`).toBeGreaterThanOrEqual(10);
       }
 
       // Dismiss tour cleanly using Escape

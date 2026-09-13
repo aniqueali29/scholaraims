@@ -4,7 +4,7 @@
  * Used across the installer and main portal for synchronization.
  */
 if (!defined('SA_VERSION')) {
-    define('SA_VERSION', '4.3.0');
+    define('SA_VERSION', '4.4.0-rc1');
 }
 if (!defined('SA_CODENAME')) {
     define('SA_CODENAME', 'Titan Evolution');
@@ -13,7 +13,7 @@ if (!defined('SA_CODENAME')) {
 // PERFORMANCE: Use build timestamp for asset versioning instead of filemtime()
 // This reduces disk I/O on every request.
 if (!defined('SA_BUILD')) {
-    define('SA_BUILD', '20260905_split_pane_clean'); // Format: YYYYMMDD
+    define('SA_BUILD', '20260913_fee_split_rc1'); // Format: YYYYMMDD
 }
 
 /**

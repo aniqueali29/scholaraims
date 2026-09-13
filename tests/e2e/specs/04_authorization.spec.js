@@ -17,7 +17,7 @@ test.describe('Phase 6 — Role & Authorization Boundary Isolation', () => {
 
     // Verify access to sensitive admin module (e.g. system backups / institution profile)
     await page.goto('student_management/system_backups.php', { waitUntil: 'domcontentloaded' });
-    await expect(page).toHaveURL(/system_backups\.php|dashboard/, { timeout: 10000 });
+    await expect(page).toHaveURL(/system-backups|system_backups\.php|dashboard/, { timeout: 10000 });
     
     const pageHtml = await page.content();
     expect(pageHtml).not.toContain('Access Denied');

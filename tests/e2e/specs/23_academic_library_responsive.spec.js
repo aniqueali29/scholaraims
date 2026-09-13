@@ -25,7 +25,7 @@ test.describe('Phase 3.3 — Academic and Library responsive layouts', () => {
       if (width === 320) await expect(page.locator('.classes-kpi-row')).toHaveCSS('flex-direction', 'column');
 
       await openModule(page, 'departments.php', width);
-      await expect(page.locator('.sa-module-page')).toContainText(/Department/i);
+      await expect(page.locator('.sa-module-page')).toContainText('Academic Programs');
     }
   });
 

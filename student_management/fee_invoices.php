@@ -2,7 +2,6 @@
 /**
  * ScholarAIMS - Invoices & Fee Billing Management Controller
  * Part of ScholarAIMS ERP Architectural Modularization
- * Deconstructed from 2,095-line monolith into Service-Layer Architecture.
  */
 
 ob_start();
@@ -51,6 +50,14 @@ $is_email_enabled = !((isset($_ENV['SMTP_ENABLED']) && $_ENV['SMTP_ENABLED'] ===
 $is_sms_enabled = !empty($sms_settings['enable_sms']) && ($sms_settings['enable_sms_fees'] ?? 1);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
+// Safely reject retired bank scroll actions (must precede tab redirect for API safety)
+$requestedAction = trim($_POST['action'] ?? $_GET['action'] ?? '');
+if (in_array($requestedAction, ['upload_bank_scroll', 'get_bank_scroll_batches', 'get_bank_scroll_batch_rows', 'post_bank_scroll_rows', 'export_bank_scroll_exceptions'], true)) {
+    header('Content-Type: application/json');
+    echo json_encode(['status' => 'error', 'message' => 'Bank reconciliation is temporarily disabled.']);
+    exit;
+}
+
 // Fallback / redirect retired bank_scroll tab to normal invoices
 if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
     $target = getAppBaseUrl() . 'invoices';
@@ -58,14 +65,6 @@ if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
         $target = 'fee_invoices.php';
     }
     header('Location: ' . $target, true, 302);
-    exit;
-}
-
-// Safely reject retired bank scroll actions
-$requestedAction = trim($_POST['action'] ?? $_GET['action'] ?? '');
-if (in_array($requestedAction, ['upload_bank_scroll', 'get_bank_scroll_batches', 'get_bank_scroll_batch_rows', 'post_bank_scroll_rows', 'export_bank_scroll_exceptions'], true)) {
-    header('Content-Type: application/json');
-    echo json_encode(['status' => 'error', 'message' => 'Bank reconciliation is temporarily disabled.']);
     exit;
 }
 

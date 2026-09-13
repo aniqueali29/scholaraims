@@ -240,6 +240,48 @@
         }
     }
 
+    function openAccountingReportPreview(source, docType) {
+        const reportForm = document.getElementById('accountingReportForm');
+        const form = document.createElement('form');
+        const startDate = reportForm?.querySelector('[name="start_date"]')?.value || '';
+        const endDate = reportForm?.querySelector('[name="end_date"]')?.value || '';
+        const fields = {
+            source: source,
+            doc_type: docType === 'csv' ? 'csv' : 'pdf',
+            csrf_token: window.csrfToken || '',
+            start_date: startDate,
+            end_date: endDate
+        };
+
+        form.method = 'POST';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+        form.target = 'scholaraims_accounting_reports_preview';
+        form.style.display = 'none';
+
+        Object.entries(fields).forEach(([name, value]) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        });
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+    }
+
+    const accountingReportForm = document.getElementById('accountingReportForm');
+    if (accountingReportForm && !accountingReportForm.dataset.listenerBound) {
+        accountingReportForm.dataset.listenerBound = 'true';
+        accountingReportForm.addEventListener('submit', function (e) {
+            if (typeof window.loadModule !== 'function') return;
+            e.preventDefault();
+            const params = new URLSearchParams(new FormData(accountingReportForm));
+            window.loadModule('daybook.php?' + params.toString());
+        });
+    }
+
     if (btnAddEntryRow && !btnAddEntryRow.dataset.listenerBound) {
         btnAddEntryRow.dataset.listenerBound = 'true';
         btnAddEntryRow.addEventListener('click', function () {
@@ -670,6 +712,16 @@
     if (!window.daybookDelegatedEventsBound) {
         window.daybookDelegatedEventsBound = true;
         document.addEventListener('click', function (e) {
+            const reportExportBtn = e.target.closest('[data-ledger-export]');
+            if (reportExportBtn && reportExportBtn.dataset.ledgerExport) {
+                e.preventDefault();
+                openAccountingReportPreview(
+                    reportExportBtn.dataset.ledgerExport,
+                    reportExportBtn.dataset.docType || 'csv'
+                );
+                return;
+            }
+
             const viewVoucherBtn = e.target.closest('.btn-view-voucher');
             if (viewVoucherBtn && viewVoucherBtn.dataset.voucherId) {
                 e.preventDefault();

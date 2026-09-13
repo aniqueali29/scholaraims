@@ -141,7 +141,7 @@ $subjects = $timetableService->getSubjectsList([
     'assigned_teacher' => $assigned_teacher_filter,
 ], $is_restricted_role, $user_tech_ids);
 
-$subject_export_url = 'subjects.php?' . http_build_query(array_filter([
+$subject_export_url = getAppBaseUrl() . 'student_management/subjects.php?' . http_build_query(array_filter([
     'class' => $class_filter,
     'section' => $section_filter,
     'technology' => $technology_filter ?: null,

@@ -1,0 +1,907 @@
+<?php
+/**
+ * Test Suite: FeeInvoiceService Extraction Verification (Phase 2.7)
+ *
+ * Verifies:
+ * 1. includes/FeeInvoiceService.php exists and defines FeeInvoiceService.
+ * 2. All 22 extracted methods exist on FeeInvoiceService:
+ *    - 21 Public methods (20 instance + 1 static getStudentPortalInvoices)
+ *    - 1 Private helper (splitMoney)
+ * 3. Exact FeeService/FeeInvoiceService reflection signature parity (names, types, defaults, return types).
+ * 4. FeeService façade wrappers are pure delegates (0 direct SQL queries, 0 direct transactions).
+ * 5. FeeService public API remains strictly 86 methods.
+ * 6. FeeService total methods is strictly 89 (86 public + 3 retained private concession helpers).
+ * 7. FeeService has instance property FeeInvoiceService $invoiceService.
+ * 8. Functional & multi-tenant isolation testing for all invoice lifecycle methods:
+ *    - getNextChallanSequenceNo (scope isolation, increments)
+ *    - searchStudents (multi-tenant isolation, prefix search)
+ *    - findInvoiceByRef (by ID, by consumer number, paid handling)
+ *    - createInvoice (itemized items, concession discount allocation, transactional integrity)
+ *    - getInvoicesOverview (filters, pagination, overview structures)
+ *    - getBulkStudentCount (class/tech filtering, tenant scoping)
+ *    - bulkGenerateInvoices (batch inserts, plan items, discount allocation, direct entry)
+ *    - bulkGetTokens (token array retrieval)
+ *    - normalizePhone (Pakistani phone normalizer: 03xx, +923xx, 00923xx)
+ *    - resendInvoiceEmail & resendInvoiceSMS
+ *    - applyDiscount (discount update, item allocation, audit logging)
+ *    - splitInvoice (installment generation, deterministic cent allocation, total conservation)
+ *    - scanLateFees & applyLateFees (overdue criteria, grace days, idempotence)
+ *    - deleteInvoice & bulkDeleteInvoices (unpaid deletion, tenant safety)
+ *    - bulkMarkPaid (status update, Daybook hook resilience)
+ *    - getStudentPortalInvoices (class name lookup, deduplication)
+ *    - getInvoicesForExport & exportInvoicesCsv (child-process streaming, formula injection defense)
+ * 9. Clean fixture teardown in finally block.
+ */
+
+define('SUPPRESS_ERROR_HANDLER', true);
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/ExamPolicyService.php';
+require_once __DIR__ . '/../includes/FeeCatalogService.php';
+require_once __DIR__ . '/../includes/FeeConcessionService.php';
+require_once __DIR__ . '/../includes/FeePlanService.php';
+require_once __DIR__ . '/../includes/FeePrintService.php';
+require_once __DIR__ . '/../includes/FeeReportService.php';
+require_once __DIR__ . '/../includes/FeeInvoiceService.php';
+require_once __DIR__ . '/../includes/FeeService.php';
+
+echo "=== Phase 2.7 FeeInvoiceService Extraction Test Suite ===\n\n";
+
+$passCount = 0;
+$failCount = 0;
+
+function invoice_test_assert(bool $condition, string $label): void {
+    global $passCount, $failCount;
+    if ($condition) {
+        $passCount++;
+        echo "  [PASS] {$label}\n";
+    } else {
+        $failCount++;
+        echo "  [FAIL] {$label}\n";
+    }
+}
+
+function invoice_method_contract(ReflectionMethod $method): array {
+    $parameters = [];
+    foreach ($method->getParameters() as $parameter) {
+        $parameters[] = [
+            'name' => $parameter->getName(),
+            'type' => (string)$parameter->getType(),
+            'by_reference' => $parameter->isPassedByReference(),
+            'variadic' => $parameter->isVariadic(),
+            'has_default' => $parameter->isDefaultValueAvailable(),
+            'default' => $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null,
+        ];
+    }
+
+    return [
+        'public' => $method->isPublic(),
+        'static' => $method->isStatic(),
+        'return_type' => (string)$method->getReturnType(),
+        'parameters' => $parameters,
+    ];
+}
+
+// =========================================================================
+// SECTION 1: File Existence & Class Contracts
+// =========================================================================
+echo "--- 1. File Existence & Class Contracts ---\n";
+invoice_test_assert(file_exists(__DIR__ . '/../includes/FeeInvoiceService.php'), "includes/FeeInvoiceService.php exists");
+invoice_test_assert(class_exists('FeeInvoiceService'), "FeeInvoiceService class is defined");
+
+$invRef = new ReflectionClass('FeeInvoiceService');
+$feeRef = new ReflectionClass('FeeService');
+
+// All 21 public target methods on FeeInvoiceService
+$targetPublicMethods = [
+    'getNextChallanSequenceNo',
+    'createInvoice',
+    'searchStudents',
+    'findInvoiceByRef',
+    'getInvoicesOverview',
+    'getBulkStudentCount',
+    'bulkGenerateInvoices',
+    'deleteInvoice',
+    'bulkDeleteInvoices',
+    'bulkMarkPaid',
+    'bulkGetTokens',
+    'resendInvoiceEmail',
+    'resendInvoiceSMS',
+    'normalizePhone',
+    'applyDiscount',
+    'splitInvoice',
+    'scanLateFees',
+    'applyLateFees',
+    'exportInvoicesCsv',
+    'getInvoicesForExport',
+    'getStudentPortalInvoices'
+];
+
+foreach ($targetPublicMethods as $methodName) {
+    invoice_test_assert($invRef->hasMethod($methodName), "FeeInvoiceService defines $methodName");
+    if ($invRef->hasMethod($methodName)) {
+        $m = $invRef->getMethod($methodName);
+        invoice_test_assert($m->isPublic(), "FeeInvoiceService::$methodName is public");
+    }
+}
+
+$declaredMethodNames = array_map(
+    fn(ReflectionMethod $method): string => $method->getName(),
+    array_filter($invRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeeInvoiceService')
+);
+$expectedMethodNames = array_merge(['__construct', 'splitMoney'], $targetPublicMethods);
+sort($declaredMethodNames);
+sort($expectedMethodNames);
+invoice_test_assert($declaredMethodNames === $expectedMethodNames, 'FeeInvoiceService declares exactly the constructor and 22 approved domain methods');
+
+$publicInstanceMethods = array_filter(
+    $invRef->getMethods(ReflectionMethod::IS_PUBLIC),
+    fn(ReflectionMethod $method): bool => $method->getName() !== '__construct' && !$method->isStatic()
+);
+invoice_test_assert(count($publicInstanceMethods) === 20, 'FeeInvoiceService has exactly 20 public instance domain methods');
+invoice_test_assert($invRef->getMethod('getStudentPortalInvoices')->isStatic(), 'getStudentPortalInvoices is the only public static domain method');
+
+// Private helper on FeeInvoiceService
+invoice_test_assert($invRef->hasMethod('splitMoney'), "FeeInvoiceService defines private helper splitMoney");
+if ($invRef->hasMethod('splitMoney')) {
+    $sm = $invRef->getMethod('splitMoney');
+    invoice_test_assert($sm->isPrivate() && $sm->isStatic(), "FeeInvoiceService::splitMoney is private static");
+}
+
+// =========================================================================
+// SECTION 2: FeeService Invariants & Signature Parity
+// =========================================================================
+echo "\n--- 2. FeeService Invariants & Signature Parity ---\n";
+
+// FeeService public method count must be exactly 86
+$feePublicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
+invoice_test_assert(count($feePublicMethods) === 86, "FeeService has exactly 86 public methods (actual: " . count($feePublicMethods) . ")");
+
+// FeeService private method count must be exactly 3
+$feePrivateMethods = $feeRef->getMethods(ReflectionMethod::IS_PRIVATE);
+$privateNames = array_map(fn($m) => $m->getName(), $feePrivateMethods);
+sort($privateNames);
+$expectedPrivates = ['allocateInvoiceDiscountToItems', 'calculateConcessionAmount', 'getActiveConcessionPolicyForPlan'];
+sort($expectedPrivates);
+invoice_test_assert($privateNames === $expectedPrivates, "FeeService retains exactly 3 private concession helpers: " . implode(', ', $privateNames));
+
+// FeeService total methods must be exactly 89
+$feeTotalMethods = $feeRef->getMethods();
+invoice_test_assert(count($feeTotalMethods) === 89, "FeeService has exactly 89 total methods (actual: " . count($feeTotalMethods) . ")");
+
+// FeeService property check
+invoice_test_assert($feeRef->hasProperty('invoiceService'), "FeeService defines property invoiceService");
+if ($feeRef->hasProperty('invoiceService')) {
+    $prop = $feeRef->getProperty('invoiceService');
+    invoice_test_assert($prop->isPrivate(), "FeeService::\$invoiceService is private");
+    invoice_test_assert($prop->hasType() && $prop->getType()->getName() === 'FeeInvoiceService', "FeeService::\$invoiceService is typed FeeInvoiceService");
+}
+
+// Signature parity between FeeService and FeeInvoiceService for all 21 methods
+foreach ($targetPublicMethods as $methodName) {
+    invoice_test_assert($feeRef->hasMethod($methodName), "FeeService has façade wrapper for $methodName");
+    if ($feeRef->hasMethod($methodName) && $invRef->hasMethod($methodName)) {
+        $fm = $feeRef->getMethod($methodName);
+        $im = $invRef->getMethod($methodName);
+
+        invoice_test_assert(invoice_method_contract($fm) === invoice_method_contract($im), "$methodName exact signature matches");
+    }
+}
+
+// =========================================================================
+// SECTION 3: Façade Pure Delegation Verification
+// =========================================================================
+echo "\n--- 3. Façade Pure Delegation Verification ---\n";
+$feeLines = file(__DIR__ . '/../includes/FeeService.php');
+foreach ($targetPublicMethods as $methodName) {
+    if (!$feeRef->hasMethod($methodName)) continue;
+    $m = $feeRef->getMethod($methodName);
+    $body = implode('', array_slice($feeLines, $m->getStartLine() - 1, $m->getEndLine() - $m->getStartLine() + 1));
+
+    $isPure = (strpos($body, '$this->invoiceService->' . $methodName) !== false ||
+               strpos($body, 'FeeInvoiceService::' . $methodName) !== false);
+    $noRawSql = (strpos($body, 'prepare(') === false && strpos($body, 'query(') === false);
+    $noTx = (strpos($body, 'begin_transaction') === false && strpos($body, 'commit()') === false);
+
+    invoice_test_assert($isPure && $noRawSql && $noTx, "FeeService::$methodName is a pure delegation wrapper (0 SQL, 0 tx)");
+}
+
+// =========================================================================
+// SECTION 4: Database Fixtures & Functional Testing
+// =========================================================================
+echo "\n--- 4. Database Fixtures & Functional Testing ---\n";
+
+$suffix = 'P27_' . substr(bin2hex(random_bytes(4)), 0, 8);
+$prefix = "DEV_TEST_{$suffix}_";
+
+$institutionIds = [];
+$sessionIds = [];
+$deptIds = [];
+$techIds = [];
+$studentIds = [];
+$invoiceIds = [];
+$planIds = [];
+
+try {
+    global $conn;
+
+    // Create 2 institutions for multi-tenant isolation testing
+    for ($t = 1; $t <= 2; $t++) {
+        $instName = "{$prefix}Tenant_{$t}";
+        $instEmail = strtolower($prefix) . "tenant{$t}@example.invalid";
+        $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status, currency_code, challan_sequence_scope) VALUES (?, ?, 'approved', 'PKR', 'institution')");
+        $stmt->bind_param('ss', $instName, $instEmail);
+        $stmt->execute();
+        $instId = (int)$stmt->insert_id;
+        $stmt->close();
+        $institutionIds[$t] = $instId;
+
+        // Session
+        $sessName = "{$prefix}Session_{$t}";
+        $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+        $stmt->bind_param('iss', $instId, $sessName, $sessName);
+        $stmt->execute();
+        $sessId = (int)$stmt->insert_id;
+        $stmt->close();
+        $sessionIds[$t] = $sessId;
+
+        // Set active session
+        $stmt = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
+        $stmt->bind_param('ii', $sessId, $instId);
+        $stmt->execute();
+        $stmt->close();
+
+        // Department
+        $deptName = "{$prefix}Dept_{$t}";
+        $stmt = $conn->prepare("INSERT INTO departments (institution_id, name, created_at) VALUES (?, ?, NOW())");
+        $stmt->bind_param('is', $instId, $deptName);
+        $stmt->execute();
+        $deptId = (int)$stmt->insert_id;
+        $stmt->close();
+        $deptIds[$t] = $deptId;
+
+        // Technology
+        $techName = "{$prefix}Tech_{$t}";
+        $stmt = $conn->prepare("INSERT INTO technologies (dept_id, name, created_at) VALUES (?, ?, NOW())");
+        $stmt->bind_param('is', $deptId, $techName);
+        $stmt->execute();
+        $techId = (int)$stmt->insert_id;
+        $stmt->close();
+        $techIds[$t] = $techId;
+
+        // Attendance settings (late fee)
+        $stmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days) VALUES (?, 'fixed', 200.00, 5) ON DUPLICATE KEY UPDATE late_fee_value = 200.00, late_fee_grace_days = 5");
+        $stmt->bind_param('i', $instId);
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    $tenantA = $institutionIds[1];
+    $tenantB = $institutionIds[2];
+    $sessionA = $sessionIds[1];
+    $sessionB = $sessionIds[2];
+
+    // Create User in Tenant A
+    $adminEmail = strtolower($prefix) . "admin@example.invalid";
+    $adminPass = password_hash('Pass123!', PASSWORD_BCRYPT);
+    $stmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role) VALUES (?, 'Admin User', ?, ?, 'admin')");
+    $stmt->bind_param('iss', $tenantA, $adminEmail, $adminPass);
+    $stmt->execute();
+    $adminUserId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    // Create Students in Tenant A
+    // Student 1 (Morning regular)
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, shift, status) VALUES (?, ?, ?, ?, ?, '1st Year', 'Morning', 'active')");
+    $rollA1 = "INV-A1-{$suffix}";
+    $nameA1 = "=cmd|' /C calc'!A0_{$suffix}"; // CSV formula injection test
+    $stmt->bind_param('iiiss', $tenantA, $sessionA, $techIds[1], $rollA1, $nameA1);
+    $stmt->execute();
+    $studentA1 = (int)$stmt->insert_id;
+    $studentIds[] = $studentA1;
+    $stmt->close();
+
+    // Student 2 (Direct entry student)
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, shift, admission_type, status) VALUES (?, ?, ?, ?, ?, '2nd Year', 'Morning', 'direct_2nd_year', 'active')");
+    $rollA2 = "INV-A2-{$suffix}";
+    $nameA2 = "Direct_Student_{$suffix}";
+    $stmt->bind_param('iiiss', $tenantA, $sessionA, $techIds[1], $rollA2, $nameA2);
+    $stmt->execute();
+    $studentA2 = (int)$stmt->insert_id;
+    $studentIds[] = $studentA2;
+    $stmt->close();
+
+    // Student 3 (Tenant A, reserved for bulk generation)
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, shift, status) VALUES (?, ?, ?, ?, ?, 'Bulk Year', 'Morning', 'active')");
+    $rollA3 = "INV-A3-{$suffix}";
+    $nameA3 = "Bulk_Student_{$suffix}";
+    $stmt->bind_param('iiiss', $tenantA, $sessionA, $techIds[1], $rollA3, $nameA3);
+    $stmt->execute();
+    $studentA3 = (int)$stmt->insert_id;
+    $studentIds[] = $studentA3;
+    $stmt->close();
+
+    // Student 3 (Tenant B - isolation test)
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, shift, status) VALUES (?, ?, ?, ?, ?, '1st Year', 'Morning', 'active')");
+    $rollB1 = "INV-B1-{$suffix}";
+    $nameB1 = "Student_Tenant_B_{$suffix}";
+    $stmt->bind_param('iiiss', $tenantB, $sessionB, $techIds[2], $rollB1, $nameB1);
+    $stmt->execute();
+    $studentB1 = (int)$stmt->insert_id;
+    $studentIds[] = $studentB1;
+    $stmt->close();
+
+    // Create Fee Heads in Tenant A
+    $stmt = $conn->prepare("INSERT INTO fee_heads (institution_id, title, category_type) VALUES (?, 'Tuition Fee', 'tuition'), (?, 'Admission Fee', 'auxiliary')");
+    $stmt->bind_param('ii', $tenantA, $tenantA);
+    $stmt->execute();
+    $headTuitionId = (int)$conn->insert_id;
+    $headAdmId = $headTuitionId + 1;
+    $stmt->close();
+
+    // Create Fee Plan in Tenant A
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, total_amount) VALUES (?, ?, 'Annual Fee Plan', 10000.00)");
+    $stmt->bind_param('ii', $tenantA, $sessionA);
+    $stmt->execute();
+    $planId = (int)$stmt->insert_id;
+    $planIds[] = $planId;
+    $stmt->close();
+
+    // Plan Items: Tuition 8000 (regular), Admission 2000 (skip for direct entry)
+    $stmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, skip_for_direct_entry, sort_order) VALUES (?, ?, 'Tuition Fee', 8000.00, 0, 1), (?, ?, 'Admission Fee', 2000.00, 1, 2)");
+    $stmt->bind_param('iiii', $planId, $headTuitionId, $planId, $headAdmId);
+    $stmt->execute();
+    $stmt->close();
+
+    // Concession policy for plan: 10% discount (discount_type = 'percent')
+    $stmt = $conn->prepare("INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active) VALUES (?, ?, 'Merit Concession', 'percent', 10.00, 'Academic Merit', 1)");
+    $stmt->bind_param('ii', $tenantA, $planId);
+    $stmt->execute();
+    $stmt->close();
+
+    // Instantiate Services
+    $instData = ['institution_name' => 'ScholarAIMS Test Academy', 'timezone' => 'Asia/Karachi'];
+    $tz = new DateTimeZone('Asia/Karachi');
+    $invoiceServiceA = new FeeInvoiceService($conn, $tenantA, $sessionA, $tz);
+    $invoiceServiceB = new FeeInvoiceService($conn, $tenantB, $sessionB, $tz);
+    $feeServiceA = new FeeService($conn, $tenantA, $sessionA, $tz);
+
+    // 4.1 Test getNextChallanSequenceNo
+    echo "\n--- 4.1 getNextChallanSequenceNo ---\n";
+    $seq1 = $invoiceServiceA->getNextChallanSequenceNo($sessionA);
+    $seq2 = $invoiceServiceA->getNextChallanSequenceNo($sessionA);
+    invoice_test_assert($seq1 !== null && $seq2 === ($seq1 + 1), "getNextChallanSequenceNo generates monotonically increasing sequence ($seq1, $seq2)");
+
+    // Façade delegation test
+    $seq3 = $feeServiceA->getNextChallanSequenceNo($sessionA);
+    invoice_test_assert($seq3 === ($seq2 + 1), "FeeService façade delegates getNextChallanSequenceNo cleanly ($seq3)");
+
+    // Tenant isolation
+    $seqB = $invoiceServiceB->getNextChallanSequenceNo($sessionB);
+    invoice_test_assert($seqB === 1, "Tenant B gets its own isolated sequence scope ($seqB)");
+
+    // 4.2 Test searchStudents
+    echo "\n--- 4.2 searchStudents ---\n";
+    $resA = $invoiceServiceA->searchStudents('INV-A1');
+    invoice_test_assert(count($resA) === 1 && (int)$resA[0]['id'] === $studentA1, "searchStudents finds Student A1 in Tenant A");
+    $resFaçade = $feeServiceA->searchStudents('INV-A1');
+    invoice_test_assert(count($resFaçade) === 1 && (int)$resFaçade[0]['id'] === $studentA1, "FeeService façade searchStudents returns identical result");
+    $resB = $invoiceServiceB->searchStudents('INV-A1');
+    invoice_test_assert(count($resB) === 0, "Tenant B cannot find Student A1 (tenant isolation)");
+    invoice_test_assert($invoiceServiceA->searchStudents('%') === [], "searchStudents treats SQL wildcard % literally");
+    invoice_test_assert($invoiceServiceA->searchStudents(str_repeat('x', 500)) === [], "searchStudents safely caps oversized input");
+
+    // 4.3 Test normalizePhone
+    echo "\n--- 4.3 normalizePhone ---\n";
+    invoice_test_assert($invoiceServiceA->normalizePhone('03001234567') === '+923001234567', "normalizePhone converts 03xx to +923xx");
+    invoice_test_assert($invoiceServiceA->normalizePhone('+923001234567') === '+923001234567', "normalizePhone preserves international format");
+    invoice_test_assert($feeServiceA->normalizePhone('0312-3456789') === '+923123456789', "Façade normalizePhone strips hyphens and normalizes");
+
+    // 4.4 Test createInvoice with Plan & Concession
+    echo "\n--- 4.4 createInvoice ---\n";
+    $dueDate = date('Y-m-d', strtotime('+10 days'));
+    // Amount 0 triggers plan amount (10,000) - 10% discount = 9000 total, 1000 discount
+    $createRes = $invoiceServiceA->createInvoice(
+        $studentA1,
+        'Annual Invoice 2026',
+        0.00,
+        $dueDate,
+        $planId,
+        $adminUserId,
+        $adminEmail,
+        $instData
+    );
+    invoice_test_assert(($createRes['status'] ?? '') === 'success', "createInvoice succeeded: " . ($createRes['message'] ?? ''));
+    $inv1Id = (int)($createRes['invoice_id'] ?? 0);
+    $invoiceIds[] = $inv1Id;
+    invoice_test_assert($inv1Id > 0, "Created invoice ID: $inv1Id");
+
+    // Verify persisted invoice record
+    $stmt = $conn->prepare("SELECT total_amount, discount_amount, discount_reason, status FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $inv1Id);
+    $stmt->execute();
+    $inv1Row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(abs((float)$inv1Row['total_amount'] - 9000.00) < 0.01, "Total amount after 10% concession is 9000.00 (actual: {$inv1Row['total_amount']})");
+    invoice_test_assert(abs((float)$inv1Row['discount_amount'] - 1000.00) < 0.01, "Discount amount is 1000.00 (actual: {$inv1Row['discount_amount']})");
+    invoice_test_assert($inv1Row['discount_reason'] === 'Academic Merit', "Discount reason is 'Academic Merit'");
+
+    // Verify itemized line items created and discounted
+    $stmt = $conn->prepare("SELECT fee_head_title, category_type, amount, discount_amount FROM fee_invoice_items WHERE invoice_id = ? ORDER BY sort_order ASC");
+    $stmt->bind_param('i', $inv1Id);
+    $stmt->execute();
+    $items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    invoice_test_assert(count($items) === 2, "Invoice has 2 line items created from plan");
+    $totalItemGross = array_sum(array_column($items, 'amount'));
+    $totalItemDisc = array_sum(array_column($items, 'discount_amount'));
+    invoice_test_assert(abs($totalItemGross - 10000.00) < 0.01, "Sum of item amounts equals plan total (10000.00)");
+    invoice_test_assert(abs($totalItemDisc - 1000.00) < 0.01, "Sum of item discounts equals invoice discount (1000.00)");
+
+    // Test createInvoice via FeeService façade (Direct Entry Student: skips admission fee 2000 -> gross 8000 - 10% = 7200)
+    $createFaçade = $feeServiceA->createInvoice(
+        $studentA2,
+        'Direct Entry Invoice',
+        0.00,
+        $dueDate,
+        $planId,
+        $adminUserId,
+        $adminEmail,
+        $instData
+    );
+    invoice_test_assert(($createFaçade['status'] ?? '') === 'success', "createInvoice via FeeService façade succeeded");
+    $inv2Id = (int)($createFaçade['invoice_id'] ?? 0);
+    $invoiceIds[] = $inv2Id;
+
+    $stmt = $conn->prepare("SELECT total_amount, discount_amount FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $inv2Id);
+    $stmt->execute();
+    $inv2Row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(abs((float)$inv2Row['total_amount'] - 7200.00) < 0.01, "Direct entry student skipped admission fee: total 7200.00 (actual: {$inv2Row['total_amount']})");
+    invoice_test_assert(abs((float)$inv2Row['discount_amount'] - 800.00) < 0.01, "Direct entry student discount 800.00 (actual: {$inv2Row['discount_amount']})");
+
+    // A concession on a plan without item rows must retain gross item value.
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, total_amount) VALUES (?, ?, 'No Item Plan', 1000.00)");
+    $stmt->bind_param('ii', $tenantA, $sessionA);
+    $stmt->execute();
+    $noItemPlanId = (int)$stmt->insert_id;
+    $planIds[] = $noItemPlanId;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active) VALUES (?, ?, 'No Item Concession', 'fixed', 100.00, 'Focused regression', 1)");
+    $stmt->bind_param('ii', $tenantA, $noItemPlanId);
+    $stmt->execute();
+    $stmt->close();
+    $noItemRes = $invoiceServiceA->createInvoice($studentA1, 'No Item Invoice', 0.0, $dueDate, $noItemPlanId, $adminUserId, $adminEmail, $instData);
+    $noItemInvoiceId = (int)($noItemRes['invoice_id'] ?? 0);
+    $invoiceIds[] = $noItemInvoiceId;
+    $stmt = $conn->prepare("SELECT amount, discount_amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ?");
+    $stmt->bind_param('ii', $noItemInvoiceId, $tenantA);
+    $stmt->execute();
+    $noItemRow = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(abs((float)($noItemRow['amount'] ?? 0) - 1000.00) < 0.01, 'Fallback invoice item retains the 1000.00 gross amount');
+    invoice_test_assert(abs((float)($noItemRow['discount_amount'] ?? 0) - 100.00) < 0.01, 'Fallback invoice item receives the 100.00 concession allocation');
+
+    // 4.5 Test findInvoiceByRef
+    echo "\n--- 4.5 findInvoiceByRef ---\n";
+    $findRes1 = $invoiceServiceA->findInvoiceByRef((string)$inv1Id);
+    invoice_test_assert(($findRes1['status'] ?? '') === 'success' && (int)$findRes1['invoice']['id'] === $inv1Id, "findInvoiceByRef finds invoice by numeric ID");
+
+    $findFaçade = $feeServiceA->findInvoiceByRef("#$inv1Id");
+    invoice_test_assert(($findFaçade['status'] ?? '') === 'success' && (int)$findFaçade['invoice']['id'] === $inv1Id, "findInvoiceByRef via FeeService finds invoice by #ID prefix");
+
+    // Tenant isolation
+    $findIso = $invoiceServiceB->findInvoiceByRef((string)$inv1Id);
+    invoice_test_assert(($findIso['status'] ?? '') === 'error', "Tenant B cannot find Tenant A invoice (tenant isolation)");
+
+    // 4.6 Test getInvoicesOverview & getBulkStudentCount
+    echo "\n--- 4.6 getInvoicesOverview & getBulkStudentCount ---\n";
+    $overview = $invoiceServiceA->getInvoicesOverview(['f_status' => 'all'], 1, 10);
+    invoice_test_assert(isset($overview['invoices']) && count($overview['invoices']) >= 2, "getInvoicesOverview returns invoices array");
+    invoice_test_assert(isset($overview['fee_plans']) && count($overview['fee_plans']) >= 1, "getInvoicesOverview includes fee plans");
+
+    $overviewFaçade = $feeServiceA->getInvoicesOverview(['f_status' => 'all'], 1, 10);
+    invoice_test_assert(count($overviewFaçade['invoices']) === count($overview['invoices']), "FeeService façade getInvoicesOverview parity");
+
+    $countA = $invoiceServiceA->getBulkStudentCount('1st Year', $deptIds[1], $techIds[1]);
+    invoice_test_assert($countA === 1, "getBulkStudentCount counts 1 student for 1st Year Tech 1");
+    $countFaçade = $feeServiceA->getBulkStudentCount('1st Year', $deptIds[1], $techIds[1]);
+    invoice_test_assert($countFaçade === 1, "FeeService façade getBulkStudentCount returns 1");
+    $countB = $invoiceServiceB->getBulkStudentCount('1st Year', $deptIds[1], $techIds[1]);
+    invoice_test_assert($countB === 0, "Tenant B getBulkStudentCount returns 0 (tenant isolation)");
+
+    $invalidBulk = $invoiceServiceA->bulkGenerateInvoices('invalid', $planId, null, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], $dueDate, $adminUserId, $adminEmail, $instData, null);
+    invoice_test_assert(($invalidBulk['status'] ?? '') === 'error', 'bulkGenerateInvoices rejects an invalid billing mode');
+    $bulkRes = $invoiceServiceA->bulkGenerateInvoices('plan', $planId, null, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], $dueDate, $adminUserId, $adminEmail, $instData, null);
+    invoice_test_assert(($bulkRes['status'] ?? '') === 'success' && (int)($bulkRes['count'] ?? 0) === 1, 'bulkGenerateInvoices creates exactly one scoped invoice');
+    $stmt = $conn->prepare("SELECT id FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND fee_plan_id = ?");
+    $stmt->bind_param('iii', $tenantA, $studentA3, $planId);
+    $stmt->execute();
+    $bulkInvId = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $stmt->close();
+    $invoiceIds[] = $bulkInvId;
+    invoice_test_assert($bulkInvId > 0, 'Bulk-generated invoice is persisted for the intended student');
+
+    // 4.7 Test bulkGetTokens
+    echo "\n--- 4.7 bulkGetTokens ---\n";
+    $tokens = $invoiceServiceA->bulkGetTokens([$inv1Id, $inv2Id]);
+    invoice_test_assert(count($tokens['tokens'] ?? []) === 2, "bulkGetTokens retrieved 2 tokens");
+    $tokensFaçade = $feeServiceA->bulkGetTokens([$inv1Id, $inv2Id]);
+    invoice_test_assert($tokensFaçade === $tokens, "FeeService façade bulkGetTokens returns identical token map");
+
+    invoice_test_assert(($invoiceServiceB->resendInvoiceEmail($inv1Id, $instData)['status'] ?? '') === 'error', 'resendInvoiceEmail fails closed across tenants');
+    invoice_test_assert(($invoiceServiceB->resendInvoiceSMS($inv1Id, $instData, null)['status'] ?? '') === 'error', 'resendInvoiceSMS fails closed across tenants');
+
+    // 4.8 Test applyDiscount
+    echo "\n--- 4.8 applyDiscount ---\n";
+    // Create an undiscounted invoice of 5000.00 to test applyDiscount
+    $plainInvoice = $invoiceServiceA->createInvoice(
+        $studentA1,
+        'Regular Undiscounted Invoice',
+        5000.00,
+        $dueDate,
+        null, // no plan
+        $adminUserId,
+        $adminEmail,
+        $instData
+    );
+    $plainInvId = (int)($plainInvoice['invoice_id'] ?? 0);
+    $invoiceIds[] = $plainInvId;
+    invoice_test_assert($plainInvId > 0, "Created plain invoice #$plainInvId for discount test");
+
+    // Apply 500 discount -> becomes 4500.00 with 500 discount
+    $discRes = $invoiceServiceA->applyDiscount($plainInvId, 500.00, 'Special Hardship Grant', $adminEmail);
+    invoice_test_assert(($discRes['status'] ?? '') === 'success', "applyDiscount succeeded: " . ($discRes['message'] ?? ''));
+
+    $stmt = $conn->prepare("SELECT total_amount, discount_amount, discount_reason FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $plainInvId);
+    $stmt->execute();
+    $plainUpdated = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(abs((float)$plainUpdated['total_amount'] - 4500.00) < 0.01, "Invoice total adjusted to 4500.00 (actual: {$plainUpdated['total_amount']})");
+    invoice_test_assert(abs((float)$plainUpdated['discount_amount'] - 500.00) < 0.01, "Discount recorded as 500.00 (actual: {$plainUpdated['discount_amount']})");
+
+    // 4.9 Test splitInvoice (Installments)
+    echo "\n--- 4.9 splitInvoice (Installments) ---\n";
+    // Split inv2 (total 7200.00, discount 800.00, gross 8000.00) into 3 installments
+    $dueDates = [
+        date('Y-m-d', strtotime('+30 days')),
+        date('Y-m-d', strtotime('+60 days')),
+        date('Y-m-d', strtotime('+90 days'))
+    ];
+    $splitRes = $invoiceServiceA->splitInvoice($inv2Id, 3, $dueDates, $adminEmail);
+    invoice_test_assert(($splitRes['status'] ?? '') === 'success', "splitInvoice into 3 installments succeeded");
+
+    // Original invoice becomes Part 1 (installment_no = 1, installment_group_id = inv2Id)
+    $stmt = $conn->prepare("SELECT installment_no, installment_count, installment_group_id, total_amount, discount_amount FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $inv2Id);
+    $stmt->execute();
+    $part1Row = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert((int)$part1Row['installment_no'] === 1 && (int)$part1Row['installment_count'] === 3, "Original invoice updated to installment 1 of 3");
+    invoice_test_assert((int)$part1Row['installment_group_id'] === $inv2Id, "Original invoice has installment_group_id set to its own ID");
+
+    // Fetch all parts belonging to this installment group
+    $stmt = $conn->prepare("SELECT id, installment_no, total_amount, discount_amount FROM fee_invoices WHERE installment_group_id = ? AND institution_id = ? ORDER BY installment_no ASC");
+    $stmt->bind_param('ii', $inv2Id, $tenantA);
+    $stmt->execute();
+    $allParts = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    invoice_test_assert(count($allParts) === 3, "Exactly 3 installments in schedule");
+
+    foreach ($allParts as $p) {
+        $invoiceIds[] = (int)$p['id'];
+    }
+
+    $allPayableSum = array_sum(array_column($allParts, 'total_amount'));
+    $allDiscSum = array_sum(array_column($allParts, 'discount_amount'));
+    invoice_test_assert(abs($allPayableSum - 7200.00) < 0.01, "Sum of installments equals parent payable total (7200.00, actual: $allPayableSum)");
+    invoice_test_assert(abs($allDiscSum - 800.00) < 0.01, "Sum of installments equals parent discount total (800.00, actual: $allDiscSum)");
+
+    // Test deterministic integer cent splitting on splitMoney
+    $parts7 = FeeInvoiceServiceTestProxy::testSplitMoney(100.00, 3);
+    invoice_test_assert($parts7 === [33.34, 33.33, 33.33] || $parts7 === [33.33, 33.33, 33.34], "splitMoney divides 100 into exactly [33.34, 33.33, 33.33] conserving cents");
+    invoice_test_assert(array_sum($parts7) == 100.00, "splitMoney exact sum conservation");
+
+    // A stale invoice header must not permit splitting when payment history exists.
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, status, paid_amount, consumer_number, token) VALUES (?, ?, ?, 'Payment History Split Guard', ?, 500.00, 'unpaid', 0, ?, ?)");
+    $historyConsumer = "CONS-HISTORY-{$suffix}";
+    $historyToken = bin2hex(random_bytes(16));
+    $stmt->bind_param('iiisss', $tenantA, $sessionA, $studentA1, $dueDate, $historyConsumer, $historyToken);
+    $stmt->execute();
+    $historyInvoiceId = (int)$stmt->insert_id;
+    $invoiceIds[] = $historyInvoiceId;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, recorded_by, payment_date, status) VALUES (?, ?, ?, ?, 10.00, 'cash', ?, ?, 'captured')");
+    $paymentDate = date('Y-m-d');
+    $stmt->bind_param('iiiiis', $tenantA, $sessionA, $historyInvoiceId, $studentA1, $adminUserId, $paymentDate);
+    $stmt->execute();
+    $stmt->close();
+    $historySplit = $invoiceServiceA->splitInvoice($historyInvoiceId, 2, [$dueDates[0], $dueDates[1]], $adminEmail);
+    invoice_test_assert(($historySplit['status'] ?? '') === 'error', 'splitInvoice rejects captured payment history even when header totals are stale');
+
+    // 4.10 Test scanLateFees & applyLateFees
+    echo "\n--- 4.10 scanLateFees & applyLateFees ---\n";
+    // Create an overdue invoice for Student A1
+    $overdueDate = date('Y-m-d', strtotime('-20 days'));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, status, paid_amount, consumer_number, token) VALUES (?, ?, ?, 'Overdue Tuition', ?, 3000.00, 'unpaid', 0, 'CONS-OVERDUE-1', ?)");
+    $ovToken = bin2hex(random_bytes(16));
+    $stmt->bind_param('iiiss', $tenantA, $sessionA, $studentA1, $overdueDate, $ovToken);
+    $stmt->execute();
+    $overdueInvId = (int)$stmt->insert_id;
+    $invoiceIds[] = $overdueInvId;
+    $stmt->close();
+
+    // Fully paid rows with stale status must never receive late fees.
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, status, paid_amount, consumer_number, token) VALUES (?, ?, ?, 'Fully Paid Late Guard', ?, 750.00, 'unpaid', 750.00, ?, ?)");
+    $paidGuardConsumer = "CONS-PAID-GUARD-{$suffix}";
+    $paidGuardToken = bin2hex(random_bytes(16));
+    $stmt->bind_param('iiisss', $tenantA, $sessionA, $studentA1, $overdueDate, $paidGuardConsumer, $paidGuardToken);
+    $stmt->execute();
+    $paidGuardInvoiceId = (int)$stmt->insert_id;
+    $invoiceIds[] = $paidGuardInvoiceId;
+    $stmt->close();
+
+    $scan = $invoiceServiceA->scanLateFees();
+    invoice_test_assert(($scan['status'] ?? '') === 'success' && ($scan['count'] ?? 0) >= 1, "scanLateFees detected overdue invoices (count: " . ($scan['count'] ?? 0) . ")");
+
+    $applyRes = $invoiceServiceA->applyLateFees($adminUserId, $adminEmail, null);
+    invoice_test_assert(($applyRes['status'] ?? '') === 'success', "applyLateFees executed successfully");
+
+    // Verify late fee applied
+    $stmt = $conn->prepare("SELECT total_amount, late_fee_applied, late_fee_amount FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $overdueInvId);
+    $stmt->execute();
+    $ovRow = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert((int)$ovRow['late_fee_applied'] === 1, "late_fee_applied flag set to 1");
+    invoice_test_assert(abs((float)$ovRow['late_fee_amount'] - 200.00) < 0.01, "Late fee amount is 200.00");
+    invoice_test_assert(abs((float)$ovRow['total_amount'] - 3200.00) < 0.01, "Total amount updated to 3200.00");
+    $stmt = $conn->prepare("SELECT total_amount, late_fee_applied FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $paidGuardInvoiceId);
+    $stmt->execute();
+    $paidGuardRow = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(abs((float)$paidGuardRow['total_amount'] - 750.00) < 0.01 && (int)$paidGuardRow['late_fee_applied'] === 0, 'applyLateFees skips fully paid rows even when status is stale');
+
+    // Idempotence test: applying again should not add late fee a second time
+    $applyRes2 = $invoiceServiceA->applyLateFees($adminUserId, $adminEmail, null);
+    $stmt = $conn->prepare("SELECT total_amount FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $overdueInvId);
+    $stmt->execute();
+    $ovRow2 = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(abs((float)$ovRow2['total_amount'] - 3200.00) < 0.01, "Idempotence: Total amount remained 3200.00 on second run");
+
+    // 4.11 Test bulkMarkPaid
+    echo "\n--- 4.11 bulkMarkPaid ---\n";
+    $markRes = $invoiceServiceA->bulkMarkPaid([$overdueInvId, $bulkInvId], $adminUserId, $adminEmail, $instData);
+    invoice_test_assert(($markRes['status'] ?? '') === 'success', "bulkMarkPaid succeeded: " . ($markRes['message'] ?? ''));
+
+    $stmt = $conn->prepare("SELECT status, paid_amount FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $overdueInvId);
+    $stmt->execute();
+    $paidRow = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert($paidRow['status'] === 'paid', "Invoice marked as 'paid'");
+    invoice_test_assert(abs((float)$paidRow['paid_amount'] - 3200.00) < 0.01, "Paid amount updated to full total (3200.00)");
+    $stmt = $conn->prepare("SELECT SUM(amount - discount_amount) AS net_amount, SUM(paid_amount) AS paid_amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ?");
+    $stmt->bind_param('ii', $bulkInvId, $tenantA);
+    $stmt->execute();
+    $bulkItemTotals = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(abs((float)$bulkItemTotals['net_amount'] - (float)$bulkItemTotals['paid_amount']) < 0.01, 'bulkMarkPaid closes item-level balances with the invoice header');
+
+    // 4.12 Test getStudentPortalInvoices
+    echo "\n--- 4.12 getStudentPortalInvoices ---\n";
+    $portalRes = FeeInvoiceService::getStudentPortalInvoices($conn, $studentA1, $tenantA);
+    invoice_test_assert(isset($portalRes['class_name']) && $portalRes['class_name'] === '1st Year', "Portal returns student class_name");
+    invoice_test_assert(isset($portalRes['invoices']) && count($portalRes['invoices']) >= 2, "Portal returns student invoices list");
+
+    $portalFaçade = FeeService::getStudentPortalInvoices($conn, $studentA1, $tenantA);
+    invoice_test_assert(count($portalFaçade['invoices']) === count($portalRes['invoices']), "FeeService::getStudentPortalInvoices façade returns identical result");
+
+    // Tenant isolation
+    $portalIso = FeeInvoiceService::getStudentPortalInvoices($conn, $studentA1, $tenantB);
+    invoice_test_assert(count($portalIso['invoices']) === 0, "Student invoices isolated from Tenant B");
+
+    // 4.13 Test getInvoicesForExport
+    echo "\n--- 4.13 getInvoicesForExport ---\n";
+    $exportRows = $invoiceServiceA->getInvoicesForExport(['f_status' => 'all'], 50);
+    invoice_test_assert(count($exportRows) >= 2, "getInvoicesForExport returns exported rows");
+    $exportFaçade = $feeServiceA->getInvoicesForExport(['f_status' => 'all'], 50);
+    invoice_test_assert(count($exportFaçade) === count($exportRows), "FeeService façade getInvoicesForExport parity");
+
+    // Tenant isolation
+    $exportIso = $invoiceServiceB->getInvoicesForExport(['f_status' => 'all'], 50);
+    invoice_test_assert(count($exportIso) === 0, "Tenant B getInvoicesForExport returns 0 rows");
+    invoice_test_assert(count($invoiceServiceA->getInvoicesForExport(['f_status' => 'all'], -50)) === 1, 'getInvoicesForExport clamps a negative limit to one row');
+
+    // 4.14 Test deleteInvoice & bulkDeleteInvoices
+    echo "\n--- 4.14 deleteInvoice & bulkDeleteInvoices ---\n";
+    // Create a temporary invoice to delete
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, status, paid_amount, consumer_number, token) VALUES (?, ?, ?, 'Temp Invoice', ?, 500.00, 'unpaid', 0, 'CONS-DEL-1', 'TOK-DEL-1')");
+    $dDate = date('Y-m-d');
+    $stmt->bind_param('iiis', $tenantA, $sessionA, $studentA1, $dDate);
+    $stmt->execute();
+    $tempInvId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $delRes = $invoiceServiceA->deleteInvoice($tempInvId, $adminUserId, $adminEmail);
+    invoice_test_assert(($delRes['status'] ?? '') === 'success', "deleteInvoice successfully deleted unpaid invoice");
+
+    $stmt = $conn->prepare("SELECT COUNT(*) as c FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $tempInvId);
+    $stmt->execute();
+    $cnt = $stmt->get_result()->fetch_assoc()['c'] ?? 0;
+    $stmt->close();
+    invoice_test_assert($cnt === 0, "Invoice is deleted from fee_invoices table");
+
+    $bulkDeleteIds = [];
+    for ($n = 1; $n <= 2; $n++) {
+        $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, status, paid_amount, consumer_number, token) VALUES (?, ?, ?, ?, ?, 500.00, 'unpaid', 0, ?, ?)");
+        $bulkDeleteTitle = "Bulk Delete {$n}";
+        $bulkDeleteConsumer = "CONS-BULK-DEL-{$n}-{$suffix}";
+        $bulkDeleteToken = bin2hex(random_bytes(16));
+        $stmt->bind_param('iiissss', $tenantA, $sessionA, $studentA1, $bulkDeleteTitle, $dDate, $bulkDeleteConsumer, $bulkDeleteToken);
+        $stmt->execute();
+        $bulkDeleteIds[] = (int)$stmt->insert_id;
+        $invoiceIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+    }
+    $bulkDeleteRes = $invoiceServiceA->bulkDeleteInvoices($bulkDeleteIds, $adminUserId, $adminEmail);
+    invoice_test_assert(($bulkDeleteRes['status'] ?? '') === 'success', 'bulkDeleteInvoices deletes selected unpaid invoices');
+    $bulkDeleteList = implode(',', array_map('intval', $bulkDeleteIds));
+    $bulkDeleteCount = (int)($conn->query("SELECT COUNT(*) AS c FROM fee_invoices WHERE id IN ($bulkDeleteList)")->fetch_assoc()['c'] ?? -1);
+    invoice_test_assert($bulkDeleteCount === 0, 'bulkDeleteInvoices removed both selected rows');
+
+    // Attempting to delete a paid invoice must fail
+    $delPaidRes = $invoiceServiceA->deleteInvoice($overdueInvId, $adminUserId, $adminEmail);
+    invoice_test_assert(($delPaidRes['status'] ?? '') === 'error', "deleteInvoice refuses to delete a paid invoice");
+
+    // Attempting cross-tenant delete must fail
+    $delIso = $invoiceServiceB->deleteInvoice($inv1Id, $adminUserId, $adminEmail);
+    invoice_test_assert(($delIso['status'] ?? '') === 'error', "Cross-tenant deleteInvoice fails");
+
+    // 4.15 Test CSV Export in Child Process (Formula Injection & Tenant Isolation)
+    echo "\n--- 4.15 exportInvoicesCsv in Child Process ---\n";
+    $phpBin = PHP_BINARY;
+    $tempFile = sys_get_temp_dir() . '/test_invoice_csv_' . bin2hex(random_bytes(4)) . '.php';
+    $script = <<<PHP
+<?php
+define('SUPPRESS_ERROR_HANDLER', true);
+require_once 'c:/xampp/htdocs/scholaraims/connection/db_config.php';
+require_once 'c:/xampp/htdocs/scholaraims/includes/FeeInvoiceService.php';
+global \$conn;
+\$service = new FeeInvoiceService(\$conn, {$tenantA}, {$sessionA});
+\$service->exportInvoicesCsv(['f_status' => 'all']);
+PHP;
+    file_put_contents($tempFile, $script);
+
+    $descriptors = [
+        0 => ["pipe", "r"],
+        1 => ["pipe", "w"],
+        2 => ["pipe", "w"]
+    ];
+    $proc = proc_open("\"{$phpBin}\" \"{$tempFile}\"", $descriptors, $pipes);
+    invoice_test_assert(is_resource($proc), "CSV export child process launched");
+
+    if (is_resource($proc)) {
+        fclose($pipes[0]);
+        $csvOutput = stream_get_contents($pipes[1]);
+        $csvErr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exitCode = proc_close($proc);
+        @unlink($tempFile);
+
+        invoice_test_assert($exitCode === 0, "CSV export child process exited with code 0");
+        invoice_test_assert(strlen($csvOutput) > 0, "CSV export returned non-empty output (" . strlen($csvOutput) . " bytes)");
+
+        // Verify CSV header row
+        invoice_test_assert(strpos($csvOutput, 'ID,Reference,Session') !== false, "CSV contains expected header columns");
+
+        // Verify formula injection defense: Student A1 has name "=cmd|' /C calc'..."
+        invoice_test_assert(strpos($csvOutput, "'=cmd|") !== false, "CSV export escaped dangerous formula prefix '=' with leading single quote");
+
+        // Verify multi-tenant isolation in CSV
+        invoice_test_assert(strpos($csvOutput, "Student_Tenant_B") === false, "CSV output does not contain Tenant B records");
+    }
+
+    // Test Façade CSV export parity in child process
+    $tempFileFaçade = sys_get_temp_dir() . '/test_facade_csv_' . bin2hex(random_bytes(4)) . '.php';
+    $scriptFaçade = <<<PHP
+<?php
+define('SUPPRESS_ERROR_HANDLER', true);
+require_once 'c:/xampp/htdocs/scholaraims/connection/db_config.php';
+require_once 'c:/xampp/htdocs/scholaraims/includes/FeeService.php';
+global \$conn;
+\$service = new FeeService(\$conn, {$tenantA}, {$sessionA});
+\$service->exportInvoicesCsv(['f_status' => 'all']);
+PHP;
+    file_put_contents($tempFileFaçade, $scriptFaçade);
+    $procF = proc_open("\"{$phpBin}\" \"{$tempFileFaçade}\"", $descriptors, $pipesF);
+    if (is_resource($procF)) {
+        fclose($pipesF[0]);
+        $csvFOut = stream_get_contents($pipesF[1]);
+        fclose($pipesF[1]);
+        fclose($pipesF[2]);
+        $codeF = proc_close($procF);
+        @unlink($tempFileFaçade);
+        invoice_test_assert($codeF === 0, "FeeService façade exportInvoicesCsv child process exited with code 0");
+        invoice_test_assert(strlen($csvFOut) > 0, "FeeService façade CSV export returned non-empty output");
+    }
+
+
+} finally {
+    // =========================================================================
+    // SECTION 5: Clean Fixture Teardown
+    // =========================================================================
+    echo "\n--- 5. Clean Fixture Teardown ---\n";
+    global $conn;
+
+    // Delete invoices and invoice items
+    if (!empty($invoiceIds)) {
+        $inList = implode(',', array_map('intval', $invoiceIds));
+        $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN ($inList)");
+        $conn->query("DELETE FROM fee_payments WHERE invoice_id IN ($inList)");
+        $conn->query("DELETE FROM fee_invoices WHERE id IN ($inList)");
+    }
+
+    // Remove any generated child invoices that were not added to $invoiceIds.
+    if (!empty($institutionIds)) {
+        $instList = implode(',', array_map('intval', $institutionIds));
+        $conn->query("DELETE FROM fee_invoice_items WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM fee_payments WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM fee_invoices WHERE institution_id IN ($instList)");
+    }
+
+    // Delete students
+    if (!empty($studentIds)) {
+        $stdList = implode(',', array_map('intval', $studentIds));
+        $conn->query("DELETE FROM students WHERE id IN ($stdList)");
+    }
+
+    // Delete fee plan items, policies, and plans
+    if (!empty($planIds)) {
+        $pList = implode(',', array_map('intval', $planIds));
+        $conn->query("DELETE FROM fee_concession_policies WHERE fee_plan_id IN ($pList)");
+        $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN ($pList)");
+        $conn->query("DELETE FROM fee_plans WHERE id IN ($pList)");
+    }
+
+    // Delete fee heads
+    if (!empty($institutionIds)) {
+        $instList = implode(',', array_map('intval', $institutionIds));
+        $conn->query("DELETE FROM fee_heads WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM fee_challan_sequences WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM admin_audit_logs WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM global_attendance_settings WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM users WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id IN ($instList))");
+        $conn->query("DELETE FROM departments WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM institutions WHERE id IN ($instList)");
+    }
+
+    echo "  Cleaned up all test fixtures for prefix: {$prefix}\n";
+}
+
+// Helper subclass for testing private splitMoney via reflection proxy
+class FeeInvoiceServiceTestProxy {
+    public static function testSplitMoney(float $amount, int $parts): array {
+        $ref = new ReflectionClass('FeeInvoiceService');
+        $m = $ref->getMethod('splitMoney');
+        $m->setAccessible(true);
+        return $m->invoke(null, $amount, $parts);
+    }
+}
+
+echo "\n=======================================================\n";
+echo "Test Results: {$passCount} Passed, {$failCount} Failed\n";
+echo "=======================================================\n";
+
+if ($failCount > 0) {
+    exit(1);
+}
+exit(0);

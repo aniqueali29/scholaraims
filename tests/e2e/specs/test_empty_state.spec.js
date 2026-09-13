@@ -32,7 +32,7 @@ test('Test fee heads empty filter state', async ({ page }) => {
   const reconEmptyRow = page.locator('.bank-scroll-empty-row');
   if (await reconEmptyRow.isVisible()) {
     await expect(reconEmptyRow.locator('.sa-table-empty-state')).toBeVisible();
-    await expect(reconEmptyRow).toContainText('No bank scroll records found');
+    await expect(reconEmptyRow).toContainText('Bank Statement Scroll Processing Retired');
   }
 
   // 3. Outstanding & Defaulters Tab

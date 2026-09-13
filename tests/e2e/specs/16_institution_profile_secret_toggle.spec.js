@@ -13,7 +13,8 @@ test.describe('Institution Profile Secret Toggles', () => {
 
     const auth = new AuthHelper(page);
     await auth.login(credentials.admin.email, credentials.admin.password);
-    await page.goto('student_management/institution_profile.php#tab-smtp', { waitUntil: 'domcontentloaded' });
+    await page.goto('institution-profile?tab=tab-smtp', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#tab-smtp')).toHaveClass(/active/);
   });
 
   test('SMTP password eye toggles visibility', async ({ page }) => {

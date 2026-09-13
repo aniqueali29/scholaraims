@@ -141,12 +141,13 @@ reportCheck(
 // 7. Request-Level In-Memory Caching
 $deptSvc = file_get_contents($root . '/includes/DepartmentService.php');
 $feeSvc = file_get_contents($root . '/includes/FeeService.php');
+$feeSettingsSvc = file_exists($root . '/includes/FeeSettingsService.php') ? file_get_contents($root . '/includes/FeeSettingsService.php') : '';
 $hasDeptCache = strpos($deptSvc, '$deptCache') !== false;
-$hasFeeCache = strpos($feeSvc, '$financeSettingsCache') !== false;
+$hasFeeCache = strpos($feeSvc, '$financeSettingsCache') !== false || strpos($feeSettingsSvc, '$financeSettingsCache') !== false;
 reportCheck(
     "7. REQUEST-LEVEL MEMOIZATION CACHING",
     $hasDeptCache && $hasFeeCache,
-    "In-memory request caching verified in DepartmentService and FeeService.",
+    "In-memory request caching verified in DepartmentService and FeeSettingsService.",
     "Memoization caching missing in core lookup services."
 );
 

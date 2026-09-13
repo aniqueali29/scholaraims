@@ -8,7 +8,7 @@ ScholarAIMS is an **actively developed PHP/MySQL web application** with a verifi
 - **Ongoing Development**: This verified baseline serves as the reliable foundation for ongoing feature development, integrations, and UI/UX improvements.
 - **Release Versioning Hygiene**:
   - **Released Baseline**: `v4.3.0` at commit `8ad452d` (preceded by historical baseline `v4.2.0` at commit `aad3505`).
-  - **Version Constant**: `SA_VERSION = '4.3.0'` in `includes/version.php`. Uncommitted working-tree changes must not be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
+  - **Current Release Candidate**: `v4.4.0-rc1` (`SA_VERSION = '4.4.0-rc1'`) in `includes/version.php`. The released baseline remains `v4.3.0`. Uncommitted working-tree changes must not be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
   - **Packaging Rule**: Once a version has been released, changed source code must never be packaged under that same released version number. `tools/build_release_package.php` outputs development archives as `scholaraims-v{version}.zip` (e.g. `scholaraims-v4.3.0-dev.zip`) and refuses to overwrite existing production archives without explicit flags.
 
 ---

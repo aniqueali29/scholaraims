@@ -56,6 +56,8 @@ $cases = [
     ['GET',  '/student_management/print_salary.php'],
     ['GET',  '/student_management/print_salary.php?id=1'],
     ['GET',  '/student_management/print_challan.php'],
+    ['GET',  '/student_management/print_fee_report.php?type=daily_cash'],
+    ['GET',  '/print-fee-report?type=daily_cash'],
     ['GET',  '/student_management/print_bulk_challans.php'],
     ['GET',  '/student_management/print_timetable.php'],
     ['GET',  '/print-timetable'],

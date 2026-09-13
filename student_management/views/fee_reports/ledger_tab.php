@@ -69,13 +69,13 @@ $aging = $ledger['receivable_aging'] ?? [
 <div class="card border-0 shadow-sm rounded-4 fee-report-main-card">
     <div class="card-body p-4">
         <!-- Tab Section Header -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
             <div>
                 <h5 class="fw-bold text-dark mb-1 d-flex align-items-center">
-                    <i class="fas fa-book-open text-success me-2"></i>General Ledger & Daybook Analytics
+                    <i class="fas fa-book-open text-success me-2"></i>General Ledger &amp; Daybook Analytics
                 </h5>
                 <p class="text-muted font-size-13 mb-0">
-                    Double-entry Trial Balance, Cash & Bank Books, Voucher Breakdown, Ledger-backed Fee Reconciliation, and Receivable Aging.
+                    Audit bridge linking student fee payments to double-entry accounting vouchers, plus fee receivable aging.
                 </p>
             </div>
             <div class="d-flex align-items-center gap-2">
@@ -85,7 +85,7 @@ $aging = $ledger['receivable_aging'] ?? [
                     </span>
                 <?php else: ?>
                     <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-3 py-2 rounded-pill font-size-12">
-                        <i class="fas fa-exclamation-triangle me-1"></i> Trial Balance Imbalance (PKR <?= number_format($trialBalance['difference'], 2) ?>)
+                        <i class="fas fa-exclamation-triangle me-1"></i> Trial Balance Variance (PKR <?= number_format(abs($trialBalance['difference']), 2) ?>)
                     </span>
                 <?php endif; ?>
 
@@ -134,32 +134,36 @@ $aging = $ledger['receivable_aging'] ?? [
             </div>
         </div>
 
+        <!-- Accounting Domain Separation Notice -->
+        <div class="alert alert-light border border-secondary-subtle rounded-3 p-3 mb-4 shadow-sm">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width: 44px; height: 44px; min-width: 44px;">
+                        <i class="fas fa-scale-balanced fa-lg"></i>
+                    </div>
+                    <div>
+                        <div class="fw-bold text-dark font-size-14">
+                            Accounting Domain Separation Notice
+                        </div>
+                        <div class="text-muted font-size-12">
+                            Student fee reporting does not serve as the authoritative double-entry General Ledger. Authoritative accounting vouchers (CRV, BRV, CPV, BPV, JV), Chart of Accounts, Cash Book, and Bank Book reside in the <strong>Accounting Daybook</strong> module.
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <a href="daybook.php?tab=reports" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold">
+                        <i class="fas fa-arrow-up-right-from-square me-1"></i> Open Accounting Daybook &amp; Financial Reports
+                    </a>
+                </div>
+            </div>
+        </div>
+
         <!-- Ledger Subtabs Navigation -->
         <div class="ledger-subtabs-wrap mb-4">
             <ul class="nav nav-pills gap-2 flex-wrap" id="ledgerSubTabs" role="tablist">
                 <li class="nav-item" role="presentation">
-                    <button class="nav-link active ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-trial-balance-btn" data-bs-toggle="pill" data-bs-target="#subtab-trial-balance" type="button" role="tab" aria-selected="true">
-                        <i class="fas fa-scale-balanced me-1.5 text-primary"></i>Trial Balance
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-cash-book-btn" data-bs-toggle="pill" data-bs-target="#subtab-cash-book" type="button" role="tab" aria-selected="false">
-                        <i class="fas fa-wallet me-1.5 text-success"></i>Cash Book
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-bank-book-btn" data-bs-toggle="pill" data-bs-target="#subtab-bank-book" type="button" role="tab" aria-selected="false">
-                        <i class="fas fa-landmark me-1.5 text-info"></i>Bank Book
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-voucher-summary-btn" data-bs-toggle="pill" data-bs-target="#subtab-voucher-summary" type="button" role="tab" aria-selected="false">
-                        <i class="fas fa-receipt me-1.5 text-secondary"></i>Voucher Summary
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-fee-recon-btn" data-bs-toggle="pill" data-bs-target="#subtab-fee-recon" type="button" role="tab" aria-selected="false">
-                        <i class="fas fa-link me-1.5 text-warning"></i>Fee Reconciliation
+                    <button class="nav-link active ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-fee-recon-btn" data-bs-toggle="pill" data-bs-target="#subtab-fee-recon" type="button" role="tab" aria-selected="true">
+                        <i class="fas fa-link me-1.5 text-warning"></i>Fee-to-Voucher Audit
                         <?php if ($feeRecon['missing_count'] > 0 || $feeRecon['mismatch_count'] > 0): ?>
                             <span class="badge bg-danger rounded-pill ms-1"><?= $feeRecon['missing_count'] + $feeRecon['mismatch_count'] ?></span>
                         <?php endif; ?>
@@ -170,6 +174,26 @@ $aging = $ledger['receivable_aging'] ?? [
                         <i class="fas fa-clock-rotate-left me-1.5 text-danger"></i>Receivable Aging
                     </button>
                 </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-trial-balance-btn" data-bs-toggle="pill" data-bs-target="#subtab-trial-balance" type="button" role="tab" aria-selected="false">
+                        <i class="fas fa-scale-balanced me-1.5 text-primary"></i>Trial Balance <span class="badge bg-light text-muted border ms-1 font-size-10">Mirror</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-cash-book-btn" data-bs-toggle="pill" data-bs-target="#subtab-cash-book" type="button" role="tab" aria-selected="false">
+                        <i class="fas fa-wallet me-1.5 text-success"></i>Cash Book <span class="badge bg-light text-muted border ms-1 font-size-10">Mirror</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-bank-book-btn" data-bs-toggle="pill" data-bs-target="#subtab-bank-book" type="button" role="tab" aria-selected="false">
+                        <i class="fas fa-landmark me-1.5 text-info"></i>Bank Book <span class="badge bg-light text-muted border ms-1 font-size-10">Mirror</span>
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link ledger-subtab-btn rounded-pill px-3 py-2 font-size-13 fw-semibold" id="subtab-voucher-summary-btn" data-bs-toggle="pill" data-bs-target="#subtab-voucher-summary" type="button" role="tab" aria-selected="false">
+                        <i class="fas fa-receipt me-1.5 text-secondary"></i>Voucher Breakdown <span class="badge bg-light text-muted border ms-1 font-size-10">Mirror</span>
+                    </button>
+                </li>
             </ul>
         </div>
 
@@ -177,7 +201,7 @@ $aging = $ledger['receivable_aging'] ?? [
         <div class="tab-content" id="ledgerSubTabContent">
 
             <!-- 1. TRIAL BALANCE SUBTAB -->
-            <div class="tab-pane fade show active" id="subtab-trial-balance" role="tabpanel" aria-labelledby="subtab-trial-balance-btn">
+            <div class="tab-pane fade" id="subtab-trial-balance" role="tabpanel" aria-labelledby="subtab-trial-balance-btn">
                 <div class="alert <?= $trialBalance['is_balanced'] ? 'alert-success border-success-subtle bg-success-subtle' : 'alert-danger border-danger-subtle bg-danger-subtle' ?> d-flex align-items-center justify-content-between p-3 rounded-3 mb-3">
                     <div class="d-flex align-items-center">
                         <i class="fas <?= $trialBalance['is_balanced'] ? 'fa-check-circle text-success' : 'fa-triangle-exclamation text-danger' ?> fa-lg me-3"></i>
@@ -488,7 +512,7 @@ $aging = $ledger['receivable_aging'] ?? [
             </div>
 
             <!-- 5. FEE COLLECTION RECONCILIATION SUBTAB -->
-            <div class="tab-pane fade" id="subtab-fee-recon" role="tabpanel" aria-labelledby="subtab-fee-recon-btn">
+            <div class="tab-pane fade show active" id="subtab-fee-recon" role="tabpanel" aria-labelledby="subtab-fee-recon-btn">
                 <div class="row g-3 mb-4">
                     <div class="col-sm-6 col-lg-3">
                         <div class="card border-0 bg-light-subtle rounded-3 p-3">

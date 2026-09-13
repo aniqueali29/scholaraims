@@ -33,13 +33,14 @@ test.describe('Phase 4.3 — Expense Management Separation QA Suite', () => {
     // 1. Visit Fee Management
     await page.goto('finance', { waitUntil: 'domcontentloaded' });
     await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
-    await expect(page.locator('#financeTabs')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
-    // Assert Expenses tab button does not exist in #financeTabs
+    // Assert the retired Expenses tab does not exist in Fee Management
     await expect(page.locator('button[data-bs-target="#expenses"]')).toHaveCount(0);
 
-    // Assert Fee Structures workspace remains
+    // Assert the Fee Plans workspace remains
     await expect(page.locator('#structures')).toBeVisible();
+    await expect(page.locator('#structuresSubTabs')).toBeVisible();
 
     // 2. Direct visit to fees.php?tab=expenses must redirect to expense-management or expense_management.php
     await page.goto('student_management/fees.php?tab=expenses', { waitUntil: 'domcontentloaded' });

@@ -15,11 +15,11 @@ test('Capture Finance & Admissions Aligned Dashboards', async ({ page }) => {
 
   // Finance view
   await page.goto('student_management/index.php?module=dashboard_home.php&view=finance', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.section-title, .db-card-title', { timeout: 10000 });
+  await expect(page.locator('.finance-dashboard-unified')).toBeVisible({ timeout: 10000 });
   await page.screenshot({ path: path.join(screenshotDir, 'finance_equal_1366x768.png'), fullPage: true });
 
   // Admissions view
   await page.goto('student_management/index.php?module=dashboard_home.php&view=admissions', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.section-title, .db-card-title', { timeout: 10000 });
+  await expect(page.locator('#admissions-kpi-grid')).toBeVisible({ timeout: 10000 });
   await page.screenshot({ path: path.join(screenshotDir, 'admissions_equal_1366x768.png'), fullPage: true });
 });

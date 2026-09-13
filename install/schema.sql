@@ -707,6 +707,10 @@ CREATE TABLE `fee_invoices` (
   `session_id` int(11) DEFAULT NULL,
   `student_id` int(11) NOT NULL,
   `fee_plan_id` int(11) DEFAULT NULL,
+  `installment_group_id` int(10) unsigned DEFAULT NULL,
+  `installment_no` tinyint(3) unsigned DEFAULT NULL,
+  `installment_count` tinyint(3) unsigned DEFAULT NULL,
+  `academic_year_no` tinyint(3) unsigned DEFAULT NULL,
   `title` varchar(255) NOT NULL,
   `due_date` date NOT NULL,
   `total_amount` decimal(10,2) NOT NULL,
@@ -722,6 +726,41 @@ CREATE TABLE `fee_invoices` (
   `late_fee_applied` tinyint(1) DEFAULT 0,
   `late_fee_amount` decimal(10,2) DEFAULT 0.00,
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- FoxPro installment snapshots are audit-only and do not alter live invoice/payment totals.
+CREATE TABLE `fee_legacy_year_balances` (
+  `id` bigint(20) unsigned NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `source_hash` char(64) NOT NULL,
+  `source_record_index` int(10) unsigned NOT NULL,
+  `legacy_roll_no` varchar(64) NOT NULL,
+  `academic_year_no` tinyint(3) unsigned NOT NULL,
+  `annual_ceiling` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `recorded_paid` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `retained_credit` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `balance_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `imported_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `fee_legacy_installments` (
+  `id` bigint(20) unsigned NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `source_hash` char(64) NOT NULL,
+  `source_record_index` int(10) unsigned NOT NULL,
+  `legacy_roll_no` varchar(64) NOT NULL,
+  `installment_no` tinyint(3) unsigned NOT NULL,
+  `academic_year_no` tinyint(3) unsigned NOT NULL,
+  `legacy_date` date DEFAULT NULL,
+  `challan_number` varchar(50) DEFAULT NULL,
+  `paid_flag` tinyint(1) NOT NULL DEFAULT 0,
+  `paid_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `payment_date` date DEFAULT NULL,
+  `payment_time` varchar(10) DEFAULT NULL,
+  `cashier_code` varchar(50) DEFAULT NULL,
+  `imported_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
@@ -2566,7 +2605,20 @@ ALTER TABLE `fee_invoices`
   ADD KEY `idx_fi_duedate` (`institution_id`,`due_date`),
   ADD KEY `idx_inst_student_status` (`institution_id`,`student_id`,`status`),
   ADD KEY `idx_fi_inst_sess_id` (`institution_id`,`session_id`,`id`),
-  ADD KEY `idx_fi_inst_sess_status_id` (`institution_id`,`session_id`,`status`,`id`);
+  ADD KEY `idx_fi_inst_sess_status_id` (`institution_id`,`session_id`,`status`,`id`),
+  ADD KEY `idx_fi_installment_group` (`institution_id`,`installment_group_id`,`installment_no`);
+
+ALTER TABLE `fee_legacy_year_balances`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_legacy_year_source` (`institution_id`,`source_hash`,`source_record_index`,`academic_year_no`),
+  ADD KEY `idx_legacy_year_student` (`institution_id`,`student_id`,`academic_year_no`),
+  ADD KEY `student_id` (`student_id`);
+
+ALTER TABLE `fee_legacy_installments`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uk_legacy_installment_source` (`institution_id`,`source_hash`,`source_record_index`,`installment_no`),
+  ADD KEY `idx_legacy_installment_student` (`institution_id`,`student_id`,`academic_year_no`,`installment_no`),
+  ADD KEY `student_id` (`student_id`);
 
 --
 -- Indexes for table `fee_challan_sequences`
@@ -3312,6 +3364,12 @@ ALTER TABLE `fee_concession_policies`
 ALTER TABLE `fee_invoices`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
+ALTER TABLE `fee_legacy_year_balances`
+  MODIFY `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT;
+
+ALTER TABLE `fee_legacy_installments`
+  MODIFY `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT;
+
 --
 -- AUTO_INCREMENT for table `fee_challan_sequences`
 --
@@ -3753,6 +3811,14 @@ ALTER TABLE `fee_concession_policies`
 ALTER TABLE `fee_invoices`
   ADD CONSTRAINT `fee_invoices_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fee_invoices_ibfk_2` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
+
+ALTER TABLE `fee_legacy_year_balances`
+  ADD CONSTRAINT `fk_legacy_year_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_legacy_year_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
+
+ALTER TABLE `fee_legacy_installments`
+  ADD CONSTRAINT `fk_legacy_installment_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_legacy_installment_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `fee_payments`

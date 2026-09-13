@@ -45,7 +45,7 @@ if (isset($_GET['tab']) && $_GET['tab'] === 'expenses') {
     exit;
 }
 
-if (isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
+if (empty($_POST['action']) && isset($_GET['tab']) && $_GET['tab'] === 'bank_scroll') {
     if (!empty($isAjax)) {
         header('Location: ' . getAppBaseUrl() . 'student_management/fee_invoices.php?ajax=1', true, 302);
     } else {

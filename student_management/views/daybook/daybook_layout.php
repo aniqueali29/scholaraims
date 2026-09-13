@@ -132,6 +132,12 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                 <i class="fas fa-link me-2"></i>Automated Mappings
             </button>
         </li>
+        <li class="nav-item">
+            <button class="nav-link <?= $active_tab === 'reports' ? 'active' : '' ?>"
+                    id="tab-reports-btn" data-bs-toggle="tab" data-bs-target="#pane-reports" data-tab-name="reports" type="button" role="tab" data-tour="daybook-tab-reports">
+                <i class="fas fa-chart-line me-2"></i>Financial Reports
+            </button>
+        </li>
     </ul>
 
     <!-- Tab Content Panes -->
@@ -165,6 +171,11 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
         <!-- Automated Account Mappings Pane -->
         <div class="tab-pane fade <?= $active_tab === 'mappings' ? 'show active' : '' ?>" id="pane-mappings" role="tabpanel">
             <?php include(__DIR__ . '/partials/mappings_tab.php'); ?>
+        </div>
+
+        <!-- Financial Reports Pane -->
+        <div class="tab-pane fade <?= $active_tab === 'reports' ? 'show active' : '' ?>" id="pane-reports" role="tabpanel">
+            <?php include(__DIR__ . '/partials/reports_tab.php'); ?>
         </div>
     </div>
 

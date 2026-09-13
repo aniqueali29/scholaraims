@@ -28,6 +28,7 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
     }
     const auth = new AuthHelper(page);
     await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await page.evaluate(() => localStorage.setItem('scholaraims_finance_mode', 'desk'));
   });
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -137,8 +138,8 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
     expect(summaryText).toContain('Financial Health');
 
     // Either content or empty-state
-    const hasBilledLabel = await page.locator('text=Billed').first().isVisible().catch(() => false);
-    const hasEmpty       = await page.locator('text=No billing activity this month').isVisible().catch(() => false);
+    const hasBilledLabel = await summaryCard.getByText('Billed', { exact: true }).isVisible().catch(() => false);
+    const hasEmpty       = await summaryCard.getByText('No billing activity this month.').isVisible().catch(() => false);
     expect(hasBilledLabel || hasEmpty).toBe(true);
 
     await auth.assertNoPhpErrors();
