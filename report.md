@@ -303,9 +303,9 @@ The following targeted verification was executed successfully against the curren
 6. **`tools/audit_production_readiness.php`**: **11/11 Passed (0 Warnings, 0 Failed)** (PHP syntax, direct database access elimination with 0 controller queries, tenant isolation, composite index integrity, error handling, session hardening).
 7. **`tests/e2e/specs/40_finance_browser_regression_pack.spec.js`** (9/9 passed):
    - Real-browser Chromium regression covering fee workspaces, retirement fallbacks, modal sizing, loan ledgers, and responsive layouts.
-8. **`tests/e2e/specs/44_fee_reports_browser_qa.spec.js`** (29 current browser cases):
-   - Real-browser Chromium coverage now includes all 12 dedicated report routes, nested sidebar navigation, canonical and legacy URL behavior, browser-refresh persistence, overview breakdowns and export preview parameters, report-specific filters/exports, mobile 390px containment, Daily Cash standardized layout, SPA reset/empty-state navigation, and CSP-safe A4 Daily Cash printing.
-   - Latest full execution passed all 29 browser cases after restoring the `/print-fee-report` rewrite and adding standardized Payment and Challan Register coverage.
+8. **`tests/e2e/specs/44_fee_reports_browser_qa.spec.js`** (31 current browser cases):
+   - Real-browser Chromium coverage now includes all 12 dedicated report routes, nested sidebar navigation, canonical and legacy URL behavior, browser-refresh persistence, overview breakdowns and export preview parameters, report-specific filters/exports, mobile 390px containment, Daily Cash standardized layout, Payment Register and Challan Register standardized layouts, Defaulters Report and Student Installment Balances standardized layouts (Batch B), SPA reset/empty-state navigation, and CSP-safe A4 Daily Cash printing.
+   - Latest full execution passed all 31 browser cases (0 failed).
 9. **`tests/e2e/specs/47_ledger_reports_browser_qa.spec.js`** (4/4 passed):
    - Real-browser Chromium regression verifying the Fee-to-Voucher audit-first tab state, General Ledger compatibility mirrors, mobile viewport, Fee Reports preview exports, authoritative Daybook reports, and Daybook-owned preview controls.
 10. **`tests/test_portals_and_printables_hardening.php`**: **Passed**
@@ -354,11 +354,11 @@ The UI standardization covers all **12 dedicated Fee Reports pages**. It changes
 
 | Status | Reports | Count |
 | :--- | :--- | ---: |
-| Completed | Daily Cash Collection Register; Payment Register; Challan Register | 3 |
-| Remaining | All reports listed in Batches B-E below | 9 |
+| Completed | Daily Cash Collection Register; Payment Register; Challan Register; Defaulters Report; Student Installment Balances | 5 |
+| Remaining | All reports listed in Batches C-E below | 7 |
 | Total | Complete Fee Reports module | 12 |
 
-Current progress: **3 of 12 reports complete (25%)**. There are **4 controlled batches remaining**, beginning with Batch B.
+Current progress: **5 of 12 reports complete (41.7%)**. There are **3 controlled batches remaining**, beginning with Batch C.
 
 ### Controlled Migration Batches
 
@@ -366,7 +366,7 @@ Current progress: **3 of 12 reports complete (25%)**. There are **4 controlled b
 | :--- | :--- | :--- | :--- | :--- |
 | 1 | Phase 1 Pilot | Daily Cash Collection Register | Completed and remediated | Established and validated the shared report components and mobile empty-state behavior. |
 | 2 | Batch A: Payment and Challan Core | Payment Register; Challan Register | Completed and remediated | Preserved payment-period semantics, export-preview parameters, FoxPro challan numbering, CSV schema, and A4 printing. |
-| 3 | Batch B: Student Balances and Arrears | Defaulters Report; Student Installment Balances | Planned | Preserve invoice-generated installment schedules, FoxPro 14-slot/year mappings, retained credits, aging, and outstanding balances. |
+| 3 | Batch B: Student Balances and Arrears | Defaulters Report; Student Installment Balances | Completed and accepted (`8bee718 Standardize fee reports batch B UI`) | Preserved invoice-generated installment schedules, FoxPro 14-slot/year mappings, retained credits, aging, outstanding balances, Shepherd tour step 52.09, and mobile containment. |
 | 4 | Batch C: Fee Heads and Auxiliary Charges | Fee Head Summary; Other Fee Register | Planned | Preserve item-level allocation authority, billing classifications, board/SBTE charges, and legacy fallback disclosures. |
 | 5 | Batch D: Welfare and Clearance | Concessions & Freeship; Admit Card Exam Clearance | Planned | Preserve concession precedence/tiering and fail-closed examination clearance policies. |
 | 6 | Batch E: Overview and Specialist Views | Finance Overview; Bank Reconciliation Retirement Notice; Student Ledger Audit Bridge | Planned | Preserve cross-module rollups, retired-feature honesty, and the accounting-domain boundary with Daybook. |
@@ -383,6 +383,8 @@ Each batch must stop for review before the next batch begins. Approval requires:
 6. Desktop and 390px mobile views are inspected for wrapping, internal table scrolling, and page-level overflow.
 7. Existing substantive tests are retained; route smoke tests may supplement but must not replace behavioral coverage.
 
-### Next Approved Work Item
+### Acceptance and Next Steps
 
-Proceed next with **Batch B: Defaulters Report and Student Installment Balances**. Do not migrate Batches C-E until Batch B has been implemented, tested, independently reviewed, and accepted.
+Batch B (**Defaulters Report** and **Student Installment Balances**) was completed, verified via automated parity (15/15) and Playwright browser QA (31/31), and accepted in commit `8bee718 Standardize fee reports batch B UI`.
+
+The next planned phase is **Batch C: Fee Heads and Auxiliary Charges (Fee Head Summary & Other Fee Register)**. As a mandatory rule, Batches C-E remain planned and not started; each batch must stop for review before the next batch begins. Do not begin Batch C until explicitly instructed.

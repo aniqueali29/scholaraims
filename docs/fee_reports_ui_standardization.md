@@ -12,8 +12,8 @@ This document establishes the verified inventory and structural audit of all 12 
 | **2** | `/fee-reports/daily-cash` | `daily_cash_tab.php` | `FeeService::getDailyCashCollectionReport()` | `dailyCashFilterForm` | 4 cards (Collections, Cash, Bank/Digital, Unique Students) | `dailyCashTable` | CSV (`export_daily_cash_csv`, `#exportDailyCashBtn`) | A4 Print (`type=daily_cash`, `#printDailyCashBtn`) | `fee_daily.scx`, `fee_daily.frx`, `fee_daily_yearwise.frx`, cashier shift tracking, 1st/2nd/3rd academic year grouping | `.daily-cash-empty-row.report-empty-row` with standardized `.sa-table-empty-state` and Payment Register action | `44.02`, `44.05`, `44.07`-`44.13`, `tests/test_fee_reports_legacy_parity.php` | Phase 1 pilot migrated to the shared context, filter, KPI, content, empty-state, and disclosure components. |
 | **3** | `/fee-reports/payments` | `payments_table.php` | `FeeService::getPaymentReport()` | *None* (inherits global date presets) | 0 inside partial (5 in overview header) | `reportsTable` | PDF & CSV (`header.php` dropdown) | *None* | Chronological collection receipts, payment date basis (`p.payment_date`), cashier audit | `.report-empty-row` with `.sa-table-empty-state` and period switch buttons | `44.04 (payments)` | Lacks dedicated filter panel and dedicated KPI strip when viewed in isolation. |
 | **4** | `/fee-reports/challan-register` | `challan_register_tab.php` | `FeeService::getChallanRegisterReport()` | `challanRegisterFilterForm` | 4 cards (Issued, Paid, Open/Partial, Outstanding) | `challanRegisterTable` | CSV (`export_challan_register_csv`, `#exportChallanRegisterBtn`) | A4 Print (`type=challans`, `#printChallanRegisterBtn`) | `voucher.scx`, `voucher1.frx`, `voucher_mas.dbf`, `YEAR(DATE()) - PADL(cno, 6, "0")` | `.sa-table-empty-state` with date range clear action | `44.04 (challan-register)` | Embedded inner title and separate card container; actions duplicated between top and table. |
-| **5** | `/fee-reports/defaulters` | `defaulters_table.php` | `FeeService::getPaymentReport()` | *None* (inherits session/global filters) | 1 badge (record count) | `defaultersTable` | PDF & CSV (`header.php` dropdown) | *None* | Invoice aging, outstanding balance formula, session clearance | `.defaulter-empty-row` with `.sa-table-empty-state` | `44.04 (defaulters)` | No dedicated filter panel (shift, technology, academic year); lacks standardized KPI summary cards. |
-| **6** | `/fee-reports/installment-balances` | `installment_balance_tab.php` | `FeeService::getStudentInstallmentBalanceReport()` | `installmentBalanceFilterForm` | 4 cards (Gross, Discount, Paid, Balance) | `installmentBalanceTable`, `foxproYearBalanceTable`, `foxproInstallmentAuditTable` | CSV (`export_student_installment_balances_csv`, `#exportInstallmentBalancesBtn`) | *None* | FoxPro 14-installment matrix, non-sequential year grouping (Y1: 1,2,3,10,13,14; Y2: 4,5,6,11; Y3: 7,8,9,12), `AMOUNTA(year) - SUM(AMOUNT) - RET_AMOUN(year)` | Table empty rows (`colspan`) | `44.04 (installment-balances)`, `44.05` | Custom unmapped alert styling; inner title duplicated; separate historical audit tables require consistent disclosure shell. |
+| **5** | `/fee-reports/defaulters` | `defaulters_table.php` | `FeeService::getPaymentReport()` | *None* (inherits session/global filters) | 4 cards (Outstanding Balance, Defaulter Invoices, Unique Students, Overdue Invoices) | `defaultersTable` | PDF & CSV (`header.php` dropdown) | *None* | Invoice aging, outstanding balance formula, session clearance | `.defaulter-empty-row` with standardized `report_empty_state.php` | `44.04 (defaulters)`, `44.09e` | Batch B standardized layout completed and accepted (`8bee718`). Wrapped in context strip, 4-KPI grid, content shell, empty state, and disclosures; tour anchor `data-tour="reports-defaulters-table"` preserved. |
+| **6** | `/fee-reports/installment-balances` | `installment_balance_tab.php` | `FeeService::getStudentInstallmentBalanceReport()` | `installmentBalanceFilterForm` | 4 cards (Students, Installments, Paid Amount, Outstanding Balance) | `installmentBalanceTable`, `foxproYearBalanceTable`, `foxproInstallmentAuditTable` | CSV (`export_student_installment_balances_csv`, `#exportInstallmentBalancesBtn`) | *None* | FoxPro 14-installment matrix, non-sequential year grouping (Y1: 1,2,3,10,13,14; Y2: 4,5,6,11; Y3: 7,8,9,12), `AMOUNTA(year) - SUM(AMOUNT) - RET_AMOUN(year)` | Standardized `report_empty_state.php` | `44.04 (installment-balances)`, `44.05`, `44.09f`, `44.11` | Batch B standardized layout completed and accepted (`8bee718`). Preserves filter shell `#installmentBalanceFilterForm`, reset button, 4-KPI grid, authoritative table `#installmentBalanceTable`, historical snapshot `#foxproInstallmentSnapshot`, audit tables, and disclosures. |
 | **7** | `/fee-reports/fee-heads` | `fee_heads_tab.php` | `FeeService::getPaymentReport()` | *None* (Filter pills: all, tuition, other, board) | 4 cards (Tuition, Other, Board/SBTE, Rate) | `feeHeadsTable` | PDF & CSV (`data-fee-heads-export`) | *None* | Item-level vs invoice-title classification fallback, SBTE board fees | `.fee-head-empty-row` | `44.04 (fee-heads)`, `specs/46_fee_heads_report.spec.js` | Uses filter pills rather than form inputs; inner header duplicates page header; export dropdown inside tab card. |
 | **8** | `/fee-reports/other-fees` | `other_fee_register_tab.php` | `FeeService::getOtherFeeReport()` | `otherFeeFilterForm` | 4 cards (Charges, Gross, Discount, Outstanding) | `otherFeeRegisterTable` | CSV (`export_other_fee_csv`, `#exportOtherFeeRegisterBtn`) | *None* | `other_fee.dbf`, `other_fee_ii.dbf`, auxiliary charges, board exam fees | Table empty row (`colspan`) | `44.04 (other-fees)` | Inline alert notices; custom export button floating top-right instead of page header. |
 | **9** | `/fee-reports/concessions` | `concession_tab.php` | `FeeService::getConcessionReport()` | `concessionFilterForm` | 4 cards (Total Discount, Beneficiaries, Invoiced Value, Waiver Rate) | `concessionRegisterTable`, `foxproLegacyCreditTable` | CSV (`export_concession_csv`, `#exportConcessionRegisterBtn`) | *None* | `exemption.scx`, 100% Freeship, 50% Half, 25% Quarter, Re-Admission, itemized vs header fallback, `RET_AMOUN` credit audit | Table empty row (`colspan`) | `44.04 (concessions)` | Inner header and disclaimer alert; secondary audit table lacks unified disclosure wrapper. |
@@ -53,7 +53,7 @@ All report pages will follow a strict, scannable vertical structure:
 │    - Standard empty state (report_empty_state.php)                            │
 ├───────────────────────────────────────────────────────────────────────────────┤
 │ 6. Audit & Source Disclosure (report_disclosure.php)                          │
-│    - Calculation basis & FoxPro parity notes                                  │
+│    - Calculation basis & FoxPro parity rules                                  │
 │    - Warnings & policy configuration notices                                  │
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -84,3 +84,29 @@ All report pages will follow a strict, scannable vertical structure:
   - Reset Button ID: `#dailyCashResetBtn`
   - Field names: `daily_date`, `daily_technology_id`, `daily_academic_year`, `daily_shift`, `payment_method`, `cashier_id`, `search`
 - **No calculations, SQL queries, or data transformations are altered.**
+
+---
+
+## 5. Progress & Controlled Migration Batch Tracking
+
+| Status | Reports | Count |
+| :--- | :--- | ---: |
+| **Completed** | Daily Cash Collection Register; Payment Register; Challan Register; Defaulters Report; Student Installment Balances | 5 |
+| **Remaining** | Fee Head Summary; Other Fee Register; Concessions & Freeship; Admit Card Exam Clearance; Finance Overview; Bank Reconciliation Retirement Notice; Student Ledger Audit Bridge | 7 |
+| **Total** | Complete Fee Reports module | 12 |
+
+Current progress: **5 of 12 reports complete (41.7%)**. There are **3 controlled batches remaining**, beginning with Batch C.
+
+### Controlled Migration Batches
+
+| Order | Batch | Reports | Status | Primary Risk / Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Phase 1 Pilot | Daily Cash Collection Register | Completed and remediated | Established and validated shared report components and mobile empty-state behavior. |
+| 2 | Batch A: Payment and Challan Core | Payment Register; Challan Register | Completed and remediated | Preserved payment-period semantics, export-preview parameters, FoxPro challan numbering, CSV schema, and A4 printing. |
+| 3 | Batch B: Student Balances and Arrears | Defaulters Report; Student Installment Balances | Completed and accepted (`8bee718 Standardize fee reports batch B UI`) | Preserved invoice-generated installment schedules, FoxPro 14-slot/year mappings, retained credits, aging, outstanding balances, Shepherd tour step 52.09, and mobile containment. |
+| 4 | Batch C: Fee Heads and Auxiliary Charges | Fee Head Summary; Other Fee Register | Planned / Not started | Preserve item-level allocation authority, billing classifications, board/SBTE charges, and legacy fallback disclosures. |
+| 5 | Batch D: Welfare and Clearance | Concessions & Freeship; Admit Card Exam Clearance | Planned / Not started | Preserve concession precedence/tiering and fail-closed examination clearance policies. |
+| 6 | Batch E: Overview and Specialist Views | Finance Overview; Bank Reconciliation Retirement Notice; Student Ledger Audit Bridge | Planned / Not started | Preserve cross-module rollups, retired-feature honesty, and the accounting-domain boundary with Daybook. |
+
+### Mandatory Review Gate Rule
+Each batch must stop for independent review before the next batch begins. Batches C–E remain strictly planned and not started until approved.
