@@ -414,6 +414,162 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     errors.assertNoErrors();
   });
 
+  test('44.09e: Defaulters Report standardized layout on desktop (1366x768) and mobile (390x844)', async ({ page }, testInfo) => {
+    const errors = new ErrorMonitor(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('fee-reports/defaulters', { waitUntil: 'domcontentloaded' });
+
+    // Page shell & active report
+    const reportPage = page.locator('.fee-reports-page-wrap');
+    await expect(reportPage).toBeVisible({ timeout: 15000 });
+    await expect(reportPage).toHaveAttribute('data-active-report', 'defaulters');
+
+    // Exactly one page title rendered, no inner duplicate title
+    const pageTitles = page.locator('.sa-page-header .sa-page-title');
+    await expect(pageTitles).toHaveCount(1);
+    await expect(pageTitles).toHaveText('Defaulters & Overdue Invoices');
+    await expect(page.locator('#tab-defaulters h5:has-text("Outstanding Balances & Defaulters")')).toHaveCount(0);
+
+    // Header actions: Export dropdown
+    await expect(page.locator('.sa-btn-export')).toBeVisible();
+
+    // No tab strip or directory
+    await expect(page.locator('.fee-reports-tabs-wrap')).toHaveCount(0);
+    await expect(page.locator('#reportDirectoryGrid')).toHaveCount(0);
+
+    // Sidebar: submenu expanded and defaulters link active
+    const submenu = page.locator('#submenu-fee-reports');
+    await expect(submenu).toHaveClass(/show|in/);
+    const defaultersLink = submenu.locator('[data-module="fee_reports.php?report=defaulters"]');
+    await expect(defaultersLink).toHaveClass(/active/);
+
+    // Report context strip
+    const contextStrip = page.locator('.report-context-strip');
+    await expect(contextStrip).toBeVisible();
+    await expect(contextStrip).toContainText('Date Basis');
+    await expect(contextStrip).toContainText('Current Outstanding Session Balance as of today');
+
+    // KPI grid: 4 cards with expected headings
+    const kpiCards = page.locator('#tab-defaulters .fee-report-kpi-card');
+    await expect(kpiCards).toHaveCount(4);
+    await expect(kpiCards.nth(0)).toContainText('Outstanding Balance');
+    await expect(kpiCards.nth(1)).toContainText('Defaulter Invoices');
+    await expect(kpiCards.nth(2)).toContainText('Unique Students');
+    await expect(kpiCards.nth(3)).toContainText('Overdue Invoices');
+
+    // Primary table shell & defaultersTable
+    await expect(page.locator('#defaultersTable')).toBeVisible();
+
+    // Disclosure note
+    await expect(page.locator('#tab-defaulters .report-disclosure-note')).toBeVisible();
+    await expect(page.locator('#tab-defaulters .report-disclosure-note')).toContainText('fee_invoices');
+
+    // Desktop screenshot
+    await page.screenshot({ path: testInfo.outputPath('defaulters-desktop.png'), fullPage: true });
+
+    // Mobile containment
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#defaultersTable')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Mobile screenshot
+    await page.screenshot({ path: testInfo.outputPath('defaulters-mobile.png'), fullPage: true });
+
+    // Browser reload preserves canonical /fee-reports/defaulters
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/fee-reports\/defaulters/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'defaulters');
+
+    errors.assertNoErrors();
+  });
+
+  test('44.09f: Student Installment Balances standardized layout on desktop (1366x768) and mobile (390x844)', async ({ page }, testInfo) => {
+    const errors = new ErrorMonitor(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('fee-reports/installment-balances', { waitUntil: 'domcontentloaded' });
+
+    // Page shell & active report
+    const reportPage = page.locator('.fee-reports-page-wrap');
+    await expect(reportPage).toBeVisible({ timeout: 15000 });
+    await expect(reportPage).toHaveAttribute('data-active-report', 'installment-balances');
+
+    // Exactly one page title rendered, no inner duplicate title
+    const pageTitles = page.locator('.sa-page-header .sa-page-title');
+    await expect(pageTitles).toHaveCount(1);
+    await expect(pageTitles).toHaveText('Installment Balances');
+    await expect(page.locator('#tab-installments h5:has-text("Student Installment Balance Report")')).toHaveCount(0);
+
+    // Header actions: Export CSV button
+    await expect(page.locator('#exportInstallmentBalancesBtn')).toBeVisible();
+    await expect(page.locator('#exportInstallmentBalancesBtn')).toHaveAttribute('href', /export_student_installment_balances_csv/);
+
+    // No tab strip or directory
+    await expect(page.locator('.fee-reports-tabs-wrap')).toHaveCount(0);
+    await expect(page.locator('#reportDirectoryGrid')).toHaveCount(0);
+
+    // Sidebar: submenu expanded and installment-balances link active
+    const submenu = page.locator('#submenu-fee-reports');
+    await expect(submenu).toHaveClass(/show|in/);
+    const installmentLink = submenu.locator('[data-module="fee_reports.php?report=installment-balances"]');
+    await expect(installmentLink).toHaveClass(/active/);
+
+    // Report context strip
+    const contextStrip = page.locator('.report-context-strip');
+    await expect(contextStrip).toBeVisible();
+    await expect(contextStrip).toContainText('Date Basis');
+    await expect(contextStrip).toContainText('14-Installment Matrix');
+
+    // Filter panel
+    await expect(page.locator('#installmentBalanceFilterForm')).toBeVisible();
+    await expect(page.locator('#installmentAcademicYear')).toBeVisible();
+    await expect(page.locator('#installmentNumber')).toBeVisible();
+    await expect(page.locator('#installmentBalanceStatus')).toBeVisible();
+    await expect(page.locator('#installmentTechnology')).toBeVisible();
+    await expect(page.locator('#installmentShift')).toBeVisible();
+    await expect(page.locator('#installmentSearch')).toBeVisible();
+    await expect(page.locator('#installmentBalanceResetBtn')).toBeVisible();
+
+    // KPI grid: 4 cards with expected headings
+    const kpiCards = page.locator('#tab-installments .fee-report-kpi-card');
+    await expect(kpiCards).toHaveCount(4);
+    await expect(kpiCards.nth(0)).toContainText('Students');
+    await expect(kpiCards.nth(1)).toContainText('Installments');
+    await expect(kpiCards.nth(2)).toContainText('Paid Amount');
+    await expect(kpiCards.nth(3)).toContainText('Outstanding Balance');
+
+    // Primary table shell & installmentBalanceTable
+    await expect(page.locator('#installmentBalanceTable')).toBeVisible();
+
+    // FoxPro historical snapshot section
+    await expect(page.locator('#foxproInstallmentSnapshot')).toBeVisible();
+    await expect(page.locator('#foxproYearBalanceTable')).toBeVisible();
+    await expect(page.locator('#foxproInstallmentAuditTable')).toBeVisible();
+
+    // Disclosure note
+    await expect(page.locator('#tab-installments .report-disclosure-note')).toBeVisible();
+    await expect(page.locator('#tab-installments .report-disclosure-note')).toContainText('Split title fallback');
+
+    // Desktop screenshot
+    await page.screenshot({ path: testInfo.outputPath('installment-balances-desktop.png'), fullPage: true });
+
+    // Mobile containment
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#installmentBalanceTable')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Mobile screenshot
+    await page.screenshot({ path: testInfo.outputPath('installment-balances-mobile.png'), fullPage: true });
+
+    // Browser reload preserves canonical /fee-reports/installment-balances
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/fee-reports\/installment-balances/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'installment-balances');
+
+    errors.assertNoErrors();
+  });
+
   test('44.10: Overview breakdowns and export preview preserve the reporting period', async ({ page }) => {
     const errors = new ErrorMonitor(page);
     await page.goto('fee-reports/overview?filter=this_month', { waitUntil: 'domcontentloaded' });

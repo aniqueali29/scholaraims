@@ -103,6 +103,24 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         <i class="fas fa-file-csv me-1.5"></i> Export CSV
     </a>
 </div>
+<?php elseif (($active_report ?? '') === 'installment-balances'):
+    $iFilters = $installment_balance_report['filters'] ?? $installment_filters ?? [];
+    $exportInstallmentBalancesUrl = $feeReportsExportController . '?' . http_build_query([
+        'action'                     => 'export_student_installment_balances_csv',
+        'ajax'                       => 1,
+        'installment_academic_year'  => $iFilters['academic_year'] ?? 'all',
+        'installment_no'             => $iFilters['installment_no'] ?? 'all',
+        'installment_balance_status' => $iFilters['balance_status'] ?? 'all',
+        'installment_technology_id'  => $iFilters['technology_id'] ?? 0,
+        'installment_shift'          => $iFilters['shift'] ?? 'all',
+        'installment_search'         => $iFilters['search'] ?? '',
+    ]);
+?>
+<div class="d-flex align-items-center gap-2">
+    <a href="<?= htmlspecialchars($exportInstallmentBalancesUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" id="exportInstallmentBalancesBtn">
+        <i class="fas fa-file-csv me-1.5"></i> Export CSV
+    </a>
+</div>
 <?php endif; ?>
 <?php
 $feeReportsHeaderActions = ob_get_clean();
