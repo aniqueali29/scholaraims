@@ -12,8 +12,8 @@
 }
 
 .sa-page-header-main {
-  min-width: max-content;
-  flex-shrink: 0;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .sa-page-header-actions > * {
@@ -131,7 +131,9 @@
   }
 
   .sa-page-header-main {
+    min-width: 0;
     width: 100%;
+    flex: 1 1 100%;
   }
 
   .sa-page-title {
@@ -139,6 +141,12 @@
     font-size: 1.35rem !important;
     gap: 0.55rem;
     margin-bottom: 0.3rem !important;
+    white-space: normal;
+    flex-wrap: wrap;
+  }
+
+  .sa-page-title span {
+    white-space: normal;
   }
 
   .sa-page-title .page-title-icon {
@@ -148,6 +156,9 @@
   .sa-page-subtitle,
   .sa-page-meta {
     font-size: 0.86rem;
+    overflow-wrap: break-word;
+    word-break: normal;
+    white-space: normal;
   }
 
   .sa-page-meta {

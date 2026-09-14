@@ -349,11 +349,26 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                     </li>
                   <?php endif; ?>
                   <?php if ($can_see_fee_reports): ?>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="fee_reports.php" data-module="fee_reports.php">
+                    <li class="sidebar-item has-submenu fee-reports-sidebar-group">
+                      <a class="sidebar-link fee-reports-toggle" href="#submenu-fee-reports" data-bs-toggle="collapse" aria-controls="submenu-fee-reports" aria-expanded="false" data-group="fee-reports">
                         <span><i class="ti ti-report-money"></i></span>
-                        <span class="hide-menu">Fee Reports</span>
+                        <span class="hide-menu">Reports</span>
+                        <i class="ti ti-chevron-right submenu-arrow"></i>
                       </a>
+                      <ul aria-expanded="false" class="collapse second-level" id="submenu-fee-reports">
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=overview" data-module="fee_reports.php?report=overview"><span><i class="ti ti-chart-line"></i></span><span class="hide-menu">Overview</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=daily-cash" data-module="fee_reports.php?report=daily-cash"><span><i class="ti ti-cash"></i></span><span class="hide-menu">Daily Cash Collection</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=payments" data-module="fee_reports.php?report=payments"><span><i class="ti ti-receipt"></i></span><span class="hide-menu">Payment Register</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=challan-register" data-module="fee_reports.php?report=challan-register"><span><i class="ti ti-file-invoice"></i></span><span class="hide-menu">Challan Register</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=defaulters" data-module="fee_reports.php?report=defaulters"><span><i class="ti ti-user-exclamation"></i></span><span class="hide-menu">Defaulters</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=installment-balances" data-module="fee_reports.php?report=installment-balances"><span><i class="ti ti-list-numbers"></i></span><span class="hide-menu">Installment Balances</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=fee-heads" data-module="fee_reports.php?report=fee-heads"><span><i class="ti ti-layers-subtract"></i></span><span class="hide-menu">Fee Head Summary</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=other-fees" data-module="fee_reports.php?report=other-fees"><span><i class="ti ti-tags"></i></span><span class="hide-menu">Other Fee Register</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=concessions" data-module="fee_reports.php?report=concessions"><span><i class="ti ti-discount"></i></span><span class="hide-menu">Concessions &amp; Freeship</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=student-ledger" data-module="fee_reports.php?report=student-ledger"><span><i class="ti ti-book"></i></span><span class="hide-menu">Student Ledger</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=admit-card-clearance" data-module="fee_reports.php?report=admit-card-clearance"><span><i class="ti ti-shield-check"></i></span><span class="hide-menu">Exam Clearance</span></a></li>
+                        <li class="sidebar-item"><a class="sidebar-link" href="fee_reports.php?report=reconciliation" data-module="fee_reports.php?report=reconciliation"><span><i class="ti ti-arrows-exchange"></i></span><span class="hide-menu">Fee Reconciliation</span></a></li>
+                      </ul>
                     </li>
                   <?php endif; ?>
                   <?php if ($can_see_payroll): ?>

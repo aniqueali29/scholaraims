@@ -12,6 +12,228 @@ require_once __DIR__ . '/DaybookService.php';
 class FeeReportService {
 
     /**
+     * Centralized report catalog for Fee Reports module.
+     * Maps canonical slugs, categories, labels, descriptions, icons, legacy tabs, and permissions.
+     */
+    public static function getReportCatalog(): array
+    {
+        return [
+            'overview' => [
+                'slug'           => 'overview',
+                'category'       => 'overview',
+                'category_label' => 'Overview',
+                'title'          => 'Fee Analytics Dashboard',
+                'subtitle'       => 'Executive KPIs, collection rates, payment method distribution, and billing overview.',
+                'icon'           => 'fas fa-chart-line',
+                'icon_color'     => 'primary',
+                'legacy_tabs'    => ['rollup', 'overview'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'overview',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'daily-cash' => [
+                'slug'           => 'daily-cash',
+                'category'       => 'collections',
+                'category_label' => 'Collections',
+                'title'          => 'Daily Cash Collection Register',
+                'subtitle'       => 'Real-time cashier shift collection audit with FoxPro-parity year breakdown and payment method tracking.',
+                'icon'           => 'fas fa-cash-register',
+                'icon_color'     => 'success',
+                'legacy_tabs'    => ['daily_cash'],
+                'service'        => 'getDailyCashCollectionReport',
+                'view'           => 'daily_cash',
+                'permission'     => 'finance',
+                'exports'        => ['csv', 'print'],
+            ],
+            'payments' => [
+                'slug'           => 'payments',
+                'category'       => 'collections',
+                'category_label' => 'Collections',
+                'title'          => 'Payment Register',
+                'subtitle'       => 'Itemized chronological register of verified fee collection receipts and payment transactions.',
+                'icon'           => 'fas fa-receipt',
+                'icon_color'     => 'primary',
+                'legacy_tabs'    => ['collections'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'payments',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'challan-register' => [
+                'slug'           => 'challan-register',
+                'category'       => 'collections',
+                'category_label' => 'Collections',
+                'title'          => 'Challan Register',
+                'subtitle'       => 'Complete issued challan lifecycle register, payment status, discount totals, and outstanding dues.',
+                'icon'           => 'fas fa-file-invoice-dollar',
+                'icon_color'     => 'primary',
+                'legacy_tabs'    => ['challans', 'challan_register'],
+                'service'        => 'getChallanRegisterReport',
+                'view'           => 'challans',
+                'permission'     => 'finance',
+                'exports'        => ['csv', 'print'],
+            ],
+            'defaulters' => [
+                'slug'           => 'defaulters',
+                'category'       => 'receivables',
+                'category_label' => 'Receivables',
+                'title'          => 'Defaulters & Overdue Invoices',
+                'subtitle'       => 'Comprehensive receivables audit identifying overdue student accounts and unpaid challans.',
+                'icon'           => 'fas fa-user-clock',
+                'icon_color'     => 'danger',
+                'legacy_tabs'    => ['defaulters'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'defaulters',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'installment-balances' => [
+                'slug'           => 'installment-balances',
+                'category'       => 'receivables',
+                'category_label' => 'Receivables',
+                'title'          => 'Installment Balances',
+                'subtitle'       => 'Structured invoice installment balances alongside historical FoxPro annual ceiling balance snapshots.',
+                'icon'           => 'fas fa-list-ol',
+                'icon_color'     => 'info',
+                'legacy_tabs'    => ['installments', 'installment_balance'],
+                'service'        => 'getStudentInstallmentBalanceReport',
+                'view'           => 'installments',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
+            'fee-heads' => [
+                'slug'           => 'fee-heads',
+                'category'       => 'billing_analysis',
+                'category_label' => 'Billing Analysis',
+                'title'          => 'Fee Head Summary',
+                'subtitle'       => 'Classification and revenue analysis grouped by tuition, auxiliary fees, and board/statutory components.',
+                'icon'           => 'fas fa-layer-group',
+                'icon_color'     => 'warning',
+                'legacy_tabs'    => ['fee-heads', 'fee_heads'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'fee_heads',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'other-fees' => [
+                'slug'           => 'other-fees',
+                'category'       => 'billing_analysis',
+                'category_label' => 'Billing Analysis',
+                'title'          => 'Other Fee Register',
+                'subtitle'       => 'Itemized register of non-tuition institutional auxiliary charges and board registration components.',
+                'icon'           => 'fas fa-tags',
+                'icon_color'     => 'warning',
+                'legacy_tabs'    => ['other_fees', 'other_fee_register'],
+                'service'        => 'getOtherFeeReport',
+                'view'           => 'other_fees',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
+            'concessions' => [
+                'slug'           => 'concessions',
+                'category'       => 'billing_analysis',
+                'category_label' => 'Billing Analysis',
+                'title'          => 'Concession & Freeship Register',
+                'subtitle'       => 'Itemized scholarship, freeship, and category discount allocations evaluated against billing records.',
+                'icon'           => 'fas fa-hand-holding-usd',
+                'icon_color'     => 'info',
+                'legacy_tabs'    => ['concessions', 'concession'],
+                'service'        => 'getConcessionReport',
+                'view'           => 'concessions',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
+            'student-ledger' => [
+                'slug'           => 'student-ledger',
+                'category'       => 'student_audit',
+                'category_label' => 'Student Audit',
+                'title'          => 'Student Ledger & General Ledger Analytics',
+                'subtitle'       => 'Comprehensive student accounting audit bridge linking fee payments with financial vouchers.',
+                'icon'           => 'fas fa-book-open',
+                'icon_color'     => 'success',
+                'legacy_tabs'    => ['ledger'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'ledger',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'admit-card-clearance' => [
+                'slug'           => 'admit-card-clearance',
+                'category'       => 'student_audit',
+                'category_label' => 'Student Audit',
+                'title'          => 'Admit Card Clearance Audit',
+                'subtitle'       => 'Exam clearance compliance evaluated against configured fee policy rules and item balances.',
+                'icon'           => 'fas fa-user-shield',
+                'icon_color'     => 'danger',
+                'legacy_tabs'    => ['clearance'],
+                'service'        => 'getAdmitCardClearanceReport',
+                'view'           => 'clearance',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
+            'reconciliation' => [
+                'slug'           => 'reconciliation',
+                'category'       => 'finance_audit',
+                'category_label' => 'Finance Audit',
+                'title'          => 'Fee-to-Voucher Reconciliation',
+                'subtitle'       => 'Audit bridge comparing student fee receipts against Daybook vouchers; historical bank scroll notices.',
+                'icon'           => 'fas fa-university',
+                'icon_color'     => 'secondary',
+                'legacy_tabs'    => ['reconciliation', 'bank_scroll'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'reconciliation',
+                'permission'     => 'finance',
+                'exports'        => [],
+            ],
+        ];
+    }
+
+    /**
+     * Resolve incoming report slug or legacy tab key into a canonical catalog slug.
+     * Returns null if no specific report is requested (i.e. default to Directory).
+     */
+    public static function resolveReportSlug(?string $slug = null, ?string $legacyTab = null): ?string
+    {
+        $catalog = self::getReportCatalog();
+
+        $candidate = trim((string)($slug ?? ''));
+        if ($candidate !== '' && isset($catalog[$candidate])) {
+            return $candidate;
+        }
+
+        // Check if candidate matches a legacy tab or alternative hyphenated/underscored slug
+        if ($candidate !== '') {
+            $candidateClean = str_replace('_', '-', $candidate);
+            if (isset($catalog[$candidateClean])) {
+                return $candidateClean;
+            }
+            foreach ($catalog as $key => $meta) {
+                if (in_array($candidate, $meta['legacy_tabs'], true)) {
+                    return $key;
+                }
+            }
+        }
+
+        // Check legacy tab
+        $tab = trim((string)($legacyTab ?? ''));
+        if ($tab !== '') {
+            $tabClean = str_replace('_', '-', $tab);
+            if (isset($catalog[$tabClean])) {
+                return $tabClean;
+            }
+            foreach ($catalog as $key => $meta) {
+                if (in_array($tab, $meta['legacy_tabs'], true)) {
+                    return $key;
+                }
+            }
+        }
+
+        return null;
+    }
+
+
+    /**
      * Generate financial payment report overview with flexible signature (static & instance support)
      *
      * @param mysqli|int $connOrInst

@@ -303,8 +303,9 @@ The following targeted verification was executed successfully against the curren
 6. **`tools/audit_production_readiness.php`**: **11/11 Passed (0 Warnings, 0 Failed)** (PHP syntax, direct database access elimination with 0 controller queries, tenant isolation, composite index integrity, error handling, session hardening).
 7. **`tests/e2e/specs/40_finance_browser_regression_pack.spec.js`** (9/9 passed):
    - Real-browser Chromium regression covering fee workspaces, retirement fallbacks, modal sizing, loan ledgers, and responsive layouts.
-8. **`tests/e2e/specs/44_fee_reports_browser_qa.spec.js`** (13/13 passed):
-   - Real-browser Chromium regression covers fee report KPIs, period filters, defaulters, breakdowns, export forms, mobile 390px geometry, Daily Collection Register, Challan Register, Installment Balances, Exam Clearance navigation, CSP-safe A4 Daily Cash print workflow, and Concession / Freeship Register lazy-loading and filter persistence.
+8. **`tests/e2e/specs/44_fee_reports_browser_qa.spec.js`** (29 current browser cases):
+   - Real-browser Chromium coverage now includes all 12 dedicated report routes, nested sidebar navigation, canonical and legacy URL behavior, browser-refresh persistence, overview breakdowns and export preview parameters, report-specific filters/exports, mobile 390px containment, Daily Cash standardized layout, SPA reset/empty-state navigation, and CSP-safe A4 Daily Cash printing.
+   - Latest full execution passed all 29 browser cases after restoring the `/print-fee-report` rewrite and adding standardized Payment and Challan Register coverage.
 9. **`tests/e2e/specs/47_ledger_reports_browser_qa.spec.js`** (4/4 passed):
    - Real-browser Chromium regression verifying the Fee-to-Voucher audit-first tab state, General Ledger compatibility mirrors, mobile viewport, Fee Reports preview exports, authoritative Daybook reports, and Daybook-owned preview controls.
 10. **`tests/test_portals_and_printables_hardening.php`**: **Passed**
@@ -344,3 +345,44 @@ All identified legacy parity gaps in `report.md` (Priorities 1 through 12) are n
 
 - **Concession / Freeship Tier Categorization**: Fully implemented via `FeeService::getConcessionReport()`, lazy tab `#tab-concessions`, and 18-column CSV export.
 - **Historical General Ledger Separation**: Authoritative double-entry accounting cleanly hosted in Daybook module (`daybook.php?tab=reports`), with Fee Reports retaining the Fee-to-Voucher Audit Bridge & Receivable Aging view.
+
+## Fee Reports UI Standardization Roadmap
+
+### Scope and Current Progress
+
+The UI standardization covers all **12 dedicated Fee Reports pages**. It changes presentation and navigation only; existing calculations, service contracts, FoxPro-derived rules, filters, exports, print behavior, RBAC, and tenant isolation must remain unchanged.
+
+| Status | Reports | Count |
+| :--- | :--- | ---: |
+| Completed | Daily Cash Collection Register; Payment Register; Challan Register | 3 |
+| Remaining | All reports listed in Batches B-E below | 9 |
+| Total | Complete Fee Reports module | 12 |
+
+Current progress: **3 of 12 reports complete (25%)**. There are **4 controlled batches remaining**, beginning with Batch B.
+
+### Controlled Migration Batches
+
+| Order | Batch | Reports | Status | Primary Risk |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Phase 1 Pilot | Daily Cash Collection Register | Completed and remediated | Established and validated the shared report components and mobile empty-state behavior. |
+| 2 | Batch A: Payment and Challan Core | Payment Register; Challan Register | Completed and remediated | Preserved payment-period semantics, export-preview parameters, FoxPro challan numbering, CSV schema, and A4 printing. |
+| 3 | Batch B: Student Balances and Arrears | Defaulters Report; Student Installment Balances | Planned | Preserve invoice-generated installment schedules, FoxPro 14-slot/year mappings, retained credits, aging, and outstanding balances. |
+| 4 | Batch C: Fee Heads and Auxiliary Charges | Fee Head Summary; Other Fee Register | Planned | Preserve item-level allocation authority, billing classifications, board/SBTE charges, and legacy fallback disclosures. |
+| 5 | Batch D: Welfare and Clearance | Concessions & Freeship; Admit Card Exam Clearance | Planned | Preserve concession precedence/tiering and fail-closed examination clearance policies. |
+| 6 | Batch E: Overview and Specialist Views | Finance Overview; Bank Reconciliation Retirement Notice; Student Ledger Audit Bridge | Planned | Preserve cross-module rollups, retired-feature honesty, and the accounting-domain boundary with Daybook. |
+
+### Mandatory Gate After Every Batch
+
+Each batch must stop for review before the next batch begins. Approval requires:
+
+1. No business calculations, SQL behavior, FoxPro logic, public service signatures, or CSV schemas changed unintentionally.
+2. Existing IDs, filter names, export actions, print routes, canonical routes, and legacy URLs remain compatible.
+3. PHP and JavaScript syntax checks plus `git diff --check` pass.
+4. Applicable unit, parity, tenant-isolation, and service tests pass through actual execution.
+5. Playwright verifies direct navigation, SPA navigation, browser refresh, filters, exports/printing, empty states, and console errors.
+6. Desktop and 390px mobile views are inspected for wrapping, internal table scrolling, and page-level overflow.
+7. Existing substantive tests are retained; route smoke tests may supplement but must not replace behavioral coverage.
+
+### Next Approved Work Item
+
+Proceed next with **Batch B: Defaulters Report and Student Installment Balances**. Do not migrate Batches C-E until Batch B has been implemented, tested, independently reviewed, and accepted.

@@ -64,8 +64,55 @@
       const rawName = url.split('?')[0].replace(/\.php$/, '');
       const cleanUrl = url.split('?')[0].replace(/\.php$/, '').replace(/_/g, '-');
       const fileBaseName = rawName.split('/').pop();
+      const query = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
+      const FEE_REPORT_SLUGS = {
+        'daily-cash': 'daily-cash',
+        'daily_cash': 'daily-cash',
+        'payments': 'payments',
+        'collections': 'payments',
+        'challan-register': 'challan-register',
+        'challans': 'challan-register',
+        'defaulters': 'defaulters',
+        'installment-balances': 'installment-balances',
+        'installments': 'installment-balances',
+        'fee-heads': 'fee-heads',
+        'other-fees': 'other-fees',
+        'other_fees': 'other-fees',
+        'concessions': 'concessions',
+        'student-ledger': 'student-ledger',
+        'ledger': 'student-ledger',
+        'admit-card-clearance': 'admit-card-clearance',
+        'clearance': 'admit-card-clearance',
+        'reconciliation': 'reconciliation',
+        'overview': 'overview',
+        'rollup': 'overview'
+      };
 
-      $('.sidebar-link:not(.has-arrow)').each(function () {
+      let reportSlug = new URLSearchParams(query).get('report') || new URLSearchParams(query).get('tab');
+      if (!reportSlug && (rawName.startsWith('fee-reports/') || rawName.startsWith('fee_reports/'))) {
+        const slugPart = rawName.replace(/^fee[-_]reports\//, '').split('/')[0];
+        reportSlug = FEE_REPORT_SLUGS[slugPart] || slugPart;
+      }
+      if (!reportSlug && FEE_REPORT_SLUGS[fileBaseName]) {
+        reportSlug = FEE_REPORT_SLUGS[fileBaseName];
+      }
+      if (reportSlug && FEE_REPORT_SLUGS[reportSlug]) {
+        reportSlug = FEE_REPORT_SLUGS[reportSlug];
+      }
+
+      if (reportSlug) {
+        $('.sidebar-link[data-module]').each(function () {
+          const moduleUrl = String($(this).data('module') || '');
+          const moduleQuery = moduleUrl.includes('?') ? moduleUrl.slice(moduleUrl.indexOf('?') + 1) : '';
+          const itemSlug = new URLSearchParams(moduleQuery).get('report') || new URLSearchParams(moduleQuery).get('tab');
+          if (itemSlug === reportSlug || (FEE_REPORT_SLUGS[itemSlug] === reportSlug)) {
+            matched = $(this);
+            return false;
+          }
+        });
+      }
+
+      if (!matched) $('.sidebar-link:not(.has-arrow)').each(function () {
         const onclickAttr = $(this).attr('onclick') || '';
         const hrefAttr = $(this).attr('href') || '';
         const moduleAttr = $(this).data('module') || '';
@@ -89,24 +136,25 @@
       matched.addClass('active');
       matched.closest('.sidebar-item').addClass('selected active');
 
-      // Expand parent submenu and close sibling submenus
-      const $parentUl = matched.closest('ul.first-level');
-      if ($parentUl.length) {
-        $('#sidebarnav ul.first-level').not($parentUl).removeClass('in show').attr('aria-expanded', 'false');
-        $('#sidebarnav .sidebar-item.has-submenu').not($parentUl.closest('.sidebar-item')).removeClass('selected active');
-        $('#sidebarnav a.has-arrow').not($parentUl.prev('a.has-arrow')).removeClass('active').attr('aria-expanded', 'false');
+      // Expand every ancestor group for nested navigation items.
+      const $ancestorMenus = matched.parents('ul.collapse');
+      if ($ancestorMenus.length) {
+        $('#sidebarnav ul.collapse').not($ancestorMenus).removeClass('in show').attr('aria-expanded', 'false');
+        $('#sidebarnav a.has-arrow, #sidebarnav a.fee-reports-toggle').removeClass('active').attr('aria-expanded', 'false');
+        $('#sidebarnav .sidebar-item.has-submenu').removeClass('selected active');
 
-        $parentUl.addClass('in show').attr('aria-expanded', 'true');
-        const $toggle = $parentUl.prev('a.has-arrow');
-        if ($toggle.length) {
+        $ancestorMenus.each(function () {
+          const $menu = $(this);
+          const $toggle = $menu.prev('a');
+          $menu.addClass('in show').attr('aria-expanded', 'true');
           $toggle.addClass('active').attr('aria-expanded', 'true');
           $toggle.closest('.sidebar-item.has-submenu').addClass('selected');
-        }
+        });
       } else {
-        // Direct top-level item (e.g. Dashboard): collapse all first-level submenus
-        $('#sidebarnav ul.first-level').removeClass('in show').attr('aria-expanded', 'false');
+        // Direct top-level item (e.g. Dashboard): collapse all submenus
+        $('#sidebarnav ul.collapse').removeClass('in show').attr('aria-expanded', 'false');
         $('#sidebarnav .sidebar-item.has-submenu').removeClass('selected active');
-        $('#sidebarnav a.has-arrow').removeClass('active').attr('aria-expanded', 'false');
+        $('#sidebarnav a.has-arrow, #sidebarnav a.fee-reports-toggle').removeClass('active').attr('aria-expanded', 'false');
       }
 
       setTimeout(function () {
@@ -193,6 +241,7 @@
 
     // Sidebar Submenu Accordion Toggle
     const hasArrowBtn = e.target.closest('#sidebarnav a.has-arrow, #sidebarnav .sidebar-item > a');
+    if (hasArrowBtn && hasArrowBtn.classList.contains('fee-reports-toggle')) return;
     if (hasArrowBtn && hasArrowBtn.nextElementSibling && hasArrowBtn.nextElementSibling.tagName === 'UL') {
       e.preventDefault();
       const submenu = hasArrowBtn.nextElementSibling;

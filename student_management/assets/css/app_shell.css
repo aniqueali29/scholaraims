@@ -1502,6 +1502,37 @@ table td {
   display: block !important;
 }
 
+.sidebar-nav #sidebarnav .second-level {
+  list-style: none;
+  padding: 3px 0 4px 8px !important;
+  margin: 1px 0 4px 14px !important;
+  border-left: 1px solid #bfdbfe;
+}
+
+.sidebar-nav #sidebarnav .second-level.collapse:not(.in):not(.show) {
+  display: none !important;
+}
+
+.sidebar-nav #sidebarnav .second-level.collapse.in,
+.sidebar-nav #sidebarnav .second-level.collapse.show {
+  display: block !important;
+}
+
+.sidebar-nav #sidebarnav .second-level .sidebar-link {
+  padding-left: 7px !important;
+  font-size: 12.5px !important;
+}
+
+.sidebar-nav #sidebarnav .first-level .fee-reports-toggle .submenu-arrow {
+  margin-left: auto !important;
+  font-size: 12px !important;
+  transition: transform 0.2s ease !important;
+}
+
+.sidebar-nav #sidebarnav .first-level .fee-reports-toggle[aria-expanded="true"] .submenu-arrow {
+  transform: rotate(90deg) !important;
+}
+
 .sidebar-nav #sidebarnav .first-level .sidebar-item {
   list-style: none;
   margin-bottom: 2px !important;

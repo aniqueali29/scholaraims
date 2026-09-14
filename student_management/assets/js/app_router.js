@@ -120,6 +120,41 @@
       }
     }
 
+    const FEE_REPORT_SLUGS = {
+      'daily-cash': 'daily-cash',
+      'daily_cash': 'daily-cash',
+      'payments': 'payments',
+      'collections': 'payments',
+      'challan-register': 'challan-register',
+      'challans': 'challan-register',
+      'defaulters': 'defaulters',
+      'installment-balances': 'installment-balances',
+      'installments': 'installment-balances',
+      'fee-heads': 'fee-heads',
+      'other-fees': 'other-fees',
+      'other_fees': 'other-fees',
+      'concessions': 'concessions',
+      'student-ledger': 'student-ledger',
+      'ledger': 'student-ledger',
+      'admit-card-clearance': 'admit-card-clearance',
+      'clearance': 'admit-card-clearance',
+      'reconciliation': 'reconciliation',
+      'overview': 'overview',
+      'rollup': 'overview'
+    };
+
+    if (file.startsWith('fee-reports/') || file.startsWith('fee_reports/')) {
+      let slug = file.replace(/^fee[-_]reports\//, '');
+      let canonicalSlug = FEE_REPORT_SLUGS[slug] || slug;
+      let glue = query ? '&' : '?';
+      return 'fee_reports.php' + (query || '') + glue + 'report=' + encodeURIComponent(canonicalSlug);
+    }
+
+    if (FEE_REPORT_SLUGS[file] && file !== 'overview' && file !== 'rollup') {
+      let glue = query ? '&' : '?';
+      return 'fee_reports.php' + (query || '') + glue + 'report=' + encodeURIComponent(FEE_REPORT_SLUGS[file]);
+    }
+
     if (REVERSE_SHORT_NAMES[file]) {
       return REVERSE_SHORT_NAMES[file] + query;
     }
@@ -150,11 +185,17 @@
     }
     let pParts = normalized.split('/').filter(Boolean);
     let fullCleanPath = pParts.join('/');
+    if (fullCleanPath.startsWith('fee-reports/')) {
+      return fullCleanPath;
+    }
     if (REVERSE_SHORT_NAMES[fullCleanPath]) {
       return fullCleanPath;
     }
     let lastPart = pParts.pop() || '';
     if (lastPart && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
+      if (FEE_REPORT_SLUGS[lastPart] && lastPart !== 'overview' && lastPart !== 'rollup') {
+        return 'fee-reports/' + FEE_REPORT_SLUGS[lastPart];
+      }
       return lastPart;
     }
     return '';

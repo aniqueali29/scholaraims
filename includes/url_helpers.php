@@ -116,7 +116,42 @@ if (!function_exists('getCleanModuleRoute')) {
             'preview'                   => 'preview'
         ];
 
-        return $map[$clean] ?? str_replace('_', '-', $clean);
+        if (str_starts_with($normalized, 'fee-reports/') || str_starts_with($normalized, 'fee_reports/')) {
+            $slugPart = preg_replace('#^fee[-_]reports/#', '', $normalized);
+            $slugPart = preg_replace('/\.php$/i', '', basename($slugPart));
+            require_once __DIR__ . '/FeeReportService.php';
+            $slug = FeeReportService::resolveReportSlug($slugPart);
+            if ($slug) {
+                return 'fee-reports/' . $slug;
+            }
+        }
+
+        $route = $map[$clean] ?? str_replace('_', '-', $clean);
+        if ($clean === 'fee_reports') {
+            $rep = $_GET['report'] ?? null;
+            if (!$rep && str_contains($moduleFile, 'report=')) {
+                $qStr = parse_url($moduleFile, PHP_URL_QUERY);
+                if ($qStr) {
+                    parse_str($qStr, $qArr);
+                    $rep = $qArr['report'] ?? null;
+                }
+            }
+            if ($rep) {
+                require_once __DIR__ . '/FeeReportService.php';
+                $slug = FeeReportService::resolveReportSlug($rep);
+                if ($slug) {
+                    return 'fee-reports/' . $slug;
+                }
+            }
+        }
+
+        require_once __DIR__ . '/FeeReportService.php';
+        $directSlug = FeeReportService::resolveReportSlug($clean);
+        if ($directSlug && $clean !== 'overview' && $clean !== 'rollup') {
+            return 'fee-reports/' . $directSlug;
+        }
+
+        return $route;
     }
 }
 

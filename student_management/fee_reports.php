@@ -18,6 +18,7 @@ require_once('../includes/database_rate_limiter.php');
 require_once('../includes/FeeService.php');
 require_once('../includes/ExamPolicyService.php');
 require_once('../includes/FinanceOverviewService.php');
+require_once('../includes/FeeReportService.php');
 
 $securityHelper = new SecurityHelper($conn);
 $institution     = requireInstitutionApproval($conn);
@@ -171,32 +172,78 @@ if ($action === 'export_concession_csv') {
     exit;
 }
 
+// Resolve active report slug or legacy tab key
+$catalog = FeeReportService::getReportCatalog();
+$requested_report = $_GET['report'] ?? null;
+$requested_tab = $_GET['tab'] ?? null;
+$active_report = FeeReportService::resolveReportSlug($requested_report, $requested_tab) ?? 'overview';
+$report_meta = $active_report ? ($catalog[$active_report] ?? null) : null;
+
+// Map canonical slug to active_tab for partial and test compatibility
+$slug_to_tab = [
+    'overview'             => 'rollup',
+    'daily-cash'           => 'daily_cash',
+    'payments'             => 'collections',
+    'challan-register'     => 'challans',
+    'defaulters'           => 'defaulters',
+    'installment-balances' => 'installments',
+    'fee-heads'            => 'fee-heads',
+    'other-fees'           => 'other_fees',
+    'concessions'          => 'concessions',
+    'student-ledger'       => 'ledger',
+    'admit-card-clearance' => 'clearance',
+    'reconciliation'       => 'reconciliation',
+];
+$active_tab = $slug_to_tab[$active_report] ?? $active_report;
+
+// Initialize safe default variables
+$payments = [];
+$defaulters = [];
+$payment_methods = [];
+$invoice_titles = [];
+$fee_heads_summary = [];
+$reconciliation = [];
+$ledger_analytics = [];
+$finance_overview = [];
+$daily_cash_report = null;
+$challan_register = null;
+$installment_balance_report = null;
+$admit_card_clearance_report = null;
+$other_fee_report = null;
+$concession_report = null;
+$summary = [
+    'total_billed'      => 0.0,
+    'total_collected'   => 0.0,
+    'total_discount'    => 0.0,
+    'total_pending'     => 0.0,
+    'total_outstanding' => 0.0,
+    'collection_rate'   => 0.0,
+];
+$total_billed = 0.0;
+$total_collected = 0.0;
+$total_discount = 0.0;
+$total_pending = 0.0;
+$total_outstanding = 0.0;
+$collection_rate = 0.0;
+
 // Resolve institution-specific board label for customer-facing fee classifications
 $board_label = ExamPolicyService::resolveBoardLabel($conn, (int)$institution_id);
 
-// Fetch Financial Report Overview via Service Layer
-$report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label);
-extract($report);
-
-// Fetch Cross-Module Executive Finance Rollup
-$finance_overview = $overviewService->getFinanceOverviewReport([
-    'filter'     => $filter_preset,
-    'start_date' => $custom_start,
-    'end_date'   => $custom_end,
-]);
-
-// Determine active tab (default: collections)
-$allowed_tabs = ['collections', 'daily_cash', 'challans', 'installments', 'clearance', 'other_fees', 'concessions', 'defaulters', 'reconciliation', 'fee-heads', 'ledger', 'rollup'];
-$active_tab = isset($_GET['tab']) && in_array($_GET['tab'], $allowed_tabs, true) ? $_GET['tab'] : 'collections';
-
-// Conditional loading guardrail: fetch Daily Cash Collection register ONLY when active tab is daily_cash
-$daily_cash_report = null;
-if ($active_tab === 'daily_cash') {
+// Strictly conditional data retrieval: only execute queries required by the active report
+if ($active_report === 'overview') {
+    $report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label);
+    extract($report);
+    $finance_overview = $overviewService->getFinanceOverviewReport([
+        'filter'     => $filter_preset,
+        'start_date' => $custom_start,
+        'end_date'   => $custom_end,
+    ]);
+} elseif (in_array($active_report, ['payments', 'defaulters', 'fee-heads', 'student-ledger', 'reconciliation'], true)) {
+    $report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label);
+    extract($report);
+} elseif ($active_report === 'daily-cash') {
     $daily_cash_report = FeeService::getDailyCashCollectionReport($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $daily_filters, $institution['timezone'] ?? 'Asia/Karachi');
-}
-
-$challan_register = null;
-if ($active_tab === 'challans') {
+} elseif ($active_report === 'challan-register') {
     $challan_register = FeeService::getChallanRegisterReport(
         $conn,
         (int)$institution_id,
@@ -204,10 +251,7 @@ if ($active_tab === 'challans') {
         $challan_filters,
         $institution['timezone'] ?? 'Asia/Karachi'
     );
-}
-
-$installment_balance_report = null;
-if ($active_tab === 'installments') {
+} elseif ($active_report === 'installment-balances') {
     $installment_balance_report = FeeService::getStudentInstallmentBalanceReport(
         $conn,
         (int)$institution_id,
@@ -215,19 +259,13 @@ if ($active_tab === 'installments') {
         $installment_filters,
         $institution['timezone'] ?? 'Asia/Karachi'
     );
-}
-
-$admit_card_clearance_report = null;
-if ($active_tab === 'clearance') {
+} elseif ($active_report === 'admit-card-clearance') {
     $examPolicyService = new ExamPolicyService($conn, (int)$institution_id);
     $admit_card_clearance_report = $examPolicyService->getAdmitCardClearanceReport(
         $active_session_id ? (int)$active_session_id : null,
         $clearance_filters
     );
-}
-
-$other_fee_report = null;
-if ($active_tab === 'other_fees') {
+} elseif ($active_report === 'other-fees') {
     $other_fee_report = FeeService::getOtherFeeReport(
         $conn,
         (int)$institution_id,
@@ -235,10 +273,7 @@ if ($active_tab === 'other_fees') {
         $other_fee_filters,
         $institution['timezone'] ?? 'Asia/Karachi'
     );
-}
-
-$concession_report = null;
-if ($active_tab === 'concessions') {
+} elseif ($active_report === 'concessions') {
     $concession_report = FeeService::getConcessionReport(
         $conn,
         (int)$institution_id,

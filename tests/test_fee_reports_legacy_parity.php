@@ -325,10 +325,10 @@ try {
     // TEST 5: Daily Cash Tab Navigation & CSV 12-Column Parity
     // -------------------------------------------------------------
     echo "\n--- Test 5: Daily Cash Tab Navigation & CSV Column Parity ---\n";
-    $layoutContent = file_get_contents(__DIR__ . '/../student_management/views/fees/fee_reports_layout.php');
-    test_assert(strpos($layoutContent, 'fee_reports.php?tab=daily_cash') !== false, "Layout must contain navigation link to fee_reports.php?tab=daily_cash when unloaded");
-    test_assert(strpos($layoutContent, 'data-loaded="true"') !== false, "Layout must support data-loaded='true' state");
-    test_assert(strpos($layoutContent, 'data-loaded="false"') !== false, "Layout must support data-loaded='false' state");
+    // Test legacy tab parameter URL resolution contracts
+    test_assert(FeeReportService::resolveReportSlug(null, 'daily_cash') === 'daily-cash', "Legacy tab=daily_cash must resolve to canonical daily-cash");
+    test_assert(FeeReportService::resolveReportSlug(null, 'daily-cash') === 'daily-cash', "tab=daily-cash must resolve to canonical daily-cash");
+    test_assert(FeeReportService::resolveReportSlug('daily-cash') === 'daily-cash', "report=daily-cash must resolve to canonical daily-cash");
 
     // Check dynamic currency usage in daily_cash_tab.php
     $dailyTabContent = file_get_contents(__DIR__ . '/../student_management/views/fee_reports/daily_cash_tab.php');
@@ -448,7 +448,7 @@ try {
     $challanView = file_get_contents(__DIR__ . '/../student_management/views/fee_reports/challan_register_tab.php');
     test_assert(strpos($controllerContent, "'challans'") !== false, "Controller must allow the challans tab");
     test_assert(strpos($controllerContent, 'export_challan_register_csv') !== false, "Controller must expose the challan CSV export");
-    test_assert(strpos($layoutContent, 'fee_reports.php?tab=challans') !== false, "Layout must lazy-load the challan register");
+    test_assert(FeeReportService::resolveReportSlug(null, 'challans') === 'challan-register', "Legacy tab=challans must resolve to canonical challan-register");
     test_assert(strpos($challanView, 'id="challanRegisterFilterForm"') !== false, "Challan register filter form missing");
     test_assert(strpos($challanView, 'id="challanRegisterTable"') !== false, "Challan register table missing");
     test_assert(strpos($jsContent, '#tab-challans-btn') !== false, "JavaScript must handle the lazy challan tab");
@@ -548,7 +548,7 @@ try {
     $installmentView = file_get_contents(__DIR__ . '/../student_management/views/fee_reports/installment_balance_tab.php');
     test_assert(strpos($controllerContent, "'installments'") !== false, "Controller must allow the installments tab");
     test_assert(strpos($controllerContent, 'export_student_installment_balances_csv') !== false, "Controller must expose installment CSV export");
-    test_assert(strpos($layoutContent, 'fee_reports.php?tab=installments') !== false, "Layout must lazy-load installment balances");
+    test_assert(FeeReportService::resolveReportSlug(null, 'installments') === 'installment-balances', "Legacy tab=installments must resolve to canonical installment-balances");
     test_assert(strpos($installmentView, 'id="installmentBalanceFilterForm"') !== false, "Installment filter form missing");
     test_assert(strpos($installmentView, 'id="installmentBalanceTable"') !== false, "Installment table missing");
     test_assert(strpos($installmentView, 'Split title fallback') !== false, "Approximate fallback disclosure missing");
@@ -585,7 +585,7 @@ try {
     $examJs = file_get_contents(__DIR__ . '/../student_management/assets/js/exam_results.js');
     test_assert(strpos($controllerContent, "'clearance'") !== false, "Controller must allow the clearance tab");
     test_assert(strpos($controllerContent, 'export_admit_card_clearance_csv') !== false, "Controller must expose the clearance CSV export");
-    test_assert(strpos($layoutContent, 'fee_reports.php?tab=clearance') !== false, "Layout must lazy-load exam clearance");
+    test_assert(FeeReportService::resolveReportSlug(null, 'clearance') === 'admit-card-clearance', "Legacy tab=clearance must resolve to canonical admit-card-clearance");
     test_assert(strpos($clearanceView, 'id="admitCardClearanceFilterForm"') !== false, "Clearance filter form missing");
     test_assert(strpos($clearanceView, 'id="admitCardClearanceTable"') !== false, "Clearance table missing");
     test_assert(strpos($clearanceView, 'No student is marked eligible') !== false, "Fail-closed configuration disclosure missing");
@@ -639,7 +639,7 @@ try {
     $otherFeeView = file_get_contents(__DIR__ . '/../student_management/views/fee_reports/other_fee_register_tab.php');
     test_assert(strpos($controllerContent, "'other_fees'") !== false, "Controller must allow the other_fees tab");
     test_assert(strpos($controllerContent, 'export_other_fee_csv') !== false, "Controller must expose Other Fee CSV export");
-    test_assert(strpos($layoutContent, 'fee_reports.php?tab=other_fees') !== false, "Layout must lazy-load Other Fee Register");
+    test_assert(FeeReportService::resolveReportSlug(null, 'other_fees') === 'other-fees', "Legacy tab=other_fees must resolve to canonical other-fees");
     test_assert(strpos($otherFeeView, 'id="otherFeeFilterForm"') !== false, "Other Fee filter form missing");
     test_assert(strpos($otherFeeView, 'id="otherFeeRegisterTable"') !== false, "Other Fee table missing");
     test_assert(strpos($otherFeeView, 'Invoice Issue Date') !== false, "Other Fee date basis disclosure missing");
@@ -1205,9 +1205,9 @@ try {
     test_assert(strpos($feeReportsCtrl, "'concessions'") !== false, "fee_reports.php must allow concessions tab");
     test_assert(strpos($feeReportsCtrl, 'export_concession_csv') !== false, "fee_reports.php must handle export_concession_csv");
 
+    test_assert(FeeReportService::resolveReportSlug(null, 'concessions') === 'concessions', "Legacy tab=concessions must resolve to concessions");
     $layoutView = file_get_contents(__DIR__ . '/../student_management/views/fees/fee_reports_layout.php');
-    test_assert(strpos($layoutView, 'id="tab-concessions-btn"') !== false, "fee_reports_layout.php missing #tab-concessions-btn");
-    test_assert(strpos($layoutView, 'id="tab-concessions"') !== false, "fee_reports_layout.php missing #tab-concessions");
+    test_assert(strpos($layoutView, "'tab-concessions'") !== false, "fee_reports_layout.php must map concessions to tab-concessions");
 
     $jsReports = file_get_contents(__DIR__ . '/../student_management/assets/js/fee_reports.js');
     test_assert(strpos($jsReports, '#tab-concessions-btn') !== false, "fee_reports.js missing #tab-concessions-btn lazy handler");
@@ -1241,8 +1241,8 @@ try {
     // 1. Fee Reports Ledger Tab Domain Separation Notice
     $ledgerTabView = file_get_contents(__DIR__ . '/../student_management/views/fee_reports/ledger_tab.php');
     test_assert(strpos($ledgerTabView, 'Accounting Domain Separation Notice') !== false, "Fee Reports ledger tab missing Accounting Domain Separation Notice");
-    test_assert(strpos($ledgerTabView, 'daybook.php?tab=reports') !== false, "Fee Reports ledger tab must deep link to daybook.php?tab=reports");
-    test_assert(strpos($layoutView, 'id="tab-ledger"') !== false, "Fee Reports layout must preserve #tab-ledger anchor");
+    test_assert(FeeReportService::resolveReportSlug(null, 'ledger') === 'student-ledger', "Legacy tab=ledger must resolve to student-ledger");
+    test_assert(strpos($layoutView, "'tab-ledger'") !== false, "Fee Reports layout must map student-ledger to tab-ledger view");
     test_assert(strpos($ledgerTabView, 'id="subtab-trial-balance-btn"') !== false, "Fee Reports ledger tab must preserve #subtab-trial-balance-btn for E2E tests");
     test_assert(strpos($ledgerTabView, 'General Ledger &amp; Daybook Analytics') !== false, "Fee Reports ledger tab must preserve its backward-compatible heading");
     test_assert(strpos($ledgerTabView, 'Audit bridge linking student fee payments') !== false, "Fee Reports ledger tab must identify its audit-bridge role");

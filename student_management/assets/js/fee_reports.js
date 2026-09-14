@@ -88,22 +88,23 @@
                 return;
             }
 
-            // Daily Cash collection tab navigation (when unloaded)
+            // Legacy tab navigation remains supported for old bookmarked markup.
             const lazyReportTab = event.target.closest('#tab-daily-cash-btn, #tab-challans-btn, #tab-installments-btn, #tab-clearance-btn, #tab-other-fees-btn, #tab-concessions-btn');
             if (lazyReportTab && lazyReportTab.getAttribute('data-loaded') === 'false') {
                 event.preventDefault();
                 event.stopPropagation();
                 const targetUrl = lazyReportTab.getAttribute('href');
-                if (typeof loadModule === 'function') {
-                    loadModule(targetUrl);
-                } else {
-                    window.location.href = targetUrl;
+                if (targetUrl) {
+                    if (typeof loadModule === 'function') {
+                        loadModule(targetUrl);
+                    } else {
+                        window.location.href = targetUrl;
+                    }
                 }
                 return;
             }
 
-            // Daily Cash reset filter button
-            const reportResetBtn = event.target.closest('#dailyCashResetBtn, #challanRegisterResetBtn, #installmentBalanceResetBtn, #admitCardClearanceResetBtn, #otherFeeResetBtn, #concessionResetBtn');
+            const reportResetBtn = event.target.closest('[data-fee-report-reset], #dailyCashResetBtn, #challanRegisterResetBtn, #installmentBalanceResetBtn, #admitCardClearanceResetBtn, #otherFeeResetBtn, #concessionResetBtn');
             if (reportResetBtn) {
                 event.preventDefault();
                 const targetUrl = reportResetBtn.getAttribute('href');
@@ -185,6 +186,10 @@
             const remoteReportForm = event.target.closest('#dailyCashFilterForm, #challanRegisterFilterForm, #installmentBalanceFilterForm, #admitCardClearanceFilterForm, #otherFeeFilterForm, #concessionFilterForm');
             if (remoteReportForm) {
                 event.preventDefault();
+                event.stopPropagation();
+                if (typeof event.stopImmediatePropagation === 'function') {
+                    event.stopImmediatePropagation();
+                }
                 const formData = new FormData(remoteReportForm);
                 const params = new URLSearchParams();
                 for (const [key, value] of formData.entries()) {
@@ -218,6 +223,9 @@
             params.set('start_date', startInput ? startInput.value : '');
             params.set('end_date', endInput ? endInput.value : '');
         }
+        const reportPage = document.querySelector('.fee-reports-page-wrap');
+        const activeReport = reportPage ? reportPage.dataset.activeReport : '';
+        if (activeReport) params.set('report', activeReport);
         const url = 'fee_reports.php?' + params.toString();
 
         if (typeof loadModule === 'function') {

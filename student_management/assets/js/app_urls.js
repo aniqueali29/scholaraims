@@ -44,13 +44,62 @@
     return appPath('student_management/' + clean);
   }
 
+  const FEE_REPORT_SLUGS = {
+    'daily-cash': 'daily-cash',
+    'daily_cash': 'daily-cash',
+    'payments': 'payments',
+    'collections': 'payments',
+    'challan-register': 'challan-register',
+    'challans': 'challan-register',
+    'defaulters': 'defaulters',
+    'installment-balances': 'installment-balances',
+    'installments': 'installment-balances',
+    'fee-heads': 'fee-heads',
+    'other-fees': 'other-fees',
+    'other_fees': 'other-fees',
+    'concessions': 'concessions',
+    'student-ledger': 'student-ledger',
+    'ledger': 'student-ledger',
+    'admit-card-clearance': 'admit-card-clearance',
+    'clearance': 'admit-card-clearance',
+    'reconciliation': 'reconciliation',
+    'overview': 'overview',
+    'rollup': 'overview'
+  };
+
   function cleanModuleUrl(moduleUrl, shortNames) {
     let value = moduleUrl || 'dashboard';
     const parts = value.split('?');
     let file = parts[0].replace(/\.php$/, '');
     const query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
+
+    // If it's already a fee-reports nested path, preserve it cleanly
+    if (file.startsWith('fee-reports/') || file.startsWith('fee_reports/')) {
+      const slug = file.replace(/^fee[-_]reports\//, '');
+      const canonicalSlug = FEE_REPORT_SLUGS[slug] || slug;
+      return appPath('fee-reports/' + canonicalSlug + query);
+    }
+
+    // If it's a standalone fee report slug (e.g. 'daily-cash', 'daily_cash')
+    if (FEE_REPORT_SLUGS[file] && file !== 'overview' && file !== 'rollup') {
+      return appPath('fee-reports/' + FEE_REPORT_SLUGS[file] + query);
+    }
+
     const last = file.split('/').pop();
-    const route = (shortNames && (shortNames[file] || shortNames[last])) || last.replace(/_/g, '-');
+    let route = (shortNames && (shortNames[file] || shortNames[last])) || last.replace(/_/g, '-');
+
+    if ((file === 'fee_reports' || route === 'fee-reports' || file === 'fee-reports') && query) {
+      const qParams = new URLSearchParams(query.substring(1));
+      const reportSlug = qParams.get('report') || qParams.get('tab');
+      if (reportSlug && FEE_REPORT_SLUGS[reportSlug]) {
+        const canonicalSlug = FEE_REPORT_SLUGS[reportSlug];
+        qParams.delete('report');
+        qParams.delete('tab');
+        const remainingQuery = qParams.toString();
+        return appPath('fee-reports/' + canonicalSlug + (remainingQuery ? '?' + remainingQuery : ''));
+      }
+    }
+
     return appPath(route + query);
   }
 

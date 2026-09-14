@@ -62,11 +62,27 @@ if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUE
       exit;
     }
   }
+  // Redirect standalone fee report slugs (e.g. /daily-cash) to canonical /fee-reports/{slug}
+  $reqSlug = preg_replace('/\.php$/i', '', $reqMod);
+  if (!empty($reqSlug) && $reqSlug !== 'fee_reports' && $reqSlug !== 'fee-reports' && $reqSlug !== 'overview' && $reqSlug !== 'rollup') {
+    require_once __DIR__ . '/../includes/FeeReportService.php';
+    $canonFeeReport = FeeReportService::resolveReportSlug($reqSlug);
+    if ($canonFeeReport) {
+      $cleanQuery = $_GET;
+      unset($cleanQuery['module']);
+      $qs = !empty($cleanQuery) ? '?' . http_build_query($cleanQuery) : '';
+      header('Location: ' . getAppBaseUrl() . 'fee-reports/' . $canonFeeReport . $qs, true, 301);
+      exit;
+    }
+  }
   if (str_contains($rawUriPath, '/student_management/') || str_ends_with($rawUriPath, '/student_management')) {
     $mod = trim($_GET['module'] ?? 'dashboard_home.php');
     $route = getCleanModuleRoute($mod);
     $cleanQuery = $_GET;
     unset($cleanQuery['module'], $cleanQuery['ajax'], $cleanQuery['activated'], $cleanQuery['sync_license'], $cleanQuery['sync']);
+    if (str_starts_with($route, 'fee-reports/')) {
+      unset($cleanQuery['report']);
+    }
     $qs = !empty($cleanQuery) ? '?' . http_build_query($cleanQuery) : '';
     header('Location: ' . getAppBaseUrl() . $route . $qs, true, 302);
     exit;

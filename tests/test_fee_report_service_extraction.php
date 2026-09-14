@@ -44,6 +44,7 @@
  */
 
 define('SUPPRESS_ERROR_HANDLER', true);
+date_default_timezone_set('Asia/Karachi');
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/ExamPolicyService.php';
 require_once __DIR__ . '/../includes/FeeCatalogService.php';
