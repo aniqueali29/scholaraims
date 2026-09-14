@@ -31,31 +31,11 @@ $currencyCode = defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR';
 // -------------------------------------------------------------
 // 1. Report Context Row
 // -------------------------------------------------------------
-$context_items = [
-    [
-        'icon'       => 'fas fa-calendar-check',
-        'icon_color' => 'text-success',
-        'label'      => 'Date Basis',
-        'value_html' => 'Schedule &amp; Invoice Due Date (<code>i.due_date</code>)',
-        'class'      => 'bg-light text-secondary border',
-    ],
-    [
-        'icon'       => 'fas fa-layer-group',
-        'icon_color' => 'text-primary',
-        'label'      => 'Installment Matrix',
-        'value'      => '14-Installment Matrix & Ceiling',
-        'class'      => 'bg-light text-dark border',
-    ],
-];
-$context_session = $institution['active_session_name'] ?? $institution['active_session'] ?? $institution['session_name'] ?? '';
-$context_note_html = 'FoxPro <code>addmition.dbf</code> &amp; modern fee plan lineage';
-
-include __DIR__ . '/components/report_context.php';
-
 // -------------------------------------------------------------
-// 2. Filter Panel
+// 1. Filter Panel (Modern 2-Row Layout)
 // Preserved Form ID: id="installmentBalanceFilterForm"
 // Preserved Reset ID: id="installmentBalanceResetBtn"
+// Preserved Submit ID: id="installmentFilterSubmitBtn"
 // -------------------------------------------------------------
 $filter_form_id = 'installmentBalanceFilterForm';
 $filter_form_action = 'fee_reports.php';
@@ -71,25 +51,34 @@ $filter_submit_title = 'Apply Filters';
 $filter_submit_text = 'Filter';
 $filter_submit_id = 'installmentFilterSubmitBtn';
 
+// Search bar configuration for Row 2
+$search_name = 'installment_search';
+$search_value = $installmentFilters['search'] ?? '';
+$search_placeholder = 'Search student by name, roll number, or registration...';
+$search_id = 'installmentSearch';
+
 ob_start();
 ?>
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="installmentAcademicYear">
-        <i class="fas fa-calendar-alt me-1 text-primary"></i>Academic Year
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="installmentAcademicYear" name="installment_academic_year">
-        <option value="all">All years</option>
-        <?php for ($year = 1; $year <= 3; $year++): ?>
-            <option value="<?= $year ?>" <?= (string)($installmentFilters['academic_year'] ?? 'all') === (string)$year ? 'selected' : '' ?>>Year <?= $year ?></option>
-        <?php endfor; ?>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="installmentFilterSession">Session</label>
+    <select class="form-select report-form-control" id="installmentFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="installmentNumber">
-        <i class="fas fa-list-ol me-1 text-primary"></i>Installment
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="installmentNumber" name="installment_no">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="installmentAcademicYear">Academic Year</label>
+    <select class="form-select report-form-control" id="installmentAcademicYear" name="installment_academic_year">
+        <?php
+        $selected_class_year = $installmentFilters['academic_year'] ?? 'all';
+        include __DIR__ . '/components/class_year_options.php';
+        ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="installmentNumber">Installment</label>
+    <select class="form-select report-form-control" id="installmentNumber" name="installment_no">
         <option value="all">All installments</option>
         <?php for ($number = 1; $number <= 14; $number++): ?>
             <option value="<?= $number ?>" <?= (string)($installmentFilters['installment_no'] ?? 'all') === (string)$number ? 'selected' : '' ?>>Installment <?= $number ?></option>
@@ -97,22 +86,18 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="installmentBalanceStatus">
-        <i class="fas fa-tasks me-1 text-primary"></i>Balance Status
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="installmentBalanceStatus" name="installment_balance_status">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="installmentBalanceStatus">Balance Status</label>
+    <select class="form-select report-form-control" id="installmentBalanceStatus" name="installment_balance_status">
         <?php foreach (['all' => 'All statuses', 'paid' => 'Paid', 'partial' => 'Partial', 'unpaid' => 'Unpaid', 'overdue' => 'Overdue'] as $value => $label): ?>
             <option value="<?= $value ?>" <?= ($installmentFilters['balance_status'] ?? 'all') === $value ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="installmentTechnology">
-        <i class="fas fa-graduation-cap me-1 text-primary"></i>Program
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="installmentTechnology" name="installment_technology_id">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="installmentTechnology">Program</label>
+    <select class="form-select report-form-control" id="installmentTechnology" name="installment_technology_id">
         <option value="0">All programs</option>
         <?php foreach (($installmentData['technologies'] ?? []) as $technology): ?>
             <option value="<?= (int)$technology['id'] ?>" <?= (int)($installmentFilters['technology_id'] ?? 0) === (int)$technology['id'] ? 'selected' : '' ?>><?= htmlspecialchars($technology['name'], ENT_QUOTES, 'UTF-8') ?></option>
@@ -120,22 +105,13 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="installmentShift">
-        <i class="fas fa-clock me-1 text-primary"></i>Shift
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="installmentShift" name="installment_shift">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="installmentShift">Shift</label>
+    <select class="form-select report-form-control" id="installmentShift" name="installment_shift">
         <?php foreach (['all' => 'All shifts', 'Morning' => 'Morning', 'Evening' => 'Evening', 'Weekend' => 'Weekend'] as $value => $label): ?>
             <option value="<?= $value ?>" <?= ($installmentFilters['shift'] ?? 'all') === $value ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>
-</div>
-
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="installmentSearch">
-        <i class="fas fa-search me-1 text-primary"></i>Search
-    </label>
-    <input class="form-control form-control-sm rounded-2" id="installmentSearch" name="installment_search" maxlength="100" value="<?= htmlspecialchars($installmentFilters['search'] ?? '', ENT_QUOTES, 'UTF-8') ?>" placeholder="Student or roll">
 </div>
 <?php
 $filter_fields_html = ob_get_clean();
@@ -384,16 +360,4 @@ include __DIR__ . '/components/report_content_shell.php';
     </div>
 </div>
 
-<?php
-// -------------------------------------------------------------
-// 6. Audit & Source Disclosures
-// Preserved Disclosure Text: Split title fallback
-// -------------------------------------------------------------
-$report_disclosures = [
-    '<strong>Source contract:</strong> Configured fee-plan rows and structured invoice installments are authoritative for live billing. Rows marked <strong>Split title fallback</strong> predate structured metadata and remain approximate. FoxPro snapshots are historical audit evidence and are excluded from live invoice and collection totals.',
-    '<strong>Historical Formula Parity:</strong> Annual balance is preserved as <code>annual ceiling - recorded installment amounts - retained credit</code> from FoxPro <code>addmition.dbf</code>.',
-    '<strong>Tenant Boundary:</strong> Strictly scoped to this institution and active academic session.',
-];
-$report_warnings = [];
 
-include __DIR__ . '/components/report_disclosure.php';

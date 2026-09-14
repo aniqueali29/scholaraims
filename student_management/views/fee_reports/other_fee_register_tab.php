@@ -26,39 +26,7 @@ $currencyCode = defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR';
 $boardLabel = $board_label ?? 'Board';
 
 // -------------------------------------------------------------
-// 1. Report Context Row
-// Preserved Test Contract: "Date Basis: Invoice Issue Date (<code>i.created_at</code>)"
-// -------------------------------------------------------------
-$context_items = [
-    [
-        'icon'       => 'fas fa-calendar-alt',
-        'icon_color' => 'text-primary',
-        'label'      => 'Date Basis',
-        'value_html' => 'Invoice Issue Date (<code>i.created_at</code>)',
-        'class'      => 'bg-light text-secondary border',
-    ],
-    [
-        'icon'       => 'fas fa-puzzle-piece',
-        'icon_color' => 'text-warning',
-        'label'      => 'Charge Scope',
-        'value'      => 'Auxiliary & ' . FeeService::getCategoryLabel('sbte_board', $boardLabel) . ' Charges',
-        'class'      => 'bg-light text-dark border',
-    ],
-    [
-        'icon'       => 'fas fa-tags',
-        'icon_color' => 'text-info',
-        'label'      => 'Volume',
-        'value'      => (int)$otherFeeData['total_charges'] . ' Itemized Charges (' . (int)$otherFeeData['unique_students'] . ' Students)',
-        'class'      => 'bg-light text-dark border',
-    ],
-];
-$context_session = $institution['active_session_name'] ?? $institution['active_session'] ?? $institution['session_name'] ?? '';
-$context_note_html = 'FoxPro <code>other_fee.dbf</code> &amp; <code>other_fee_ii.dbf</code> lineage';
-
-include __DIR__ . '/components/report_context.php';
-
-// -------------------------------------------------------------
-// 2. Filter Panel
+// 1. Filter Panel (Modern 2-Row Layout)
 // Preserved Form ID: id="otherFeeFilterForm"
 // Preserved Reset ID: id="otherFeeResetBtn"
 // Preserved Submit ID: id="otherFeeSubmitBtn"
@@ -77,84 +45,76 @@ $filter_submit_title = 'Apply Filters';
 $filter_submit_text = 'Filter';
 $filter_submit_id = 'otherFeeSubmitBtn';
 
+// Search bar configuration for Row 2
+$search_name = 'other_fee_search';
+$search_value = $otherFeeFilters['search'] ?? '';
+$search_placeholder = 'Search student, roll, consumer, invoice, or fee head...';
+$search_id = 'otherFeeSearch';
+
 ob_start();
 ?>
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="otherFeeStartDate">
-        <i class="fas fa-calendar-day me-1 text-primary"></i>From
-    </label>
-    <input class="form-control form-control-sm rounded-2" type="date" id="otherFeeStartDate" name="other_fee_start_date" value="<?= htmlspecialchars($otherFeeFilters['start_date'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div class="col-12 col-sm-6 col-md-3 col-lg-2">
+    <label class="report-filter-label" for="otherFeeStartDate">From</label>
+    <input class="form-control report-form-control" type="date" id="otherFeeStartDate" name="other_fee_start_date" value="<?= htmlspecialchars($otherFeeFilters['start_date'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="otherFeeEndDate">
-        <i class="fas fa-calendar-day me-1 text-primary"></i>To
-    </label>
-    <input class="form-control form-control-sm rounded-2" type="date" id="otherFeeEndDate" name="other_fee_end_date" value="<?= htmlspecialchars($otherFeeFilters['end_date'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div class="col-12 col-sm-6 col-md-3 col-lg-2">
+    <label class="report-filter-label" for="otherFeeEndDate">To</label>
+    <input class="form-control report-form-control" type="date" id="otherFeeEndDate" name="other_fee_end_date" value="<?= htmlspecialchars($otherFeeFilters['end_date'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="otherFeeCategory">
-        <i class="fas fa-layer-group me-1 text-primary"></i>Category
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="otherFeeCategory" name="other_fee_category">
+<div class="col-12 col-sm-6 col-md-3 col-lg-2">
+    <label class="report-filter-label" for="otherFeeFilterSession">Session</label>
+    <select class="form-select report-form-control" id="otherFeeFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-2">
+    <label class="report-filter-label" for="otherFeeCategory">Category</label>
+    <select class="form-select report-form-control" id="otherFeeCategory" name="other_fee_category">
         <?php foreach (['all' => 'All other fees', 'other_auxiliary' => 'Other & Auxiliary', 'sbte_board' => FeeService::getCategoryLabel('sbte_board', $boardLabel)] as $value => $label): ?>
             <option value="<?= $value ?>" <?= ($otherFeeFilters['category'] ?? 'all') === $value ? 'selected' : '' ?>><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></option>
         <?php endforeach; ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="otherFeeBalanceStatus">
-        <i class="fas fa-tasks me-1 text-primary"></i>Status
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="otherFeeBalanceStatus" name="other_fee_balance_status">
+<div class="col-12 col-sm-6 col-md-3 col-lg-1">
+    <label class="report-filter-label" for="otherFeeBalanceStatus">Status</label>
+    <select class="form-select report-form-control" id="otherFeeBalanceStatus" name="other_fee_balance_status">
         <?php foreach (['all' => 'All statuses', 'paid' => 'Paid', 'partial' => 'Partial', 'unpaid' => 'Unpaid', 'overdue' => 'Overdue'] as $value => $label): ?>
             <option value="<?= $value ?>" <?= ($otherFeeFilters['balance_status'] ?? 'all') === $value ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="otherFeeTechnology">
-        <i class="fas fa-graduation-cap me-1 text-primary"></i>Program
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="otherFeeTechnology" name="other_fee_technology_id">
-        <option value="0">All programs</option>
+<div class="col-12 col-sm-6 col-md-3 col-lg-1">
+    <label class="report-filter-label" for="otherFeeTechnology">Program</label>
+    <select class="form-select report-form-control" id="otherFeeTechnology" name="other_fee_technology_id">
+        <option value="0">All</option>
         <?php foreach (($otherFeeData['technologies'] ?? []) as $technology): ?>
             <option value="<?= (int)$technology['id'] ?>" <?= (int)($otherFeeFilters['technology_id'] ?? 0) === (int)$technology['id'] ? 'selected' : '' ?>><?= htmlspecialchars($technology['name'], ENT_QUOTES, 'UTF-8') ?></option>
         <?php endforeach; ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-1">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="otherFeeAcademicYear">
-        <i class="fas fa-list-ol me-1 text-primary"></i>Year
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="otherFeeAcademicYear" name="other_fee_academic_year">
-        <option value="all" <?= ($otherFeeFilters['academic_year'] ?? 'all') === 'all' ? 'selected' : '' ?>>All</option>
-        <option value="1" <?= ($otherFeeFilters['academic_year'] ?? '') === '1' ? 'selected' : '' ?>>1st</option>
-        <option value="2" <?= ($otherFeeFilters['academic_year'] ?? '') === '2' ? 'selected' : '' ?>>2nd</option>
-        <option value="3" <?= ($otherFeeFilters['academic_year'] ?? '') === '3' ? 'selected' : '' ?>>3rd</option>
+<div class="col-12 col-sm-6 col-md-3 col-lg-1">
+    <label class="report-filter-label" for="otherFeeAcademicYear">Year</label>
+    <select class="form-select report-form-control" id="otherFeeAcademicYear" name="other_fee_academic_year">
+        <?php
+        $selected_class_year = $otherFeeFilters['academic_year'] ?? 'all';
+        include __DIR__ . '/components/class_year_options.php';
+        ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-1">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="otherFeeShift">
-        <i class="fas fa-clock me-1 text-primary"></i>Shift
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="otherFeeShift" name="other_fee_shift">
+<div class="col-12 col-sm-6 col-md-3 col-lg-1">
+    <label class="report-filter-label" for="otherFeeShift">Shift</label>
+    <select class="form-select report-form-control" id="otherFeeShift" name="other_fee_shift">
         <?php foreach (['all' => 'All', 'Morning' => 'Morning', 'Evening' => 'Evening', 'Weekend' => 'Weekend'] as $value => $label): ?>
             <option value="<?= $value ?>" <?= ($otherFeeFilters['shift'] ?? 'all') === $value ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>
-</div>
-
-<div class="col-12">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="otherFeeSearch">
-        <i class="fas fa-search me-1 text-primary"></i>Search
-    </label>
-    <input class="form-control form-control-sm rounded-2" id="otherFeeSearch" name="other_fee_search" maxlength="100" placeholder="Student, roll, consumer, invoice, or fee head" value="<?= htmlspecialchars($otherFeeFilters['search'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
 </div>
 <?php
 $filter_fields_html = ob_get_clean();
@@ -333,16 +293,4 @@ $content_shell_header_html = '';
 
 include __DIR__ . '/components/report_content_shell.php';
 
-// -------------------------------------------------------------
-// 5. Audit & Source Disclosures
-// -------------------------------------------------------------
-$report_disclosures = [
-    '<strong>Date Basis:</strong> Invoice Issue Date (<code>i.created_at</code>). Stored item allocations are authoritative; older itemized invoices without allocations use a proportional header fallback, and invoices without item rows use approximate title classification.',
-    '<strong>Cashier Audit Separation:</strong> Receipt and cashier audit remains in the Daily Cash Collection Register because payment collections are not attributable to a single fee head when an invoice aggregates multiple line items.',
-    '<strong>FoxPro Parity:</strong> Parity with legacy <code>other_fee.dbf</code> and <code>other_fee_ii.dbf</code> operational registries.',
-    '<strong>Tenant Scoping:</strong> Strictly scoped to this institution instance with multi-technology and shift isolation.',
-];
-$report_warnings = [];
-
-include __DIR__ . '/components/report_disclosure.php';
 ?>

@@ -538,7 +538,8 @@ class ExamPolicyService {
         $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
         $requestedShift = (string)($filters['shift'] ?? 'all');
         $shift = in_array($requestedShift, $validShifts, true) ? $requestedShift : 'all';
-        $academicYear = in_array((string)($filters['academic_year'] ?? 'all'), ['all', '1', '2', '3'], true) ? (string)($filters['academic_year'] ?? 'all') : 'all';
+        $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYear === '') $academicYear = 'all';
         $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
         $rowLimit = isset($filters['limit']) ? max(1, min(20000, (int)$filters['limit'])) : 1000;
 
@@ -565,14 +566,18 @@ class ExamPolicyService {
             $params[] = $shift;
             $types .= 's';
         }
-        if ($academicYear !== 'all') {
-            $ay = (int)$academicYear;
-            if ($ay === 1) {
+        $ayResolved = FeeReportService::resolveClassYearFilter($academicYear);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] === 1) {
                 $where[] = "(s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')";
-            } elseif ($ay === 2) {
+            } elseif ($ayResolved['year_no'] === 2) {
                 $where[] = "(s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')";
-            } elseif ($ay === 3) {
+            } elseif ($ayResolved['year_no'] === 3) {
                 $where[] = "(s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')";
+            } else {
+                $where[] = "s.class_name = ?";
+                $params[] = $ayResolved['class_name'];
+                $types .= 's';
             }
         }
         if ($search !== '') {

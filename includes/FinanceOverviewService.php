@@ -76,7 +76,9 @@ class FinanceOverviewService {
         $startDate = $dates['start_date'];
         $endDate = $dates['end_date'];
         $preset = $dates['preset'];
-        $sessionId = !empty($filters['session_id']) && (int)$filters['session_id'] > 0 ? (int)$filters['session_id'] : null;
+        $sessionId = !empty($filters['session_id']) && (int)$filters['session_id'] > 0
+            ? (int)$filters['session_id']
+            : ($this->sessionId !== null && $this->sessionId > 0 ? $this->sessionId : null);
         $today = date('Y-m-d');
 
         // ==========================================
@@ -494,6 +496,7 @@ class FinanceOverviewService {
                 COUNT(p.id) as unposted_count,
                 COALESCE(SUM(p.amount), 0) as unposted_amount
             FROM fee_payments p
+            JOIN fee_invoices i ON i.id = p.invoice_id AND i.institution_id = p.institution_id
             LEFT JOIN accounting_vouchers v 
                    ON v.institution_id = p.institution_id 
                   AND v.source_module = 'fee_payment' 
@@ -502,13 +505,21 @@ class FinanceOverviewService {
             WHERE p.institution_id = ?
               AND (p.status IN ('captured', 'success') OR p.status IS NULL)
               AND COALESCE(p.payment_date, DATE(p.created_at)) BETWEEN ? AND ?
-              AND v.id IS NULL
         ";
+        $ufParams = [$this->institutionId, $startDate, $endDate];
+        $ufTypes = "iss";
+        if ($sessionId !== null) {
+            $unpostedFeeQuery .= " AND i.session_id = ?";
+            $ufParams[] = $sessionId;
+            $ufTypes .= "i";
+        }
+        $unpostedFeeQuery .= " AND v.id IS NULL";
+
         $ufStmt = $this->conn->prepare($unpostedFeeQuery);
         $unpostedFeeCount = 0;
         $unpostedFeeAmount = 0.0;
         if ($ufStmt) {
-            $ufStmt->bind_param("iss", $this->institutionId, $startDate, $endDate);
+            $ufStmt->bind_param($ufTypes, ...$ufParams);
             $ufStmt->execute();
             $ufRes = $ufStmt->get_result()->fetch_assoc();
             if ($ufRes) {

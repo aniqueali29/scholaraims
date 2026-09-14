@@ -36,30 +36,7 @@ if ($uniqueStudentCount === 0 && !empty($defaulters)) {
     $uniqueStudentCount = count(array_unique(array_filter(array_column($defaulters, 'student_name'))));
 }
 
-// -------------------------------------------------------------
-// 1. Report Context Row
-// Preserved Test Contract: "Date Basis: Current Outstanding Session Balance as of today"
-// -------------------------------------------------------------
-$context_items = [
-    [
-        'icon'       => 'fas fa-calendar-check',
-        'icon_color' => 'text-danger',
-        'label'      => 'Date Basis',
-        'value_html' => 'Date Basis: Current Outstanding Session Balance as of today (<code>' . date('M d, Y') . '</code>)',
-        'class'      => 'bg-light text-secondary border',
-    ],
-    [
-        'icon'       => 'fas fa-file-invoice-dollar',
-        'icon_color' => 'text-primary',
-        'label'      => 'Invoice Scope',
-        'value'      => 'Open & Partially Paid Invoices',
-        'class'      => 'bg-light text-dark border',
-    ],
-];
-$context_session = $institution['active_session_name'] ?? $institution['active_session'] ?? $institution['session_name'] ?? '';
-$context_note_html = 'Authoritative receivable invoice aging ledger (<code>fee_invoices</code>)';
 
-include __DIR__ . '/components/report_context.php';
 
 // -------------------------------------------------------------
 // 2. KPI Summary Strip
@@ -264,15 +241,4 @@ $content_shell_header_html = '';
     <?php include __DIR__ . '/components/report_content_shell.php'; ?>
 </div>
 
-<?php
-// -------------------------------------------------------------
-// 4. Audit & Source Disclosures
-// -------------------------------------------------------------
-$report_disclosures = [
-    '<strong>Receivable Accounting Basis:</strong> Calculated from all active student invoices (<code>fee_invoices</code>) in open, partial, or overdue status where net balance (<code>total_amount - paid_amount</code>) is greater than zero.',
-    '<strong>Aging Determination:</strong> Overdue days are measured strictly from the published challan due date against the current system date (<code>DATEDIFF(CURRENT_DATE(), due_date)</code>).',
-    '<strong>Tenant &amp; Session Scoping:</strong> Strictly isolated to this institution and active academic session. Fully settled invoices are automatically excluded.',
-];
-$report_warnings = [];
 
-include __DIR__ . '/components/report_disclosure.php';

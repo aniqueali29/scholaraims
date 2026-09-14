@@ -20,7 +20,26 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
-$active_session_id = $institution['active_session_id'] ?? null;
+$raw_session_id = $institution['active_session_id'] ?? null;
+$active_session_id = ($raw_session_id !== null && (int)$raw_session_id > 0) ? (int)$raw_session_id : null;
+if (isset($_GET['session_id'])) {
+    $reqSess = trim((string)$_GET['session_id']);
+    if ($reqSess === 'all' || $reqSess === '-1') {
+        $active_session_id = null;
+    } elseif ((int)$reqSess > 0) {
+        $candidate_sess_id = (int)$reqSess;
+        $stmtCheck = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND id = ? LIMIT 1");
+        if ($stmtCheck) {
+            $stmtCheck->bind_param("ii", $institution_id, $candidate_sess_id);
+            $stmtCheck->execute();
+            $resCheck = $stmtCheck->get_result();
+            if ($resCheck && $resCheck->fetch_assoc()) {
+                $active_session_id = $candidate_sess_id;
+            }
+            $stmtCheck->close();
+        }
+    }
+}
 $inst_tz = $institution['timezone'] ?? 'Asia/Karachi';
 
 // 1. Validate Role Permissions

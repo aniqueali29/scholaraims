@@ -23,7 +23,27 @@ if (!$institution) {
 }
 $institution_id = (int)$institution['id'];
 $institution_name = $institution['institution_name'] ?? 'ScholarAIMS';
-$active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
+$raw_session_id = $institution['active_session_id'] ?? null;
+$active_session_id = ($raw_session_id !== null && (int)$raw_session_id > 0) ? (int)$raw_session_id : null;
+$reqSess = $_POST['session_id'] ?? $_GET['session_id'] ?? null;
+if ($reqSess !== null) {
+    $reqSessStr = trim((string)$reqSess);
+    if ($reqSessStr === 'all' || $reqSessStr === '-1') {
+        $active_session_id = null;
+    } elseif ((int)$reqSessStr > 0) {
+        $candidate_sess_id = (int)$reqSessStr;
+        $stmtCheck = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND id = ? LIMIT 1");
+        if ($stmtCheck) {
+            $stmtCheck->bind_param("ii", $institution_id, $candidate_sess_id);
+            $stmtCheck->execute();
+            $resCheck = $stmtCheck->get_result();
+            if ($resCheck && $resCheck->fetch_assoc()) {
+                $active_session_id = $candidate_sess_id;
+            }
+            $stmtCheck->close();
+        }
+    }
+}
 $inst_tz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
 $institution_logo = '';
 foreach (['logo_small_path', 'logo_path'] as $logoKey) {

@@ -25,30 +25,7 @@ if ($uniqueStudents === 0 && $receiptCount > 0) {
 }
 $averagePayment = $receiptCount > 0 ? ($total_collected / $receiptCount) : 0.0;
 
-// -------------------------------------------------------------
-// 1. Report Context Row
-// Date Basis: Payment Captured Date (<code>p.payment_date</code>)
-// -------------------------------------------------------------
-$context_items = [
-    [
-        'icon'       => 'fas fa-calendar-check',
-        'icon_color' => 'text-success',
-        'label'      => 'Date Basis',
-        'value_html' => 'Payment Captured Date (<code>p.payment_date</code>)',
-        'class'      => 'bg-light text-secondary border',
-    ],
-    [
-        'icon'       => 'fas fa-calendar-alt',
-        'icon_color' => 'text-primary',
-        'label'      => 'Reporting Period',
-        'value'      => htmlspecialchars($startDateDisplay . ' – ' . $endDateDisplay, ENT_QUOTES, 'UTF-8'),
-        'class'      => 'bg-light text-dark border',
-    ],
-];
-$context_session = $institution['active_session_name'] ?? $institution['active_session'] ?? $institution['session_name'] ?? '';
-$context_note_html = 'Authoritative collection ledger (<code>fee_payments</code>)';
 
-include __DIR__ . '/components/report_context.php';
 
 // -------------------------------------------------------------
 // 2. KPI Summary Strip
@@ -199,14 +176,4 @@ $content_shell_header_html = '';
 
 include __DIR__ . '/components/report_content_shell.php';
 
-// -------------------------------------------------------------
-// 4. Audit & Source Disclosures
-// -------------------------------------------------------------
-$report_disclosures = [
-    '<strong>Payment Capture Basis:</strong> Chronological ledger of authoritative fee collection transactions (<code>fee_payments</code>) captured in the system on payment date (<code>p.payment_date</code>). Stored amounts reflect realized receipts.',
-    '<strong>Audit Lineage & Receipts:</strong> Each collection entry preserves its auto-sequenced receipt number, student enrollment identifiers, invoice classification, payment method channel, and recorded system timestamp.',
-    '<strong>Tenant Isolation:</strong> Strictly isolated to this institution and active session. Multi-shift and multi-technology allocations are preserved.',
-];
-$report_warnings = [];
 
-include __DIR__ . '/components/report_disclosure.php';

@@ -51,31 +51,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
             </div>
         </div>
 
-        <?php
-        $context_items = [
-            [
-                'icon' => 'fas fa-archive',
-                'icon_color' => 'text-secondary',
-                'label' => 'Status',
-                'value' => 'Retired (v4.3.0)',
-                'class' => 'bg-secondary-subtle text-secondary border border-secondary-subtle',
-            ],
-            [
-                'icon' => 'fas fa-balance-scale',
-                'icon_color' => 'text-primary',
-                'label' => 'Active Authority',
-                'value' => 'General Ledger & Daybook',
-            ],
-            [
-                'icon' => 'fas fa-cash-register',
-                'icon_color' => 'text-success',
-                'label' => 'Direct Alternative',
-                'value' => 'Daily Cash Collection Register',
-            ],
-        ];
-        $context_note = 'Bank scroll statement uploads safely retired in v4.3.0.';
-        include __DIR__ . '/components/report_context.php';
-        ?>
+
 
         <!-- Prominent Retirement & Workflow Notice Alert -->
         <div class="alert alert-secondary border-secondary-subtle rounded-3 p-3 mb-4 d-flex align-items-start gap-3">
@@ -295,14 +271,5 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
                 </tbody>
             </table>
         </div>
-
-        <?php
-        $report_disclosures = [
-            'Bank statement scroll automated reconciliation and scroll uploads were safely retired in ScholarAIMS v4.3.0.',
-            'Direct capture receipts, online transfers, and bank counter collections post with transaction audit trails directly into General Ledger & Daybook vouchers.',
-            'Historical scroll records displayed above remain immutable for backward audit compliance.',
-        ];
-        include __DIR__ . '/components/report_disclosure.php';
-        ?>
     </div>
 </div>

@@ -41,32 +41,9 @@ $targetDateDisplay = !empty($dailyData['target_date']) ? date('M d, Y', strtotim
 $currSymbol = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 $currCode = defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR';
 
-// -------------------------------------------------------------
-// 1. Report Context Row
-// -------------------------------------------------------------
-$context_items = [
-    [
-        'icon'       => 'fas fa-calendar-check',
-        'icon_color' => 'text-success',
-        'label'      => 'Date Basis',
-        'value_html' => 'Payment Captured Date (<code>p.payment_date</code>)',
-        'class'      => 'bg-light text-secondary border',
-    ],
-    [
-        'icon'       => 'fas fa-calendar-day',
-        'icon_color' => 'text-primary',
-        'label'      => 'Register Date',
-        'value'      => $targetDateDisplay,
-        'class'      => 'bg-light text-dark border',
-    ],
-];
-$context_session = $institution['active_session_name'] ?? $institution['active_session'] ?? $institution['session_name'] ?? '';
-$context_note_html = 'FoxPro <code>fee_daily</code> cashier shift lineage';
-
-include __DIR__ . '/components/report_context.php';
 
 // -------------------------------------------------------------
-// 2. Filter Panel
+// 1. Filter Panel (Modern 2-Row Layout)
 // -------------------------------------------------------------
 $filter_form_id = 'dailyCashFilterForm';
 $filter_form_action = 'fee_reports.php';
@@ -83,20 +60,29 @@ $filter_submit_title = 'Apply Filters';
 $filter_submit_text = 'Filter';
 $filter_submit_id = 'dailyFilterSubmitBtn';
 
+// Search bar configuration for Row 2
+$search_name = 'search';
+$search_value = $activeFilters['search'] ?? '';
+$search_placeholder = 'Search student by name, roll number, or challan number...';
+$search_id = 'dailyFilterSearch';
+
 ob_start();
 ?>
-<div class="col-12 col-sm-6 col-md-2">
-    <label for="dailyFilterDate" class="form-label font-size-12 fw-bold text-secondary mb-1">
-        <i class="fas fa-calendar-day me-1 text-primary"></i>Collection Date
-    </label>
-    <input type="date" class="form-control form-control-sm rounded-2" id="dailyFilterDate" name="daily_date" value="<?= htmlspecialchars($activeFilters['date'] ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label for="dailyFilterDate" class="report-filter-label">Collection Date</label>
+    <input type="date" class="form-control report-form-control" id="dailyFilterDate" name="daily_date" value="<?= htmlspecialchars($activeFilters['date'] ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>">
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label for="dailyFilterTechnology" class="form-label font-size-12 fw-bold text-secondary mb-1">
-        <i class="fas fa-graduation-cap me-1 text-primary"></i>Program / Tech
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="dailyFilterTechnology" name="daily_technology_id">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label for="dailyFilterSession" class="report-filter-label">Session</label>
+    <select class="form-select report-form-control" id="dailyFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label for="dailyFilterTechnology" class="report-filter-label">Program / Tech</label>
+    <select class="form-select report-form-control" id="dailyFilterTechnology" name="daily_technology_id">
         <option value="0">All Programs</option>
         <?php foreach ($technologies as $t): ?>
             <option value="<?= (int)$t['id'] ?>" <?= ((int)($activeFilters['technology_id'] ?? 0) === (int)$t['id']) ? 'selected' : '' ?>>
@@ -106,23 +92,19 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label for="dailyFilterAcademicYear" class="form-label font-size-12 fw-bold text-secondary mb-1">
-        <i class="fas fa-layer-group me-1 text-info"></i>Academic Year
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="dailyFilterAcademicYear" name="daily_academic_year">
-        <option value="all" <?= ($activeFilters['academic_year'] ?? 'all') === 'all' ? 'selected' : '' ?>>All Years</option>
-        <option value="1" <?= ($activeFilters['academic_year'] ?? '') === '1' ? 'selected' : '' ?>>1st Year</option>
-        <option value="2" <?= ($activeFilters['academic_year'] ?? '') === '2' ? 'selected' : '' ?>>2nd Year</option>
-        <option value="3" <?= ($activeFilters['academic_year'] ?? '') === '3' ? 'selected' : '' ?>>3rd Year</option>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label for="dailyFilterAcademicYear" class="report-filter-label">Academic Year</label>
+    <select class="form-select report-form-control" id="dailyFilterAcademicYear" name="daily_academic_year">
+        <?php
+        $selected_class_year = $activeFilters['academic_year'] ?? 'all';
+        include __DIR__ . '/components/class_year_options.php';
+        ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-1">
-    <label for="dailyFilterShift" class="form-label font-size-12 fw-bold text-secondary mb-1">
-        <i class="fas fa-clock me-1 text-secondary"></i>Shift
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="dailyFilterShift" name="daily_shift">
+<div class="col-12 col-sm-6 col-md-4 col-lg-1">
+    <label for="dailyFilterShift" class="report-filter-label">Shift</label>
+    <select class="form-select report-form-control" id="dailyFilterShift" name="daily_shift">
         <option value="all" <?= ($activeFilters['shift'] ?? 'all') === 'all' ? 'selected' : '' ?>>All</option>
         <option value="Morning" <?= ($activeFilters['shift'] ?? '') === 'Morning' ? 'selected' : '' ?>>Morning</option>
         <option value="Evening" <?= ($activeFilters['shift'] ?? '') === 'Evening' ? 'selected' : '' ?>>Evening</option>
@@ -130,24 +112,20 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label for="dailyFilterMethod" class="form-label font-size-12 fw-bold text-secondary mb-1">
-        <i class="fas fa-wallet me-1 text-warning"></i>Method
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="dailyFilterMethod" name="payment_method">
-        <option value="all" <?= ($activeFilters['payment_method'] ?? 'all') === 'all' ? 'selected' : '' ?>>All Methods</option>
-        <option value="cash" <?= ($activeFilters['payment_method'] ?? '') === 'cash' ? 'selected' : '' ?>>Cash Only</option>
-        <option value="bank" <?= ($activeFilters['payment_method'] ?? '') === 'bank' ? 'selected' : '' ?>>Bank Deposit</option>
-        <option value="bank_transfer" <?= ($activeFilters['payment_method'] ?? '') === 'bank_transfer' ? 'selected' : '' ?>>Bank Transfer</option>
-        <option value="online" <?= ($activeFilters['payment_method'] ?? '') === 'online' ? 'selected' : '' ?>>Online Payment</option>
+<div class="col-12 col-sm-6 col-md-4 col-lg-1">
+    <label for="dailyFilterMethod" class="report-filter-label">Method</label>
+    <select class="form-select report-form-control" id="dailyFilterMethod" name="payment_method">
+        <option value="all" <?= ($activeFilters['payment_method'] ?? 'all') === 'all' ? 'selected' : '' ?>>All</option>
+        <option value="cash" <?= ($activeFilters['payment_method'] ?? '') === 'cash' ? 'selected' : '' ?>>Cash</option>
+        <option value="bank" <?= ($activeFilters['payment_method'] ?? '') === 'bank' ? 'selected' : '' ?>>Bank</option>
+        <option value="bank_transfer" <?= ($activeFilters['payment_method'] ?? '') === 'bank_transfer' ? 'selected' : '' ?>>Transfer</option>
+        <option value="online" <?= ($activeFilters['payment_method'] ?? '') === 'online' ? 'selected' : '' ?>>Online</option>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label for="dailyFilterCashier" class="form-label font-size-12 fw-bold text-secondary mb-1">
-        <i class="fas fa-user-check me-1 text-info"></i>Operator
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="dailyFilterCashier" name="cashier_id">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label for="dailyFilterCashier" class="report-filter-label">Operator</label>
+    <select class="form-select report-form-control" id="dailyFilterCashier" name="cashier_id">
         <option value="">All Operators</option>
         <?php foreach ($cashiers as $c): ?>
             <option value="<?= (int)$c['id'] ?>" <?= ((string)($activeFilters['cashier_id'] ?? '') === (string)$c['id']) ? 'selected' : '' ?>>
@@ -155,13 +133,6 @@ ob_start();
             </option>
         <?php endforeach; ?>
     </select>
-</div>
-
-<div class="col-12 col-sm-12 col-md-3">
-    <label for="dailyFilterSearch" class="form-label font-size-12 fw-bold text-secondary mb-1">
-        <i class="fas fa-search me-1 text-muted"></i>Search Student / Challan
-    </label>
-    <input type="text" class="form-control form-control-sm rounded-2" id="dailyFilterSearch" name="search" placeholder="Name, Roll #, Challan #" value="<?= htmlspecialchars($activeFilters['search'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
 </div>
 <?php
 $filter_fields_html = ob_get_clean();
@@ -385,15 +356,4 @@ $content_shell_class = '';
 $content_shell_header_html = '';
 include __DIR__ . '/components/report_content_shell.php';
 
-// -------------------------------------------------------------
-// 6. Audit & Source Disclosure
-// -------------------------------------------------------------
-$report_disclosures = [
-    '<strong>Payment Capture Basis:</strong> Figures reflect actual transactions captured in the system on the selected date (<code>p.payment_date</code>). Stored payment amounts (<code>p.amount</code>) reflect authoritative cashier audit entries.',
-    '<strong>FoxPro Compatibility:</strong> Parity with legacy <code>fee_daily.scx</code>, <code>fee_daily.frx</code>, and <code>fee_daily_yearwise.frx</code> operational reports, including cashier shift audit breakdown and academic-year grouping.',
-    '<strong>Tenant Isolation:</strong> Strictly isolated to this institution instance. Multi-shift and multi-technology allocations are preserved.',
-];
-$report_warnings = [];
-
-include __DIR__ . '/components/report_disclosure.php';
 ?>

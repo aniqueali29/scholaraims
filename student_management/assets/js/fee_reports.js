@@ -182,6 +182,44 @@
                 return;
             }
         });
+
+        document.addEventListener('change', function(event) {
+            const sessionSelect = event.target.closest('#feeReportsSessionSelect');
+            if (sessionSelect) {
+                const val = sessionSelect.value;
+                const currentUrl = new URL(window.location.href);
+                currentUrl.searchParams.set('session_id', val);
+                const reportPage = document.querySelector('.fee-reports-page-wrap');
+                const activeReport = reportPage ? reportPage.dataset.activeReport : '';
+                if (activeReport && !currentUrl.searchParams.has('report')) {
+                    currentUrl.searchParams.set('report', activeReport);
+                }
+                const targetUrl = 'fee_reports.php?' + currentUrl.searchParams.toString();
+                if (typeof loadModule === 'function') {
+                    loadModule(targetUrl);
+                } else {
+                    window.location.href = targetUrl;
+                }
+                return;
+            }
+
+            if (event.target && (event.target.id === 'reportFilterSession' || event.target.name === 'session_id')) {
+                if (event.target.id === 'reportFilterSession') {
+                    window.applyReportFilter(new Event('submit'));
+                    return;
+                }
+                const parentForm = event.target.closest('form');
+                if (parentForm) {
+                    if (typeof parentForm.requestSubmit === 'function') {
+                        parentForm.requestSubmit();
+                    } else {
+                        parentForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+                    }
+                }
+                return;
+            }
+        });
+
         document.addEventListener('submit', function(event) {
             const remoteReportForm = event.target.closest('#dailyCashFilterForm, #challanRegisterFilterForm, #installmentBalanceFilterForm, #admitCardClearanceFilterForm, #otherFeeFilterForm, #concessionFilterForm');
             if (remoteReportForm) {
@@ -223,6 +261,15 @@
             params.set('start_date', startInput ? startInput.value : '');
             params.set('end_date', endInput ? endInput.value : '');
         }
+        const sessionInput = document.getElementById('reportFilterSession') || document.getElementById('feeReportsSessionSelect');
+        if (sessionInput && sessionInput.value) {
+            params.set('session_id', sessionInput.value);
+        } else {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('session_id')) {
+                params.set('session_id', urlParams.get('session_id'));
+            }
+        }
         const reportPage = document.querySelector('.fee-reports-page-wrap');
         const activeReport = reportPage ? reportPage.dataset.activeReport : '';
         if (activeReport) params.set('report', activeReport);
@@ -251,6 +298,16 @@
             const endInput = document.getElementById('endDate');
             filters.start_date = startInput ? startInput.value : '';
             filters.end_date = endInput ? endInput.value : '';
+        }
+
+        const sessionInput = document.getElementById('feeReportsSessionSelect') || document.getElementById('reportFilterSession') || document.getElementById('dailyFilterSession');
+        if (sessionInput && sessionInput.value) {
+            filters.session_id = sessionInput.value;
+        } else {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('session_id')) {
+                filters.session_id = urlParams.get('session_id');
+            }
         }
 
         return filters;

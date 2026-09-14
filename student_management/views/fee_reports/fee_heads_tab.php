@@ -32,38 +32,6 @@ $isMixedVal = ($isLineItemizedVal === 'mixed');
 $isItemizedVal = ($isLineItemizedVal === true || $isLineItemizedVal === 1 || $isLineItemizedVal === '1');
 
 // -------------------------------------------------------------
-// 1. Report Context Row
-// Preserved Test Contract: "Date Basis: Invoice Issue Date (<code>i.created_at</code>)"
-// -------------------------------------------------------------
-$context_items = [
-    [
-        'icon'       => 'fas fa-calendar-alt',
-        'icon_color' => 'text-primary',
-        'label'      => 'Date Basis',
-        'value_html' => 'Invoice Issue Date (<code>i.created_at</code>)',
-        'class'      => 'bg-light text-secondary border',
-    ],
-    [
-        'icon'       => 'fas fa-tags',
-        'icon_color' => 'text-info',
-        'label'      => 'Active Heads',
-        'value'      => (int)$summary['total_categories'] . ' Heads Billed (' . (int)$summary['total_invoices'] . ' Invoices)',
-        'class'      => 'bg-light text-dark border',
-    ],
-    [
-        'icon'       => $isItemizedVal ? 'fas fa-check-double' : ($isMixedVal ? 'fas fa-layer-group' : 'fas fa-tag'),
-        'icon_color' => $isItemizedVal ? 'text-success' : ($isMixedVal ? 'text-warning' : 'text-info'),
-        'label'      => 'Ledger Scope',
-        'value'      => $isItemizedVal ? 'Relational Ledger (Itemized)' : ($isMixedVal ? 'Mixed Basis (Items & Titles)' : 'Invoice-Title Fallback'),
-        'class'      => $isItemizedVal ? 'bg-success-subtle text-success border border-success-subtle' : ($isMixedVal ? 'bg-warning-subtle text-dark border border-warning-subtle' : 'bg-light text-dark border'),
-    ],
-];
-$context_session = $institution['active_session_name'] ?? $institution['active_session'] ?? $institution['session_name'] ?? '';
-$context_note_html = 'Normalized line-item ledger (<code>fee_invoice_items</code>) with title fallback';
-
-include __DIR__ . '/components/report_context.php';
-
-// -------------------------------------------------------------
 // 2. Informative Basis & Itemization Notice Banner
 // Preserved Selectors & Test Assertions:
 //   - .alert-info
@@ -334,16 +302,4 @@ include __DIR__ . '/components/report_content_shell.php';
     ?>
 </div>
 
-<?php
-// -------------------------------------------------------------
-// 6. Audit & Source Disclosures
-// -------------------------------------------------------------
-$report_disclosures = [
-    '<strong>Itemized Ledger Authority:</strong> Categorization reads authoritative stored line items from <code>fee_invoice_items</code> where present. Older unitemized vouchers fall back to invoice title classification.',
-    '<strong>Payment Allocation Basis:</strong> Paid amounts reflect lifetime captured payments received to date against invoices issued within the reporting period (<code>i.created_at</code>).',
-    '<strong>Multi-Tenant Isolation:</strong> Billed categories, discount waivers, and collections are strictly isolated to this institution instance.',
-];
-$report_warnings = [];
-
-include __DIR__ . '/components/report_disclosure.php';
 ?>

@@ -47,35 +47,36 @@ $context_items = [
     ],
 ];
 $context_session = $institution['active_session_name'] ?? $institution['active_session'] ?? $institution['session_name'] ?? '';
-$context_note_html = 'Stored itemized discounts (<code>fee_invoice_items.discount_amount</code>) take 100% precedence';
-
-include __DIR__ . '/components/report_context.php';
-
 // -------------------------------------------------------------
-// 2. Informative Basis & Itemization Notice Banner
-// -------------------------------------------------------------
-?>
-<div class="alert alert-info border-info-subtle bg-info-subtle text-dark rounded-3 p-3 mb-3 font-size-13">
-    <div class="d-flex align-items-start gap-2">
-        <i class="fas fa-info-circle text-info mt-1"></i>
-        <div>
-            <strong>Date Basis:</strong> Invoice Billing Date (<code>i.created_at</code>). Stored itemized discount allocations (<code>fee_invoice_items.discount_amount</code>) are 100% authoritative and prevent double-counting. Non-itemized invoices use invoice-header discounts flagged as <code>Approximate (Legacy Fallback)</code>. Concession tiers are evaluated dynamically against active institution policies and standard verified brackets.
-        </div>
-    </div>
-</div>
-
-<?php
-// -------------------------------------------------------------
-// 3. Operational Filter Form
+// 1. Filter Panel (Modern 2-Row Layout)
 // Preserved Test Contract: id="concessionFilterForm"
+// Preserved Reset ID: id="concessionResetBtn"
 // -------------------------------------------------------------
+$filter_form_id = 'concessionFilterForm';
+$filter_form_action = 'fee_reports.php';
+$filter_form_method = 'GET';
+$filter_hidden_fields = [
+    'report' => 'concessions',
+    'tab'    => 'concessions',
+];
+$filter_reset_url = 'fee_reports.php?report=concessions';
+$filter_reset_id = 'concessionResetBtn';
+$filter_reset_title = 'Reset Filters';
+$filter_submit_title = 'Apply Filters';
+$filter_submit_text = 'Filter';
+$filter_submit_id = 'concessionSubmitBtn';
+
+// Search bar configuration for Row 2
+$search_name = 'concession_search';
+$search_value = $concessionFilters['search'] ?? '';
+$search_placeholder = 'Search student, roll, consumer, reason...';
+$search_id = 'concessionSearch';
+
 ob_start();
 ?>
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="concessionCategory">
-        <i class="fas fa-tags me-1 text-primary"></i>Category / Tier
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="concessionCategory" name="concession_category">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="concessionCategory">Category / Tier</label>
+    <select class="form-select report-form-control" id="concessionCategory" name="concession_category">
         <?php foreach (($concessionData['available_categories'] ?? []) as $cat): ?>
             <option value="<?= htmlspecialchars($cat['key'], ENT_QUOTES, 'UTF-8') ?>" <?= ($concessionFilters['concession_category'] ?? 'all') === $cat['key'] ? 'selected' : '' ?>>
                 <?= htmlspecialchars($cat['label'], ENT_QUOTES, 'UTF-8') ?>
@@ -84,11 +85,16 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="concessionTechnology">
-        <i class="fas fa-graduation-cap me-1 text-primary"></i>Program
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="concessionTechnology" name="concession_technology_id">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="concessionFilterSession">Session</label>
+    <select class="form-select report-form-control" id="concessionFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="concessionTechnology">Program</label>
+    <select class="form-select report-form-control" id="concessionTechnology" name="concession_technology_id">
         <option value="0">All Programs</option>
         <?php foreach (($concessionData['available_technologies'] ?? []) as $tech): ?>
             <option value="<?= (int)$tech['id'] ?>" <?= (int)($concessionFilters['technology_id'] ?? 0) === (int)$tech['id'] ? 'selected' : '' ?>>
@@ -98,23 +104,19 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="concessionAcademicYear">
-        <i class="fas fa-list-ol me-1 text-primary"></i>Year
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="concessionAcademicYear" name="concession_academic_year">
-        <option value="all" <?= ($concessionFilters['academic_year'] ?? 'all') === 'all' ? 'selected' : '' ?>>All Years</option>
-        <option value="1" <?= ($concessionFilters['academic_year'] ?? '') === '1' ? 'selected' : '' ?>>1st Year</option>
-        <option value="2" <?= ($concessionFilters['academic_year'] ?? '') === '2' ? 'selected' : '' ?>>2nd Year</option>
-        <option value="3" <?= ($concessionFilters['academic_year'] ?? '') === '3' ? 'selected' : '' ?>>3rd Year</option>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="concessionAcademicYear">Academic Year</label>
+    <select class="form-select report-form-control" id="concessionAcademicYear" name="concession_academic_year">
+        <?php
+        $selected_class_year = $concessionFilters['academic_year'] ?? 'all';
+        include __DIR__ . '/components/class_year_options.php';
+        ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="concessionShift">
-        <i class="fas fa-clock me-1 text-primary"></i>Shift
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="concessionShift" name="concession_shift">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="concessionShift">Shift</label>
+    <select class="form-select report-form-control" id="concessionShift" name="concession_shift">
         <?php foreach (['all' => 'All Shifts', 'Morning' => 'Morning', 'Evening' => 'Evening', 'Weekend' => 'Weekend'] as $shiftVal => $shiftLabel): ?>
             <option value="<?= $shiftVal ?>" <?= ($concessionFilters['shift'] ?? 'all') === $shiftVal ? 'selected' : '' ?>>
                 <?= $shiftLabel ?>
@@ -123,11 +125,9 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="concessionStatus">
-        <i class="fas fa-tasks me-1 text-primary"></i>Invoice Status
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="concessionStatus" name="concession_status">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="concessionStatus">Invoice Status</label>
+    <select class="form-select report-form-control" id="concessionStatus" name="concession_status">
         <?php foreach (['all' => 'All Statuses', 'paid' => 'Paid', 'partial' => 'Partial', 'unpaid' => 'Unpaid', 'overdue' => 'Overdue'] as $statusVal => $statusLabel): ?>
             <option value="<?= $statusVal ?>" <?= ($concessionFilters['status'] ?? 'all') === $statusVal ? 'selected' : '' ?>>
                 <?= $statusLabel ?>
@@ -135,23 +135,8 @@ ob_start();
         <?php endforeach; ?>
     </select>
 </div>
-
-<div class="col-12 col-md-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="concessionSearch">
-        <i class="fas fa-search me-1 text-primary"></i>Search
-    </label>
-    <input class="form-control form-control-sm rounded-2" id="concessionSearch" name="concession_search" maxlength="100" placeholder="Student, roll, consumer, reason..." value="<?= htmlspecialchars($concessionFilters['search'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-</div>
 <?php
 $filter_fields_html = ob_get_clean();
-$filter_form_id = 'concessionFilterForm';
-$filter_form_action = 'fee_reports.php';
-$filter_hidden_fields = [
-    'report' => 'concessions',
-    'tab'    => 'concessions',
-];
-$filter_reset_url = 'fee_reports.php?report=concessions';
-$filter_reset_id = 'concessionResetBtn';
 
 include __DIR__ . '/components/report_filter_shell.php';
 
@@ -445,15 +430,4 @@ if (!empty($concessionData['historical_concessions'])): ?>
     </div>
 <?php endif;
 
-// -------------------------------------------------------------
-// 8. Audit & Source Disclosures
-// -------------------------------------------------------------
-$report_disclosures = [
-    '<strong>Itemized Precedence:</strong> Stored itemized discount allocations (<code>fee_invoice_items.discount_amount</code>) take 100% precedence over invoice headers to prevent double-counting.',
-    '<strong>Policy Priority Hierarchy:</strong> Concessions evaluate policy precedence (Sibling, Staff Child, Re-Admission) prior to applying standard ratio tiers (Full Freeship 100%, Half 50%, Quarter 25%).',
-    '<strong>Historical Audit Separation:</strong> FoxPro legacy retained credits and waivers are presented separately from live invoice balance ledgers.',
-    '<strong>Multi-Tenant Isolation:</strong> Concession rules, student waivers, and billing vouchers are strictly isolated to this institution instance.',
-];
-$report_warnings = [];
 
-include __DIR__ . '/components/report_disclosure.php';

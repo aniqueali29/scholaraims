@@ -15,6 +15,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
     'student-ledger',
 ], true);
 ?>
+<div class="d-flex align-items-center gap-2">
 <?php if ($showGeneralExport): ?>
 <div class="dropdown">
     <button type="button" class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle sa-btn-export" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" data-tour="reports-btn-export">
@@ -48,6 +49,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         'daily_shift'         => $dFilters['shift'] ?? 'all',
         'daily_academic_year' => $dFilters['academic_year'] ?? 'all',
         'search'              => $dFilters['search'] ?? '',
+        'session_id'          => $selected_session_val,
     ]);
     $printDailyCashUrl = 'print_fee_report.php?' . http_build_query([
         'type'                => 'daily_cash',
@@ -60,6 +62,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         'daily_shift'         => $dFilters['shift'] ?? 'all',
         'daily_academic_year' => $dFilters['academic_year'] ?? 'all',
         'search'              => $dFilters['search'] ?? '',
+        'session_id'          => $selected_session_val,
     ]);
 ?>
 <div class="d-flex align-items-center gap-2">
@@ -82,6 +85,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         'challan_shift'         => $cFilters['shift'] ?? 'all',
         'challan_academic_year' => $cFilters['academic_year'] ?? 'all',
         'challan_search'        => $cFilters['search'] ?? '',
+        'session_id'            => $selected_session_val,
     ]);
     $printChallanRegisterUrl = 'print_fee_report.php?' . http_build_query([
         'type'                  => 'challans',
@@ -92,6 +96,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         'challan_shift'         => $cFilters['shift'] ?? 'all',
         'challan_academic_year' => $cFilters['academic_year'] ?? 'all',
         'challan_search'        => $cFilters['search'] ?? '',
+        'session_id'            => $selected_session_val,
     ]);
 ?>
 <div class="d-flex align-items-center gap-2">
@@ -113,6 +118,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         'installment_technology_id'  => $iFilters['technology_id'] ?? 0,
         'installment_shift'          => $iFilters['shift'] ?? 'all',
         'installment_search'         => $iFilters['search'] ?? '',
+        'session_id'                 => $selected_session_val,
     ]);
 ?>
 <div class="d-flex align-items-center gap-2">
@@ -152,6 +158,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         'other_fee_shift'          => $oFilters['shift'] ?? 'all',
         'other_fee_academic_year'  => $oFilters['academic_year'] ?? 'all',
         'other_fee_search'         => $oFilters['search'] ?? '',
+        'session_id'               => $selected_session_val,
     ]);
 ?>
 <div class="d-flex align-items-center gap-2">
@@ -170,6 +177,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         'concession_category'      => $concessionFilters['concession_category'] ?? 'all',
         'concession_status'        => $concessionFilters['status'] ?? 'all',
         'concession_search'        => $concessionFilters['search'] ?? '',
+        'session_id'               => $selected_session_val,
     ]);
 ?>
 <div class="d-flex align-items-center gap-2">
@@ -190,6 +198,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
         'clearance_shift'         => $clearanceFilters['shift'] ?? 'all',
         'clearance_academic_year' => $clearanceFilters['academic_year'] ?? 'all',
         'clearance_search'        => $clearanceFilters['search'] ?? '',
+        'session_id'              => $selected_session_val,
     ]);
 ?>
 <div class="d-flex align-items-center gap-2">
@@ -198,6 +207,7 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
     </a>
 </div>
 <?php endif; ?>
+</div>
 <?php
 $feeReportsHeaderActions = ob_get_clean();
 

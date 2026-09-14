@@ -362,17 +362,19 @@ class FeeReportService {
 
         // 1. Total collected payments (strictly filtered by payment date in period)
         $collSql = "
-            SELECT SUM(amount) AS total_amount
-            FROM fee_payments
-            WHERE institution_id = ?
-              AND status = 'captured'
-              AND COALESCE(payment_date, DATE(created_at)) BETWEEN ? AND ?
+            SELECT SUM(p.amount) AS total_amount
+            FROM fee_payments p
+            LEFT JOIN fee_invoices i ON i.id = p.invoice_id AND i.institution_id = p.institution_id
+            LEFT JOIN students s ON s.id = i.student_id AND s.institution_id = p.institution_id
+            WHERE p.institution_id = ?
+              AND p.status = 'captured'
+              AND COALESCE(p.payment_date, DATE(p.created_at)) BETWEEN ? AND ?
         ";
         $collParams = [$institutionId, $startDate, $endDate];
         $collTypes = "iss";
-        if ($active_session_id !== null) {
-            $collSql .= " AND session_id = ?";
-            $collParams[] = $active_session_id;
+        if ($active_session_id !== null && (int)$active_session_id > 0) {
+            $collSql .= " AND COALESCE(p.session_id, i.session_id, s.session_id) = ?";
+            $collParams[] = (int)$active_session_id;
             $collTypes .= "i";
         }
         $stmt = $conn->prepare($collSql);
@@ -809,9 +811,9 @@ class FeeReportService {
         ";
         $plParams = [$institutionId, $startDate, $endDate];
         $plTypes = "iss";
-        if ($active_session_id !== null) {
-            $payListSql .= " AND p.session_id = ?";
-            $plParams[] = $active_session_id;
+        if ($active_session_id !== null && (int)$active_session_id > 0) {
+            $payListSql .= " AND COALESCE(p.session_id, i.session_id, s.session_id) = ?";
+            $plParams[] = (int)$active_session_id;
             $plTypes .= "i";
         }
         $payListSql .= " ORDER BY COALESCE(p.payment_date, DATE(p.created_at)) DESC, p.id DESC";
@@ -1110,7 +1112,8 @@ class FeeReportService {
         $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
         $requestedShift = (string)($filters['shift'] ?? 'all');
         $shift = in_array($requestedShift, $validShifts, true) ? $requestedShift : 'all';
-        $academicYear = in_array((string)($filters['academic_year'] ?? 'all'), ['all', '1', '2', '3'], true) ? (string)($filters['academic_year'] ?? 'all') : 'all';
+        $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYear === '') $academicYear = 'all';
         $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
         $rowLimit = isset($filters['limit']) ? max(1, min(10000, (int)$filters['limit'])) : 1000;
 
@@ -1138,14 +1141,18 @@ class FeeReportService {
             $params[] = $shift;
             $types .= 's';
         }
-        if ($academicYear !== 'all') {
-            $ay = (int)$academicYear;
-            if ($ay === 1) {
+        $ayResolved = self::resolveClassYearFilter($academicYear);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] === 1) {
                 $where[] = "(i.academic_year_no = 1 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')))";
-            } elseif ($ay === 2) {
+            } elseif ($ayResolved['year_no'] === 2) {
                 $where[] = "(i.academic_year_no = 2 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')))";
-            } elseif ($ay === 3) {
+            } elseif ($ayResolved['year_no'] === 3) {
                 $where[] = "(i.academic_year_no = 3 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')))";
+            } else {
+                $where[] = "s.class_name = ?";
+                $params[] = $ayResolved['class_name'];
+                $types .= 's';
             }
         }
         if ($search !== '') {
@@ -1330,7 +1337,8 @@ class FeeReportService {
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
         }
 
-        $academicYear = in_array((string)($filters['academic_year'] ?? 'all'), ['all', '1', '2', '3'], true) ? (string)($filters['academic_year'] ?? 'all') : 'all';
+        $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYear === '') $academicYear = 'all';
         $installmentNo = (string)($filters['installment_no'] ?? 'all');
         if ($installmentNo !== 'all' && (!ctype_digit($installmentNo) || (int)$installmentNo < 1 || (int)$installmentNo > 14)) $installmentNo = 'all';
         $validBalanceStatuses = ['all', 'paid', 'partial', 'unpaid', 'overdue'];
@@ -1386,10 +1394,17 @@ class FeeReportService {
         ];
         $scheduledParams = $params;
         $scheduledTypes = $types;
-        if ($academicYear !== 'all') {
-            $scheduledWhere[] = 'fpi.academic_year_no = ?';
-            $scheduledParams[] = (int)$academicYear;
-            $scheduledTypes .= 'i';
+        $ayResolved = self::resolveClassYearFilter($academicYear);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] !== null) {
+                $scheduledWhere[] = 'fpi.academic_year_no = ?';
+                $scheduledParams[] = (int)$ayResolved['year_no'];
+                $scheduledTypes .= 'i';
+            } else {
+                $scheduledWhere[] = 's.class_name = ?';
+                $scheduledParams[] = $ayResolved['class_name'];
+                $scheduledTypes .= 's';
+            }
         }
         if ($installmentNo !== 'all') {
             $scheduledWhere[] = 'fpi.installment_no = ?';
@@ -1422,10 +1437,16 @@ class FeeReportService {
         $structuredWhere = [$whereSql, 'i.installment_no BETWEEN 1 AND 14', 'i.installment_count BETWEEN i.installment_no AND 14'];
         $structuredParams = $params;
         $structuredTypes = $types;
-        if ($academicYear !== 'all') {
-            $structuredWhere[] = 'i.academic_year_no = ?';
-            $structuredParams[] = (int)$academicYear;
-            $structuredTypes .= 'i';
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] !== null) {
+                $structuredWhere[] = 'i.academic_year_no = ?';
+                $structuredParams[] = (int)$ayResolved['year_no'];
+                $structuredTypes .= 'i';
+            } else {
+                $structuredWhere[] = 's.class_name = ?';
+                $structuredParams[] = $ayResolved['class_name'];
+                $structuredTypes .= 's';
+            }
         }
         if ($installmentNo !== 'all') {
             $structuredWhere[] = 'i.installment_no = ?';
@@ -1575,10 +1596,16 @@ class FeeReportService {
         $legacyFilters = ['l.institution_id = ?'];
         $legacyParams = [$institutionId];
         $legacyTypes = 'i';
-        if ($academicYear !== 'all') {
-            $legacyFilters[] = 'l.academic_year_no = ?';
-            $legacyParams[] = (int)$academicYear;
-            $legacyTypes .= 'i';
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] !== null) {
+                $legacyFilters[] = 'l.academic_year_no = ?';
+                $legacyParams[] = (int)$ayResolved['year_no'];
+                $legacyTypes .= 'i';
+            } else {
+                $legacyFilters[] = 's.class_name = ?';
+                $legacyParams[] = $ayResolved['class_name'];
+                $legacyTypes .= 's';
+            }
         }
         if ($technologyId > 0) {
             $legacyFilters[] = 's.technology_id = ?';
@@ -1759,7 +1786,8 @@ class FeeReportService {
         $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
         $requestedShift = $filters['shift'] ?? 'all';
         $shift = in_array($requestedShift, ['all', 'Morning', 'Evening', 'Weekend'], true) ? $requestedShift : 'all';
-        $academicYear = in_array((string)($filters['academic_year'] ?? 'all'), ['all', '1', '2', '3'], true) ? (string)($filters['academic_year'] ?? 'all') : 'all';
+        $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYear === '') $academicYear = 'all';
         $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
         $rowLimit = isset($filters['limit']) ? max(1, min(20000, (int)$filters['limit'])) : 1000;
 
@@ -1781,14 +1809,18 @@ class FeeReportService {
             $params[] = $shift;
             $types .= 's';
         }
-        if ($academicYear !== 'all') {
-            $ay = (int)$academicYear;
-            if ($ay === 1) {
+        $ayResolved = self::resolveClassYearFilter($academicYear);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] === 1) {
                 $where[] = "(i.academic_year_no = 1 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')))";
-            } elseif ($ay === 2) {
+            } elseif ($ayResolved['year_no'] === 2) {
                 $where[] = "(i.academic_year_no = 2 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')))";
-            } elseif ($ay === 3) {
+            } elseif ($ayResolved['year_no'] === 3) {
                 $where[] = "(i.academic_year_no = 3 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')))";
+            } else {
+                $where[] = "s.class_name = ?";
+                $params[] = $ayResolved['class_name'];
+                $types .= 's';
             }
         }
         $sql = "
@@ -1991,7 +2023,7 @@ class FeeReportService {
         }
 
         if ($sessionId !== null && $sessionId > 0) {
-            $whereClauses[] = "p.session_id = ?";
+            $whereClauses[] = "COALESCE(p.session_id, i.session_id, s.session_id) = ?";
             $params[] = $sessionId;
             $types .= "i";
         }
@@ -2022,15 +2054,20 @@ class FeeReportService {
             $types .= "s";
         }
 
-        $academicYearFilter = (string)($filters['academic_year'] ?? 'all');
-        if ($academicYearFilter !== 'all') {
-            $ay = preg_match('/[123]/', $academicYearFilter, $m) ? (int)$m[0] : null;
-            if ($ay === 1) {
+        $academicYearFilter = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYearFilter === '') $academicYearFilter = 'all';
+        $ayResolved = self::resolveClassYearFilter($academicYearFilter);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] === 1) {
                 $whereClauses[] = "(i.academic_year_no = 1 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')))";
-            } elseif ($ay === 2) {
+            } elseif ($ayResolved['year_no'] === 2) {
                 $whereClauses[] = "(i.academic_year_no = 2 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')))";
-            } elseif ($ay === 3) {
+            } elseif ($ayResolved['year_no'] === 3) {
                 $whereClauses[] = "(i.academic_year_no = 3 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')))";
+            } else {
+                $whereClauses[] = "s.class_name = ?";
+                $params[] = $ayResolved['class_name'];
+                $types .= "s";
             }
         }
 
@@ -2424,14 +2461,18 @@ class FeeReportService {
             $types .= "s";
         }
 
-        if ($academicYearFilter !== 'all') {
-            $ay = preg_match('/[123]/', $academicYearFilter, $m) ? (int)$m[0] : null;
-            if ($ay === 1) {
+        $ayResolved = self::resolveClassYearFilter($academicYearFilter);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] === 1) {
                 $whereClauses[] = "(i.academic_year_no = 1 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')))";
-            } elseif ($ay === 2) {
+            } elseif ($ayResolved['year_no'] === 2) {
                 $whereClauses[] = "(i.academic_year_no = 2 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')))";
-            } elseif ($ay === 3) {
+            } elseif ($ayResolved['year_no'] === 3) {
                 $whereClauses[] = "(i.academic_year_no = 3 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')))";
+            } else {
+                $whereClauses[] = "s.class_name = ?";
+                $params[] = $ayResolved['class_name'];
+                $types .= "s";
             }
         }
 
@@ -2938,5 +2979,126 @@ class FeeReportService {
 
         fclose($out);
         exit;
+    }
+
+    /**
+     * Parse raw academic year / class filter input into structured representation.
+     * Supports:
+     * - 'all' or empty: unfiltered
+     * - '1', '2', '3' or '1st Year', '2nd Year', '3rd Year', 'Year 1': numeric year mapping
+     * - Any configured custom class name (e.g. 'Class 10', 'BSCS'): direct class_name mapping
+     *
+     * @param string $rawFilter
+     * @return array ['is_filtered' => bool, 'year_no' => ?int, 'class_name' => ?string]
+     */
+    public static function resolveClassYearFilter(string $rawFilter): array
+    {
+        $raw = trim($rawFilter);
+        if ($raw === '' || strtolower($raw) === 'all') {
+            return ['is_filtered' => false, 'year_no' => null, 'class_name' => null];
+        }
+
+        $yearNo = null;
+        if (in_array($raw, ['1', '2', '3'], true)) {
+            $yearNo = (int)$raw;
+        } elseif (preg_match('/^(?:year\s*([123])|([123])(?:st|nd|rd)?\s*year|([123]))$/i', $raw, $m)) {
+            $yearNo = (int)($m[1] ?: ($m[2] ?: $m[3]));
+        }
+
+        return [
+            'is_filtered' => true,
+            'year_no'     => $yearNo,
+            'class_name'  => $raw,
+        ];
+    }
+
+    /**
+     * Centralized academic class / year options for Finance & Fee Reports.
+     *
+     * Priority:
+     * 1. Configured active classes from `academic_classes` and `academic_class_sections`
+     * 2. Active student classes from `students` scoped to institution & session
+     * 3. Safe FoxPro / DAE fallback ('1st Year', '2nd Year', '3rd Year') if no classes exist.
+     *
+     * @param mysqli $conn
+     * @param int $institutionId
+     * @param int|null $sessionId
+     * @return array Array of items: ['value' => string, 'label' => string, 'year_no' => ?int]
+     */
+    public static function getClassYearOptions(mysqli $conn, int $institutionId, ?int $sessionId = null): array
+    {
+        $rawClasses = [];
+
+        // 1. Configured classes from academic_classes & academic_class_sections
+        $stmt = $conn->prepare("
+            SELECT DISTINCT class_name FROM (
+                SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+                UNION
+                SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+            ) AS configured_classes ORDER BY class_name ASC
+        ");
+        if ($stmt) {
+            $stmt->bind_param("ii", $institutionId, $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $name = trim((string)($row['class_name'] ?? ''));
+                if ($name !== '') {
+                    $rawClasses[] = $name;
+                }
+            }
+            $stmt->close();
+        }
+
+        // 2. If no configured classes found, check active students in institution / session
+        if (empty($rawClasses)) {
+            $sSql = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' AND class_name IS NOT NULL";
+            $sParams = [$institutionId];
+            $sTypes = "i";
+            if ($sessionId !== null && $sessionId > 0) {
+                $sSql .= " AND session_id = ?";
+                $sParams[] = $sessionId;
+                $sTypes .= "i";
+            }
+            $sSql .= " ORDER BY class_name ASC";
+            $sStmt = $conn->prepare($sSql);
+            if ($sStmt) {
+                $sStmt->bind_param($sTypes, ...$sParams);
+                $sStmt->execute();
+                $sRes = $sStmt->get_result();
+                while ($sRow = $sRes->fetch_assoc()) {
+                    $name = trim((string)($sRow['class_name'] ?? ''));
+                    if ($name !== '') {
+                        $rawClasses[] = $name;
+                    }
+                }
+                $sStmt->close();
+            }
+        }
+
+        // 3. Fallback: FoxPro / DAE 3-year baseline if still empty
+        if (empty($rawClasses)) {
+            $rawClasses = ['1st Year', '2nd Year', '3rd Year'];
+        }
+
+        $rawClasses = array_values(array_unique($rawClasses));
+        natsort($rawClasses);
+
+        $options = [];
+        foreach ($rawClasses as $cls) {
+            $yearNo = null;
+            if (in_array($cls, ['1', '2', '3'], true)) {
+                $yearNo = (int)$cls;
+            } elseif (preg_match('/^(?:year\s*([123])|([123])(?:st|nd|rd)?\s*year|([123]))$/i', $cls, $m)) {
+                $yearNo = (int)($m[1] ?: ($m[2] ?: $m[3]));
+            }
+            $options[] = [
+                'value'   => $cls,
+                'label'   => $cls,
+                'year_no' => $yearNo,
+            ];
+        }
+
+        return $options;
     }
 }

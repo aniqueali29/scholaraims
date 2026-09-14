@@ -23,7 +23,90 @@ require_once('../includes/FeeReportService.php');
 $securityHelper = new SecurityHelper($conn);
 $institution     = requireInstitutionApproval($conn);
 $institution_id  = $institution['id'];
-$active_session_id = $institution['active_session_id'] ?? null;
+$raw_session_id  = $institution['active_session_id'] ?? null;
+
+// Retrieve all academic sessions for the institution
+$academic_sessions = [];
+$sess_stmt = $conn->prepare("SELECT id, name, session_name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC, id DESC");
+if ($sess_stmt) {
+    $sess_stmt->bind_param("i", $institution_id);
+    $sess_stmt->execute();
+    $s_res = $sess_stmt->get_result();
+    while ($s_row = $s_res->fetch_assoc()) {
+        $academic_sessions[] = [
+            'id'         => (int)$s_row['id'],
+            'name'       => !empty($s_row['name']) ? $s_row['name'] : (!empty($s_row['session_name']) ? $s_row['session_name'] : 'Session #' . $s_row['id']),
+            'is_active'  => (int)($s_row['is_active'] ?? 0),
+            'start_date' => $s_row['start_date'] ?? null,
+            'end_date'   => $s_row['end_date'] ?? null,
+        ];
+    }
+    $sess_stmt->close();
+}
+
+// Resolve explicit report session selection with fallback to sidebar active session
+$requested_session = $_GET['session_id'] ?? $_POST['session_id'] ?? null;
+if ($requested_session !== null && trim((string)$requested_session) !== '') {
+    $req_val = trim((string)$requested_session);
+    if ($req_val === 'all' || $req_val === '-1') {
+        $active_session_id = null;
+        $active_session_name = 'All Sessions';
+        $selected_session_val = 'all';
+    } else {
+        $req_id = (int)$req_val;
+        $found_session = null;
+        foreach ($academic_sessions as $as) {
+            if ($as['id'] === $req_id) {
+                $found_session = $as;
+                break;
+            }
+        }
+        if ($found_session) {
+            $active_session_id = $found_session['id'];
+            $active_session_name = $found_session['name'];
+            $selected_session_val = (string)$active_session_id;
+        } else {
+            $active_session_id = ($raw_session_id !== null && (int)$raw_session_id > 0) ? (int)$raw_session_id : null;
+            $fallback_session = null;
+            if ($active_session_id !== null) {
+                foreach ($academic_sessions as $as) {
+                    if ($as['id'] === $active_session_id) {
+                        $fallback_session = $as;
+                        break;
+                    }
+                }
+            }
+            $active_session_name = $fallback_session ? $fallback_session['name'] : ($institution['active_session_name'] ?? $institution['active_session'] ?? ($active_session_id ? ('Session #' . $active_session_id) : 'All Sessions'));
+            $selected_session_val = $active_session_id !== null ? (string)$active_session_id : 'all';
+        }
+    }
+} else {
+    $active_session_id = ($raw_session_id !== null && (int)$raw_session_id > 0) ? (int)$raw_session_id : null;
+    $found_session = null;
+    if ($active_session_id !== null) {
+        foreach ($academic_sessions as $as) {
+            if ($as['id'] === $active_session_id) {
+                $found_session = $as;
+                break;
+            }
+        }
+    }
+    if ($found_session) {
+        $active_session_name = $found_session['name'];
+    } else {
+        $active_session_name = $institution['active_session_name'] ?? $institution['active_session'] ?? ($active_session_id ? ('Session #' . $active_session_id) : 'All Sessions');
+    }
+    $selected_session_val = $active_session_id !== null ? (string)$active_session_id : 'all';
+}
+
+// Synchronize institution session properties so all view partials & context badges reflect selected session
+$institution['active_session_id'] = $active_session_id;
+$institution['active_session_name'] = $active_session_name;
+$institution['active_session'] = $active_session_name;
+$institution['session_name'] = $active_session_name;
+
+// Centralized academic class / year options from configured setup with FoxPro / DAE fallback
+$class_year_options = FeeReportService::getClassYearOptions($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null);
 
 $can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
 if (!$can_manage_finance) {
@@ -53,6 +136,7 @@ $daily_filters = [
     'shift'          => $_GET['daily_shift'] ?? 'all',
     'academic_year'  => $_GET['daily_academic_year'] ?? 'all',
     'search'         => trim($_GET['search'] ?? ''),
+    'session_id'     => $selected_session_val,
 ];
 $challan_filters = [
     'start_date'    => $_GET['challan_start_date'] ?? '',
@@ -62,6 +146,7 @@ $challan_filters = [
     'shift'         => $_GET['challan_shift'] ?? 'all',
     'academic_year' => $_GET['challan_academic_year'] ?? 'all',
     'search'        => trim($_GET['challan_search'] ?? ''),
+    'session_id'    => $selected_session_val,
 ];
 $installment_filters = [
     'academic_year' => $_GET['installment_academic_year'] ?? 'all',
@@ -70,6 +155,7 @@ $installment_filters = [
     'technology_id' => isset($_GET['installment_technology_id']) ? (int)$_GET['installment_technology_id'] : 0,
     'shift' => $_GET['installment_shift'] ?? 'all',
     'search' => trim($_GET['installment_search'] ?? ''),
+    'session_id' => $selected_session_val,
 ];
 $clearance_filters = [
     'policy_id' => isset($_GET['clearance_policy_id']) ? (int)$_GET['clearance_policy_id'] : 0,
@@ -80,6 +166,7 @@ $clearance_filters = [
     'shift' => $_GET['clearance_shift'] ?? 'all',
     'academic_year' => $_GET['clearance_academic_year'] ?? 'all',
     'search' => trim($_GET['clearance_search'] ?? ''),
+    'session_id' => $selected_session_val,
 ];
 $other_fee_filters = [
     'start_date' => $_GET['other_fee_start_date'] ?? '',
@@ -90,6 +177,7 @@ $other_fee_filters = [
     'shift' => $_GET['other_fee_shift'] ?? 'all',
     'academic_year' => $_GET['other_fee_academic_year'] ?? 'all',
     'search' => trim($_GET['other_fee_search'] ?? ''),
+    'session_id' => $selected_session_val,
 ];
 $concession_filters = [
     'concession_category' => $_GET['concession_category'] ?? 'all',
@@ -98,6 +186,7 @@ $concession_filters = [
     'academic_year'       => $_GET['concession_academic_year'] ?? 'all',
     'status'              => $_GET['concession_status'] ?? 'all',
     'search'              => trim($_GET['concession_search'] ?? ''),
+    'session_id'          => $selected_session_val,
 ];
 
 $overviewService = new FinanceOverviewService($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $inst_tz);
@@ -108,6 +197,7 @@ if (in_array($action, ['export_rollup_csv', 'export_finance_rollup'], true)) {
         'filter'     => $filter_preset,
         'start_date' => $custom_start,
         'end_date'   => $custom_end,
+        'session_id' => $active_session_id,
     ], $institution['institution_name'] ?? '');
     exit;
 }
@@ -237,6 +327,7 @@ if ($active_report === 'overview') {
         'filter'     => $filter_preset,
         'start_date' => $custom_start,
         'end_date'   => $custom_end,
+        'session_id' => $active_session_id,
     ]);
 } elseif (in_array($active_report, ['payments', 'defaulters', 'fee-heads', 'student-ledger', 'reconciliation'], true)) {
     $report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label);

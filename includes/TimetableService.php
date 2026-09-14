@@ -2382,28 +2382,69 @@ class TimetableService {
 
         $this->conn->begin_transaction();
         try {
-            $tables = ['academic_classes', 'academic_class_sections', 'students', 'subjects', 'timetables', 'attendance', 'attendance_sessions', 'fee_structures', 'homework', 'quizzes'];
+            $this->executeClassRenameStatement(
+                "INSERT INTO academic_classes (institution_id, class_name, is_active)
+                 VALUES (?, ?, 1)
+                 ON DUPLICATE KEY UPDATE is_active = 1, updated_at = CURRENT_TIMESTAMP",
+                'is',
+                [$this->institution_id, $new_name]
+            );
+
+            $this->executeClassRenameStatement(
+                "INSERT INTO academic_class_sections (institution_id, class_name, section, is_active)
+                 SELECT institution_id, ?, section, MAX(is_active)
+                 FROM academic_class_sections
+                 WHERE institution_id = ? AND class_name = ? AND section != '' AND section IS NOT NULL
+                 GROUP BY institution_id, section
+                 ON DUPLICATE KEY UPDATE is_active = GREATEST(is_active, VALUES(is_active)), updated_at = CURRENT_TIMESTAMP",
+                'sis',
+                [$new_name, $this->institution_id, $old_name]
+            );
+
+            $tables = ['students', 'subjects', 'timetables', 'attendance', 'attendance_sessions', 'fee_structures', 'homework', 'quizzes'];
             foreach ($tables as $table) {
                 $stmt = $this->conn->prepare("UPDATE `$table` SET class_name = ? WHERE class_name = ? AND institution_id = ?");
                 if ($stmt) {
                     $stmt->bind_param("ssi", $new_name, $old_name, $this->institution_id);
-                    $stmt->execute();
+                    if (!$stmt->execute()) {
+                        throw new Exception("Failed to rename class in {$table}: " . $stmt->error);
+                    }
                     $stmt->close();
                 }
             }
+
+            $this->executeClassRenameStatement(
+                "UPDATE academic_class_sections
+                 SET is_active = 0, updated_at = CURRENT_TIMESTAMP
+                 WHERE institution_id = ? AND class_name = ?",
+                'is',
+                [$this->institution_id, $old_name]
+            );
+
+            $this->executeClassRenameStatement(
+                "UPDATE academic_classes
+                 SET is_active = 0, updated_at = CURRENT_TIMESTAMP
+                 WHERE institution_id = ? AND class_name = ?",
+                'is',
+                [$this->institution_id, $old_name]
+            );
 
             // Specific for promotion history
             $stmt_p1 = $this->conn->prepare("UPDATE student_promotion_history SET from_class = ? WHERE from_class = ? AND institution_id = ?");
             if ($stmt_p1) {
                 $stmt_p1->bind_param("ssi", $new_name, $old_name, $this->institution_id);
-                $stmt_p1->execute();
+                if (!$stmt_p1->execute()) {
+                    throw new Exception('Failed to rename class in promotion history: ' . $stmt_p1->error);
+                }
                 $stmt_p1->close();
             }
 
             $stmt_p2 = $this->conn->prepare("UPDATE student_promotion_history SET to_class = ? WHERE to_class = ? AND institution_id = ?");
             if ($stmt_p2) {
                 $stmt_p2->bind_param("ssi", $new_name, $old_name, $this->institution_id);
-                $stmt_p2->execute();
+                if (!$stmt_p2->execute()) {
+                    throw new Exception('Failed to rename class in promotion history: ' . $stmt_p2->error);
+                }
                 $stmt_p2->close();
             }
 
@@ -2411,7 +2452,9 @@ class TimetableService {
             $stmt_a = $this->conn->prepare("UPDATE announcements SET target_class = ? WHERE target_class = ? AND institution_id = ?");
             if ($stmt_a) {
                 $stmt_a->bind_param("ssi", $new_name, $old_name, $this->institution_id);
-                $stmt_a->execute();
+                if (!$stmt_a->execute()) {
+                    throw new Exception('Failed to rename class in announcements: ' . $stmt_a->error);
+                }
                 $stmt_a->close();
             }
 
@@ -2426,6 +2469,20 @@ class TimetableService {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Database error during mass update: ' . $e->getMessage()];
         }
+    }
+
+    private function executeClassRenameStatement(string $sql, string $types, array $params): void {
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            throw new Exception('Failed to prepare class rename statement: ' . $this->conn->error);
+        }
+        $stmt->bind_param($types, ...$params);
+        if (!$stmt->execute()) {
+            $error = $stmt->error;
+            $stmt->close();
+            throw new Exception('Failed to execute class rename statement: ' . $error);
+        }
+        $stmt->close();
     }
 
     /**

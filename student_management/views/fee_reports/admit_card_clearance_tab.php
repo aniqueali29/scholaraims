@@ -21,13 +21,20 @@ $boardLabel = $board_label ?? 'Board';
 
 // -------------------------------------------------------------
 // 1. Report Context Row
-// Preserved Test Contract: "No student is marked eligible" fail-closed disclosure
+// Preserved Test Contract: "Date Basis: Current Exam Policy & Schedule Due Dates"
 // Preserved Test Contract: id="exportAdmitCardClearanceBtn" rendered authoritatively in header.php
 // -------------------------------------------------------------
 $context_items = [
     [
-        'icon'       => 'fas fa-file-signature',
+        'icon'       => 'fas fa-calendar-alt',
         'icon_color' => 'text-primary',
+        'label'      => 'Date Basis',
+        'value_html' => 'Current Exam Policy &amp; Schedule Due Dates',
+        'class'      => 'bg-light text-secondary border',
+    ],
+    [
+        'icon'       => 'fas fa-file-contract',
+        'icon_color' => 'text-info',
         'label'      => 'Policy',
         'value'      => $clearancePolicy['name'] ?? 'Default policy',
         'class'      => 'bg-light text-dark border',
@@ -47,50 +54,42 @@ $context_items = [
         'class'      => 'bg-light text-secondary border',
     ],
 ];
-$context_session = $institution['active_session_name'] ?? $institution['active_session'] ?? $institution['session_name'] ?? '';
-$context_note_html = 'Itemized charges use stored item balances; legacy non-itemized use invoice-title matching';
-
-include __DIR__ . '/components/report_context.php';
-
 // -------------------------------------------------------------
-// 2. Fail-Closed Configuration / Policy Status Banner
-// Preserved Test Assertion: "No student is marked eligible"
-// -------------------------------------------------------------
-?>
-<?php if (($clearanceData['configuration_status'] ?? '') === 'no_policy'): ?>
-    <div class="alert alert-danger border-danger-subtle bg-danger-subtle text-dark rounded-3 p-3 mb-3 font-size-13 d-flex align-items-center gap-2">
-        <i class="fas fa-exclamation-circle text-danger"></i>
-        <div><strong>Clearance unavailable:</strong> no active examination policy is configured. No student is marked eligible.</div>
-    </div>
-<?php elseif (($clearanceData['configuration_status'] ?? '') === 'no_rules'): ?>
-    <div class="alert alert-warning border-warning-subtle bg-warning-subtle text-dark rounded-3 p-3 mb-3 font-size-13 d-flex align-items-center gap-2">
-        <i class="fas fa-exclamation-triangle text-warning"></i>
-        <div><strong>Clearance rules required:</strong> the selected policy has no active admit-card clearance rules. No student is marked eligible.</div>
-    </div>
-<?php else: ?>
-    <div class="alert alert-info border-info-subtle bg-info-subtle text-dark rounded-3 p-3 mb-3 font-size-13 d-flex align-items-center gap-2">
-        <i class="fas fa-info-circle text-info"></i>
-        <div>
-            <strong><?= htmlspecialchars($clearancePolicy['name'] ?? 'Exam policy', ENT_QUOTES, 'UTF-8') ?>:</strong>
-            eligibility is evaluated from the configured fee rules below. Itemized charges use stored item balances; non-itemized legacy charges use invoice-title matching.
-        </div>
-    </div>
-<?php endif; ?>
-
-<?php
-// -------------------------------------------------------------
-// 3. Operational Filter Form
+// 2. Operational Filter Form (Modern 2-Row Layout)
 // Preserved Test Contract: id="admitCardClearanceFilterForm"
 // -------------------------------------------------------------
+$filter_form_id = 'admitCardClearanceFilterForm';
+$filter_form_action = 'fee_reports.php';
+$filter_form_method = 'GET';
+$filter_hidden_fields = [
+    'report' => 'admit-card-clearance',
+    'tab'    => 'clearance',
+];
+$filter_reset_url = 'fee_reports.php?report=admit-card-clearance';
+$filter_reset_id = 'admitCardClearanceResetBtn';
+$filter_reset_title = 'Reset filters';
+$filter_submit_title = 'Apply filters';
+$filter_submit_text = 'Filter';
+$filter_submit_id = 'clearanceSubmitBtn';
+
+// Search bar configuration for Row 2
+$search_name = 'clearance_search';
+$search_value = $clearanceFilters['search'] ?? '';
+$search_placeholder = 'Search candidate by name, roll number, or enrollment...';
+$search_id = 'clearanceSearch';
+
 ob_start();
 ?>
-<input type="hidden" name="tab" value="clearance">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="clearanceFilterSession">Session</label>
+    <select class="form-select report-form-control" id="clearanceFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
 
-<div class="col-12 col-sm-6 col-lg-3">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="clearancePolicy">
-        <i class="fas fa-file-alt me-1 text-primary"></i>Policy
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="clearancePolicy" name="clearance_policy_id">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="clearancePolicy">Policy</label>
+    <select class="form-select report-form-control" id="clearancePolicy" name="clearance_policy_id">
         <option value="0">Default policy</option>
         <?php foreach (($clearanceData['policies'] ?? []) as $policy): ?>
             <option value="<?= (int)$policy['id'] ?>" <?= (int)($clearanceFilters['policy_id'] ?? 0) === (int)$policy['id'] ? 'selected' : '' ?>>
@@ -100,11 +99,9 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-lg-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="clearanceRuleGroup">
-        <i class="fas fa-tasks me-1 text-primary"></i>Stage
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="clearanceRuleGroup" name="clearance_rule_group">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="clearanceRuleGroup">Stage</label>
+    <select class="form-select report-form-control" id="clearanceRuleGroup" name="clearance_rule_group">
         <option value="all">All stages</option>
         <?php foreach (($clearanceData['rule_groups'] ?? []) as $group): ?>
             <option value="<?= htmlspecialchars($group, ENT_QUOTES, 'UTF-8') ?>" <?= ($clearanceFilters['rule_group'] ?? 'all') === $group ? 'selected' : '' ?>>
@@ -114,22 +111,18 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-lg-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="clearanceStatus">
-        <i class="fas fa-shield-alt me-1 text-primary"></i>Status
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="clearanceStatus" name="clearance_status">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="clearanceStatus">Status</label>
+    <select class="form-select report-form-control" id="clearanceStatus" name="clearance_status">
         <?php foreach (['all' => 'All statuses', 'eligible' => 'Eligible', 'blocked' => 'Blocked', 'not_configured' => 'Not configured'] as $value => $label): ?>
             <option value="<?= $value ?>" <?= ($clearanceFilters['clearance_status'] ?? 'all') === $value ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-lg-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="clearanceTechnology">
-        <i class="fas fa-graduation-cap me-1 text-primary"></i>Program
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="clearanceTechnology" name="clearance_technology_id">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="clearanceTechnology">Program</label>
+    <select class="form-select report-form-control" id="clearanceTechnology" name="clearance_technology_id">
         <option value="0">All programs</option>
         <?php foreach (($clearanceData['technologies'] ?? []) as $id => $name): ?>
             <option value="<?= (int)$id ?>" <?= (int)($clearanceFilters['technology_id'] ?? 0) === (int)$id ? 'selected' : '' ?>>
@@ -139,41 +132,26 @@ ob_start();
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-lg-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="clearanceAcademicYear">
-        <i class="fas fa-list-ol me-1 text-primary"></i>Year
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="clearanceAcademicYear" name="clearance_academic_year">
-        <option value="all" <?= ($clearanceFilters['academic_year'] ?? 'all') === 'all' ? 'selected' : '' ?>>All years</option>
-        <option value="1" <?= ($clearanceFilters['academic_year'] ?? '') === '1' ? 'selected' : '' ?>>1st Year</option>
-        <option value="2" <?= ($clearanceFilters['academic_year'] ?? '') === '2' ? 'selected' : '' ?>>2nd Year</option>
-        <option value="3" <?= ($clearanceFilters['academic_year'] ?? '') === '3' ? 'selected' : '' ?>>3rd Year</option>
+<div class="col-12 col-sm-6 col-md-4 col-lg-1">
+    <label class="report-filter-label" for="clearanceAcademicYear">Year</label>
+    <select class="form-select report-form-control" id="clearanceAcademicYear" name="clearance_academic_year">
+        <?php
+        $selected_class_year = $clearanceFilters['academic_year'] ?? 'all';
+        include __DIR__ . '/components/class_year_options.php';
+        ?>
     </select>
 </div>
 
-<div class="col-12 col-sm-6 col-lg-1">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="clearanceShift">
-        <i class="fas fa-clock me-1 text-primary"></i>Shift
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="clearanceShift" name="clearance_shift">
+<div class="col-12 col-sm-6 col-md-4 col-lg-1">
+    <label class="report-filter-label" for="clearanceShift">Shift</label>
+    <select class="form-select report-form-control" id="clearanceShift" name="clearance_shift">
         <?php foreach (['all' => 'All', 'Morning' => 'Morning', 'Evening' => 'Evening', 'Weekend' => 'Weekend'] as $value => $label): ?>
             <option value="<?= $value ?>" <?= ($clearanceFilters['shift'] ?? 'all') === $value ? 'selected' : '' ?>><?= $label ?></option>
         <?php endforeach; ?>
     </select>
 </div>
-
-<div class="col-12">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="clearanceSearch">
-        <i class="fas fa-search me-1 text-primary"></i>Search
-    </label>
-    <input class="form-control form-control-sm rounded-2" id="clearanceSearch" name="clearance_search" maxlength="100" value="<?= htmlspecialchars($clearanceFilters['search'] ?? '', ENT_QUOTES, 'UTF-8') ?>" placeholder="Student or roll number">
-</div>
 <?php
 $filter_fields_html = ob_get_clean();
-$filter_form_id = 'admitCardClearanceFilterForm';
-$filter_form_action = 'fee_reports.php';
-$filter_reset_url = 'fee_reports.php?report=admit-card-clearance';
-$filter_reset_id = 'admitCardClearanceResetBtn';
 
 include __DIR__ . '/components/report_filter_shell.php';
 
@@ -363,15 +341,4 @@ $content_shell_header_html = '';
 
 include __DIR__ . '/components/report_content_shell.php';
 
-// -------------------------------------------------------------
-// 7. Audit & Source Disclosures
-// -------------------------------------------------------------
-$report_disclosures = [
-    '<strong>Fail-Closed Evaluation:</strong> Eligibility evaluates strictly against active examination policies. If a policy has no configured clearance rules, zero candidates are cleared.',
-    '<strong>Rule Balance Overlap:</strong> Rule Balance sums outstanding amounts across failed rules and may overlap when multiple rules apply to the same voucher.',
-    '<strong>Multi-Tenant Isolation:</strong> Examination policies, clearance rules, and student candidate evaluations are strictly scoped to this institution instance.',
-];
-$report_warnings = [];
-
-include __DIR__ . '/components/report_disclosure.php';
 ?>

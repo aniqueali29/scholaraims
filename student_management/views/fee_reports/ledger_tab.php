@@ -134,31 +134,7 @@ $aging = $ledger['receivable_aging'] ?? [
             </div>
         </div>
 
-        <?php
-        $context_items = [
-            [
-                'icon' => 'fas fa-link',
-                'icon_color' => 'text-primary',
-                'label' => 'Audit Scope',
-                'value' => 'Fee-to-Voucher Bridge',
-            ],
-            [
-                'icon' => 'fas fa-book',
-                'icon_color' => 'text-success',
-                'label' => 'Authority',
-                'value' => 'Accounting Daybook',
-            ],
-            [
-                'icon' => !empty($trialBalance['is_balanced']) ? 'fas fa-check-circle' : 'fas fa-exclamation-triangle',
-                'icon_color' => !empty($trialBalance['is_balanced']) ? 'text-success' : 'text-danger',
-                'label' => 'Trial Balance',
-                'value' => !empty($trialBalance['is_balanced']) ? 'Balanced' : ('Var: PKR ' . number_format(abs($trialBalance['difference']), 2)),
-                'class' => !empty($trialBalance['is_balanced']) ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle',
-            ],
-        ];
-        $context_note = 'Operational fee audit; authoritative chart of accounts and vouchers reside in Daybook.';
-        include __DIR__ . '/components/report_context.php';
-        ?>
+
 
         <!-- Accounting Domain Separation Notice -->
         <div class="alert alert-light border border-secondary-subtle rounded-3 p-3 mb-4 shadow-sm">
@@ -742,13 +718,6 @@ $aging = $ledger['receivable_aging'] ?? [
 
         </div>
 
-        <?php
-        $report_disclosures = [
-            'Student fee reports provide an operational fee-to-voucher audit trail and receivable aging for bursar and administration workflows.',
-            'Authoritative double-entry vouchers (CRV, BRV, CPV, BPV, JV), general ledger accounts, and audit logs are governed by the Accounting Daybook.',
-            'Trial balance, cash book, and bank book sub-views are synchronized read-only reflections of posted Daybook entries.',
-        ];
-        include __DIR__ . '/components/report_disclosure.php';
-        ?>
+
     </div>
 </div>

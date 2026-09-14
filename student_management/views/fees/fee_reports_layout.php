@@ -29,27 +29,7 @@ if (!$isAjax): ?>
 <div class="sa-module-page fee-reports-page-wrap" data-tour="reports-container" data-active-report="<?= htmlspecialchars($active_report) ?>">
     <?php
     include __DIR__ . '/../fee_reports/header.php';
-    ?>
 
-    <div class="fee-reports-quick-nav mb-3 d-flex flex-wrap gap-2 align-items-center">
-        <a href="fee-reports/payments" data-module="fee_reports.php?report=payments" id="tab-collections-btn" class="btn btn-sm <?= $active_report === 'payments' ? 'btn-primary active text-white' : 'btn-outline-secondary' ?> rounded-pill font-size-12 fw-semibold px-3 py-1.5 d-inline-flex align-items-center gap-1.5">
-            <i class="fas fa-receipt"></i><span>Collections</span>
-        </a>
-        <a href="fee-reports/defaulters" data-module="fee_reports.php?report=defaulters" id="tab-defaulters-btn" class="btn btn-sm <?= $active_report === 'defaulters' ? 'btn-primary active text-white' : 'btn-outline-secondary' ?> rounded-pill font-size-12 fw-semibold px-3 py-1.5 d-inline-flex align-items-center gap-1.5">
-            <i class="fas fa-user-clock"></i><span>Defaulters</span>
-        </a>
-        <a href="fee-reports/fee-heads" data-module="fee_reports.php?report=fee-heads" id="tab-fee-heads-btn" class="btn btn-sm <?= $active_report === 'fee-heads' ? 'btn-primary active text-white' : 'btn-outline-secondary' ?> rounded-pill font-size-12 fw-semibold px-3 py-1.5 d-inline-flex align-items-center gap-1.5">
-            <i class="fas fa-layer-group"></i><span>Fee Heads</span>
-        </a>
-        <a href="fee-reports/reconciliation" data-module="fee_reports.php?report=reconciliation" id="tab-reconciliation-btn" class="btn btn-sm <?= $active_report === 'reconciliation' ? 'btn-primary active text-white' : 'btn-outline-secondary' ?> rounded-pill font-size-12 fw-semibold px-3 py-1.5 d-inline-flex align-items-center gap-1.5">
-            <i class="fas fa-university"></i><span>Bank Reconciliation</span>
-        </a>
-        <a href="fee-reports/student-ledger" data-module="fee_reports.php?report=student-ledger" id="tab-ledger-btn" class="btn btn-sm <?= $active_report === 'student-ledger' ? 'btn-primary active text-white' : 'btn-outline-secondary' ?> rounded-pill font-size-12 fw-semibold px-3 py-1.5 d-inline-flex align-items-center gap-1.5">
-            <i class="fas fa-book-open"></i><span>General Ledger &amp; Daybook</span>
-        </a>
-    </div>
-
-    <?php
     $usesPeriodFilter = in_array($active_report, [
         'overview',
         'payments',

@@ -40,34 +40,10 @@ $startDateDisplay = !empty($challanFilters['start_date']) ? date('M d, Y', strto
 $endDateDisplay = !empty($challanFilters['end_date']) ? date('M d, Y', strtotime($challanFilters['end_date'])) : date('M t, Y');
 
 // -------------------------------------------------------------
-// 1. Report Context Row
-// -------------------------------------------------------------
-$context_items = [
-    [
-        'icon'       => 'fas fa-calendar-check',
-        'icon_color' => 'text-success',
-        'label'      => 'Date Basis',
-        'value_html' => 'Challan Issue Date (<code>i.created_at</code>)',
-        'class'      => 'bg-light text-secondary border',
-    ],
-    [
-        'icon'       => 'fas fa-calendar-alt',
-        'icon_color' => 'text-primary',
-        'label'      => 'Issue Period',
-        'value'      => htmlspecialchars($startDateDisplay . ' – ' . $endDateDisplay, ENT_QUOTES, 'UTF-8'),
-        'class'      => 'bg-light text-dark border',
-    ],
-];
-$context_session = $institution['active_session_name'] ?? $institution['active_session'] ?? $institution['session_name'] ?? '';
-$context_note_html = 'FoxPro <code>voucher.scx</code> &amp; <code>voucher1.frx</code> lineage';
-
-include __DIR__ . '/components/report_context.php';
-
-// -------------------------------------------------------------
-// 2. Filter Panel
+// 1. Filter Panel (Modern 2-Row Layout)
 // Preserved Form ID: id="challanRegisterFilterForm"
 // -------------------------------------------------------------
-$filter_form_id = 'challanRegisterFilterForm'; // id="challanRegisterFilterForm"
+$filter_form_id = 'challanRegisterFilterForm';
 $filter_form_action = 'fee_reports.php';
 $filter_form_method = 'GET';
 $filter_hidden_fields = [
@@ -81,25 +57,31 @@ $filter_submit_title = 'Apply filters';
 $filter_submit_text = 'Filter';
 $filter_submit_id = 'challanFilterSubmitBtn';
 
+// Search bar configuration for Row 2
+$search_name = 'challan_search';
+$search_value = $challanFilters['search'] ?? '';
+$search_placeholder = 'Search student name, roll number, or challan number...';
+$search_id = 'challanSearch';
+
 ob_start();
 ?>
-<div class="col-12 col-sm-6 col-lg-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="challanStartDate">
-        <i class="fas fa-calendar-day me-1 text-primary"></i>Issued From
-    </label>
-    <input class="form-control form-control-sm rounded-2" type="date" id="challanStartDate" name="challan_start_date" value="<?= htmlspecialchars($challanFilters['start_date'] ?? date('Y-m-01'), ENT_QUOTES, 'UTF-8') ?>">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanStartDate">Issued From</label>
+    <input class="form-control report-form-control" type="date" id="challanStartDate" name="challan_start_date" value="<?= htmlspecialchars($challanFilters['start_date'] ?? date('Y-m-01'), ENT_QUOTES, 'UTF-8') ?>">
 </div>
-<div class="col-12 col-sm-6 col-lg-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="challanEndDate">
-        <i class="fas fa-calendar-day me-1 text-primary"></i>Issued To
-    </label>
-    <input class="form-control form-control-sm rounded-2" type="date" id="challanEndDate" name="challan_end_date" value="<?= htmlspecialchars($challanFilters['end_date'] ?? date('Y-m-t'), ENT_QUOTES, 'UTF-8') ?>">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanEndDate">Issued To</label>
+    <input class="form-control report-form-control" type="date" id="challanEndDate" name="challan_end_date" value="<?= htmlspecialchars($challanFilters['end_date'] ?? date('Y-m-t'), ENT_QUOTES, 'UTF-8') ?>">
 </div>
-<div class="col-12 col-sm-6 col-lg-2">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="challanTechnology">
-        <i class="fas fa-graduation-cap me-1 text-primary"></i>Program
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="challanTechnology" name="challan_technology_id">
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanFilterSession">Session</label>
+    <select class="form-select report-form-control" id="challanFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanTechnology">Program</label>
+    <select class="form-select report-form-control" id="challanTechnology" name="challan_technology_id">
         <option value="0">All Programs</option>
         <?php foreach ($technologies as $t): ?>
             <option value="<?= (int)$t['id'] ?>" <?= ((int)($challanFilters['technology_id'] ?? 0) === (int)$t['id']) ? 'selected' : '' ?>>
@@ -108,43 +90,31 @@ ob_start();
         <?php endforeach; ?>
     </select>
 </div>
-<div class="col-12 col-sm-6 col-lg-1">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="challanAcademicYear">
-        <i class="fas fa-layer-group me-1 text-info"></i>Year
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="challanAcademicYear" name="challan_academic_year">
-        <option value="all" <?= ($challanFilters['academic_year'] ?? 'all') === 'all' ? 'selected' : '' ?>>All</option>
-        <option value="1" <?= ($challanFilters['academic_year'] ?? '') === '1' ? 'selected' : '' ?>>1st</option>
-        <option value="2" <?= ($challanFilters['academic_year'] ?? '') === '2' ? 'selected' : '' ?>>2nd</option>
-        <option value="3" <?= ($challanFilters['academic_year'] ?? '') === '3' ? 'selected' : '' ?>>3rd</option>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanAcademicYear">Year</label>
+    <select class="form-select report-form-control" id="challanAcademicYear" name="challan_academic_year">
+        <?php
+        $selected_class_year = $challanFilters['academic_year'] ?? 'all';
+        include __DIR__ . '/components/class_year_options.php';
+        ?>
     </select>
 </div>
-<div class="col-12 col-sm-6 col-lg-1">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="challanShift">
-        <i class="fas fa-clock me-1 text-warning"></i>Shift
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="challanShift" name="challan_shift">
+<div class="col-12 col-sm-6 col-md-4 col-lg-1">
+    <label class="report-filter-label" for="challanShift">Shift</label>
+    <select class="form-select report-form-control" id="challanShift" name="challan_shift">
         <option value="all" <?= ($challanFilters['shift'] ?? 'all') === 'all' ? 'selected' : '' ?>>All</option>
         <option value="Morning" <?= ($challanFilters['shift'] ?? '') === 'Morning' ? 'selected' : '' ?>>Morning</option>
         <option value="Evening" <?= ($challanFilters['shift'] ?? '') === 'Evening' ? 'selected' : '' ?>>Evening</option>
         <option value="Weekend" <?= ($challanFilters['shift'] ?? '') === 'Weekend' ? 'selected' : '' ?>>Weekend</option>
     </select>
 </div>
-<div class="col-12 col-sm-6 col-lg-1">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="challanStatus">
-        <i class="fas fa-tasks me-1 text-secondary"></i>Status
-    </label>
-    <select class="form-select form-select-sm rounded-2" id="challanStatus" name="challan_status">
+<div class="col-12 col-sm-6 col-md-4 col-lg-1">
+    <label class="report-filter-label" for="challanStatus">Status</label>
+    <select class="form-select report-form-control" id="challanStatus" name="challan_status">
         <?php foreach (['all' => 'All', 'unpaid' => 'Unpaid', 'partial' => 'Partial', 'paid' => 'Paid', 'overdue' => 'Overdue'] as $val => $lbl): ?>
             <option value="<?= $val ?>" <?= ($challanFilters['status'] ?? 'all') === $val ? 'selected' : '' ?>><?= $lbl ?></option>
         <?php endforeach; ?>
     </select>
-</div>
-<div class="col-12 col-sm-12 col-lg-3">
-    <label class="form-label font-size-12 fw-bold text-secondary mb-1" for="challanSearch">
-        <i class="fas fa-search me-1 text-muted"></i>Student / Challan #
-    </label>
-    <input class="form-control form-control-sm rounded-2" type="search" id="challanSearch" name="challan_search" maxlength="100" value="<?= htmlspecialchars($challanFilters['search'] ?? '', ENT_QUOTES, 'UTF-8') ?>" placeholder="Search student or roll #">
 </div>
 <?php
 $filter_fields_html = ob_get_clean();
@@ -302,18 +272,11 @@ $content_shell_id = '';
 $content_shell_header_html = '';
 
 include __DIR__ . '/components/report_content_shell.php';
+?>
 
-// -------------------------------------------------------------
-// 5. Audit & Source Disclosures
-// -------------------------------------------------------------
-$report_disclosures = [
-    '<strong>Issue Date Basis:</strong> Records are indexed by challan generation timestamp (<code>i.created_at</code>) and track the complete fee invoice lifecycle across all stages (unpaid, partial, paid, overdue).',
-    '<strong>FoxPro Compatibility:</strong> Serial generation conforms to legacy <code>voucher.scx</code> and <code>voucher1.frx</code> (<code>voucher_mas.dbf</code>) numbering templates: <code>YEAR - PADL(cno, 6, "0")</code>.',
-    '<strong>Tenant Isolation:</strong> Strictly scoped to this institution and active academic session. Invoices and tokens belong exclusively to this tenant.',
-];
-$report_warnings = [];
-if (!empty($challanData['is_truncated'])) {
-    $report_warnings[] = 'Showing the newest 1,000 matching challans. Narrow the date range or filters, or use <strong>Export CSV</strong> to download up to 10,000 matching records.';
-}
-
-include __DIR__ . '/components/report_disclosure.php';
+<?php if (!empty($challanData['is_truncated'])): ?>
+    <div class="alert alert-warning py-2 px-3 font-size-12 rounded-2 mt-3 d-flex align-items-center gap-2">
+        <i class="fas fa-exclamation-triangle flex-shrink-0 text-warning"></i>
+        <span>Showing the newest 1,000 matching challans. Narrow the date range or filters, or use <strong>Export CSV</strong> to download up to 10,000 matching records.</span>
+    </div>
+<?php endif; ?>

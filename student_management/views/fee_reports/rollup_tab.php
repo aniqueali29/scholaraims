@@ -76,31 +76,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
             </div>
         </div>
 
-        <?php
-        $context_items = [
-            [
-                'icon' => 'fas fa-calendar-alt',
-                'icon_color' => 'text-primary',
-                'label' => 'Period',
-                'value' => ($range['label'] ?? 'Period') . ' (' . ($range['start'] ?? '') . ' – ' . ($range['end'] ?? '') . ')',
-            ],
-            [
-                'icon' => $reconStatus === 'HEALTHY' ? 'fas fa-check-circle' : 'fas fa-exclamation-triangle',
-                'icon_color' => $reconStatus === 'HEALTHY' ? 'text-success' : 'text-warning',
-                'label' => 'Ledgers Reconciled',
-                'value' => $reconStatus === 'HEALTHY' ? 'Yes' : 'Review Recommended',
-                'class' => $reconStatus === 'HEALTHY' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning border border-warning-subtle',
-            ],
-            [
-                'icon' => 'fas fa-layer-group',
-                'icon_color' => 'text-info',
-                'label' => 'Scope',
-                'value' => 'Fees, Expenses, Payroll, Daybook',
-            ],
-        ];
-        $context_note = 'Consolidated cross-module financial rollup for executive administration.';
-        include __DIR__ . '/components/report_context.php';
-        ?>
+
 
         <!-- Reconciliation Alerts (if any) -->
         <?php if (!empty($warnings)): ?>
@@ -481,14 +457,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
             </div>
         </div>
 
-        <?php
-        $report_disclosures = [
-            'Executive finance rollup joins fee billing, cashier collections, operating expenses, disbursed staff payroll, and Daybook postings.',
-            'Net operating surplus reflects realized fee collections less recorded operational vouchers and finalized payroll runs in the selected period.',
-            'Student receivables and statutory obligations reflect cumulative active session obligations.',
-        ];
-        include __DIR__ . '/components/report_disclosure.php';
-        ?>
+
 
     </div>
 </div>

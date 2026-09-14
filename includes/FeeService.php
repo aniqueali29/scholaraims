@@ -1246,6 +1246,13 @@ class FeeService {
     public static function exportConcessionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = 'Institution'): void {
         FeeReportService::exportConcessionCsv($conn, $institutionId, $sessionId, $filters, $instTz, $institutionName);
     }
+
+    /**
+     * Centralized academic class / year options for Finance & Fee Reports.
+     */
+    public static function getClassYearOptions(mysqli $conn, int $institutionId, ?int $sessionId = null): array {
+        return FeeReportService::getClassYearOptions($conn, $institutionId, $sessionId);
+    }
     // =========================================================================
     // SECTION 10: Challan & Voucher Printing (FeePrintService)
     // =========================================================================
