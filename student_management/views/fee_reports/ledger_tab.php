@@ -66,7 +66,7 @@ $aging = $ledger['receivable_aging'] ?? [
 ];
 ?>
 
-<div class="card border-0 shadow-sm rounded-4 fee-report-main-card">
+<div class="card border-0 shadow-sm rounded-3 fee-report-main-card">
     <div class="card-body p-4">
         <!-- Tab Section Header -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
@@ -133,6 +133,32 @@ $aging = $ledger['receivable_aging'] ?? [
                 </div>
             </div>
         </div>
+
+        <?php
+        $context_items = [
+            [
+                'icon' => 'fas fa-link',
+                'icon_color' => 'text-primary',
+                'label' => 'Audit Scope',
+                'value' => 'Fee-to-Voucher Bridge',
+            ],
+            [
+                'icon' => 'fas fa-book',
+                'icon_color' => 'text-success',
+                'label' => 'Authority',
+                'value' => 'Accounting Daybook',
+            ],
+            [
+                'icon' => !empty($trialBalance['is_balanced']) ? 'fas fa-check-circle' : 'fas fa-exclamation-triangle',
+                'icon_color' => !empty($trialBalance['is_balanced']) ? 'text-success' : 'text-danger',
+                'label' => 'Trial Balance',
+                'value' => !empty($trialBalance['is_balanced']) ? 'Balanced' : ('Var: PKR ' . number_format(abs($trialBalance['difference']), 2)),
+                'class' => !empty($trialBalance['is_balanced']) ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle',
+            ],
+        ];
+        $context_note = 'Operational fee audit; authoritative chart of accounts and vouchers reside in Daybook.';
+        include __DIR__ . '/components/report_context.php';
+        ?>
 
         <!-- Accounting Domain Separation Notice -->
         <div class="alert alert-light border border-secondary-subtle rounded-3 p-3 mb-4 shadow-sm">
@@ -202,7 +228,7 @@ $aging = $ledger['receivable_aging'] ?? [
 
             <!-- 1. TRIAL BALANCE SUBTAB -->
             <div class="tab-pane fade" id="subtab-trial-balance" role="tabpanel" aria-labelledby="subtab-trial-balance-btn">
-                <div class="alert <?= $trialBalance['is_balanced'] ? 'alert-success border-success-subtle bg-success-subtle' : 'alert-danger border-danger-subtle bg-danger-subtle' ?> d-flex align-items-center justify-content-between p-3 rounded-3 mb-3">
+                <div class="alert <?= $trialBalance['is_balanced'] ? 'alert-success border-success-subtle bg-success-subtle' : 'alert-danger border-danger-subtle bg-danger-subtle' ?> d-flex align-items-center justify-content-between p-3 rounded-2 mb-3">
                     <div class="d-flex align-items-center">
                         <i class="fas <?= $trialBalance['is_balanced'] ? 'fa-check-circle text-success' : 'fa-triangle-exclamation text-danger' ?> fa-lg me-3"></i>
                         <div>
@@ -222,8 +248,8 @@ $aging = $ledger['receivable_aging'] ?? [
                     </div>
                 </div>
 
-                <div class="table-responsive rounded-3 border">
-                    <table class="table table-hover align-middle mb-0 font-size-13" id="trialBalanceTable">
+                <div class="table-responsive rounded-2 border">
+                    <table class="table table-hover align-middle mb-0 font-size-13 fee-report-table" id="trialBalanceTable">
                         <thead class="table-light">
                             <tr>
                                 <th class="ps-3">Account Code</th>
@@ -290,33 +316,33 @@ $aging = $ledger['receivable_aging'] ?? [
             <div class="tab-pane fade" id="subtab-cash-book" role="tabpanel" aria-labelledby="subtab-cash-book-btn">
                 <div class="row g-3 mb-4">
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-muted font-size-12 fw-semibold">Opening Balance</span>
                             <h5 class="fw-bold text-dark mt-1 mb-0">PKR <?= number_format($cashBook['opening_balance'], 2) ?></h5>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-success font-size-12 fw-semibold">Cash Receipts (Dr)</span>
                             <h5 class="fw-bold text-success mt-1 mb-0">+ PKR <?= number_format($cashBook['total_receipts'], 2) ?></h5>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-danger font-size-12 fw-semibold">Cash Payments (Cr)</span>
                             <h5 class="fw-bold text-danger mt-1 mb-0">- PKR <?= number_format($cashBook['total_payments'], 2) ?></h5>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-primary-subtle rounded-3 p-3">
+                        <div class="card border border-primary-subtle bg-primary-subtle rounded-2 p-3">
                             <span class="text-primary font-size-12 fw-semibold">Closing Balance</span>
                             <h5 class="fw-bold text-primary mt-1 mb-0">PKR <?= number_format($cashBook['closing_balance'], 2) ?></h5>
                         </div>
                     </div>
                 </div>
 
-                <div class="table-responsive rounded-3 border">
-                    <table class="table table-hover align-middle mb-0 font-size-13" id="cashBookTable">
+                <div class="table-responsive rounded-2 border">
+                    <table class="table table-hover align-middle mb-0 font-size-13 fee-report-table" id="cashBookTable">
                         <thead class="table-light">
                             <tr>
                                 <th class="ps-3">Date</th>
@@ -366,33 +392,33 @@ $aging = $ledger['receivable_aging'] ?? [
             <div class="tab-pane fade" id="subtab-bank-book" role="tabpanel" aria-labelledby="subtab-bank-book-btn">
                 <div class="row g-3 mb-4">
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-muted font-size-12 fw-semibold">Opening Balance</span>
                             <h5 class="fw-bold text-dark mt-1 mb-0">PKR <?= number_format($bankBook['opening_balance'], 2) ?></h5>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-info font-size-12 fw-semibold">Bank Receipts (Dr)</span>
                             <h5 class="fw-bold text-info mt-1 mb-0">+ PKR <?= number_format($bankBook['total_receipts'], 2) ?></h5>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-danger font-size-12 fw-semibold">Bank Payments (Cr)</span>
                             <h5 class="fw-bold text-danger mt-1 mb-0">- PKR <?= number_format($bankBook['total_payments'], 2) ?></h5>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-info-subtle rounded-3 p-3">
+                        <div class="card border border-info-subtle bg-info-subtle rounded-2 p-3">
                             <span class="text-info-emphasis font-size-12 fw-semibold">Closing Balance</span>
                             <h5 class="fw-bold text-info-emphasis mt-1 mb-0">PKR <?= number_format($bankBook['closing_balance'], 2) ?></h5>
                         </div>
                     </div>
                 </div>
 
-                <div class="table-responsive rounded-3 border">
-                    <table class="table table-hover align-middle mb-0 font-size-13" id="bankBookTable">
+                <div class="table-responsive rounded-2 border">
+                    <table class="table table-hover align-middle mb-0 font-size-13 fee-report-table" id="bankBookTable">
                         <thead class="table-light">
                             <tr>
                                 <th class="ps-3">Date</th>
@@ -442,27 +468,27 @@ $aging = $ledger['receivable_aging'] ?? [
             <div class="tab-pane fade" id="subtab-voucher-summary" role="tabpanel" aria-labelledby="subtab-voucher-summary-btn">
                 <div class="row g-3 mb-4">
                     <div class="col-sm-6 col-lg-4">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-muted font-size-12 fw-semibold">Total Vouchers Posted</span>
                             <h5 class="fw-bold text-dark mt-1 mb-0"><?= number_format($voucherSummary['total_vouchers']) ?></h5>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-4">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-primary font-size-12 fw-semibold">Total Debits</span>
                             <h5 class="fw-bold text-primary mt-1 mb-0">PKR <?= number_format($voucherSummary['total_debit'], 2) ?></h5>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-4">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-info font-size-12 fw-semibold">Total Credits</span>
                             <h5 class="fw-bold text-info mt-1 mb-0">PKR <?= number_format($voucherSummary['total_credit'], 2) ?></h5>
                         </div>
                     </div>
                 </div>
 
-                <div class="table-responsive rounded-3 border">
-                    <table class="table table-hover align-middle mb-0 font-size-13" id="voucherSummaryTable">
+                <div class="table-responsive rounded-2 border">
+                    <table class="table table-hover align-middle mb-0 font-size-13 fee-report-table" id="voucherSummaryTable">
                         <thead class="table-light">
                             <tr>
                                 <th class="ps-3">Type Code</th>
@@ -515,28 +541,28 @@ $aging = $ledger['receivable_aging'] ?? [
             <div class="tab-pane fade show active" id="subtab-fee-recon" role="tabpanel" aria-labelledby="subtab-fee-recon-btn">
                 <div class="row g-3 mb-4">
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-muted font-size-12 fw-semibold">Captured Collections</span>
                             <h5 class="fw-bold text-dark mt-1 mb-0">PKR <?= number_format($feeRecon['total_payments_amount'], 2) ?></h5>
                             <span class="font-size-11 text-muted"><?= number_format($feeRecon['total_payments_count']) ?> payment(s)</span>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-muted font-size-12 fw-semibold">Daybook Vouchers</span>
                             <h5 class="fw-bold text-dark mt-1 mb-0">PKR <?= number_format($feeRecon['total_vouchers_amount'], 2) ?></h5>
                             <span class="font-size-11 text-muted">Posted from fee hooks</span>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 bg-success-subtle rounded-3 p-3">
+                        <div class="card border border-success-subtle bg-success-subtle rounded-2 p-3">
                             <span class="text-success font-size-12 fw-semibold">Reconciliation Rate</span>
                             <h5 class="fw-bold text-success mt-1 mb-0"><?= number_format($feeRecon['reconciliation_rate'], 1) ?>%</h5>
                             <span class="font-size-11 text-success"><?= number_format($feeRecon['reconciled_count']) ?> reconciled</span>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-3">
-                        <div class="card border-0 <?= ($feeRecon['missing_count'] > 0 || $feeRecon['mismatch_count'] > 0) ? 'bg-danger-subtle' : 'bg-light-subtle' ?> rounded-3 p-3">
+                        <div class="card border <?= ($feeRecon['missing_count'] > 0 || $feeRecon['mismatch_count'] > 0) ? 'border-danger-subtle bg-danger-subtle' : 'border bg-white shadow-none' ?> rounded-2 p-3">
                             <span class="<?= ($feeRecon['missing_count'] > 0 || $feeRecon['mismatch_count'] > 0) ? 'text-danger' : 'text-muted' ?> font-size-12 fw-semibold">Discrepancies</span>
                             <h5 class="fw-bold <?= ($feeRecon['missing_count'] > 0 || $feeRecon['mismatch_count'] > 0) ? 'text-danger' : 'text-dark' ?> mt-1 mb-0">
                                 <?= number_format($feeRecon['missing_count'] + $feeRecon['mismatch_count']) ?>
@@ -546,8 +572,8 @@ $aging = $ledger['receivable_aging'] ?? [
                     </div>
                 </div>
 
-                <div class="table-responsive rounded-3 border">
-                    <table class="table table-hover align-middle mb-0 font-size-13" id="feeReconTable">
+                <div class="table-responsive rounded-2 border">
+                    <table class="table table-hover align-middle mb-0 font-size-13 fee-report-table" id="feeReconTable">
                         <thead class="table-light">
                             <tr>
                                 <th class="ps-3">Payment Date</th>
@@ -613,14 +639,14 @@ $aging = $ledger['receivable_aging'] ?? [
             <div class="tab-pane fade" id="subtab-aging" role="tabpanel" aria-labelledby="subtab-aging-btn">
                 <div class="row g-3 mb-4">
                     <div class="col-sm-6 col-lg-4">
-                        <div class="card border-0 bg-danger-subtle rounded-3 p-3">
+                        <div class="card border border-danger-subtle bg-danger-subtle rounded-2 p-3">
                             <span class="text-danger font-size-12 fw-semibold">Total Open Receivables</span>
                             <h5 class="fw-bold text-danger mt-1 mb-0">PKR <?= number_format($aging['total_receivables'], 2) ?></h5>
                             <span class="font-size-11 text-muted"><?= number_format($aging['total_invoices']) ?> unpaid / partial invoices</span>
                         </div>
                     </div>
                     <div class="col-sm-6 col-lg-8">
-                        <div class="card border-0 bg-light-subtle rounded-3 p-3">
+                        <div class="card border bg-white shadow-none rounded-2 p-3">
                             <span class="text-muted font-size-12 fw-semibold mb-2 d-block">Aging Portfolio Distribution</span>
                             <div class="progress" style="height: 14px;">
                                 <?php foreach ($aging['buckets'] as $b): ?>
@@ -645,7 +671,7 @@ $aging = $ledger['receivable_aging'] ?? [
                 <div class="row g-3 mb-4">
                     <?php foreach ($aging['buckets'] as $b): ?>
                         <div class="col-sm-6 col-md-4 col-lg">
-                            <div class="card border border-<?= $b['badge'] ?>-subtle rounded-3 p-3 text-center">
+                            <div class="card border border-<?= $b['badge'] ?>-subtle rounded-2 p-3 text-center">
                                 <span class="badge bg-<?= $b['badge'] ?>-subtle text-<?= $b['badge'] ?> border border-<?= $b['badge'] ?>-subtle mb-2">
                                     <?= htmlspecialchars($b['label']) ?>
                                 </span>
@@ -657,8 +683,8 @@ $aging = $ledger['receivable_aging'] ?? [
                 </div>
 
                 <!-- Aged Receivables Detail Table -->
-                <div class="table-responsive rounded-3 border">
-                    <table class="table table-hover align-middle mb-0 font-size-13" id="receivableAgingTable">
+                <div class="table-responsive rounded-2 border">
+                    <table class="table table-hover align-middle mb-0 font-size-13 fee-report-table" id="receivableAgingTable">
                         <thead class="table-light">
                             <tr>
                                 <th class="ps-3">Student</th>
@@ -715,5 +741,14 @@ $aging = $ledger['receivable_aging'] ?? [
             </div>
 
         </div>
+
+        <?php
+        $report_disclosures = [
+            'Student fee reports provide an operational fee-to-voucher audit trail and receivable aging for bursar and administration workflows.',
+            'Authoritative double-entry vouchers (CRV, BRV, CPV, BPV, JV), general ledger accounts, and audit logs are governed by the Accounting Daybook.',
+            'Trial balance, cash book, and bank book sub-views are synchronized read-only reflections of posted Daybook entries.',
+        ];
+        include __DIR__ . '/components/report_disclosure.php';
+        ?>
     </div>
 </div>

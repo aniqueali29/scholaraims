@@ -570,6 +570,561 @@ test.describe('Fee Reports dedicated pages and sidebar navigation', () => {
     errors.assertNoErrors();
   });
 
+  test('44.09g: Fee Head Summary standardized layout on desktop (1366x768) and mobile (390x844)', async ({ page }, testInfo) => {
+    const errors = new ErrorMonitor(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('fee-reports/fee-heads', { waitUntil: 'domcontentloaded' });
+
+    // Page shell & active report
+    const reportPage = page.locator('.fee-reports-page-wrap');
+    await expect(reportPage).toBeVisible({ timeout: 15000 });
+    await expect(reportPage).toHaveAttribute('data-active-report', 'fee-heads');
+
+    // Exactly one page title rendered, no inner duplicate title
+    const pageTitles = page.locator('.sa-page-header .sa-page-title');
+    await expect(pageTitles).toHaveCount(1);
+    await expect(pageTitles).toHaveText('Fee Head Summary');
+    await expect(page.locator('#tab-fee-heads h5:has-text("Fee Heads Summary")')).toHaveCount(0);
+
+    // Header actions: Export dropdown with fee heads PDF and CSV options
+    const exportDropdown = page.locator('.sa-btn-export');
+    await expect(exportDropdown).toBeVisible();
+    await exportDropdown.click();
+    await expect(page.locator('[data-fee-heads-export="pdf"]')).toBeVisible();
+    await expect(page.locator('[data-fee-heads-export="csv"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // No tab strip or directory
+    await expect(page.locator('.fee-reports-tabs-wrap')).toHaveCount(0);
+    await expect(page.locator('#reportDirectoryGrid')).toHaveCount(0);
+
+    // Sidebar: submenu expanded and fee-heads link active
+    const submenu = page.locator('#submenu-fee-reports');
+    await expect(submenu).toHaveClass(/show|in/);
+    const feeHeadsLink = submenu.locator('[data-module="fee_reports.php?report=fee-heads"]');
+    await expect(feeHeadsLink).toHaveClass(/active/);
+
+    // Report context strip
+    const contextStrip = page.locator('.report-context-strip');
+    await expect(contextStrip).toBeVisible();
+    await expect(contextStrip).toContainText('Date Basis');
+    await expect(contextStrip).toContainText('i.created_at');
+
+    // Category filter pills
+    const filterPills = page.locator('#tab-fee-heads [data-fee-heads-filter]');
+    await expect(filterPills).toHaveCount(4);
+    await expect(page.locator('[data-fee-heads-filter="all"]')).toBeVisible();
+    await expect(page.locator('[data-fee-heads-filter="tuition_academic"]')).toBeVisible();
+    await expect(page.locator('[data-fee-heads-filter="other_auxiliary"]')).toBeVisible();
+    await expect(page.locator('[data-fee-heads-filter="sbte_board"]')).toBeVisible();
+
+    // Toggle filter pill
+    await page.locator('[data-fee-heads-filter="tuition_academic"]').click();
+    await expect(page.locator('[data-fee-heads-filter="tuition_academic"]')).toHaveClass(/active/);
+    await page.locator('[data-fee-heads-filter="all"]').click();
+    await expect(page.locator('[data-fee-heads-filter="all"]')).toHaveClass(/active/);
+
+    // KPI grid: 4 cards with expected headings
+    const kpiCards = page.locator('#tab-fee-heads .fee-report-kpi-card');
+    await expect(kpiCards).toHaveCount(4);
+    await expect(kpiCards.nth(0)).toContainText('Fee Heads Active');
+    await expect(kpiCards.nth(1)).toContainText('Total Net Billed');
+    await expect(kpiCards.nth(2)).toContainText('Paid to Date');
+    await expect(kpiCards.nth(3)).toContainText('Outstanding Balance');
+
+    // Primary table shell & feeHeadsTable
+    await expect(page.locator('#feeHeadsTable')).toBeVisible();
+
+    // Disclosure note
+    await expect(page.locator('#tab-fee-heads .report-disclosure-note')).toBeVisible();
+    await expect(page.locator('#tab-fee-heads .report-disclosure-note')).toContainText('Itemized Ledger Authority');
+
+    // Desktop screenshot
+    await page.screenshot({ path: testInfo.outputPath('fee-heads-desktop.png'), fullPage: true });
+
+    // Mobile containment
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#feeHeadsTable')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Mobile screenshot
+    await page.screenshot({ path: testInfo.outputPath('fee-heads-mobile.png'), fullPage: true });
+
+    // Browser reload preserves canonical /fee-reports/fee-heads
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/fee-reports\/fee-heads/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'fee-heads');
+
+    errors.assertNoErrors();
+  });
+
+  test('44.09h: Other Fee Register standardized layout on desktop (1366x768) and mobile (390x844)', async ({ page }, testInfo) => {
+    const errors = new ErrorMonitor(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('fee-reports/other-fees', { waitUntil: 'domcontentloaded' });
+
+    // Page shell & active report
+    const reportPage = page.locator('.fee-reports-page-wrap');
+    await expect(reportPage).toBeVisible({ timeout: 15000 });
+    await expect(reportPage).toHaveAttribute('data-active-report', 'other-fees');
+
+    // Exactly one page title rendered, no inner duplicate title
+    const pageTitles = page.locator('.sa-page-header .sa-page-title');
+    await expect(pageTitles).toHaveCount(1);
+    await expect(pageTitles).toHaveText('Other Fee Register');
+    await expect(page.locator('#tab-other-fees h5:has-text("Other Fee Register")')).toHaveCount(0);
+
+    // Header actions: Export CSV button
+    await expect(page.locator('#exportOtherFeeRegisterBtn')).toBeVisible();
+    await expect(page.locator('#exportOtherFeeRegisterBtn')).toHaveAttribute('href', /export_other_fee_csv/);
+
+    // No tab strip or directory
+    await expect(page.locator('.fee-reports-tabs-wrap')).toHaveCount(0);
+    await expect(page.locator('#reportDirectoryGrid')).toHaveCount(0);
+
+    // Sidebar: submenu expanded and other-fees link active
+    const submenu = page.locator('#submenu-fee-reports');
+    await expect(submenu).toHaveClass(/show|in/);
+    const otherFeesLink = submenu.locator('[data-module="fee_reports.php?report=other-fees"]');
+    await expect(otherFeesLink).toHaveClass(/active/);
+
+    // Report context strip
+    const contextStrip = page.locator('.report-context-strip');
+    await expect(contextStrip).toBeVisible();
+    await expect(contextStrip).toContainText('Date Basis');
+    await expect(contextStrip).toContainText('Invoice Issue Date');
+
+    // Filter panel
+    await expect(page.locator('#otherFeeFilterForm')).toBeVisible();
+    await expect(page.locator('#otherFeeStartDate')).toBeVisible();
+    await expect(page.locator('#otherFeeEndDate')).toBeVisible();
+    await expect(page.locator('#otherFeeCategory')).toBeVisible();
+    await expect(page.locator('#otherFeeBalanceStatus')).toBeVisible();
+    await expect(page.locator('#otherFeeTechnology')).toBeVisible();
+    await expect(page.locator('#otherFeeShift')).toBeVisible();
+    await expect(page.locator('#otherFeeAcademicYear')).toBeVisible();
+    await expect(page.locator('#otherFeeSearch')).toBeVisible();
+    await expect(page.locator('#otherFeeResetBtn')).toBeVisible();
+
+    // KPI grid: 4 cards with expected headings
+    const kpiCards = page.locator('#tab-other-fees .fee-report-kpi-card');
+    await expect(kpiCards).toHaveCount(4);
+    await expect(kpiCards.nth(0)).toContainText('Total Charges');
+    await expect(kpiCards.nth(1)).toContainText('Gross Billed');
+    await expect(kpiCards.nth(2)).toContainText('Collected');
+    await expect(kpiCards.nth(3)).toContainText('Outstanding');
+
+    // Primary table shell & otherFeeRegisterTable
+    await expect(page.locator('#otherFeeRegisterTable')).toBeVisible();
+
+    // Disclosure note
+    await expect(page.locator('#tab-other-fees .report-disclosure-note')).toBeVisible();
+    await expect(page.locator('#tab-other-fees .report-disclosure-note')).toContainText('FoxPro Parity');
+
+    // Desktop screenshot
+    await page.screenshot({ path: testInfo.outputPath('other-fees-desktop.png'), fullPage: true });
+
+    // Mobile containment
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#otherFeeRegisterTable')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Mobile screenshot
+    await page.screenshot({ path: testInfo.outputPath('other-fees-mobile.png'), fullPage: true });
+
+    // Browser reload preserves canonical /fee-reports/other-fees
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/fee-reports\/other-fees/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'other-fees');
+
+    errors.assertNoErrors();
+  });
+
+  test('44.09i: Concession & Freeship Register standardized layout on desktop (1366x768) and mobile (390x844)', async ({ page }, testInfo) => {
+    const errors = new ErrorMonitor(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('fee-reports/concessions', { waitUntil: 'domcontentloaded' });
+
+    // Page shell & active report
+    const reportPage = page.locator('.fee-reports-page-wrap');
+    await expect(reportPage).toBeVisible({ timeout: 15000 });
+    await expect(reportPage).toHaveAttribute('data-active-report', 'concessions');
+
+    // Exactly one page title rendered, no inner duplicate title
+    const pageTitles = page.locator('.sa-page-header .sa-page-title');
+    await expect(pageTitles).toHaveCount(1);
+    await expect(pageTitles).toHaveText('Concession & Freeship Register');
+    await expect(page.locator('#tab-concessions h5:has-text("Concession / Freeship Register")')).toHaveCount(0);
+
+    // Header actions: Export CSV button
+    await expect(page.locator('#exportConcessionRegisterBtn')).toBeVisible();
+    await expect(page.locator('#exportConcessionRegisterBtn')).toHaveAttribute('href', /export_concession_csv/);
+
+    // No tab strip or directory
+    await expect(page.locator('.fee-reports-tabs-wrap')).toHaveCount(0);
+    await expect(page.locator('#reportDirectoryGrid')).toHaveCount(0);
+
+    // Sidebar: submenu expanded and concessions link active
+    const submenu = page.locator('#submenu-fee-reports');
+    await expect(submenu).toHaveClass(/show|in/);
+    const concessionsLink = submenu.locator('[data-module="fee_reports.php?report=concessions"]');
+    await expect(concessionsLink).toHaveClass(/active/);
+
+    // Report context strip
+    const contextStrip = page.locator('.report-context-strip');
+    await expect(contextStrip).toBeVisible();
+    await expect(contextStrip).toContainText('Date Basis');
+    await expect(contextStrip).toContainText('i.created_at');
+
+    // Filter panel
+    await expect(page.locator('#concessionFilterForm')).toBeVisible();
+    await expect(page.locator('#concessionCategory')).toBeVisible();
+    await expect(page.locator('#concessionTechnology')).toBeVisible();
+    await expect(page.locator('#concessionAcademicYear')).toBeVisible();
+    await expect(page.locator('#concessionShift')).toBeVisible();
+    await expect(page.locator('#concessionStatus')).toBeVisible();
+    await expect(page.locator('#concessionSearch')).toBeVisible();
+    await expect(page.locator('#concessionResetBtn')).toBeVisible();
+
+    // KPI grid: 6 cards with expected headings
+    const kpiCards = page.locator('#tab-concessions .fee-report-kpi-card');
+    await expect(kpiCards).toHaveCount(6);
+    await expect(kpiCards.nth(0)).toContainText('Students on Concession');
+    await expect(kpiCards.nth(1)).toContainText('Gross Billed');
+    await expect(kpiCards.nth(2)).toContainText('Concessions Granted');
+    await expect(kpiCards.nth(3)).toContainText('Net Payable');
+    await expect(kpiCards.nth(4)).toContainText('Total Collected');
+    await expect(kpiCards.nth(5)).toContainText('Outstanding Balance');
+
+    // Primary table shell & concessionRegisterTable
+    await expect(page.locator('#concessionRegisterTable')).toBeVisible();
+
+    // Disclosure note
+    await expect(page.locator('#tab-concessions .report-disclosure-note')).toBeVisible();
+    await expect(page.locator('#tab-concessions .report-disclosure-note')).toContainText('Itemized Precedence');
+
+    // Desktop screenshot
+    await page.screenshot({ path: testInfo.outputPath('concessions-desktop.png'), fullPage: true });
+
+    // Mobile containment
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#concessionRegisterTable')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Mobile screenshot
+    await page.screenshot({ path: testInfo.outputPath('concessions-mobile.png'), fullPage: true });
+
+    // Filter form submission preserves route and table
+    await page.locator('#concessionFilterForm button[type="submit"]').click();
+    await expect(page).toHaveURL(/fee-reports\/concessions/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'concessions');
+    await expect(page.locator('#concessionRegisterTable')).toBeVisible({ timeout: 15000 });
+
+    // Browser reload preserves canonical /fee-reports/concessions
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/fee-reports\/concessions/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'concessions');
+
+    errors.assertNoErrors();
+  });
+
+  test('44.09j: Admit Card Clearance Audit standardized layout on desktop (1366x768) and mobile (390x844)', async ({ page }, testInfo) => {
+    const errors = new ErrorMonitor(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('fee-reports/admit-card-clearance', { waitUntil: 'domcontentloaded' });
+
+    // Page shell & active report
+    const reportPage = page.locator('.fee-reports-page-wrap');
+    await expect(reportPage).toBeVisible({ timeout: 15000 });
+    await expect(reportPage).toHaveAttribute('data-active-report', 'admit-card-clearance');
+
+    // Exactly one page title rendered, no inner duplicate title
+    const pageTitles = page.locator('.sa-page-header .sa-page-title');
+    await expect(pageTitles).toHaveCount(1);
+    await expect(pageTitles).toHaveText('Admit Card Clearance Audit');
+    await expect(page.locator('#tab-clearance h5:has-text("Exam / Admit-Card Clearance Report")')).toHaveCount(0);
+
+    // Header actions: Export CSV button
+    await expect(page.locator('#exportAdmitCardClearanceBtn')).toBeVisible();
+    await expect(page.locator('#exportAdmitCardClearanceBtn')).toHaveAttribute('href', /export_admit_card_clearance_csv/);
+
+    // No tab strip or directory
+    await expect(page.locator('.fee-reports-tabs-wrap')).toHaveCount(0);
+    await expect(page.locator('#reportDirectoryGrid')).toHaveCount(0);
+
+    // Sidebar: submenu expanded and admit-card-clearance link active
+    const submenu = page.locator('#submenu-fee-reports');
+    await expect(submenu).toHaveClass(/show|in/);
+    const clearanceLink = submenu.locator('[data-module="fee_reports.php?report=admit-card-clearance"]');
+    await expect(clearanceLink).toHaveClass(/active/);
+
+    // Report context strip
+    const contextStrip = page.locator('.report-context-strip');
+    await expect(contextStrip).toBeVisible();
+    await expect(contextStrip).toContainText('Policy');
+    await expect(contextStrip).toContainText('Evaluation Scope');
+
+    // Filter panel
+    await expect(page.locator('#admitCardClearanceFilterForm')).toBeVisible();
+    await expect(page.locator('#clearancePolicy')).toBeVisible();
+    await expect(page.locator('#clearanceRuleGroup')).toBeVisible();
+    await expect(page.locator('#clearanceStatus')).toBeVisible();
+    await expect(page.locator('#clearanceTechnology')).toBeVisible();
+    await expect(page.locator('#clearanceAcademicYear')).toBeVisible();
+    await expect(page.locator('#clearanceShift')).toBeVisible();
+    await expect(page.locator('#clearanceSearch')).toBeVisible();
+    await expect(page.locator('#admitCardClearanceResetBtn')).toBeVisible();
+
+    // KPI grid: 4 cards with expected headings
+    const kpiCards = page.locator('#tab-clearance .fee-report-kpi-card');
+    await expect(kpiCards).toHaveCount(4);
+    await expect(kpiCards.nth(0)).toContainText('Students');
+    await expect(kpiCards.nth(1)).toContainText('Eligible');
+    await expect(kpiCards.nth(2)).toContainText('Blocked');
+    await expect(kpiCards.nth(3)).toContainText('Rule Balance');
+
+    // Primary table shell & admitCardClearanceTable
+    await expect(page.locator('#admitCardClearanceTable')).toBeVisible();
+
+    // Disclosure note
+    await expect(page.locator('#tab-clearance .report-disclosure-note')).toBeVisible();
+    await expect(page.locator('#tab-clearance .report-disclosure-note')).toContainText('Fail-Closed Evaluation');
+
+    // Desktop screenshot
+    await page.screenshot({ path: testInfo.outputPath('admit-card-clearance-desktop.png'), fullPage: true });
+
+    // Mobile containment
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#admitCardClearanceTable')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Mobile screenshot
+    await page.screenshot({ path: testInfo.outputPath('admit-card-clearance-mobile.png'), fullPage: true });
+
+    // Browser reload preserves canonical /fee-reports/admit-card-clearance
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/fee-reports\/admit-card-clearance/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'admit-card-clearance');
+
+    errors.assertNoErrors();
+  });
+
+  test('44.09k: Finance Overview standardized layout on desktop (1366x768) and mobile (390x844)', async ({ page }, testInfo) => {
+    const errors = new ErrorMonitor(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('fee-reports/overview', { waitUntil: 'domcontentloaded' });
+
+    // Page shell & active report
+    const reportPage = page.locator('.fee-reports-page-wrap');
+    await expect(reportPage).toBeVisible({ timeout: 15000 });
+    await expect(reportPage).toHaveAttribute('data-active-report', 'overview');
+
+    // Page title
+    const pageTitles = page.locator('.sa-page-header .sa-page-title');
+    await expect(pageTitles).toHaveCount(1);
+    await expect(pageTitles).toHaveText('Fee Analytics Dashboard');
+
+    // Header actions: Export dropdown
+    const exportDropdown = page.locator('.sa-btn-export');
+    await expect(exportDropdown).toBeVisible();
+    await exportDropdown.click();
+    await expect(page.locator('[data-fee-reports-action="export-pdf"]')).toBeVisible();
+    await expect(page.locator('[data-fee-reports-action="export-csv"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Quick navigation anchors exist and function
+    const quickNav = page.locator('.fee-reports-quick-nav');
+    await expect(quickNav).toBeVisible();
+    await expect(page.locator('#tab-collections-btn')).toBeVisible();
+    await expect(page.locator('#tab-defaulters-btn')).toBeVisible();
+    await expect(page.locator('#tab-fee-heads-btn')).toBeVisible();
+    await expect(page.locator('#tab-reconciliation-btn')).toBeVisible();
+    await expect(page.locator('#tab-ledger-btn')).toBeVisible();
+
+    // Context strip
+    const contextStrip = page.locator('.report-context-strip');
+    await expect(contextStrip).toBeVisible();
+    await expect(contextStrip).toContainText('Period:');
+    await expect(contextStrip).toContainText('Ledgers Reconciled:');
+    await expect(contextStrip).toContainText('Scope:');
+
+    // KPI cards (5 cards)
+    const kpiCards = page.locator('.fee-report-kpi-card');
+    await expect(kpiCards).toHaveCount(5);
+
+    // Breakdown cards (2 cards)
+    const breakdownCards = page.locator('.fee-report-breakdown-card');
+    await expect(breakdownCards).toHaveCount(2);
+    await expect(breakdownCards.first()).toContainText('Payment Methods');
+    await expect(breakdownCards.nth(1)).toContainText('Invoice Title Breakdown');
+
+    // Rollup reconciliation table
+    await expect(page.locator('#rollupReconTable')).toBeVisible();
+
+    // Disclosure note
+    await expect(page.locator('#tab-rollup .report-disclosure-note')).toBeVisible();
+    await expect(page.locator('#tab-rollup .report-disclosure-note')).toContainText('Executive finance rollup joins fee billing');
+
+    // Desktop screenshot
+    await page.screenshot({ path: testInfo.outputPath('overview-desktop.png'), fullPage: true });
+
+    // Mobile containment
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#rollupReconTable')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Mobile screenshot
+    await page.screenshot({ path: testInfo.outputPath('overview-mobile.png'), fullPage: true });
+
+    // Browser reload preserves canonical /fee-reports/overview
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/fee-reports\/overview/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'overview');
+
+    errors.assertNoErrors();
+  });
+
+  test('44.09l: Bank Reconciliation retirement notice on desktop (1366x768) and mobile (390x844)', async ({ page }, testInfo) => {
+    const errors = new ErrorMonitor(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('fee-reports/reconciliation', { waitUntil: 'domcontentloaded' });
+
+    // Page shell & active report
+    const reportPage = page.locator('.fee-reports-page-wrap');
+    await expect(reportPage).toBeVisible({ timeout: 15000 });
+    await expect(reportPage).toHaveAttribute('data-active-report', 'reconciliation');
+
+    // Page title
+    const pageTitles = page.locator('.sa-page-header .sa-page-title');
+    await expect(pageTitles).toHaveCount(1);
+    await expect(pageTitles).toHaveText('Fee-to-Voucher Reconciliation');
+
+    // Section heading & retirement alert
+    const reconPane = page.locator('#tab-reconciliation');
+    await expect(reconPane).toBeVisible();
+    await expect(reconPane.locator('h5').first()).toContainText('Bank Reconciliation (Retired / Historical Reference)');
+    await expect(reconPane).toContainText('Automated Statement Scroll Reconciliation Retired');
+
+    // Context strip
+    const contextStrip = page.locator('.report-context-strip');
+    await expect(contextStrip).toBeVisible();
+    await expect(contextStrip).toContainText('Status:');
+    await expect(contextStrip).toContainText('Active Authority:');
+    await expect(contextStrip).toContainText('General Ledger & Daybook');
+
+    // Stat boxes
+    const statBoxes = page.locator('.fee-recon-stat-box');
+    await expect(statBoxes).toHaveCount(3);
+
+    // Historical bank scroll table
+    await expect(page.locator('#bankScrollTable')).toBeVisible();
+
+    // Disclosure note
+    await expect(page.locator('#tab-reconciliation .report-disclosure-note')).toBeVisible();
+    await expect(page.locator('#tab-reconciliation .report-disclosure-note')).toContainText('Bank statement scroll automated reconciliation');
+
+    // Desktop screenshot
+    await page.screenshot({ path: testInfo.outputPath('reconciliation-desktop.png'), fullPage: true });
+
+    // Mobile containment
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#bankScrollTable')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Mobile screenshot
+    await page.screenshot({ path: testInfo.outputPath('reconciliation-mobile.png'), fullPage: true });
+
+    // Browser reload preserves canonical /fee-reports/reconciliation
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/fee-reports\/reconciliation/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'reconciliation');
+
+    // Verify Daybook CTA routes to Daybook reports pane without console/page errors
+    const daybookCta = page.locator('#tab-reconciliation a:has-text("Open Daybook Bank Book")').first();
+    await expect(daybookCta).toBeVisible();
+    await expect(daybookCta).toHaveAttribute('href', 'daybook?tab=reports');
+    await expect(daybookCta).toHaveAttribute('data-module', 'daybook.php?tab=reports');
+    await daybookCta.click();
+    await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
+    await expect(page).toHaveURL(/daybook\?tab=reports/);
+    await expect(page.locator('#pane-reports')).toBeVisible({ timeout: 15000 });
+
+    errors.assertNoErrors();
+  });
+
+  test('44.09m: Student Ledger Audit Bridge standardized layout on desktop (1366x768) and mobile (390x844)', async ({ page }, testInfo) => {
+    const errors = new ErrorMonitor(page);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.goto('fee-reports/student-ledger', { waitUntil: 'domcontentloaded' });
+
+    // Page shell & active report
+    const reportPage = page.locator('.fee-reports-page-wrap');
+    await expect(reportPage).toBeVisible({ timeout: 15000 });
+    await expect(reportPage).toHaveAttribute('data-active-report', 'student-ledger');
+
+    // Page title
+    const pageTitles = page.locator('.sa-page-header .sa-page-title');
+    await expect(pageTitles).toHaveCount(1);
+    await expect(pageTitles).toHaveText('Student Ledger & General Ledger Analytics');
+
+    // Section heading & domain notice
+    const ledgerPane = page.locator('#tab-ledger');
+    await expect(ledgerPane).toBeVisible();
+    await expect(ledgerPane.locator('h5').first()).toContainText('General Ledger & Daybook Analytics');
+    await expect(ledgerPane).toContainText('Accounting Domain Separation Notice');
+
+    // Context strip
+    const contextStrip = page.locator('.report-context-strip');
+    await expect(contextStrip).toBeVisible();
+    await expect(contextStrip).toContainText('Audit Scope:');
+    await expect(contextStrip).toContainText('Authority:');
+    await expect(contextStrip).toContainText('Accounting Daybook');
+
+    // Subtabs: all 6 exist
+    await expect(page.locator('#subtab-trial-balance-btn')).toBeVisible();
+    await expect(page.locator('#subtab-cash-book-btn')).toBeVisible();
+    await expect(page.locator('#subtab-bank-book-btn')).toBeVisible();
+    await expect(page.locator('#subtab-voucher-summary-btn')).toBeVisible();
+    await expect(page.locator('#subtab-fee-recon-btn')).toBeVisible();
+    await expect(page.locator('#subtab-aging-btn')).toBeVisible();
+
+    // Default active subtab: fee-recon
+    await expect(page.locator('#feeReconTable')).toBeVisible();
+
+    // Export Ledger dropdown
+    const exportDropdown = page.locator('#tab-ledger .dropdown-toggle:has-text("Export Ledger")');
+    await expect(exportDropdown).toBeVisible();
+
+    // Disclosure note
+    await expect(page.locator('#tab-ledger .report-disclosure-note')).toBeVisible();
+    await expect(page.locator('#tab-ledger .report-disclosure-note')).toContainText('Student fee reports provide an operational fee-to-voucher audit trail');
+
+    // Desktop screenshot
+    await page.screenshot({ path: testInfo.outputPath('student-ledger-desktop.png'), fullPage: true });
+
+    // Mobile containment
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('#feeReconTable')).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    // Mobile screenshot
+    await page.screenshot({ path: testInfo.outputPath('student-ledger-mobile.png'), fullPage: true });
+
+    // Browser reload preserves canonical /fee-reports/student-ledger
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/fee-reports\/student-ledger/);
+    await expect(page.locator('.fee-reports-page-wrap')).toHaveAttribute('data-active-report', 'student-ledger');
+
+    errors.assertNoErrors();
+  });
+
   test('44.10: Overview breakdowns and export preview preserve the reporting period', async ({ page }) => {
     const errors = new ErrorMonitor(page);
     await page.goto('fee-reports/overview?filter=this_month', { waitUntil: 'domcontentloaded' });

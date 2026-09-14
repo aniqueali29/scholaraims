@@ -10,7 +10,7 @@ $display_outstanding = $total_outstanding ?? $total_pending ?? 0.0;
 <!-- Summary Cards -->
 <div class="fee-report-kpi-grid mb-4" data-tour="reports-kpi-grid">
     <!-- Card 1: Total Billed -->
-    <div class="fee-report-kpi-card fee-report-kpi-billed" data-tour="reports-kpi-billed">
+    <div class="fee-report-kpi-card fee-report-kpi-billed rounded-2" data-tour="reports-kpi-billed">
         <div class="fee-report-kpi-head">
             <h6 class="fee-report-stat-label">Total Billed</h6>
             <div class="fee-report-stat-icon">
@@ -26,7 +26,7 @@ $display_outstanding = $total_outstanding ?? $total_pending ?? 0.0;
     </div>
 
     <!-- Card 2: Total Collected -->
-    <div class="fee-report-kpi-card fee-report-kpi-collected" data-tour="reports-kpi-collected">
+    <div class="fee-report-kpi-card fee-report-kpi-collected rounded-2" data-tour="reports-kpi-collected">
         <div class="fee-report-kpi-head">
             <h6 class="fee-report-stat-label">Total Collected</h6>
             <div class="fee-report-stat-icon">
@@ -42,7 +42,7 @@ $display_outstanding = $total_outstanding ?? $total_pending ?? 0.0;
     </div>
 
     <!-- Card 3: Discounts Granted -->
-    <div class="fee-report-kpi-card fee-report-kpi-discount" data-tour="reports-kpi-discount">
+    <div class="fee-report-kpi-card fee-report-kpi-discount rounded-2" data-tour="reports-kpi-discount">
         <div class="fee-report-kpi-head">
             <h6 class="fee-report-stat-label">Discounts Granted</h6>
             <div class="fee-report-stat-icon">
@@ -58,7 +58,7 @@ $display_outstanding = $total_outstanding ?? $total_pending ?? 0.0;
     </div>
 
     <!-- Card 4: Outstanding Balance -->
-    <div class="fee-report-kpi-card fee-report-kpi-pending" data-tour="reports-kpi-outstanding">
+    <div class="fee-report-kpi-card fee-report-kpi-pending rounded-2" data-tour="reports-kpi-outstanding">
         <div class="fee-report-kpi-head">
             <h6 class="fee-report-stat-label">Outstanding Balance</h6>
             <div class="fee-report-stat-icon">
@@ -75,7 +75,7 @@ $display_outstanding = $total_outstanding ?? $total_pending ?? 0.0;
     </div>
 
     <!-- Card 5: Collection Rate % -->
-    <div class="fee-report-kpi-card fee-report-kpi-rate" data-tour="reports-kpi-rate">
+    <div class="fee-report-kpi-card fee-report-kpi-rate rounded-2" data-tour="reports-kpi-rate">
         <div class="fee-report-kpi-head">
             <h6 class="fee-report-stat-label">Collection Rate</h6>
             <div class="fee-report-stat-icon">

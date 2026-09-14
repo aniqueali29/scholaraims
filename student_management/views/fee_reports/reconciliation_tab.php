@@ -29,7 +29,7 @@ $rows = $recon['rows'] ?? [];
 $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows'] > 0);
 ?>
 
-<div class="card border-0 shadow-sm rounded-4 fee-report-main-card">
+<div class="card border-0 shadow-sm rounded-3 fee-report-main-card">
     <div class="card-body p-4">
         <!-- Tab Section Header -->
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
@@ -51,6 +51,32 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
             </div>
         </div>
 
+        <?php
+        $context_items = [
+            [
+                'icon' => 'fas fa-archive',
+                'icon_color' => 'text-secondary',
+                'label' => 'Status',
+                'value' => 'Retired (v4.3.0)',
+                'class' => 'bg-secondary-subtle text-secondary border border-secondary-subtle',
+            ],
+            [
+                'icon' => 'fas fa-balance-scale',
+                'icon_color' => 'text-primary',
+                'label' => 'Active Authority',
+                'value' => 'General Ledger & Daybook',
+            ],
+            [
+                'icon' => 'fas fa-cash-register',
+                'icon_color' => 'text-success',
+                'label' => 'Direct Alternative',
+                'value' => 'Daily Cash Collection Register',
+            ],
+        ];
+        $context_note = 'Bank scroll statement uploads safely retired in v4.3.0.';
+        include __DIR__ . '/components/report_context.php';
+        ?>
+
         <!-- Prominent Retirement & Workflow Notice Alert -->
         <div class="alert alert-secondary border-secondary-subtle rounded-3 p-3 mb-4 d-flex align-items-start gap-3">
             <div class="fee-recon-stat-icon bg-secondary text-white rounded-circle flex-shrink-0" style="width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;">
@@ -65,10 +91,13 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
                     Automated bank statement scroll parsing and scroll upload actions were retired in ScholarAIMS v4.3.0 in favor of direct capture receipts and double-entry accounting. Bank transfers, online payments, and counter collections are recorded with transaction audit trails and reconciled directly in the <strong>General Ledger &amp; Daybook</strong> (Bank Book &amp; Cash Book).
                 </p>
                 <div class="d-flex flex-wrap gap-2">
-                    <a href="fee_reports.php?tab=ledger" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1 font-size-12 fw-semibold">
-                        <i class="fas fa-book-open me-1"></i> Open General Ledger &amp; Daybook
+                    <a href="daybook?tab=reports" data-module="daybook.php?tab=reports" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1 font-size-12 fw-semibold">
+                        <i class="fas fa-university me-1"></i> Open Daybook Bank Book
                     </a>
-                    <a href="fee_reports.php?tab=daily_cash" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 font-size-12 fw-semibold">
+                    <a href="fee-reports/student-ledger" data-module="fee_reports.php?report=student-ledger" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 font-size-12 fw-semibold">
+                        <i class="fas fa-book-open me-1"></i> Fee Ledger Audit Bridge
+                    </a>
+                    <a href="fee-reports/daily-cash" data-module="fee_reports.php?report=daily-cash" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1 font-size-12 fw-semibold">
                         <i class="fas fa-cash-register me-1"></i> View Daily Collection Register
                     </a>
                     <a href="fee_invoices.php" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 font-size-12 fw-semibold">
@@ -81,7 +110,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
         <!-- Historical Summary Cards (Preserved for compatibility and historical batches) -->
         <div class="row g-3 mb-4">
             <div class="col-12 col-md-4">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100 fee-recon-stat-box">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100 fee-recon-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Historical Scroll Batches</span>
                         <div class="fee-recon-stat-icon bg-secondary-subtle text-secondary">
@@ -98,7 +127,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
             </div>
 
             <div class="col-12 col-md-4">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100 fee-recon-stat-box">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100 fee-recon-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Legacy Realized Amount</span>
                         <div class="fee-recon-stat-icon bg-success-subtle text-success">
@@ -115,7 +144,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
             </div>
 
             <div class="col-12 col-md-4">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100 fee-recon-stat-box border-secondary-subtle">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100 fee-recon-stat-box border-secondary-subtle">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Reconciliation Architecture</span>
                         <div class="fee-recon-stat-icon bg-primary-subtle text-primary">
@@ -133,7 +162,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
         </div>
 
         <!-- Detailed Bank Scroll Records Table (Preserved DOM & IDs for tests) -->
-        <div class="table-responsive">
+        <div class="table-responsive rounded-2 border">
             <table class="table align-middle table-hover mb-0 fee-report-table" id="bankScrollTable" style="width: 100%;">
                 <thead class="table-light">
                     <tr>
@@ -163,11 +192,14 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
                                         No active or pending bank statement scrolls exist for this period. Direct payment transactions, online collections, and bank transfers are tracked via the <strong>Fee Collections</strong> and <strong>General Ledger</strong> tabs.
                                     </p>
                                     <div class="sa-table-empty-actions">
-                                        <a href="fee_reports.php?tab=collections" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold">
+                                        <a href="daybook?tab=reports" data-module="daybook.php?tab=reports" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1.5 fw-semibold">
+                                            <i class="fas fa-university me-1"></i> Open Daybook Bank Book
+                                        </a>
+                                        <a href="fee-reports/payments" data-module="fee_reports.php?report=payments" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold ms-1">
                                             <i class="fas fa-receipt me-1"></i> View Fee Collections
                                         </a>
-                                        <a href="fee_reports.php?tab=ledger" class="btn btn-sm btn-outline-success rounded-pill px-3 py-1.5 fw-semibold ms-1">
-                                            <i class="fas fa-book-open me-1"></i> View General Ledger &amp; Daybook
+                                        <a href="fee-reports/student-ledger" data-module="fee_reports.php?report=student-ledger" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 fw-semibold ms-1">
+                                            <i class="fas fa-book-open me-1"></i> Fee Ledger Bridge
                                         </a>
                                     </div>
                                 </div>
@@ -263,5 +295,14 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
                 </tbody>
             </table>
         </div>
+
+        <?php
+        $report_disclosures = [
+            'Bank statement scroll automated reconciliation and scroll uploads were safely retired in ScholarAIMS v4.3.0.',
+            'Direct capture receipts, online transfers, and bank counter collections post with transaction audit trails directly into General Ledger & Daybook vouchers.',
+            'Historical scroll records displayed above remain immutable for backward audit compliance.',
+        ];
+        include __DIR__ . '/components/report_disclosure.php';
+        ?>
     </div>
 </div>

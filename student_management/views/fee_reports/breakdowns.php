@@ -8,7 +8,7 @@
 <div class="row g-3 mb-4 fee-report-breakdowns-row" data-tour="reports-breakdowns">
     <!-- Payment Methods Breakdown -->
     <div class="col-lg-5 col-xl-4">
-        <div class="fee-report-breakdown-card h-100" data-tour="reports-payment-methods">
+        <div class="fee-report-breakdown-card rounded-2 h-100" data-tour="reports-payment-methods">
             <div class="fee-report-breakdown-header">
                 <h6 class="fee-report-breakdown-title mb-0">
                     <i class="fas fa-wallet text-primary me-2"></i>Payment Methods
@@ -75,7 +75,7 @@
 
     <!-- Fee Title / Head Breakdown -->
     <div class="col-lg-7 col-xl-8">
-        <div class="fee-report-breakdown-card h-100" data-tour="reports-invoice-titles">
+        <div class="fee-report-breakdown-card rounded-2 h-100" data-tour="reports-invoice-titles">
             <div class="fee-report-breakdown-header">
                 <div>
                     <h6 class="fee-report-breakdown-title mb-0">

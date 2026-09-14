@@ -12,7 +12,6 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
     'overview',
     'payments',
     'defaulters',
-    'fee-heads',
     'student-ledger',
 ], true);
 ?>
@@ -118,6 +117,83 @@ $showGeneralExport = in_array($active_report ?? 'overview', [
 ?>
 <div class="d-flex align-items-center gap-2">
     <a href="<?= htmlspecialchars($exportInstallmentBalancesUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" id="exportInstallmentBalancesBtn">
+        <i class="fas fa-file-csv me-1.5"></i> Export CSV
+    </a>
+</div>
+<?php elseif (($active_report ?? '') === 'fee-heads'): ?>
+<div class="dropdown">
+    <button type="button" class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle sa-btn-export" data-bs-toggle="dropdown" data-bs-display="static" data-bs-auto-close="true" aria-expanded="false" data-tour="reports-btn-export">
+        <i class="fas fa-file-export me-1.5"></i> Export
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu">
+        <li>
+            <button type="button" class="dropdown-item py-2" data-fee-heads-export="pdf">
+                <i class="fas fa-file-pdf me-2 text-danger"></i>Fee Heads (PDF)
+            </button>
+        </li>
+        <li><hr class="dropdown-divider"></li>
+        <li>
+            <button type="button" class="dropdown-item py-2" data-fee-heads-export="csv">
+                <i class="fas fa-file-csv me-2 text-success"></i>Fee Heads (CSV)
+            </button>
+        </li>
+    </ul>
+</div>
+<?php elseif (($active_report ?? '') === 'other-fees'):
+    $oFilters = $other_fee_report['filters'] ?? $other_fee_filters ?? [];
+    $exportOtherFeeUrl = $feeReportsExportController . '?' . http_build_query([
+        'action'                   => 'export_other_fee_csv',
+        'ajax'                     => 1,
+        'other_fee_start_date'     => $oFilters['start_date'] ?? '',
+        'other_fee_end_date'       => $oFilters['end_date'] ?? '',
+        'other_fee_category'       => $oFilters['category'] ?? 'all',
+        'other_fee_balance_status' => $oFilters['balance_status'] ?? 'all',
+        'other_fee_technology_id'  => $oFilters['technology_id'] ?? 0,
+        'other_fee_shift'          => $oFilters['shift'] ?? 'all',
+        'other_fee_academic_year'  => $oFilters['academic_year'] ?? 'all',
+        'other_fee_search'         => $oFilters['search'] ?? '',
+    ]);
+?>
+<div class="d-flex align-items-center gap-2">
+    <a href="<?= htmlspecialchars($exportOtherFeeUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" id="exportOtherFeeRegisterBtn">
+        <i class="fas fa-file-csv me-1.5"></i> Export CSV
+    </a>
+</div>
+<?php elseif (($active_report ?? '') === 'concessions'):
+    $concessionFilters = $concession_report['filters'] ?? $concession_filters ?? [];
+    $exportConcessionUrl = $feeReportsExportController . '?' . http_build_query([
+        'action'                   => 'export_concession_csv',
+        'ajax'                     => 1,
+        'concession_technology_id' => $concessionFilters['technology_id'] ?? 0,
+        'concession_shift'         => $concessionFilters['shift'] ?? 'all',
+        'concession_academic_year' => $concessionFilters['academic_year'] ?? 'all',
+        'concession_category'      => $concessionFilters['concession_category'] ?? 'all',
+        'concession_status'        => $concessionFilters['status'] ?? 'all',
+        'concession_search'        => $concessionFilters['search'] ?? '',
+    ]);
+?>
+<div class="d-flex align-items-center gap-2">
+    <a href="<?= htmlspecialchars($exportConcessionUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" id="exportConcessionRegisterBtn">
+        <i class="fas fa-file-csv me-1.5"></i> Export CSV
+    </a>
+</div>
+<?php elseif (($active_report ?? '') === 'admit-card-clearance'):
+    $clearanceFilters = $admit_card_clearance_report['filters'] ?? $clearance_filters ?? [];
+    $exportClearanceUrl = $feeReportsExportController . '?' . http_build_query([
+        'action'                  => 'export_admit_card_clearance_csv',
+        'ajax'                    => 1,
+        'clearance_policy_id'     => $clearanceFilters['policy_id'] ?? 0,
+        'clearance_rule_group'    => $clearanceFilters['rule_group'] ?? 'all',
+        'clearance_status'        => $clearanceFilters['clearance_status'] ?? 'all',
+        'clearance_technology_id' => $clearanceFilters['technology_id'] ?? 0,
+        'clearance_class_name'    => $clearanceFilters['class_name'] ?? '',
+        'clearance_shift'         => $clearanceFilters['shift'] ?? 'all',
+        'clearance_academic_year' => $clearanceFilters['academic_year'] ?? 'all',
+        'clearance_search'        => $clearanceFilters['search'] ?? '',
+    ]);
+?>
+<div class="d-flex align-items-center gap-2">
+    <a href="<?= htmlspecialchars($exportClearanceUrl, ENT_QUOTES, 'UTF-8') ?>" download class="btn btn-outline-success rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" id="exportAdmitCardClearanceBtn">
         <i class="fas fa-file-csv me-1.5"></i> Export CSV
     </a>
 </div>

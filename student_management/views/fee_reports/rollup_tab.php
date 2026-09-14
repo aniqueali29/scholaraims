@@ -36,11 +36,11 @@ $exportQuery = http_build_query([
 $directExportUrl = 'fee_reports.php?' . $exportQuery;
 ?>
 
-<div class="card border-0 shadow-sm rounded-4 fee-report-main-card">
+<div class="card border-0 shadow-sm rounded-3 fee-report-main-card">
     <div class="card-body p-4">
 
         <!-- Executive Section Header -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3 pb-3 border-bottom">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3 pb-3 border-bottom">
             <div>
                 <h5 class="fw-bold text-dark mb-1 d-flex align-items-center">
                     <i class="fas fa-chart-pie text-info me-2"></i>Executive Finance Rollup &amp; Overview
@@ -76,6 +76,32 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
             </div>
         </div>
 
+        <?php
+        $context_items = [
+            [
+                'icon' => 'fas fa-calendar-alt',
+                'icon_color' => 'text-primary',
+                'label' => 'Period',
+                'value' => ($range['label'] ?? 'Period') . ' (' . ($range['start'] ?? '') . ' – ' . ($range['end'] ?? '') . ')',
+            ],
+            [
+                'icon' => $reconStatus === 'HEALTHY' ? 'fas fa-check-circle' : 'fas fa-exclamation-triangle',
+                'icon_color' => $reconStatus === 'HEALTHY' ? 'text-success' : 'text-warning',
+                'label' => 'Ledgers Reconciled',
+                'value' => $reconStatus === 'HEALTHY' ? 'Yes' : 'Review Recommended',
+                'class' => $reconStatus === 'HEALTHY' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning border border-warning-subtle',
+            ],
+            [
+                'icon' => 'fas fa-layer-group',
+                'icon_color' => 'text-info',
+                'label' => 'Scope',
+                'value' => 'Fees, Expenses, Payroll, Daybook',
+            ],
+        ];
+        $context_note = 'Consolidated cross-module financial rollup for executive administration.';
+        include __DIR__ . '/components/report_context.php';
+        ?>
+
         <!-- Reconciliation Alerts (if any) -->
         <?php if (!empty($warnings)): ?>
             <div class="alert <?= $reconStatus === 'ACTION_REQUIRED' ? 'alert-danger-subtle text-danger border-danger' : 'alert-warning-subtle text-dark border-warning' ?> rounded-3 p-3 mb-4">
@@ -99,7 +125,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
         <div class="row g-3 mb-4">
             <!-- 1. Fee Collections -->
             <div class="col-12 col-sm-6 col-xl-4">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100 rollup-stat-box">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100 rollup-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Fee Collections (Net Inflow)</span>
                         <div class="rollup-stat-icon bg-success-subtle text-success">
@@ -118,7 +144,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
 
             <!-- 2. Operating Expenses -->
             <div class="col-12 col-sm-6 col-xl-4">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100 rollup-stat-box">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100 rollup-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Operating Expenses (Outflow)</span>
                         <div class="rollup-stat-icon bg-warning-subtle text-warning">
@@ -137,7 +163,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
 
             <!-- 3. Payroll Disbursed -->
             <div class="col-12 col-sm-6 col-xl-4">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100 rollup-stat-box">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100 rollup-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Net Payroll Disbursed</span>
                         <div class="rollup-stat-icon bg-info-subtle text-info">
@@ -156,7 +182,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
 
             <!-- 4. Net Operating Cashflow -->
             <div class="col-12 col-sm-6 col-xl-4">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100 rollup-stat-box">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100 rollup-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Net Operating Surplus</span>
                         <div class="rollup-stat-icon <?= $netOperatingSurplus >= 0 ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger' ?>">
@@ -174,7 +200,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
 
             <!-- 5. Pending Receivables -->
             <div class="col-12 col-sm-6 col-xl-4">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100 rollup-stat-box">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100 rollup-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Student Receivables Balance</span>
                         <div class="rollup-stat-icon bg-danger-subtle text-danger">
@@ -193,7 +219,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
 
             <!-- 6. Statutory Burden -->
             <div class="col-12 col-sm-6 col-xl-4">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100 rollup-stat-box">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100 rollup-stat-box">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <span class="text-uppercase text-muted font-size-11 fw-bold tracking-wider">Statutory Obligations</span>
                         <div class="rollup-stat-icon bg-secondary-subtle text-secondary">
@@ -215,7 +241,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
         <div class="row g-4 mb-4">
             <!-- Daybook Cash & Bank Movement -->
             <div class="col-12 col-lg-6">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100">
                     <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
                         <h6 class="fw-bold text-dark mb-0">
                             <i class="fas fa-book text-success me-2"></i>Daybook Movement Summary
@@ -265,7 +291,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
 
             <!-- Statutory Obligations Breakdown -->
             <div class="col-12 col-lg-6">
-                <div class="p-3 rounded-3 border bg-white shadow-none h-100">
+                <div class="p-3 rounded-2 border bg-white shadow-none h-100">
                     <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
                         <h6 class="fw-bold text-dark mb-0">
                             <i class="fas fa-file-invoice text-secondary me-2"></i>Statutory Liabilities Breakdown
@@ -317,7 +343,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
         </div>
 
         <!-- Module Posting & Audit Health Matrix -->
-        <div class="p-3 rounded-3 border bg-white shadow-none">
+        <div class="p-3 rounded-2 border bg-white shadow-none">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 border-bottom gap-2">
                 <div>
                     <h6 class="fw-bold text-dark mb-0">
@@ -334,7 +360,7 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
                 </div>
             </div>
             <div class="table-responsive rollup-table-responsive">
-                <table class="table table-hover align-middle font-size-13 mb-0">
+                <table class="table table-hover align-middle font-size-13 mb-0" id="rollupReconTable">
                     <thead class="table-light">
                         <tr>
                             <th class="fw-semibold text-muted">Posting Ledger Module</th>
@@ -454,6 +480,15 @@ $directExportUrl = 'fee_reports.php?' . $exportQuery;
                 </table>
             </div>
         </div>
+
+        <?php
+        $report_disclosures = [
+            'Executive finance rollup joins fee billing, cashier collections, operating expenses, disbursed staff payroll, and Daybook postings.',
+            'Net operating surplus reflects realized fee collections less recorded operational vouchers and finalized payroll runs in the selected period.',
+            'Student receivables and statutory obligations reflect cumulative active session obligations.',
+        ];
+        include __DIR__ . '/components/report_disclosure.php';
+        ?>
 
     </div>
 </div>
