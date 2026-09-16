@@ -21,7 +21,7 @@
         <?php foreach ($invoices as $data): ?>
             <?php if (!empty($data['token'])): ?>
                 <a class="bulk-open-link" href="print_challan.php?token=<?= rawurlencode((string)$data['token']) ?>" target="_blank" rel="noopener">
-                    Open Voucher #<?= htmlspecialchars((string)($data['voucher_no'] ?? $data['consumer_number'] ?? $data['invoice_id']), ENT_QUOTES, 'UTF-8') ?>
+                    Open Voucher #<?= htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id']), ENT_QUOTES, 'UTF-8') ?>
                 </a>
             <?php endif; ?>
         <?php endforeach; ?>
@@ -51,7 +51,7 @@
             </div>
             <div class="details-section">
                 <div class="headings">
-                    <div class="row-kv">Voucher #: <?= htmlspecialchars((string)($data['voucher_no'] ?? $data['consumer_number'] ?? $data['invoice_id']), ENT_QUOTES, 'UTF-8') ?></div>
+                    <div class="row-kv">Voucher #: <?= htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id']), ENT_QUOTES, 'UTF-8') ?></div>
                     <div class="row-kv">Acc #: <?= htmlspecialchars((string)$data['acc_num'], ENT_QUOTES, 'UTF-8') ?></div>
                     <div class="row-kv"><b><?= htmlspecialchars((string)$data['bank_name'], ENT_QUOTES, 'UTF-8') ?></b></div>
                 </div>
@@ -103,7 +103,7 @@
             </div>
             <div class="meta-info">
                 <?php if (!empty($data['voucher_no']) || !empty($data['consumer_number'])): ?>
-                <strong>Ref ID: <?= htmlspecialchars((string)($data['voucher_no'] ?? $data['consumer_number']), ENT_QUOTES, 'UTF-8') ?></strong><br>
+                <strong>Ref ID: <?= htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no']), ENT_QUOTES, 'UTF-8') ?></strong><br>
                 <?php endif; ?>
                 By: <?= htmlspecialchars((string)($_SESSION['username'] ?? 'User'), ENT_QUOTES, 'UTF-8') ?><br>
                 For Bank related query / issue contact Administrator.<br>
@@ -114,13 +114,6 @@
     </div>
     <?php endforeach; ?>
     <script nonce="<?= defined('CSP_NONCE') ? CSP_NONCE : '' ?>">
-    if (window.history && window.history.replaceState) {
-        window.history.replaceState(
-            null,
-            document.title,
-            <?= json_encode($cleanBulkVoucherPath, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>
-        );
-    }
     document.getElementById('printBtn')?.addEventListener('click', () => window.print());
     document.addEventListener('error', function(e) {
         if (e.target && e.target.tagName === 'IMG' && e.target.classList.contains('js-challan-logo')) {

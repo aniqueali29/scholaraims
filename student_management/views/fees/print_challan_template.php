@@ -34,7 +34,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 
         <div class="details-section">
             <div class="headings">
-                <div class="row-kv">Voucher #: <?php echo htmlspecialchars((string)($data['voucher_no'] ?? $data['invoice_id'])); ?></div>
+                <div class="row-kv">Voucher #: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id'])); ?></div>
                 <div class="row-kv">Acc #: <?php echo htmlspecialchars($acc_num); ?></div>
                 <div class="row-kv"><b><?php echo htmlspecialchars($bank_name); ?></b></div>
             </div>
@@ -112,7 +112,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
         
         <div class="meta-info">
             <?php if (!empty($data['voucher_no']) || !empty($data['consumer_number'])): ?>
-                <strong>Ref ID: <?php echo htmlspecialchars((string)($data['voucher_no'] ?? $data['consumer_number'])); ?></strong><br>
+                <strong>Ref ID: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no'])); ?></strong><br>
             <?php endif; ?>
             By: <?php echo htmlspecialchars($_SESSION['username'] ?? 'User'); ?><br>
             For Bank related query / issue contact Administrator.<br>
