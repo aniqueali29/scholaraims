@@ -29,7 +29,7 @@ class FeePlanService {
     }
 
     /**
-     * Get all active Fee Plans with items, attached concessions, and usage metrics
+     * Get Fee Plans with items, attached legacy concessions, and usage metrics
      *
      * @return array
      */
@@ -42,7 +42,7 @@ class FeePlanService {
                   SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = fp.institution_id
               )
               LEFT JOIN academic_sessions asess ON fp.session_id = asess.id AND asess.institution_id = fp.institution_id
-              WHERE fp.institution_id = ? AND fp.is_active = 1
+              WHERE fp.institution_id = ?
               ORDER BY fp.sort_order ASC, fp.id DESC";
         $stmt = $this->conn->prepare($q);
         $stmt->bind_param("i", $this->institutionId);
@@ -139,7 +139,8 @@ class FeePlanService {
 
         $is = $this->conn->prepare("SELECT pi.*, fh.title AS head_title, fh.head_code, fh.category_type AS head_category
             FROM fee_plan_items pi
-            LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = ?
+            JOIN fee_plans fp ON pi.plan_id = fp.id AND fp.institution_id = ?
+            LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
             WHERE pi.plan_id = ?
             ORDER BY pi.sort_order ASC");
         $is->bind_param("ii", $this->institutionId, $id);
@@ -237,9 +238,24 @@ class FeePlanService {
         if (!in_array($planType, $valid_types)) return ['status' => 'error', 'message' => 'Invalid plan type'];
         if (empty($itemLabels)) return ['status' => 'error', 'message' => 'Please add at least one fee item to this plan.'];
 
+        if ($shortCode !== null) {
+            $codeCheck = $this->conn->prepare("SELECT id FROM fee_plans WHERE institution_id = ? AND short_code = ? AND id <> ? LIMIT 1");
+            $codeCheck->bind_param("isi", $this->institutionId, $shortCode, $planId);
+            $codeCheck->execute();
+            $codeTaken = $codeCheck->get_result()->num_rows > 0;
+            $codeCheck->close();
+            if ($codeTaken) {
+                return ['status' => 'error', 'message' => 'Fee plan short code already exists for this institution.'];
+            }
+        }
+
         foreach ($itemLabels as $i => $label) {
             $label = trim($label);
             if (empty($label)) continue;
+            $amt = floatval($itemAmounts[$i] ?? 0);
+            if ($amt <= 0 || $amt > 10000000) {
+                return ['status' => 'error', 'message' => "Amount for item '$label' must be between 0.01 and 10,000,000"];
+            }
             if (isset($installmentNos[$i]) && $installmentNos[$i] !== '' && $installmentNos[$i] !== null) {
                 $rawInst = trim((string)$installmentNos[$i]);
                 if (!ctype_digit($rawInst)) {
@@ -308,6 +324,28 @@ class FeePlanService {
                 if ($chk->get_result()->num_rows === 0) throw new Exception("Fee plan not found or access denied.");
                 $chk->close();
 
+                $usage = $this->conn->prepare("SELECT COUNT(*) AS c FROM fee_invoices WHERE fee_plan_id = ? AND institution_id = ?");
+                $usage->bind_param("ii", $planId, $this->institutionId);
+                $usage->execute();
+                $invoiceCount = (int)($usage->get_result()->fetch_assoc()['c'] ?? 0);
+                $usage->close();
+                if ($invoiceCount > 0) {
+                    throw new Exception("This fee plan already has invoices. Clone it for changes or deactivate it instead.");
+                }
+
+                $assignmentCount = 0;
+                $tableCheck = $this->conn->query("SHOW TABLES LIKE 'student_fee_plan_assignments'");
+                if ($tableCheck && $tableCheck->num_rows > 0) {
+                    $assignmentStmt = $this->conn->prepare("SELECT COUNT(*) AS c FROM student_fee_plan_assignments WHERE fee_plan_id = ? AND institution_id = ? AND status = 'active'");
+                    $assignmentStmt->bind_param("ii", $planId, $this->institutionId);
+                    $assignmentStmt->execute();
+                    $assignmentCount = (int)($assignmentStmt->get_result()->fetch_assoc()['c'] ?? 0);
+                    $assignmentStmt->close();
+                }
+                if ($assignmentCount > 0) {
+                    throw new Exception("This fee plan already has active student assignments. Clone it for changes or deactivate it instead.");
+                }
+
                 $upd = $this->conn->prepare("UPDATE fee_plans SET name=?, short_code=?, plan_type=?, description=?, applies_to_class=?, department_id=?, technology_id=?, session_id=? WHERE id=? AND institution_id=?");
                 $upd->bind_param("sssssiiiii", $name, $shortCode, $planType, $description, $appliesClass, $deptId, $techId, $planSessionId, $planId, $this->institutionId);
                 $upd->execute();
@@ -335,6 +373,9 @@ class FeePlanService {
                 $label = trim($label);
                 if (empty($label)) continue;
                 $amt = floatval($itemAmounts[$i] ?? 0);
+                if ($amt <= 0 || $amt > 10000000) {
+                    throw new Exception("Amount for item '" . htmlspecialchars($label) . "' must be between 0.01 and 10,000,000");
+                }
                 $rawHead = isset($feeHeadIds[$i]) ? trim((string)$feeHeadIds[$i]) : '';
                 if ($rawHead !== '' && !ctype_digit($rawHead)) {
                     throw new Exception("Invalid fee head selected for item '" . htmlspecialchars($label) . "'.");
@@ -398,6 +439,26 @@ class FeePlanService {
         }
         $plan_name = $plan['name'];
 
+        $invoiceStmt = $this->conn->prepare("SELECT COUNT(*) AS c FROM fee_invoices WHERE fee_plan_id = ? AND institution_id = ?");
+        $invoiceStmt->bind_param("ii", $id, $this->institutionId);
+        $invoiceStmt->execute();
+        $invoiceCount = (int)($invoiceStmt->get_result()->fetch_assoc()['c'] ?? 0);
+        $invoiceStmt->close();
+
+        $assignmentCount = 0;
+        $tableCheck = $this->conn->query("SHOW TABLES LIKE 'student_fee_plan_assignments'");
+        if ($tableCheck && $tableCheck->num_rows > 0) {
+            $assignmentStmt = $this->conn->prepare("SELECT COUNT(*) AS c FROM student_fee_plan_assignments WHERE fee_plan_id = ? AND institution_id = ? AND status = 'active'");
+            $assignmentStmt->bind_param("ii", $id, $this->institutionId);
+            $assignmentStmt->execute();
+            $assignmentCount = (int)($assignmentStmt->get_result()->fetch_assoc()['c'] ?? 0);
+            $assignmentStmt->close();
+        }
+
+        if ($invoiceCount > 0 || $assignmentCount > 0) {
+            return ['status' => 'error', 'message' => 'This fee plan is already used. Deactivate it instead of deleting historical records.'];
+        }
+
         $stmt = $this->conn->prepare("DELETE FROM fee_plans WHERE id = ? AND institution_id = ?");
         $stmt->bind_param("ii", $id, $this->institutionId);
         if ($stmt->execute() && $stmt->affected_rows === 1) {
@@ -432,15 +493,15 @@ class FeePlanService {
             $sessionStmt->close();
             if (!$targetSessionExists) throw new Exception("Target session not found or access denied.");
 
-            $stmt = $this->conn->prepare("SELECT plan_type, total_amount, description, applies_to_class, department_id, technology_id FROM fee_plans WHERE id = ? AND institution_id = ?");
+            $stmt = $this->conn->prepare("SELECT short_code, plan_type, total_amount, description, applies_to_class, department_id, technology_id FROM fee_plans WHERE id = ? AND institution_id = ?");
             $stmt->bind_param("ii", $sourceId, $this->institutionId);
             $stmt->execute();
             $source = $stmt->get_result()->fetch_assoc();
             $stmt->close();
             if (!$source) throw new Exception("Source plan not found.");
 
-            $ins = $this->conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, description, applies_to_class, department_id, technology_id, session_id, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)");
-            $ins->bind_param("isssdssii", $this->institutionId, $newName, $source['plan_type'], $source['total_amount'], $source['description'], $source['applies_to_class'], $source['department_id'], $source['technology_id'], $targetSessionId);
+            $ins = $this->conn->prepare("INSERT INTO fee_plans (institution_id, name, short_code, plan_type, total_amount, description, applies_to_class, department_id, technology_id, session_id, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)");
+            $ins->bind_param("isssdssiii", $this->institutionId, $newName, $source['short_code'], $source['plan_type'], $source['total_amount'], $source['description'], $source['applies_to_class'], $source['department_id'], $source['technology_id'], $targetSessionId);
             $ins->execute();
             $new_plan_id = $this->conn->insert_id;
             $ins->close();

@@ -9,7 +9,7 @@
  * 4. Exact FeeService/FeePlanService signature parity.
  * 5. savePlan variadic signature preservation (...$extraArgs).
  * 6. Pure FeeService delegation wrappers (no SQL, transactions, loops).
- * 7. FeeService public API remains exactly 86 methods.
+ * 7. FeeService public API remains exactly 87 methods.
  * 8. Required Phase 2.1 through 2.4 service properties exist.
  * 9. Tenant-isolated plan listing and detail retrieval.
  * 10. Tenant-isolated fee-plan item retrieval.
@@ -236,7 +236,7 @@ foreach ($expectedMethods as $mName => $mSpec) {
 // --------------------------------------------------------------------------
 echo "\n--- 6. FeeService Method Count & Property Verification ---\n";
 $feeMethods = $rcFee->getMethods(ReflectionMethod::IS_PUBLIC);
-assertPlanCheck(count($feeMethods) === 86, "FeeService public API remains exactly 86 methods (Count: " . count($feeMethods) . ")");
+assertPlanCheck(count($feeMethods) === 87, "FeeService public API remains exactly 87 methods (Count: " . count($feeMethods) . ")");
 
 assertPlanCheck($rcFee->hasProperty('settingsService'), "FeeService retains required Phase 2.1 property \$settingsService");
 assertPlanCheck($rcFee->hasProperty('catalogService'), "FeeService retains required Phase 2.2 property \$catalogService");
@@ -372,6 +372,28 @@ try {
     assertPlanCheck((int)$plansA[0]['department_id'] === $deptIdA, "Same-tenant department linked to plan");
     assertPlanCheck((int)$plansA[0]['technology_id'] === $techIdA, "Same-tenant technology linked to plan");
 
+    $dupCodeSave = $planSvcA->savePlan(
+        0,
+        "Duplicate Code Plan {$suffix}",
+        "tuition",
+        "Short code uniqueness guard",
+        "DAE-1",
+        $deptIdA,
+        $techIdA,
+        $sessIdA,
+        ["Duplicate Code Item"],
+        [1000.00],
+        [1],
+        [1],
+        [0],
+        [""],
+        [1],
+        $emailA,
+        [$headIdA],
+        "DAE-T"
+    );
+    assertPlanCheck($dupCodeSave['status'] === 'error' && strpos($dupCodeSave['message'], 'short code already exists') !== false, "savePlan rejects duplicate short_code in the same institution");
+
     // 7.3 Multi-tenant plan listing isolation
     $plansB = $planSvcB->getFeePlans();
     assertPlanCheck(count($plansB) === 0, "Tenant isolation: Inst B sees 0 fee plans from Inst A");
@@ -443,6 +465,12 @@ try {
         ["Item"], [100.00], ["Note"], [1], $emailA
     );
     assertPlanCheck($foreignTechnologySave['status'] === 'error', "Foreign technology rejected in savePlan");
+
+    $invalidAmountSave = $planSvcA->savePlan(
+        0, "Invalid Amount Plan", "scholarship", "Invalid amount guard", null, null, null, $sessIdA,
+        ["Zero Scholarship Item"], [0.00], ["Note"], [1], $emailA
+    );
+    assertPlanCheck($invalidAmountSave['status'] === 'error', "savePlan rejects zero or negative item amounts");
 
     // 7.7 Foreign plan update rejection
     $foreignUpd = $planSvcB->savePlan(
@@ -545,6 +573,10 @@ try {
     $clonedDetails = $planSvcA->getPlanDetails($clonedPlanId);
     assertPlanCheck(count($clonedDetails['items']) === 3, "Cloned plan has exactly 3 items");
     assertPlanCheck((float)$clonedDetails['plan']['total_amount'] === 5000.00, "Cloned plan total_amount matches source (5000.00)");
+    assertPlanCheck($clonedDetails['plan']['short_code'] === 'DAE-T', "Cloned plan preserves source short_code");
+    assertPlanCheck($clonedDetails['plan']['description'] === 'Standard Diploma Plan', "Cloned plan preserves description without bind_param coercion");
+    assertPlanCheck((int)$clonedDetails['plan']['department_id'] === $deptIdA, "Cloned plan preserves department_id");
+    assertPlanCheck((int)$clonedDetails['plan']['technology_id'] === $techIdA, "Cloned plan preserves technology_id");
     $cItem1 = $clonedDetails['items'][0];
     assertPlanCheck($cItem1['label'] === "Tuition Semester 1", "Cloned Item 1 label matches source");
     assertPlanCheck((int)$cItem1['installment_no'] === 1, "Cloned Item 1 installment_no matches source");
@@ -571,6 +603,77 @@ try {
     assertPlanCheck($forDelRes['status'] === 'error', "deletePlan returned error for foreign plan");
     $foreignDeleteLogs = (int)$conn->query("SELECT COUNT(*) FROM admin_logs WHERE institution_id = {$instIdB}")->fetch_row()[0];
     assertPlanCheck($foreignDeleteLogs === 0, "Foreign delete created no misleading audit record");
+
+    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, 'Plan Guard Student', 'DAE-1', 'A', 'active')");
+    $usedRoll = "DEV_PLAN_GUARD_{$suffix}";
+    $studentStmt->bind_param("iiis", $instIdA, $sessIdA, $techIdA, $usedRoll);
+    $studentStmt->execute();
+    $studentIdA = (int)$conn->insert_id;
+    $studentStmt->close();
+
+    $assignmentTable = $conn->query("SHOW TABLES LIKE 'student_fee_plan_assignments'");
+    if ($assignmentTable && $assignmentTable->num_rows > 0) {
+        $asgnStmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, student_id, fee_plan_id, billing_mode, status) VALUES (?, ?, ?, ?, 'annual', 'active')");
+        $asgnStmt->bind_param("iiii", $instIdA, $sessIdA, $studentIdA, $planIdA);
+        $asgnStmt->execute();
+        $asgnStmt->close();
+
+        $assignedUpdate = $planSvcA->savePlan(
+            $planIdA,
+            "Blocked Assigned Plan Edit {$suffix}",
+            "tuition",
+            "Should not rewrite assigned plan items",
+            "DAE-1",
+            $deptIdA,
+            $techIdA,
+            $sessIdA,
+            ["Changed Item"],
+            [999.00],
+            [1],
+            [1],
+            [0],
+            [""],
+            [1],
+            $emailA,
+            [$headIdA],
+            "DAE-A"
+        );
+        assertPlanCheck($assignedUpdate['status'] === 'error' && strpos($assignedUpdate['message'], 'active student assignments') !== false, "savePlan blocks item rewrites for plans with active student assignments");
+
+        $asgnDel = $conn->prepare("DELETE FROM student_fee_plan_assignments WHERE institution_id = ? AND student_id = ? AND fee_plan_id = ?");
+        $asgnDel->bind_param("iii", $instIdA, $studentIdA, $planIdA);
+        $asgnDel->execute();
+        $asgnDel->close();
+    }
+
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, consumer_number) VALUES (?, ?, ?, ?, 'Used Plan Invoice', CURDATE(), 5000.00, 'unpaid', ?)");
+    $usedConsumer = "DEV_USED_{$suffix}";
+    $stmt->bind_param("iiiis", $instIdA, $sessIdA, $studentIdA, $planIdA, $usedConsumer);
+    $stmt->execute();
+    $stmt->close();
+    $usedDelete = $planSvcA->deletePlan($planIdA, $emailA);
+    assertPlanCheck($usedDelete['status'] === 'error' && strpos($usedDelete['message'], 'already used') !== false, "deletePlan blocks plans linked to invoices");
+    $usedUpdate = $planSvcA->savePlan(
+        $planIdA,
+        "Blocked Used Plan Edit {$suffix}",
+        "tuition",
+        "Should not rewrite used plan items",
+        "DAE-1",
+        $deptIdA,
+        $techIdA,
+        $sessIdA,
+        ["Changed Item"],
+        [999.00],
+        [1],
+        [1],
+        [0],
+        [""],
+        [1],
+        $emailA,
+        [$headIdA],
+        "DAE-X"
+    );
+    assertPlanCheck($usedUpdate['status'] === 'error' && strpos($usedUpdate['message'], 'already has invoices') !== false, "savePlan blocks item rewrites for plans linked to invoices");
 
     // 9.2 Legitimate deletion by owner
     $legitDel = $planSvcA->deletePlan($clonedPlanId, $emailA);
@@ -603,6 +706,10 @@ try {
         $conn->query("DELETE FROM fee_plans WHERE id IN ({$planList})");
     }
     if (isset($instIdA, $instIdB)) {
+        $assignmentTable = $conn->query("SHOW TABLES LIKE 'student_fee_plan_assignments'");
+        if ($assignmentTable && $assignmentTable->num_rows > 0) {
+            $conn->query("DELETE FROM student_fee_plan_assignments WHERE institution_id IN ({$instIdA}, {$instIdB})");
+        }
         $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN (SELECT id FROM fee_plans WHERE institution_id IN ({$instIdA}, {$instIdB}))");
         $conn->query("DELETE FROM fee_plans WHERE institution_id IN ({$instIdA}, {$instIdB})");
         $conn->query("DELETE FROM fee_heads WHERE institution_id IN ({$instIdA}, {$instIdB})");

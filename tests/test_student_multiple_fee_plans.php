@@ -97,6 +97,17 @@ $planStmt->close();
 
 assertCondition($planIdA_Admission > 0 && $planIdA_Tuition > 0 && $planIdB_Foreign > 0, "Created fee plans for testing");
 
+$itemStmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, ?, ?, ?)");
+$admissionItem = "Admission Fee";
+$sortOne = 1;
+$itemStmt->bind_param('isdi', $planIdA_Admission, $admissionItem, $p1Amount, $sortOne);
+$itemStmt->execute();
+
+$tuitionItem = "Annual Tuition Fee";
+$itemStmt->bind_param('isdi', $planIdA_Tuition, $tuitionItem, $p2Amount, $sortOne);
+$itemStmt->execute();
+$itemStmt->close();
+
 $createdStudentIds = [];
 
 try {

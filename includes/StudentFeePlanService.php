@@ -103,7 +103,7 @@ class StudentFeePlanService {
         $types = str_repeat('i', count($planIds)) . 'i';
         $params = array_merge($planIds, [$this->institutionId]);
 
-        $stmt = $this->conn->prepare("SELECT id, name, plan_type, total_amount FROM fee_plans WHERE id IN ($placeholders) AND institution_id = ?");
+        $stmt = $this->conn->prepare("SELECT id, name, plan_type, total_amount FROM fee_plans WHERE id IN ($placeholders) AND institution_id = ? AND is_active = 1");
         if (!$stmt) {
             return ['valid' => false, 'message' => 'Database error during fee plan validation.'];
         }
@@ -121,7 +121,7 @@ class StudentFeePlanService {
         // Cross-tenant or invalid plan check
         foreach ($planIds as $pid) {
             if (!isset($foundPlans[$pid])) {
-                return ['valid' => false, 'message' => 'Invalid fee plan selected. One or more fee plans do not belong to this institution.'];
+                return ['valid' => false, 'message' => 'Invalid fee plan selected. One or more fee plans are inactive or do not belong to this institution.'];
             }
         }
 

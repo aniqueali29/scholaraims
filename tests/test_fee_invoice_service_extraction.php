@@ -16,7 +16,7 @@
  *    - getNextChallanSequenceNo (scope isolation, increments)
  *    - searchStudents (multi-tenant isolation, prefix search)
  *    - findInvoiceByRef (by ID, by consumer number, paid handling)
- *    - createInvoice (itemized items, concession discount allocation, transactional integrity)
+ *    - createInvoice (itemized items, server-derived plan amounts, transactional integrity)
  *    - getInvoicesOverview (filters, pagination, overview structures)
  *    - getBulkStudentCount (class/tech filtering, tenant scoping)
  *    - bulkGenerateInvoices (batch inserts, plan items, discount allocation, direct entry)
@@ -128,10 +128,10 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($invRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeeInvoiceService')
 );
-$expectedMethodNames = array_merge(['__construct', 'splitMoney'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'splitMoney'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
-invoice_test_assert($declaredMethodNames === $expectedMethodNames, 'FeeInvoiceService declares exactly the constructor and 22 approved domain methods');
+invoice_test_assert($declaredMethodNames === $expectedMethodNames, 'FeeInvoiceService declares exactly the constructor, approved domain methods, and private helpers');
 
 $publicInstanceMethods = array_filter(
     $invRef->getMethods(ReflectionMethod::IS_PUBLIC),
@@ -145,6 +145,11 @@ invoice_test_assert($invRef->hasMethod('splitMoney'), "FeeInvoiceService defines
 if ($invRef->hasMethod('splitMoney')) {
     $sm = $invRef->getMethod('splitMoney');
     invoice_test_assert($sm->isPrivate() && $sm->isStatic(), "FeeInvoiceService::splitMoney is private static");
+}
+invoice_test_assert($invRef->hasMethod('nextRollVoucherNo'), "FeeInvoiceService defines private helper nextRollVoucherNo");
+if ($invRef->hasMethod('nextRollVoucherNo')) {
+    $nv = $invRef->getMethod('nextRollVoucherNo');
+    invoice_test_assert($nv->isPrivate() && !$nv->isStatic(), "FeeInvoiceService::nextRollVoucherNo is private instance helper");
 }
 
 // =========================================================================
@@ -352,7 +357,7 @@ try {
     $stmt->execute();
     $stmt->close();
 
-    // Concession policy for plan: 10% discount (discount_type = 'percent')
+    // Legacy concession policy remains present but archived product flows do not auto-apply it to fee-plan invoices.
     $stmt = $conn->prepare("INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active) VALUES (?, ?, 'Merit Concession', 'percent', 10.00, 'Academic Merit', 1)");
     $stmt->bind_param('ii', $tenantA, $planId);
     $stmt->execute();
@@ -396,10 +401,10 @@ try {
     invoice_test_assert($invoiceServiceA->normalizePhone('+923001234567') === '+923001234567', "normalizePhone preserves international format");
     invoice_test_assert($feeServiceA->normalizePhone('0312-3456789') === '+923123456789', "Façade normalizePhone strips hyphens and normalizes");
 
-    // 4.4 Test createInvoice with Plan & Concession
+    // 4.4 Test createInvoice with Plan
     echo "\n--- 4.4 createInvoice ---\n";
     $dueDate = date('Y-m-d', strtotime('+10 days'));
-    // Amount 0 triggers plan amount (10,000) - 10% discount = 9000 total, 1000 discount
+    // Posted amount/title are ignored for plan invoices; backend derives the package total from plan items.
     $createRes = $invoiceServiceA->createInvoice(
         $studentA1,
         'Annual Invoice 2026',
@@ -421,9 +426,9 @@ try {
     $stmt->execute();
     $inv1Row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    invoice_test_assert(abs((float)$inv1Row['total_amount'] - 9000.00) < 0.01, "Total amount after 10% concession is 9000.00 (actual: {$inv1Row['total_amount']})");
-    invoice_test_assert(abs((float)$inv1Row['discount_amount'] - 1000.00) < 0.01, "Discount amount is 1000.00 (actual: {$inv1Row['discount_amount']})");
-    invoice_test_assert($inv1Row['discount_reason'] === 'Academic Merit', "Discount reason is 'Academic Merit'");
+    invoice_test_assert(abs((float)$inv1Row['total_amount'] - 10000.00) < 0.01, "Plan invoice total is server-derived as 10000.00 (actual: {$inv1Row['total_amount']})");
+    invoice_test_assert(abs((float)$inv1Row['discount_amount'] - 0.00) < 0.01, "Archived concession policy is not auto-applied (actual discount: {$inv1Row['discount_amount']})");
+    invoice_test_assert(($inv1Row['discount_reason'] ?? null) === null, "Archived concession policy does not set discount reason");
 
     // Verify itemized line items created and discounted
     $stmt = $conn->prepare("SELECT fee_head_title, category_type, amount, discount_amount FROM fee_invoice_items WHERE invoice_id = ? ORDER BY sort_order ASC");
@@ -435,9 +440,9 @@ try {
     $totalItemGross = array_sum(array_column($items, 'amount'));
     $totalItemDisc = array_sum(array_column($items, 'discount_amount'));
     invoice_test_assert(abs($totalItemGross - 10000.00) < 0.01, "Sum of item amounts equals plan total (10000.00)");
-    invoice_test_assert(abs($totalItemDisc - 1000.00) < 0.01, "Sum of item discounts equals invoice discount (1000.00)");
+    invoice_test_assert(abs($totalItemDisc - 0.00) < 0.01, "Plan invoice item discounts remain zero until an explicit discount is applied");
 
-    // Test createInvoice via FeeService façade (Direct Entry Student: skips admission fee 2000 -> gross 8000 - 10% = 7200)
+    // Test createInvoice via FeeService façade (Direct Entry Student: skips admission fee 2000 -> total 8000)
     $createFaçade = $feeServiceA->createInvoice(
         $studentA2,
         'Direct Entry Invoice',
@@ -457,10 +462,10 @@ try {
     $stmt->execute();
     $inv2Row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    invoice_test_assert(abs((float)$inv2Row['total_amount'] - 7200.00) < 0.01, "Direct entry student skipped admission fee: total 7200.00 (actual: {$inv2Row['total_amount']})");
-    invoice_test_assert(abs((float)$inv2Row['discount_amount'] - 800.00) < 0.01, "Direct entry student discount 800.00 (actual: {$inv2Row['discount_amount']})");
+    invoice_test_assert(abs((float)$inv2Row['total_amount'] - 8000.00) < 0.01, "Direct entry student skipped admission fee: total 8000.00 (actual: {$inv2Row['total_amount']})");
+    invoice_test_assert(abs((float)$inv2Row['discount_amount'] - 0.00) < 0.01, "Direct entry plan invoice has no implicit discount (actual: {$inv2Row['discount_amount']})");
 
-    // A concession on a plan without item rows must retain gross item value.
+    // A plan without item rows is rejected; plan invoices must be item-backed for auditability.
     $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, total_amount) VALUES (?, ?, 'No Item Plan', 1000.00)");
     $stmt->bind_param('ii', $tenantA, $sessionA);
     $stmt->execute();
@@ -472,15 +477,24 @@ try {
     $stmt->execute();
     $stmt->close();
     $noItemRes = $invoiceServiceA->createInvoice($studentA1, 'No Item Invoice', 0.0, $dueDate, $noItemPlanId, $adminUserId, $adminEmail, $instData);
-    $noItemInvoiceId = (int)($noItemRes['invoice_id'] ?? 0);
-    $invoiceIds[] = $noItemInvoiceId;
-    $stmt = $conn->prepare("SELECT amount, discount_amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ?");
-    $stmt->bind_param('ii', $noItemInvoiceId, $tenantA);
+    invoice_test_assert(($noItemRes['status'] ?? '') === 'error' && strpos($noItemRes['message'] ?? '', 'no applicable fee items') !== false, 'createInvoice rejects plan invoices without applicable fee items');
+
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, total_amount, is_active) VALUES (?, ?, 'Inactive Plan', 1000.00, 0)");
+    $stmt->bind_param('ii', $tenantA, $sessionA);
     $stmt->execute();
-    $noItemRow = $stmt->get_result()->fetch_assoc();
+    $inactivePlanId = (int)$stmt->insert_id;
+    $planIds[] = $inactivePlanId;
     $stmt->close();
-    invoice_test_assert(abs((float)($noItemRow['amount'] ?? 0) - 1000.00) < 0.01, 'Fallback invoice item retains the 1000.00 gross amount');
-    invoice_test_assert(abs((float)($noItemRow['discount_amount'] ?? 0) - 100.00) < 0.01, 'Fallback invoice item receives the 100.00 concession allocation');
+    $stmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, sort_order) VALUES (?, ?, 'Inactive Item', 1000.00, 1)");
+    $stmt->bind_param('ii', $inactivePlanId, $headTuitionId);
+    $stmt->execute();
+    $stmt->close();
+
+    $inactiveCreate = $invoiceServiceA->createInvoice($studentA1, 'Inactive Plan Invoice', 0.0, $dueDate, $inactivePlanId, $adminUserId, $adminEmail, $instData);
+    invoice_test_assert(($inactiveCreate['status'] ?? '') === 'error' && strpos($inactiveCreate['message'] ?? '', 'Invalid fee plan selected') !== false, 'createInvoice rejects inactive fee plans');
+
+    $inactiveBulk = $invoiceServiceA->bulkGenerateInvoices('plan', $inactivePlanId, null, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], date('Y-m-d', strtotime('+12 days')), $adminUserId, $adminEmail, $instData, null);
+    invoice_test_assert(($inactiveBulk['status'] ?? '') === 'error' && strpos($inactiveBulk['message'] ?? '', 'Invalid fee plan selected') !== false, 'bulkGenerateInvoices rejects inactive fee plans');
 
     // Test createInvoice with selectedPlanItemIds
     // 1. Empty array of items returns clean error
@@ -498,10 +512,11 @@ try {
     $tuitionItemId = (int)$dbPlanItems[0]['id'];
     $admissionItemId = (int)$dbPlanItems[1]['id'];
 
-    // 3. Select ONLY Tuition Fee item (ID: $tuitionItemId, Amount: 8000.00). Concession is 10%, so total = 7200.00, discount = 800.00
+    // 3. Select ONLY Tuition Fee item (ID: $tuitionItemId, Amount: 8000.00). Server total must be 8000.00.
     // Staff passes a bogus client amount (e.g. 999.00), server MUST calculate server-side from selected items, ignoring browser amount
-    $singleItemRes = $invoiceServiceA->createInvoice($studentA1, 'Client Untrusted Title', 999.00, $dueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId]);
-    invoice_test_assert(($singleItemRes['status'] ?? '') === 'success', 'createInvoice with single selected item succeeded');
+    $singleItemDueDate = date('Y-m-d', strtotime('+11 days'));
+    $singleItemRes = $invoiceServiceA->createInvoice($studentA1, 'Client Untrusted Title', 999.00, $singleItemDueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId]);
+    invoice_test_assert(($singleItemRes['status'] ?? '') === 'success', 'createInvoice with single selected item succeeded: ' . ($singleItemRes['message'] ?? ''));
     $singleItemInvId = (int)($singleItemRes['invoice_id'] ?? 0);
     $invoiceIds[] = $singleItemInvId;
 
@@ -512,8 +527,8 @@ try {
     $singleInvRow = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     invoice_test_assert($singleInvRow['title'] !== 'Client Untrusted Title', 'Invoice title derived from plan, not untrusted client title');
-    invoice_test_assert(abs((float)$singleInvRow['total_amount'] - 7200.00) < 0.01, "Invoice total calculated server-side as 7200.00 (actual: {$singleInvRow['total_amount']})");
-    invoice_test_assert(abs((float)$singleInvRow['discount_amount'] - 800.00) < 0.01, "Invoice discount calculated server-side as 800.00 (actual: {$singleInvRow['discount_amount']})");
+    invoice_test_assert(abs((float)$singleInvRow['total_amount'] - 8000.00) < 0.01, "Invoice total calculated server-side as 8000.00 (actual: {$singleInvRow['total_amount']})");
+    invoice_test_assert(abs((float)$singleInvRow['discount_amount'] - 0.00) < 0.01, "Invoice discount remains zero without explicit discount (actual: {$singleInvRow['discount_amount']})");
 
     // Verify invoice items: only Tuition Fee item is created, Admission Fee is omitted
     $stmt = $conn->prepare("SELECT fee_plan_item_id, fee_head_title, amount FROM fee_invoice_items WHERE invoice_id = ?");
@@ -592,6 +607,37 @@ try {
     invoice_test_assert($bulkInvId > 0, 'Bulk-generated invoice is persisted for the intended student');
     invoice_test_assert(($bulkInvRow['consumer_number'] ?? '') === $rollA3 . '_1', "Bulk-generated invoice uses roll-based voucher number");
 
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, total_amount) VALUES (?, ?, 'Assigned Transport Plan', 1500.00)");
+    $stmt->bind_param('ii', $tenantA, $sessionA);
+    $stmt->execute();
+    $assignedPlanId = (int)$stmt->insert_id;
+    $planIds[] = $assignedPlanId;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, 'Transport Charges', 1500.00, 1)");
+    $stmt->bind_param('i', $assignedPlanId);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare("UPDATE students SET fee_plan_id = ? WHERE id = ? AND institution_id = ?");
+    $stmt->bind_param('iii', $planId, $studentA3, $tenantA);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, student_id, fee_plan_id, billing_mode, first_due_date, status) VALUES (?, ?, ?, ?, 'annual', ?, 'active')");
+    $stmt->bind_param('iiiis', $tenantA, $sessionA, $studentA3, $assignedPlanId, $dueDate);
+    $stmt->execute();
+    $stmt->close();
+
+    $autoBulkRes = $invoiceServiceA->bulkGenerateInvoices('auto', null, null, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], $dueDate, $adminUserId, $adminEmail, $instData, null);
+    invoice_test_assert(($autoBulkRes['status'] ?? '') === 'success' && (int)($autoBulkRes['count'] ?? 0) === 1, 'auto bulk billing creates the active secondary assignment without duplicating the existing primary plan invoice');
+    $stmt = $conn->prepare("SELECT COUNT(*) AS c FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND fee_plan_id = ? AND due_date = ?");
+    $stmt->bind_param('iiis', $tenantA, $studentA3, $assignedPlanId, $dueDate);
+    $stmt->execute();
+    $assignedBulkCount = (int)($stmt->get_result()->fetch_assoc()['c'] ?? 0);
+    $stmt->close();
+    invoice_test_assert($assignedBulkCount === 1, 'auto bulk billing persists invoice for student_fee_plan_assignments rows');
+
     // 4.7 Test bulkGetTokens
     echo "\n--- 4.7 bulkGetTokens ---\n";
     $tokens = $invoiceServiceA->bulkGetTokens([$inv1Id, $inv2Id]);
@@ -633,7 +679,7 @@ try {
 
     // 4.9 Test splitInvoice (Installments)
     echo "\n--- 4.9 splitInvoice (Installments) ---\n";
-    // Split inv2 (total 7200.00, discount 800.00, gross 8000.00) into 3 installments
+    // Split inv2 (total 8000.00, discount 0.00) into 3 installments
     $dueDates = [
         date('Y-m-d', strtotime('+30 days')),
         date('Y-m-d', strtotime('+60 days')),
@@ -665,8 +711,14 @@ try {
 
     $allPayableSum = array_sum(array_column($allParts, 'total_amount'));
     $allDiscSum = array_sum(array_column($allParts, 'discount_amount'));
-    invoice_test_assert(abs($allPayableSum - 7200.00) < 0.01, "Sum of installments equals parent payable total (7200.00, actual: $allPayableSum)");
-    invoice_test_assert(abs($allDiscSum - 800.00) < 0.01, "Sum of installments equals parent discount total (800.00, actual: $allDiscSum)");
+    invoice_test_assert(abs($allPayableSum - 8000.00) < 0.01, "Sum of installments equals parent payable total (8000.00, actual: $allPayableSum)");
+    invoice_test_assert(abs($allDiscSum - 0.00) < 0.01, "Sum of installments equals parent discount total (0.00, actual: $allDiscSum)");
+
+    $groupedOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $rollA2, 'f_status' => 'all', 'f_sess' => 'all'], 1, 5);
+    $groupedRows = $groupedOverview['invoices'] ?? [];
+    invoice_test_assert((int)($groupedOverview['total_records'] ?? 0) === 1, 'getInvoicesOverview counts an installment schedule as 1 visible parent row');
+    invoice_test_assert(count($groupedRows) === 1 && !empty($groupedRows[0]['is_installment_group']), 'getInvoicesOverview returns one installment parent row for the schedule');
+    invoice_test_assert(count($groupedRows[0]['installment_children'] ?? []) === 3, 'Installment parent row contains all 3 child invoices for expand/print');
 
     // Test deterministic integer cent splitting on splitMoney
     $parts7 = FeeInvoiceServiceTestProxy::testSplitMoney(100.00, 3);

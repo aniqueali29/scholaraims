@@ -2601,6 +2601,7 @@ ALTER TABLE `fee_invoices`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `unique_invoice` (`student_id`,`title`,`due_date`,`institution_id`),
   ADD UNIQUE KEY `idx_token` (`token`),
+  ADD UNIQUE KEY `uniq_fee_invoice_consumer_number` (`institution_id`,`consumer_number`),
   ADD KEY `institution_id` (`institution_id`),
   ADD KEY `student_id` (`student_id`),
   ADD KEY `idx_inst_fkeys` (`institution_id`),

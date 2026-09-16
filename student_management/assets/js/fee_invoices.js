@@ -719,7 +719,9 @@ window.FinanceModule = window.FinanceModule || {};
                     d.items.forEach((item) => {
                         const div = document.createElement('div');
                         div.className = 'd-flex align-items-center justify-content-between p-1 border-bottom border-light';
-                        const checkAttr = `checked data-fee-action="recalculate-plan-total" data-context="${context}"`;
+                        const checkAttr = (context === 'bulk')
+                            ? 'checked disabled'
+                            : `checked data-fee-action="recalculate-plan-total" data-context="${context}"`;
                         const nameAttr = (context === 'single') ? 'name="fee_plan_item_ids[]"' : '';
 
                         div.innerHTML = `

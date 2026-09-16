@@ -809,9 +809,9 @@ try {
     echo "  [PASS] All item-level payment allocation assertions passed\n";
 
     // -----------------------------------------------------------------
-    // CASE 13: Non-Personalized Plan-Level Concession Policy
+    // CASE 13: Scholarship/Concession Plans Remain Face-Value Packages
     // -----------------------------------------------------------------
-    echo "--- Case 13: Plan-Level Concession Policy ---\n";
+    echo "--- Case 13: Scholarship Package Plan Billing ---\n";
 
     $policyPlanRes = $feeServiceA->savePlan(
         0,
@@ -851,31 +851,31 @@ try {
     fin_test_assert(($policyInvRes['status'] ?? '') === 'success', "Policy invoice creation failed: " . ($policyInvRes['message'] ?? ''));
     $policyInvId = (int)$policyInvRes['invoice_id'];
     $policyInv = $conn->query("SELECT total_amount, discount_amount, discount_reason FROM fee_invoices WHERE id = {$policyInvId}")->fetch_assoc();
-    fin_test_assert(abs((float)$policyInv['total_amount'] - 900.00) < 0.01, "Policy invoice net total mismatch.");
-    fin_test_assert(abs((float)$policyInv['discount_amount'] - 100.00) < 0.01, "Policy invoice discount amount mismatch.");
-    fin_test_assert($policyInv['discount_reason'] === 'Sibling Concession', "Policy invoice reason mismatch.");
+    fin_test_assert(abs((float)$policyInv['total_amount'] - 1000.00) < 0.01, "Package invoice total mismatch.");
+    fin_test_assert(abs((float)$policyInv['discount_amount']) < 0.01, "Package invoice should not auto-apply policy discount.");
+    fin_test_assert(($policyInv['discount_reason'] ?? '') === '', "Package invoice should not inherit policy reason automatically.");
 
     $policyItems = $conn->query("SELECT SUM(amount) AS gross_sum, SUM(discount_amount) AS discount_sum, SUM(amount - discount_amount) AS net_sum FROM fee_invoice_items WHERE invoice_id = {$policyInvId}")->fetch_assoc();
     fin_test_assert(abs((float)$policyItems['gross_sum'] - 1000.00) < 0.01, "Policy invoice item gross sum mismatch.");
-    fin_test_assert(abs((float)$policyItems['discount_sum'] - 100.00) < 0.01, "Policy invoice item discount sum mismatch.");
-    fin_test_assert(abs((float)$policyItems['net_sum'] - 900.00) < 0.01, "Policy invoice item net sum mismatch.");
+    fin_test_assert(abs((float)$policyItems['discount_sum']) < 0.01, "Package invoice item discount sum mismatch.");
+    fin_test_assert(abs((float)$policyItems['net_sum'] - 1000.00) < 0.01, "Package invoice item net sum mismatch.");
 
-    $policyPayRes = $feeServiceA->recordPayment($policyInvId, 900.00, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
+    $policyPayRes = $feeServiceA->recordPayment($policyInvId, 1000.00, 'cash', $adminUserA, $uEmailA, ['institution_name' => $nameA]);
     fin_test_assert(($policyPayRes['status'] ?? '') === 'success', "Policy invoice full payment failed: " . ($policyPayRes['message'] ?? ''));
     $policyPaid = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$policyInvId}")->fetch_assoc();
-    fin_test_assert(abs((float)$policyPaid['paid_amount'] - 900.00) < 0.01 && $policyPaid['status'] === 'paid', "Policy invoice did not close as paid.");
+    fin_test_assert(abs((float)$policyPaid['paid_amount'] - 1000.00) < 0.01 && $policyPaid['status'] === 'paid', "Policy invoice did not close as paid.");
     $policyBulkDate = date('Y-m-d', strtotime('+26 days'));
     $policyBulkRes = $feeServiceA->bulkGenerateInvoices('plan', $policyPlanId, null, 0.00, 'Grade 10', null, null, $policyBulkDate, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
     fin_test_assert(($policyBulkRes['status'] ?? '') === 'success' && (int)$policyBulkRes['count'] >= 1, "Bulk policy invoice generation failed.");
     $policyBulkRows = $conn->query("SELECT id, total_amount, discount_amount, discount_reason FROM fee_invoices WHERE institution_id = {$tenantA} AND fee_plan_id = {$policyPlanId} AND due_date = '{$policyBulkDate}'")->fetch_all(MYSQLI_ASSOC);
     fin_test_assert(count($policyBulkRows) >= 1, "Bulk policy invoice rows were not created.");
     foreach ($policyBulkRows as $bulkPolicyInv) {
-        fin_test_assert(abs((float)$bulkPolicyInv['total_amount'] - 900.00) < 0.01, "Bulk policy invoice net total mismatch.");
-        fin_test_assert(abs((float)$bulkPolicyInv['discount_amount'] - 100.00) < 0.01, "Bulk policy invoice discount mismatch.");
+        fin_test_assert(abs((float)$bulkPolicyInv['total_amount'] - 1000.00) < 0.01, "Bulk package invoice total mismatch.");
+        fin_test_assert(abs((float)$bulkPolicyInv['discount_amount']) < 0.01, "Bulk package invoice should not auto-apply policy discount.");
         $bulkItemNet = (float)$conn->query("SELECT COALESCE(SUM(amount - discount_amount), 0) FROM fee_invoice_items WHERE invoice_id = {$bulkPolicyInv['id']}")->fetch_row()[0];
-        fin_test_assert(abs($bulkItemNet - 900.00) < 0.01, "Bulk policy invoice item net mismatch.");
+        fin_test_assert(abs($bulkItemNet - 1000.00) < 0.01, "Bulk package invoice item net mismatch.");
     }
-    echo "  [PASS] Plan-level concession auto-applies without personalizing student invoices\n";
+    echo "  [PASS] Scholarship/concession plans bill their configured package value without hidden policy auto-discounts\n";
 
     echo "\n🎉 ALL 13 FINANCE & RECONCILIATION TEST CASES PASSED SUCCESSFULLY!\n";
 
