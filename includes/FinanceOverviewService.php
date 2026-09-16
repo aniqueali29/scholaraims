@@ -21,6 +21,19 @@ class FinanceOverviewService {
     private ?int $sessionId;
     private ?DateTimeZone $timezone;
 
+    public static function resolveActiveSessionId(mysqli $conn, int $institutionId): ?int {
+        $stmt = $conn->prepare("SELECT active_session_id FROM institutions WHERE id = ? LIMIT 1");
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param('i', $institutionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $sessionId = (int)($row['active_session_id'] ?? 0);
+        return $sessionId > 0 ? $sessionId : null;
+    }
+
     public function __construct(mysqli $conn, int $institutionId, ?int $sessionId = null, ?DateTimeZone $timezone = null) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;

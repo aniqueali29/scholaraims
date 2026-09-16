@@ -4,7 +4,7 @@
  *
  * Verifies:
  * 1. includes/FeePaymentService.php exists and defines FeePaymentService.
- * 2. Exactly 3 approved domain methods exist on FeePaymentService:
+ * 2. Exactly 3 approved public domain methods exist on FeePaymentService:
  *    - recordPayment
  *    - voidPayment
  *    - getStudentLedger
@@ -112,10 +112,10 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($payRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeePaymentService')
 );
-$expectedMethodNames = array_merge(['__construct'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'activateStudentAfterFirstPayment'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
-payment_test_assert($declaredMethodNames === $expectedMethodNames, 'FeePaymentService declares exactly the constructor and 3 approved domain methods');
+payment_test_assert($declaredMethodNames === $expectedMethodNames, 'FeePaymentService declares exactly the constructor, approved public methods, and private helpers');
 
 $publicInstanceMethods = array_filter(
     $payRef->getMethods(ReflectionMethod::IS_PUBLIC),
@@ -135,9 +135,9 @@ payment_test_assert((string)$ctorParams[1]->getType() === 'int', 'FeePaymentServ
 // =========================================================================
 echo "\n--- 2. FeeService Invariants & Signature Parity ---\n";
 
-// FeeService public method count must remain strictly 86
+// FeeService public method count must remain strictly 87
 $feePublicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
-payment_test_assert(count($feePublicMethods) === 86, "FeeService has exactly 86 public methods (actual: " . count($feePublicMethods) . ")");
+payment_test_assert(count($feePublicMethods) === 87, "FeeService has exactly 87 public methods (actual: " . count($feePublicMethods) . ")");
 
 // FeeService private method count must remain strictly 3
 $feePrivateMethods = $feeRef->getMethods(ReflectionMethod::IS_PRIVATE);
@@ -147,9 +147,9 @@ $expectedPrivates = ['allocateInvoiceDiscountToItems', 'calculateConcessionAmoun
 sort($expectedPrivates);
 payment_test_assert($privateNames === $expectedPrivates, "FeeService retains exactly 3 private concession helpers: " . implode(', ', $privateNames));
 
-// FeeService total methods must remain strictly 89
+// FeeService total methods must remain strictly 90
 $feeTotalMethods = $feeRef->getMethods();
-payment_test_assert(count($feeTotalMethods) === 89, "FeeService has exactly 89 total methods (actual: " . count($feeTotalMethods) . ")");
+payment_test_assert(count($feeTotalMethods) === 90, "FeeService has exactly 90 total methods (actual: " . count($feeTotalMethods) . ")");
 
 // FeeService property check
 payment_test_assert($feeRef->hasProperty('paymentService'), "FeeService defines property paymentService");

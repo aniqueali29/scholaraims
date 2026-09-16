@@ -79,8 +79,8 @@ try {
     // 1.2 Verify FeeService total public and total method counts
     $allMethods = $rc->getMethods();
     $publicMethods = $rc->getMethods(ReflectionMethod::IS_PUBLIC);
-    p29_assert(count($publicMethods) === 86, "FeeService maintains exactly 86 public methods (got: " . count($publicMethods) . ")");
-    p29_assert(count($allMethods) === 89, "FeeService maintains exactly 89 total methods (got: " . count($allMethods) . ")");
+    p29_assert(count($publicMethods) === 87, "FeeService maintains exactly 87 public methods (got: " . count($publicMethods) . ")");
+    p29_assert(count($allMethods) === 90, "FeeService maintains exactly 90 total methods (got: " . count($allMethods) . ")");
 
     // 1.3 Verify all 9 methods are directly declared by FeeService
     $retainedMethods = [

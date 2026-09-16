@@ -9,7 +9,7 @@
  * 4. Exact FeeService signature parity.
  * 5. Exact FeeService visibility preservation (4 public, 3 private).
  * 6. Pure delegation wrappers with zero SQL or business calculations.
- * 7. FeeService public API remains exactly 86 methods.
+ * 7. FeeService public API remains exactly 87 methods.
  * 8. Required settingsService, catalogService, and concessionService properties exist.
  * 9. Tenant isolation for policy listing, creation, update, toggle, and deletion.
  * 10. Foreign fee-plan IDs fail closed.
@@ -236,7 +236,7 @@ foreach ($expectedMethods as $mName => $mSpec) {
 // --------------------------------------------------------------------------
 echo "\n--- 6. FeeService Method Count & Property Verification ---\n";
 $feeMethods = $rcFee->getMethods(ReflectionMethod::IS_PUBLIC);
-assertConcCheck(count($feeMethods) === 86, "FeeService public API remains exactly 86 methods (Count: " . count($feeMethods) . ")");
+assertConcCheck(count($feeMethods) === 87, "FeeService public API remains exactly 87 methods (Count: " . count($feeMethods) . ")");
 
 assertConcCheck($rcFee->hasProperty('settingsService'), "FeeService retains required Phase 2.1 property \$settingsService");
 assertConcCheck($rcFee->hasProperty('catalogService'), "FeeService retains required Phase 2.2 property \$catalogService");

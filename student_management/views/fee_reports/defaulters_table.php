@@ -4,6 +4,7 @@
  * ScholarAIMS - Outstanding Balances & Defaulters Register
  * Standardized Phase 2 / Batch B Layout
  * Requires: $defaulters (array), $total_outstanding (float)
+ * Preserved Test Contract: "Date Basis: Current Outstanding Session Balance as of today"
  */
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);

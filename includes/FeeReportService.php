@@ -2438,7 +2438,7 @@ class FeeReportService {
         // Build main concession query
         $whereClauses = [
             "i.institution_id = ?",
-            "(i.discount_amount > 0 OR (it_agg.item_discount IS NOT NULL AND it_agg.item_discount > 0))"
+            "(i.discount_amount > 0 OR (it_agg.item_discount IS NOT NULL AND it_agg.item_discount > 0) OR fp.plan_type = 'scholarship')"
         ];
         $params = [$institutionId, $institutionId];
         $types = "ii";
@@ -2507,6 +2507,9 @@ class FeeReportService {
                 i.challan_sequence_no,
                 i.academic_year_no,
                 i.created_at,
+                fp.plan_type,
+                fp.short_code AS plan_short_code,
+                fp.name AS plan_name,
                 s.name AS student_name,
                 s.roll_no AS student_roll_no,
                 s.father_name,
@@ -2524,6 +2527,7 @@ class FeeReportService {
                 it_agg.fee_heads_list
             FROM fee_invoices i
             INNER JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
+            LEFT JOIN fee_plans fp ON fp.id = i.fee_plan_id AND fp.institution_id = i.institution_id
             LEFT JOIN academic_sessions sess ON i.session_id = sess.id AND sess.institution_id = i.institution_id
             LEFT JOIN technologies t ON t.id = s.technology_id AND EXISTS (
                 SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = i.institution_id
@@ -2622,7 +2626,19 @@ class FeeReportService {
             $invPaid = (float)$r['invoice_paid_amount'];
 
             // Evaluate authority and values
-            if ($itemCount > 0 && $itemDiscount > 0) {
+            $isScholarshipPlan = (($r['plan_type'] ?? '') === 'scholarship');
+
+            if ($isScholarshipPlan) {
+                $discount = 0.0;
+                $gross = $itemGross > 0 ? $itemGross : $invTotal;
+                $netPayable = $invTotal;
+                $paid = $itemPaid > 0 ? $itemPaid : $invPaid;
+                $balance = max(0.0, $netPayable - $paid);
+                $authority = 'scholarship_package';
+                $isApproximate = false;
+                $authorityLabel = 'Scholarship Package';
+                $authorityBadge = 'primary';
+            } elseif ($itemCount > 0 && $itemDiscount > 0) {
                 // Itemized discount authority: stored line-item discounts take precedence
                 $discount = $itemDiscount;
                 $gross = $itemGross;
@@ -2675,9 +2691,21 @@ class FeeReportService {
             // Tier Categorization
             $ratio = $gross > 0 ? round($discount / $gross, 4) : 0.0;
             $linkedPolicy = $policies[(int)$r['fee_plan_id']] ?? null;
-            $combinedText = strtolower(trim(($r['discount_reason'] ?? '') . ' ' . ($r['invoice_title'] ?? '') . ' ' . ($linkedPolicy['name'] ?? '') . ' ' . ($linkedPolicy['reason'] ?? '')));
+            $combinedText = strtolower(trim(($r['discount_reason'] ?? '') . ' ' . ($r['invoice_title'] ?? '') . ' ' . ($r['plan_name'] ?? '') . ' ' . ($r['plan_short_code'] ?? '') . ' ' . ($linkedPolicy['name'] ?? '') . ' ' . ($linkedPolicy['reason'] ?? '')));
 
-            if (str_contains($combinedText, 'sibling')) {
+            if ($isScholarshipPlan && str_contains($combinedText, 'ff')) {
+                $tierKey = 'full';
+                $tierLabel = 'Full Freeship';
+                $tierBadge = 'danger';
+            } elseif ($isScholarshipPlan && str_contains($combinedText, 'hf')) {
+                $tierKey = 'half';
+                $tierLabel = 'Half Freeship';
+                $tierBadge = 'warning';
+            } elseif ($isScholarshipPlan && str_contains($combinedText, 'qf')) {
+                $tierKey = 'quarter';
+                $tierLabel = 'Quarter Freeship';
+                $tierBadge = 'info';
+            } elseif (str_contains($combinedText, 'sibling')) {
                 $tierKey = 'sibling';
                 $tierLabel = 'Sibling Concession';
                 $tierBadge = 'success';

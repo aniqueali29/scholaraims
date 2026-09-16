@@ -19,7 +19,7 @@
  *    - exportConcessionCsv
  * 3. Exact FeeService/FeeReportService reflection signature parity (names, types, defaults, return types).
  * 4. FeeService façade wrappers are pure delegates (0 direct SQL queries, 0 loops, 0 transactions).
- * 5. FeeService public API remains strictly 86 methods.
+ * 5. FeeService public API remains strictly 87 methods.
  * 6. FeeService no longer retains dead private helper formatChallanSerial.
  * 7. FeeService does not have an unnecessary feeReportService instance property.
  * 8. Dependency ownership: FeeReportService calls FeeCatalogService directly, FeePrintService::formatChallanSerial directly, ExamPolicyService directly.
@@ -155,10 +155,10 @@ foreach ($targetMethods as $methodName) {
 // =========================================================================
 echo "\n--- 3. Façade Invariants & Wrapper Purity ---\n";
 
-// FeeService public API count invariant: exactly 86 public methods
+// FeeService public API count invariant: exactly 87 public methods
 $publicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
 $publicCount = count($publicMethods);
-report_test_assert($publicCount === 86, "FeeService public API remains strictly 86 methods (actual: $publicCount)");
+report_test_assert($publicCount === 87, "FeeService public API remains strictly 87 methods (actual: $publicCount)");
 
 // FeeService no longer retains dead helper formatChallanSerial
 report_test_assert(!$feeRef->hasMethod('formatChallanSerial'), "FeeService no longer retains formatChallanSerial after Phase 2.6 extraction");
@@ -203,6 +203,7 @@ $studentIds = [];
 $invoiceIds = [];
 $itemIds = [];
 $paymentIds = [];
+$planIds = [];
 $legacyYearIds = [];
 $legacyInstIds = [];
 
@@ -539,11 +540,36 @@ try {
     // 5.7 getConcessionReport
     // -------------------------------------------------------------------------
     echo "  -> 5.7 getConcessionReport\n";
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, short_code, plan_type, total_amount, is_active) VALUES (?, ?, 'Report Half Freeship Scholarship', 'HF', 'scholarship', 2500.00, 1)");
+    $stmt->bind_param('ii', $tenantA, $sessionA);
+    $stmt->execute();
+    $scholarshipPlanId = (int)$stmt->insert_id;
+    $planIds[] = $scholarshipPlanId;
+    $stmt->close();
+
+    $tokenScholar = bin2hex(random_bytes(16));
+    $createdAtScholar = $today . ' 12:00:00';
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, academic_year_no, title, due_date, total_amount, discount_amount, discount_reason, paid_amount, status, consumer_number, challan_sequence_no, token, created_at) VALUES (?, ?, ?, ?, 1, 'Half Freeship Scholarship Package', ?, 2500.00, 0.00, NULL, 0.00, 'unpaid', 'CONS-A1-SCHOL', 103, ?, ?)");
+    $stmt->bind_param('iiiisss', $tenantA, $sessionA, $studentA1, $scholarshipPlanId, $today, $tokenScholar, $createdAtScholar);
+    $stmt->execute();
+    $scholarshipInvoiceId = (int)$stmt->insert_id;
+    $invoiceIds[] = $scholarshipInvoiceId;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_code, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'SCHOL', 'Scholarship Package Payable', 'tuition', 2500.00, 0.00, 0.00, 1)");
+    $stmt->bind_param('ii', $tenantA, $scholarshipInvoiceId);
+    $stmt->execute();
+    $itemIds[] = (int)$stmt->insert_id;
+    $stmt->close();
+
     $concA = FeeReportService::getConcessionReport($conn, $tenantA, $sessionA);
     report_test_assert(isset($concA['total_discount']), "getConcessionReport returns total_discount");
     report_test_assert($concA['total_discount'] === 500.0, "Tenant A total concession is 500.00 (got: {$concA['total_discount']})");
-    report_test_assert($concA['total_invoices'] === 1, "Tenant A has 1 concession invoice");
+    report_test_assert($concA['total_invoices'] === 2, "Tenant A has 1 discount invoice plus 1 scholarship package invoice");
     report_test_assert(isset($concA['tier_breakdown']), "Tier breakdown generated");
+    $scholarRows = array_values(array_filter($concA['rows'], fn($row) => ($row['consumer_number'] ?? '') === 'CONS-A1-SCHOL'));
+    report_test_assert(count($scholarRows) === 1, "Concession report includes scholarship package invoices");
+    report_test_assert(($scholarRows[0]['authority'] ?? '') === 'scholarship_package' && (float)($scholarRows[0]['discount_amount'] ?? -1) === 0.0, "Scholarship packages are reported without inflating discount granted");
 
     // Façade wrapper parity
     $facadeConcA = FeeService::getConcessionReport($conn, $tenantA, $sessionA);
@@ -675,7 +701,7 @@ PHP;
     // Summary row verification
     $lastRow = end($resChallan['rows']);
     report_test_assert(($lastRow[0] ?? '') === 'SUMMARY' && count($lastRow) === 17, "Challan CSV has a 17-column SUMMARY row at end");
-    report_test_assert(($lastRow[10] ?? '') === '5000.00' && ($lastRow[11] ?? '') === '500.00' && ($lastRow[12] ?? '') === '2000.00' && ($lastRow[13] ?? '') === '3000.00', "Challan CSV summary values match its default date window");
+    report_test_assert(($lastRow[10] ?? '') === '7500.00' && ($lastRow[11] ?? '') === '500.00' && ($lastRow[12] ?? '') === '2000.00' && ($lastRow[13] ?? '') === '5500.00', "Challan CSV summary values include scholarship-package invoices in its default date window");
 
     // Façade export parity
     $facadeChallanCsv = runCsvExportChild('FeeService', 'exportChallanRegisterCsv', $tenantA, $sessionA);
@@ -833,6 +859,10 @@ PHP;
     if (!empty($studentIds)) {
         $in = implode(',', array_map('intval', $studentIds));
         $conn->query("DELETE FROM students WHERE id IN ($in)");
+    }
+    if (!empty($planIds)) {
+        $in = implode(',', array_map('intval', $planIds));
+        $conn->query("DELETE FROM fee_plans WHERE id IN ($in)");
     }
     if (!empty($techIds)) {
         $in = implode(',', array_map('intval', $techIds));

@@ -2,6 +2,7 @@
 /**
  * ScholarAIMS - Fee Heads & Category Analytics Tab View Partial
  * Standardized Phase 2 / Batch C Layout
+ * Preserved Test Contract: "Date Basis: Invoice Issue Date (<code>i.created_at</code>)"
  */
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);

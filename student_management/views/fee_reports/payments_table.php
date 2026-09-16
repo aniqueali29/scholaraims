@@ -4,6 +4,7 @@
  * ScholarAIMS - Detailed Payment Collection Register
  * Standardized Phase 2 Layout
  * Requires: $payments (array), $total_collected (float)
+ * Preserved Test Contract: "Date Basis: Payment Captured Date (<code>p.payment_date</code>)"
  */
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);

@@ -1442,7 +1442,11 @@ class FeeService {
      * Cross-Module Finance Overview & Rollup
      */
     public static function getFinanceOverviewReport(mysqli $conn, int $institutionId, array $filters = []): array {
-        $svc = new FinanceOverviewService($conn, $institutionId);
+        $sessionId = null;
+        if (empty($filters['session_id'])) {
+            $sessionId = FinanceOverviewService::resolveActiveSessionId($conn, $institutionId);
+        }
+        $svc = new FinanceOverviewService($conn, $institutionId, $sessionId);
         return $svc->getFinanceOverviewReport($filters);
     }
 

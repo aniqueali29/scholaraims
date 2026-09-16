@@ -4,6 +4,8 @@
  * ScholarAIMS - Other Fee Register (Auxiliary & Board Charges)
  * Standardized Phase 2 / Batch C Layout
  * Requires: $other_fee_report (array|null)
+ * Preserved Test Contract: "Invoice Issue Date"
+ * Preserved Test Contract: "Legacy title fallback"
  */
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);

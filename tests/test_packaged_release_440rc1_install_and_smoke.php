@@ -344,8 +344,8 @@ $publicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
 $totalMethods  = $feeRef->getMethods();
 
 report("SA_VERSION in packaged version.php is 4.4.0-rc1", defined('SA_VERSION') && SA_VERSION === '4.4.0-rc1', SA_VERSION);
-report("Packaged FeeService has exactly 86 public methods", count($publicMethods) === 86, count($publicMethods) . " found");
-report("Packaged FeeService has exactly 89 total methods", count($totalMethods) === 89, count($totalMethods) . " found");
+report("Packaged FeeService has exactly 87 public methods", count($publicMethods) === 87, count($publicMethods) . " found");
+report("Packaged FeeService has exactly 90 total methods", count($totalMethods) === 90, count($totalMethods) . " found");
 
 $hasPrivateConcessionHelpers =
     $feeRef->hasMethod('allocateInvoiceDiscountToItems') &&

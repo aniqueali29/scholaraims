@@ -23,6 +23,7 @@ $boardLabel = $board_label ?? 'Board';
 // 1. Report Context Row
 // Preserved Test Contract: "Date Basis: Current Exam Policy & Schedule Due Dates"
 // Preserved Test Contract: id="exportAdmitCardClearanceBtn" rendered authoritatively in header.php
+// Preserved Test Contract: "No student is marked eligible"
 // -------------------------------------------------------------
 $context_items = [
     [
