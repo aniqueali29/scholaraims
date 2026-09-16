@@ -63,7 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         } elseif ($action === 'create_class_section') {
             $class_name = trim($_POST['class_name'] ?? '');
             $section = trim($_POST['section'] ?? '');
-            $resp = $timetableService->createClassSection($class_name, $section);
+            $academic_year_no = isset($_POST['academic_year_no']) && $_POST['academic_year_no'] !== '' ? (int)$_POST['academic_year_no'] : null;
+            $resp = $timetableService->createClassSection($class_name, $section, $academic_year_no);
             unset($_SESSION['filter_cache']);
         } elseif ($action === 'remove_class_setup') {
             $class_name = trim($_POST['class_name'] ?? '');
@@ -102,6 +103,7 @@ $sections               = $overviewData['sections'];
 $class_student_counts   = $overviewData['class_student_counts'] ?? [];
 $section_student_counts = $overviewData['section_student_counts'] ?? [];
 $class_sections         = $overviewData['class_sections'] ?? [];
+$class_meta             = $overviewData['class_meta'] ?? [];
 $total_students         = $overviewData['total_students'];
 $total_subjects         = $overviewData['total_subjects'];
 

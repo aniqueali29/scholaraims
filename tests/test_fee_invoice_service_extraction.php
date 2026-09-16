@@ -6,7 +6,7 @@
  * 1. includes/FeeInvoiceService.php exists and defines FeeInvoiceService.
  * 2. All 22 extracted methods exist on FeeInvoiceService:
  *    - 21 Public methods (20 instance + 1 static getStudentPortalInvoices)
- *    - 1 Private helper (splitMoney)
+ *    - Private helpers (splitMoney, nextRollVoucherNo, calculateBulkPlanAmount)
  * 3. Exact FeeService/FeeInvoiceService reflection signature parity (names, types, defaults, return types).
  * 4. FeeService façade wrappers are pure delegates (0 direct SQL queries, 0 direct transactions).
  * 5. FeeService public API remains strictly 86 methods.
@@ -128,7 +128,7 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($invRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeeInvoiceService')
 );
-$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'splitMoney'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'splitMoney', 'calculateBulkPlanAmount'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
 invoice_test_assert($declaredMethodNames === $expectedMethodNames, 'FeeInvoiceService declares exactly the constructor, approved domain methods, and private helpers');
@@ -150,6 +150,11 @@ invoice_test_assert($invRef->hasMethod('nextRollVoucherNo'), "FeeInvoiceService 
 if ($invRef->hasMethod('nextRollVoucherNo')) {
     $nv = $invRef->getMethod('nextRollVoucherNo');
     invoice_test_assert($nv->isPrivate() && !$nv->isStatic(), "FeeInvoiceService::nextRollVoucherNo is private instance helper");
+}
+invoice_test_assert($invRef->hasMethod('calculateBulkPlanAmount'), "FeeInvoiceService defines private helper calculateBulkPlanAmount");
+if ($invRef->hasMethod('calculateBulkPlanAmount')) {
+    $bp = $invRef->getMethod('calculateBulkPlanAmount');
+    invoice_test_assert($bp->isPrivate() && !$bp->isStatic(), "FeeInvoiceService::calculateBulkPlanAmount is private instance helper");
 }
 
 // =========================================================================
@@ -335,6 +340,12 @@ try {
     $studentIds[] = $studentB1;
     $stmt->close();
 
+    // Configured academic class levels drive year-aware fee plan item billing.
+    $stmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '1st Year', 1, 1, 1), (?, '2nd Year', 2, 2, 1), (?, 'Bulk Year', 1, 1, 1)");
+    $stmt->bind_param('iii', $tenantA, $tenantA, $tenantA);
+    $stmt->execute();
+    $stmt->close();
+
     // Create Fee Heads in Tenant A
     $stmt = $conn->prepare("INSERT INTO fee_heads (institution_id, title, category_type) VALUES (?, 'Tuition Fee', 'tuition'), (?, 'Admission Fee', 'auxiliary')");
     $stmt->bind_param('ii', $tenantA, $tenantA);
@@ -354,6 +365,19 @@ try {
     // Plan Items: Tuition 8000 (regular), Admission 2000 (skip for direct entry)
     $stmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, skip_for_direct_entry, sort_order) VALUES (?, ?, 'Tuition Fee', 8000.00, 0, 1), (?, ?, 'Admission Fee', 2000.00, 1, 2)");
     $stmt->bind_param('iiii', $planId, $headTuitionId, $planId, $headAdmId);
+    $stmt->execute();
+    $stmt->close();
+
+    // Year-specific plan: students in 1st Year should only receive Year 1 items.
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, total_amount) VALUES (?, ?, 'Three Year Tuition Plan', 40000.00)");
+    $stmt->bind_param('ii', $tenantA, $sessionA);
+    $stmt->execute();
+    $yearPlanId = (int)$stmt->insert_id;
+    $planIds[] = $yearPlanId;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, academic_year_no, sort_order) VALUES (?, ?, 'Year 1 Tuition', 12000.00, 1, 1), (?, ?, 'Year 2 Tuition', 14000.00, 2, 2), (?, ?, 'General Service Fee', 1000.00, NULL, 3)");
+    $stmt->bind_param('iiiiii', $yearPlanId, $headTuitionId, $yearPlanId, $headTuitionId, $yearPlanId, $headAdmId);
     $stmt->execute();
     $stmt->close();
 
@@ -442,6 +466,18 @@ try {
     invoice_test_assert(abs($totalItemGross - 10000.00) < 0.01, "Sum of item amounts equals plan total (10000.00)");
     invoice_test_assert(abs($totalItemDisc - 0.00) < 0.01, "Plan invoice item discounts remain zero until an explicit discount is applied");
 
+    $yearRes = $invoiceServiceA->createInvoice($studentA1, 'Year Filter Test', 0.0, $dueDate, $yearPlanId, $adminUserId, $adminEmail, $instData);
+    invoice_test_assert(($yearRes['status'] ?? '') === 'success', 'createInvoice applies class academic year filtering');
+    $yearInvId = (int)($yearRes['invoice_id'] ?? 0);
+    $invoiceIds[] = $yearInvId;
+    $stmt = $conn->prepare("SELECT total_amount, academic_year_no FROM fee_invoices WHERE id = ? AND institution_id = ?");
+    $stmt->bind_param('ii', $yearInvId, $tenantA);
+    $stmt->execute();
+    $yearInv = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(abs((float)$yearInv['total_amount'] - 13000.00) < 0.01, "Year-aware invoice includes Year 1 + unscoped items only (actual: {$yearInv['total_amount']})");
+    invoice_test_assert((int)$yearInv['academic_year_no'] === 1, 'Year-aware invoice stores academic_year_no = 1');
+
     // Test createInvoice via FeeService façade (Direct Entry Student: skips admission fee 2000 -> total 8000)
     $createFaçade = $feeServiceA->createInvoice(
         $studentA2,
@@ -491,15 +527,15 @@ try {
     $stmt->close();
 
     $inactiveCreate = $invoiceServiceA->createInvoice($studentA1, 'Inactive Plan Invoice', 0.0, $dueDate, $inactivePlanId, $adminUserId, $adminEmail, $instData);
-    invoice_test_assert(($inactiveCreate['status'] ?? '') === 'error' && strpos($inactiveCreate['message'] ?? '', 'Invalid fee plan selected') !== false, 'createInvoice rejects inactive fee plans');
+    invoice_test_assert(($inactiveCreate['status'] ?? '') === 'error' && strpos($inactiveCreate['message'] ?? '', 'Invalid fee package selected') !== false, 'createInvoice rejects inactive fee plans');
 
     $inactiveBulk = $invoiceServiceA->bulkGenerateInvoices('plan', $inactivePlanId, null, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], date('Y-m-d', strtotime('+12 days')), $adminUserId, $adminEmail, $instData, null);
-    invoice_test_assert(($inactiveBulk['status'] ?? '') === 'error' && strpos($inactiveBulk['message'] ?? '', 'Invalid fee plan selected') !== false, 'bulkGenerateInvoices rejects inactive fee plans');
+    invoice_test_assert(($inactiveBulk['status'] ?? '') === 'error' && strpos($inactiveBulk['message'] ?? '', 'Invalid fee package selected') !== false, 'bulkGenerateInvoices rejects inactive fee plans');
 
     // Test createInvoice with selectedPlanItemIds
     // 1. Empty array of items returns clean error
     $emptyItemsRes = $invoiceServiceA->createInvoice($studentA1, 'Empty Items', 0.0, $dueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, []);
-    invoice_test_assert(($emptyItemsRes['status'] ?? '') === 'error' && strpos($emptyItemsRes['message'] ?? '', 'at least one fee plan item') !== false, 'createInvoice rejects empty selectedPlanItemIds array');
+    invoice_test_assert(($emptyItemsRes['status'] ?? '') === 'error' && strpos($emptyItemsRes['message'] ?? '', 'at least one fee package item') !== false, 'createInvoice rejects empty selectedPlanItemIds array');
 
     // 2. Query fee_plan_items IDs for $planId
     $stmt = $conn->prepare("SELECT id, label, amount FROM fee_plan_items WHERE plan_id = ? ORDER BY sort_order ASC");
@@ -606,6 +642,28 @@ try {
     $invoiceIds[] = $bulkInvId;
     invoice_test_assert($bulkInvId > 0, 'Bulk-generated invoice is persisted for the intended student');
     invoice_test_assert(($bulkInvRow['consumer_number'] ?? '') === $rollA3 . '_1', "Bulk-generated invoice uses roll-based voucher number");
+
+    $bulkYearDueDate = date('Y-m-d', strtotime('+18 days'));
+    $bulkYearRes = $invoiceServiceA->bulkGenerateInvoices('plan', $yearPlanId, null, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], $bulkYearDueDate, $adminUserId, $adminEmail, $instData, null);
+    invoice_test_assert(($bulkYearRes['status'] ?? '') === 'success' && (int)($bulkYearRes['count'] ?? 0) === 1, 'bulkGenerateInvoices applies class academic year filtering');
+    $stmt = $conn->prepare("SELECT id, total_amount, academic_year_no FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND fee_plan_id = ? AND due_date = ?");
+    $stmt->bind_param('iiis', $tenantA, $studentA3, $yearPlanId, $bulkYearDueDate);
+    $stmt->execute();
+    $bulkYearInv = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    $bulkYearInvId = (int)($bulkYearInv['id'] ?? 0);
+    $invoiceIds[] = $bulkYearInvId;
+    invoice_test_assert($bulkYearInvId > 0, 'Year-aware bulk invoice is persisted');
+    invoice_test_assert(abs((float)$bulkYearInv['total_amount'] - 13000.00) < 0.01, "Year-aware bulk invoice includes Year 1 + unscoped items only (actual: {$bulkYearInv['total_amount']})");
+    invoice_test_assert((int)$bulkYearInv['academic_year_no'] === 1, 'Year-aware bulk invoice stores academic_year_no = 1');
+    $stmt = $conn->prepare("SELECT COUNT(*) AS c, COALESCE(SUM(amount), 0) AS total, SUM(CASE WHEN fee_head_title = 'Year 2 Tuition' THEN 1 ELSE 0 END) AS year2_count FROM fee_invoice_items WHERE invoice_id = ?");
+    $stmt->bind_param('i', $bulkYearInvId);
+    $stmt->execute();
+    $bulkYearItems = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert((int)($bulkYearItems['c'] ?? 0) === 2, 'Year-aware bulk invoice persists only applicable plan items');
+    invoice_test_assert(abs((float)($bulkYearItems['total'] ?? 0) - 13000.00) < 0.01, 'Year-aware bulk invoice item total matches invoice total');
+    invoice_test_assert((int)($bulkYearItems['year2_count'] ?? 0) === 0, 'Year-aware bulk invoice omits future-year plan items');
 
     $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, total_amount) VALUES (?, ?, 'Assigned Transport Plan', 1500.00)");
     $stmt->bind_param('ii', $tenantA, $sessionA);
@@ -996,6 +1054,7 @@ PHP;
     if (!empty($institutionIds)) {
         $instList = implode(',', array_map('intval', $institutionIds));
         $conn->query("DELETE FROM fee_heads WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM fee_challan_sequences WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM admin_audit_logs WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM global_attendance_settings WHERE institution_id IN ($instList)");

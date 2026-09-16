@@ -105,6 +105,7 @@
     function openClassSectionModal(className) {
         const classInput = document.getElementById('newClassSetupInput');
         const sectionInput = document.getElementById('newSectionSetupInput');
+        const yearInput = document.getElementById('newClassYearInput');
         const lockedNote = document.getElementById('newClassSetupLockedNote');
 
         if (classInput) {
@@ -112,6 +113,7 @@
             classInput.readOnly = !!className;
         }
         if (sectionInput) sectionInput.value = '';
+        if (!className && yearInput) yearInput.value = '';
         if (lockedNote) lockedNote.classList.toggle('d-none', !className);
 
         const modalEl = document.getElementById('addClassModal');
@@ -276,6 +278,7 @@
             if (e.relatedTarget && e.relatedTarget.matches('[data-bs-target="#addClassModal"]')) {
                 const classInput = document.getElementById('newClassSetupInput');
                 const sectionInput = document.getElementById('newSectionSetupInput');
+                const yearInput = document.getElementById('newClassYearInput');
                 const lockedNote = document.getElementById('newClassSetupLockedNote');
 
                 if (classInput) {
@@ -283,6 +286,7 @@
                     classInput.readOnly = false;
                 }
                 if (sectionInput) sectionInput.value = '';
+                if (yearInput) yearInput.value = '';
                 if (lockedNote) lockedNote.classList.add('d-none');
             }
         });

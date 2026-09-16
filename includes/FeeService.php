@@ -1298,8 +1298,8 @@ class FeeService {
     /**
      * Create Single Invoice
      */
-    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null): array {
-        return $this->invoiceService->createInvoice($studentId, $title, $amount, $dueDate, $feePlanId, $userId, $userEmail, $institution, $smsSettings, $hasActiveTransaction, $selectedPlanItemIds);
+    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null, ?int $academicYearNo = null): array {
+        return $this->invoiceService->createInvoice($studentId, $title, $amount, $dueDate, $feePlanId, $userId, $userEmail, $institution, $smsSettings, $hasActiveTransaction, $selectedPlanItemIds, $academicYearNo);
     }
 
     /**

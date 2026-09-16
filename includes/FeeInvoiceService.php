@@ -117,10 +117,10 @@ class FeeInvoiceService {
     /**
      * Create Single Invoice
      */
-    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null): array {
+    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null, ?int $academicYearNo = null): array {
         if ($studentId <= 0) return ['status' => 'error', 'message' => 'Please select a valid student'];
 
-        $verify_stmt = $this->conn->prepare("SELECT id, roll_no FROM students WHERE id = ? AND institution_id = ?");
+        $verify_stmt = $this->conn->prepare("SELECT id, roll_no, admission_type, class_name FROM students WHERE id = ? AND institution_id = ?");
         $verify_stmt->bind_param("ii", $studentId, $this->institutionId);
         $verify_stmt->execute();
         $studentRow = $verify_stmt->get_result()->fetch_assoc();
@@ -130,13 +130,20 @@ class FeeInvoiceService {
         }
         $verify_stmt->close();
         $studentRollNo = (string)($studentRow['roll_no'] ?? '');
-
-        $adm_stmt = $this->conn->prepare("SELECT admission_type FROM students WHERE id = ? AND institution_id = ?");
-        $adm_stmt->bind_param("ii", $studentId, $this->institutionId);
-        $adm_stmt->execute();
-        $adm_res = $adm_stmt->get_result()->fetch_assoc();
-        $adm_stmt->close();
-        $is_direct_entry = (($adm_res['admission_type'] ?? '') === 'direct_2nd_year');
+        $is_direct_entry = (($studentRow['admission_type'] ?? '') === 'direct_2nd_year');
+        if ($academicYearNo === null && !empty($studentRow['class_name'])) {
+            $yearStmt = $this->conn->prepare("SELECT academic_year_no FROM academic_classes WHERE institution_id = ? AND class_name = ? AND is_active = 1 LIMIT 1");
+            if ($yearStmt) {
+                $studentClass = (string)$studentRow['class_name'];
+                $yearStmt->bind_param("is", $this->institutionId, $studentClass);
+                $yearStmt->execute();
+                $yearRow = $yearStmt->get_result()->fetch_assoc();
+                $yearStmt->close();
+                if (!empty($yearRow['academic_year_no'])) {
+                    $academicYearNo = (int)$yearRow['academic_year_no'];
+                }
+            }
+        }
 
         $planItems = [];
         $plan_data = null;
@@ -148,25 +155,25 @@ class FeeInvoiceService {
             $plan_data = $p_stmt->get_result()->fetch_assoc();
             $p_stmt->close();
             if (!$plan_data) {
-                return ['status' => 'error', 'message' => 'Invalid fee plan selected'];
+                return ['status' => 'error', 'message' => 'Invalid fee package selected'];
             }
 
             $submittedUniqueIds = null;
             if ($selectedPlanItemIds !== null) {
                 $submittedUniqueIds = array_values(array_unique(array_filter(array_map('intval', $selectedPlanItemIds), fn($id) => $id > 0)));
                 if (empty($submittedUniqueIds)) {
-                    return ['status' => 'error', 'message' => 'Please select at least one fee plan item'];
+                    return ['status' => 'error', 'message' => 'Please select at least one fee package item'];
                 }
             }
 
-            $piStmt = $this->conn->prepare("SELECT pi.id, pi.fee_head_id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
+            $piStmt = $this->conn->prepare("SELECT pi.id, pi.fee_head_id, pi.label, pi.amount, pi.academic_year_no, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
                                             FROM fee_plan_items pi
                                             JOIN fee_plans fp ON pi.plan_id = fp.id
                                             LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
                                             WHERE pi.plan_id = ? AND fp.institution_id = ?
                                             ORDER BY pi.sort_order ASC, pi.id ASC");
             if (!$piStmt) {
-                return ['status' => 'error', 'message' => 'Failed to prepare fee plan items query: ' . $this->conn->error];
+                return ['status' => 'error', 'message' => 'Failed to prepare fee package items query: ' . $this->conn->error];
             }
             $piStmt->bind_param("ii", $feePlanId, $this->institutionId);
             $piStmt->execute();
@@ -178,6 +185,9 @@ class FeeInvoiceService {
                 if ($is_direct_entry && !empty($pir['skip_for_direct_entry'])) {
                     continue;
                 }
+                if ($academicYearNo !== null && !empty($pir['academic_year_no']) && (int)$pir['academic_year_no'] !== $academicYearNo) {
+                    continue;
+                }
                 if ($filterIds !== null && !isset($filterIds[(int)$pir['id']])) {
                     continue;
                 }
@@ -187,14 +197,14 @@ class FeeInvoiceService {
 
             if ($selectedPlanItemIds !== null) {
                 if (empty($planItems)) {
-                    return ['status' => 'error', 'message' => 'Please select at least one fee plan item'];
+                    return ['status' => 'error', 'message' => 'Please select at least one fee package item'];
                 }
                 if (count($planItems) !== count($submittedUniqueIds)) {
-                    return ['status' => 'error', 'message' => 'One or more selected fee plan items are invalid or not applicable'];
+                    return ['status' => 'error', 'message' => 'One or more selected fee package items are invalid or not applicable'];
                 }
             } else {
                 if (empty($planItems)) {
-                    return ['status' => 'error', 'message' => 'Selected fee plan has no applicable fee items'];
+                    return ['status' => 'error', 'message' => 'Selected fee package has no applicable fee items'];
                 }
             }
             $title = $plan_data['name'];
@@ -221,8 +231,8 @@ class FeeInvoiceService {
         try {
             $consumer_number = $this->nextRollVoucherNo($studentId, $studentRollNo, $this->activeSessionId);
             $challan_seq = $this->getNextChallanSequenceNo($this->activeSessionId);
-            $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?, 1)");
-            $stmt->bind_param("iiiissddssis", $this->institutionId, $this->activeSessionId, $studentId, $feePlanId, $title, $dueDate, $amount, $discountAmount, $discountReason, $consumer_number, $challan_seq, $token);
+            $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, academic_year_no, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?, 1)");
+            $stmt->bind_param("iiiiissddssis", $this->institutionId, $this->activeSessionId, $studentId, $feePlanId, $academicYearNo, $title, $dueDate, $amount, $discountAmount, $discountReason, $consumer_number, $challan_seq, $token);
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error, $this->conn->errno);
             }
@@ -649,7 +659,7 @@ class FeeInvoiceService {
 
                 $baseTitle = trim(preg_replace('/\s*\(Inst\s+\d+\/\d+\)\s*$/i', '', (string)($children[0]['title'] ?? '')));
                 if ($baseTitle === '') {
-                    $baseTitle = $children[0]['title'] ?? 'Fee Plan (Installments)';
+                    $baseTitle = $children[0]['title'] ?? 'Fee Package (Installments)';
                 }
 
                 $groupStatus = ($paidCount === $totalCount && $totalCount > 0) ? 'paid' : 'installments';
@@ -739,6 +749,31 @@ class FeeInvoiceService {
         return intval($res['count'] ?? 0);
     }
 
+    private function calculateBulkPlanAmount(int $planId, ?int $academicYearNo, bool $isDirectEntry): float {
+        static $cache = [];
+        $cacheKey = $this->institutionId . '|' . $planId . '|' . ($academicYearNo ?? 'all') . '|' . ($isDirectEntry ? 'direct' : 'regular');
+        if (array_key_exists($cacheKey, $cache)) {
+            return $cache[$cacheKey];
+        }
+
+        $directFlag = $isDirectEntry ? 1 : 0;
+        $stmt = $this->conn->prepare("
+            SELECT COALESCE(SUM(pi.amount), 0) AS total
+            FROM fee_plan_items pi
+            JOIN fee_plans fp ON fp.id = pi.plan_id AND fp.institution_id = ?
+            WHERE pi.plan_id = ?
+              AND (? IS NULL OR pi.academic_year_no IS NULL OR pi.academic_year_no = ?)
+              AND (? = 0 OR pi.skip_for_direct_entry = 0)
+        ");
+        $stmt->bind_param("iiiii", $this->institutionId, $planId, $academicYearNo, $academicYearNo, $directFlag);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+
+        $cache[$cacheKey] = (float)($row['total'] ?? 0);
+        return $cache[$cacheKey];
+    }
+
     public function bulkGenerateInvoices(
         string $billingMode,
         ?int $feePlanId,
@@ -775,13 +810,13 @@ class FeeInvoiceService {
             $st = $st_res->fetch_assoc();
             $st_stmt->close();
         } elseif ($billingMode === 'plan') {
-            if (!$feePlanId || $feePlanId <= 0) return ['status' => 'error', 'message' => 'Please select a fee plan'];
+            if (!$feePlanId || $feePlanId <= 0) return ['status' => 'error', 'message' => 'Please select a fee package'];
             $p_stmt = $this->conn->prepare("SELECT name, total_amount, plan_type FROM fee_plans WHERE id=? AND institution_id=? AND is_active = 1");
             $p_stmt->bind_param("ii", $feePlanId, $this->institutionId);
             $p_stmt->execute();
             $plan_data = $p_stmt->get_result()->fetch_assoc();
             $p_stmt->close();
-            if (!$plan_data) return ['status' => 'error', 'message' => 'Invalid fee plan selected'];
+            if (!$plan_data) return ['status' => 'error', 'message' => 'Invalid fee package selected'];
         }
 
         $directPlanAmount = null;
@@ -802,7 +837,7 @@ class FeeInvoiceService {
             $directPlanAmount = floatval($sumRow['direct_total'] ?? 0);
             $sum_stmt->close();
             if ($regularPlanAmount <= 0) {
-                return ['status' => 'error', 'message' => 'Selected fee plan has no valid fee items'];
+                return ['status' => 'error', 'message' => 'Selected fee package has no valid fee items'];
             }
             $plan_data['total_amount'] = $regularPlanAmount;
         }
@@ -810,8 +845,10 @@ class FeeInvoiceService {
         if ($billingMode === 'auto') {
             $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.admission_type,
                              ap.fee_plan_id, fp.name as plan_title,
-                             ps.regular_total as plan_amount, ps.regular_total as regular_plan_amount, ps.direct_total as direct_plan_amount
+                             ps.regular_total as plan_amount, ps.regular_total as regular_plan_amount, ps.direct_total as direct_plan_amount,
+                             ac.academic_year_no
                       FROM students s
+                      LEFT JOIN academic_classes ac ON ac.institution_id = s.institution_id AND ac.class_name = s.class_name AND ac.is_active = 1
                       JOIN (
                           SELECT a.student_id, a.fee_plan_id
                           FROM student_fee_plan_assignments a
@@ -842,15 +879,17 @@ class FeeInvoiceService {
             $params = [$this->institutionId, $this->activeSessionId, $this->activeSessionId, $this->institutionId, $this->activeSessionId, $this->activeSessionId, $this->institutionId, $dueDate, $this->institutionId];
             $types = "iiiiiiisi";
         } elseif ($billingMode === 'plan') {
-            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.admission_type, CAST(? AS UNSIGNED) as fee_plan_id, CAST(? AS CHAR) as plan_title, CAST(? AS DECIMAL(10,2)) as plan_amount
+            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.admission_type, CAST(? AS UNSIGNED) as fee_plan_id, CAST(? AS CHAR) as plan_title, CAST(? AS DECIMAL(10,2)) as plan_amount, ac.academic_year_no
                       FROM students s
+                      LEFT JOIN academic_classes ac ON ac.institution_id = s.institution_id AND ac.class_name = s.class_name AND ac.is_active = 1
                       LEFT JOIN fee_invoices i ON (s.id = i.student_id AND i.fee_plan_id = ? AND i.due_date = ? AND i.institution_id = s.institution_id AND i.institution_id = ?)
                       ";
             $params = [$feePlanId, (string)$plan_data['name'], (float)$plan_data['total_amount'], $feePlanId, $dueDate, $this->institutionId];
             $types = "isdisi";
         } else {
-            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.admission_type, NULL as fee_plan_id, CAST(? AS CHAR) as plan_title, CAST(? AS DECIMAL(10,2)) as plan_amount
+            $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.admission_type, NULL as fee_plan_id, CAST(? AS CHAR) as plan_title, CAST(? AS DECIMAL(10,2)) as plan_amount, ac.academic_year_no
                       FROM students s
+                      LEFT JOIN academic_classes ac ON ac.institution_id = s.institution_id AND ac.class_name = s.class_name AND ac.is_active = 1
                       LEFT JOIN fee_invoices i ON (s.id = i.student_id AND i.title COLLATE utf8mb4_unicode_ci = CAST(? AS CHAR) COLLATE utf8mb4_unicode_ci AND i.due_date = ? AND i.institution_id = s.institution_id AND i.institution_id = ?)
                       ";
             $params = [(string)$st['title'], (float)$st['amount'], (string)$st['title'], $dueDate, $this->institutionId];
@@ -890,11 +929,11 @@ class FeeInvoiceService {
         $now = new DateTime('now', $this->instTz);
         $year_prefix = $now->format('y');
         $month_prefix = $now->format('m');
-        $sql_base = "INSERT IGNORE INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token) VALUES ";
+        $sql_base = "INSERT IGNORE INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, academic_year_no, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token) VALUES ";
 
         $process_batch = function($batch) use ($sql_base) {
             if (empty($batch)) return 0;
-            $placeholders = implode(',', array_fill(0, count($batch), "(?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?)"));
+            $placeholders = implode(',', array_fill(0, count($batch), "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?)"));
             $final_sql = $sql_base . $placeholders;
             $stmt = $this->conn->prepare($final_sql);
 
@@ -905,11 +944,12 @@ class FeeInvoiceService {
 
             $b_types = ''; $b_params = [];
             foreach ($batch as $row) {
-                $b_types .= "iiiissddssis";
+                $b_types .= "iiiiissddssis";
                 $b_params[] = $row['institution_id'];
                 $b_params[] = $row['session_id'];
                 $b_params[] = $row['student_id'];
                 $b_params[] = $row['fee_plan_id'];
+                $b_params[] = $row['academic_year_no'];
                 $b_params[] = $row['title'];
                 $b_params[] = $row['due_date'];
                 $b_params[] = $row['total_amount'];
@@ -937,7 +977,7 @@ class FeeInvoiceService {
                 $tTypes = str_repeat('s', count($tokenList)) . 'i';
                 $tParams = array_merge($tokenList, [$this->institutionId]);
 
-                $fetchStmt = $this->conn->prepare("SELECT id, token, fee_plan_id, total_amount, title FROM fee_invoices WHERE token IN ($tPlaceholders) AND institution_id = ?");
+                $fetchStmt = $this->conn->prepare("SELECT id, token, fee_plan_id, academic_year_no, total_amount, title FROM fee_invoices WHERE token IN ($tPlaceholders) AND institution_id = ?");
                 if ($fetchStmt) {
                     $fetchStmt->bind_param($tTypes, ...$tParams);
                     $fetchStmt->execute();
@@ -955,7 +995,7 @@ class FeeInvoiceService {
                             $pPlaceholders = implode(',', array_fill(0, count($planIds), '?'));
                             $pTypes = str_repeat('i', count($planIds)) . 'i';
                             $pParams = array_merge($planIds, [$this->institutionId]);
-                            $pStmt = $this->conn->prepare("SELECT pi.id, pi.plan_id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
+                            $pStmt = $this->conn->prepare("SELECT pi.id, pi.plan_id, pi.label, pi.amount, pi.academic_year_no, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
                                                            FROM fee_plan_items pi
                                                            JOIN fee_plans fp ON pi.plan_id = fp.id
                                                            LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
@@ -983,11 +1023,15 @@ class FeeInvoiceService {
                                 $grossTotal = (float)($bMeta['gross_amount'] ?? $invTotal);
                                 $discountTotal = (float)($bMeta['discount_amount'] ?? 0.0);
                                 $isDirect = (($bMeta['admission_type'] ?? '') === 'direct_2nd_year');
+                                $invoiceYearNo = !empty($bMeta['academic_year_no'] ?? $inv['academic_year_no'] ?? null) ? (int)($bMeta['academic_year_no'] ?? $inv['academic_year_no']) : null;
 
                                 $rawPlanItems = $planItemsByPlan[$planId] ?? [];
                                 $applicableItems = [];
                                 foreach ($rawPlanItems as $pi) {
                                     if ($isDirect && !empty($pi['skip_for_direct_entry'])) {
+                                        continue;
+                                    }
+                                    if ($invoiceYearNo !== null && !empty($pi['academic_year_no']) && (int)$pi['academic_year_no'] !== $invoiceYearNo) {
                                         continue;
                                     }
                                     $applicableItems[] = $pi;
@@ -1048,12 +1092,9 @@ class FeeInvoiceService {
             while ($row = $result->fetch_assoc()) {
                 $title = $row['plan_title'];
                 $amount = floatval($row['plan_amount']);
-                if (($billingMode === 'plan' || $billingMode === 'auto') && ($row['admission_type'] ?? '') === 'direct_2nd_year') {
-                    if ($billingMode === 'plan' && $directPlanAmount !== null) {
-                        $amount = $directPlanAmount;
-                    } elseif ($billingMode === 'auto' && isset($row['direct_plan_amount'])) {
-                        $amount = (float)$row['direct_plan_amount'];
-                    }
+                $academicYearNo = !empty($row['academic_year_no']) ? (int)$row['academic_year_no'] : null;
+                if ($billingMode === 'plan' || $billingMode === 'auto') {
+                    $amount = $this->calculateBulkPlanAmount((int)$row['fee_plan_id'], $academicYearNo, ($row['admission_type'] ?? '') === 'direct_2nd_year');
                 }
 
                 if (empty($title) || $amount <= 0) continue;
@@ -1070,6 +1111,7 @@ class FeeInvoiceService {
                     'session_id'          => $row['session_id'] ?? $this->activeSessionId,
                     'student_id'          => $row['id'],
                     'fee_plan_id'         => $row['fee_plan_id'],
+                    'academic_year_no'    => $academicYearNo,
                     'title'               => $title,
                     'due_date'            => $dueDate,
                     'total_amount'        => $amount,

@@ -290,8 +290,8 @@
                 element: '.sa-page-header-main, .sa-page-header h1, .sa-page-header h4, .page-header h1, .page-header h4',
                 title: 'Finance Dashboard & Operations',
                 purpose: 'Central operational cockpit for tuition structures, billing packages, and bank collections.',
-                usage: 'View high-level fee KPIs, monitor monthly trends, and configure academic fee plans.',
-                avoid: 'Do not modify an active fee plan mid-session without consulting the academic head.'
+                usage: 'View high-level fee KPIs, monitor monthly trends, and configure academic fee packages.',
+                avoid: 'Do not modify an active fee package mid-session without consulting the academic head.'
             },
             {
                 element: '[data-tour="fees-btn-go-invoices"], .btn-go-invoices',
@@ -338,7 +338,7 @@
             {
                 element: '[data-tour="fees-tabs"], #financeTabs',
                 title: 'Finance Operations Tabs',
-                purpose: 'Switches between Fee Plans & Structures and Bank Statement Reconciliation tools.',
+                purpose: 'Switches between Fee Packages & Structures and Bank Statement Reconciliation tools.',
                 usage: 'Click any tab pill to access its specific operational forms and tables.',
                 avoid: 'Always ensure your desired tab is highlighted before uploading bulk files.'
             },
@@ -352,7 +352,7 @@
             },
             {
                 element: '[data-tour="fees-btn-new-plan"], [data-tour="fees-btn-create-plan"], [data-fees-action="open-plan-modal"]',
-                title: 'Create Fee Plan Button',
+                title: 'Create Fee Package Button',
                 purpose: 'Opens the builder dialog to bundle multi-item fee breakdowns (e.g. Tuition + Lab + Exam).',
                 usage: 'Click before a new term starts to configure grouped packages for admission or semester fees.',
                 avoid: 'Make sure all individual line items sum up to the exact intended installment package.'
@@ -382,7 +382,7 @@
                 element: '[data-fees-subview="concessions"], #subtab-concessions-btn',
                 activateTab: '[data-fees-subview="concessions"], #subtab-concessions-btn',
                 title: 'Concession Policies Workspace',
-                purpose: 'Defines institutional fee discount rules automatically applied to fee plans during invoice generation.',
+                purpose: 'Defines institutional fee discount rules automatically applied to fee packages during invoice generation.',
                 usage: 'Click to configure percentage or fixed-amount concessions such as Sibling, Merit, or Staff child discounts.',
                 avoid: 'Ensure policy criteria match campus scholarship bylaws before setting them to active.'
             },
@@ -390,8 +390,8 @@
                 element: '[data-fees-action="open-concession-modal"]',
                 title: 'Add Concession Policy Button',
                 purpose: 'Opens the slide-over offcanvas drawer to create a new auto-discount rule.',
-                usage: 'Specify the linked fee plan, deduction value, and rationale for student ledger transparency.',
-                avoid: 'Do not set fixed concession values higher than the total fee plan rate.'
+                usage: 'Specify the linked fee package, deduction value, and rationale for student ledger transparency.',
+                avoid: 'Do not set fixed concession values higher than the total fee package rate.'
             }
         ],
 

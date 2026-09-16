@@ -119,15 +119,15 @@ if (!defined('CSP_NONCE')) exit;
                     <div class="mb-3">
                         <label class="form-label fw-bold text-primary">Billing Method</label>
                         <select class="form-select border-primary fw-bold" name="billing_mode" id="bulkBillingMode" required>
-                            <option value="auto" class="bulk-mode-auto-opt">[AUTO] Use Student's Assigned Fee Plan</option>
-                            <option value="plan">Use Specific Fee Plan (Select below)</option>
+                            <option value="auto" class="bulk-mode-auto-opt">[AUTO] Use Student's Assigned Fee Package</option>
+                            <option value="plan">Use Specific Fee Package (Select below)</option>
                             <option value="fixed">Use One-off Template (Select below)</option>
                         </select>
                     </div>
 
                     <!-- Plan Selection (Hidden by default) -->
                     <div id="bulkPlanSection" class="mt-3 d-none">
-                        <label class="form-label fw-bold text-primary small">Select Fee Plan</label>
+                        <label class="form-label fw-bold text-primary small">Select Fee Package</label>
                         <select class="form-select border-primary" name="fee_plan_id" id="bulkPlanSelect">
                             <option value="">-- Select Plan --</option>
                             <?php foreach ($fee_plans as $plan): ?>
@@ -268,12 +268,12 @@ if (!defined('CSP_NONCE')) exit;
                             <div class="col-sm-7">
                                 <label class="form-label small fw-bold">Title</label>
                                 <input type="text" name="title" class="form-control" placeholder="Monthly Fee...">
-                                <div id="planTitleHint" class="form-text small text-primary d-none"><i class="fas fa-lock me-1"></i>Derived automatically from selected fee plan</div>
+                                <div id="planTitleHint" class="form-text small text-primary d-none"><i class="fas fa-lock me-1"></i>Derived automatically from selected fee package</div>
                             </div>
                             <div class="col-sm-5">
                                 <label class="form-label small fw-bold">Amount (<?php echo INST_CURRENCY_CODE; ?>)</label>
                                 <input type="number" step="0.01" name="amount" placeholder="0.00" class="form-control">
-                                <div id="planAmountHint" class="form-text small text-primary d-none"><i class="fas fa-lock me-1"></i>Calculated from selected plan items</div>
+                                <div id="planAmountHint" class="form-text small text-primary d-none"><i class="fas fa-lock me-1"></i>Calculated from selected package items</div>
                             </div>
                         </div>
                     </div>

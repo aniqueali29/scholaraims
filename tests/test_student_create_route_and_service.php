@@ -6,7 +6,7 @@
  * 1. Multi-tenant isolation for student registration
  * 2. Field validation (roll numbers, names, formats)
  * 3. Duplicate roll number prevention within tenant & cross-tenant isolation
- * 4. Cross-tenant fee plan assignment rejection (fail-closed)
+ * 4. Cross-tenant fee package assignment rejection (fail-closed)
  * 5. Automatic provision of student portal credentials in `users` table
  * 6. Routing helpers and clean URL resolution for /students/create
  * 7. Security guards (unauthenticated access redirection)
@@ -71,7 +71,7 @@ $sessStmt->close();
 
 assertTest($sessIdA > 0 && $sessIdB > 0, "Created active academic sessions for both tenants");
 
-// Setup Fee Plans for each tenant
+// Setup Fee Packages for each tenant
 $planStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES (?, ?, 'custom', 5000.00, 1)");
 $planNameA = "PlanA-{$suffix}";
 $planStmt->bind_param('is', $instIdA, $planNameA);
@@ -88,6 +88,18 @@ $planStmt->bind_param('is', $instIdB, $planNameB);
 $planStmt->execute();
 $planIdB = (int)$conn->insert_id;
 $planStmt->close();
+
+$itemStmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, ?, 5000.00, 1)");
+$itemLabelA = "Admission Package";
+$itemStmt->bind_param('is', $planIdA, $itemLabelA);
+$itemStmt->execute();
+$itemLabelA2 = "Tuition Package";
+$itemStmt->bind_param('is', $planIdA2, $itemLabelA2);
+$itemStmt->execute();
+$itemLabelB = "Foreign Package";
+$itemStmt->bind_param('is', $planIdB, $itemLabelB);
+$itemStmt->execute();
+$itemStmt->close();
 
 try {
     $serviceA = new StudentService($conn, $instIdA, $sessIdA);
@@ -235,7 +247,7 @@ try {
     ], [], null, false, $emailB);
     assertTest(($resB1['status'] ?? '') === 'success', "Same roll number in distinct Tenant B is accepted (strict tenant isolation)");
 
-    // Cross-tenant fee plan assignment (Tenant A trying to use Tenant B's fee plan)
+    // Cross-tenant fee package assignment (Tenant A trying to use Tenant B's package)
     $resCrossPlan = $serviceA->addStudent([
         'roll_no' => "ROLL-CROSS-{$suffix}",
         'name' => 'Cross Plan Student',
@@ -244,7 +256,7 @@ try {
     assertTest(($resCrossPlan['status'] ?? '') === 'error', "Tenant A blocked from assigning Tenant B's fee plan (cross-tenant rejection)");
 
     // --------------------------------------------------------------------------
-    // 4. CSV Import with profile fields and multiple fee plans
+    // 4. CSV Import with profile fields and multiple fee packages
     // --------------------------------------------------------------------------
     $importRoll = "CSV-A1-{$suffix}";
     $csvPath = tempnam(sys_get_temp_dir(), 'student-import-');
@@ -253,8 +265,8 @@ try {
         'Roll No', 'Name', 'Father Name', 'Father CNIC', 'Father Profession', 'Religion', 'Admission/Form No',
         'Gender', 'DOB', 'Address', 'CNIC', 'Phone', 'Parent Phone', 'Class', 'Section', 'Email',
         'Technology', 'Program Group', 'Enrollment Date',
-        'Fee Plan 1', 'Billing Mode 1', 'Installments 1', 'First Due Date 1',
-        'Fee Plan 2', 'Billing Mode 2', 'Installments 2', 'First Due Date 2'
+        'Fee Package 1', 'Billing Mode 1', 'Installments 1', 'First Due Date 1',
+        'Fee Package 2', 'Billing Mode 2', 'Installments 2', 'First Due Date 2'
     ]);
     fputcsv($csvHandle, [
         $importRoll, 'Csv Import Student', 'Csv Father', '42101-7654321-0', 'Business Owner', 'Islam', "CSV-FORM-{$suffix}",
@@ -275,7 +287,7 @@ try {
     @unlink($csvPath);
 
     assertTest(($importRes['status'] ?? '') === 'success' && (int)($importRes['imported'] ?? 0) === 0, "CSV import rejects duplicate fee plan columns safely");
-    assertTest(str_contains(implode(' ', $importRes['details'] ?? []), 'Duplicate fee plan assignment'), "CSV import reports duplicate fee plan reason");
+    assertTest(str_contains(implode(' ', $importRes['details'] ?? []), 'Duplicate fee package assignment'), "CSV import reports duplicate package reason");
 
     $importRoll = "CSV-A2-{$suffix}";
     $csvPath = tempnam(sys_get_temp_dir(), 'student-import-');
@@ -305,7 +317,7 @@ try {
     ], null, false, $emailA, [], []);
     @unlink($csvPath);
 
-    assertTest(($importRes['status'] ?? '') === 'success' && (int)($importRes['imported'] ?? 0) === 1, "CSV import accepts new profile fields and fee plan assignment columns");
+    assertTest(($importRes['status'] ?? '') === 'success' && (int)($importRes['imported'] ?? 0) === 1, "CSV import accepts new profile fields and fee package assignment columns");
     assertTest(str_contains(implode(' ', $importRes['details'] ?? []), "Row 2 imported: {$importRoll}"), "CSV import reports successful row details");
 
     $impStmt = $conn->prepare("SELECT id, father_cnic, father_profession, religion, admission_form_no, fee_plan_id FROM students WHERE institution_id = ? AND roll_no = ?");
@@ -325,7 +337,7 @@ try {
     $assignmentStmt->execute();
     $assignmentCount = (int)($assignmentStmt->get_result()->fetch_assoc()['total'] ?? 0);
     $assignmentStmt->close();
-    assertTest($assignmentCount === 2, "CSV import created both student fee plan assignments");
+    assertTest($assignmentCount === 2, "CSV import created both student fee package assignments");
 
     $invoiceStmt = $conn->prepare("SELECT COUNT(*) AS total FROM fee_invoices WHERE institution_id = ? AND student_id = ?");
     $invoiceStmt->bind_param('ii', $instIdA, $importedStudent['id']);

@@ -107,7 +107,7 @@ class ExamPolicyService {
                         $ownsItem = (bool)$itemCheck->get_result()->fetch_assoc();
                         $itemCheck->close();
                         if (!$ownsItem) {
-                            throw new RuntimeException('A clearance rule references a fee-plan item outside this institution.');
+                            throw new RuntimeException('A clearance rule references a fee package item outside this institution.');
                         }
                     }
                     $requiredStatus = in_array(($rule['required_status'] ?? 'zero_balance'), ['paid', 'not_overdue', 'zero_balance'], true)

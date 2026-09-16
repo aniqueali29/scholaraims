@@ -105,7 +105,7 @@ class StudentFeePlanService {
 
         $stmt = $this->conn->prepare("SELECT id, name, plan_type, total_amount FROM fee_plans WHERE id IN ($placeholders) AND institution_id = ? AND is_active = 1");
         if (!$stmt) {
-            return ['valid' => false, 'message' => 'Database error during fee plan validation.'];
+            return ['valid' => false, 'message' => 'Database error during fee package validation.'];
         }
 
         $stmt->bind_param($types, ...$params);
@@ -121,12 +121,13 @@ class StudentFeePlanService {
         // Cross-tenant or invalid plan check
         foreach ($planIds as $pid) {
             if (!isset($foundPlans[$pid])) {
-                return ['valid' => false, 'message' => 'Invalid fee plan selected. One or more fee plans are inactive or do not belong to this institution.'];
+                return ['valid' => false, 'message' => 'Invalid fee package selected. One or more packages are inactive or do not belong to this institution.'];
             }
         }
 
         // Strict duplicate fee_plan_id rejection
         $seenPlanIds = [];
+        $academicPackagePlan = null;
         foreach ($assignments as $a) {
             $pid = (int)($a['fee_plan_id'] ?? 0);
             if ($pid <= 0) continue;
@@ -134,10 +135,26 @@ class StudentFeePlanService {
                 $duplicatePlanName = $foundPlans[$pid]['name'] ?? "ID {$pid}";
                 return [
                     'valid' => false,
-                    'message' => "Duplicate fee plan assignment detected: \"{$duplicatePlanName}\" is assigned more than once. Each fee plan can only be assigned once per student."
+                    'message' => "Duplicate fee package assignment detected: \"{$duplicatePlanName}\" is assigned more than once. Each package can only be assigned once per student."
                 ];
             }
             $seenPlanIds[$pid] = true;
+
+            $planType = strtolower((string)($foundPlans[$pid]['plan_type'] ?? ''));
+            $planName = strtolower((string)($foundPlans[$pid]['name'] ?? ''));
+            $billingMode = strtolower((string)($a['billing_mode'] ?? 'annual'));
+            $isAcademicPackage = in_array($planType, ['tuition', 'regular', 'monthly', 'scholarship'], true)
+                || str_contains($planName, 'tuition')
+                || str_contains($planName, 'scholarship');
+            if ($billingMode !== 'one_time' && $isAcademicPackage) {
+                if ($academicPackagePlan !== null) {
+                    return [
+                        'valid' => false,
+                        'message' => 'Select only one tuition/scholarship recurring package per student. Use the scholarship package instead of regular tuition, not both.'
+                    ];
+                }
+                $academicPackagePlan = $pid;
+            }
         }
 
         // Validate each item's parameters
@@ -210,16 +227,16 @@ class StudentFeePlanService {
             $type = strtolower($a['plan_type'] ?? '');
 
             // Heuristic scoring:
-            // Installment plan or plan with 'tuition' in name: Score 100
+            // Installment tuition/scholarship plan: Score 100
             // Annual plan: Score 70
-            // Regular plan_type: Score 50
+            // Custom plan_type: Score 50
             // One-time admission plan: Score 20
             $score = 10;
-            if ($mode === 'installments' || str_contains($name, 'tuition') || str_contains($type, 'tuition')) {
+            if ($mode === 'installments' || str_contains($name, 'tuition') || str_contains($name, 'scholarship') || in_array($type, ['tuition', 'regular', 'monthly', 'scholarship'], true)) {
                 $score = 100;
             } elseif ($mode === 'annual') {
                 $score = 70;
-            } elseif ($type === 'regular' || $type === 'custom') {
+            } elseif ($type === 'custom') {
                 $score = 50;
             } elseif ($mode === 'one_time') {
                 $score = 20;
@@ -235,6 +252,28 @@ class StudentFeePlanService {
         }
 
         return $bestPlanId ?? (int)($assignments[0]['fee_plan_id'] ?? null);
+    }
+
+    private function resolveStudentAcademicYearNo(int $studentId): ?int {
+        $stmt = $this->conn->prepare("
+            SELECT ac.academic_year_no
+            FROM students s
+            LEFT JOIN academic_classes ac
+              ON ac.institution_id = s.institution_id
+             AND ac.class_name = s.class_name
+             AND ac.is_active = 1
+            WHERE s.id = ? AND s.institution_id = ?
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param("ii", $studentId, $this->institutionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return !empty($row['academic_year_no']) ? (int)$row['academic_year_no'] : null;
     }
 
     /**
@@ -278,22 +317,23 @@ class StudentFeePlanService {
                 if ($dupChk->get_result()->num_rows > 0) {
                     $dupChk->close();
                     $planTitle = $a['plan_name'] ?? "ID {$chkPlanId}";
-                    throw new Exception("Student already has an active assignment for plan \"{$planTitle}\". Cannot assign duplicate fee plan.");
+                    throw new Exception("Student already has an active assignment for package \"{$planTitle}\". Cannot assign duplicate package.");
                 }
             }
             $dupChk->close();
 
             $insStmt = $this->conn->prepare("INSERT INTO student_fee_plan_assignments
-                (institution_id, session_id, student_id, fee_plan_id, billing_mode, installment_count, start_date, first_due_date, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')");
+                (institution_id, session_id, student_id, fee_plan_id, billing_mode, installment_count, academic_year_no, start_date, first_due_date, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
 
             if (!$insStmt) {
-                throw new Exception('Failed to prepare student fee plan assignment insertion: ' . $this->conn->error);
+                throw new Exception('Failed to prepare student fee package assignment insertion: ' . $this->conn->error);
             }
 
             $invoiceService = new FeeInvoiceService($this->conn, $this->institutionId, $effectiveSessionId, $this->instTz);
             $createdInvoiceIds = [];
             $savedAssignments = 0;
+            $academicYearNo = $this->resolveStudentAcademicYearNo($studentId);
 
             foreach ($assignments as $a) {
                 $planId = (int)$a['fee_plan_id'];
@@ -303,21 +343,22 @@ class StudentFeePlanService {
                 $firstDue = !empty($a['first_due_date']) ? $a['first_due_date'] : $effectiveEnrollmentDate;
 
                 $insStmt->bind_param(
-                    "iiiisiss",
+                    "iiiisiiss",
                     $this->institutionId,
                     $effectiveSessionId,
                     $studentId,
                     $planId,
                     $mode,
                     $count,
+                    $academicYearNo,
                     $firstDue,
                     $firstDue
                 );
                 if (!$insStmt->execute()) {
                     if ($this->conn->errno === 1062 || str_contains($insStmt->error, 'Duplicate entry') || str_contains($insStmt->error, 'uniq_sfpa_active_student_plan')) {
-                        throw new Exception("Student already has an active assignment for plan \"{$planTitle}\". Cannot assign duplicate fee plan.");
+                        throw new Exception("Student already has an active assignment for package \"{$planTitle}\". Cannot assign duplicate package.");
                     }
-                    throw new Exception('Failed to record fee plan assignment: ' . $insStmt->error);
+                    throw new Exception('Failed to record fee package assignment: ' . $insStmt->error);
                 }
                 $savedAssignments++;
 
@@ -334,11 +375,13 @@ class StudentFeePlanService {
                     $userEmail,
                     $institution,
                     null,
-                    true // pass hasActiveTransaction = true so it does not commit enclosing transaction
+                    true, // pass hasActiveTransaction = true so it does not commit enclosing transaction
+                    null,
+                    $academicYearNo
                 );
 
                 if (($invRes['status'] ?? '') !== 'success' || empty($invRes['invoice_id'])) {
-                    throw new Exception($invRes['message'] ?? "Failed to create invoice for fee plan ID {$planId}.");
+                    throw new Exception($invRes['message'] ?? "Failed to create invoice for fee package ID {$planId}.");
                 }
 
                 $baseInvoiceId = (int)$invRes['invoice_id'];
@@ -390,7 +433,7 @@ class StudentFeePlanService {
 
         $stmt = $this->conn->prepare("
             SELECT a.id, a.institution_id, a.session_id, a.student_id, a.fee_plan_id,
-                   a.billing_mode, a.installment_count, a.start_date, a.first_due_date, a.status,
+                   a.billing_mode, a.installment_count, a.academic_year_no, a.start_date, a.first_due_date, a.status,
                    fp.name AS plan_name, fp.plan_type, fp.total_amount
             FROM student_fee_plan_assignments a
             JOIN fee_plans fp ON a.fee_plan_id = fp.id
@@ -450,15 +493,16 @@ class StudentFeePlanService {
             if (!$updOld->execute()) {
                 $err = $updOld->error;
                 $updOld->close();
-                throw new Exception('Database error retiring previous fee plan assignments: ' . $err);
+                throw new Exception('Database error retiring previous fee package assignments: ' . $err);
             }
             $updOld->close();
 
             // Insert new active assignments
             if (!empty($cleanAssignments)) {
+                $academicYearNo = $this->resolveStudentAcademicYearNo($studentId);
                 $insStmt = $this->conn->prepare("INSERT INTO student_fee_plan_assignments
-                    (institution_id, session_id, student_id, fee_plan_id, billing_mode, installment_count, start_date, first_due_date, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')");
+                    (institution_id, session_id, student_id, fee_plan_id, billing_mode, installment_count, academic_year_no, start_date, first_due_date, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
 
                 if (!$insStmt) {
                     throw new Exception('Database error preparing assignment insertion: ' . $this->conn->error);
@@ -471,13 +515,14 @@ class StudentFeePlanService {
                     $firstDue = $a['first_due_date'] ?? date('Y-m-d');
 
                     $insStmt->bind_param(
-                        "iiiisiss",
+                        "iiiisiiss",
                         $this->institutionId,
                         $effectiveSessionId,
                         $studentId,
                         $pid,
                         $mode,
                         $count,
+                        $academicYearNo,
                         $firstDue,
                         $firstDue
                     );
@@ -486,9 +531,9 @@ class StudentFeePlanService {
                         $errno = $this->conn->errno;
                         $insStmt->close();
                         if ($errno === 1062 || str_contains($err, 'Duplicate entry') || str_contains($err, 'uniq_sfpa_active_student_plan')) {
-                            throw new Exception("Duplicate fee plan assignment detected. Each fee plan can only be assigned once per student.");
+                            throw new Exception("Duplicate fee package assignment detected. Each package can only be assigned once per student.");
                         }
-                        throw new Exception('Failed to insert updated fee plan assignment: ' . $err);
+                        throw new Exception('Failed to insert updated fee package assignment: ' . $err);
                     }
                 }
                 $insStmt->close();
@@ -503,11 +548,11 @@ class StudentFeePlanService {
             if (!$syncStudent->execute()) {
                 $err = $syncStudent->error;
                 $syncStudent->close();
-                throw new Exception('Failed to synchronize primary fee plan: ' . $err);
+                throw new Exception('Failed to synchronize primary fee package: ' . $err);
             }
             $syncStudent->close();
 
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_FEE_PLANS_UPDATE", "Updated fee plan assignments for Student ID: $studentId (Primary Plan: " . ($primaryPlanId ?? 'None') . ")");
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_FEE_PLANS_UPDATE", "Updated fee package assignments for Student ID: $studentId (Primary Package: " . ($primaryPlanId ?? 'None') . ")");
 
             if (!$hasActiveTransaction) {
                 $this->conn->commit();

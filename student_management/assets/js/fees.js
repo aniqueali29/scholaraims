@@ -1,6 +1,6 @@
 /**
  * ScholarAIMS - Fees & Finance Management Client JavaScript
- * Comprehensive Controller for Modals, Expenses, Payroll, Fee Plans, POS, and Ledgers.
+ * Comprehensive Controller for Modals, Expenses, Payroll, Fee Packages, POS, and Ledgers.
  */
 
 (function() {
@@ -941,9 +941,9 @@
             return sel;
         }
 
-        // Options for Academic Period / Year (generic: blank / Any, Period 1, Period 2, Period 3)
+        // Options for Academic Period / Year (generic: blank / Any, Period 1 through Period 20)
         let periodOpts = '<option value="">Any / General</option>';
-        for (let y = 1; y <= 3; y++) {
+        for (let y = 1; y <= 20; y++) {
             periodOpts += `<option value="${y}" ${acadVal === y ? 'selected' : ''}>Period ${y}</option>`;
         }
 
@@ -1050,11 +1050,11 @@
         if (form) form.reset();
         if (container) container.innerHTML = '';
         document.getElementById('planId').value = 0;
-        if (title) title.innerHTML = '<i class="fas fa-layer-group me-2 text-primary"></i>Create Fee Plan';
+        if (title) title.innerHTML = '<i class="fas fa-layer-group me-2 text-primary"></i>Create Fee Package';
         if (defaultPlanType && document.getElementById('planType')) {
             document.getElementById('planType').value = defaultPlanType;
             if (defaultPlanType === 'scholarship' && title) {
-                title.innerHTML = '<i class="fas fa-star me-2 text-warning"></i>Create Scholarship';
+                title.innerHTML = '<i class="fas fa-star me-2 text-warning"></i>Create Scholarship Package';
             }
         }
         _planItemIdx = 0;
@@ -1078,7 +1078,7 @@
                     return;
                 }
                 const p = d.plan;
-                if (title) title.innerHTML = '<i class="fas fa-pen me-2 text-primary"></i>Edit Fee Plan';
+                if (title) title.innerHTML = '<i class="fas fa-pen me-2 text-primary"></i>Edit Fee Package';
                 document.getElementById('planId').value    = p.id;
                 document.getElementById('planName').value  = p.name || '';
                 document.getElementById('planType').value  = p.plan_type || 'custom';
@@ -1169,7 +1169,7 @@
     };
 
     window.deletePlan = function(id) {
-        safeConfirm('Delete Fee Plan', 'This will permanently delete the fee plan and all its line items. Continue?', function() {
+        safeConfirm('Delete Fee Package', 'This will permanently delete the fee package and all its line items. Continue?', function() {
             const fd = new FormData();
             fd.append('action', 'delete_plan');
             fd.append('id', id);
@@ -1312,7 +1312,7 @@
     window.deleteConcessionPolicy = function(policyId, policyName) {
         if (!policyId) return;
         const confirmTitle = 'Delete Concession Policy';
-        const confirmMsg = `Are you sure you want to delete the concession policy "${escapeHtml(policyName)}"? This will detach the discount rule from its fee plan.`;
+        const confirmMsg = `Are you sure you want to delete the concession policy "${escapeHtml(policyName)}"? This will detach the discount rule from its fee package.`;
 
         const doDelete = function() {
             const fd = new FormData();
@@ -1381,14 +1381,14 @@
                 delete primaryBtn.dataset.defaultPlanType;
                 primaryBtn.setAttribute('data-tour', 'fees-btn-create-plan');
                 primaryBtn.className = 'btn btn-fee-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2';
-                primaryBtn.innerHTML = '<i class="fas fa-layer-group"></i><span id="structuresPrimaryBtnText">Create Fee Plan</span>';
+                primaryBtn.innerHTML = '<i class="fas fa-layer-group"></i><span id="structuresPrimaryBtnText">Create Fee Package</span>';
                 if (plansToggle) plansToggle.classList.remove('d-none');
             } else if (subview === 'scholarships') {
                 primaryBtn.dataset.feesAction = 'open-plan-modal';
                 primaryBtn.dataset.defaultPlanType = 'scholarship';
                 primaryBtn.removeAttribute('data-tour');
                 primaryBtn.className = 'btn btn-warning rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 fw-bold';
-                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span id="structuresPrimaryBtnText">Create Scholarship</span>';
+                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span id="structuresPrimaryBtnText">Create Scholarship Package</span>';
                 if (plansToggle) plansToggle.classList.add('d-none');
             } else if (subview === 'concessions') {
                 primaryBtn.dataset.feesAction = 'open-concession-modal';

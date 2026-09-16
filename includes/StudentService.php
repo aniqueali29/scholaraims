@@ -331,7 +331,7 @@ class StudentService {
                     true // hasActiveTransaction = true
                 );
                 if (($feeRes['status'] ?? '') !== 'success') {
-                    throw new Exception($feeRes['message'] ?? 'Failed to configure fee plan assignments and invoices.');
+                    throw new Exception($feeRes['message'] ?? 'Failed to configure fee package assignments and invoices.');
                 }
                 $createdInvoiceIds = $feeRes['invoice_ids'] ?? [];
             }
@@ -466,7 +466,7 @@ class StudentService {
                     true // hasActiveTransaction = true
                 );
                 if (($syncRes['status'] ?? '') !== 'success') {
-                    throw new Exception($syncRes['message'] ?? 'Failed to update student fee plan assignments.');
+                    throw new Exception($syncRes['message'] ?? 'Failed to update student fee package assignments.');
                 }
             }
 
@@ -955,7 +955,7 @@ class StudentService {
             foreach ($header as $idx => $col) {
                 $col = strtolower(trim((string)$col));
                 $normalizedCol = preg_replace('/[^a-z0-9]+/', ' ', $col);
-                if (preg_match('/^fee plan(?: ([0-9]+))?$/', $normalizedCol, $m)) {
+                if (preg_match('/^fee (?:plan|package)(?: ([0-9]+))?$/', $normalizedCol, $m)) {
                     $feePlanColumns[(int)($m[1] ?? 1)] = $idx;
                     continue;
                 }
@@ -1123,7 +1123,7 @@ class StudentService {
                 $plan = $resolvePlan($planValue);
                 if (!$plan) {
                     $errors++;
-                    if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: fee plan \"{$planValue}\" was not found.";
+                    if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: fee package \"{$planValue}\" was not found.";
                     continue 2;
                 }
                 $mode = strtolower(str_replace([' ', '-'], '_', $cell($data, $billingModeColumns[$slot] ?? -1, 30)));
@@ -1139,7 +1139,7 @@ class StudentService {
             $valPlans = $feePlanService->validateAssignments($assignments);
             if (!$valPlans['valid']) {
                 $errors++;
-                if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: " . ($valPlans['message'] ?? 'invalid fee plan assignment.');
+                if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: " . ($valPlans['message'] ?? 'invalid fee package assignment.');
                 continue;
             }
             $sanitizedAssignments = $valPlans['assignments'];
@@ -1201,7 +1201,7 @@ class StudentService {
                             true
                         );
                         if (($feeRes['status'] ?? '') !== 'success') {
-                            throw new Exception($feeRes['message'] ?? 'Failed to configure fee plan assignments.');
+                            throw new Exception($feeRes['message'] ?? 'Failed to configure fee package assignments.');
                         }
                     }
                     $this->conn->commit();

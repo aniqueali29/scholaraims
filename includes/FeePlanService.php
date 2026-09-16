@@ -269,11 +269,11 @@ class FeePlanService {
             if (isset($academicYearNos[$i]) && $academicYearNos[$i] !== '' && $academicYearNos[$i] !== null) {
                 $rawAy = trim((string)$academicYearNos[$i]);
                 if (!ctype_digit($rawAy)) {
-                    return ['status' => 'error', 'message' => 'Academic period must be an integer between 1 and 3'];
+                    return ['status' => 'error', 'message' => 'Academic period must be an integer between 1 and 20'];
                 }
                 $ay = intval($rawAy);
-                if ($ay < 1 || $ay > 3) {
-                    return ['status' => 'error', 'message' => 'Academic period must be between 1 and 3'];
+                if ($ay < 1 || $ay > 20) {
+                    return ['status' => 'error', 'message' => 'Academic period must be between 1 and 20'];
                 }
             }
         }
@@ -330,7 +330,7 @@ class FeePlanService {
                 $invoiceCount = (int)($usage->get_result()->fetch_assoc()['c'] ?? 0);
                 $usage->close();
                 if ($invoiceCount > 0) {
-                    throw new Exception("This fee plan already has invoices. Clone it for changes or deactivate it instead.");
+                    throw new Exception("This fee package already has invoices. Clone it for changes or deactivate it instead.");
                 }
 
                 $assignmentCount = 0;
@@ -343,7 +343,7 @@ class FeePlanService {
                     $assignmentStmt->close();
                 }
                 if ($assignmentCount > 0) {
-                    throw new Exception("This fee plan already has active student assignments. Clone it for changes or deactivate it instead.");
+                    throw new Exception("This fee package already has active student assignments. Clone it for changes or deactivate it instead.");
                 }
 
                 $upd = $this->conn->prepare("UPDATE fee_plans SET name=?, short_code=?, plan_type=?, description=?, applies_to_class=?, department_id=?, technology_id=?, session_id=? WHERE id=? AND institution_id=?");
@@ -356,7 +356,7 @@ class FeePlanService {
                 $del->execute();
                 $del->close();
                 $log_action = "FEE_PLAN_UPDATE";
-                $log_msg = "Updated fee plan: $name (ID: $planId)";
+                $log_msg = "Updated fee package: $name (ID: $planId)";
             } else {
                 $ins = $this->conn->prepare("INSERT INTO fee_plans (institution_id, name, short_code, plan_type, description, applies_to_class, department_id, technology_id, session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $ins->bind_param("isssssiii", $this->institutionId, $name, $shortCode, $planType, $description, $appliesClass, $deptId, $techId, $planSessionId);
@@ -364,7 +364,7 @@ class FeePlanService {
                 $planId = $this->conn->insert_id;
                 $ins->close();
                 $log_action = "FEE_PLAN_CREATE";
-                $log_msg = "Created fee plan: $name (ID: $planId)";
+                $log_msg = "Created fee package: $name (ID: $planId)";
             }
 
             $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -456,18 +456,18 @@ class FeePlanService {
         }
 
         if ($invoiceCount > 0 || $assignmentCount > 0) {
-            return ['status' => 'error', 'message' => 'This fee plan is already used. Deactivate it instead of deleting historical records.'];
+            return ['status' => 'error', 'message' => 'This fee package is already used. Deactivate it instead of deleting historical records.'];
         }
 
         $stmt = $this->conn->prepare("DELETE FROM fee_plans WHERE id = ? AND institution_id = ?");
         $stmt->bind_param("ii", $id, $this->institutionId);
         if ($stmt->execute() && $stmt->affected_rows === 1) {
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PLAN_DELETE", "Deleted fee plan: $plan_name (ID: $id)");
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PLAN_DELETE", "Deleted fee package: $plan_name (ID: $id)");
             $stmt->close();
             return ['status' => 'success'];
         }
         $stmt->close();
-        return ['status' => 'error', 'message' => 'Failed to delete fee plan'];
+        return ['status' => 'error', 'message' => 'Failed to delete fee package'];
     }
 
     /**

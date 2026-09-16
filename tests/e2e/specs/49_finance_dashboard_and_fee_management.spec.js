@@ -222,11 +222,11 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
       await expect(page.locator('[data-fees-subview="concessions"]')).toHaveCount(0);
       await expect(page.locator('#subview-concessions')).toHaveCount(0);
 
-      // 2. Assert Fee Plans subview is active and table is displayed
+      // 2. Assert Fee Packages subview is active and table is displayed
       await expect(page.locator('#subview-plans')).toBeVisible({ timeout: 10000 });
       await expect(page.locator('#plansTableView')).toBeVisible({ timeout: 10000 });
 
-      // 3. Open Fee Plan Edit modal for the fixture plan
+      // 3. Open Fee Package Edit modal for the fixture plan
       const editBtn = page.locator(`tr.fees-plan-row[data-plan-id="${fixture.planId}"] [data-fees-action="open-plan-modal"]`);
       await expect(editBtn).toBeVisible({ timeout: 10000 });
       await editBtn.click();
@@ -258,7 +258,7 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
       await expect(updatedRow).toBeVisible({ timeout: 15000 });
       await expect(updatedRow.locator('.fees-plan-short-code')).toContainText('[HF]', { timeout: 10000 });
 
-      errorMonitor.assertNoErrors('49.05 Fee Plan Short Code & Retired Concession Subview');
+      errorMonitor.assertNoErrors('49.05 Fee Package Short Code & Retired Concession Subview');
     } finally {
       runFixture('cleanup');
     }
@@ -282,7 +282,7 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     // Sub-view segmented tabs exist
     const subtabs = page.locator('#structuresSubTabs');
     await expect(subtabs).toBeVisible();
-    await expect(page.locator('#subtab-plans-btn')).toContainText('Fee Plans');
+    await expect(page.locator('#subtab-plans-btn')).toContainText('Fee Packages');
     await expect(page.locator('#subtab-catalog-btn')).toContainText('Quick Fee Types');
     await expect(page.locator('#subtab-concessions-btn')).toHaveCount(0);
 

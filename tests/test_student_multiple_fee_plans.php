@@ -1,15 +1,15 @@
 <?php
 /**
- * ScholarAIMS - Automated Test Suite: Multiple Fee Plan Assignment & Installments
+ * ScholarAIMS - Automated Test Suite: Multiple Fee Package Assignment & Installments
  * 
  * Verifies:
  * 1. Multi-tenant isolation and fail-closed rejection of cross-tenant fee_plan_id.
- * 2. Student registration with multiple fee plans (e.g. Admission Package + Annual Tuition).
+ * 2. Student registration with multiple fee packages (e.g. Admission Package + Annual Tuition).
  * 3. Persistence of assignment rows in student_fee_plan_assignments.
  * 4. Backward-compatible resolution of primary fee_plan_id on students table.
  * 5. Generation of single invoice for one_time admission package.
  * 6. Generation and splitting of installment invoices (installment_no 1..8, installment_count 8, total conservation).
- * 7. Updating student fee plan assignments via updateStudent.
+ * 7. Updating student fee package assignments via updateStudent.
  * 8. Backward compatibility when registering with legacy single fee_plan_id.
  */
 
@@ -19,7 +19,7 @@ require_once __DIR__ . '/../includes/StudentService.php';
 require_once __DIR__ . '/../includes/StudentFeePlanService.php';
 require_once __DIR__ . '/../includes/FeeInvoiceService.php';
 
-echo "=== Running Multiple Fee Plan Assignment & Installments Test Suite ===\n\n";
+echo "=== Running Multiple Fee Package Assignment & Installments Test Suite ===\n\n";
 
 $passCount = 0;
 $failCount = 0;
@@ -68,7 +68,7 @@ $sessStmt->close();
 
 assertCondition($sessIdA > 0 && $sessIdB > 0, "Created academic sessions for both institutions");
 
-// Create Fee Plans for Institution A:
+// Create Fee Packages for Institution A:
 // Plan 1: One-time Admission Package (5,000)
 $planStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES (?, ?, ?, ?, 1)");
 $p1Name = "Admission Fee Package {$suffix}";
@@ -86,6 +86,14 @@ $planStmt->bind_param('issd', $instIdA, $p2Name, $p2Type, $p2Amount);
 $planStmt->execute();
 $planIdA_Tuition = (int)$conn->insert_id;
 
+// Plan 3: Scholarship tuition package (discounted payable package, not additive)
+$p3Name = "Half Freeship Tuition Package {$suffix}";
+$p3Type = "scholarship";
+$p3Amount = 12000.00;
+$planStmt->bind_param('issd', $instIdA, $p3Name, $p3Type, $p3Amount);
+$planStmt->execute();
+$planIdA_Scholarship = (int)$conn->insert_id;
+
 // Plan B: Belonging to Tenant B (Foreign Plan)
 $pBName = "Foreign Tenant Plan {$suffix}";
 $pBType = "regular";
@@ -95,7 +103,7 @@ $planStmt->execute();
 $planIdB_Foreign = (int)$conn->insert_id;
 $planStmt->close();
 
-assertCondition($planIdA_Admission > 0 && $planIdA_Tuition > 0 && $planIdB_Foreign > 0, "Created fee plans for testing");
+assertCondition($planIdA_Admission > 0 && $planIdA_Tuition > 0 && $planIdB_Foreign > 0, "Created fee packages for testing");
 
 $itemStmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, ?, ?, ?)");
 $admissionItem = "Admission Fee";
@@ -105,6 +113,10 @@ $itemStmt->execute();
 
 $tuitionItem = "Annual Tuition Fee";
 $itemStmt->bind_param('isdi', $planIdA_Tuition, $tuitionItem, $p2Amount, $sortOne);
+$itemStmt->execute();
+
+$scholarshipItem = "Half Freeship Tuition Fee";
+$itemStmt->bind_param('isdi', $planIdA_Scholarship, $scholarshipItem, $p3Amount, $sortOne);
 $itemStmt->execute();
 $itemStmt->close();
 
@@ -137,7 +149,7 @@ try {
         'enrollment_date' => date('Y-m-d')
     ], [], null, false, $emailA);
 
-    assertCondition(($resCross['status'] ?? '') === 'error', "Cross-tenant fee plan assignment rejected with error");
+    assertCondition(($resCross['status'] ?? '') === 'error', "Cross-tenant fee package assignment rejected with error");
 
     // Ensure no student was inserted
     $chkCross = $conn->prepare("SELECT id FROM students WHERE roll_no = ? AND institution_id = ?");
@@ -147,9 +159,9 @@ try {
     $chkCross->close();
 
     // =========================================================================
-    // TEST 2: Student Registration with Two Fee Plans (Admission + Tuition)
+    // TEST 2: Student Registration with Two Fee Packages (Admission + Tuition)
     // =========================================================================
-    echo "\n--- Test 2: Student Registration with Multiple Fee Plans ---\n";
+    echo "\n--- Test 2: Student Registration with Multiple Fee Packages ---\n";
 
     $rollMulti = "ROLL-MULTI-{$suffix}";
     $firstDueDate = '2026-09-20';
@@ -181,7 +193,7 @@ try {
         ]
     ], [], null, false, $emailA);
 
-    assertCondition(($resMulti['status'] ?? '') === 'success', "Student registered successfully with multiple fee plans");
+    assertCondition(($resMulti['status'] ?? '') === 'success', "Student registered successfully with multiple fee packages");
 
     // Verify student record in database
     $sStmt = $conn->prepare("SELECT id, roll_no, name, fee_plan_id FROM students WHERE roll_no = ? AND institution_id = ?");
@@ -358,14 +370,14 @@ try {
     $chkAsgn->execute();
     $orphanAsgn = (int)$chkAsgn->get_result()->fetch_assoc()['total'];
     $chkAsgn->close();
-    assertCondition($orphanAsgn === 0, "Fail-closed guarantee: no orphan fee plan assignments created");
+    assertCondition($orphanAsgn === 0, "Fail-closed guarantee: no orphan fee package assignments created");
 
     // =========================================================================
     // TEST 7: Fail-Closed Consistency on Edit Student Failure
     // =========================================================================
     echo "\n--- Test 7: Fail-Closed Consistency on Edit Student Failure ---\n";
 
-    // Attempt to update with a cross-tenant fee plan
+    // Attempt to update with a cross-tenant fee package
     $resBadUpdate = $serviceA->updateStudent([
         'student_id' => $studentId,
         'roll_no' => $rollMulti,
@@ -388,9 +400,9 @@ try {
     );
 
     // =========================================================================
-    // TEST 8: Rejection of Duplicate Fee Plans in Registration Payload (P2)
+    // TEST 8: Rejection of Duplicate Fee Packages in Registration Payload (P2)
     // =========================================================================
-    echo "\n--- Test 8: Rejection of Duplicate Fee Plans in Registration Payload ---\n";
+    echo "\n--- Test 8: Rejection of Duplicate Fee Packages in Registration Payload ---\n";
 
     $rollDup = "ROLL-DUP-{$suffix}";
     $resDup = $serviceA->addStudent([
@@ -410,8 +422,8 @@ try {
         ]
     ], [], null, false, $emailA);
 
-    assertCondition(($resDup['status'] ?? '') === 'error', "Registration rejects duplicate fee plan rows: " . ($resDup['message'] ?? ''));
-    assertCondition(str_contains(strtolower($resDup['message'] ?? ''), 'duplicate'), "Error message mentions duplicate fee plan assignment");
+    assertCondition(($resDup['status'] ?? '') === 'error', "Registration rejects duplicate fee package rows: " . ($resDup['message'] ?? ''));
+    assertCondition(str_contains(strtolower($resDup['message'] ?? ''), 'duplicate'), "Error message mentions duplicate fee package assignment");
 
     // Assert student was not created
     $chkDupStd = $conn->prepare("SELECT COUNT(*) AS total FROM students WHERE roll_no = ? AND institution_id = ?");
@@ -419,12 +431,12 @@ try {
     $chkDupStd->execute();
     $dupStdCount = (int)$chkDupStd->get_result()->fetch_assoc()['total'];
     $chkDupStd->close();
-    assertCondition($dupStdCount === 0, "No student created when duplicate fee plans are submitted");
+    assertCondition($dupStdCount === 0, "No student created when duplicate fee packages are submitted");
 
     // =========================================================================
-    // TEST 9: Rejection of Duplicate Fee Plans in Edit Student Payload (P2)
+    // TEST 9: Rejection of Duplicate Fee Packages in Edit Student Payload (P2)
     // =========================================================================
-    echo "\n--- Test 9: Rejection of Duplicate Fee Plans in Edit Student Payload ---\n";
+    echo "\n--- Test 9: Rejection of Duplicate Fee Packages in Edit Student Payload ---\n";
 
     $resDupEdit = $serviceA->updateStudent([
         'student_id' => $studentId,
@@ -436,12 +448,38 @@ try {
         ]
     ], [], null, false, $emailA);
 
-    assertCondition(($resDupEdit['status'] ?? '') === 'error', "Edit student rejects duplicate fee plan rows: " . ($resDupEdit['message'] ?? ''));
+    assertCondition(($resDupEdit['status'] ?? '') === 'error', "Edit student rejects duplicate fee package rows: " . ($resDupEdit['message'] ?? ''));
 
     // =========================================================================
-    // TEST 10: Backend Active Duplicate Prevention in FeePlanService (P2)
+    // TEST 10: Rejection of Multiple Recurring Academic Packages
     // =========================================================================
-    echo "\n--- Test 10: Backend Active Duplicate Prevention in FeePlanService ---\n";
+    echo "\n--- Test 10: Rejection of Multiple Recurring Academic Packages ---\n";
+
+    $rollScholarConflict = "SCH-CON-{$suffix}";
+    $resScholarConflict = $serviceA->addStudent([
+        'roll_no' => $rollScholarConflict,
+        'name' => 'Scholarship Conflict Student',
+        'enrollment_date' => date('Y-m-d'),
+        'fee_plan_assignments' => [
+            ['fee_plan_id' => $planIdA_Tuition, 'billing_mode' => 'installments', 'installment_count' => 8],
+            ['fee_plan_id' => $planIdA_Scholarship, 'billing_mode' => 'installments', 'installment_count' => 8]
+        ]
+    ], [], null, false, $emailA);
+
+    assertCondition(($resScholarConflict['status'] ?? '') === 'error', "Registration rejects regular tuition plus scholarship package: " . ($resScholarConflict['message'] ?? ''));
+    assertCondition(str_contains(strtolower($resScholarConflict['message'] ?? ''), 'tuition/scholarship'), "Error message explains the tuition/scholarship package conflict");
+
+    $chkScholarConflict = $conn->prepare("SELECT COUNT(*) AS total FROM students WHERE roll_no = ? AND institution_id = ?");
+    $chkScholarConflict->bind_param('si', $rollScholarConflict, $instIdA);
+    $chkScholarConflict->execute();
+    $scholarConflictCount = (int)$chkScholarConflict->get_result()->fetch_assoc()['total'];
+    $chkScholarConflict->close();
+    assertCondition($scholarConflictCount === 0, "No student created when regular tuition and scholarship package are both submitted");
+
+    // =========================================================================
+    // TEST 11: Backend Active Duplicate Prevention in FeePlanService (P2)
+    // =========================================================================
+    echo "\n--- Test 11: Backend Active Duplicate Prevention in FeePlanService ---\n";
 
     $feePlanServiceTest = new StudentFeePlanService($conn, $instIdA, $sessIdA);
     $dupActiveRes = $feePlanServiceTest->saveAssignmentsAndGenerateInvoices(
@@ -453,9 +491,9 @@ try {
     assertCondition(($dupActiveRes['status'] ?? '') === 'error', "saveAssignmentsAndGenerateInvoices prevents active duplicate collision: " . ($dupActiveRes['message'] ?? ''));
 
     // =========================================================================
-    // TEST 11: Deferred Notifications Filtering on Installment Schedule (P1)
+    // TEST 12: Deferred Notifications Filtering on Installment Schedule (P1)
     // =========================================================================
-    echo "\n--- Test 11: Deferred Notifications Filtering on Installment Schedule ---\n";
+    echo "\n--- Test 12: Deferred Notifications Filtering on Installment Schedule ---\n";
 
     // Gather invoice IDs created for Charlie ($studentId): 1 admission invoice + 8 installment invoices
     $allCreatedInvs = array_merge(
@@ -483,9 +521,9 @@ try {
     }
     assertCondition($deferredCount === 1, "Deferred registration invoices are bundled into one email notification");
     // =========================================================================
-    // TEST 12: Database Engine Level Uniqueness Constraint on Active Key (P3)
+    // TEST 13: Database Engine Level Uniqueness Constraint on Active Key (P3)
     // =========================================================================
-    echo "\n--- Test 12: Database Engine Level Uniqueness Constraint on Active Key ---\n";
+    echo "\n--- Test 13: Database Engine Level Uniqueness Constraint on Active Key ---\n";
 
     // Direct SQL insert attempting to bypass application-level check with active status
     $rawDupStmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, student_id, fee_plan_id, billing_mode, status) VALUES (?, ?, ?, ?, 'annual', 'active')");

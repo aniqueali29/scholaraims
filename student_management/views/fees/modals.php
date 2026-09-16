@@ -210,7 +210,7 @@
             <div class="modal-header border-bottom py-3 px-4 bg-white">
                 <h5 class="modal-title fw-bold text-dark mb-0 d-flex align-items-center gap-2" id="planModalTitle">
                     <i class="fas fa-layer-group text-primary"></i>
-                    <span>Create Fee Plan</span>
+                    <span>Create Fee Package</span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -235,7 +235,7 @@
                                 <option value="admission">🚪 Admission</option>
                                 <option value="tuition">🎓 Tuition</option>
                                 <option value="monthly">📅 Monthly</option>
-                                <option value="scholarship">⭐ Scholarship</option>
+                                <option value="scholarship">⭐ Scholarship Package</option>
                                 <option value="supplementary">📄 Supplementary Exam</option>
                                 <option value="custom">🏷️ Custom</option>
                             </select>
@@ -276,7 +276,7 @@
                                 <span>Fee Line Items</span>
                                 <span class="text-danger">*</span>
                             </label>
-                            <small class="text-muted" style="font-size:0.75rem;">Define each breakdown head, scheduled installment, and amount.</small>
+                            <small class="text-muted" style="font-size:0.75rem;">Define each breakdown head, scheduled installment, and amount. Scholarship packages are assigned instead of regular tuition.</small>
                         </div>
                         <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 fw-semibold shadow-xs d-inline-flex align-items-center gap-1.5" data-fees-action="add-plan-item">
                             <i class="fas fa-plus"></i>
@@ -471,7 +471,7 @@
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-header border-0 pb-0">
                 <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center me-2 fees-icon-40"><i class="fas fa-copy"></i></div>
-                <h5 class="modal-title fw-bold">Clone Fee Plan</h5>
+                <h5 class="modal-title fw-bold">Clone Fee Package</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">

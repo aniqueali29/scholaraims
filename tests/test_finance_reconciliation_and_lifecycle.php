@@ -4,7 +4,7 @@
  * 
  * Tests end-to-end fee lifecycle:
  * - Fee plan creation with line items and automatic total rollup
- * - Student fee plan assignment with tenant isolation
+ * - Student fee package assignment with tenant isolation
  * - Bulk and single invoice generation
  * - Discounts, split installments, and late fee auto-penalties
  * - Multi-tier payments (cash, bank, online) and payment voids
@@ -221,19 +221,19 @@ try {
         'fee_plan_id' => $planB // Foreign plan!
     ];
     $foreignAssign = $studentServiceA->updateStudent($updatePost, [], null, false, $uEmailA);
-    fin_test_assert(($foreignAssign['status'] ?? '') === 'error', "Foreign fee plan assignment was permitted in updateStudent.");
-    fin_test_assert(strpos($foreignAssign['message'] ?? '', 'Invalid fee plan') !== false, "Unexpected error message on foreign plan assignment.");
+    fin_test_assert(($foreignAssign['status'] ?? '') === 'error', "Foreign fee package assignment was permitted in updateStudent.");
+    fin_test_assert(strpos($foreignAssign['message'] ?? '', 'Invalid fee package') !== false, "Unexpected error message on foreign plan assignment.");
 
     // Assign legitimate plan A to student A1
     $updatePost['fee_plan_id'] = $planA;
     $validAssign = $studentServiceA->updateStudent($updatePost, [], null, false, $uEmailA);
-    fin_test_assert(($validAssign['status'] ?? '') === 'success', "Valid fee plan assignment failed: " . ($validAssign['message'] ?? ''));
+    fin_test_assert(($validAssign['status'] ?? '') === 'success', "Valid fee package assignment failed: " . ($validAssign['message'] ?? ''));
 
     // Attempt to create invoice in Tenant A using foreign fee plan B
     $today = date('Y-m-d');
     $foreignInv = $feeServiceA->createInvoice($studentA1, 'Tuition', 0, $today, $planB, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
     fin_test_assert(($foreignInv['status'] ?? '') === 'error', "Foreign fee plan was accepted during invoice creation.");
-    echo "  [PASS] Tenant isolation strictly rejected foreign fee plan assignment and invoice creation\n";
+    echo "  [PASS] Tenant isolation strictly rejected foreign fee package assignment and invoice creation\n";
 
     // -----------------------------------------------------------------
     // CASE 3: Single Invoice with Plan Inheritance & Custom Overrides

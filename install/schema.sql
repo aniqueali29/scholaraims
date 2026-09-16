@@ -206,6 +206,39 @@ CREATE TABLE `academic_sessions` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `academic_class_sections`
+--
+
+CREATE TABLE `academic_class_sections` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `class_name` varchar(50) NOT NULL,
+  `section` varchar(10) NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `academic_classes`
+--
+
+CREATE TABLE `academic_classes` (
+  `id` int(10) unsigned NOT NULL,
+  `institution_id` int(10) unsigned NOT NULL,
+  `class_name` varchar(50) NOT NULL,
+  `academic_year_no` tinyint(3) unsigned DEFAULT NULL,
+  `sequence_no` smallint(5) unsigned DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `activity_logs`
 --
 
@@ -2168,6 +2201,36 @@ CREATE TABLE `student_fee_allocations` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `student_fee_plan_assignments`
+--
+
+CREATE TABLE `student_fee_plan_assignments` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `session_id` int(11) DEFAULT NULL,
+  `student_id` int(11) NOT NULL,
+  `fee_plan_id` int(11) NOT NULL,
+  `billing_mode` varchar(20) NOT NULL DEFAULT 'annual',
+  `installment_count` tinyint(3) unsigned DEFAULT NULL,
+  `academic_year_no` tinyint(3) unsigned DEFAULT NULL,
+  `start_date` date DEFAULT NULL,
+  `first_due_date` date DEFAULT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'active',
+  `active_unique_key` varchar(100) GENERATED ALWAYS AS (if(`status` = 'active',concat(`institution_id`,'_',`student_id`,'_',`fee_plan_id`),NULL)) STORED,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_sfpa_active_student_plan` (`active_unique_key`),
+  KEY `idx_sfpa_inst_student` (`institution_id`,`student_id`),
+  KEY `idx_sfpa_inst_plan` (`institution_id`,`fee_plan_id`),
+  KEY `idx_sfpa_inst_session` (`institution_id`,`session_id`),
+  KEY `idx_sfpa_inst_status` (`institution_id`,`status`),
+  KEY `idx_sfpa_inst_year` (`institution_id`,`academic_year_no`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `student_promotion_history`
 --
 
@@ -2399,6 +2462,23 @@ ALTER TABLE `academic_sessions`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `unique_session` (`institution_id`,`name`),
   ADD KEY `institution_id` (`institution_id`);
+
+--
+-- Indexes for table `academic_class_sections`
+--
+ALTER TABLE `academic_class_sections`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_academic_class_section` (`institution_id`,`class_name`,`section`),
+  ADD KEY `idx_academic_class_sections_inst_active` (`institution_id`,`is_active`,`class_name`);
+
+--
+-- Indexes for table `academic_classes`
+--
+ALTER TABLE `academic_classes`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_academic_class` (`institution_id`,`class_name`),
+  ADD KEY `idx_academic_classes_inst_active` (`institution_id`,`is_active`,`class_name`),
+  ADD KEY `idx_academic_classes_inst_year` (`institution_id`,`is_active`,`academic_year_no`,`sequence_no`,`class_name`);
 
 --
 -- Indexes for table `activity_logs`
@@ -3236,6 +3316,18 @@ ALTER TABLE `academic_risk_settings`
 --
 ALTER TABLE `academic_sessions`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `academic_class_sections`
+--
+ALTER TABLE `academic_class_sections`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `academic_classes`
+--
+ALTER TABLE `academic_classes`
+  MODIFY `id` int(10) unsigned NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT for table `activity_logs`

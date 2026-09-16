@@ -1,6 +1,6 @@
 <?php
 /**
- * Fee Plans & Structures Tab Partial
+ * Fee Packages & Structures Tab Partial
  * Part of the ScholarAIMS ERP Modularization Architecture
  */
 $plan_type_meta = [
@@ -35,7 +35,7 @@ $total_structures = count($structures ?? []);
                     type="button"
                     role="tab">
                     <i class="fas fa-layer-group"></i>
-                    <span>Fee Plans</span>
+                    <span>Fee Packages</span>
                     <span class="badge rounded-pill bg-white text-secondary border count-pill"><?php echo $total_plans; ?></span>
                 </button>
             </li>
@@ -46,7 +46,7 @@ $total_structures = count($structures ?? []);
                     type="button"
                     role="tab">
                     <i class="fas fa-star"></i>
-                    <span>Scholarships</span>
+                    <span>Scholarship Packages</span>
                     <span class="badge rounded-pill bg-white text-secondary border count-pill"><?php echo $total_scholarships; ?></span>
                 </button>
             </li>
@@ -79,7 +79,7 @@ $total_structures = count($structures ?? []);
                 <option value="inactive">Inactive Only</option>
             </select>
 
-            <!-- Fee Plan View Switcher (Visible on Fee Plans tab only) -->
+            <!-- Fee Package View Switcher (Visible on Fee Packages tab only) -->
             <div class="fees-view-switcher rounded-pill <?php echo $active_subview === 'plans' ? '' : 'd-none'; ?>" id="feePlansLayoutToggle" role="group" aria-label="Fee plans layout view">
                 <button type="button" class="btn active" data-plans-view="table" title="Dense Table View">
                     <i class="fas fa-table-list"></i>
@@ -118,7 +118,7 @@ $total_structures = count($structures ?? []);
                 primaryBtn.dataset.feesAction = 'open-plan-modal';
                 primaryBtn.dataset.defaultPlanType = 'scholarship';
                 primaryBtn.className = 'btn btn-warning rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap fw-bold';
-                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span>Create Scholarship</span>';
+                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span>Create Scholarship Package</span>';
                 plansToggle?.classList.add('d-none');
             } else if (subview === 'catalog') {
                 primaryBtn.dataset.feesAction = 'open-structure-modal';
@@ -130,7 +130,7 @@ $total_structures = count($structures ?? []);
                 primaryBtn.dataset.feesAction = 'open-plan-modal';
                 delete primaryBtn.dataset.defaultPlanType;
                 primaryBtn.className = 'btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap';
-                primaryBtn.innerHTML = '<i class="fas fa-layer-group"></i><span>Create Fee Plan</span>';
+                primaryBtn.innerHTML = '<i class="fas fa-layer-group"></i><span>Create Fee Package</span>';
                 plansToggle?.classList.remove('d-none');
             }
         }
@@ -161,7 +161,7 @@ $total_structures = count($structures ?? []);
                     <table class="table table-hover align-middle mb-0 fees-dense-table">
                         <thead class="bg-light border-bottom">
                             <tr>
-                                <th class="ps-3 py-2.5 text-secondary text-uppercase small fw-bold">Fee Plan &amp; Scope</th>
+                                <th class="ps-3 py-2.5 text-secondary text-uppercase small fw-bold">Fee Package &amp; Scope</th>
                                 <th class="py-2.5 text-secondary text-uppercase small fw-bold d-none d-lg-table-cell text-nowrap">Category</th>
                                 <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Total Package</th>
                                 <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Fee Heads</th>
@@ -525,10 +525,10 @@ $total_structures = count($structures ?? []);
             <!-- Actionable Empty State -->
             <div class="text-center py-5 fees-empty-state-wrap rounded-4 border bg-white p-4">
                 <div class="mb-3"><i class="fas fa-layer-group text-muted opacity-50 fees-empty-icon" style="font-size: 2.5rem;"></i></div>
-                <h5 class="fw-bold text-dark mb-1">No Academic Fee Plans Yet</h5>
+                <h5 class="fw-bold text-dark mb-1">No Academic Fee Packages Yet</h5>
                 <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create structured tuition packages and fee breakdowns linked to academic sessions.</p>
                 <button type="button" class="btn btn-fee-primary rounded-pill px-4 py-2" data-fees-action="open-plan-modal">
-                    <i class="fas fa-plus me-1.5"></i>Create Fee Plan
+                    <i class="fas fa-plus me-1.5"></i>Create Fee Package
                 </button>
             </div>
         <?php endif; ?>
@@ -544,8 +544,8 @@ $total_structures = count($structures ?? []);
                     <table class="table table-hover align-middle mb-0 fees-dense-table">
                         <thead class="bg-light border-bottom">
                             <tr>
-                                <th class="ps-3 py-2.5 text-secondary text-uppercase small fw-bold">Scholarship / Concession</th>
-                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Configured Value</th>
+                                <th class="ps-3 py-2.5 text-secondary text-uppercase small fw-bold">Scholarship Package</th>
+                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Payable Package</th>
                                 <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Fee Heads</th>
                                 <th class="py-2.5 text-secondary text-uppercase small fw-bold d-none d-xl-table-cell text-nowrap">Usage</th>
                                 <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Status</th>
@@ -573,7 +573,7 @@ $total_structures = count($structures ?? []);
                                         <?php echo htmlspecialchars($plan['name']); ?>
                                     </div>
                                     <div class="small text-muted mt-0.5">
-                                        <i class="fas fa-star text-warning me-1"></i>Applied as scholarship / concession setup
+                                        <i class="fas fa-star text-warning me-1"></i>Discounted payable package; assign instead of regular tuition
                                     </div>
                                 </td>
                                 <td class="py-2.5 text-nowrap">
@@ -621,10 +621,10 @@ $total_structures = count($structures ?? []);
         <?php else: ?>
             <div class="text-center py-5 fees-empty-state-wrap rounded-4 border bg-white p-4">
                 <div class="mb-3"><i class="fas fa-star text-muted opacity-50 fees-empty-icon" style="font-size: 2.5rem;"></i></div>
-                <h5 class="fw-bold text-dark mb-1">No Scholarships Yet</h5>
-                <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create scholarship and concession packages separately from normal payable fee plans.</p>
+                <h5 class="fw-bold text-dark mb-1">No Scholarship Packages Yet</h5>
+                <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create discounted tuition packages here. Assign one to eligible students instead of the regular tuition package.</p>
                 <button type="button" class="btn btn-warning rounded-pill px-4 py-2 fw-bold" data-fees-action="open-plan-modal" data-default-plan-type="scholarship">
-                    <i class="fas fa-plus me-1.5"></i>Create Scholarship
+                    <i class="fas fa-plus me-1.5"></i>Create Scholarship Package
                 </button>
             </div>
         <?php endif; ?>

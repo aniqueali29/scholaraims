@@ -10,7 +10,7 @@ $activeSubview = $active_subview ?? 'plans';
 $primaryAction = [
     'class' => 'btn-primary',
     'icon' => 'fas fa-layer-group',
-    'label' => 'Create Fee Plan',
+    'label' => 'Create Fee Package',
     'action' => 'open-plan-modal',
     'defaultPlanType' => '',
 ];
@@ -18,7 +18,7 @@ if ($activeSubview === 'scholarships') {
     $primaryAction = [
         'class' => 'btn-warning fw-bold',
         'icon' => 'fas fa-star',
-        'label' => 'Create Scholarship',
+        'label' => 'Create Scholarship Package',
         'action' => 'open-plan-modal',
         'defaultPlanType' => 'scholarship',
     ];
@@ -47,7 +47,7 @@ $feesHeaderActions = ob_get_clean();
 renderPageHeader([
     'icon' => 'fas fa-coins',
     'title' => 'Fee Management',
-    'subtitle' => 'Configure academic fee plans, scholarship packages, and one-off invoice templates.',
+    'subtitle' => 'Configure payable fee packages, scholarship tuition packages, and one-off invoice templates.',
     'actions' => $feesHeaderActions,
 ]);
 ?>

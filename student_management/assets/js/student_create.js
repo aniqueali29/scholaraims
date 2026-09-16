@@ -283,6 +283,8 @@
             const seenFeePlans = new Set();
             let duplicateFeePlanName = null;
             let duplicateSelect = null;
+            let academicPackageSelect = null;
+            let academicPackageConflict = null;
             feeSelects.forEach(sel => {
                 sel.classList.remove('is-invalid');
                 const pVal = sel.value;
@@ -292,14 +294,45 @@
                         duplicateSelect = sel;
                     }
                     seenFeePlans.add(pVal);
+
+                    const opt = sel.options[sel.selectedIndex];
+                    const row = sel.closest('.fee-plan-row');
+                    const mode = row?.querySelector('.billing-mode-select')?.value || 'annual';
+                    const type = (opt?.dataset?.type || '').toLowerCase();
+                    const text = (opt?.text || '').toLowerCase();
+                    const isAcademicPackage = mode !== 'one_time' && (
+                        type.includes('tuition') ||
+                        type.includes('regular') ||
+                        type.includes('monthly') ||
+                        type.includes('scholarship') ||
+                        text.includes('tuition') ||
+                        text.includes('scholarship')
+                    );
+                    if (isAcademicPackage) {
+                        if (academicPackageSelect) {
+                            academicPackageConflict = sel;
+                        } else {
+                            academicPackageSelect = sel;
+                        }
+                    }
                 }
             });
 
             if (duplicateFeePlanName) {
                 if (duplicateSelect) duplicateSelect.classList.add('is-invalid');
-                showFeedback(`Duplicate fee plan: "${duplicateFeePlanName}" is selected more than once. Each plan can only be assigned once.`, true);
+                showFeedback(`Duplicate package: "${duplicateFeePlanName}" is selected more than once. Each package can only be assigned once.`, true);
                 if (typeof showToast === 'function') {
-                    showToast(`Duplicate fee plan selected. Each plan can only be assigned once.`, 'error');
+                    showToast(`Duplicate package selected. Each package can only be assigned once.`, 'error');
+                }
+                return;
+            }
+
+            if (academicPackageConflict) {
+                academicPackageConflict.classList.add('is-invalid');
+                if (academicPackageSelect) academicPackageSelect.classList.add('is-invalid');
+                showFeedback('Select only one tuition/scholarship package. Use the scholarship package instead of regular tuition, not both.', true);
+                if (typeof showToast === 'function') {
+                    showToast('Select only one tuition/scholarship package.', 'error');
                 }
                 return;
             }
@@ -430,7 +463,7 @@
     }
 
     function buildFeePlanOptionsHtml(selectedId) {
-        let html = '<option value="">-- Select Fee Plan --</option>';
+        let html = '<option value="">-- Select Package --</option>';
         const plans = window.allFeePlansData || [];
         plans.forEach(plan => {
             const isSel = (selectedId && Number(selectedId) === Number(plan.id)) ? ' selected' : '';
@@ -457,7 +490,7 @@
             <div class="fee-plan-row-inner">
                 <div class="fee-plan-col-plan">
                     <div class="fee-plan-label">
-                        <span>Fee Plan <span class="text-danger">*</span></span>
+                        <span>Package <span class="text-danger">*</span></span>
                         <span class="fee-plan-meta-badge plan-badge d-none"></span>
                     </div>
                     <select name="fee_plan_assignments[${index}][fee_plan_id]" class="form-select fee-plan-control fee-plan-select" required>
@@ -487,7 +520,7 @@
                     <input type="date" name="fee_plan_assignments[${index}][first_due_date]" class="form-control fee-plan-control first-due-input" value="${firstDueDate}">
                 </div>
                 <div class="fee-plan-col-action">
-                    <button type="button" class="btn fee-plan-btn-remove btn-remove-plan" title="Remove fee plan">
+                    <button type="button" class="btn fee-plan-btn-remove btn-remove-plan" title="Remove package">
                         <i class="fas fa-trash-alt fa-xs"></i>
                         <span>Remove</span>
                     </button>
@@ -540,7 +573,7 @@
             if (pType.includes('admission') || pText.includes('admission')) {
                 modeSelect.value = 'one_time';
                 countWrapper.style.display = 'none';
-            } else if (pText.includes('tuition') || pType.includes('regular')) {
+            } else if (pText.includes('tuition') || pText.includes('scholarship') || pType.includes('regular') || pType.includes('scholarship')) {
                 modeSelect.value = 'installments';
                 countWrapper.style.display = 'block';
             }
@@ -603,7 +636,7 @@
             const mode = modeSelect?.value;
             const text = (planSelect?.selectedOptions[0]?.text || '').toLowerCase();
 
-            if (planId && (mode === 'installments' || text.includes('tuition'))) {
+            if (planId && (mode === 'installments' || text.includes('tuition') || text.includes('scholarship'))) {
                 selectedPrimary = planId;
                 break;
             }

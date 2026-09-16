@@ -144,7 +144,7 @@
                 const planId = r.querySelector('.fee-plan-select')?.value;
                 const mode = r.querySelector('.billing-mode-select')?.value;
                 const text = (r.querySelector('.fee-plan-select')?.selectedOptions[0]?.text || '').toLowerCase();
-                if (planId && (mode === 'installments' || text.includes('tuition'))) {
+                if (planId && (mode === 'installments' || text.includes('tuition') || text.includes('scholarship'))) {
                     primary = planId;
                     break;
                 }
@@ -184,7 +184,7 @@
             const installmentCount = planData?.installment_count || 8;
             const firstDueDate = planData?.first_due_date || planData?.start_date || new Date().toISOString().split('T')[0];
 
-            let optionsHtml = '<option value="">-- Select Fee Plan --</option>';
+            let optionsHtml = '<option value="">-- Select Package --</option>';
             const plans = window.allFeePlansData || [];
             plans.forEach(plan => {
                 const isSel = (planId && Number(planId) === Number(plan.id)) ? ' selected' : '';
@@ -203,7 +203,7 @@
                 <div class="fee-plan-row-inner">
                     <div class="fee-plan-col-plan">
                         <div class="fee-plan-label">
-                            <span>Fee Plan <span class="text-danger">*</span></span>
+                            <span>Package <span class="text-danger">*</span></span>
                             <span class="fee-plan-meta-badge plan-badge d-none"></span>
                         </div>
                         <select name="fee_plan_assignments[${index}][fee_plan_id]" class="form-select fee-plan-control fee-plan-select" required>
@@ -233,7 +233,7 @@
                         <input type="date" name="fee_plan_assignments[${index}][first_due_date]" class="form-control fee-plan-control first-due-input" value="${firstDueDate}">
                     </div>
                     <div class="fee-plan-col-action">
-                        <button type="button" class="btn fee-plan-btn-remove btn-remove-plan" title="Remove fee plan">
+                        <button type="button" class="btn fee-plan-btn-remove btn-remove-plan" title="Remove package">
                             <i class="fas fa-trash-alt fa-xs"></i>
                             <span>Remove</span>
                         </button>
@@ -279,7 +279,7 @@
                 if (pType.includes('admission') || pText.includes('admission')) {
                     modeSelect.value = 'one_time';
                     countWrapper.style.display = 'none';
-                } else if (pText.includes('tuition') || pType.includes('regular')) {
+                } else if (pText.includes('tuition') || pText.includes('scholarship') || pType.includes('regular') || pType.includes('scholarship')) {
                     modeSelect.value = 'installments';
                     countWrapper.style.display = 'block';
                 }
@@ -345,7 +345,7 @@
         });
     };
 
-    // Bind Edit Modal Add Fee Plan button and form validation
+    // Bind Edit Modal Add Package button and form validation
     document.addEventListener('DOMContentLoaded', function() {
         const btnEditAdd = document.getElementById('btnEditAddFeePlanRow');
         if (btnEditAdd) {
@@ -363,6 +363,8 @@
                 const seenFeePlans = new Set();
                 let duplicateFeePlanName = null;
                 let duplicateSelect = null;
+                let academicPackageSelect = null;
+                let academicPackageConflict = null;
                 feeSelects.forEach(sel => {
                     sel.classList.remove('is-invalid');
                     const pVal = sel.value;
@@ -372,6 +374,27 @@
                             duplicateSelect = sel;
                         }
                         seenFeePlans.add(pVal);
+
+                        const opt = sel.options[sel.selectedIndex];
+                        const row = sel.closest('.edit-fee-plan-row, .fee-plan-row');
+                        const mode = row?.querySelector('.billing-mode-select')?.value || 'annual';
+                        const type = (opt?.dataset?.type || '').toLowerCase();
+                        const text = (opt?.text || '').toLowerCase();
+                        const isAcademicPackage = mode !== 'one_time' && (
+                            type.includes('tuition') ||
+                            type.includes('regular') ||
+                            type.includes('monthly') ||
+                            type.includes('scholarship') ||
+                            text.includes('tuition') ||
+                            text.includes('scholarship')
+                        );
+                        if (isAcademicPackage) {
+                            if (academicPackageSelect) {
+                                academicPackageConflict = sel;
+                            } else {
+                                academicPackageSelect = sel;
+                            }
+                        }
                     }
                 });
 
@@ -379,7 +402,16 @@
                     e.preventDefault();
                     if (duplicateSelect) duplicateSelect.classList.add('is-invalid');
                     if (typeof showToast === 'function') {
-                        showToast(`Duplicate fee plan: "${duplicateFeePlanName}" can only be assigned once.`, 'error');
+                        showToast(`Duplicate package: "${duplicateFeePlanName}" can only be assigned once.`, 'error');
+                    }
+                }
+
+                if (academicPackageConflict) {
+                    e.preventDefault();
+                    academicPackageConflict.classList.add('is-invalid');
+                    if (academicPackageSelect) academicPackageSelect.classList.add('is-invalid');
+                    if (typeof showToast === 'function') {
+                        showToast('Select only one tuition/scholarship package. Use the scholarship package instead of regular tuition, not both.', 'error');
                     }
                 }
             });
@@ -1206,7 +1238,7 @@
 
     // Advanced CSV Import Logic
     window.downloadStudentTemplate = function() {
-        const header = "Roll No,Name,Father Name,Father CNIC,Father Profession,Religion,Admission/Form No,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Program Group,Enrollment Date,Fee Plan 1,Billing Mode 1,Installments 1,First Due Date 1,Fee Plan 2,Billing Mode 2,Installments 2,First Due Date 2";
+        const header = "Roll No,Name,Father Name,Father CNIC,Father Profession,Religion,Admission/Form No,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Program Group,Enrollment Date,Fee Package 1,Billing Mode 1,Installments 1,First Due Date 1,Fee Package 2,Billing Mode 2,Installments 2,First Due Date 2";
         const row1 = "101,John Doe,Mark Doe,42101-0000000-0,Engineer,Islam,FORM-101,Male,2005-01-01,\"Main St, City\",42101-2222222-2,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Program Group,2024-03-15,ADM,one_time,,2024-03-15,REG,installments,8,2024-03-15";
         const row2 = "102,Jane Smith,David Smith,42101-1111111-1,Teacher,Islam,FORM-102,Female,2006-05-15,\"Park Ave, City\",42101-3333333-3,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Program Group,2024-03-16,REG,annual,,2024-03-16,,,,";
         const csvContent = header + "\n" + row1 + "\n" + row2;

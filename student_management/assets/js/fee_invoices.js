@@ -304,7 +304,7 @@ window.FinanceModule = window.FinanceModule || {};
         if (planId) {
             const checkedPlanItems = form.querySelectorAll('#itemsList input[name="fee_plan_item_ids[]"]:checked');
             if (checkedPlanItems.length === 0) {
-                if (typeof showToast === 'function') showToast('Please select at least one fee plan item', 'warning');
+                if (typeof showToast === 'function') showToast('Please select at least one fee package item', 'warning');
                 btn.disabled = false; btn.innerHTML = originalText; return;
             }
         } else {

@@ -194,15 +194,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'save_concession_policy':
-            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee plans to define payable packages.'];
+            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee packages to define payable packages.'];
             break;
 
         case 'toggle_concession_policy':
-            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee plans to define payable packages.'];
+            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee packages to define payable packages.'];
             break;
 
         case 'delete_concession_policy':
-            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee plans to define payable packages.'];
+            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee packages to define payable packages.'];
             break;
 
         // --- Invoicing & Payments ---

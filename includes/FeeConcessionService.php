@@ -96,7 +96,7 @@ class FeeConcessionService {
             $dupStmt->execute();
             if ($dupStmt->get_result()->num_rows > 0) {
                 $dupStmt->close();
-                return ['status' => 'error', 'message' => 'The selected fee plan already has another concession policy assigned.'];
+                return ['status' => 'error', 'message' => 'The selected fee package already has another concession policy assigned.'];
             }
             $dupStmt->close();
 

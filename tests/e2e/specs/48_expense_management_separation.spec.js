@@ -38,7 +38,7 @@ test.describe('Phase 4.3 — Expense Management Separation QA Suite', () => {
     // Assert the retired Expenses tab does not exist in Fee Management
     await expect(page.locator('button[data-bs-target="#expenses"]')).toHaveCount(0);
 
-    // Assert the Fee Plans workspace remains
+    // Assert the Fee Packages workspace remains
     await expect(page.locator('#structures')).toBeVisible();
     await expect(page.locator('#structuresSubTabs')).toBeVisible();
 

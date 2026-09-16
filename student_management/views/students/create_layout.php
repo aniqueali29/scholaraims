@@ -296,12 +296,12 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                                 <i class="fas fa-file-invoice-dollar"></i>
                                             </div>
                                             <div>
-                                                <label class="form-label small text-dark fw-bold mb-0" style="font-size: 0.925rem;">Assigned Fee Plans</label>
-                                                <div class="text-muted" style="font-size: 0.775rem;">Assign fee packages (e.g. One-time Admission Package + Installment Tuition Plan)</div>
+                                                <label class="form-label small text-dark fw-bold mb-0" style="font-size: 0.925rem;">Assigned Fee Packages</label>
+                                                <div class="text-muted" style="font-size: 0.775rem;">Use admission package plus one tuition or scholarship package. Scholarship replaces regular tuition.</div>
                                             </div>
                                         </div>
                                         <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5" id="btnAddFeePlanRow">
-                                            <span>Add Fee Plan</span>
+                                            <span>Add Package</span>
                                         </button>
                                     </div>
                                     
@@ -309,7 +309,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         <!-- Dynamic fee plan rows will be inserted here -->
                                     </div>
                                     <div id="feePlansEmptyNotice" class="fee-plan-empty-box">
-                                        <div class="fw-semibold text-dark">No fee plans assigned yet</div>
+                                        <div class="fw-semibold text-dark">No fee packages assigned yet</div>
                                     </div>
                                     <div id="feePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
                                         <div>

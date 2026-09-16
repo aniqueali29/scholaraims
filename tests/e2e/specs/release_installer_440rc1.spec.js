@@ -148,7 +148,7 @@ test.describe.serial('ScholarAIMS v4.4.0-rc1 Customer-Facing Installer & Post-In
       { name: 'Dashboard', file: 'dashboard_home.php' },
       { name: 'Students', file: 'students.php' },
       { name: 'Departments', file: 'departments.php' },
-      { name: 'Fee Plans', file: 'fees.php' },
+      { name: 'Fee Packages', file: 'fees.php' },
       { name: 'Invoices', file: 'fee_invoices.php' },
       { name: 'Fee Reports', file: 'fee_reports.php' },
       { name: 'Daybook', file: 'daybook.php' },
@@ -180,7 +180,7 @@ test.describe.serial('ScholarAIMS v4.4.0-rc1 Customer-Facing Installer & Post-In
     const errorMonitor = new ErrorMonitor(page);
     await loginAsReleaseAdmin(page);
 
-    // 1. Navigate to Fee Plans
+    // 1. Navigate to Fee Packages
     await page.evaluate(() => {
       if (typeof window.loadModule === 'function') {
         window.loadModule('fees.php');

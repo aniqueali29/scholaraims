@@ -34,7 +34,10 @@ if (!defined('SCHOLARAIMS_ROOT')) {
     <?php else: ?>
         <div class="class-map-grid">
             <?php foreach ($classes as $c): ?>
-                <?php $mappedSections = $class_sections[$c] ?? []; ?>
+                <?php
+                    $mappedSections = $class_sections[$c] ?? [];
+                    $yearNo = $class_meta[$c]['academic_year_no'] ?? null;
+                ?>
                 <div class="class-map-card">
                     <div class="class-map-head">
                         <div class="d-flex align-items-center class-map-title-row min-w-0">
@@ -46,6 +49,10 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                                 <div class="class-item-subtitle text-nowrap">
                                     <i class="fas fa-user-graduate opacity-60"></i>
                                     <span><?php echo (int)($class_student_counts[$c] ?? 0); ?> Students</span>
+                                    <?php if ($yearNo): ?>
+                                        <span class="mx-1">•</span>
+                                        <span>Year <?php echo (int)$yearNo; ?></span>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         </div>

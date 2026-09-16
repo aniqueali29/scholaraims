@@ -2052,6 +2052,29 @@ class TimetableService {
      * Get full overview of registered classes, sections, and counters for Manage Classes view.
      */
     public function getClassManagementOverview(): array {
+        $class_meta = [];
+        $stmt_meta = $this->conn->prepare("
+            SELECT class_name, academic_year_no, sequence_no
+            FROM academic_classes
+            WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+        ");
+        if ($stmt_meta) {
+            $stmt_meta->bind_param("i", $this->institution_id);
+            $stmt_meta->execute();
+            $res_meta = $stmt_meta->get_result();
+            while ($row = $res_meta->fetch_assoc()) {
+                $name = trim((string)$row['class_name']);
+                if ($name === '') {
+                    continue;
+                }
+                $class_meta[$name] = [
+                    'academic_year_no' => $row['academic_year_no'] !== null ? (int)$row['academic_year_no'] : null,
+                    'sequence_no' => $row['sequence_no'] !== null ? (int)$row['sequence_no'] : null,
+                ];
+            }
+            $stmt_meta->close();
+        }
+
         // Fetch all distinct classes dynamically from active session data (Students & Timetables)
         $classes = [];
         $query = "
@@ -2074,7 +2097,19 @@ class TimetableService {
         }
         $stmt->close();
         $classes = array_unique($classes);
-        natsort($classes);
+        usort($classes, function ($a, $b) use ($class_meta) {
+            $aYear = $class_meta[$a]['academic_year_no'] ?? 999;
+            $bYear = $class_meta[$b]['academic_year_no'] ?? 999;
+            if ($aYear !== $bYear) {
+                return $aYear <=> $bYear;
+            }
+            $aSeq = $class_meta[$a]['sequence_no'] ?? 999;
+            $bSeq = $class_meta[$b]['sequence_no'] ?? 999;
+            if ($aSeq !== $bSeq) {
+                return $aSeq <=> $bSeq;
+            }
+            return strnatcasecmp($a, $b);
+        });
         $classes = array_values($classes);
 
         // Fetch all distinct sections dynamically
@@ -2202,6 +2237,7 @@ class TimetableService {
             'class_student_counts'   => $class_student_counts,
             'section_student_counts' => $section_student_counts,
             'class_sections'         => $class_sections,
+            'class_meta'             => $class_meta,
             'total_students'         => $total_students,
             'total_subjects'         => $total_subjects
         ];
@@ -2210,23 +2246,28 @@ class TimetableService {
     /**
      * Create or reactivate a configured class/section pair.
      */
-    public function createClassSection(string $class_name, string $section): array {
+    public function createClassSection(string $class_name, string $section, ?int $academic_year_no = null): array {
         $class_name = substr(trim($class_name), 0, 50);
         $section = substr(trim($section), 0, 10);
+        $academic_year_no = $academic_year_no !== null && $academic_year_no > 0 ? min($academic_year_no, 20) : null;
 
         if ($class_name === '' || $section === '') {
             return ['status' => 'error', 'message' => 'Class and section are required.'];
         }
 
         $stmt = $this->conn->prepare("
-            INSERT INTO academic_classes (institution_id, class_name, is_active)
-            VALUES (?, ?, 1)
-            ON DUPLICATE KEY UPDATE is_active = 1, updated_at = CURRENT_TIMESTAMP
+            INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active)
+            VALUES (?, ?, ?, ?, 1)
+            ON DUPLICATE KEY UPDATE
+                academic_year_no = COALESCE(VALUES(academic_year_no), academic_year_no),
+                sequence_no = COALESCE(VALUES(sequence_no), sequence_no),
+                is_active = 1,
+                updated_at = CURRENT_TIMESTAMP
         ");
         if (!$stmt) {
             return ['status' => 'error', 'message' => 'Class setup could not be prepared.'];
         }
-        $stmt->bind_param("is", $this->institution_id, $class_name);
+        $stmt->bind_param("isii", $this->institution_id, $class_name, $academic_year_no, $academic_year_no);
         if (!$stmt->execute()) {
             $stmt->close();
             return ['status' => 'error', 'message' => 'Class setup could not be saved.'];
@@ -2383,11 +2424,17 @@ class TimetableService {
         $this->conn->begin_transaction();
         try {
             $this->executeClassRenameStatement(
-                "INSERT INTO academic_classes (institution_id, class_name, is_active)
-                 VALUES (?, ?, 1)
-                 ON DUPLICATE KEY UPDATE is_active = 1, updated_at = CURRENT_TIMESTAMP",
-                'is',
-                [$this->institution_id, $new_name]
+                "INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active)
+                 SELECT ?, ?, ac.academic_year_no, ac.sequence_no, 1
+                 FROM (SELECT 1) seed
+                 LEFT JOIN academic_classes ac ON ac.institution_id = ? AND ac.class_name = ?
+                 ON DUPLICATE KEY UPDATE
+                    academic_year_no = VALUES(academic_year_no),
+                    sequence_no = VALUES(sequence_no),
+                    is_active = 1,
+                    updated_at = CURRENT_TIMESTAMP",
+                'isis',
+                [$this->institution_id, $new_name, $this->institution_id, $old_name]
             );
 
             $this->executeClassRenameStatement(

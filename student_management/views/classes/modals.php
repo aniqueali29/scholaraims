@@ -106,6 +106,12 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                         <div class="small text-muted mt-2 d-none" id="newClassSetupLockedNote">Adding a section to this class.</div>
                     </div>
 
+                    <div class="mb-3">
+                        <label class="form-label-sm">ACADEMIC YEAR NO</label>
+                        <input type="number" name="academic_year_no" id="newClassYearInput" class="form-control-clean" min="1" max="20" placeholder="e.g. 1">
+                        <div class="small text-muted mt-2">Optional. Used by yearly fee packages and promotions; leave blank for non-year based classes.</div>
+                    </div>
+
                     <div class="mb-2">
                         <label class="form-label-sm">SECTION <span class="text-danger">*</span></label>
                         <input type="text" name="section" id="newSectionSetupInput" class="form-control-clean" required maxlength="10" placeholder="e.g. A">
