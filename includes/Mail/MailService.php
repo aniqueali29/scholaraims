@@ -352,7 +352,7 @@ class MailService
         ], 'ENROLLMENT');
     }
 
-    public static function sendFeeInvoice($email, $studentName, $invoiceTitle, $amount, $dueDate, $invoiceId, $institutionName = null, $rollNo = 'N/A'): bool
+    public static function sendFeeInvoice($email, $studentName, $invoiceTitle, $amount, $dueDate, $invoiceId, $institutionName = null, $rollNo = 'N/A', ?string $invoiceUrl = null): bool
     {
         return self::sendTemplate(null, $email, 'fee_invoice', [
             'institution_name' => $institutionName ?: self::institutionName(),
@@ -362,7 +362,7 @@ class MailService
             'invoice_title' => $invoiceTitle,
             'amount' => 'PKR ' . number_format((float)$amount, 2),
             'due_date' => date('F j, Y', strtotime((string)$dueDate)),
-            'login_url' => self::getAppBaseUrl('auth/login.php'),
+            'login_url' => $invoiceUrl ?: self::getAppBaseUrl('auth/login.php'),
         ], 'FINANCE', 'high');
     }
 

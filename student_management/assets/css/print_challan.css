@@ -21,21 +21,23 @@ body {
 }
 
 .page-container {
-    width: 325mm;
-    height: 180mm;
+    width: 297mm;
+    min-height: 180mm;
     background: white;
     margin: 0 auto;
-    padding: 8mm;
+    padding: 5mm;
     display: flex;
     justify-content: space-between;
     overflow: hidden;
+    break-inside: avoid;
+    page-break-inside: avoid;
 }
 
 .voucher-column {
     width: 24%;
     height: 100%;
     border-right: 1px dashed #d1d1d1;
-    padding: 20px 10px;
+    padding: 14px 8px 10px;
     display: flex;
     flex-direction: column;
     position: relative;
@@ -48,8 +50,8 @@ body {
 .header {
     display: flex;
     align-items: center;
-    margin-bottom: 12px;
-    min-height: 55px;
+    margin-bottom: 8px;
+    min-height: 46px;
     position: relative;
 }
 
@@ -60,13 +62,13 @@ body {
 }
 
 .logo-box {
-    width: 42px;
-    margin-right: 10px;
+    width: 36px;
+    margin-right: 8px;
     flex-shrink: 0;
 }
 .logo-box img {
     max-width: 100%;
-    max-height: 42px;
+    max-height: 36px;
     display: block;
     filter: saturate(1.2);
 }
@@ -83,7 +85,7 @@ body {
 }
 .inst-name {
     font-weight: 600;
-    font-size: 12px;
+    font-size: 10.5px;
     line-height: 1.2;
     text-transform: uppercase;
     margin-bottom: 2px;
@@ -91,17 +93,17 @@ body {
     letter-spacing: -0.1px;
 }
 .inst-sub {
-    font-size: 10px;
+    font-size: 9px;
     color: #555;
     font-weight: 400;
 }
 
 .copy-label {
     position: absolute;
-    top: -16px;
+    top: -12px;
     right: 0;
     font-weight: 600;
-    font-size: 12px;
+    font-size: 10px;
     text-transform: uppercase;
     border-bottom: none;
     padding-bottom: 0px;
@@ -110,16 +112,16 @@ body {
 }
 
 .details-section {
-    margin-bottom: 12px;
-    line-height: 1.7;
+    margin-bottom: 7px;
+    line-height: 1.42;
     color: #555;
     letter-spacing: -0.1px;
 }
 .headings {
     font-weight: 600;
-    font-size: 14px;
-    line-height: 1.8;
-    margin-bottom: 5px;
+    font-size: 11px;
+    line-height: 1.45;
+    margin-bottom: 4px;
 }
 .row-kv { }
 .row-payment {
@@ -133,7 +135,7 @@ body {
     width: 95px;
     flex-shrink: 0;
     color: #666;
-    font-size: 12.5px;
+    font-size: 10.5px;
 }
 .val {
     flex: 1;
@@ -145,38 +147,40 @@ body {
 .val-bold {
     font-weight: 600;
     color: #111;
-    font-size: 13.5px;
+    font-size: 11px;
     letter-spacing: 0.2px;
 }
 
 .fee-table {
     width: 100%;
     border-collapse: collapse;
-    margin: 15px 0;
+    margin: 6px 0;
     table-layout: fixed;
 }
 .fee-table th {
     border: 1px solid #dcdcdc;
-    padding: 4px 8px;
+    padding: 2px 4px;
     background: #f8f9fa;
     text-align: left;
     font-weight: 700;
-    font-size: 12px;
+    font-size: 9px;
     color: #004d40;
     text-transform: none;
     letter-spacing: 0;
-    height: 25px;
+    height: 16px;
 }
 .fee-table td {
     border: 1px solid #dcdcdc;
-    padding: 2px !important;
+    padding: 2px 4px !important;
     vertical-align: top;
     color: #004d40;
     letter-spacing: 0;
+    font-size: 9px;
 }
 .desc-cell {
-    height: 40px;
-    line-height: 1.4;
+    height: auto;
+    min-height: 15px;
+    line-height: 1.1;
 }
 .desc-col {
     width: 70%;
@@ -188,16 +192,23 @@ body {
     text-align: center;
 }
 .total-row {
-    display: none;
+    display: table-row;
+    font-weight: 700;
+    background: #f8f9fa;
+}
+
+.total-row td {
+    color: #111827;
+    border-top: 2px solid #b8c2cc;
 }
 
 .amt-words {
-    font-size: 13.5px;
-    margin-bottom: 25px;
-    min-height: 35px;
+    font-size: 9.5px;
+    margin-bottom: 7px;
+    min-height: 18px;
     font-weight: 500;
     border-bottom: 1px solid #f0f0f0;
-    padding-bottom: 8px;
+    padding-bottom: 4px;
     color: #444;
     letter-spacing: -0.1px;
 }
@@ -206,30 +217,30 @@ body {
     margin-top: auto;
     display: flex;
     justify-content: space-between;
-    padding: 20px 5px 30px 5px;
+    padding: 12px 5px 12px;
 }
 .sig-box {
     text-align: center;
     border-top: 1.2px solid #666;
     width: 44%;
-    font-size: 10px;
-    padding-top: 8px;
+    font-size: 8px;
+    padding-top: 5px;
     font-weight: 500;
     color: #555;
 }
 
 .meta-info {
-    font-size: 9px;
+    font-size: 7.5px;
     color: #888;
     margin-top: 5px;
     line-height: 1.5;
     border-top: 1px solid #f2f2f2;
-    padding-top: 10px;
+    padding-top: 5px;
 }
 .challan-note {
-    font-size: 10px;
+    font-size: 8.5px;
     color: #444;
-    margin-bottom: 15px;
+    margin-bottom: 7px;
     border: 1px dashed #ccc;
     padding: 5px;
     background: #fafafa;
@@ -266,12 +277,86 @@ body {
 }
 
 .fee-title-cell {
-    height: 40px;
-    line-height: 1.4;
+    height: auto;
+    min-height: 15px;
+    line-height: 1.1;
 }
 
 .fee-amount-cell {
     text-align: center;
+    white-space: nowrap;
+}
+
+.bulk-challan-print {
+    background: #f1f5f9;
+    padding: 12mm 0;
+}
+
+.bulk-challan-print .bulk-invoice-page {
+    height: auto;
+    min-height: 190mm;
+    overflow: visible;
+    align-items: stretch;
+    margin-bottom: 12mm;
+    box-shadow: 0 10px 35px rgba(15, 23, 42, 0.08);
+    page-break-after: always;
+    break-after: page;
+}
+
+.bulk-challan-print .bulk-invoice-page .voucher-column {
+    height: auto;
+    min-height: calc(190mm - 10mm);
+}
+
+.bulk-challan-print .bulk-invoice-page:last-of-type {
+    margin-bottom: 0;
+}
+
+.bulk-challan-print .details-section {
+    margin-bottom: 8px;
+    line-height: 1.45;
+}
+
+.bulk-challan-print .header {
+    margin-bottom: 8px;
+    min-height: 46px;
+}
+
+.bulk-print-actions {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 10000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: stretch;
+    max-width: 220px;
+}
+
+.bulk-print-actions #printBtn {
+    position: static;
+}
+
+.bulk-open-link {
+    display: block;
+    padding: 9px 14px;
+    border: 1px solid #d5e3ff;
+    border-radius: 999px;
+    background: #fff;
+    color: #0d6efd;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.08);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.bulk-open-link:hover {
+    background: #eff6ff;
+    color: #084298;
 }
 
 .is-hidden {
@@ -280,26 +365,78 @@ body {
 
 /* Print Media Rules */
 @media print {
+    html,
     body {
+        width: 297mm;
+        height: auto !important;
+        min-height: 0 !important;
         background: white;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
     }
+    .bulk-challan-print {
+        background: #fff !important;
+        padding: 0 !important;
+    }
+    * {
+        scrollbar-width: none !important;
+        -ms-overflow-style: none !important;
+    }
+    *::-webkit-scrollbar {
+        display: none !important;
+        width: 0 !important;
+        height: 0 !important;
+    }
     .page-container {
-        margin: 0;
-        padding: 5mm;
-        height: 180mm !important;
-        width: 297mm !important;
+        margin: 0 auto !important;
+        padding: 3mm;
+        height: 166mm !important;
+        min-height: 166mm !important;
+        width: 282mm !important;
+        background: #fff !important;
         overflow: hidden;
         box-shadow: none;
-        page-break-after: always;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        page-break-after: auto;
+        break-after: auto;
+    }
+    .page-container:last-of-type {
+        page-break-after: auto;
+        break-after: auto;
+    }
+    .single-challan-print .page-container {
+        page-break-after: auto !important;
+        break-after: auto !important;
     }
     @page {
         size: A4 landscape;
         margin: 0;
     }
     .voucher-column {
+        background: #fff !important;
         border-right: 1px dashed #999;
+        height: 160mm !important;
+        padding: 6px 6px 5px;
+    }
+    .bulk-challan-print .bulk-invoice-page {
+        margin-bottom: 0;
+        overflow: hidden !important;
+        box-shadow: none;
+        page-break-after: always;
+        break-after: page;
+    }
+    .bulk-challan-print .bulk-invoice-page:last-of-type {
+        page-break-after: auto;
+        break-after: auto;
+    }
+    .bulk-print-actions {
+        display: none !important;
     }
     #downloadBtn,
     #printBtn {

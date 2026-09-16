@@ -10,15 +10,24 @@
     <title>Bulk Print Challans (<?= count($invoices) ?>)</title>
     <base href="<?= htmlspecialchars($portalBaseUrl ?? (getAppBaseUrl() . 'student_management/')) ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= function_exists('getAssetVersion') ? getAssetVersion() : time() ?>">
-    <link rel="stylesheet" href="assets/css/print_challan.css?v=<?= function_exists('getAssetVersion') ? getAssetVersion() : time() ?>">
+    <link rel="stylesheet" href="assets/css/print_challan.css?v=<?= (int)@filemtime(__DIR__ . '/../../assets/css/print_challan.css') ?>">
 </head>
-<body>
-    <button id="printBtn">
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg>
-        Print All (<?= count($invoices) ?>)
-    </button>
+<body class="bulk-challan-print">
+    <div class="bulk-print-actions">
+        <button id="printBtn" type="button">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg>
+            Print All (<?= count($invoices) ?>)
+        </button>
+        <?php foreach ($invoices as $data): ?>
+            <?php if (!empty($data['token'])): ?>
+                <a class="bulk-open-link" href="print_challan.php?token=<?= rawurlencode((string)$data['token']) ?>" target="_blank" rel="noopener">
+                    Open Voucher #<?= htmlspecialchars((string)($data['voucher_no'] ?? $data['consumer_number'] ?? $data['invoice_id']), ENT_QUOTES, 'UTF-8') ?>
+                </a>
+            <?php endif; ?>
+        <?php endforeach; ?>
+    </div>
     <?php foreach ($invoices as $data): ?>
-    <div class="page-container">
+    <div class="page-container bulk-invoice-page">
         <?php foreach ($copies as $copy_name): 
             $safe_id = 'fb_' . str_replace([' ', '/'], '_', $copy_name);
         ?>
@@ -42,7 +51,7 @@
             </div>
             <div class="details-section">
                 <div class="headings">
-                    <div class="row-kv">Voucher #: <?= $data['invoice_id'] ?></div>
+                    <div class="row-kv">Voucher #: <?= htmlspecialchars((string)($data['voucher_no'] ?? $data['consumer_number'] ?? $data['invoice_id']), ENT_QUOTES, 'UTF-8') ?></div>
                     <div class="row-kv">Acc #: <?= htmlspecialchars((string)$data['acc_num'], ENT_QUOTES, 'UTF-8') ?></div>
                     <div class="row-kv"><b><?= htmlspecialchars((string)$data['bank_name'], ENT_QUOTES, 'UTF-8') ?></b></div>
                 </div>
@@ -69,6 +78,10 @@
                             <td class="fee-amount-cell"><?= defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR' ?> <?= number_format((float)$data['total_amount']) ?>/=</td>
                         </tr>
                     <?php endif; ?>
+                    <tr class="total-row">
+                        <td class="fee-title-cell">Total</td>
+                        <td class="fee-amount-cell"><?= defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR' ?> <?= number_format((float)$data['total_amount']) ?>/=</td>
+                    </tr>
                 </tbody>
             </table>
             <div class="amt-words"><?= $data['amount_in_words'] ?></div>
@@ -82,8 +95,8 @@
                  <div class="sig-box">Depositor's Sign</div>
             </div>
             <div class="meta-info">
-                <?php if (!empty($data['consumer_number'])): ?>
-                    <strong>Ref ID: <?= htmlspecialchars((string)$data['consumer_number'], ENT_QUOTES, 'UTF-8') ?></strong><br>
+                <?php if (!empty($data['voucher_no']) || !empty($data['consumer_number'])): ?>
+                <strong>Ref ID: <?= htmlspecialchars((string)($data['voucher_no'] ?? $data['consumer_number']), ENT_QUOTES, 'UTF-8') ?></strong><br>
                 <?php endif; ?>
                 By: <?= htmlspecialchars((string)($_SESSION['username'] ?? 'User'), ENT_QUOTES, 'UTF-8') ?><br>
                 For Bank related query / issue contact Administrator.<br>

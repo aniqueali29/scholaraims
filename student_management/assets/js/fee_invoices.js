@@ -301,7 +301,13 @@ window.FinanceModule = window.FinanceModule || {};
             btn.disabled = false; btn.innerHTML = originalText; return;
         }
 
-        if (!planId) {
+        if (planId) {
+            const checkedPlanItems = form.querySelectorAll('#itemsList input[name="fee_plan_item_ids[]"]:checked');
+            if (checkedPlanItems.length === 0) {
+                if (typeof showToast === 'function') showToast('Please select at least one fee plan item', 'warning');
+                btn.disabled = false; btn.innerHTML = originalText; return;
+            }
+        } else {
             if (!fd.get('title')) {
                 if (typeof showToast === 'function') showToast('Invoice Title is required', 'warning');
                 btn.disabled = false; btn.innerHTML = originalText; return;
@@ -595,12 +601,10 @@ window.FinanceModule = window.FinanceModule || {};
         document.getElementById('hiddenStudentId').value = id;
         document.getElementById('stdDropdown').classList.add('d-none');
 
-        if (planId) {
-            const planSelect = document.getElementById('feePlanSelect');
-            if (planSelect) {
-                planSelect.value = planId;
-                window.autoFillFromPlan(planSelect);
-            }
+        const planSelect = document.getElementById('feePlanSelect');
+        if (planSelect) {
+            planSelect.value = planId || planSelect.value || "";
+            window.autoFillFromPlan(planSelect);
         }
     };
 
@@ -624,16 +628,54 @@ window.FinanceModule = window.FinanceModule || {};
         const opt = select.options[select.selectedIndex];
         const form = select.closest('form');
         if (opt.value) {
-            form.querySelector('input[name="title"]').value = opt.getAttribute('data-title');
-            form.querySelector('input[name="amount"]').value = opt.getAttribute('data-amount');
+            const titleInput = form.querySelector('input[name="title"]');
+            const amountInput = form.querySelector('input[name="amount"]');
+            if (titleInput) {
+                titleInput.value = opt.getAttribute('data-title') || '';
+                titleInput.readOnly = false;
+                titleInput.classList.remove('bg-light');
+            }
+            if (amountInput) {
+                amountInput.value = opt.getAttribute('data-amount') || '';
+                amountInput.readOnly = false;
+                amountInput.classList.remove('bg-light');
+            }
             const planSelect = document.getElementById('feePlanSelect');
             if (planSelect) planSelect.value = "";
+            const breakdown = document.getElementById('planItemsBreakdown');
+            if (breakdown) breakdown.classList.add('d-none');
+            const itemsList = document.getElementById('itemsList');
+            if (itemsList) itemsList.innerHTML = '';
+            document.getElementById('planTitleHint')?.classList.add('d-none');
+            document.getElementById('planAmountHint')?.classList.add('d-none');
         }
     };
 
     window.autoFillFromPlan = function(select, context = 'single') {
         const planId = select.value;
-        if (!planId) return;
+        const form = select.closest('form');
+        const breakdown = (context === 'bulk') ? document.getElementById('bulkPlanBreakdown') : document.getElementById('planItemsBreakdown');
+        const itemsList = (context === 'bulk') ? document.getElementById('bulkItemsList') : document.getElementById('itemsList');
+
+        if (!planId) {
+            if (breakdown) breakdown.classList.add('d-none');
+            if (itemsList) itemsList.innerHTML = '';
+            if (context === 'single' && form) {
+                const titleInput = form.querySelector('input[name="title"]');
+                const amountInput = form.querySelector('input[name="amount"]');
+                if (titleInput) {
+                    titleInput.readOnly = false;
+                    titleInput.classList.remove('bg-light');
+                }
+                if (amountInput) {
+                    amountInput.readOnly = false;
+                    amountInput.classList.remove('bg-light');
+                }
+                document.getElementById('planTitleHint')?.classList.add('d-none');
+                document.getElementById('planAmountHint')?.classList.add('d-none');
+            }
+            return;
+        }
 
         const planSection = (context === 'bulk') ? document.getElementById('bulkPlanSection') : document.getElementById('quickPlanSection');
         if (planSection) planSection.style.opacity = '0.5';
@@ -641,6 +683,10 @@ window.FinanceModule = window.FinanceModule || {};
         const fd = new FormData();
         fd.append('action', 'get_fee_plan_details');
         fd.append('plan_id', planId);
+        if (context === 'single') {
+            const stdId = document.getElementById('hiddenStudentId')?.value;
+            if (stdId) fd.append('student_id', stdId);
+        }
         fd.append('csrf_token', window.currentCsrfToken);
 
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
@@ -651,13 +697,22 @@ window.FinanceModule = window.FinanceModule || {};
             if (d.status === 'success') {
                 const form = select.closest('form');
 
-                if (context === 'single') {
-                    form.querySelector('input[name="title"]').value = d.plan.name;
-                    form.querySelector('input[name="amount"]').value = d.plan.total_amount;
+                if (context === 'single' && form) {
+                    const titleInput = form.querySelector('input[name="title"]');
+                    const amountInput = form.querySelector('input[name="amount"]');
+                    if (titleInput) {
+                        titleInput.value = d.plan.name;
+                        titleInput.readOnly = true;
+                        titleInput.classList.add('bg-light');
+                    }
+                    if (amountInput) {
+                        amountInput.value = d.plan.total_amount;
+                        amountInput.readOnly = true;
+                        amountInput.classList.add('bg-light');
+                    }
+                    document.getElementById('planTitleHint')?.classList.remove('d-none');
+                    document.getElementById('planAmountHint')?.classList.remove('d-none');
                 }
-
-                const breakdown = (context === 'bulk') ? document.getElementById('bulkPlanBreakdown') : document.getElementById('planItemsBreakdown');
-                const itemsList = (context === 'bulk') ? document.getElementById('bulkItemsList') : document.getElementById('itemsList');
 
                 if (breakdown && itemsList && d.items) {
                     itemsList.innerHTML = '';
@@ -665,11 +720,12 @@ window.FinanceModule = window.FinanceModule || {};
                         const div = document.createElement('div');
                         div.className = 'd-flex align-items-center justify-content-between p-1 border-bottom border-light';
                         const checkAttr = `checked data-fee-action="recalculate-plan-total" data-context="${context}"`;
+                        const nameAttr = (context === 'single') ? 'name="fee_plan_item_ids[]"' : '';
 
                         div.innerHTML = `
                             <div class="d-flex align-items-center gap-2">
-                                <input type="checkbox" class="form-check-input plan-item-check" value="${item.amount}" ${checkAttr}>
-                                <span class="small text-dark">${item.label}</span>
+                                <input type="checkbox" class="form-check-input plan-item-check" ${nameAttr} value="${item.id}" data-amount="${item.amount}" ${checkAttr}>
+                                <span class="small text-dark">${escapeHtml(item.label)}</span>
                             </div>
                             <span class="small fw-bold text-primary">${window.INST_CURRENCY_SYMBOL} ${parseFloat(item.amount).toLocaleString()}</span>
                         `;
@@ -696,9 +752,10 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.recalculatePlanTotal = function(context = 'single') {
         let total = 0;
-        const itemsSelector = (context === 'bulk') ? '#bulkItemsList .plan-item-check:checked' : '.plan-item-check:checked';
+        const itemsSelector = (context === 'bulk') ? '#bulkItemsList .plan-item-check:checked' : '#itemsList .plan-item-check:checked';
         document.querySelectorAll(itemsSelector).forEach(cb => {
-            total += parseFloat(cb.value);
+            const amt = parseFloat(cb.dataset.amount || cb.value) || 0;
+            total += amt;
         });
 
         if (context === 'bulk') {
@@ -1322,6 +1379,75 @@ window.FinanceModule = window.FinanceModule || {};
         form.remove();
     }
 
+    function postBulkPrintTokens(tokens) {
+        const cleanTokens = Array.isArray(tokens)
+            ? tokens.map(token => String(token || '').trim()).filter(Boolean)
+            : [];
+        if (cleanTokens.length === 0) {
+            if (typeof showToast === 'function') showToast('No printable installment vouchers found.', 'warning');
+            return;
+        }
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_bulk_challans.php') : 'print_bulk_challans.php';
+        form.target = '_blank';
+
+        cleanTokens.forEach((token) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'tokens[]';
+            input.value = token;
+            form.appendChild(input);
+        });
+
+        const csrf = document.createElement('input');
+        csrf.type = 'hidden';
+        csrf.name = 'csrf_token';
+        csrf.value = window.currentCsrfToken || '';
+        form.appendChild(csrf);
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+    }
+
+    function escapeSelectorValue(value) {
+        return window.CSS && typeof window.CSS.escape === 'function'
+            ? window.CSS.escape(String(value))
+            : String(value).replace(/["\\]/g, '\\$&');
+    }
+
+    window.toggleInstallmentGroup = function(groupId, button) {
+        if (!groupId) return;
+        const escapedGroupId = escapeSelectorValue(groupId);
+        const rows = document.querySelectorAll(`.invoice-installment-child[data-parent-group="${escapedGroupId}"]`);
+        if (rows.length === 0) {
+            if (typeof showToast === 'function') showToast('No installment rows found for this invoice.', 'warning');
+            return;
+        }
+
+        const willOpen = Array.from(rows).some(row => row.classList.contains('d-none'));
+        rows.forEach(row => row.classList.toggle('d-none', !willOpen));
+
+        const parentRow = button ? button.closest('.invoice-installment-summary') : document.querySelector(`.invoice-installment-summary[data-installment-group="${escapedGroupId}"]`);
+        if (parentRow) parentRow.classList.toggle('is-open', willOpen);
+
+        if (button) {
+            button.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            button.setAttribute('title', willOpen ? 'Hide installments' : 'Show installments');
+            const icon = button.querySelector('i');
+            if (icon) {
+                icon.classList.toggle('fa-chevron-down', !willOpen);
+                icon.classList.toggle('fa-chevron-up', willOpen);
+            }
+        }
+    };
+
+    window.printInstallmentGroup = function(tokenCsv) {
+        postBulkPrintTokens(String(tokenCsv || '').split(','));
+    };
+
     // --- Global Event Listeners ---
     if (window.FinanceInvoiceClickHandler) document.removeEventListener('click', window.FinanceInvoiceClickHandler);
     if (window.FinanceInvoiceSubmitHandler) document.removeEventListener('submit', window.FinanceInvoiceSubmitHandler, true);
@@ -1362,6 +1488,8 @@ window.FinanceModule = window.FinanceModule || {};
                 return window.splitInvoice(Number(trigger.dataset.id), Number(trigger.dataset.total), trigger.dataset.dueDate);
             case 'open-discount-modal': return window.openDiscountModal(trigger.dataset.id);
             case 'print-challan': return postPrintChallan(trigger.dataset.token);
+            case 'toggle-installment-group': return window.toggleInstallmentGroup(trigger.dataset.groupId, trigger);
+            case 'print-installment-group': return window.printInstallmentGroup(trigger.dataset.tokens);
             case 'open-ledger': return window.openLedger(Number(trigger.dataset.studentId));
             case 'resend-email': return window.resendInvoiceEmail(Number(trigger.dataset.id));
             case 'resend-sms': return window.resendInvoiceSMS(Number(trigger.dataset.id));

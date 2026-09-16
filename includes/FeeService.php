@@ -362,8 +362,8 @@ class FeeService {
     /**
      * Get Fee Plan Details for itemized invoice modal/display
      */
-    public function getFeePlanDetails(int $planId): array {
-        return $this->planService->getFeePlanDetails($planId);
+    public function getFeePlanDetails(int $planId, ?int $studentId = null): array {
+        return $this->planService->getFeePlanDetails($planId, $studentId);
     }
     // =========================================================================
     // SECTION 5: Fee Payments & Collections (FeePaymentService)
@@ -1298,8 +1298,8 @@ class FeeService {
     /**
      * Create Single Invoice
      */
-    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null): array {
-        return $this->invoiceService->createInvoice($studentId, $title, $amount, $dueDate, $feePlanId, $userId, $userEmail, $institution, $smsSettings);
+    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null): array {
+        return $this->invoiceService->createInvoice($studentId, $title, $amount, $dueDate, $feePlanId, $userId, $userEmail, $institution, $smsSettings, $hasActiveTransaction, $selectedPlanItemIds);
     }
 
     /**
@@ -1389,8 +1389,8 @@ class FeeService {
     /**
      * Split an Unpaid Invoice into Multiple Installment Invoices
      */
-    public function splitInvoice(int $id, int $parts, array $dueDates, string $userEmail): array {
-        return $this->invoiceService->splitInvoice($id, $parts, $dueDates, $userEmail);
+    public function splitInvoice(int $id, int $parts, array $dueDates, string $userEmail, bool $hasActiveTransaction = false): array {
+        return $this->invoiceService->splitInvoice($id, $parts, $dueDates, $userEmail, $hasActiveTransaction);
     }
 
     /**

@@ -423,9 +423,12 @@ class FoxProStudentMapper {
         'old_roll_no'        => ['old_r_no', 'old_roll', 'old_roll_no', 'oldrno', 'o_roll_no', 'prev_roll'],
         'full_name'          => ['c_name', 'name', 'student_name', 's_name', 'st_name', 'candidate_name'],
         'father_name'        => ['f_name', 'father_name', 'fname', 'father', 'fa_name'],
+        'father_cnic'        => ['f_cnic', 'father_cnic', 'guardian_cnic'],
+        'father_profession'  => ['profession', 'father_profession', 'occupation'],
         'class_year'         => ['class', 'class_name', 'part', 'study_year', 'year'],
         'technology_program' => ['t_code', 'tech_code', 'technology', 'program', 'dept_code', 'trade', 'tech'],
         'session_year'       => ['session', 'sess', 'adm_year', 'year_adm', 'batch', 'session_year'],
+        'admission_form_no'  => ['form_no', 'admission_form_no', 'application_no'],
         'admission_type'     => ['adm_type', 'admission_type', 'type', 'entry_type'],
         'admission_date'     => ['adm_date', 'admission_date', 'date_adm', 'adm_dt', 'do_adm'],
         'shift'              => ['shift', 'timing', 'shift_code'],
@@ -433,7 +436,8 @@ class FoxProStudentMapper {
         'dob'                => ['dob', 'birth_date', 'b_date'],
         'phone'              => ['phone', 'cell', 'mobile', 'contact'],
         'address'            => ['address', 'addr'],
-        'cnic'               => ['cnic', 'b_form', 'nic']
+        'cnic'               => ['cnic', 'b_form', 'nic'],
+        'religion'           => ['religion']
     ];
 
     /**
@@ -739,21 +743,29 @@ class FoxProStudentMapper {
             $oldRollNoRaw   = $getFieldValue('old_roll_no');
             $fullNameRaw    = $getFieldValue('full_name');
             $fatherNameRaw  = $getFieldValue('father_name');
+            $fatherCnicRaw  = $getFieldValue('father_cnic');
+            $fatherProfRaw  = $getFieldValue('father_profession');
             $classYearRaw   = $getFieldValue('class_year');
             $techRaw        = $getFieldValue('technology_program');
             $sessionYearRaw = $getFieldValue('session_year');
+            $formNoRaw      = $getFieldValue('admission_form_no');
             $admTypeRaw     = $getFieldValue('admission_type');
             $admDateRaw     = $getFieldValue('admission_date');
+            $religionRaw    = $getFieldValue('religion');
 
             // Normalized identity
             $rollNo = $rollNoRaw !== null ? trim($rollNoRaw) : null;
             $oldRollNo = $oldRollNoRaw !== null ? trim($oldRollNoRaw) : null;
             $fullName = $fullNameRaw !== null ? trim($fullNameRaw) : null;
             $fatherName = $fatherNameRaw !== null ? trim($fatherNameRaw) : null;
+            $fatherCnic = $fatherCnicRaw !== null ? trim($fatherCnicRaw) : null;
+            $fatherProfession = $fatherProfRaw !== null ? trim($fatherProfRaw) : null;
             $classYear = $classYearRaw !== null ? trim($classYearRaw) : null;
             $techProgram = $techRaw !== null ? trim($techRaw) : null;
             $sessionYear = $sessionYearRaw !== null ? trim($sessionYearRaw) : null;
+            $admissionFormNo = $formNoRaw !== null ? trim($formNoRaw) : null;
             $admissionDate = self::normalizeDate($admDateRaw);
+            $religion = $religionRaw !== null ? trim($religionRaw) : null;
             $legacyInstallmentFields = [];
             foreach (['AMOUNTA1', 'AMOUNTA2', 'AMOUNTA3', 'RET_AMOUN1', 'RET_AMOUN2', 'RET_AMOUN3'] as $fieldName) {
                 $legacyInstallmentFields[$fieldName] = $getExactField($fieldName);
@@ -875,9 +887,13 @@ class FoxProStudentMapper {
                     'old_roll_no'        => $oldRollNo,
                     'full_name'          => $fullName,
                     'father_name'        => $fatherName,
+                    'father_cnic'        => $fatherCnic,
+                    'father_profession'  => $fatherProfession,
+                    'religion'           => $religion,
                     'class_year'         => $classYear,
                     'technology_program' => $techProgram,
                     'session_year'       => $sessionYear,
+                    'admission_form_no'  => $admissionFormNo,
                     'admission_type'     => $admissionType,
                     'admission_date'     => $admissionDate,
                     'is_direct_2nd_year' => $isDirect2ndYear
@@ -3409,9 +3425,10 @@ class FoxProMigrator {
 
             $stStu = $db->prepare(
                 "INSERT INTO students
-                    (institution_id, session_id, technology_id, roll_no, old_roll_no, name, father_name,
+                    (institution_id, session_id, technology_id, roll_no, old_roll_no, admission_form_no, name, father_name,
+                     father_cnic, father_profession, religion,
                      class_name, enrollment_date, admission_type, status, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NOW(), NOW())"
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', NOW(), NOW())"
             );
             if (!$stStu) {
                 throw new RuntimeException("Prepare failed for students INSERT: " . $db->error);
@@ -3436,8 +3453,12 @@ class FoxProMigrator {
                     }
 
                     $oldRollNo     = $identity['old_roll_no']     ?? null;
+                    $formNo        = $identity['admission_form_no'] ?? null;
                     $fullName      = $identity['full_name']        ?? null;
                     $fatherName    = $identity['father_name']      ?? null;
+                    $fatherCnic    = $identity['father_cnic']      ?? null;
+                    $fatherProf    = $identity['father_profession'] ?? null;
+                    $religion      = $identity['religion']         ?? null;
                     $className     = $identity['class_year']       ?? null;
                     $admDate       = $identity['admission_date']   ?? null;
                     $rawAdmType    = $identity['admission_type']   ?? 'regular';
@@ -3463,14 +3484,18 @@ class FoxProMigrator {
                     $admissionType = $admTypeMap[strtolower($rawAdmType)] ?? 'regular';
 
                     $stStu->bind_param(
-                        "iiisssssss",
+                        "iiisssssssssss",
                         $instId,
                         $sessionId,
                         $technologyId,
                         $rollNo,
                         $oldRollNo,
+                        $formNo,
                         $fullName,
                         $fatherName,
+                        $fatherCnic,
+                        $fatherProf,
+                        $religion,
                         $className,
                         $admDate,
                         $admissionType

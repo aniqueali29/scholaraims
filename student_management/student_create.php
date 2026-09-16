@@ -95,6 +95,7 @@ $rollNumberService = new RollNumberService($conn, $institution_id);
 $message = '';
 $messageType = '';
 $auto_download_csv = null;
+$import_details = [];
 $formData = [];
 
 // -------------------------------------------------------------
@@ -141,6 +142,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $res = $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $is_restricted_role, $email, $filterOpts['technologies'], $filterOpts['departments']);
             $message = $res['message'];
             $messageType = $res['status'];
+            $import_details = $res['details'] ?? [];
             if (!empty($res['csv'])) {
                 $auto_download_csv = $res['csv'];
             }

@@ -83,9 +83,17 @@ $portalBaseUrl   = getAppBaseUrl() . 'student_management/';
     <meta name="challan-invoice-id" content="<?php echo (int)$data['invoice_id']; ?>">
     <base href="<?php echo htmlspecialchars($portalBaseUrl); ?>">
     <?php include '../includes/favicons.php'; ?>
-    <link rel="stylesheet" href="assets/css/print_challan.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/print_challan.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/print_challan.css'); ?>">
+    <style nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
+        @media print {
+            body.single-challan-print .page-container {
+                page-break-after: auto !important;
+                break-after: auto !important;
+            }
+        }
+    </style>
 </head>
-<body>
+<body class="single-challan-print">
     <?php include(__DIR__ . '/views/fees/print_challan_template.php'); ?>
     <script src="assets/js/print_challan.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>"></script>
 </body>

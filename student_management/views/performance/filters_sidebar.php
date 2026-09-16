@@ -116,11 +116,10 @@ $def_end = !empty($institution['active_session_end']) ? $institution['active_ses
 
                 <div class="col-12 col-lg-5 d-flex flex-column flex-sm-row align-items-stretch align-items-lg-center justify-content-lg-end gap-2 pt-2 pt-lg-0">
                     <button type="button" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm d-inline-flex align-items-center justify-content-center gap-2 order-1 order-sm-2 text-nowrap" id="btnApplyPerfFilters">
-                        <i class="fas fa-filter"></i>
                         <span>Apply Filters</span>
                     </button>
                     <button type="button" class="btn btn-outline-secondary rounded-pill px-4 py-2 order-2 order-sm-1 text-nowrap text-center" id="btnResetPerfFilters" title="Reset All Filters">
-                        <i class="fas fa-rotate-left me-1"></i>Reset
+                        Reset
                     </button>
                 </div>
 

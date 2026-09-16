@@ -17,6 +17,8 @@
         document.getElementById('edit_roll_no').value = data.roll;
         document.getElementById('edit_name').value = data.name;
         document.getElementById('edit_father_name').value = data.father;
+        document.getElementById('edit_father_cnic').value = data.father_cnic || '';
+        document.getElementById('edit_father_profession').value = data.father_profession || '';
         document.getElementById('edit_email').value = data.email;
         document.getElementById('edit_phone').value = data.phone;
         document.getElementById('edit_parent_phone').value = data.parent_phone;
@@ -24,6 +26,8 @@
         document.getElementById('edit_dob').value = data.dob;
         document.getElementById('edit_address').value = data.address;
         document.getElementById('edit_cnic').value = data.cnic;
+        document.getElementById('edit_religion').value = data.religion || '';
+        document.getElementById('edit_admission_form_no').value = data.admission_form_no || '';
         document.getElementById('edit_class_name').value = data.class;
         document.getElementById('edit_section').value = data.section;
         document.getElementById('edit_department_id').value = data.department;
@@ -60,7 +64,327 @@
         if (typeof window.updateEditConcessionPreview === 'function') {
             window.updateEditConcessionPreview();
         }
+
+        // Multiple Fee Plans for Edit Modal
+        if (typeof window.loadEditFeePlans === 'function') {
+            window.loadEditFeePlans(data.id, data.plan);
+        }
     };
+
+    // Multiple Fee Plans for Edit Modal
+    window.loadEditFeePlans = function(studentId, defaultPlanId) {
+        const container = document.getElementById('editFeePlansRowsContainer');
+        const emptyNotice = document.getElementById('editFeePlansEmptyNotice');
+        const hiddenPrimary = document.getElementById('edit_fee_plan_id');
+        const payableSummary = document.getElementById('editFeePlansPayableSummary');
+        const totalAmountEl = document.getElementById('editFeePlansTotalAmount');
+        const firstInvoiceAmountEl = document.getElementById('editFeePlansFirstInvoiceAmount');
+        const installmentSummaryEl = document.getElementById('editFeePlansInstallmentSummary');
+        const currencySymbol = window.INST_CURRENCY_SYMBOL || 'Rs.';
+        if (!container) return;
+
+        container.innerHTML = '';
+        if (emptyNotice) emptyNotice.style.display = 'none';
+
+        function formatMoney(amount) {
+            return currencySymbol + ' ' + Number(amount || 0).toLocaleString(undefined, {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function updateEmptyState() {
+            const rows = container.querySelectorAll('.edit-fee-plan-row');
+            if (emptyNotice) emptyNotice.style.display = rows.length === 0 ? 'block' : 'none';
+        }
+
+        function updatePayableSummary() {
+            if (!payableSummary) return;
+            const rows = container.querySelectorAll('.edit-fee-plan-row');
+            let totalPayable = 0;
+            let firstInvoiceTotal = 0;
+            let installmentMonthlyTotal = 0;
+            let maxInstallments = 0;
+
+            rows.forEach(row => {
+                const planSelect = row.querySelector('.fee-plan-select');
+                const mode = row.querySelector('.billing-mode-select')?.value || 'annual';
+                const selectedOpt = planSelect?.selectedOptions?.[0];
+                const amount = selectedOpt?.value ? Number(selectedOpt.dataset.amount || 0) : 0;
+                if (!amount) return;
+
+                totalPayable += amount;
+                if (mode === 'installments') {
+                    const countInput = row.querySelector('.installment-count-input');
+                    const count = Math.min(14, Math.max(2, Number(countInput?.value || 8)));
+                    maxInstallments = Math.max(maxInstallments, count);
+                    installmentMonthlyTotal += amount / count;
+                    firstInvoiceTotal += amount / count;
+                } else {
+                    firstInvoiceTotal += amount;
+                }
+            });
+
+            const hasAmount = totalPayable > 0;
+            payableSummary.classList.toggle('d-none', !hasAmount);
+            if (totalAmountEl) totalAmountEl.textContent = formatMoney(totalPayable);
+            if (firstInvoiceAmountEl) firstInvoiceAmountEl.textContent = formatMoney(firstInvoiceTotal);
+            if (installmentSummaryEl) {
+                installmentSummaryEl.textContent = installmentMonthlyTotal > 0
+                    ? formatMoney(installmentMonthlyTotal) + ' x ' + maxInstallments
+                    : 'None';
+            }
+        }
+
+        function syncPrimary() {
+            if (!hiddenPrimary) return;
+            const rows = container.querySelectorAll('.edit-fee-plan-row');
+            let primary = '';
+            for (const r of rows) {
+                const planId = r.querySelector('.fee-plan-select')?.value;
+                const mode = r.querySelector('.billing-mode-select')?.value;
+                const text = (r.querySelector('.fee-plan-select')?.selectedOptions[0]?.text || '').toLowerCase();
+                if (planId && (mode === 'installments' || text.includes('tuition'))) {
+                    primary = planId;
+                    break;
+                }
+            }
+            if (!primary && rows.length > 0) {
+                primary = rows[0].querySelector('.fee-plan-select')?.value || '';
+            }
+            hiddenPrimary.value = primary;
+        }
+
+        function reindexRows() {
+            const rows = container.querySelectorAll('.edit-fee-plan-row');
+            rows.forEach((row, idx) => {
+                const selPlan = row.querySelector('.fee-plan-select');
+                const selMode = row.querySelector('.billing-mode-select');
+                const inpCount = row.querySelector('.installment-count-input');
+                const inpDate = row.querySelector('.first-due-input');
+                if (selPlan) selPlan.name = `fee_plan_assignments[${idx}][fee_plan_id]`;
+                if (selMode) selMode.name = `fee_plan_assignments[${idx}][billing_mode]`;
+                if (inpCount) inpCount.name = `fee_plan_assignments[${idx}][installment_count]`;
+                if (inpDate) inpDate.name = `fee_plan_assignments[${idx}][first_due_date]`;
+            });
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+        window.escapeHTML = window.escapeHTML || escapeHtml;
+
+        window.addEditFeePlanRow = function(planData) {
+            const index = container.querySelectorAll('.edit-fee-plan-row').length;
+            const planId = planData?.fee_plan_id || '';
+            const billingMode = planData?.billing_mode || 'annual';
+            const installmentCount = planData?.installment_count || 8;
+            const firstDueDate = planData?.first_due_date || planData?.start_date || new Date().toISOString().split('T')[0];
+
+            let optionsHtml = '<option value="">-- Select Fee Plan --</option>';
+            const plans = window.allFeePlansData || [];
+            plans.forEach(plan => {
+                const isSel = (planId && Number(planId) === Number(plan.id)) ? ' selected' : '';
+                const label = plan.formatted_label || (plan.name + ' (' + (plan.plan_type || '') + ')');
+                const safeId = escapeHtml(String(plan.id ?? ''));
+                const safeType = escapeHtml(String(plan.plan_type ?? ''));
+                const safeAmount = Number(plan.total_amount) || 0;
+                const safeShortCode = escapeHtml(String(plan.short_code ?? ''));
+                const safeLabel = escapeHtml(String(label ?? ''));
+                optionsHtml += `<option value="${safeId}" data-type="${safeType}" data-amount="${safeAmount}" data-short-code="${safeShortCode}"${isSel}>${safeLabel}</option>`;
+            });
+
+            const row = document.createElement('div');
+            row.className = 'edit-fee-plan-row fee-plan-row';
+            row.innerHTML = `
+                <div class="fee-plan-row-inner">
+                    <div class="fee-plan-col-plan">
+                        <div class="fee-plan-label">
+                            <span>Fee Plan <span class="text-danger">*</span></span>
+                            <span class="fee-plan-meta-badge plan-badge d-none"></span>
+                        </div>
+                        <select name="fee_plan_assignments[${index}][fee_plan_id]" class="form-select fee-plan-control fee-plan-select" required>
+                            ${optionsHtml}
+                        </select>
+                    </div>
+                    <div class="fee-plan-col-mode">
+                        <div class="fee-plan-label">
+                            <span>Billing Mode</span>
+                        </div>
+                        <select name="fee_plan_assignments[${index}][billing_mode]" class="form-select fee-plan-control billing-mode-select">
+                            <option value="one_time"${billingMode === 'one_time' ? ' selected' : ''}>One-time</option>
+                            <option value="annual"${billingMode === 'annual' ? ' selected' : ''}>Annual</option>
+                            <option value="installments"${billingMode === 'installments' ? ' selected' : ''}>Installments</option>
+                        </select>
+                    </div>
+                    <div class="fee-plan-col-installments installment-count-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                        <div class="fee-plan-label">
+                            <span>Installments</span>
+                        </div>
+                        <input type="number" name="fee_plan_assignments[${index}][installment_count]" class="form-control fee-plan-control text-center installment-count-input" value="${installmentCount}" min="2" max="14">
+                    </div>
+                    <div class="fee-plan-col-due first-due-wrapper">
+                        <div class="fee-plan-label">
+                            <span>First Due Date</span>
+                        </div>
+                        <input type="date" name="fee_plan_assignments[${index}][first_due_date]" class="form-control fee-plan-control first-due-input" value="${firstDueDate}">
+                    </div>
+                    <div class="fee-plan-col-action">
+                        <button type="button" class="btn fee-plan-btn-remove btn-remove-plan" title="Remove fee plan">
+                            <i class="fas fa-trash-alt fa-xs"></i>
+                            <span>Remove</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            const planSelect = row.querySelector('.fee-plan-select');
+            const modeSelect = row.querySelector('.billing-mode-select');
+            const countWrapper = row.querySelector('.installment-count-wrapper');
+
+            function updateRowMeta() {
+                const selectedOpt = planSelect.options[planSelect.selectedIndex];
+                const badge = row.querySelector('.plan-badge');
+                if (!badge) return;
+                const amt = selectedOpt?.dataset?.amount ? Number(selectedOpt.dataset.amount) : 0;
+                const pType = (selectedOpt?.dataset?.type || '').toUpperCase();
+                if (selectedOpt && selectedOpt.value) {
+                    if (amt > 0) {
+                        badge.textContent = formatMoney(amt);
+                        badge.classList.remove('d-none');
+                    } else if (pType) {
+                        badge.textContent = pType;
+                        badge.classList.remove('d-none');
+                    } else {
+                        badge.classList.add('d-none');
+                    }
+                } else {
+                    badge.classList.add('d-none');
+                }
+            }
+
+            modeSelect.addEventListener('change', function() {
+                countWrapper.style.display = this.value === 'installments' ? 'block' : 'none';
+                syncPrimary();
+                updatePayableSummary();
+            });
+
+            planSelect.addEventListener('change', function() {
+                const selectedOpt = this.options[this.selectedIndex];
+                const pType = (selectedOpt?.dataset?.type || '').toLowerCase();
+                const pText = (selectedOpt?.text || '').toLowerCase();
+                if (pType.includes('admission') || pText.includes('admission')) {
+                    modeSelect.value = 'one_time';
+                    countWrapper.style.display = 'none';
+                } else if (pText.includes('tuition') || pType.includes('regular')) {
+                    modeSelect.value = 'installments';
+                    countWrapper.style.display = 'block';
+                }
+                updateRowMeta();
+                syncPrimary();
+                updatePayableSummary();
+            });
+
+            const countInput = row.querySelector('.installment-count-input');
+            countInput.addEventListener('input', updatePayableSummary);
+            countInput.addEventListener('change', updatePayableSummary);
+
+            const dueInput = row.querySelector('.first-due-input');
+            dueInput.addEventListener('change', updatePayableSummary);
+
+            row.querySelector('.btn-remove-plan').addEventListener('click', function() {
+                row.remove();
+                reindexRows();
+                updateEmptyState();
+                syncPrimary();
+                updatePayableSummary();
+            });
+
+            container.appendChild(row);
+            updateRowMeta();
+            updateEmptyState();
+            syncPrimary();
+            updatePayableSummary();
+        };
+
+        // Fetch existing assignments from server
+        const formData = new FormData();
+        formData.append('action_fetch', 'student_fee_plans');
+        formData.append('student_id', studentId);
+        if (window.currentCsrfToken) {
+            formData.append('csrf_token', window.currentCsrfToken);
+        }
+
+        fetch('students.php', {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(assignments => {
+            container.innerHTML = '';
+            if (Array.isArray(assignments) && assignments.length > 0) {
+                assignments.forEach(a => window.addEditFeePlanRow(a));
+            } else if (defaultPlanId) {
+                window.addEditFeePlanRow({ fee_plan_id: defaultPlanId });
+            } else {
+                updateEmptyState();
+                updatePayableSummary();
+            }
+        })
+        .catch(() => {
+            if (defaultPlanId) {
+                window.addEditFeePlanRow({ fee_plan_id: defaultPlanId });
+            } else {
+                updateEmptyState();
+                updatePayableSummary();
+            }
+        });
+    };
+
+    // Bind Edit Modal Add Fee Plan button and form validation
+    document.addEventListener('DOMContentLoaded', function() {
+        const btnEditAdd = document.getElementById('btnEditAddFeePlanRow');
+        if (btnEditAdd) {
+            btnEditAdd.addEventListener('click', function() {
+                if (typeof window.addEditFeePlanRow === 'function') {
+                    window.addEditFeePlanRow();
+                }
+            });
+        }
+
+        const editForm = document.getElementById('editStudentForm');
+        if (editForm) {
+            editForm.addEventListener('submit', function(e) {
+                const feeSelects = editForm.querySelectorAll('.fee-plan-select');
+                const seenFeePlans = new Set();
+                let duplicateFeePlanName = null;
+                let duplicateSelect = null;
+                feeSelects.forEach(sel => {
+                    sel.classList.remove('is-invalid');
+                    const pVal = sel.value;
+                    if (pVal && pVal !== '') {
+                        if (seenFeePlans.has(pVal)) {
+                            duplicateFeePlanName = sel.options[sel.selectedIndex]?.text || 'this plan';
+                            duplicateSelect = sel;
+                        }
+                        seenFeePlans.add(pVal);
+                    }
+                });
+
+                if (duplicateFeePlanName) {
+                    e.preventDefault();
+                    if (duplicateSelect) duplicateSelect.classList.add('is-invalid');
+                    if (typeof showToast === 'function') {
+                        showToast(`Duplicate fee plan: "${duplicateFeePlanName}" can only be assigned once.`, 'error');
+                    }
+                }
+            });
+        }
+    });
 
     window.previewImage = function(input, previewId) {
         const preview = document.getElementById(previewId);
@@ -630,9 +954,9 @@
     };
 
     window.downloadTemplate = function() {
-        const csvContent = "Roll No,Student Name,Father Name,Phone,Class,Section\n" +
-                         "101,John Doe,Richard Doe,+923001234567,10th,A\n" +
-                         "102,Jane Smith,Robert Smith,+923219876543,10th,B";
+        const csvContent = "Roll No,Student Name,Father Name,Father CNIC,Father Profession,Religion,Admission/Form No,Phone,Class,Section\n" +
+                         "101,John Doe,Richard Doe,42101-0000000-0,Engineer,Islam,FORM-101,+923001234567,10th,A\n" +
+                         "102,Jane Smith,Robert Smith,42101-1111111-1,Teacher,Islam,FORM-102,+923219876543,10th,B";
         
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement("a");
@@ -882,9 +1206,9 @@
 
     // Advanced CSV Import Logic
     window.downloadStudentTemplate = function() {
-        const header = "Roll No,Name,Father Name,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Program Group,Enrollment Date";
-        const row1 = "101,John Doe,Mark Doe,Male,2005-01-01,\"Main St, City\",42101-0000000-0,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Program Group,2024-03-15";
-        const row2 = "102,Jane Smith,David Smith,Female,2006-05-15,\"Park Ave, City\",42101-1111111-1,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Program Group,2024-03-16";
+        const header = "Roll No,Name,Father Name,Father CNIC,Father Profession,Religion,Admission/Form No,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Program Group,Enrollment Date,Fee Plan 1,Billing Mode 1,Installments 1,First Due Date 1,Fee Plan 2,Billing Mode 2,Installments 2,First Due Date 2";
+        const row1 = "101,John Doe,Mark Doe,42101-0000000-0,Engineer,Islam,FORM-101,Male,2005-01-01,\"Main St, City\",42101-2222222-2,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Program Group,2024-03-15,ADM,one_time,,2024-03-15,REG,installments,8,2024-03-15";
+        const row2 = "102,Jane Smith,David Smith,42101-1111111-1,Teacher,Islam,FORM-102,Female,2006-05-15,\"Park Ave, City\",42101-3333333-3,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Program Group,2024-03-16,REG,annual,,2024-03-16,,,,";
         const csvContent = header + "\n" + row1 + "\n" + row2;
 
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });

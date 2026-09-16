@@ -128,10 +128,10 @@ $endDateVal = htmlspecialchars($report_end_date ?? date('Y-m-t'));
                 </div>
                 <div class="col-sm-6 col-md-3 d-flex gap-2">
                     <button type="submit" class="btn btn-sm btn-primary w-100 fw-bold">
-                        <i class="fas fa-filter me-1"></i> Apply Filter
+                        Apply Filter
                     </button>
                     <a href="daybook.php?tab=reports" class="btn btn-sm btn-outline-secondary" title="Reset Filters">
-                        <i class="fas fa-rotate-left"></i>
+                        Reset
                     </a>
                 </div>
             </div>

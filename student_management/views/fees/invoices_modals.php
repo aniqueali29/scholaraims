@@ -201,20 +201,20 @@ if (!defined('CSP_NONCE')) exit;
 
 <!-- Create Single Invoice Modal -->
 <div class="modal fade" id="createInvoiceModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog">
-        <div class="modal-content border-0 rounded-4 shadow-lg">
-            <div class="modal-header border-0">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable create-invoice-dialog">
+        <div class="modal-content border-0 rounded-4 shadow-lg create-invoice-modal">
+            <div class="modal-header border-bottom py-3 px-4">
                 <h5 class="modal-title fw-bold">Create Single Invoice</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body p-4">
+            <div class="modal-body p-3 p-md-4 create-invoice-body">
                 <form id="createInvoiceForm" method="POST" data-ajax-self="true" data-fee-submit="submit-create-invoice">
                     <input type="hidden" name="action" value="create_invoice">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                    <div class="mb-4">
-                        <label class="form-label fw-bold text-dark">1. Select Student</label>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-dark mb-1">1. Select Student</label>
                         <div class="position-relative">
-                            <input type="text" id="stdSearchInput" class="form-control form-control-lg rounded-pill px-4 border-2" placeholder="Type Student Name or Roll No..." autocomplete="off">
+                            <input type="text" id="stdSearchInput" class="form-control rounded-pill px-3 border-2" placeholder="Type Student Name or Roll No..." autocomplete="off">
                             <input type="hidden" name="student_id" id="hiddenStudentId" required>
                             <div id="stdDropdown" class="card position-absolute w-100 shadow-lg border-0 mt-1 d-none std-dropdown-menu">
                                 <ul class="list-group list-group-flush small" id="stdMatchList"></ul>
@@ -222,9 +222,9 @@ if (!defined('CSP_NONCE')) exit;
                         </div>
                     </div>
 
-                    <div id="quickPlanSection" class="p-3 rounded-4 bg-primary bg-opacity-10 border border-primary mb-4">
-                        <label class="form-label fw-bold text-primary mb-2">2. Billing Plan</label>
-                        <select class="form-select form-select-lg rounded-pill border-primary fw-bold text-primary" name="fee_plan_id" id="feePlanSelect">
+                    <div id="quickPlanSection" class="p-3 rounded-4 bg-primary bg-opacity-10 border border-primary mb-3">
+                        <label class="form-label fw-bold text-primary mb-1">2. Billing Plan</label>
+                        <select class="form-select rounded-pill border-primary fw-bold text-primary" name="fee_plan_id" id="feePlanSelect">
                             <option value="">-- No Plan / Custom Invoice --</option>
                             <?php foreach ($fee_plans as $plan): ?>
                                 <option value="<?php echo $plan['id']; ?>">
@@ -233,48 +233,52 @@ if (!defined('CSP_NONCE')) exit;
                             <?php endforeach; ?>
                         </select>
                         <div class="form-text small text-primary opacity-75 mt-1">Assigning a plan automates the Title and Amount.</div>
-                        <div id="planItemsBreakdown" class="mt-3 d-none">
-                            <label class="form-label small fw-bold text-primary mb-2">Plan Breakdown (Check items to include)</label>
+                        <div id="planItemsBreakdown" class="mt-2 d-none">
+                            <label class="form-label small fw-bold text-primary mb-1">Plan Breakdown (Check items to include)</label>
                             <div id="itemsList" class="bg-white rounded-3 p-2 border border-primary border-opacity-25 plan-breakdown-list">
                                 <!-- Items populated by JS -->
                             </div>
                         </div>
                     </div>
 
-                    <div class="d-flex align-items-center gap-2 mb-3 cursor-pointer" data-fee-action="toggle-manual-fields">
+                    <div class="d-flex align-items-center gap-2 mb-2 cursor-pointer" data-fee-action="toggle-manual-fields">
                         <span class="text-muted small fw-bold text-uppercase">Review or Custom Options</span>
                         <i class="fas fa-chevron-down text-muted small"></i>
                     </div>
 
                     <div id="manualFields" class="d-none">
-                        <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold">Custom Fee Type</label>
-                            <select class="form-select form-select-sm" id="feeTypeSelect">
-                                <option value="">-- Manual Entry --</option>
-                                <?php foreach ($structures as $st): ?>
-                                    <option value="<?php echo $st['id']; ?>" data-title="<?php echo htmlspecialchars($st['title']); ?>" data-amount="<?php echo $st['amount']; ?>">
-                                        <?php echo htmlspecialchars($st['title']); ?> (<?php echo INST_CURRENCY_SYMBOL; ?> <?php echo $st['amount']; ?>)
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label small fw-bold">Title</label>
-                            <input type="text" name="title" class="form-control" placeholder="Monthly Fee...">
-                        </div>
-                        <div class="row g-2 mb-3">
-                            <div class="col-6">
-                                <label class="form-label small fw-bold">Amount (<?php echo INST_CURRENCY_CODE; ?>)</label>
-                                <input type="number" step="0.01" name="amount" placeholder="0.00" class="form-control">
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-7">
+                                <label class="form-label text-muted small fw-bold">Custom Fee Type</label>
+                                <select class="form-select form-select-sm" id="feeTypeSelect">
+                                    <option value="">-- Manual Entry --</option>
+                                    <?php foreach ($structures as $st): ?>
+                                        <option value="<?php echo $st['id']; ?>" data-title="<?php echo htmlspecialchars($st['title']); ?>" data-amount="<?php echo $st['amount']; ?>">
+                                            <?php echo htmlspecialchars($st['title']); ?> (<?php echo INST_CURRENCY_SYMBOL; ?> <?php echo $st['amount']; ?>)
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
                             </div>
-                            <div class="col-6">
+                            <div class="col-sm-5">
                                 <label class="form-label small fw-bold">Due Date</label>
                                 <input type="date" name="due_date" class="form-control" value="<?php echo date('Y-m-d', strtotime('+7 days')); ?>">
                             </div>
                         </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-sm-7">
+                                <label class="form-label small fw-bold">Title</label>
+                                <input type="text" name="title" class="form-control" placeholder="Monthly Fee...">
+                                <div id="planTitleHint" class="form-text small text-primary d-none"><i class="fas fa-lock me-1"></i>Derived automatically from selected fee plan</div>
+                            </div>
+                            <div class="col-sm-5">
+                                <label class="form-label small fw-bold">Amount (<?php echo INST_CURRENCY_CODE; ?>)</label>
+                                <input type="number" step="0.01" name="amount" placeholder="0.00" class="form-control">
+                                <div id="planAmountHint" class="form-text small text-primary d-none"><i class="fas fa-lock me-1"></i>Calculated from selected plan items</div>
+                            </div>
+                        </div>
                     </div>
 
-                    <button type="submit" class="btn btn-primary w-100 rounded-pill py-3 fw-bold shadow-lg mt-2">
+                    <button type="submit" class="btn btn-primary w-100 rounded-pill py-2.5 fw-bold shadow-sm mt-2">
                         <i class="fas fa-check-circle me-2"></i>CREATE INVOICE NOW
                     </button>
                 </form>

@@ -6,7 +6,7 @@
 ?>
 <!-- Import Modal -->
 <div class="modal fade" id="importModal" tabindex="-1">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered student-import-dialog">
         <div class="modal-content border-0 shadow">
             <div class="modal-header border-0 pb-0">
                 <h5 class="modal-title fw-bold text-primary">Import Students</h5>
@@ -23,7 +23,7 @@
                 </div>
                 
                 <div class="alert alert-light border small text-muted mb-3">
-                    <strong>Expected Columns:</strong> Roll No, Name, Father Name, Gender, DOB, Address, CNIC, Phone, Parent Phone, Class, Section, Email, Technology, Program Group, Enrollment Date
+                    <strong>Expected Columns:</strong> Roll No, Name, Father Name, Father CNIC, Father Profession, Religion, Admission/Form No, Gender, DOB, Address, CNIC, Phone, Parent Phone, Class, Section, Email, Technology, Program Group, Enrollment Date, Fee Plan 1, Billing Mode 1, Installments 1, First Due Date 1, Fee Plan 2, Billing Mode 2, Installments 2, First Due Date 2
                 </div>
 
                 <form method="POST" enctype="multipart/form-data" id="importStudentForm">

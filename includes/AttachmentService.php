@@ -82,6 +82,7 @@ class AttachmentService {
         
         $candidates = [
             $root . "uploads/avatars/" . $filename,
+            $root . "uploads/student_images/" . $filename,
             $root . "uploads/registration/payment_proofs/" . $filename,
             $root . "uploads/registration/legacy/" . $filename,
             $root . "uploads/registration/" . $filename,
@@ -98,7 +99,7 @@ class AttachmentService {
         // Fallback for custom relative base prefixes if provided
         if (!empty($basePrefix) && $basePrefix !== '../../') {
             $prefix = rtrim($basePrefix, '/\\') . '/';
-            foreach (['uploads/avatars/', 'uploads/registration/payment_proofs/', 'uploads/registration/legacy/', 'uploads/registration/', 'storage/registration_uploads/', 'uploads/', 'registration-portal/uploads/'] as $dir) {
+            foreach (['uploads/avatars/', 'uploads/student_images/', 'uploads/registration/payment_proofs/', 'uploads/registration/legacy/', 'uploads/registration/', 'storage/registration_uploads/', 'uploads/', 'registration-portal/uploads/'] as $dir) {
                 if (file_exists($prefix . $dir . $filename)) {
                     return $prefix . $dir . $filename;
                 }

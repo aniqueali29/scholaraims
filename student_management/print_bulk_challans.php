@@ -23,16 +23,16 @@ if (!$can_manage_finance) {
     http_response_code(403);
     exit("Access Denied: Permission 'finance' or 'fee_invoices' required.");
 }
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) {
     http_response_code(405);
     exit("Method not allowed.");
 }
-if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token']))) {
     http_response_code(403);
     exit("Access Denied: Invalid security token.");
 }
 
-$postedTokens = $_POST['tokens'] ?? [];
+$postedTokens = $_SERVER['REQUEST_METHOD'] === 'POST' ? ($_POST['tokens'] ?? []) : ($_GET['tokens'] ?? []);
 if (!is_array($postedTokens)) {
     $postedTokens = explode(',', (string)$postedTokens);
 }

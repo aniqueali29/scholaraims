@@ -30,13 +30,7 @@ if (!$isAjax): ?>
     <?php
     include __DIR__ . '/../fee_reports/header.php';
 
-    $usesPeriodFilter = in_array($active_report, [
-        'overview',
-        'payments',
-        'defaulters',
-        'fee-heads',
-        'student-ledger',
-    ], true);
+    $usesPeriodFilter = ($active_report === 'overview');
 
     if ($usesPeriodFilter) {
         include __DIR__ . '/../fee_reports/filter_form.php';

@@ -73,6 +73,16 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     <?php endif; ?>
+    <?php if (!empty($import_details)): ?>
+        <div class="alert alert-light border rounded-4 shadow-sm mb-4">
+            <div class="fw-bold text-dark mb-2">Import Results</div>
+            <ul class="small text-muted mb-0 ps-3">
+                <?php foreach (array_slice($import_details, 0, 50) as $detail): ?>
+                    <li><?= htmlspecialchars($detail, ENT_QUOTES, 'UTF-8') ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
 
     <div id="studentCreateFeedback" class="d-none alert alert-danger rounded-4 shadow-sm mb-4" role="alert">
         <div class="d-flex align-items-center">
@@ -86,12 +96,127 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
         <input type="hidden" name="action" value="add_student">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
 
-        <div class="row g-4">
-            <!-- Left Column: Academic & Personal Information -->
-            <div class="col-12 col-xl-8">
-                <!-- Section 1: Academic Assignment -->
-                <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
-                    <div class="card-header bg-white border-bottom border-light-subtle py-3 px-4 d-flex align-items-center gap-2">
+        <div class="row g-3">
+            <!-- Single Column: Personal, Father, Academic, and Actions -->
+            <div class="col-12">
+                <!-- Section 1: Personal Details -->
+                <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden">
+                    <div class="card-header bg-white border-bottom border-light-subtle py-2 px-3 d-flex align-items-center gap-2">
+                        <div class="avatar-icon-sm bg-success bg-opacity-10 text-success rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                            <i class="fas fa-id-card"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark">Personal Detail</h6>
+                            <span class="text-muted small">Student identity, contact, and residential record</span>
+                        </div>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="row g-3">
+                            <div class="col-12 col-lg-6">
+                                <div class="d-flex flex-column flex-md-row align-items-center gap-2 p-2 border rounded-4 bg-light bg-opacity-50">
+                                    <div class="position-relative flex-shrink-0">
+                                        <img id="create_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm" alt="Student Preview" style="width: 88px; height: 88px; object-fit: cover;">
+                                        <label for="create_image_input" class="btn btn-primary position-absolute bottom-0 end-0 rounded-circle p-0 d-flex align-items-center justify-content-center shadow" style="width: 32px; height: 32px; cursor: pointer;" title="Upload Photograph">
+                                            <i class="fas fa-camera"></i>
+                                        </label>
+                                    </div>
+                                    <div class="flex-grow-1 text-center text-md-start">
+                                        <label class="form-label small text-muted fw-bold mb-1">Profile Photograph</label>
+                                        <div class="text-muted small mb-2">Student ID & portal picture. Allowed formats: JPG, PNG, WebP (Max 2MB).</div>
+                                        <input type="file" name="student_image" id="create_image_input" class="form-control form-control-sm rounded-pill d-none" accept="image/jpeg,image/png,image/webp">
+                                        <button type="button" id="btnChooseImage" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                                            <i class="fas fa-upload me-1"></i> Choose Image
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-lg-6">
+                                <label class="form-label small text-muted fw-bold mb-1">Student Full Name <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control rounded-pill" name="name" id="create_name" required placeholder="e.g. John Doe" value="<?= htmlspecialchars($formData['name'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <div class="invalid-feedback small ps-2">Valid student name required (letters, spaces, dots).</div>
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Gender</label>
+                                <select class="form-select rounded-pill" name="gender">
+                                    <option value="">Select Gender...</option>
+                                    <option value="Male" <?= (($formData['gender'] ?? '') === 'Male' ? 'selected' : '') ?>>Male</option>
+                                    <option value="Female" <?= (($formData['gender'] ?? '') === 'Female' ? 'selected' : '') ?>>Female</option>
+                                    <option value="Other" <?= (($formData['gender'] ?? '') === 'Other' ? 'selected' : '') ?>>Other</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Date of Birth</label>
+                                <input type="date" class="form-control rounded-pill" name="dob" value="<?= htmlspecialchars($formData['dob'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">National ID / CNIC / B-Form</label>
+                                <input type="text" class="form-control rounded-pill" name="cnic" placeholder="00000-0000000-0" value="<?= htmlspecialchars($formData['cnic'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Religion</label>
+                                <select class="form-select rounded-pill" name="religion">
+                                    <option value="">Select Religion...</option>
+                                    <?php foreach (['Islam', 'Christianity', 'Hinduism', 'Sikhism', 'Other'] as $religionOption): ?>
+                                        <option value="<?= htmlspecialchars($religionOption, ENT_QUOTES, 'UTF-8') ?>" <?= (($formData['religion'] ?? '') === $religionOption ? 'selected' : '') ?>>
+                                            <?= htmlspecialchars($religionOption, ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small text-muted fw-bold mb-1">Student Email Address</label>
+                                <input type="email" class="form-control rounded-pill" name="email" id="create_email" placeholder="student@example.com" value="<?= htmlspecialchars($formData['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <div class="invalid-feedback small ps-2">Please enter a valid email address.</div>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small text-muted fw-bold mb-1">Student Mobile Phone</label>
+                                <input type="tel" class="form-control rounded-pill phone-input" name="phone" id="create_phone" placeholder="0300 1234567" value="<?= htmlspecialchars($formData['phone'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small text-muted fw-bold mb-1">Residential Address</label>
+                                <textarea class="form-control rounded-4" name="address" rows="1" placeholder="Street address, neighborhood, city..."><?= htmlspecialchars($formData['address'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Father Details -->
+                <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden">
+                    <div class="card-header bg-white border-bottom border-light-subtle py-2 px-3 d-flex align-items-center gap-2">
+                        <div class="avatar-icon-sm bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                            <i class="fas fa-user-tie"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark">Father Details</h6>
+                            <span class="text-muted small">Father or guardian information for records and alerts</span>
+                        </div>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small text-muted fw-bold mb-1">Father / Guardian Name</label>
+                                <input type="text" class="form-control rounded-pill" name="father_name" placeholder="Father or legal guardian's name" value="<?= htmlspecialchars($formData['father_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small text-muted fw-bold mb-1">Father CNIC</label>
+                                <input type="text" class="form-control rounded-pill" name="father_cnic" placeholder="00000-0000000-0" value="<?= htmlspecialchars($formData['father_cnic'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small text-muted fw-bold mb-1">Father Profession</label>
+                                <input type="text" class="form-control rounded-pill" name="father_profession" placeholder="Occupation / profession" value="<?= htmlspecialchars($formData['father_profession'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small text-muted fw-bold mb-1">Parent / Guardian Phone</label>
+                                <input type="tel" class="form-control rounded-pill phone-input" name="parent_phone" id="create_parent_phone" placeholder="0300 1234567" value="<?= htmlspecialchars($formData['parent_phone'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <div class="form-text small text-muted ps-2">Used for guardian contact and student alerts.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: Academic Assignment -->
+                <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden">
+                    <div class="card-header bg-white border-bottom border-light-subtle py-2 px-3 d-flex align-items-center gap-2">
                         <div class="avatar-icon-sm bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
                             <i class="fas fa-graduation-cap"></i>
                         </div>
@@ -100,9 +225,9 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             <span class="text-muted small">Program, class, roll number, and fee structure assignment</span>
                         </div>
                     </div>
-                    <div class="card-body p-4">
+                    <div class="card-body p-3">
                         <div class="row g-3">
-                            <div class="col-12 col-md-6">
+                            <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1">Registration / Roll No <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control rounded-pill" name="roll_no" id="create_roll_no" required readonly placeholder="Auto generated from Roll Number Settings" value="<?= htmlspecialchars($formData['roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="old_roll_no" id="create_old_roll_no" value="<?= htmlspecialchars($formData['old_roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
@@ -112,11 +237,15 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <div class="form-text small ps-2" id="rollNumberHint">Select class, section, and program to generate the next roll number.</div>
                                 <div class="invalid-feedback small ps-2">Roll number could not be generated.</div>
                             </div>
-                            <div class="col-12 col-md-6">
+                            <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1">Enrollment Date</label>
                                 <input type="date" class="form-control rounded-pill" name="enrollment_date" value="<?= htmlspecialchars($formData['enrollment_date'] ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>">
                             </div>
-                            <div class="col-12 col-md-6">
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <label class="form-label small text-muted fw-bold mb-1">Admission / Form No</label>
+                                <input type="text" class="form-control rounded-pill" name="admission_form_no" placeholder="Form No" value="<?= htmlspecialchars($formData['admission_form_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1">Class / Grade</label>
                                 <select class="form-select rounded-pill" name="class_name" id="create_class_name">
                                     <option value="">-- Select Class --</option>
@@ -127,13 +256,13 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="col-12 col-md-6">
+                            <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1">Section</label>
                                 <select class="form-select rounded-pill" name="section" id="create_section" data-selected-section="<?= htmlspecialchars($formData['section'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                     <option value="">-- Select Section --</option>
                                 </select>
                             </div>
-                            <div class="col-12 col-md-6<?= ($is_restricted_role ? ' d-none' : '') ?>">
+                            <div class="col-12 col-md-6 col-xl-4<?= ($is_restricted_role ? ' d-none' : '') ?>">
                                 <label class="form-label small text-muted fw-bold mb-1">Program Group</label>
                                 <select class="form-select rounded-pill" name="department_id" id="create_department_id" <?= ($is_restricted_role ? 'disabled' : '') ?>>
                                     <option value="">-- Select Program Group --</option>
@@ -144,7 +273,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                     <?php endforeach; ?>
                                 </select>
                             </div>
-                            <div class="col-12 col-md-6<?= ($is_restricted_role ? ' d-none' : '') ?>">
+                            <div class="col-12 col-md-6 col-xl-4<?= ($is_restricted_role ? ' d-none' : '') ?>">
                                 <label class="form-label small text-muted fw-bold mb-1">Technology / Program</label>
                                 <select class="form-select rounded-pill" name="technology_id" id="create_technology_id" <?= ($is_restricted_role ? 'disabled' : '') ?>>
                                     <option value="">-- Select Technology / Program --</option>
@@ -160,160 +289,68 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <input type="hidden" name="technology_id" value="<?= (int)$user_tech_id ?>">
                             <?php endif; ?>
                             <div class="col-12 col-md-12">
-                                <label class="form-label small text-muted fw-bold mb-1">Assigned Fee Plan</label>
-                                <select class="form-select rounded-pill border-primary border-opacity-50" name="fee_plan_id" id="create_fee_plan_id">
-                                    <option value="">-- No Fee Plan Assigned (Optional) --</option>
-                                    <?php foreach ($all_fee_plans as $plan): ?>
-                                        <option value="<?= (int)$plan['id'] ?>"
-                                            data-short-code="<?= htmlspecialchars($plan['short_code'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
-                                            data-total-amount="<?= (float)($plan['total_amount'] ?? 0) ?>"
-                                            <?= (($formData['fee_plan_id'] ?? '') == $plan['id'] ? 'selected' : '') ?>>
-                                            <?= htmlspecialchars($plan['formatted_label'] ?? ($plan['name'] . ' (' . ucfirst($plan['plan_type']) . ')'), ENT_QUOTES, 'UTF-8') ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <div class="form-text small text-muted ps-2">Assigning a fee plan automates recurring tuition invoice generation.</div>
+                                <div class="fee-plans-builder-card mb-2">
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom border-light-subtle">
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div class="fee-plans-header-icon">
+                                                <i class="fas fa-file-invoice-dollar"></i>
+                                            </div>
+                                            <div>
+                                                <label class="form-label small text-dark fw-bold mb-0" style="font-size: 0.925rem;">Assigned Fee Plans</label>
+                                                <div class="text-muted" style="font-size: 0.775rem;">Assign fee packages (e.g. One-time Admission Package + Installment Tuition Plan)</div>
+                                            </div>
+                                        </div>
+                                        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5" id="btnAddFeePlanRow">
+                                            <span>Add Fee Plan</span>
+                                        </button>
+                                    </div>
+                                    
+                                    <div id="feePlansRowsContainer" class="d-flex flex-column gap-2 mt-2">
+                                        <!-- Dynamic fee plan rows will be inserted here -->
+                                    </div>
+                                    <div id="feePlansEmptyNotice" class="fee-plan-empty-box">
+                                        <div class="fw-semibold text-dark">No fee plans assigned yet</div>
+                                    </div>
+                                    <div id="feePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
+                                        <div>
+                                            <span class="fee-plan-summary-label">Total Payable</span>
+                                            <strong id="feePlansTotalAmount">Rs. 0</strong>
+                                        </div>
+                                        <div>
+                                            <span class="fee-plan-summary-label">First Invoice</span>
+                                            <strong id="feePlansFirstInvoiceAmount">Rs. 0</strong>
+                                        </div>
+                                        <div>
+                                            <span class="fee-plan-summary-label">Installments</span>
+                                            <strong id="feePlansInstallmentSummary">None</strong>
+                                        </div>
+                                    </div>
+                                    <div class="fee-plan-email-toggle">
+                                        <div class="d-flex align-items-center gap-2 min-w-0">
+                                            <span class="fee-plan-email-icon"><i class="fas fa-envelope"></i></span>
+                                            <div class="min-w-0">
+                                                <div class="fee-plan-email-title">Email generated invoices</div>
+                                                <div class="fee-plan-email-subtitle">Send invoice email to the student after registration.</div>
+                                            </div>
+                                        </div>
+                                        <div class="form-check form-switch m-0">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="emailGeneratedInvoices" name="email_generated_invoices" value="1" <?= !empty($formData['email_generated_invoices']) ? 'checked' : '' ?>>
+                                            <label class="visually-hidden" for="emailGeneratedInvoices">Email generated invoices</label>
+                                        </div>
+                                    </div>
+                                    <input type="hidden" name="fee_plan_id" id="create_fee_plan_id" value="<?= htmlspecialchars((string)($formData['fee_plan_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Section 2: Personal Details -->
-                <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
-                    <div class="card-header bg-white border-bottom border-light-subtle py-3 px-4 d-flex align-items-center gap-2">
-                        <div class="avatar-icon-sm bg-success bg-opacity-10 text-success rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
-                            <i class="fas fa-id-card"></i>
-                        </div>
-                        <div>
-                            <h6 class="fw-bold mb-0 text-dark">Personal Identity</h6>
-                            <span class="text-muted small">Student personal information, gender, and family record</span>
-                        </div>
-                    </div>
-                    <div class="card-body p-4">
-                        <div class="row g-3">
-                            <div class="col-12 col-md-6">
-                                <label class="form-label small text-muted fw-bold mb-1">Student Full Name <span class="text-danger">*</span></label>
-                                <input type="text" class="form-control rounded-pill" name="name" id="create_name" required placeholder="e.g. John Doe" value="<?= htmlspecialchars($formData['name'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                <div class="invalid-feedback small ps-2">Valid student name required (letters, spaces, dots).</div>
-                            </div>
-                            <div class="col-12 col-md-6">
-                                <label class="form-label small text-muted fw-bold mb-1">Father / Guardian Name</label>
-                                <input type="text" class="form-control rounded-pill" name="father_name" placeholder="Father or legal guardian's name" value="<?= htmlspecialchars($formData['father_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                            </div>
-                            <div class="col-12 col-md-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Gender</label>
-                                <select class="form-select rounded-pill" name="gender">
-                                    <option value="">Select Gender...</option>
-                                    <option value="Male" <?= (($formData['gender'] ?? '') === 'Male' ? 'selected' : '') ?>>Male</option>
-                                    <option value="Female" <?= (($formData['gender'] ?? '') === 'Female' ? 'selected' : '') ?>>Female</option>
-                                    <option value="Other" <?= (($formData['gender'] ?? '') === 'Other' ? 'selected' : '') ?>>Other</option>
-                                </select>
-                            </div>
-                            <div class="col-12 col-md-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Date of Birth</label>
-                                <input type="date" class="form-control rounded-pill" name="dob" value="<?= htmlspecialchars($formData['dob'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                            </div>
-                            <div class="col-12 col-md-4">
-                                <label class="form-label small text-muted fw-bold mb-1">National ID / CNIC / B-Form</label>
-                                <input type="text" class="form-control rounded-pill" name="cnic" placeholder="00000-0000000-0" value="<?= htmlspecialchars($formData['cnic'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                            </div>
-                            <div class="col-12">
-                                <label class="form-label small text-muted fw-bold mb-1">Residential Address</label>
-                                <textarea class="form-control rounded-4" name="address" rows="2" placeholder="Street address, neighborhood, city..."><?= htmlspecialchars($formData['address'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Section 3: Contact & Alerts -->
-                <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
-                    <div class="card-header bg-white border-bottom border-light-subtle py-3 px-4 d-flex align-items-center gap-2">
-                        <div class="avatar-icon-sm bg-info bg-opacity-10 text-info rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
-                            <i class="fas fa-phone-alt"></i>
-                        </div>
-                        <div>
-                            <h6 class="fw-bold mb-0 text-dark">Contact Information & Messaging Channels</h6>
-                            <span class="text-muted small">Phone numbers for automated SMS/WhatsApp alerts and email notifications</span>
-                        </div>
-                    </div>
-                    <div class="card-body p-4">
-                        <div class="row g-3">
-                            <div class="col-12 col-md-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Student Email Address</label>
-                                <input type="email" class="form-control rounded-pill" name="email" id="create_email" placeholder="student@example.com" value="<?= htmlspecialchars($formData['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                <div class="invalid-feedback small ps-2">Please enter a valid email address.</div>
-                            </div>
-                            <div class="col-12 col-md-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Student Mobile Phone</label>
-                                <input type="tel" class="form-control rounded-pill phone-input" name="phone" id="create_phone" placeholder="0300 1234567" value="<?= htmlspecialchars($formData['phone'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                            </div>
-                            <div class="col-12 col-md-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Parent / Guardian Alert Phone</label>
-                                <input type="tel" class="form-control rounded-pill phone-input" name="parent_phone" id="create_parent_phone" placeholder="Twilio/SMS Alert Number" value="<?= htmlspecialchars($formData['parent_phone'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                <div class="form-text small text-muted ps-2">Receives automated attendance and fee challan SMS.</div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Right Column: Photograph & Summary -->
-            <div class="col-12 col-xl-4">
-                <!-- Photograph Card -->
-                <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
-                    <div class="card-header bg-white border-bottom border-light-subtle py-3 px-4 d-flex align-items-center gap-2">
-                        <div class="avatar-icon-sm bg-warning bg-opacity-10 text-warning rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
-                            <i class="fas fa-camera"></i>
-                        </div>
-                        <div>
-                            <h6 class="fw-bold mb-0 text-dark">Profile Photograph</h6>
-                            <span class="text-muted small">Student ID & Portal picture</span>
-                        </div>
-                    </div>
-                    <div class="card-body p-4 text-center">
-                        <div class="position-relative d-inline-block mb-3">
-                            <img id="create_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm" alt="Student Preview" style="width: 140px; height: 140px; object-fit: cover;">
-                            <label for="create_image_input" class="btn btn-primary position-absolute bottom-0 end-0 rounded-circle p-0 d-flex align-items-center justify-content-center shadow" style="width: 40px; height: 40px; cursor: pointer;" title="Upload Photograph">
-                                <i class="fas fa-camera"></i>
-                            </label>
-                        </div>
-                        <div>
-                            <input type="file" name="student_image" id="create_image_input" class="form-control form-control-sm rounded-pill d-none" accept="image/jpeg,image/png,image/webp">
-                            <button type="button" id="btnChooseImage" class="btn btn-sm btn-outline-primary rounded-pill px-3 mb-2">
-                                <i class="fas fa-upload me-1"></i> Choose Image
-                            </button>
-                            <div class="text-muted small">Allowed formats: JPG, PNG, WebP (Max 2MB).</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Account Credentials Information Card -->
-                <div class="card border-0 shadow-sm rounded-4 mb-4 bg-primary bg-opacity-10 border border-primary border-opacity-25">
-                    <div class="card-body p-4">
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <i class="fas fa-key text-primary"></i>
-                            <h6 class="fw-bold mb-0 text-primary">Automated Student Account</h6>
-                        </div>
-                        <p class="text-muted small mb-0">
-                            Upon registration, ScholarAIMS automatically provisions a student portal account with a secure temporary password. The generated credentials will be confirmed immediately following submission.
-                        </p>
-                    </div>
-                </div>
-
-                <!-- Action Card -->
-                <div class="card border-0 shadow-sm rounded-4 sticky-top" style="top: 80px;">
-                    <div class="card-body p-4">
-                        <div class="d-grid gap-2">
-                            <button type="submit" id="btnSubmitStudent" class="btn btn-primary rounded-pill py-2.5 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2">
-                                <i class="fas fa-save"></i>
-                                <span>Register Student</span>
-                            </button>
-                            <a href="students" class="btn btn-outline-secondary rounded-pill py-2.5 js-btn-load-module d-flex align-items-center justify-content-center gap-2" data-module="students.php">
-                                <i class="fas fa-times"></i>
-                                <span>Cancel & Return</span>
-                            </a>
-                        </div>
-                    </div>
+                <!-- Section 4: Submit Actions -->
+                <div class="d-flex justify-content-end mb-3">
+                    <button type="submit" id="btnSubmitStudent" class="btn btn-primary rounded-pill py-2.5 px-5 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2">
+                        <i class="fas fa-save"></i>
+                        <span>Register Student</span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -331,7 +368,9 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
 <script nonce="<?= CSP_NONCE ?>">
     window.currentCsrfToken = "<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>";
     window.USER_TECH_ID = "<?= $is_restricted_role ? (int)$user_tech_id : '' ?>";
+    window.INST_CURRENCY_SYMBOL = <?= json_encode(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.') ?>;
     window.scholarStudentCreateClassSections = <?= json_encode($class_sections ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    window.allFeePlansData = <?= json_encode($all_fee_plans ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
     <?php if (!empty($auto_download_csv)): ?>
     (function() {

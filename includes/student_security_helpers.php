@@ -249,6 +249,35 @@ function sanitizeStudentName($name) {
     return mb_substr($name, 0, 100);
 }
 
+/**
+ * Validate and store a student profile image.
+ */
+function validateImageUploadSecure(array $file): array {
+    require_once __DIR__ . '/security.php';
+
+    $validation = validateUploadedFile($file, ['image'], 2 * 1024 * 1024);
+    if (!$validation['valid']) {
+        return ['valid' => false, 'error' => $validation['error'] ?? 'Invalid image upload.'];
+    }
+
+    $uploadDir = dirname(__DIR__) . '/uploads/student_images/';
+    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true)) {
+        return ['valid' => false, 'error' => 'Unable to create student image directory.'];
+    }
+
+    $filename = 'student_' . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $validation['ext'];
+    $target = $uploadDir . $filename;
+    $moved = php_sapi_name() === 'cli'
+        ? @rename($file['tmp_name'], $target)
+        : move_uploaded_file($file['tmp_name'], $target);
+
+    if (!$moved) {
+        return ['valid' => false, 'error' => 'Unable to save uploaded student image.'];
+    }
+
+    return ['valid' => true, 'filename' => $filename];
+}
+
 // ============================================================================
 // TRANSACTION SAFETY (Issue #6)
 // ============================================================================

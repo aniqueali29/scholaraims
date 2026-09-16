@@ -254,7 +254,7 @@ ob_start();
                     $empty_icon_color = 'icon-primary';
                     $empty_title = 'No Candidates Match Filter';
                     $empty_desc = 'No students match these clearance filters for the selected examination policy.';
-                    $empty_actions_html = '<a href="fee_reports.php?report=admit-card-clearance" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" data-fee-report-reset><i class="fas fa-undo me-1"></i> Reset Filters</a>';
+                    $empty_actions_html = '<a href="fee_reports.php?report=admit-card-clearance" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" data-fee-report-reset>Reset Filters</a>';
                     include __DIR__ . '/components/report_empty_state.php';
                     ?>
                 </td>

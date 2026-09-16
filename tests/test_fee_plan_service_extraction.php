@@ -135,7 +135,7 @@ $expectedMethods = [
     ],
     'getFeePlanDetails' => [
         'isStatic' => false,
-        'params' => 1,
+        'params' => 2,
         'return' => 'array',
         'isVariadic' => false,
     ],

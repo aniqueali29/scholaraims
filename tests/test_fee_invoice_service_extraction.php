@@ -152,9 +152,9 @@ if ($invRef->hasMethod('splitMoney')) {
 // =========================================================================
 echo "\n--- 2. FeeService Invariants & Signature Parity ---\n";
 
-// FeeService public method count must be exactly 86
+// FeeService public method count must be exactly 87 (including getFinanceOverviewReport)
 $feePublicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
-invoice_test_assert(count($feePublicMethods) === 86, "FeeService has exactly 86 public methods (actual: " . count($feePublicMethods) . ")");
+invoice_test_assert(count($feePublicMethods) === 87, "FeeService has exactly 87 public methods (actual: " . count($feePublicMethods) . ")");
 
 // FeeService private method count must be exactly 3
 $feePrivateMethods = $feeRef->getMethods(ReflectionMethod::IS_PRIVATE);
@@ -164,9 +164,9 @@ $expectedPrivates = ['allocateInvoiceDiscountToItems', 'calculateConcessionAmoun
 sort($expectedPrivates);
 invoice_test_assert($privateNames === $expectedPrivates, "FeeService retains exactly 3 private concession helpers: " . implode(', ', $privateNames));
 
-// FeeService total methods must be exactly 89
+// FeeService total methods must be exactly 90
 $feeTotalMethods = $feeRef->getMethods();
-invoice_test_assert(count($feeTotalMethods) === 89, "FeeService has exactly 89 total methods (actual: " . count($feeTotalMethods) . ")");
+invoice_test_assert(count($feeTotalMethods) === 90, "FeeService has exactly 90 total methods (actual: " . count($feeTotalMethods) . ")");
 
 // FeeService property check
 invoice_test_assert($feeRef->hasProperty('invoiceService'), "FeeService defines property invoiceService");
@@ -482,6 +482,70 @@ try {
     invoice_test_assert(abs((float)($noItemRow['amount'] ?? 0) - 1000.00) < 0.01, 'Fallback invoice item retains the 1000.00 gross amount');
     invoice_test_assert(abs((float)($noItemRow['discount_amount'] ?? 0) - 100.00) < 0.01, 'Fallback invoice item receives the 100.00 concession allocation');
 
+    // Test createInvoice with selectedPlanItemIds
+    // 1. Empty array of items returns clean error
+    $emptyItemsRes = $invoiceServiceA->createInvoice($studentA1, 'Empty Items', 0.0, $dueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, []);
+    invoice_test_assert(($emptyItemsRes['status'] ?? '') === 'error' && strpos($emptyItemsRes['message'] ?? '', 'at least one fee plan item') !== false, 'createInvoice rejects empty selectedPlanItemIds array');
+
+    // 2. Query fee_plan_items IDs for $planId
+    $stmt = $conn->prepare("SELECT id, label, amount FROM fee_plan_items WHERE plan_id = ? ORDER BY sort_order ASC");
+    $stmt->bind_param('i', $planId);
+    $stmt->execute();
+    $dbPlanItems = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    invoice_test_assert(count($dbPlanItems) === 2, 'Fee plan has 2 database items');
+
+    $tuitionItemId = (int)$dbPlanItems[0]['id'];
+    $admissionItemId = (int)$dbPlanItems[1]['id'];
+
+    // 3. Select ONLY Tuition Fee item (ID: $tuitionItemId, Amount: 8000.00). Concession is 10%, so total = 7200.00, discount = 800.00
+    // Staff passes a bogus client amount (e.g. 999.00), server MUST calculate server-side from selected items, ignoring browser amount
+    $singleItemRes = $invoiceServiceA->createInvoice($studentA1, 'Client Untrusted Title', 999.00, $dueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId]);
+    invoice_test_assert(($singleItemRes['status'] ?? '') === 'success', 'createInvoice with single selected item succeeded');
+    $singleItemInvId = (int)($singleItemRes['invoice_id'] ?? 0);
+    $invoiceIds[] = $singleItemInvId;
+
+    // Verify persisted invoice has server-derived amount and plan title
+    $stmt = $conn->prepare("SELECT title, total_amount, discount_amount FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $singleItemInvId);
+    $stmt->execute();
+    $singleInvRow = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert($singleInvRow['title'] !== 'Client Untrusted Title', 'Invoice title derived from plan, not untrusted client title');
+    invoice_test_assert(abs((float)$singleInvRow['total_amount'] - 7200.00) < 0.01, "Invoice total calculated server-side as 7200.00 (actual: {$singleInvRow['total_amount']})");
+    invoice_test_assert(abs((float)$singleInvRow['discount_amount'] - 800.00) < 0.01, "Invoice discount calculated server-side as 800.00 (actual: {$singleInvRow['discount_amount']})");
+
+    // Verify invoice items: only Tuition Fee item is created, Admission Fee is omitted
+    $stmt = $conn->prepare("SELECT fee_plan_item_id, fee_head_title, amount FROM fee_invoice_items WHERE invoice_id = ?");
+    $stmt->bind_param('i', $singleItemInvId);
+    $stmt->execute();
+    $createdInvItems = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    invoice_test_assert(count($createdInvItems) === 1, 'Only 1 fee invoice item created for checked plan item');
+    invoice_test_assert((int)$createdInvItems[0]['fee_plan_item_id'] === $tuitionItemId, 'Created invoice item matches selected fee_plan_item_id');
+    invoice_test_assert(abs((float)$createdInvItems[0]['amount'] - 8000.00) < 0.01, 'Created invoice item amount matches selected plan item amount');
+
+    // 4. Invalid item ID in selectedPlanItemIds returns clean error
+    $invalidItemRes = $invoiceServiceA->createInvoice($studentA1, 'Invalid Item Test', 0.0, $dueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId, 999999]);
+    invoice_test_assert(($invalidItemRes['status'] ?? '') === 'error' && strpos($invalidItemRes['message'] ?? '', 'invalid or not applicable') !== false, 'createInvoice rejects non-existent or foreign fee plan item ID');
+
+    // 5. Direct entry student: submitting skip_for_direct_entry item (Admission Fee) is rejected
+    $directEntryInvalidRes = $invoiceServiceA->createInvoice($studentA2, 'Direct Entry Invalid', 0.0, $dueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId, $admissionItemId]);
+    invoice_test_assert(($directEntryInvalidRes['status'] ?? '') === 'error' && strpos($directEntryInvalidRes['message'] ?? '', 'invalid or not applicable') !== false, 'createInvoice rejects skip_for_direct_entry item for direct entry student');
+
+    // 6. Direct entry student: getFeePlanDetails omits skip_for_direct_entry items and updates total
+    $planDetailsA1 = $feeServiceA->getFeePlanDetails($planId, $studentA1);
+    invoice_test_assert(count($planDetailsA1['items'] ?? []) === 2, 'Regular student sees all 2 plan items in getFeePlanDetails');
+    invoice_test_assert((float)($planDetailsA1['plan']['total_amount'] ?? 0) === 10000.00, 'Regular student sees full plan total (10000.00)');
+
+    $planDetailsA2 = $feeServiceA->getFeePlanDetails($planId, $studentA2);
+    invoice_test_assert(count($planDetailsA2['items'] ?? []) === 1, 'Direct entry student sees only applicable items in getFeePlanDetails (Admission skipped)');
+    invoice_test_assert((float)($planDetailsA2['plan']['total_amount'] ?? 0) === 8000.00, 'Direct entry student sees adjusted plan total (8000.00)');
+
+    // 7. Tenant isolation in getFeePlanDetails
+    $planDetailsIso = (new FeePlanService($conn, $tenantB, new FeeCatalogService($conn, $tenantB)))->getFeePlanDetails($planId);
+    invoice_test_assert(($planDetailsIso['status'] ?? '') === 'error', 'Tenant B cannot read Tenant A fee plan details (tenant isolation)');
+
     // 4.5 Test findInvoiceByRef
     echo "\n--- 4.5 findInvoiceByRef ---\n";
     $findRes1 = $invoiceServiceA->findInvoiceByRef((string)$inv1Id);
@@ -489,6 +553,9 @@ try {
 
     $findFaçade = $feeServiceA->findInvoiceByRef("#$inv1Id");
     invoice_test_assert(($findFaçade['status'] ?? '') === 'success' && (int)$findFaçade['invoice']['id'] === $inv1Id, "findInvoiceByRef via FeeService finds invoice by #ID prefix");
+
+    $findRollVoucher = $invoiceServiceA->findInvoiceByRef($rollA1 . '_1');
+    invoice_test_assert(($findRollVoucher['status'] ?? '') === 'success' && (int)$findRollVoucher['invoice']['id'] === $inv1Id, "findInvoiceByRef resolves printed roll-based voucher number");
 
     // Tenant isolation
     $findIso = $invoiceServiceB->findInvoiceByRef((string)$inv1Id);
@@ -514,13 +581,16 @@ try {
     invoice_test_assert(($invalidBulk['status'] ?? '') === 'error', 'bulkGenerateInvoices rejects an invalid billing mode');
     $bulkRes = $invoiceServiceA->bulkGenerateInvoices('plan', $planId, null, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], $dueDate, $adminUserId, $adminEmail, $instData, null);
     invoice_test_assert(($bulkRes['status'] ?? '') === 'success' && (int)($bulkRes['count'] ?? 0) === 1, 'bulkGenerateInvoices creates exactly one scoped invoice');
-    $stmt = $conn->prepare("SELECT id FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND fee_plan_id = ?");
-    $stmt->bind_param('iii', $tenantA, $studentA3, $planId);
+    $stmt = $conn->prepare("SELECT id, consumer_number FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND fee_plan_id = ? AND title = ? AND due_date = ?");
+    $bulkTitle = 'Annual Fee Plan';
+    $stmt->bind_param('iiiss', $tenantA, $studentA3, $planId, $bulkTitle, $dueDate);
     $stmt->execute();
-    $bulkInvId = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $bulkInvRow = $stmt->get_result()->fetch_assoc();
+    $bulkInvId = (int)($bulkInvRow['id'] ?? 0);
     $stmt->close();
     $invoiceIds[] = $bulkInvId;
     invoice_test_assert($bulkInvId > 0, 'Bulk-generated invoice is persisted for the intended student');
+    invoice_test_assert(($bulkInvRow['consumer_number'] ?? '') === $rollA3 . '_1', "Bulk-generated invoice uses roll-based voucher number");
 
     // 4.7 Test bulkGetTokens
     echo "\n--- 4.7 bulkGetTokens ---\n";

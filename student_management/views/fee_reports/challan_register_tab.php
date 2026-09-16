@@ -187,7 +187,7 @@ ob_start();
                     $empty_icon_color = 'icon-primary';
                     $empty_title = 'No challans match these filters';
                     $empty_desc = 'No fee vouchers were found matching the selected dates, program, academic year, shift, or status.';
-                    $empty_actions_html = '<a href="fee_reports.php?report=challan-register" data-fee-report-reset class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold"><i class="fas fa-redo me-1"></i> Reset Filters</a>';
+                    $empty_actions_html = '<a href="fee_reports.php?report=challan-register" data-fee-report-reset class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold">Reset Filters</a>';
                     include __DIR__ . '/components/report_empty_state.php';
                     ?>
                 </td>

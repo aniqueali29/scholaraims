@@ -64,12 +64,12 @@ $exportUrl = 'payroll.php?' . $exportQuery;
                 </div>
 
                 <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
-                    <i class="fas fa-filter me-1"></i>Apply
+                    Apply
                 </button>
 
                 <?php if ($selectedYear || $selectedRunId): ?>
                     <a href="payroll.php?tab=reports" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
-                        <i class="fas fa-times me-1"></i>Reset
+                        Reset
                     </a>
                 <?php endif; ?>
             </form>

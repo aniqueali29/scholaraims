@@ -45,7 +45,7 @@
             <!-- 4. Action Button -->
             <div class="col-12 col-sm-auto d-flex align-items-end gap-2 ms-auto mt-2 mt-sm-0">
                 <button type="submit" class="btn report-btn-filter text-nowrap" data-tour="reports-btn-generate">
-                    <i class="fas fa-sync-alt me-1.5 font-size-12"></i><span>Generate</span>
+                    <span>Generate</span>
                 </button>
             </div>
         </div>

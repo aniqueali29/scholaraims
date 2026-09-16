@@ -199,7 +199,7 @@ ob_start();
                 $empty_icon_color = 'icon-primary';
                 $empty_title = 'No installment balances match these filters';
                 $empty_desc = 'No student installment records were found for the selected academic year, installment number, or status filters.';
-                $empty_actions_html = '<a href="fee_reports.php?report=installment-balances" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold"><i class="fas fa-redo me-1"></i> Clear Filters</a>';
+                $empty_actions_html = '<a href="fee_reports.php?report=installment-balances" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold">Clear Filters</a>';
                 include __DIR__ . '/components/report_empty_state.php';
                 ?>
             </td>

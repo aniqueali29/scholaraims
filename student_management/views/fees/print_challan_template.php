@@ -111,8 +111,8 @@ if (!defined('SCHOLARAIMS_ROOT')) {
         </div>
         
         <div class="meta-info">
-            <?php if (!empty($data['consumer_number'])): ?>
-                <strong>Ref ID: <?php echo htmlspecialchars((string)$data['consumer_number']); ?></strong><br>
+            <?php if (!empty($data['voucher_no']) || !empty($data['consumer_number'])): ?>
+                <strong>Ref ID: <?php echo htmlspecialchars((string)($data['voucher_no'] ?? $data['consumer_number'])); ?></strong><br>
             <?php endif; ?>
             By: <?php echo htmlspecialchars($_SESSION['username'] ?? 'User'); ?><br>
             For Bank related query / issue contact Administrator.<br>

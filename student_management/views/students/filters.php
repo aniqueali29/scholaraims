@@ -87,6 +87,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 
                 <select id="statusFilter" class="filter-select" aria-label="Filter by student status">
                     <option value="active" <?php echo $status_filter === 'active' ? 'selected' : ''; ?>>Active</option>
+                    <option value="pending_payment" <?php echo $status_filter === 'pending_payment' ? 'selected' : ''; ?>>Pending Payment</option>
                     <option value="suspended" <?php echo $status_filter === 'suspended' ? 'selected' : ''; ?>>Suspended</option>
                     <option value="graduated" <?php echo $status_filter === 'graduated' ? 'selected' : ''; ?>>Graduated</option>
                     <option value="all" <?php echo $status_filter === 'all' ? 'selected' : ''; ?>>All Students</option>

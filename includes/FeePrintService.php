@@ -39,6 +39,14 @@ class FeePrintService {
         $invoiceId = (int)($row['invoice_id'] ?? $row['id'] ?? 0);
         $sequence = !empty($row['challan_sequence_no']) ? (int)$row['challan_sequence_no'] : $invoiceId;
 
+        if ($pattern === '' && !empty($row['roll_voucher_no'])) {
+            return (string)$row['roll_voucher_no'];
+        }
+
+        if ($pattern === '' && !empty($row['consumer_number'])) {
+            return (string)$row['consumer_number'];
+        }
+
         if ($pattern === '') {
             return $issueDt->format('ymd') . str_pad((string)$invoiceId, 6, '0', STR_PAD_LEFT);
         }
@@ -158,7 +166,7 @@ class FeePrintService {
                 return null;
             }
             $sql = "SELECT
-                    i.id as invoice_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
+                    i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
                     i.created_at as issue_date, i.consumer_number, i.challan_sequence_no, i.late_fee_applied,
                     s.name as student_name, s.father_name, s.roll_no, s.class_name,
                     inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url,
@@ -173,7 +181,7 @@ class FeePrintService {
             $stmt->bind_param("sii", $token, $sid, $this->institutionId);
         } else {
             $sql = "SELECT
-                    i.id as invoice_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
+                    i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
                     i.created_at as issue_date, i.consumer_number, i.challan_sequence_no, i.late_fee_applied,
                     s.name as student_name, s.father_name, s.roll_no, s.class_name,
                     inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url,
@@ -238,7 +246,7 @@ class FeePrintService {
         }
 
         // Sanitize consumer number
-        if (!empty($data['consumer_number']) && !preg_match('/^[A-Za-z0-9]+$/', $data['consumer_number'])) {
+        if (!empty($data['consumer_number']) && !preg_match('/^[A-Za-z0-9_-]+$/', $data['consumer_number'])) {
             $data['consumer_number'] = 'INVALID_FORMAT';
         }
 
@@ -251,6 +259,23 @@ class FeePrintService {
         if (!empty($logo_src) && strpos($logo_src, 'http') === false) {
             $app_root_url = rtrim(getAppBaseUrl(), '/');
             $logo_src = rtrim($app_root_url, '/') . '/' . ltrim($logo_src, '/');
+        }
+
+        $rollBase = preg_replace('/[^A-Za-z0-9_-]/', '', preg_replace('/\s+/', '', trim((string)($data['roll_no'] ?? ''))));
+        if ($rollBase !== '') {
+            $rankStmt = $this->conn->prepare("SELECT COUNT(*) AS voucher_rank FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND session_id <=> ? AND id <= ?");
+            if ($rankStmt) {
+                $invId = (int)$data['invoice_id'];
+                $sid = (int)$data['student_id'];
+                $sessId = $data['session_id'] !== null ? (int)$data['session_id'] : null;
+                $rankStmt->bind_param("iiii", $this->institutionId, $sid, $sessId, $invId);
+                $rankStmt->execute();
+                $rank = (int)($rankStmt->get_result()->fetch_assoc()['voucher_rank'] ?? 0);
+                $rankStmt->close();
+                if ($rank > 0) {
+                    $data['roll_voucher_no'] = $rollBase . '_' . $rank;
+                }
+            }
         }
 
         $data['voucher_no'] = self::formatChallanSerial($data, trim((string)($data['challan_serial_pattern'] ?? '')));
@@ -318,8 +343,8 @@ class FeePrintService {
         }
 
         $placeholders = implode(',', array_fill(0, count($uniqueTokens), '?'));
-        $sql = "SELECT i.id as invoice_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date, i.created_at as issue_date,
-                       i.consumer_number, i.late_fee_applied, s.name as student_name, s.father_name, s.roll_no, s.class_name,
+        $sql = "SELECT i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date, i.created_at as issue_date,
+                       i.consumer_number, i.challan_sequence_no, i.late_fee_applied, s.name as student_name, s.father_name, s.roll_no, s.class_name,
                        inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url, inst.bank_name,
                        inst.account_title, inst.account_number, inst.challan_instructions,
                        inst.challan_copy_labels, inst.challan_serial_pattern
@@ -436,6 +461,25 @@ class FeePrintService {
                 $logo_src = $app_root_url . '/' . ltrim($logo_src, '/');
             }
             $data['resolved_logo_src'] = $logo_src;
+
+            $rollBase = preg_replace('/[^A-Za-z0-9_-]/', '', preg_replace('/\s+/', '', trim((string)($data['roll_no'] ?? ''))));
+            if ($rollBase !== '') {
+                $rankStmt = $conn->prepare("SELECT COUNT(*) AS voucher_rank FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND session_id <=> ? AND id <= ?");
+                if ($rankStmt) {
+                    $invId = (int)$data['invoice_id'];
+                    $sid = (int)$data['student_id'];
+                    $sessId = $data['session_id'] !== null ? (int)$data['session_id'] : null;
+                    $rankStmt->bind_param("iiii", $instId, $sid, $sessId, $invId);
+                    $rankStmt->execute();
+                    $rank = (int)($rankStmt->get_result()->fetch_assoc()['voucher_rank'] ?? 0);
+                    $rankStmt->close();
+                    if ($rank > 0) {
+                        $data['roll_voucher_no'] = $rollBase . '_' . $rank;
+                    }
+                }
+            }
+
+            $data['voucher_no'] = self::formatChallanSerial($data, trim((string)($data['challan_serial_pattern'] ?? '')));
         }
         unset($data);
 

@@ -113,6 +113,10 @@ class FeePaymentService {
             $paymentId = (int)$this->conn->insert_id;
             $pay_stmt->close();
 
+            if ($new_status === 'paid') {
+                $this->activateStudentAfterFirstPayment((int)$invoice['student_id'], $userEmail);
+            }
+
             logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId (Student: " . $invoice['student_name'] . ")");
             $this->conn->commit();
 
@@ -152,6 +156,32 @@ class FeePaymentService {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Error recording payment: ' . $e->getMessage()];
         }
+    }
+
+    private function activateStudentAfterFirstPayment(int $studentId, string $userEmail): void {
+        if ($studentId <= 0) return;
+
+        $stmt = $this->conn->prepare("SELECT username, name FROM students WHERE id = ? AND institution_id = ? AND status = 'pending_payment' LIMIT 1");
+        $stmt->bind_param("ii", $studentId, $this->institutionId);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$student) return;
+
+        $upd = $this->conn->prepare("UPDATE students SET status = 'active' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
+        $upd->bind_param("ii", $studentId, $this->institutionId);
+        $upd->execute();
+        $upd->close();
+
+        if (!empty($student['username'])) {
+            $reason = '';
+            $u = $this->conn->prepare("UPDATE users SET blocked = 0, suspension_reason = ? WHERE username = ? AND institution_id = ?");
+            $u->bind_param("ssi", $reason, $student['username'], $this->institutionId);
+            $u->execute();
+            $u->close();
+        }
+
+        logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_ADMISSION_CONFIRMED", "Activated pending student after first paid invoice: " . ($student['name'] ?? $studentId));
     }
 
     /**

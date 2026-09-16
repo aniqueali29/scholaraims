@@ -55,7 +55,7 @@
                 Assessed: <strong class="text-dark" id="gradeDistAssessedCount">0</strong> / <span id="gradeDistTotalCount">0</span>
             </span>
             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0 small d-none" id="btnClearGradeFilter">
-                <i class="fas fa-times me-1"></i>Reset Filter
+                Reset Filter
             </button>
         </div>
     </div>

@@ -8,6 +8,7 @@ require_once(__DIR__ . '/student_security_helpers.php');
 require_once(__DIR__ . '/audit_helpers.php');
 require_once(__DIR__ . '/GradingEngine.php');
 require_once(__DIR__ . '/RollNumberService.php');
+require_once(__DIR__ . '/StudentFeePlanService.php');
 
 class StudentService {
     private mysqli $conn;
@@ -157,6 +158,10 @@ class StudentService {
         $admission_type = trim($postData['admission_type'] ?? 'regular');
         $student_name = trim($postData['name'] ?? '');
         $father_name = substr(trim($postData['father_name'] ?? ''), 0, 255);
+        $father_cnic = substr(trim($postData['father_cnic'] ?? ''), 0, 20);
+        $father_profession = substr(trim($postData['father_profession'] ?? ''), 0, 100);
+        $religion = substr(trim($postData['religion'] ?? ''), 0, 50);
+        $admission_form_no = substr(trim($postData['admission_form_no'] ?? ''), 0, 50);
         $student_email = trim($postData['email'] ?? '');
         $phone = substr(trim($postData['phone'] ?? ''), 0, 20);
         $parent_phone = substr(trim($postData['parent_phone'] ?? ''), 0, 20);
@@ -172,19 +177,22 @@ class StudentService {
             $technology_id = $userTechId;
         }
         
-        $fee_plan_id = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
-        if ($fee_plan_id !== null && $fee_plan_id > 0) {
-            $planStmt = $this->conn->prepare("SELECT id FROM fee_plans WHERE id = ? AND institution_id = ? LIMIT 1");
-            $planStmt->bind_param("ii", $fee_plan_id, $this->institutionId);
-            $planStmt->execute();
-            if ($planStmt->get_result()->num_rows === 0) {
-                $planStmt->close();
-                return ['status' => 'error', 'message' => 'Invalid fee plan selected.'];
-            }
-            $planStmt->close();
+        $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+        $rawAssignments = $postData['fee_plan_assignments'] ?? null;
+        $legacyPlanId = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
+        $assignments = $feePlanService->normalizeAssignments($rawAssignments, $legacyPlanId);
+
+        // Strictly validate all selected fee plans belong to this institution (cross-tenant fail-closed)
+        $valPlans = $feePlanService->validateAssignments($assignments);
+        if (!$valPlans['valid']) {
+            return ['status' => 'error', 'message' => $valPlans['message']];
         }
+        $sanitizedAssignments = $valPlans['assignments'];
+        $fee_plan_id = $feePlanService->pickPrimaryPlanId($sanitizedAssignments);
+        $emailGeneratedInvoices = !empty($postData['email_generated_invoices']);
         $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
         $student_image = 'student_default.png';
+        $initialStatus = !empty($sanitizedAssignments) ? 'pending_payment' : 'active';
 
         if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
             $shift = 'Morning';
@@ -217,10 +225,14 @@ class StudentService {
         // Create Credentials
         $random_password = substr(bin2hex(random_bytes(8)), 0, 12);
         $hashed_password = password_hash($random_password, PASSWORD_DEFAULT);
+
+        if (!empty($roll_no) && (strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no))) {
+            return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only, max 20 chars).'];
+        }
         
         $this->conn->begin_transaction();
         try {
-            if (empty($roll_no) || !empty($postData['roll_auto'])) {
+            if (!empty($postData['roll_auto']) || (!isset($postData['roll_no']) && empty($roll_no))) {
                 $rollService = new RollNumberService($this->conn, $this->institutionId);
                 $rollGen = $rollService->generateRollNumber([
                     'technology_id'  => $technology_id ?? 0,
@@ -239,7 +251,7 @@ class StudentService {
                 $old_roll_no = $rollGen['old_roll_no'] ?? $old_roll_no;
             }
 
-            if (empty($roll_no) || strlen($roll_no) > 64 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
+            if (empty($roll_no) || strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
                 throw new Exception('Valid Roll Number required (alphanumeric, spaces, hyphens only).');
             }
 
@@ -258,14 +270,18 @@ class StudentService {
             }
             $gen_username = $user_created['username'];
 
-            $sql = "INSERT INTO students (institution_id, session_id, name, father_name, email, phone, parent_phone, class_name, section, roll_no, old_roll_no, gender, dob, address, cnic, technology_id, fee_plan_id, enrollment_date, admission_type, shift, student_image, status, username)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)";
+            $sql = "INSERT INTO students (institution_id, session_id, name, father_name, father_cnic, father_profession, religion, admission_form_no, email, phone, parent_phone, class_name, section, roll_no, old_roll_no, gender, dob, address, cnic, technology_id, fee_plan_id, enrollment_date, admission_type, shift, student_image, status, username)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             $stmt = $this->conn->prepare($sql);
-            $stmt->bind_param("iisssssssssssssiisssss",
+            $stmt->bind_param("iisssssssssssssssssiissssss",
                 $this->institutionId, 
                 $this->activeSessionId, 
                 $student_name, 
                 $father_name, 
+                $father_cnic,
+                $father_profession,
+                $religion,
+                $admission_form_no,
                 $student_email, 
                 $phone, 
                 $parent_phone, 
@@ -283,20 +299,60 @@ class StudentService {
                 $admission_type,
                 $shift,
                 $student_image, 
+                $initialStatus,
                 $gen_username
             );
 
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error);
             }
+            $student_id = (int)$this->conn->insert_id;
             $stmt->close();
+
+            if ($initialStatus === 'pending_payment') {
+                $blockReason = 'Admission pending first fee payment.';
+                $blockUser = $this->conn->prepare("UPDATE users SET blocked = 1, suspension_reason = ? WHERE username = ? AND institution_id = ?");
+                $blockUser->bind_param("ssi", $blockReason, $gen_username, $this->institutionId);
+                $blockUser->execute();
+                $blockUser->close();
+            }
+
+            // Generate fee plan assignments and invoices inside transaction (fail-closed)
+            $createdInvoiceIds = [];
+            $institutionData = $this->getInstitutionData();
+            if (!empty($sanitizedAssignments) && $student_id > 0) {
+                $feeRes = $feePlanService->saveAssignmentsAndGenerateInvoices(
+                    $student_id,
+                    $sanitizedAssignments,
+                    $userEmail,
+                    $institutionData,
+                    $this->activeSessionId,
+                    $enrollment_date,
+                    true // hasActiveTransaction = true
+                );
+                if (($feeRes['status'] ?? '') !== 'success') {
+                    throw new Exception($feeRes['message'] ?? 'Failed to configure fee plan assignments and invoices.');
+                }
+                $createdInvoiceIds = $feeRes['invoice_ids'] ?? [];
+            }
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_ADD", "Added student: $student_name (Roll: $roll_no, User: $gen_username)");
             $this->conn->commit();
-            return ['status' => 'success', 'message' => "Student registered successfully! Username: $gen_username | Temp Pass: $random_password"];
+
+            // Deferred notifications: dispatch only AFTER commit has succeeded and admin opted in.
+            if ($emailGeneratedInvoices && !empty($createdInvoiceIds)) {
+                try {
+                    $feePlanService->dispatchInvoiceNotifications($createdInvoiceIds, $institutionData);
+                } catch (Throwable $t) {
+                    error_log("Deferred invoice notification dispatch error for student {$student_id}: " . $t->getMessage());
+                }
+            }
+
+            $statusNote = ($initialStatus === 'pending_payment') ? ' | Status: Pending Payment' : '';
+            return ['status' => 'success', 'message' => "Student registered successfully! Username: $gen_username | Temp Pass: $random_password{$statusNote}", 'student_id' => $student_id];
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['status' => 'error', 'message' => 'Database Error: ' . $e->getMessage()];
+            return ['status' => 'error', 'message' => 'Registration failed: ' . $e->getMessage()];
         }
     }
 
@@ -310,6 +366,10 @@ class StudentService {
         $roll_no = trim($postData['roll_no'] ?? '');
         $student_name = trim($postData['name'] ?? '');
         $father_name = substr(trim($postData['father_name'] ?? ''), 0, 255);
+        $father_cnic = substr(trim($postData['father_cnic'] ?? ''), 0, 20);
+        $father_profession = substr(trim($postData['father_profession'] ?? ''), 0, 100);
+        $religion = substr(trim($postData['religion'] ?? ''), 0, 50);
+        $admission_form_no = substr(trim($postData['admission_form_no'] ?? ''), 0, 50);
         $student_email = trim($postData['email'] ?? '');
         $phone = substr(trim($postData['phone'] ?? ''), 0, 20);
         $parent_phone = substr(trim($postData['parent_phone'] ?? ''), 0, 20);
@@ -324,17 +384,17 @@ class StudentService {
         if ($isRestrictedRole && $userTechId > 0) {
             $technology_id = $userTechId;
         }
-        $fee_plan_id = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
-        if ($fee_plan_id !== null && $fee_plan_id > 0) {
-            $planStmt = $this->conn->prepare("SELECT id FROM fee_plans WHERE id = ? AND institution_id = ? LIMIT 1");
-            $planStmt->bind_param("ii", $fee_plan_id, $this->institutionId);
-            $planStmt->execute();
-            if ($planStmt->get_result()->num_rows === 0) {
-                $planStmt->close();
-                return ['status' => 'error', 'message' => 'Invalid fee plan selected.'];
-            }
-            $planStmt->close();
+        $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+        $rawAssignments = $postData['fee_plan_assignments'] ?? null;
+        $legacyPlanId = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
+        $assignments = $feePlanService->normalizeAssignments($rawAssignments, $legacyPlanId);
+
+        $valPlans = $feePlanService->validateAssignments($assignments);
+        if (!$valPlans['valid']) {
+            return ['status' => 'error', 'message' => $valPlans['message']];
         }
+        $sanitizedAssignments = $valPlans['assignments'];
+        $fee_plan_id = $feePlanService->pickPrimaryPlanId($sanitizedAssignments);
 
         if (empty($roll_no) || strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
             return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only).'];
@@ -381,11 +441,11 @@ class StudentService {
 
         $this->conn->begin_transaction();
         try {
-            $sql = "UPDATE students SET name=?, father_name=?, email=?, phone=?, parent_phone=?, class_name=?, section=?, roll_no=?, gender=?, dob=?, address=?, cnic=?, technology_id=?, fee_plan_id=?, student_image=? WHERE id=? AND institution_id=?";
+            $sql = "UPDATE students SET name=?, father_name=?, father_cnic=?, father_profession=?, religion=?, admission_form_no=?, email=?, phone=?, parent_phone=?, class_name=?, section=?, roll_no=?, gender=?, dob=?, address=?, cnic=?, technology_id=?, fee_plan_id=?, student_image=? WHERE id=? AND institution_id=?";
             $stmt = $this->conn->prepare($sql);
-            $stmt->bind_param("ssssssssssssiisii", 
-                $student_name, $father_name, $student_email, $phone, $parent_phone, 
-                $class_name, $section, $roll_no, $gender, $dob, $address, $cnic, 
+            $stmt->bind_param("ssssssssssssssssiisii", 
+                $student_name, $father_name, $father_cnic, $father_profession, $religion, $admission_form_no,
+                $student_email, $phone, $parent_phone, $class_name, $section, $roll_no, $gender, $dob, $address, $cnic, 
                 $technology_id, $fee_plan_id, $student_image, $student_id, $this->institutionId
             );
             if (!$stmt->execute()) {
@@ -397,13 +457,52 @@ class StudentService {
                 throw new Exception('Unable to synchronize the student login account.');
             }
 
+            if (isset($postData['fee_plan_assignments']) || isset($postData['fee_plan_id'])) {
+                $syncRes = $feePlanService->updateStudentAssignments(
+                    $student_id,
+                    $sanitizedAssignments,
+                    $userEmail,
+                    $this->activeSessionId,
+                    true // hasActiveTransaction = true
+                );
+                if (($syncRes['status'] ?? '') !== 'success') {
+                    throw new Exception($syncRes['message'] ?? 'Failed to update student fee plan assignments.');
+                }
+            }
+
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_UPDATE", "Updated student ID $student_id: $student_name ($roll_no)");
             $this->conn->commit();
+
             return ['status' => 'success', 'message' => 'Student updated successfully!'];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Update failed: ' . $e->getMessage()];
         }
+    }
+
+    /**
+     * Retrieves current institution details (fail-safe)
+     */
+    private function getInstitutionData(): array {
+        $stmt = $this->conn->prepare("SELECT id, institution_name, email, phone, currency_symbol FROM institutions WHERE id = ? LIMIT 1");
+        if ($stmt) {
+            $stmt->bind_param("i", $this->institutionId);
+            $stmt->execute();
+            $data = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if ($data) {
+                return $data;
+            }
+        }
+        return ['institution_name' => 'ScholarAIMS'];
+    }
+
+    /**
+     * Retrieve active fee plan assignments for a student
+     */
+    public function getStudentFeePlanAssignments(int $studentId): array {
+        $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+        return $feePlanService->getStudentAssignments($studentId);
     }
 
     /**
@@ -447,7 +546,7 @@ class StudentService {
      * Bulk Status Update
      */
     public function bulkStatusUpdate(array $selectedIds, string $statusVal, string $reason, string $userEmail): array {
-        $validStatuses = ['active', 'suspended', 'graduated'];
+        $validStatuses = ['active', 'pending_payment', 'suspended', 'graduated'];
         if (!in_array($statusVal, $validStatuses)) return ['status' => 'error', 'message' => 'Invalid status'];
         if (empty($selectedIds)) return ['status' => 'error', 'message' => 'No students selected'];
 
@@ -467,7 +566,10 @@ class StudentService {
             $stmt->close();
 
             // Sync user accounts blocked status
-            $isBlocked = ($statusVal === 'suspended') ? 1 : 0;
+            $isBlocked = in_array($statusVal, ['pending_payment', 'suspended'], true) ? 1 : 0;
+            if ($statusVal === 'pending_payment' && trim($reason) === '') {
+                $reason = 'Admission pending first fee payment.';
+            }
             $u_sql = "UPDATE users u JOIN students s ON u.username = s.username 
                       SET u.blocked = ?, u.suspension_reason = ? 
                       WHERE s.id IN ($placeholders) AND s.institution_id = ?";
@@ -702,7 +804,7 @@ class StudentService {
             return ['status' => 'error', 'message' => 'Password must be at least 4 characters'];
         }
 
-        $s_stmt = $this->conn->prepare("SELECT name, roll_no, username FROM students WHERE id = ? AND institution_id = ?");
+        $s_stmt = $this->conn->prepare("SELECT name, roll_no, username, email FROM students WHERE id = ? AND institution_id = ?");
         $s_stmt->bind_param("ii", $studentId, $this->institutionId);
         $s_stmt->execute();
         $student = $s_stmt->get_result()->fetch_assoc();
@@ -712,10 +814,55 @@ class StudentService {
         $hashed = password_hash($newPassword, PASSWORD_DEFAULT);
         $this->conn->begin_transaction();
         try {
-            $u_stmt = $this->conn->prepare("UPDATE users SET password = ? WHERE (username = ? OR (username = ? AND username != '')) AND institution_id = ?");
-            $u_stmt->bind_param("sssi", $hashed, $student['username'], $student['roll_no'], $this->institutionId);
+            $studentUsername = trim((string)($student['username'] ?? ''));
+            $studentRollNo = trim((string)($student['roll_no'] ?? ''));
+            $studentEmail = trim((string)($student['email'] ?? ''));
+
+            $u_stmt = $this->conn->prepare("
+                UPDATE users
+                SET password = ?, name = ?, blocked = 0, suspension_reason = NULL, is_verified = 1
+                WHERE institution_id = ?
+                  AND role = 'student'
+                  AND (
+                    (username = ? AND ? <> '')
+                    OR (username = ? AND ? <> '')
+                    OR (email = ? AND ? <> '')
+                  )
+            ");
+            if (!$u_stmt) {
+                throw new Exception('Unable to prepare portal account update.');
+            }
+            $u_stmt->bind_param("ssissssss", $hashed, $student['name'], $this->institutionId, $studentUsername, $studentUsername, $studentRollNo, $studentRollNo, $studentEmail, $studentEmail);
             $u_stmt->execute();
+            $updatedAccounts = $u_stmt->affected_rows;
             $u_stmt->close();
+
+            if ($updatedAccounts <= 0) {
+                if ($studentUsername !== '') {
+                    $portalEmail = null;
+                    $ins_stmt = $this->conn->prepare("INSERT INTO users (name, email, institution_id, password, username, role, is_verified) VALUES (?, ?, ?, ?, ?, 'student', 1)");
+                    if (!$ins_stmt) {
+                        throw new Exception('Unable to prepare portal account creation.');
+                    }
+                    $ins_stmt->bind_param("ssiss", $student['name'], $portalEmail, $this->institutionId, $hashed, $studentUsername);
+                    $ins_stmt->execute();
+                    $ins_stmt->close();
+                } else {
+                    $created = $this->createStudentUserAccount($student['name'], null, $hashed, $studentRollNo, true);
+                    if (isset($created['error'])) {
+                        throw new Exception('Portal account creation failed: ' . ($created['message'] ?? 'Error'));
+                    }
+                    $studentUsername = $created['username'];
+
+                    $syncStudent = $this->conn->prepare("UPDATE students SET username = ? WHERE id = ? AND institution_id = ?");
+                    if (!$syncStudent) {
+                        throw new Exception('Unable to sync generated portal username.');
+                    }
+                    $syncStudent->bind_param("sii", $studentUsername, $studentId, $this->institutionId);
+                    $syncStudent->execute();
+                    $syncStudent->close();
+                }
+            }
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_PASSWORD_CHANGE", "Changed password for student " . $student['name'] . " (Roll: " . $student['roll_no'] . ")");
             $this->conn->commit();
@@ -787,8 +934,13 @@ class StudentService {
         $col_map = [
             'roll' => -1, 'name' => -1, 'father' => -1, 'phone' => -1, 'parent_phone' => -1,
             'class' => -1, 'section' => -1, 'email' => -1, 'technology' => -1, 'department' => -1,
-            'gender' => -1, 'dob' => -1, 'address' => -1, 'cnic' => -1, 'enrollment' => -1
+            'gender' => -1, 'dob' => -1, 'address' => -1, 'cnic' => -1, 'enrollment' => -1,
+            'father_cnic' => -1, 'father_profession' => -1, 'religion' => -1, 'admission_form_no' => -1
         ];
+        $feePlanColumns = [];
+        $billingModeColumns = [];
+        $installmentColumns = [];
+        $firstDueDateColumns = [];
 
         $tech_map = [];
         foreach ($allTechs as $tech) {
@@ -801,8 +953,30 @@ class StudentService {
 
         if ($header) {
             foreach ($header as $idx => $col) {
-                $col = strtolower(trim($col));
+                $col = strtolower(trim((string)$col));
+                $normalizedCol = preg_replace('/[^a-z0-9]+/', ' ', $col);
+                if (preg_match('/^fee plan(?: ([0-9]+))?$/', $normalizedCol, $m)) {
+                    $feePlanColumns[(int)($m[1] ?? 1)] = $idx;
+                    continue;
+                }
+                if (preg_match('/^billing mode(?: ([0-9]+))?$/', $normalizedCol, $m)) {
+                    $billingModeColumns[(int)($m[1] ?? 1)] = $idx;
+                    continue;
+                }
+                if (preg_match('/^installments?(?: ([0-9]+))?$/', $normalizedCol, $m)) {
+                    $installmentColumns[(int)($m[1] ?? 1)] = $idx;
+                    continue;
+                }
+                if (preg_match('/^(first )?due date(?: ([0-9]+))?$/', $normalizedCol, $m)) {
+                    $firstDueDateColumns[(int)($m[2] ?? 1)] = $idx;
+                    continue;
+                }
                 if (strpos($col, 'roll') !== false && strpos($col, 'enroll') === false) $col_map['roll'] = $idx;
+                elseif (strpos($col, 'father') !== false && strpos($col, 'cnic') !== false) $col_map['father_cnic'] = $idx;
+                elseif (strpos($col, 'father') !== false && (strpos($col, 'profession') !== false || strpos($col, 'occupation') !== false)) $col_map['father_profession'] = $idx;
+                elseif (strpos($col, 'admission') !== false && (strpos($col, 'form') !== false || strpos($col, 'no') !== false || strpos($col, 'number') !== false)) $col_map['admission_form_no'] = $idx;
+                elseif (strpos($col, 'form no') !== false || strpos($col, 'form number') !== false || strpos($col, 'application') !== false) $col_map['admission_form_no'] = $idx;
+                elseif (strpos($col, 'religion') !== false) $col_map['religion'] = $idx;
                 elseif (strpos($col, 'father') !== false) $col_map['father'] = $idx;
                 elseif (strpos($col, 'name') !== false && strpos($col, 'father') === false) $col_map['name'] = $idx;
                 elseif (strpos($col, 'parent') !== false) $col_map['parent_phone'] = $idx;
@@ -823,8 +997,49 @@ class StudentService {
         }
 
         if ($col_map['roll'] === -1) {
-            $col_map = ['roll'=>0, 'name'=>1, 'father'=>2, 'phone'=>3, 'class'=>4, 'section'=>5, 'email'=>6, 'technology'=>7];
+            $col_map = array_merge($col_map, ['roll'=>0, 'name'=>1, 'father'=>2, 'phone'=>3, 'class'=>4, 'section'=>5, 'email'=>6, 'technology'=>7]);
         }
+
+        $feePlanMap = [];
+        $planStmt = $this->conn->prepare("SELECT id, name, short_code, plan_type, total_amount FROM fee_plans WHERE institution_id = ? AND is_active = 1");
+        if ($planStmt) {
+            $planStmt->bind_param('i', $this->institutionId);
+            $planStmt->execute();
+            $planRes = $planStmt->get_result();
+            while ($plan = $planRes->fetch_assoc()) {
+                $pid = (int)$plan['id'];
+                $keys = [$pid, $plan['name'] ?? '', $plan['short_code'] ?? '', self::derivePlanShortCode($plan)];
+                foreach ($keys as $key) {
+                    $key = strtolower(trim((string)$key));
+                    if ($key !== '') $feePlanMap[$key] = $plan;
+                }
+            }
+            $planStmt->close();
+        }
+
+        $cell = static function(array $row, int $idx, int $max = 255): string {
+            return ($idx >= 0 && isset($row[$idx])) ? substr(trim((string)$row[$idx]), 0, $max) : '';
+        };
+        $parseDate = static function(?string $value, ?string $fallback = null): ?string {
+            $value = trim((string)$value);
+            if ($value === '') return $fallback;
+            $ts = strtotime($value);
+            return $ts ? date('Y-m-d', $ts) : $fallback;
+        };
+        $resolvePlan = static function(string $value) use ($feePlanMap): ?array {
+            $key = strtolower(trim($value));
+            if ($key === '') return null;
+            if (isset($feePlanMap[$key])) return $feePlanMap[$key];
+            if (preg_match('/^\[?([a-z0-9_-]+)\]?/i', $key, $m) && isset($feePlanMap[strtolower($m[1])])) {
+                return $feePlanMap[strtolower($m[1])];
+            }
+            foreach ($feePlanMap as $mapKey => $plan) {
+                if ($mapKey !== '' && (str_contains($mapKey, $key) || str_contains($key, $mapKey))) {
+                    return $plan;
+                }
+            }
+            return null;
+        };
 
         $existing_rolls = [];
         $pre_stmt = $this->conn->prepare("SELECT roll_no FROM students WHERE institution_id = ?");
@@ -836,22 +1051,36 @@ class StudentService {
         }
         $pre_stmt->close();
 
-        $stmt = $this->conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, father_name, gender, dob, address, cnic, phone, parent_phone, class_name, section, email, department_id, technology_id, enrollment_date, status, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)");
+        $stmt = $this->conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, father_name, father_cnic, father_profession, religion, admission_form_no, gender, dob, address, cnic, phone, parent_phone, class_name, section, email, department_id, technology_id, fee_plan_id, enrollment_date, status, username) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        if (!$stmt) {
+            fclose($handle);
+            return ['status' => 'error', 'message' => 'Unable to prepare student import statement.'];
+        }
+        $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+        $institutionData = $this->getInstitutionData();
 
         $imported = 0;
         $errors = 0;
+        $details = [];
+        $detailLimit = 50;
+        $rowNumber = 1;
         $csv_rows = [];
         $csv_rows[] = ['Roll No', 'Student Name', 'Class', 'Section', 'Username', 'Temporary Password'];
 
-        while (($data = fgetcsv($handle, 1000, ",")) !== FALSE) {
-            $roll = isset($col_map['roll']) && isset($data[$col_map['roll']]) ? substr(trim($data[$col_map['roll']]), 0, 50) : '';
-            $name = isset($col_map['name']) && isset($data[$col_map['name']]) ? substr(trim($data[$col_map['name']]), 0, 255) : '';
-            $father = ($col_map['father'] != -1 && isset($data[$col_map['father']])) ? substr(trim($data[$col_map['father']]), 0, 255) : '';
-            $raw_phone = ($col_map['phone'] != -1 && isset($data[$col_map['phone']])) ? trim($data[$col_map['phone']]) : '';
-            $raw_parent_phone = ($col_map['parent_phone'] != -1 && isset($data[$col_map['parent_phone']])) ? trim($data[$col_map['parent_phone']]) : '';
-            $cls = isset($col_map['class']) && isset($data[$col_map['class']]) ? substr(trim($data[$col_map['class']]), 0, 50) : '';
-            $sec = isset($col_map['section']) && isset($data[$col_map['section']]) ? substr(trim($data[$col_map['section']]), 0, 50) : '';
-            $email = ($col_map['email'] != -1 && isset($data[$col_map['email']])) ? substr(trim($data[$col_map['email']]), 0, 255) : '';
+        while (($data = fgetcsv($handle, 0, ",")) !== FALSE) {
+            $rowNumber++;
+            $roll = $cell($data, $col_map['roll'], 50);
+            $name = $cell($data, $col_map['name'], 255);
+            $father = $cell($data, $col_map['father'], 255);
+            $father_cnic = $cell($data, $col_map['father_cnic'], 20);
+            $father_profession = $cell($data, $col_map['father_profession'], 100);
+            $religion = $cell($data, $col_map['religion'], 50);
+            $admission_form_no = $cell($data, $col_map['admission_form_no'], 50);
+            $raw_phone = $cell($data, $col_map['phone'], 40);
+            $raw_parent_phone = $cell($data, $col_map['parent_phone'], 40);
+            $cls = $cell($data, $col_map['class'], 50);
+            $sec = $cell($data, $col_map['section'], 50);
+            $email = $cell($data, $col_map['email'], 255);
 
             $tech_name = ($col_map['technology'] != -1 && isset($data[$col_map['technology']])) ? strtolower(trim($data[$col_map['technology']])) : '';
             $tech_id = $tech_map[$tech_name] ?? null;
@@ -866,20 +1095,56 @@ class StudentService {
             $gen = ($col_map['gender'] != -1 && isset($data[$col_map['gender']])) ? ucfirst(strtolower(trim($data[$col_map['gender']]))) : null;
             if ($gen === 'M') $gen = 'Male';
             if ($gen === 'F') $gen = 'Female';
+            if (!in_array($gen, ['Male', 'Female', 'Other'], true)) $gen = null;
 
-            $date_of_birth = ($col_map['dob'] != -1 && isset($data[$col_map['dob']])) ? trim($data[$col_map['dob']]) : null;
-            if ($date_of_birth) $date_of_birth = date('Y-m-d', strtotime($date_of_birth));
+            $date_of_birth = $parseDate($cell($data, $col_map['dob'], 30));
 
             $addr = ($col_map['address'] != -1 && isset($data[$col_map['address']])) ? trim($data[$col_map['address']]) : null;
             $nic = ($col_map['cnic'] != -1 && isset($data[$col_map['cnic']])) ? trim($data[$col_map['cnic']]) : null;
-            $en_date = ($col_map['enrollment'] != -1 && isset($data[$col_map['enrollment']])) ? trim($data[$col_map['enrollment']]) : date('Y-m-d');
-            if ($en_date) $en_date = date('Y-m-d', strtotime($en_date));
+            $en_date = $parseDate($cell($data, $col_map['enrollment'], 30), date('Y-m-d'));
 
-            if (empty($roll) || empty($name)) { $errors++; continue; }
-            if (isset($existing_rolls[strtolower($roll)])) { $errors++; continue; }
+            if (empty($roll) || empty($name)) {
+                $errors++;
+                if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: Roll No and Name are required.";
+                continue;
+            }
+            if (isset($existing_rolls[strtolower($roll)])) {
+                $errors++;
+                if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: duplicate Roll No {$roll}.";
+                continue;
+            }
 
             $phone_val = preg_replace('/[^0-9\+\-\s]/', '', $raw_phone);
             $parent_phone_val = preg_replace('/[^0-9\+\-\s]/', '', $raw_parent_phone);
+            $assignments = [];
+            foreach ($feePlanColumns as $slot => $idx) {
+                $planValue = $cell($data, $idx, 255);
+                if ($planValue === '') continue;
+                $plan = $resolvePlan($planValue);
+                if (!$plan) {
+                    $errors++;
+                    if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: fee plan \"{$planValue}\" was not found.";
+                    continue 2;
+                }
+                $mode = strtolower(str_replace([' ', '-'], '_', $cell($data, $billingModeColumns[$slot] ?? -1, 30)));
+                if ($mode === 'onetime') $mode = 'one_time';
+                if (!in_array($mode, ['one_time', 'annual', 'installments'], true)) $mode = 'annual';
+                $assignments[] = [
+                    'fee_plan_id' => (int)$plan['id'],
+                    'billing_mode' => $mode,
+                    'installment_count' => $mode === 'installments' ? (int)($cell($data, $installmentColumns[$slot] ?? -1, 4) ?: 8) : null,
+                    'first_due_date' => $parseDate($cell($data, $firstDueDateColumns[$slot] ?? -1, 30), $en_date),
+                ];
+            }
+            $valPlans = $feePlanService->validateAssignments($assignments);
+            if (!$valPlans['valid']) {
+                $errors++;
+                if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: " . ($valPlans['message'] ?? 'invalid fee plan assignment.');
+                continue;
+            }
+            $sanitizedAssignments = $valPlans['assignments'];
+            $fee_plan_id = $feePlanService->pickPrimaryPlanId($sanitizedAssignments);
+            $initialStatus = !empty($sanitizedAssignments) ? 'pending_payment' : 'active';
 
             $gen_pass = substr(bin2hex(random_bytes(8)), 0, 10);
             $hashed = password_hash($gen_pass, PASSWORD_DEFAULT);
@@ -890,12 +1155,16 @@ class StudentService {
                 if (isset($userRes['error'])) throw new Exception($userRes['message'] ?? 'Account error');
 
                 $gen_username = $userRes['username'];
-                $stmt->bind_param("iissssssssssssiiss",
+                $stmt->bind_param("iissssssssssssssssiiisss",
                     $this->institutionId,
                     $this->activeSessionId,
                     $roll,
                     $name,
                     $father,
+                    $father_cnic,
+                    $father_profession,
+                    $religion,
+                    $admission_form_no,
                     $gen,
                     $date_of_birth,
                     $addr,
@@ -907,13 +1176,37 @@ class StudentService {
                     $email,
                     $dept_id,
                     $tech_id,
+                    $fee_plan_id,
                     $en_date,
+                    $initialStatus,
                     $gen_username
                 );
 
                 if ($stmt->execute()) {
+                    $studentId = (int)$this->conn->insert_id;
+                    if (!empty($sanitizedAssignments) && $studentId > 0) {
+                        $blockReason = 'Admission pending first fee payment.';
+                        $blockUser = $this->conn->prepare("UPDATE users SET blocked = 1, suspension_reason = ? WHERE username = ? AND institution_id = ?");
+                        $blockUser->bind_param("ssi", $blockReason, $gen_username, $this->institutionId);
+                        $blockUser->execute();
+                        $blockUser->close();
+
+                        $feeRes = $feePlanService->saveAssignmentsAndGenerateInvoices(
+                            $studentId,
+                            $sanitizedAssignments,
+                            $userEmail,
+                            $institutionData,
+                            $this->activeSessionId,
+                            $en_date,
+                            true
+                        );
+                        if (($feeRes['status'] ?? '') !== 'success') {
+                            throw new Exception($feeRes['message'] ?? 'Failed to configure fee plan assignments.');
+                        }
+                    }
                     $this->conn->commit();
                     $imported++;
+                    if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} imported: {$roll} ({$name}).";
                     $csv_rows[] = [$roll, $name, $cls, $sec, $gen_username, $gen_pass];
                     $existing_rolls[strtolower($roll)] = true;
                 } else {
@@ -922,6 +1215,7 @@ class StudentService {
             } catch (Throwable $e) {
                 $this->conn->rollback();
                 $errors++;
+                if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: " . $e->getMessage();
             }
         }
         fclose($handle);
@@ -942,6 +1236,7 @@ class StudentService {
             'status' => 'success',
             'imported' => $imported,
             'errors' => $errors,
+            'details' => $details,
             'csv' => ($imported > 0) ? $csvString : null,
             'message' => "Successfully imported $imported students." . ($errors > 0 ? " ($errors skipped/errors)" : "")
         ];

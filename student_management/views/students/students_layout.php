@@ -41,6 +41,15 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
 <?php
 // Include View Partials
 include(__DIR__ . '/filters.php');
+if (!empty($import_details)) {
+    echo '<div class="alert alert-light border rounded-4 shadow-sm mb-4">';
+    echo '<div class="fw-bold text-dark mb-2">Import Results</div>';
+    echo '<ul class="small text-muted mb-0 ps-3">';
+    foreach (array_slice($import_details, 0, 50) as $detail) {
+        echo '<li>' . htmlspecialchars((string)$detail, ENT_QUOTES, 'UTF-8') . '</li>';
+    }
+    echo '</ul></div>';
+}
 include(__DIR__ . '/student_table.php');
 include(__DIR__ . '/modals.php');
 ?>

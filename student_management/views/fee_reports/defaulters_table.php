@@ -39,8 +39,74 @@ if ($uniqueStudentCount === 0 && !empty($defaulters)) {
 
 
 // -------------------------------------------------------------
-// 2. KPI Summary Strip
+// 1. Filter Panel (Standard 2-Row Filter Card Shell)
 // -------------------------------------------------------------
+$filter_form_id = 'defaultersFilterForm';
+$filter_form_action = 'fee_reports.php';
+$filter_form_method = 'GET';
+$filter_hidden_fields = [
+    'report' => 'defaulters',
+    'tab'    => 'defaulters',
+];
+$filter_reset_url = 'fee_reports.php?report=defaulters';
+$filter_reset_id = 'defaultersResetBtn';
+$filter_reset_title = 'Reset Filters';
+$filter_submit_title = 'Apply Filters';
+$filter_submit_text = 'Filter';
+$filter_submit_id = 'defaulterFilterSubmitBtn';
+
+$selected_tech_id = isset($_GET['defaulter_technology_id']) ? (int)$_GET['defaulter_technology_id'] : 0;
+$selected_class_year = $_GET['defaulter_academic_year'] ?? 'all';
+$selected_overdue_status = $_GET['overdue_status'] ?? 'all';
+$techOptions = $available_technologies ?? [];
+
+// Search bar configuration for Row 2
+$search_name = 'defaulter_search';
+$search_value = $_GET['defaulter_search'] ?? $_GET['search'] ?? '';
+$search_placeholder = 'Search defaulter by student name, roll number, or challan #...';
+$search_id = 'defaulterFilterSearch';
+
+ob_start();
+?>
+<div class="col-12 col-sm-6 col-md-3 col-lg-3">
+    <label for="defaulterFilterSession" class="report-filter-label">Academic Session</label>
+    <select class="form-select report-form-control" id="defaulterFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-3">
+    <label for="defaulterFilterTechnology" class="report-filter-label">Program / Tech</label>
+    <select class="form-select report-form-control" id="defaulterFilterTechnology" name="defaulter_technology_id">
+        <option value="0">All Programs</option>
+        <?php foreach ($techOptions as $t): ?>
+            <option value="<?= (int)$t['id'] ?>" <?= ($selected_tech_id === (int)$t['id']) ? 'selected' : '' ?>>
+                <?= htmlspecialchars($t['name'], ENT_QUOTES, 'UTF-8') ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-3">
+    <label for="defaulterFilterAcademicYear" class="report-filter-label">Academic Year</label>
+    <select class="form-select report-form-control" id="defaulterFilterAcademicYear" name="defaulter_academic_year">
+        <?php include __DIR__ . '/components/class_year_options.php'; ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-3">
+    <label for="defaulterFilterStatus" class="report-filter-label">Overdue Status</label>
+    <select class="form-select report-form-control" id="defaulterFilterStatus" name="overdue_status">
+        <option value="all" <?= $selected_overdue_status === 'all' ? 'selected' : '' ?>>All Unsettled</option>
+        <option value="overdue_only" <?= $selected_overdue_status === 'overdue_only' ? 'selected' : '' ?>>Overdue (> 0 Days)</option>
+        <option value="current" <?= $selected_overdue_status === 'current' ? 'selected' : '' ?>>Current (Within Due Date)</option>
+    </select>
+</div>
+<?php
+$filter_fields_html = ob_get_clean();
+
+include __DIR__ . '/components/report_filter_shell.php';
+
 $report_kpis = [
     [
         'title'      => 'Outstanding Balance',

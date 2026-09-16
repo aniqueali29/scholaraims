@@ -107,7 +107,57 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 }
 
 .restricted-hidden { display: none !important; }
-.preview-table-wrap { max-height: 250px; }
+.student-import-dialog {
+    width: min(1320px, calc(100vw - 48px));
+    max-width: min(1320px, calc(100vw - 48px));
+}
+
+.student-import-dialog .modal-content {
+    max-height: calc(100vh - 48px);
+    overflow: hidden;
+}
+
+.student-import-dialog .modal-body {
+    overflow-y: auto;
+    padding-bottom: 1rem;
+}
+
+.student-import-dialog .drop-zone {
+    padding-block: 2.25rem !important;
+}
+
+.preview-table-wrap {
+    max-height: 360px;
+    overflow: auto;
+}
+
+.preview-table-wrap #previewTable {
+    min-width: max-content;
+    table-layout: auto;
+}
+
+.preview-table-wrap #previewTable th,
+.preview-table-wrap #previewTable td {
+    min-width: 120px;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.preview-table-wrap #previewTable th {
+    line-height: 1.25;
+}
+
+@media (max-width: 767.98px) {
+    .student-import-dialog {
+        width: calc(100vw - 16px);
+        max-width: calc(100vw - 16px);
+        margin: 0.5rem auto;
+    }
+
+    .student-import-dialog .modal-content {
+        max-height: calc(100vh - 16px);
+    }
+}
 .modal-overflow-hidden { overflow: hidden; }
 .promote-active-success { --bs-btn-active-bg: #10b981; --bs-btn-active-border-color: #10b981; }
 .btn-success-fixed { background-color: #10b981; border-color: #10b981; }
@@ -954,4 +1004,279 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .enroll-quota-badge,
 .enroll-quota-override-label {
     font-size: 0.72rem;
+}
+
+.students-create-page-wrap .card-body .row.g-3 {
+    --bs-gutter-y: 0.65rem;
+}
+
+.students-create-page-wrap .form-label {
+    margin-bottom: 0.2rem !important;
+}
+
+.students-create-page-wrap .form-text {
+    margin-top: 0.2rem;
+}
+
+/* ==========================================================================
+   Multiple Fee Plan Builder Component
+   ========================================================================== */
+.fee-plans-builder-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 16px 18px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fee-plans-header-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(13, 110, 253, 0.1);
+    color: #0d6efd;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.9rem;
+    flex-shrink: 0;
+}
+
+.fee-plan-row {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 12px 14px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    margin-bottom: 8px;
+}
+
+.fee-plan-row:hover {
+    border-color: #cbd5e1;
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.05);
+}
+
+.fee-plan-row-inner {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    width: 100%;
+    flex-wrap: wrap;
+}
+
+.fee-plan-col-plan {
+    flex: 1 1 240px;
+    min-width: 200px;
+}
+
+.fee-plan-col-mode {
+    flex: 0 0 150px;
+    min-width: 130px;
+}
+
+.fee-plan-col-installments {
+    flex: 0 0 110px;
+    min-width: 90px;
+}
+
+.fee-plan-col-due {
+    flex: 0 0 155px;
+    min-width: 135px;
+}
+
+.fee-plan-col-action {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-end;
+}
+
+.fee-plan-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: #64748b;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.fee-plan-control {
+    height: 38px !important;
+    border-radius: 8px !important;
+    border: 1px solid #cbd5e1 !important;
+    font-size: 0.85rem !important;
+    font-weight: 500 !important;
+    color: #1e293b !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.fee-plan-control:focus {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
+}
+
+.fee-plan-btn-remove {
+    height: 38px;
+    white-space: nowrap;
+    border-radius: 8px;
+    padding: 0 14px;
+    font-weight: 600;
+    font-size: 0.825rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid #fecaca;
+    background-color: #fff5f5;
+    color: #dc2626;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.fee-plan-btn-remove:hover {
+    background-color: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+}
+
+.fee-plan-empty-box {
+    border: 1.5px dashed #cbd5e1;
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 20px 16px;
+    text-align: center;
+    color: #64748b;
+}
+
+.students-create-page-wrap .fee-plans-builder-card {
+    padding: 12px 14px;
+}
+
+.students-create-page-wrap .fee-plans-builder-card .mb-3 {
+    margin-bottom: 0.75rem !important;
+}
+
+.students-create-page-wrap .fee-plan-empty-box {
+    padding: 10px 12px;
+}
+
+.fee-plan-meta-badge {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 20px;
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+}
+
+.fee-plan-total-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid #bfdbfe;
+    border-radius: 12px;
+    background: #eff6ff;
+}
+
+.fee-plan-total-summary > div {
+    min-width: 0;
+}
+
+.fee-plan-summary-label {
+    display: block;
+    margin-bottom: 2px;
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.fee-plan-total-summary strong {
+    display: block;
+    color: #0f172a;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fee-plan-email-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding: 9px 10px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+.fee-plan-email-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #eef2ff;
+    color: #2563eb;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    font-size: 0.8rem;
+}
+
+.fee-plan-email-title {
+    color: #0f172a;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.fee-plan-email-subtitle {
+    color: #64748b;
+    font-size: 0.74rem;
+    line-height: 1.25;
+}
+
+.fee-plan-email-toggle .form-check-input {
+    width: 2.5rem;
+    height: 1.25rem;
+    cursor: pointer;
+}
+
+@media (max-width: 767.98px) {
+    .fee-plan-row-inner {
+        gap: 8px;
+    }
+    .fee-plan-col-plan {
+        flex: 1 1 100%;
+        min-width: 100%;
+    }
+    .fee-plan-col-mode {
+        flex: 1 1 calc(50% - 4px);
+    }
+    .fee-plan-col-installments {
+        flex: 1 1 calc(50% - 4px);
+    }
+    .fee-plan-col-due {
+        flex: 1 1 calc(50% - 4px);
+    }
+    .fee-plan-col-action {
+        flex: 1 1 100%;
+        margin-top: 4px;
+    }
+    .fee-plan-btn-remove {
+        width: 100%;
+    }
+    .fee-plan-total-summary {
+        grid-template-columns: 1fr;
+    }
+    .fee-plan-email-toggle {
+        align-items: flex-start;
+    }
 }

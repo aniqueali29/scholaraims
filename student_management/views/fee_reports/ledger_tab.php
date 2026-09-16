@@ -64,6 +64,51 @@ $aging = $ledger['receivable_aging'] ?? [
     'buckets'           => [],
     'invoices'          => [],
 ];
+// -------------------------------------------------------------
+// 1. Filter Panel (Standard 2-Row Filter Card Shell)
+// -------------------------------------------------------------
+$filter_form_id = 'studentLedgerFilterForm';
+$filter_form_action = 'fee_reports.php';
+$filter_form_method = 'GET';
+$filter_hidden_fields = [
+    'report' => 'student-ledger',
+    'tab'    => 'ledger',
+];
+$filter_reset_url = 'fee_reports.php?report=student-ledger';
+$filter_reset_id = 'studentLedgerResetBtn';
+$filter_reset_title = 'Reset Filters';
+$filter_submit_title = 'Apply Filters';
+$filter_submit_text = 'Filter';
+$filter_submit_id = 'ledgerFilterSubmitBtn';
+
+// Search bar configuration for Row 2
+$search_name = 'ledger_search';
+$search_value = $_GET['ledger_search'] ?? $_GET['search'] ?? '';
+$search_placeholder = 'Search ledger accounts, voucher references, or ledger entries...';
+$search_id = 'ledgerFilterSearch';
+
+ob_start();
+?>
+<div class="col-12 col-sm-6 col-md-3 col-lg-3">
+    <label for="ledgerFilterStartDate" class="report-filter-label">From Date</label>
+    <input type="date" class="form-control report-form-control" id="ledgerFilterStartDate" name="start_date" value="<?= htmlspecialchars($start_date ?? date('Y-m-01'), ENT_QUOTES, 'UTF-8') ?>">
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-3">
+    <label for="ledgerFilterEndDate" class="report-filter-label">To Date</label>
+    <input type="date" class="form-control report-form-control" id="ledgerFilterEndDate" name="end_date" value="<?= htmlspecialchars($end_date ?? date('Y-m-t'), ENT_QUOTES, 'UTF-8') ?>">
+</div>
+
+<div class="col-12 col-sm-6 col-md-6 col-lg-6">
+    <label for="ledgerFilterSession" class="report-filter-label">Academic Session</label>
+    <select class="form-select report-form-control" id="ledgerFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
+<?php
+$filter_fields_html = ob_get_clean();
+
+include __DIR__ . '/components/report_filter_shell.php';
 ?>
 
 <div class="card border-0 shadow-sm rounded-3 fee-report-main-card">

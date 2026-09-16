@@ -92,17 +92,19 @@ class FeeInvoiceService {
     /**
      * Create Single Invoice
      */
-    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null): array {
+    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null): array {
         if ($studentId <= 0) return ['status' => 'error', 'message' => 'Please select a valid student'];
 
-        $verify_stmt = $this->conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ?");
+        $verify_stmt = $this->conn->prepare("SELECT id, roll_no FROM students WHERE id = ? AND institution_id = ?");
         $verify_stmt->bind_param("ii", $studentId, $this->institutionId);
         $verify_stmt->execute();
-        if ($verify_stmt->get_result()->num_rows === 0) {
+        $studentRow = $verify_stmt->get_result()->fetch_assoc();
+        if (!$studentRow) {
             $verify_stmt->close();
             return ['status' => 'error', 'message' => 'Invalid student selected'];
         }
         $verify_stmt->close();
+        $studentRollNo = (string)($studentRow['roll_no'] ?? '');
 
         $adm_stmt = $this->conn->prepare("SELECT admission_type FROM students WHERE id = ? AND institution_id = ?");
         $adm_stmt->bind_param("ii", $studentId, $this->institutionId);
@@ -110,6 +112,9 @@ class FeeInvoiceService {
         $adm_res = $adm_stmt->get_result()->fetch_assoc();
         $adm_stmt->close();
         $is_direct_entry = (($adm_res['admission_type'] ?? '') === 'direct_2nd_year');
+
+        $planItems = [];
+        $plan_data = null;
 
         if ($feePlanId && $feePlanId > 0) {
             $p_stmt = $this->conn->prepare("SELECT name, total_amount FROM fee_plans WHERE id = ? AND institution_id = ?");
@@ -120,16 +125,58 @@ class FeeInvoiceService {
             if (!$plan_data) {
                 return ['status' => 'error', 'message' => 'Invalid fee plan selected'];
             }
-            if (empty($title)) $title = $plan_data['name'];
-            if ($amount <= 0) {
-                if ($is_direct_entry) {
-                    $sum_stmt = $this->conn->prepare("SELECT COALESCE(SUM(amount), 0) as direct_total FROM fee_plan_items WHERE plan_id = ? AND skip_for_direct_entry = 0");
-                    $sum_stmt->bind_param("i", $feePlanId);
-                    $sum_stmt->execute();
-                    $amount = floatval($sum_stmt->get_result()->fetch_assoc()['direct_total'] ?? 0);
-                    $sum_stmt->close();
-                } else {
-                    $amount = floatval($plan_data['total_amount']);
+
+            $submittedUniqueIds = null;
+            if ($selectedPlanItemIds !== null) {
+                $submittedUniqueIds = array_values(array_unique(array_filter(array_map('intval', $selectedPlanItemIds), fn($id) => $id > 0)));
+                if (empty($submittedUniqueIds)) {
+                    return ['status' => 'error', 'message' => 'Please select at least one fee plan item'];
+                }
+            }
+
+            $piStmt = $this->conn->prepare("SELECT pi.id, pi.fee_head_id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
+                                            FROM fee_plan_items pi
+                                            JOIN fee_plans fp ON pi.plan_id = fp.id
+                                            LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
+                                            WHERE pi.plan_id = ? AND fp.institution_id = ?
+                                            ORDER BY pi.sort_order ASC, pi.id ASC");
+            if (!$piStmt) {
+                return ['status' => 'error', 'message' => 'Failed to prepare fee plan items query: ' . $this->conn->error];
+            }
+            $piStmt->bind_param("ii", $feePlanId, $this->institutionId);
+            $piStmt->execute();
+            $piRes = $piStmt->get_result();
+
+            $filterIds = ($submittedUniqueIds !== null) ? array_flip($submittedUniqueIds) : null;
+
+            while ($pir = $piRes->fetch_assoc()) {
+                if ($is_direct_entry && !empty($pir['skip_for_direct_entry'])) {
+                    continue;
+                }
+                if ($filterIds !== null && !isset($filterIds[(int)$pir['id']])) {
+                    continue;
+                }
+                $planItems[] = $pir;
+            }
+            $piStmt->close();
+
+            if ($selectedPlanItemIds !== null) {
+                if (empty($planItems)) {
+                    return ['status' => 'error', 'message' => 'Please select at least one fee plan item'];
+                }
+                if (count($planItems) !== count($submittedUniqueIds)) {
+                    return ['status' => 'error', 'message' => 'One or more selected fee plan items are invalid or not applicable'];
+                }
+                $title = $plan_data['name'];
+                $amount = round((float)array_sum(array_column($planItems, 'amount')), 2);
+            } else {
+                if (empty($title)) $title = $plan_data['name'];
+                if ($amount <= 0) {
+                    if (!empty($planItems)) {
+                        $amount = round((float)array_sum(array_column($planItems, 'amount')), 2);
+                    } else {
+                        $amount = floatval($plan_data['total_amount']);
+                    }
                 }
             }
         }
@@ -156,11 +203,34 @@ class FeeInvoiceService {
             return ['status' => 'error', 'message' => 'Invalid due date format'];
         }
 
-        $now = new DateTime('now', $this->instTz);
-        $consumer_number = $now->format('ym') . str_pad($studentId, 6, '0', STR_PAD_LEFT) . bin2hex(random_bytes(3));
+        $nextVoucherNo = function(int $sid, string $rollNo, ?int $sessionId): string {
+            $base = preg_replace('/[^A-Za-z0-9_-]/', '', preg_replace('/\s+/', '', trim($rollNo)));
+            if ($base === '') {
+                $base = 'STD' . $sid;
+            }
+            $stmt = $this->conn->prepare("SELECT consumer_number FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND session_id <=> ?");
+            if (!$stmt) {
+                return $base . '_' . time();
+            }
+            $stmt->bind_param("iii", $this->institutionId, $sid, $sessionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $max = 0;
+            $pattern = '/^' . preg_quote($base, '/') . '_(\d+)$/';
+            while ($r = $res->fetch_assoc()) {
+                if (preg_match($pattern, (string)($r['consumer_number'] ?? ''), $m)) {
+                    $max = max($max, (int)$m[1]);
+                }
+            }
+            $stmt->close();
+            return $base . '_' . ($max + 1);
+        };
+        $consumer_number = $nextVoucherNo($studentId, $studentRollNo, $this->activeSessionId);
         $token = bin2hex(random_bytes(32));
 
-        $this->conn->begin_transaction();
+        if (!$hasActiveTransaction) {
+            $this->conn->begin_transaction();
+        }
         try {
             $challan_seq = $this->getNextChallanSequenceNo($this->activeSessionId);
             $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?, 1)");
@@ -171,41 +241,22 @@ class FeeInvoiceService {
             $new_invoice_id = $this->conn->insert_id;
             $stmt->close();
 
-            // Phase 4: Persist itemized line items into fee_invoice_items
-            $planItems = [];
-            if ($feePlanId && $feePlanId > 0) {
-                $piStmt = $this->conn->prepare("SELECT pi.id, pi.fee_head_id, pi.label, pi.amount, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
-                                                FROM fee_plan_items pi
-                                                JOIN fee_plans fp ON pi.plan_id = fp.id
-                                                LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
-                                                WHERE pi.plan_id = ? AND fp.institution_id = ?
-                                                ORDER BY pi.sort_order ASC, pi.id ASC");
-                if ($piStmt) {
-                    $piStmt->bind_param("ii", $feePlanId, $this->institutionId);
-                    $piStmt->execute();
-                    $piRes = $piStmt->get_result();
-                    while ($piRow = $piRes->fetch_assoc()) {
-                        if ($is_direct_entry && !empty($piRow['skip_for_direct_entry'])) {
-                            continue;
-                        }
-                        $planItems[] = $piRow;
-                    }
-                    $piStmt->close();
-                }
+            $itemInsStmt = $this->conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_plan_item_id, fee_head_title, category_type, amount, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            if (!$itemInsStmt) {
+                throw new Exception("Failed to prepare invoice items insert statement: " . $this->conn->error);
             }
 
-            $itemInsStmt = $this->conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_plan_item_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, ?, ?, ?, ?, 0.00, 0.00, ?)");
-
             if (!empty($planItems)) {
-                $planSum = (float)array_sum(array_column($planItems, 'amount'));
+                $planSum = floatval(array_sum(array_column($planItems, 'amount')));
                 $totalAllocated = 0.0;
                 $itemCount = count($planItems);
 
                 foreach ($planItems as $idx => $pItem) {
                     $isLast = ($idx === $itemCount - 1);
-                    $rawAmt = (float)$pItem['amount'];
-                    if (abs($planSum - $grossAmount) < 0.005 || $planSum <= 0.001) {
-                        $itemAmt = $isLast ? round($grossAmount - $totalAllocated, 2) : round($rawAmt, 2);
+                    $rawAmt = floatval($pItem['amount']);
+
+                    if ($planSum <= 0 || $grossAmount == $planSum) {
+                        $itemAmt = $rawAmt;
                     } else {
                         $itemAmt = $isLast ? round($grossAmount - $totalAllocated, 2) : round(($rawAmt / $planSum) * $grossAmount, 2);
                     }
@@ -236,27 +287,31 @@ class FeeInvoiceService {
             $get_sname->close();
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_CREATE", "Created invoice #$new_invoice_id for $s_name (Student ID: $studentId) (Amount: $amount)");
-            $this->conn->commit();
+            if (!$hasActiveTransaction) {
+                $this->conn->commit();
 
-            // Send notification
-            $e_row = null;
-            try {
-                $e_stmt = $this->conn->prepare("SELECT s.id, s.name, s.parent_phone, s.class_name, s.section, COALESCE(u.email, s.email) as email FROM students s LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username) AND u.institution_id = s.institution_id WHERE s.id = ? AND s.institution_id = ?");
-                $e_stmt->bind_param("ii", $studentId, $this->institutionId);
-                $e_stmt->execute();
-                $e_row = $e_stmt->get_result()->fetch_assoc();
-                $e_stmt->close();
+                // Send notification only after commit for standalone invoices (deferred when inside enclosing transaction)
+                $e_row = null;
+                try {
+                    $e_stmt = $this->conn->prepare("SELECT s.id, s.name, s.parent_phone, s.class_name, s.section, COALESCE(NULLIF(u.email, ''), s.email) as email FROM students s LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username) AND u.institution_id = s.institution_id WHERE s.id = ? AND s.institution_id = ?");
+                    $e_stmt->bind_param("ii", $studentId, $this->institutionId);
+                    $e_stmt->execute();
+                    $e_row = $e_stmt->get_result()->fetch_assoc();
+                    $e_stmt->close();
 
-                if ($e_row && !empty($e_row['email'])) {
-                    EmailService::sendFeeInvoice($e_row['email'], $e_row['name'], $title, $amount, $dueDate, $new_invoice_id, $institution['institution_name'] ?? 'Your Institution');
+                    if ($e_row && !empty($e_row['email'])) {
+                        EmailService::sendFeeInvoice($e_row['email'], $e_row['name'], $title, $amount, $dueDate, $consumer_number, $institution['institution_name'] ?? 'Your Institution');
+                    }
+                } catch (Throwable $e) {
+                    error_log("Fee Invoice Email failed for student $studentId: " . $e->getMessage());
                 }
-            } catch (Throwable $e) {
-                error_log("Fee Invoice Email failed for student $studentId: " . $e->getMessage());
             }
 
             return ['status' => 'success', 'message' => 'Invoice created successfully', 'invoice_id' => $new_invoice_id];
         } catch (Throwable $e) {
-            $this->conn->rollback();
+            if (!$hasActiveTransaction) {
+                $this->conn->rollback();
+            }
             if ($e->getCode() === 1062 || strpos($e->getMessage(), 'Duplicate entry') !== false) {
                 return ['status' => 'error', 'message' => 'Duplicate Entry: This student already has an invoice with this title and due date.'];
             }
@@ -489,8 +544,129 @@ class FeeInvoiceService {
         while ($r = $res->fetch_assoc()) $invoices[] = $r;
         $inv_stmt->close();
 
+        // 7. Group Installment Invoices into Parent + Expandable Children
+        $groupIds = [];
+        foreach ($invoices as $inv) {
+            if (!empty($inv['installment_group_id'])) {
+                $groupIds[(int)$inv['installment_group_id']] = true;
+            }
+        }
+
+        $groupChildrenMap = [];
+        if (!empty($groupIds)) {
+            $gIds = array_keys($groupIds);
+            $placeholders = implode(',', array_fill(0, count($gIds), '?'));
+            $childTypes = str_repeat('i', count($gIds)) . 'i';
+            $childParams = array_merge($gIds, [$inst_id]);
+            $childQuery = "SELECT i.*, s.name as student_name, s.class_name, s.roll_no, s.section, t.name as tech_name, d.name as dept_name
+                           FROM fee_invoices i
+                           JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
+                           LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (
+                               SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
+                           )
+                           LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
+                           WHERE i.installment_group_id IN ($placeholders) AND i.institution_id = ?
+                           ORDER BY i.installment_no ASC, i.id ASC";
+            $childStmt = $this->conn->prepare($childQuery);
+            if ($childStmt) {
+                $childStmt->bind_param($childTypes, ...$childParams);
+                $childStmt->execute();
+                $cRes = $childStmt->get_result();
+                while ($cr = $cRes->fetch_assoc()) {
+                    $groupChildrenMap[(int)$cr['installment_group_id']][] = $cr;
+                }
+                $childStmt->close();
+            }
+        }
+
+        $groupedInvoices = [];
+        $processedGroups = [];
+        foreach ($invoices as $inv) {
+            $groupId = !empty($inv['installment_group_id']) ? (int)$inv['installment_group_id'] : 0;
+            if ($groupId > 0) {
+                if (isset($processedGroups[$groupId])) {
+                    continue;
+                }
+                $processedGroups[$groupId] = true;
+
+                $children = $groupChildrenMap[$groupId] ?? [$inv];
+
+                $totalCount = count($children);
+                if (!empty($children[0]['installment_count']) && (int)$children[0]['installment_count'] > $totalCount) {
+                    $totalCount = (int)$children[0]['installment_count'];
+                }
+
+                $paidCount = 0;
+                $totalAmount = 0.0;
+                $paidAmount = 0.0;
+                $nextDue = null;
+
+                foreach ($children as $c) {
+                    $cTotal = floatval($c['total_amount'] ?? 0);
+                    $cPaid = floatval($c['paid_amount'] ?? 0);
+                    $isPaid = ($c['status'] ?? '') === 'paid' || ($cPaid >= $cTotal && $cTotal > 0);
+
+                    $totalAmount += $cTotal;
+                    $paidAmount += $cPaid;
+
+                    if ($isPaid) {
+                        $paidCount++;
+                    } else {
+                        if (!empty($c['due_date'])) {
+                            if ($nextDue === null || strtotime($c['due_date']) < strtotime($nextDue)) {
+                                $nextDue = $c['due_date'];
+                            }
+                        }
+                    }
+                }
+
+                $dueCount = max(0, $totalCount - $paidCount);
+
+                if ($nextDue === null && !empty($children)) {
+                    $nextDue = $children[count($children) - 1]['due_date'] ?? ($children[0]['due_date'] ?? date('Y-m-d'));
+                }
+
+                $baseTitle = trim(preg_replace('/\s*\(Inst\s+\d+\/\d+\)\s*$/i', '', (string)($children[0]['title'] ?? '')));
+                if ($baseTitle === '') {
+                    $baseTitle = $children[0]['title'] ?? 'Fee Plan (Installments)';
+                }
+
+                $groupStatus = ($paidCount === $totalCount && $totalCount > 0) ? 'paid' : 'installments';
+
+                $parentRow = [
+                    'id'                      => $groupId,
+                    'is_installment_group'    => true,
+                    'installment_group_id'    => $groupId,
+                    'installment_children'    => $children,
+                    'installment_total_count' => $totalCount,
+                    'installment_paid_count'  => $paidCount,
+                    'installment_due_count'   => $dueCount,
+                    'consumer_number'         => $children[0]['consumer_number'] ?? '',
+                    'student_id'              => (int)($children[0]['student_id'] ?? 0),
+                    'student_name'            => $children[0]['student_name'] ?? '',
+                    'class_name'              => $children[0]['class_name'] ?? '',
+                    'roll_no'                 => $children[0]['roll_no'] ?? '',
+                    'section'                 => $children[0]['section'] ?? '',
+                    'tech_name'               => $children[0]['tech_name'] ?? '',
+                    'dept_name'               => $children[0]['dept_name'] ?? '',
+                    'title'                   => $baseTitle,
+                    'due_date'                => $nextDue,
+                    'total_amount'            => round($totalAmount, 2),
+                    'paid_amount'             => round($paidAmount, 2),
+                    'status'                  => $groupStatus,
+                    'token'                   => $children[0]['token'] ?? '',
+                    'session_id'              => $children[0]['session_id'] ?? $active_sess_id,
+                    'fee_plan_id'             => $children[0]['fee_plan_id'] ?? null,
+                ];
+
+                $groupedInvoices[] = $parentRow;
+            } else {
+                $groupedInvoices[] = $inv;
+            }
+        }
+
         return [
-            'invoices'          => $invoices,
+            'invoices'          => $groupedInvoices,
             'total_records'     => $total_records,
             'total_pages'       => $total_pages,
             'page'              => $page,
@@ -805,6 +981,29 @@ class FeeInvoiceService {
             return $inserted;
         };
 
+        $nextVoucherNo = function(int $sid, string $rollNo, ?int $sessionId): string {
+            $base = preg_replace('/[^A-Za-z0-9_-]/', '', preg_replace('/\s+/', '', trim($rollNo)));
+            if ($base === '') {
+                $base = 'STD' . $sid;
+            }
+            $stmt = $this->conn->prepare("SELECT consumer_number FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND session_id <=> ?");
+            if (!$stmt) {
+                return $base . '_' . time();
+            }
+            $stmt->bind_param("iii", $this->institutionId, $sid, $sessionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            $max = 0;
+            $pattern = '/^' . preg_quote($base, '/') . '_(\d+)$/';
+            while ($r = $res->fetch_assoc()) {
+                if (preg_match($pattern, (string)($r['consumer_number'] ?? ''), $m)) {
+                    $max = max($max, (int)$m[1]);
+                }
+            }
+            $stmt->close();
+            return $base . '_' . ($max + 1);
+        };
+
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare($query);
@@ -835,10 +1034,7 @@ class FeeInvoiceService {
                     }
                 }
 
-                $inst_p = str_pad($this->institutionId, 3, '0', STR_PAD_LEFT);
-                $std_p = str_pad($row['id'], 5, '0', STR_PAD_LEFT);
-                $rnd_p = str_pad(random_int(0, 999), 3, '0', STR_PAD_LEFT);
-                $consumer_number = "{$inst_p}{$year_prefix}{$month_prefix}{$std_p}{$rnd_p}";
+                $consumer_number = $nextVoucherNo((int)$row['id'], (string)($row['roll_no'] ?? ''), $row['session_id'] ?? $this->activeSessionId);
                 $token = bin2hex(random_bytes(16));
                 $challan_seq = $this->getNextChallanSequenceNo($row['session_id'] ?? $this->activeSessionId);
 
@@ -1035,6 +1231,40 @@ class FeeInvoiceService {
             $updItems->close();
             $ins_pay->close();
 
+            // Activate students if they were in pending_payment status
+            foreach ($sanitized_ids as $invId) {
+                $invId = intval($invId);
+                $sStmt = $this->conn->prepare("SELECT student_id FROM fee_invoices WHERE id = ? AND institution_id = ?");
+                $sStmt->bind_param("ii", $invId, $this->institutionId);
+                $sStmt->execute();
+                $sRow = $sStmt->get_result()->fetch_assoc();
+                $sStmt->close();
+                if (!$sRow) continue;
+                $studentId = (int)$sRow['student_id'];
+
+                $pending = $this->conn->prepare("SELECT username, name FROM students WHERE id = ? AND institution_id = ? AND status = 'pending_payment' LIMIT 1");
+                $pending->bind_param("ii", $studentId, $this->institutionId);
+                $pending->execute();
+                $student = $pending->get_result()->fetch_assoc();
+                $pending->close();
+                if (!$student) continue;
+
+                $activate = $this->conn->prepare("UPDATE students SET status = 'active' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
+                $activate->bind_param("ii", $studentId, $this->institutionId);
+                $activate->execute();
+                $activate->close();
+
+                if (!empty($student['username'])) {
+                    $reason = '';
+                    $unblock = $this->conn->prepare("UPDATE users SET blocked = 0, suspension_reason = ? WHERE username = ? AND institution_id = ?");
+                    $unblock->bind_param("ssi", $reason, $student['username'], $this->institutionId);
+                    $unblock->execute();
+                    $unblock->close();
+                }
+
+                logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_ADMISSION_CONFIRMED", "Activated pending student after paid invoice: " . ($student['name'] ?? $studentId));
+            }
+
             $this->conn->commit();
             logAdminAction($this->conn, $this->institutionId, $userEmail, "BULK_MARK_PAID", "Marked $count invoices as paid.");
 
@@ -1082,7 +1312,7 @@ class FeeInvoiceService {
     }
 
     public function resendInvoiceEmail(int $id, array $institution): array {
-        $stmt = $this->conn->prepare("SELECT fi.*, s.name, s.roll_no, COALESCE(u.email, s.email) as student_email
+        $stmt = $this->conn->prepare("SELECT fi.*, s.name, s.roll_no, COALESCE(NULLIF(u.email, ''), s.email) as student_email
                                       FROM fee_invoices fi
                                       JOIN students s ON fi.student_id = s.id AND s.institution_id = fi.institution_id
                                       LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username) AND u.institution_id = fi.institution_id
@@ -1102,7 +1332,7 @@ class FeeInvoiceService {
             $inv['title'],
             (float)$inv['total_amount'],
             $inv['due_date'],
-            (int)$inv['id'],
+            $inv['consumer_number'] ?: (int)$inv['id'],
             $institution['institution_name'] ?? 'Your Institution',
             $inv['roll_no'] ?? 'N/A'
         );
@@ -1243,7 +1473,7 @@ class FeeInvoiceService {
         return $result;
     }
 
-    public function splitInvoice(int $id, int $parts, array $dueDates, string $userEmail): array {
+    public function splitInvoice(int $id, int $parts, array $dueDates, string $userEmail, bool $hasActiveTransaction = false): array {
         if ($id <= 0 || $parts < 2 || $parts > 14) {
             return ['status' => 'error', 'message' => 'Invalid split parameters (2-14 installments allowed).'];
         }
@@ -1259,7 +1489,9 @@ class FeeInvoiceService {
             }
         }
 
-        $this->conn->begin_transaction();
+        if (!$hasActiveTransaction) {
+            $this->conn->begin_transaction();
+        }
         try {
             $stmt = $this->conn->prepare("SELECT * FROM fee_invoices WHERE id = ? AND institution_id = ? FOR UPDATE");
             $stmt->bind_param("ii", $id, $this->institutionId);
@@ -1281,6 +1513,12 @@ class FeeInvoiceService {
             }
             if (!empty($inv['installment_group_id'])) throw new Exception('This invoice is already part of an installment schedule.');
             if (!empty($inv['late_fee_applied'])) throw new Exception('Cannot split an invoice after a late fee has been applied.');
+
+            $rollStmt = $this->conn->prepare("SELECT roll_no FROM students WHERE id = ? AND institution_id = ?");
+            $rollStmt->bind_param("ii", $inv['student_id'], $this->institutionId);
+            $rollStmt->execute();
+            $studentRollNo = (string)($rollStmt->get_result()->fetch_assoc()['roll_no'] ?? '');
+            $rollStmt->close();
 
             $itemStmt = $this->conn->prepare("SELECT fii.fee_plan_item_id, fii.fee_head_code, fii.fee_head_title, fii.category_type, fii.amount, fii.discount_amount, fii.sort_order, fpi.academic_year_no FROM fee_invoice_items fii LEFT JOIN fee_plan_items fpi ON fpi.id = fii.fee_plan_item_id WHERE fii.invoice_id = ? AND fii.institution_id = ? ORDER BY fii.sort_order, fii.id");
             $itemStmt->bind_param('ii', $id, $this->institutionId);
@@ -1337,18 +1575,35 @@ class FeeInvoiceService {
             // Insert remainder parts
             $ins = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, installment_group_id, installment_no, installment_count, academic_year_no, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?)");
 
-            $now = new DateTime('now', $this->instTz);
-            $year_prefix = $now->format('y');
-            $month_prefix = $now->format('m');
-            $inst_p = str_pad($this->institutionId, 3, '0', STR_PAD_LEFT);
-            $std_p = str_pad($inv['student_id'], 5, '0', STR_PAD_LEFT);
+            $nextVoucherNo = function(int $sid, string $rollNo, ?int $sessionId): string {
+                $base = preg_replace('/[^A-Za-z0-9_-]/', '', preg_replace('/\s+/', '', trim($rollNo)));
+                if ($base === '') {
+                    $base = 'STD' . $sid;
+                }
+                $stmt = $this->conn->prepare("SELECT consumer_number FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND session_id <=> ?");
+                if (!$stmt) {
+                    return $base . '_' . time();
+                }
+                $stmt->bind_param("iii", $this->institutionId, $sid, $sessionId);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                $max = 0;
+                $pattern = '/^' . preg_quote($base, '/') . '_(\d+)$/';
+                while ($r = $res->fetch_assoc()) {
+                    if (preg_match($pattern, (string)($r['consumer_number'] ?? ''), $m)) {
+                        $max = max($max, (int)$m[1]);
+                    }
+                }
+                $stmt->close();
+                return $base . '_' . ($max + 1);
+            };
 
             $invoiceIds = [$id];
+
             for ($i = 2; $i <= $parts; $i++) {
                 $p_title = $baseTitle . " (Inst $i/$parts)";
                 $p_due = $dueDates[$i - 1] ?? $inv['due_date'];
-                $rnd_p = str_pad(random_int(0, 999), 3, '0', STR_PAD_LEFT);
-                $p_consumer = "{$inst_p}{$year_prefix}{$month_prefix}{$std_p}{$rnd_p}";
+                $p_consumer = $nextVoucherNo((int)$inv['student_id'], $studentRollNo, $inv['session_id'] ?? $this->activeSessionId);
                 $p_token = bin2hex(random_bytes(16));
                 $p_challan_seq = $this->getNextChallanSequenceNo($inv['session_id'] ?? $this->activeSessionId);
 
@@ -1392,11 +1647,15 @@ class FeeInvoiceService {
             }
             $insertItem->close();
 
-            $this->conn->commit();
+            if (!$hasActiveTransaction) {
+                $this->conn->commit();
+            }
             logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_SPLIT", "Split invoice #$id into $parts installments.");
             return ['status' => 'success', 'message' => "Invoice split into $parts installments successfully.", 'invoice_ids' => $invoiceIds];
         } catch (Throwable $e) {
-            $this->conn->rollback();
+            if (!$hasActiveTransaction) {
+                $this->conn->rollback();
+            }
             return ['status' => 'error', 'message' => $e->getMessage()];
         }
     }

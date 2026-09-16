@@ -122,10 +122,29 @@ $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
 // Timezone
 $inst_tz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
-$filter_preset = $_GET['filter'] ?? 'this_month';
+$filter_preset = $_GET['filter'] ?? ((!empty($_GET['start_date']) && !empty($_GET['end_date'])) ? 'custom' : 'this_month');
 $custom_start  = $_GET['start_date'] ?? '';
 $custom_end    = $_GET['end_date']   ?? '';
 $action        = trim($_GET['action'] ?? '');
+
+// Available technologies for report filter shells
+$available_technologies = [];
+$techStmt = $conn->prepare("
+    SELECT t.id, t.name, t.dept_id
+    FROM technologies t
+    JOIN departments d ON t.dept_id = d.id AND d.institution_id = ?
+    ORDER BY t.name ASC
+");
+if ($techStmt) {
+    $techStmt->bind_param("i", $institution_id);
+    $techStmt->execute();
+    $tRes = $techStmt->get_result();
+    while ($tr = $tRes->fetch_assoc()) {
+        $available_technologies[] = ['id' => (int)$tr['id'], 'name' => $tr['name']];
+    }
+    $techStmt->close();
+}
+
 $daily_filters = [
     'date'           => $_GET['daily_date'] ?? '',
     'start_date'     => $_GET['daily_start_date'] ?? '',
@@ -332,6 +351,123 @@ if ($active_report === 'overview') {
 } elseif (in_array($active_report, ['payments', 'defaulters', 'fee-heads', 'student-ledger', 'reconciliation'], true)) {
     $report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label);
     extract($report);
+
+    // Granular filters & instant search for Payment Register
+    if ($active_report === 'payments') {
+        $payments_method = $_GET['payment_method'] ?? 'all';
+        $payments_tech_id = isset($_GET['payments_technology_id']) ? (int)$_GET['payments_technology_id'] : 0;
+        $payments_search = trim((string)($_GET['payments_search'] ?? $_GET['search'] ?? ''));
+
+        if (!empty($payments)) {
+            $filteredPayments = [];
+            foreach ($payments as $p) {
+                if ($payments_method !== 'all' && !empty($payments_method)) {
+                    $pMethod = strtolower((string)($p['payment_method'] ?? ''));
+                    if ($pMethod !== strtolower($payments_method)) {
+                        continue;
+                    }
+                }
+                if ($payments_tech_id > 0) {
+                    if (isset($p['technology_id']) && (int)$p['technology_id'] !== $payments_tech_id) {
+                        continue;
+                    }
+                }
+                if ($payments_search !== '') {
+                    $haystack = strtolower(implode(' ', [
+                        $p['student_name'] ?? '',
+                        $p['roll_no'] ?? '',
+                        $p['receipt_id'] ?? '',
+                        $p['challan_no'] ?? '',
+                        $p['consumer_number'] ?? '',
+                        $p['invoice_title'] ?? '',
+                        $p['class_name'] ?? '',
+                        $p['payment_method'] ?? '',
+                    ]));
+                    if (!str_contains($haystack, strtolower($payments_search))) {
+                        continue;
+                    }
+                }
+                $filteredPayments[] = $p;
+            }
+            $payments = $filteredPayments;
+            $total_collected = array_sum(array_column($payments, 'amount'));
+        }
+    }
+
+    // Granular filters & instant search for Defaulters Report
+    if ($active_report === 'defaulters') {
+        $defaulter_tech_id = isset($_GET['defaulter_technology_id']) ? (int)$_GET['defaulter_technology_id'] : 0;
+        $defaulter_year = $_GET['defaulter_academic_year'] ?? 'all';
+        $overdue_status = $_GET['overdue_status'] ?? 'all';
+        $defaulter_search = trim((string)($_GET['defaulter_search'] ?? $_GET['search'] ?? ''));
+
+        if (!empty($defaulters)) {
+            $filteredDefaulters = [];
+            foreach ($defaulters as $d) {
+                if ($overdue_status === 'overdue_only' && (int)($d['days_overdue'] ?? 0) <= 0) {
+                    continue;
+                }
+                if ($overdue_status === 'current' && (int)($d['days_overdue'] ?? 0) > 0) {
+                    continue;
+                }
+                if ($defaulter_tech_id > 0 && isset($d['technology_id']) && (int)$d['technology_id'] !== $defaulter_tech_id) {
+                    continue;
+                }
+                if ($defaulter_year !== 'all' && !empty($defaulter_year)) {
+                    $className = (string)($d['class_name'] ?? '');
+                    if (!str_contains(strtolower($className), strtolower($defaulter_year))) {
+                        continue;
+                    }
+                }
+                if ($defaulter_search !== '') {
+                    $haystack = strtolower(implode(' ', [
+                        $d['student_name'] ?? '',
+                        $d['roll_no'] ?? '',
+                        $d['student_id'] ?? '',
+                        $d['challan_no'] ?? '',
+                        $d['consumer_number'] ?? '',
+                        $d['invoice_id'] ?? '',
+                        $d['invoice_title'] ?? '',
+                        $d['class_name'] ?? '',
+                    ]));
+                    if (!str_contains($haystack, strtolower($defaulter_search))) {
+                        continue;
+                    }
+                }
+                $filteredDefaulters[] = $d;
+            }
+            $defaulters = $filteredDefaulters;
+        }
+    }
+
+    // Granular filters & instant search for Fee Heads Summary
+    if ($active_report === 'fee-heads') {
+        $category_filter = $_GET['category'] ?? $_GET['fee_heads_category'] ?? 'all';
+        $fee_search = trim((string)($_GET['fee_heads_search'] ?? $_GET['search'] ?? ''));
+
+        if (!empty($invoice_titles)) {
+            $filteredTitles = [];
+            foreach ($invoice_titles as $t) {
+                if ($category_filter !== 'all' && !empty($category_filter)) {
+                    if (($t['category'] ?? '') !== $category_filter) {
+                        continue;
+                    }
+                }
+                if ($fee_search !== '') {
+                    $haystack = strtolower(implode(' ', [
+                        $t['title'] ?? '',
+                        $t['category'] ?? '',
+                        $t['category_label'] ?? '',
+                    ]));
+                    if (!str_contains($haystack, strtolower($fee_search))) {
+                        continue;
+                    }
+                }
+                $filteredTitles[] = $t;
+            }
+            $invoice_titles = $filteredTitles;
+        }
+    }
 } elseif ($active_report === 'daily-cash') {
     $daily_cash_report = FeeService::getDailyCashCollectionReport($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $daily_filters, $institution['timezone'] ?? 'Asia/Karachi');
 } elseif ($active_report === 'challan-register') {

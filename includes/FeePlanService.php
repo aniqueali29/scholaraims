@@ -471,9 +471,10 @@ class FeePlanService {
      * Get Fee Plan Details for itemized invoice modal/display
      *
      * @param int $planId
+     * @param int|null $studentId
      * @return array
      */
-    public function getFeePlanDetails(int $planId): array {
+    public function getFeePlanDetails(int $planId, ?int $studentId = null): array {
         $stmt = $this->conn->prepare("SELECT id, name, total_amount FROM fee_plans WHERE id = ? AND institution_id = ?");
         $stmt->bind_param("ii", $planId, $this->institutionId);
         $stmt->execute();
@@ -484,13 +485,37 @@ class FeePlanService {
             return ['status' => 'error', 'message' => 'Plan not found'];
         }
 
+        $is_direct_entry = false;
+        if ($studentId && $studentId > 0) {
+            $adm_stmt = $this->conn->prepare("SELECT admission_type FROM students WHERE id = ? AND institution_id = ?");
+            $adm_stmt->bind_param("ii", $studentId, $this->institutionId);
+            $adm_stmt->execute();
+            $adm_res = $adm_stmt->get_result()->fetch_assoc();
+            $adm_stmt->close();
+            $is_direct_entry = (($adm_res['admission_type'] ?? '') === 'direct_2nd_year');
+        }
+
         $items = [];
-        $i_stmt = $this->conn->prepare("SELECT label, amount FROM fee_plan_items WHERE plan_id = ? ORDER BY sort_order ASC");
-        $i_stmt->bind_param("i", $planId);
+        $i_stmt = $this->conn->prepare("SELECT pi.id, pi.label, pi.amount, pi.skip_for_direct_entry
+                                        FROM fee_plan_items pi
+                                        JOIN fee_plans fp ON pi.plan_id = fp.id
+                                        WHERE pi.plan_id = ? AND fp.institution_id = ?
+                                        ORDER BY pi.sort_order ASC, pi.id ASC");
+        $i_stmt->bind_param("ii", $planId, $this->institutionId);
         $i_stmt->execute();
         $res = $i_stmt->get_result();
-        while ($row = $res->fetch_assoc()) $items[] = $row;
+        while ($row = $res->fetch_assoc()) {
+            if ($is_direct_entry && !empty($row['skip_for_direct_entry'])) {
+                continue;
+            }
+            unset($row['skip_for_direct_entry']);
+            $items[] = $row;
+        }
         $i_stmt->close();
+
+        if ($is_direct_entry) {
+            $plan['total_amount'] = (string)round((float)array_sum(array_column($items, 'amount')), 2);
+        }
 
         return ['status' => 'success', 'plan' => $plan, 'items' => $items];
     }

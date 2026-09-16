@@ -49,6 +49,14 @@
                             <label class="form-label-pro">Father Name</label>
                             <input type="text" class="form-control-pro" name="father_name" id="edit_father_name">
                         </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Father CNIC</label>
+                            <input type="text" class="form-control-pro" name="father_cnic" id="edit_father_cnic">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Father Profession</label>
+                            <input type="text" class="form-control-pro" name="father_profession" id="edit_father_profession">
+                        </div>
 
                         <div class="col-md-4">
                             <label class="form-label-pro">Class</label>
@@ -75,6 +83,21 @@
                         <div class="col-md-4">
                             <label class="form-label-pro">CNIC / ID Card</label>
                             <input type="text" class="form-control-pro" name="cnic" id="edit_cnic">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Religion</label>
+                            <select class="form-control-pro" name="religion" id="edit_religion">
+                                <option value="">Select Religion...</option>
+                                <option value="Islam">Islam</option>
+                                <option value="Christianity">Christianity</option>
+                                <option value="Hinduism">Hinduism</option>
+                                <option value="Sikhism">Sikhism</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Admission / Form No</label>
+                            <input type="text" class="form-control-pro" name="admission_form_no" id="edit_admission_form_no">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label-pro">Email Address</label>
@@ -112,18 +135,47 @@
                             <input type="hidden" name="department_id" id="edit_department_id_hidden">
                             <input type="hidden" name="technology_id" id="edit_technology_id_hidden">
                         <?php endif; ?>
-                        <div class="col-md-6">
-                            <label class="form-label-pro text-primary fw-bold">Assigned Fee Plan</label>
-                            <select class="form-select rounded-3 border-primary" name="fee_plan_id" id="edit_fee_plan_id">
-                                <option value="">-- No Plan Assigned --</option>
-                                <?php foreach ($all_fee_plans as $plan): ?>
-                                    <option value="<?php echo (int)$plan['id']; ?>"
-                                        data-short-code="<?php echo htmlspecialchars($plan['short_code'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                        data-total-amount="<?php echo (float)($plan['total_amount'] ?? 0); ?>">
-                                        <?php echo htmlspecialchars($plan['formatted_label'] ?? ($plan['name'] . ' (' . ucfirst($plan['plan_type']) . ')')); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
+                        <div class="col-12">
+                            <div class="fee-plans-builder-card mb-3">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom border-light-subtle">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="fee-plans-header-icon">
+                                            <i class="fas fa-file-invoice-dollar"></i>
+                                        </div>
+                                        <div>
+                                            <label class="form-label small text-dark fw-bold mb-0" style="font-size: 0.925rem;">Assigned Fee Plans</label>
+                                            <div class="text-muted" style="font-size: 0.775rem;">Manage student fee packages (e.g. Admission Package + Tuition Plan)</div>
+                                        </div>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5" id="btnEditAddFeePlanRow">
+                                        <span>Add Fee Plan</span>
+                                    </button>
+                                </div>
+                                
+                                <div id="editFeePlansRowsContainer" class="d-flex flex-column gap-2 mt-2">
+                                    <!-- Dynamic rows will be inserted here -->
+                                </div>
+                                <div id="editFeePlansEmptyNotice" class="fee-plan-empty-box">
+                                    <i class="fas fa-tags fa-2x text-muted mb-2 d-block opacity-50"></i>
+                                    <div class="fw-semibold text-dark mb-1">No fee plans assigned yet</div>
+                                    <div class="small text-muted">Click <strong>"Add Fee Plan"</strong> above to assign an admission package or tuition plan.</div>
+                                </div>
+                                <div id="editFeePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
+                                    <div>
+                                        <span class="fee-plan-summary-label">Total Payable</span>
+                                        <strong id="editFeePlansTotalAmount">Rs. 0</strong>
+                                    </div>
+                                    <div>
+                                        <span class="fee-plan-summary-label">First Invoice</span>
+                                        <strong id="editFeePlansFirstInvoiceAmount">Rs. 0</strong>
+                                    </div>
+                                    <div>
+                                        <span class="fee-plan-summary-label">Installments</span>
+                                        <strong id="editFeePlansInstallmentSummary">None</strong>
+                                    </div>
+                                </div>
+                                <input type="hidden" name="fee_plan_id" id="edit_fee_plan_id">
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label-pro">Residential Address</label>
@@ -148,3 +200,7 @@
         </div>
     </div>
 </div>
+<script nonce="<?php echo CSP_NONCE; ?>">
+    window.INST_CURRENCY_SYMBOL = <?php echo json_encode(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'); ?>;
+    window.allFeePlansData = <?php echo json_encode($all_fee_plans ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+</script>

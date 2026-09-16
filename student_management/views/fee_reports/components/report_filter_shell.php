@@ -38,11 +38,9 @@ $hasSecondaryRow = !empty($searchField) || !empty($filter_has_secondary_row);
             <?php if (!$hasSecondaryRow): ?>
             <div class="col-12 col-sm-auto d-flex align-items-end gap-2 ms-auto mt-2 mt-sm-0">
                 <button type="submit" <?= !empty($submitId) ? 'id="' . htmlspecialchars($submitId, ENT_QUOTES, 'UTF-8') . '"' : '' ?> class="btn report-btn-filter text-nowrap" title="<?= htmlspecialchars($submitTitle, ENT_QUOTES, 'UTF-8') ?>">
-                    <i class="fas fa-filter font-size-12 me-1.5"></i>
                     <span><?= htmlspecialchars($submitText, ENT_QUOTES, 'UTF-8') ?></span>
                 </button>
                 <a href="<?= htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn report-btn-reset text-nowrap" id="<?= htmlspecialchars($resetId, ENT_QUOTES, 'UTF-8') ?>" title="<?= htmlspecialchars($resetTitle, ENT_QUOTES, 'UTF-8') ?>" data-fee-report-reset>
-                    <i class="fas fa-redo font-size-12 me-1"></i>
                     <span>Reset</span>
                 </a>
             </div>
@@ -50,18 +48,16 @@ $hasSecondaryRow = !empty($searchField) || !empty($filter_has_secondary_row);
         </div>
 
         <?php if ($hasSecondaryRow): ?>
-        <!-- Row 2: Full-width Search Bar + Filter & Reset Buttons -->
-        <div class="report-filter-row-secondary d-flex flex-wrap align-items-center gap-2">
+        <!-- Row 2: Search Bar + Filter & Reset Buttons in ONE Row -->
+        <div class="report-filter-row-secondary d-flex flex-nowrap align-items-center gap-2">
             <div class="report-search-box flex-grow-1">
                 <i class="fas fa-search"></i>
                 <input type="text" class="report-search-input" name="<?= htmlspecialchars((string)$searchField, ENT_QUOTES, 'UTF-8') ?>" id="<?= htmlspecialchars((string)$searchId, ENT_QUOTES, 'UTF-8') ?>" placeholder="<?= htmlspecialchars((string)$searchPlaceholder, ENT_QUOTES, 'UTF-8') ?>" value="<?= htmlspecialchars((string)$searchVal, ENT_QUOTES, 'UTF-8') ?>">
             </div>
             <button type="submit" <?= !empty($submitId) ? 'id="' . htmlspecialchars($submitId, ENT_QUOTES, 'UTF-8') . '"' : '' ?> class="btn report-btn-filter text-nowrap" title="<?= htmlspecialchars($submitTitle, ENT_QUOTES, 'UTF-8') ?>">
-                <i class="fas fa-filter font-size-12 me-1.5"></i>
                 <span><?= htmlspecialchars($submitText, ENT_QUOTES, 'UTF-8') ?></span>
             </button>
             <a href="<?= htmlspecialchars($resetUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn report-btn-reset text-nowrap" id="<?= htmlspecialchars($resetId, ENT_QUOTES, 'UTF-8') ?>" title="<?= htmlspecialchars($resetTitle, ENT_QUOTES, 'UTF-8') ?>" data-fee-report-reset>
-                <i class="fas fa-redo font-size-12 me-1"></i>
                 <span>Reset</span>
             </a>
         </div>

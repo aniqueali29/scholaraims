@@ -91,6 +91,8 @@ $q_inv             = $overview['q_inv'];
 $f_sess            = $overview['f_sess'];
 $f_status          = $overview['f_status'];
 $filter_dt         = $overview['filter_dt'];
+$feeInvoicesJsFile = __DIR__ . '/assets/js/fee_invoices.js';
+$feeInvoicesJsVersion = getAssetVersion() . '_' . (file_exists($feeInvoicesJsFile) ? filemtime($feeInvoicesJsFile) : '1');
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -155,7 +157,7 @@ window.institutionName = <?php echo json_encode($institution['institution_name']
 window.institutionAddress = <?php echo json_encode($institution['address'] ?? ''); ?>;
 window.institutionLogo = <?php echo json_encode(!empty($institution['logo_path']) ? '../' . ltrim($institution['logo_path'], '/') : ''); ?>;
 </script>
-<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_invoices.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_invoices.js?v=<?php echo htmlspecialchars($feeInvoicesJsVersion, ENT_QUOTES, 'UTF-8'); ?>"></script>
 
 <?php 
 if (!$isAjax): ?>

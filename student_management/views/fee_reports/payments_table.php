@@ -28,8 +28,78 @@ $averagePayment = $receiptCount > 0 ? ($total_collected / $receiptCount) : 0.0;
 
 
 // -------------------------------------------------------------
-// 2. KPI Summary Strip
+// 1. Filter Panel (Standard 2-Row Filter Card Shell)
 // -------------------------------------------------------------
+$filter_form_id = 'paymentRegisterFilterForm';
+$filter_form_action = 'fee_reports.php';
+$filter_form_method = 'GET';
+$filter_hidden_fields = [
+    'report' => 'payments',
+    'tab'    => 'collections',
+];
+$filter_reset_url = 'fee_reports.php?report=payments';
+$filter_reset_id = 'paymentRegisterResetBtn';
+$filter_reset_title = 'Reset Filters';
+$filter_submit_title = 'Apply Filters';
+$filter_submit_text = 'Filter';
+$filter_submit_id = 'paymentFilterSubmitBtn';
+
+$selected_method = $_GET['payment_method'] ?? 'all';
+$selected_tech_id = isset($_GET['payments_technology_id']) ? (int)$_GET['payments_technology_id'] : 0;
+$techOptions = $available_technologies ?? [];
+
+// Search bar configuration for Row 2
+$search_name = 'payments_search';
+$search_value = $_GET['payments_search'] ?? $_GET['search'] ?? '';
+$search_placeholder = 'Search student by name, roll number, challan, or receipt #...';
+$search_id = 'paymentsFilterSearch';
+
+ob_start();
+?>
+<div class="col-12 col-sm-6 col-md-3 col-lg-2">
+    <label for="paymentsFilterStartDate" class="report-filter-label">From Date</label>
+    <input type="date" class="form-control report-form-control" id="paymentsFilterStartDate" name="start_date" value="<?= htmlspecialchars($start_date ?? date('Y-m-01'), ENT_QUOTES, 'UTF-8') ?>">
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-2">
+    <label for="paymentsFilterEndDate" class="report-filter-label">To Date</label>
+    <input type="date" class="form-control report-form-control" id="paymentsFilterEndDate" name="end_date" value="<?= htmlspecialchars($end_date ?? date('Y-m-t'), ENT_QUOTES, 'UTF-8') ?>">
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-3">
+    <label for="paymentsFilterSession" class="report-filter-label">Academic Session</label>
+    <select class="form-select report-form-control" id="paymentsFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-3">
+    <label for="paymentsFilterTechnology" class="report-filter-label">Program / Tech</label>
+    <select class="form-select report-form-control" id="paymentsFilterTechnology" name="payments_technology_id">
+        <option value="0">All Programs</option>
+        <?php foreach ($techOptions as $t): ?>
+            <option value="<?= (int)$t['id'] ?>" <?= ($selected_tech_id === (int)$t['id']) ? 'selected' : '' ?>>
+                <?= htmlspecialchars($t['name'], ENT_QUOTES, 'UTF-8') ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-2">
+    <label for="paymentsFilterMethod" class="report-filter-label">Method</label>
+    <select class="form-select report-form-control" id="paymentsFilterMethod" name="payment_method">
+        <option value="all" <?= $selected_method === 'all' ? 'selected' : '' ?>>All Methods</option>
+        <option value="cash" <?= $selected_method === 'cash' ? 'selected' : '' ?>>Cash</option>
+        <option value="bank" <?= $selected_method === 'bank' ? 'selected' : '' ?>>Bank</option>
+        <option value="bank_transfer" <?= $selected_method === 'bank_transfer' ? 'selected' : '' ?>>Bank Transfer</option>
+        <option value="online" <?= $selected_method === 'online' ? 'selected' : '' ?>>Online</option>
+    </select>
+</div>
+<?php
+$filter_fields_html = ob_get_clean();
+
+include __DIR__ . '/components/report_filter_shell.php';
+
 $report_kpis = [
     [
         'title'      => 'Total Collections',

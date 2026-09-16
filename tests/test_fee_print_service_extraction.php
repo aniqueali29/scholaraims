@@ -136,9 +136,9 @@ print_test_assert(!$feeRef->hasMethod('formatChallanSerial'), "FeeService no lon
 // 2. The extracted private implementation must not remain duplicated in FeeService.
 print_test_assert(!$feeRef->hasMethod('convertSubNumberToWords'), "FeeService no longer duplicates convertSubNumberToWords");
 
-// 3. Verify total public methods on FeeService remains strictly 86
+// 3. Verify total public methods on FeeService remains strictly 87
 $feePublicCount = count($feeRef->getMethods(ReflectionMethod::IS_PUBLIC));
-print_test_assert($feePublicCount === 86, "FeeService public API remains strictly 86 methods (actual: $feePublicCount)");
+print_test_assert($feePublicCount === 87, "FeeService public API remains strictly 87 methods (actual: $feePublicCount)");
 
 // 4. Verify FeeService retains all extracted domain properties
 print_test_assert($feeRef->hasProperty('settingsService'), "FeeService retains Phase 2.1 property \$settingsService");
@@ -182,9 +182,14 @@ $sampleRow = [
     'challan_sequence_no' => 42
 ];
 
-// Empty pattern fallback: ymd + pad6(invoice_id)
+// Empty pattern prefers the stored voucher/consumer number
 $defaultSerial = FeePrintService::formatChallanSerial($sampleRow, '');
-print_test_assert($defaultSerial === '261015000123', "Empty pattern generates ymd + 6-digit invoice id (got: $defaultSerial)");
+print_test_assert($defaultSerial === 'CONS789', "Empty pattern uses consumer number as voucher code (got: $defaultSerial)");
+
+$sampleRowWithRollVoucher = $sampleRow;
+$sampleRowWithRollVoucher['roll_voucher_no'] = '25-CIT-2_1';
+$rollSerial = FeePrintService::formatChallanSerial($sampleRowWithRollVoucher, '');
+print_test_assert($rollSerial === '25-CIT-2_1', "Empty pattern prefers roll-based voucher code (got: $rollSerial)");
 
 // Custom pattern replacement
 $pattern = 'INV-{YEAR_4}-{MONTH}-{SEQ_PAD4}';
@@ -200,6 +205,9 @@ print_test_assert($allSerial === '26/456/CONS789/000042', "Pattern replaces YEAR
 $rowNoSeq = ['invoice_id' => 77, 'issue_date' => '2026-05-01'];
 $fallbackSeq = FeePrintService::formatChallanSerial($rowNoSeq, 'SEQ:{SEQ}');
 print_test_assert($fallbackSeq === 'SEQ:77', "Missing sequence number falls back to invoice_id");
+
+$fallbackDefault = FeePrintService::formatChallanSerial($rowNoSeq, '');
+print_test_assert($fallbackDefault === '260501000077', "Empty pattern still falls back to ymd + invoice id when consumer number is missing");
 
 // =========================================================================
 // SECTION 6: Unit Tests - parseChallanCopies

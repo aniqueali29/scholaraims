@@ -98,6 +98,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
         exit;
     }
 
+    if ($fetch_action === 'student_fee_plans') {
+        $sid = intval($_POST['student_id'] ?? 0);
+        echo json_encode($studentService->getStudentFeePlanAssignments($sid));
+        exit;
+    }
+
     echo json_encode(['error' => 'Invalid action']);
     exit;
 }
@@ -108,6 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
 $message = '';
 $messageType = '';
 $auto_download_csv = null;
+$import_details = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
@@ -169,6 +176,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $res = $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $is_restricted_role, $email, $filterOpts['technologies'], $filterOpts['departments']);
             $message = $res['message'];
             $messageType = $res['status'];
+            $import_details = $res['details'] ?? [];
             if (!empty($res['csv'])) {
                 $auto_download_csv = $res['csv'];
             }

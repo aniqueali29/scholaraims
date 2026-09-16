@@ -15,6 +15,8 @@
 define('SUPPRESS_ERROR_HANDLER', true);
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/StudentService.php';
+require_once __DIR__ . '/../includes/AttachmentService.php';
+require_once __DIR__ . '/../includes/FeePaymentService.php';
 require_once __DIR__ . '/../includes/url_helpers.php';
 
 echo "=== Running Dedicated Add Student Page & Service Test Suite ===\n\n";
@@ -76,6 +78,11 @@ $planStmt->bind_param('is', $instIdA, $planNameA);
 $planStmt->execute();
 $planIdA = (int)$conn->insert_id;
 
+$planNameA2 = "PlanA-Tuition-{$suffix}";
+$planStmt->bind_param('is', $instIdA, $planNameA2);
+$planStmt->execute();
+$planIdA2 = (int)$conn->insert_id;
+
 $planNameB = "PlanB-{$suffix}";
 $planStmt->bind_param('is', $instIdB, $planNameB);
 $planStmt->execute();
@@ -94,6 +101,10 @@ try {
         'roll_no' => $rollNoA1,
         'name' => 'Alice Anderson',
         'father_name' => 'Robert Anderson',
+        'father_cnic' => '42101-1234567-1',
+        'father_profession' => 'Engineer',
+        'religion' => 'Islam',
+        'admission_form_no' => "FORM-{$suffix}",
         'gender' => 'Female',
         'dob' => '2005-04-12',
         'cnic' => '12345-6789012-3',
@@ -110,14 +121,19 @@ try {
     assertTest(($resA1['status'] ?? '') === 'success', "Tenant A registered student with all personal, academic, and fee fields");
 
     // Verify record in database
-    $chkStmt = $conn->prepare("SELECT id, roll_no, name, fee_plan_id, status, username FROM students WHERE institution_id = ? AND roll_no = ?");
+    $chkStmt = $conn->prepare("SELECT id, roll_no, name, father_cnic, father_profession, religion, admission_form_no, fee_plan_id, status, username FROM students WHERE institution_id = ? AND roll_no = ?");
     $chkStmt->bind_param('is', $instIdA, $rollNoA1);
     $chkStmt->execute();
     $rowA1 = $chkStmt->get_result()->fetch_assoc();
     $chkStmt->close();
 
     assertTest(!empty($rowA1['id']), "Student row found in database for Tenant A");
+    assertTest(($rowA1['father_cnic'] ?? '') === '42101-1234567-1', "Father CNIC persisted");
+    assertTest(($rowA1['father_profession'] ?? '') === 'Engineer', "Father profession persisted");
+    assertTest(($rowA1['religion'] ?? '') === 'Islam', "Religion persisted");
+    assertTest(($rowA1['admission_form_no'] ?? '') === "FORM-{$suffix}", "Admission/Form No persisted");
     assertTest(($rowA1['fee_plan_id'] ?? 0) == $planIdA, "Assigned fee plan correctly persisted");
+    assertTest(($rowA1['status'] ?? '') === 'pending_payment', "Student with generated invoice starts as Pending Payment");
     assertTest(!empty($rowA1['username']), "Username provisioned for student: " . ($rowA1['username'] ?? ''));
 
     // Verify user login account in users table
@@ -128,6 +144,56 @@ try {
     $uStmt->close();
 
     assertTest(!empty($userRow['id']) && $userRow['role'] === 'student', "Student user account created in users table with role 'student'");
+
+    $blockedStmt = $conn->prepare("SELECT blocked FROM users WHERE institution_id = ? AND username = ?");
+    $blockedStmt->bind_param('is', $instIdA, $rowA1['username']);
+    $blockedStmt->execute();
+    $blocked = (int)($blockedStmt->get_result()->fetch_assoc()['blocked'] ?? 0);
+    $blockedStmt->close();
+    assertTest($blocked === 1, "Pending Payment student portal account is blocked until first payment");
+
+    $invoiceStmt = $conn->prepare("SELECT id, total_amount FROM fee_invoices WHERE institution_id = ? AND student_id = ? ORDER BY id ASC LIMIT 1");
+    $invoiceStmt->bind_param('ii', $instIdA, $rowA1['id']);
+    $invoiceStmt->execute();
+    $firstInvoice = $invoiceStmt->get_result()->fetch_assoc();
+    $invoiceStmt->close();
+
+    $paymentService = new FeePaymentService($conn, $instIdA, $sessIdA);
+    $payRes = $paymentService->recordPayment((int)$firstInvoice['id'], (float)$firstInvoice['total_amount'], 'cash', (int)$userRow['id'], $emailA, ['institution_name' => $nameA], date('Y-m-d'));
+    assertTest(($payRes['status'] ?? '') === 'success', "First invoice payment records successfully");
+
+    $activeStmt = $conn->prepare("SELECT s.status, u.blocked FROM students s JOIN users u ON u.username = s.username AND u.institution_id = s.institution_id WHERE s.institution_id = ? AND s.id = ?");
+    $activeStmt->bind_param('ii', $instIdA, $rowA1['id']);
+    $activeStmt->execute();
+    $activated = $activeStmt->get_result()->fetch_assoc();
+    $activeStmt->close();
+    assertTest(($activated['status'] ?? '') === 'active' && (int)($activated['blocked'] ?? 1) === 0, "First paid invoice activates student and unlocks portal account");
+
+    $uploadRoll = "ROLL-IMG-{$suffix}";
+    $tmpPng = tempnam(sys_get_temp_dir(), 'student-photo-') . '.png';
+    file_put_contents($tmpPng, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII='));
+    $resPhoto = $serviceA->addStudent([
+        'roll_no' => $uploadRoll,
+        'name' => 'Image Upload Student',
+        'enrollment_date' => date('Y-m-d')
+    ], [
+        'student_image' => [
+            'name' => 'student.png',
+            'type' => 'image/png',
+            'tmp_name' => $tmpPng,
+            'error' => UPLOAD_ERR_OK,
+            'size' => filesize($tmpPng)
+        ]
+    ], null, false, $emailA);
+    assertTest(($resPhoto['status'] ?? '') === 'success', "Student registration accepts secure profile photograph upload");
+
+    $imgStmt = $conn->prepare("SELECT student_image FROM students WHERE institution_id = ? AND roll_no = ?");
+    $imgStmt->bind_param('is', $instIdA, $uploadRoll);
+    $imgStmt->execute();
+    $imageName = (string)($imgStmt->get_result()->fetch_assoc()['student_image'] ?? '');
+    $imgStmt->close();
+    assertTest($imageName !== '' && $imageName !== 'student_default.png' && file_exists(__DIR__ . '/../uploads/student_images/' . basename($imageName)), "Uploaded student image saved to student_images storage");
+    assertTest(AttachmentService::resolveFilePath($imageName) !== null, "Uploaded student image resolves for profile display");
 
     // --------------------------------------------------------------------------
     // 3. Validation Rules
@@ -178,7 +244,98 @@ try {
     assertTest(($resCrossPlan['status'] ?? '') === 'error', "Tenant A blocked from assigning Tenant B's fee plan (cross-tenant rejection)");
 
     // --------------------------------------------------------------------------
-    // 4. Routing Helper & File Integrity Assertions
+    // 4. CSV Import with profile fields and multiple fee plans
+    // --------------------------------------------------------------------------
+    $importRoll = "CSV-A1-{$suffix}";
+    $csvPath = tempnam(sys_get_temp_dir(), 'student-import-');
+    $csvHandle = fopen($csvPath, 'w');
+    fputcsv($csvHandle, [
+        'Roll No', 'Name', 'Father Name', 'Father CNIC', 'Father Profession', 'Religion', 'Admission/Form No',
+        'Gender', 'DOB', 'Address', 'CNIC', 'Phone', 'Parent Phone', 'Class', 'Section', 'Email',
+        'Technology', 'Program Group', 'Enrollment Date',
+        'Fee Plan 1', 'Billing Mode 1', 'Installments 1', 'First Due Date 1',
+        'Fee Plan 2', 'Billing Mode 2', 'Installments 2', 'First Due Date 2'
+    ]);
+    fputcsv($csvHandle, [
+        $importRoll, 'Csv Import Student', 'Csv Father', '42101-7654321-0', 'Business Owner', 'Islam', "CSV-FORM-{$suffix}",
+        'Male', '2005-08-20', 'Import Street', '42101-9999999-9', '+923001111111', '+923002222222', '1st Year', 'A', "csv_{$suffix}@example.invalid",
+        '', '', date('Y-m-d'),
+        $planNameA, 'one_time', '', date('Y-m-d'),
+        $planNameA, 'annual', '', date('Y-m-d')
+    ]);
+    fclose($csvHandle);
+
+    $importRes = $serviceA->importCsv([
+        'name' => 'students.csv',
+        'type' => 'text/csv',
+        'tmp_name' => $csvPath,
+        'error' => UPLOAD_ERR_OK,
+        'size' => filesize($csvPath)
+    ], null, false, $emailA, [], []);
+    @unlink($csvPath);
+
+    assertTest(($importRes['status'] ?? '') === 'success' && (int)($importRes['imported'] ?? 0) === 0, "CSV import rejects duplicate fee plan columns safely");
+    assertTest(str_contains(implode(' ', $importRes['details'] ?? []), 'Duplicate fee plan assignment'), "CSV import reports duplicate fee plan reason");
+
+    $importRoll = "CSV-A2-{$suffix}";
+    $csvPath = tempnam(sys_get_temp_dir(), 'student-import-');
+    $csvHandle = fopen($csvPath, 'w');
+    fputcsv($csvHandle, [
+        'Roll No', 'Name', 'Father Name', 'Father CNIC', 'Father Profession', 'Religion', 'Admission/Form No',
+        'Gender', 'DOB', 'Address', 'CNIC', 'Phone', 'Parent Phone', 'Class', 'Section', 'Email',
+        'Technology', 'Program Group', 'Enrollment Date',
+        'Fee Plan 1', 'Billing Mode 1', 'Installments 1', 'First Due Date 1',
+        'Fee Plan 2', 'Billing Mode 2', 'Installments 2', 'First Due Date 2'
+    ]);
+    fputcsv($csvHandle, [
+        $importRoll, 'Csv Import Student', 'Csv Father', '42101-7654321-0', 'Business Owner', 'Islam', "CSV-FORM-{$suffix}",
+        'Male', '2005-08-20', 'Import Street', '42101-9999999-9', '+923001111111', '+923002222222', '1st Year', 'A', "csv2_{$suffix}@example.invalid",
+        '', '', date('Y-m-d'),
+        $planNameA, 'one_time', '', date('Y-m-d'),
+        $planNameA2, 'installments', '8', date('Y-m-d')
+    ]);
+    fclose($csvHandle);
+
+    $importRes = $serviceA->importCsv([
+        'name' => 'students.csv',
+        'type' => 'text/csv',
+        'tmp_name' => $csvPath,
+        'error' => UPLOAD_ERR_OK,
+        'size' => filesize($csvPath)
+    ], null, false, $emailA, [], []);
+    @unlink($csvPath);
+
+    assertTest(($importRes['status'] ?? '') === 'success' && (int)($importRes['imported'] ?? 0) === 1, "CSV import accepts new profile fields and fee plan assignment columns");
+    assertTest(str_contains(implode(' ', $importRes['details'] ?? []), "Row 2 imported: {$importRoll}"), "CSV import reports successful row details");
+
+    $impStmt = $conn->prepare("SELECT id, father_cnic, father_profession, religion, admission_form_no, fee_plan_id FROM students WHERE institution_id = ? AND roll_no = ?");
+    $impStmt->bind_param('is', $instIdA, $importRoll);
+    $impStmt->execute();
+    $importedStudent = $impStmt->get_result()->fetch_assoc();
+    $impStmt->close();
+
+    assertTest(($importedStudent['father_cnic'] ?? '') === '42101-7654321-0', "CSV import persisted Father CNIC");
+    assertTest(($importedStudent['father_profession'] ?? '') === 'Business Owner', "CSV import persisted Father Profession");
+    assertTest(($importedStudent['religion'] ?? '') === 'Islam', "CSV import persisted Religion");
+    assertTest(($importedStudent['admission_form_no'] ?? '') === "CSV-FORM-{$suffix}", "CSV import persisted Admission/Form No");
+    assertTest((int)($importedStudent['fee_plan_id'] ?? 0) === $planIdA2, "CSV import persisted tuition plan as primary fee plan ID");
+
+    $assignmentStmt = $conn->prepare("SELECT COUNT(*) AS total FROM student_fee_plan_assignments WHERE institution_id = ? AND student_id = ?");
+    $assignmentStmt->bind_param('ii', $instIdA, $importedStudent['id']);
+    $assignmentStmt->execute();
+    $assignmentCount = (int)($assignmentStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $assignmentStmt->close();
+    assertTest($assignmentCount === 2, "CSV import created both student fee plan assignments");
+
+    $invoiceStmt = $conn->prepare("SELECT COUNT(*) AS total FROM fee_invoices WHERE institution_id = ? AND student_id = ?");
+    $invoiceStmt->bind_param('ii', $instIdA, $importedStudent['id']);
+    $invoiceStmt->execute();
+    $invoiceCount = (int)($invoiceStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $invoiceStmt->close();
+    assertTest($invoiceCount >= 9, "CSV import generated one admission invoice plus tuition installment invoices");
+
+    // --------------------------------------------------------------------------
+    // 5. Routing Helper & File Integrity Assertions
     // --------------------------------------------------------------------------
     $cleanRoute = getCleanModuleRoute('student_create.php');
     assertTest($cleanRoute === 'students/create', "getCleanModuleRoute('student_create.php') maps to 'students/create'");
@@ -203,6 +360,14 @@ try {
     // Teardown: Clean up test records
     // --------------------------------------------------------------------------
     echo "\nCleaning up test records...\n";
+    $imgCleanupRes = $conn->query("SELECT student_image FROM students WHERE institution_id IN ($instIdA, $instIdB) AND student_image IS NOT NULL AND student_image != '' AND student_image != 'student_default.png'");
+    while ($imgCleanupRes && ($imgRow = $imgCleanupRes->fetch_assoc())) {
+        $imgPath = __DIR__ . '/../uploads/student_images/' . basename((string)$imgRow['student_image']);
+        if (is_file($imgPath)) @unlink($imgPath);
+    }
+    $conn->query("DELETE FROM student_fee_plan_assignments WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM fee_invoice_items WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM fee_invoices WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM users WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM students WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM fee_plans WHERE institution_id IN ($instIdA, $instIdB)");

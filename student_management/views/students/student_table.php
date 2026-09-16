@@ -31,11 +31,12 @@
                     <div class="d-flex align-items-start">
                         <div class="student-avatar-wrap flex-shrink-0 me-3 position-relative">
                             <?php 
-                                $img_p = (!empty($student['student_image']) && $student['student_image'] !== 'placeholder.png' && class_exists('AttachmentService') && AttachmentService::resolveFilePath(basename($student['student_image']))) 
-                                    ? "../api/view_attachment.php?file=" . urlencode($student['student_image']) 
+                                $imageFile = basename((string)($student['student_image'] ?? ''));
+                                $img_p = ($imageFile !== '' && !in_array($imageFile, ['placeholder.png', 'student_default.png'], true) && class_exists('AttachmentService') && AttachmentService::resolveFilePath($imageFile)) 
+                                    ? (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '../') . "attachment/" . rawurlencode($imageFile) 
                                     : "assets/img/student_default.png";
                             ?>
-                            <img src="<?php echo $img_p; ?>" class="student-avatar-img shadow-sm" alt="Student" loading="lazy" decoding="async">
+                            <img src="<?php echo htmlspecialchars($img_p, ENT_QUOTES, 'UTF-8'); ?>" class="student-avatar-img shadow-sm" alt="Student" loading="lazy" decoding="async">
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
                             
@@ -48,7 +49,9 @@
                                 <span class="badge-pro badge-pro-blue">
                                     <?php echo htmlspecialchars($student['roll_no']); ?>
                                 </span>
-                                 <?php if (($student['status'] ?? 'active') === 'suspended'): ?>
+                                 <?php if (($student['status'] ?? 'active') === 'pending_payment'): ?>
+                                     <span class="badge-pro badge-pro-gold">PENDING PAYMENT</span>
+                                 <?php elseif (($student['status'] ?? 'active') === 'suspended'): ?>
                                      <span class="badge-pro badge-pro-red">SUSPENDED</span>
                                  <?php elseif (($student['status'] ?? 'active') === 'graduated'): ?>
                                      <span class="badge-pro badge-pro-gold">GRADUATED</span>
@@ -77,10 +80,14 @@
                                      data-roll="<?php echo htmlspecialchars($student['roll_no']); ?>"
                                      data-name="<?php echo htmlspecialchars($student['name']); ?>"
                                      data-father="<?php echo htmlspecialchars($student['father_name'] ?? ''); ?>"
+                                     data-father_cnic="<?php echo htmlspecialchars($student['father_cnic'] ?? ''); ?>"
+                                     data-father_profession="<?php echo htmlspecialchars($student['father_profession'] ?? ''); ?>"
                                      data-gender="<?php echo htmlspecialchars($student['gender'] ?? ''); ?>"
                                      data-dob="<?php echo htmlspecialchars($student['dob'] ?? ''); ?>"
                                      data-address="<?php echo htmlspecialchars($student['address'] ?? ''); ?>"
                                      data-cnic="<?php echo htmlspecialchars($student['cnic'] ?? ''); ?>"
+                                     data-religion="<?php echo htmlspecialchars($student['religion'] ?? ''); ?>"
+                                     data-admission_form_no="<?php echo htmlspecialchars($student['admission_form_no'] ?? ''); ?>"
                                      data-email="<?php echo htmlspecialchars($student['email'] ?? ''); ?>"
                                      data-phone="<?php echo htmlspecialchars($student['phone'] ?? ''); ?>"
                                      data-parent_phone="<?php echo htmlspecialchars($student['parent_phone'] ?? ''); ?>"

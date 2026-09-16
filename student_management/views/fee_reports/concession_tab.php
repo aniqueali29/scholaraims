@@ -263,7 +263,7 @@ ob_start();
                     $empty_icon_color = 'icon-warning';
                     $empty_title = 'No Concession Records Found';
                     $empty_desc = 'No student fee concessions or freeship allocations match the current filter selection.';
-                    $empty_actions_html = '<a href="fee_reports.php?report=concessions" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" data-fee-report-reset><i class="fas fa-undo me-1"></i> Reset Filters</a>';
+                    $empty_actions_html = '<a href="fee_reports.php?report=concessions" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" data-fee-report-reset>Reset Filters</a>';
                     include __DIR__ . '/components/report_empty_state.php';
                     ?>
                 </td>

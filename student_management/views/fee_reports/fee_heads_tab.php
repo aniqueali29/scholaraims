@@ -32,6 +32,64 @@ $isMixedVal = ($isLineItemizedVal === 'mixed');
 $isItemizedVal = ($isLineItemizedVal === true || $isLineItemizedVal === 1 || $isLineItemizedVal === '1');
 
 // -------------------------------------------------------------
+// 1. Filter Panel (Standard 2-Row Filter Card Shell)
+// -------------------------------------------------------------
+$filter_form_id = 'feeHeadsFilterForm';
+$filter_form_action = 'fee_reports.php';
+$filter_form_method = 'GET';
+$filter_hidden_fields = [
+    'report' => 'fee-heads',
+    'tab'    => 'fee-heads',
+];
+$filter_reset_url = 'fee_reports.php?report=fee-heads';
+$filter_reset_id = 'feeHeadsResetBtn';
+$filter_reset_title = 'Reset Filters';
+$filter_submit_title = 'Apply Filters';
+$filter_submit_text = 'Filter';
+$filter_submit_id = 'feeHeadsFilterSubmitBtn';
+
+$selected_category = $_GET['category'] ?? $_GET['fee_heads_category'] ?? 'all';
+
+// Search bar configuration for Row 2
+$search_name = 'fee_heads_search';
+$search_value = $_GET['fee_heads_search'] ?? $_GET['search'] ?? '';
+$search_placeholder = 'Search fee head title, invoice description, or category...';
+$search_id = 'feeHeadsFilterSearch';
+
+ob_start();
+?>
+<div class="col-12 col-sm-6 col-md-3 col-lg-2">
+    <label for="feeHeadsFilterStartDate" class="report-filter-label">From Date</label>
+    <input type="date" class="form-control report-form-control" id="feeHeadsFilterStartDate" name="start_date" value="<?= htmlspecialchars($start_date ?? date('Y-m-01'), ENT_QUOTES, 'UTF-8') ?>">
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-2">
+    <label for="feeHeadsFilterEndDate" class="report-filter-label">To Date</label>
+    <input type="date" class="form-control report-form-control" id="feeHeadsFilterEndDate" name="end_date" value="<?= htmlspecialchars($end_date ?? date('Y-m-t'), ENT_QUOTES, 'UTF-8') ?>">
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-4">
+    <label for="feeHeadsFilterSession" class="report-filter-label">Academic Session</label>
+    <select class="form-select report-form-control" id="feeHeadsFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
+
+<div class="col-12 col-sm-6 col-md-3 col-lg-4">
+    <label for="feeHeadsFilterCategory" class="report-filter-label">Classification Category</label>
+    <select class="form-select report-form-control" id="feeHeadsFilterCategory" name="category">
+        <option value="all" <?= $selected_category === 'all' ? 'selected' : '' ?>>All Classifications</option>
+        <option value="tuition_academic" <?= $selected_category === 'tuition_academic' ? 'selected' : '' ?>>Tuition &amp; Academic</option>
+        <option value="other_auxiliary" <?= $selected_category === 'other_auxiliary' ? 'selected' : '' ?>>Other &amp; Auxiliary</option>
+        <option value="sbte_board" <?= $selected_category === 'sbte_board' ? 'selected' : '' ?>><?= htmlspecialchars($boardLabel, ENT_QUOTES, 'UTF-8') ?> Exam Fees</option>
+    </select>
+</div>
+<?php
+$filter_fields_html = ob_get_clean();
+
+include __DIR__ . '/components/report_filter_shell.php';
+
+// -------------------------------------------------------------
 // 2. Informative Basis & Itemization Notice Banner
 // Preserved Selectors & Test Assertions:
 //   - .alert-info
@@ -297,7 +355,7 @@ include __DIR__ . '/components/report_content_shell.php';
     $empty_icon_color = 'icon-primary';
     $empty_title = 'No Fee Heads in Selected Category';
     $empty_desc = 'No billed invoice fee heads match the <strong id="feeHeadsEmptyCategoryName" class="text-dark">selected</strong> classification for this reporting period.';
-    $empty_actions_html = '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3.5 py-1.5 fw-semibold" id="feeHeadsResetFilterBtn"><i class="fas fa-undo me-1"></i> Show All Categories</button>';
+    $empty_actions_html = '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3.5 py-1.5 fw-semibold" id="feeHeadsResetFilterBtn">Show All Categories</button>';
     include __DIR__ . '/components/report_empty_state.php';
     ?>
 </div>

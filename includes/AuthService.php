@@ -212,12 +212,15 @@ class AuthService {
         $is_student = false;
         $resolved_student_id = null;
         if (!empty($db_username)) {
-            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE username = ? AND institution_id = ?");
+            $stu_q = $this->conn->prepare("SELECT id, status FROM students WHERE username = ? AND institution_id = ?");
             if ($stu_q) {
                 $stu_q->bind_param("si", $db_username, $institution_id);
                 $stu_q->execute();
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
+                    if (($stu_row['status'] ?? '') === 'pending_payment') {
+                        return ['success' => false, 'error' => 'Admission is pending first fee payment. Please pay the generated invoice to activate portal access.'];
+                    }
                     $resolved_student_id = $stu_row['id'];
                     $is_student = true;
                 }
@@ -226,12 +229,15 @@ class AuthService {
         }
 
         if (!$is_student && !empty($db_email)) {
-            $stu_q = $this->conn->prepare("SELECT id FROM students WHERE email = ? AND institution_id = ?");
+            $stu_q = $this->conn->prepare("SELECT id, status FROM students WHERE email = ? AND institution_id = ?");
             if ($stu_q) {
                 $stu_q->bind_param("si", $db_email, $institution_id);
                 $stu_q->execute();
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
+                    if (($stu_row['status'] ?? '') === 'pending_payment') {
+                        return ['success' => false, 'error' => 'Admission is pending first fee payment. Please pay the generated invoice to activate portal access.'];
+                    }
                     $resolved_student_id = $stu_row['id'];
                     $is_student = true;
                 }

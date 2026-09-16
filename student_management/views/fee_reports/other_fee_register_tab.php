@@ -200,7 +200,7 @@ ob_start();
                     $empty_icon_color = 'icon-primary';
                     $empty_title = 'No matching auxiliary or board/exam charges';
                     $empty_desc = 'No auxiliary, laboratory, or board exam charges match the selected filter criteria. Try adjusting the date range or program filters.';
-                    $empty_actions_html = '<a href="fee_reports.php?report=other-fees" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 fw-semibold"><i class="fas fa-undo me-1"></i> Reset Filters</a>';
+                    $empty_actions_html = '<a href="fee_reports.php?report=other-fees" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 fw-semibold">Reset Filters</a>';
                     include __DIR__ . '/components/report_empty_state.php';
                     ?>
                 </td>

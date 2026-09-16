@@ -207,23 +207,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         // --- Invoicing & Payments ---
         case 'create_invoice':
+            $feePlanId = !empty($_POST['fee_plan_id']) ? intval($_POST['fee_plan_id']) : null;
+            $selectedPlanItemIds = null;
+            if ($feePlanId !== null) {
+                $rawItemIds = $_POST['fee_plan_item_ids'] ?? [];
+                $selectedPlanItemIds = is_array($rawItemIds) ? array_map('intval', $rawItemIds) : [];
+            }
             $response = $feeService->createInvoice(
                 intval($_POST['student_id'] ?? 0),
                 trim($_POST['title'] ?? ''),
                 floatval($_POST['amount'] ?? 0),
                 $_POST['due_date'] ?? date('Y-m-d'),
-                !empty($_POST['fee_plan_id']) ? intval($_POST['fee_plan_id']) : null,
+                $feePlanId,
                 $userId,
                 $userEmail,
                 $institution,
-                $sms_settings
+                $sms_settings,
+                false,
+                $selectedPlanItemIds
             );
             break;
 
         case 'record_payment':
+            $invoiceId = intval($_POST['invoice_id'] ?? 0);
+            $amount = round(floatval($_POST['amount'] ?? 0), 2);
+            $balStmt = $conn->prepare("SELECT ROUND(total_amount - paid_amount, 2) AS balance FROM fee_invoices WHERE id = ? AND institution_id = ?");
+            if (!$balStmt) {
+                $response = ['status' => 'error', 'message' => 'Could not validate voucher balance.'];
+                break;
+            }
+            $balStmt->bind_param("ii", $invoiceId, $institution_id);
+            $balStmt->execute();
+            $balance = $balStmt->get_result()->fetch_assoc()['balance'] ?? null;
+            $balStmt->close();
+            if ($balance === null) {
+                $response = ['status' => 'error', 'message' => 'Invoice not found or access denied.'];
+                break;
+            }
+            if (abs($amount - round((float)$balance, 2)) > 0.005) {
+                $response = ['status' => 'error', 'message' => 'Payment amount must match the voucher balance exactly.'];
+                break;
+            }
             $response = $feeService->recordPayment(
-                intval($_POST['invoice_id'] ?? 0),
-                floatval($_POST['amount'] ?? 0),
+                $invoiceId,
+                $amount,
                 $_POST['method'] ?? 'cash',
                 $userId,
                 $userEmail,
@@ -260,7 +287,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             exit;
 
         case 'get_fee_plan_details':
-            $response = $feeService->getFeePlanDetails(intval($_POST['plan_id'] ?? 0));
+            $studentId = !empty($_POST['student_id']) ? intval($_POST['student_id']) : null;
+            $response = $feeService->getFeePlanDetails(intval($_POST['plan_id'] ?? 0), $studentId);
             break;
 
         case 'bulk_generate':

@@ -113,6 +113,163 @@
     color: #1e293b;
 }
 
+#payModal .payment-modal-dialog {
+    max-width: 600px;
+}
+
+#payModal .payment-modal {
+    border-radius: 18px !important;
+}
+
+#payModal .payment-modal-header {
+    padding: 20px 28px;
+    border-bottom: 1px solid #edf2f7 !important;
+    background: #fff;
+}
+
+#payModal .payment-modal-top,
+#payModal .payment-modal-main,
+#payModal .payment-modal-footer {
+    padding: 24px 28px;
+}
+
+#payModal .payment-modal-top {
+    background: #fff;
+    border-bottom: 1px solid #edf2f7;
+}
+
+#payModal .payment-student-strip {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+    min-width: 0;
+}
+
+#payModal .payment-student-copy {
+    min-width: 0;
+}
+
+#payModal .pay-avatar-badge {
+    width: 52px;
+    height: 52px;
+    flex: 0 0 52px;
+}
+
+#payModal .pay-student-name {
+    font-size: 1.05rem;
+    line-height: 1.25;
+}
+
+#payModal .payment-summary-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+}
+
+#payModal .payment-summary-tile {
+    min-width: 0;
+    padding: 14px 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+
+#payModal .payment-summary-tile small {
+    display: block;
+    margin-bottom: 6px;
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+#payModal .payment-summary-tile strong {
+    display: block;
+    color: #0f172a;
+    font-size: 0.95rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+}
+
+#payModal .payment-summary-due strong {
+    color: #dc2626;
+}
+
+#payModal .payment-modal-main {
+    display: grid;
+    gap: 18px;
+    background: #f8fafc;
+}
+
+#payModal .payment-form-block .form-label {
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+#payModal .payment-amount-group {
+    border: 1px solid #dbe3ee;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+}
+
+#payModal .pay-input-addon,
+#payModal .pay-input-field {
+    height: 54px;
+    border: 0 !important;
+    background: #fff;
+}
+
+#payModal .pay-input-addon {
+    min-width: 68px;
+    justify-content: center;
+    color: #475569 !important;
+    font-size: 1.2rem;
+}
+
+#payModal .pay-input-field {
+    box-shadow: none !important;
+    font-size: 0.95rem;
+}
+
+#payModal .pay-input-readonly {
+    cursor: default;
+    color: #0f172a;
+}
+
+#payModal .pay-input-readonly::-webkit-outer-spin-button,
+#payModal .pay-input-readonly::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+#payModal .payment-method-grid {
+    gap: 10px;
+}
+
+#payModal .payment-method-grid .method-card {
+    min-height: 82px;
+    padding: 14px;
+    border-radius: 12px;
+}
+
+#payModal .payment-method-grid .method-card i {
+    font-size: 1.35rem;
+}
+
+#payModal .payment-modal-footer {
+    background: #fff;
+}
+
+#payModal .payment-submit-btn {
+    min-height: 54px;
+    box-shadow: 0 12px 24px rgba(37, 99, 235, 0.22) !important;
+}
+
 /* ==========================================================================
    2. Desktop Table Layout (>= 768px)
    ========================================================================== */
@@ -231,6 +388,79 @@
 
 .table-responsive-invoices .table tbody tr:hover {
     background-color: #f8fafc;
+}
+
+.invoice-installment-summary > td {
+    background-color: #f4f8ff !important;
+    border-top: 1px solid #dbeafe !important;
+    border-bottom: 1px solid #dbeafe !important;
+}
+
+.invoice-installment-summary.is-open > td {
+    background-color: #eef6ff !important;
+}
+
+.invoice-installment-summary .invoice-cell-select {
+    vertical-align: middle;
+}
+
+.invoice-installment-toggle {
+    color: #2563eb !important;
+    background: #eff6ff !important;
+    border-color: #bfdbfe !important;
+}
+
+.invoice-installment-child > td {
+    background-color: #fbfdff !important;
+    border-bottom-color: #e5eefb !important;
+}
+
+.table-responsive-invoices tbody tr.invoice-installment-child.d-none {
+    display: none !important;
+}
+
+.invoice-installment-child .invoice-cell-select {
+    box-shadow: inset 3px 0 0 #bfdbfe;
+}
+
+.invoice-installment-child .invoice-check {
+    background-color: #fff;
+}
+
+.invoice-installment-child .invoice-cell-title {
+    border-left: 0;
+}
+
+.invoice-installment-meta {
+    margin-top: 3px;
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.invoice-installment-meta span {
+    margin: 0 5px;
+    color: #cbd5e1;
+}
+
+.invoice-child-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 4px;
+    padding: 2px 7px;
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 0.68rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.invoice-child-kicker i {
+    transform: rotate(90deg);
+    font-size: 0.62rem;
 }
 
 .invoice-action-dropdown {
@@ -475,6 +705,37 @@
 }
 
 @media (max-width: 767.98px) {
+    #payModal .payment-modal-dialog {
+        max-width: none;
+        margin: 10px;
+    }
+
+    #payModal .payment-modal-header,
+    #payModal .payment-modal-top,
+    #payModal .payment-modal-main,
+    #payModal .payment-modal-footer {
+        padding: 18px;
+    }
+
+    #payModal .payment-summary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    #payModal .payment-summary-tile {
+        padding: 12px 14px;
+    }
+
+    #payModal .payment-method-grid {
+        grid-template-columns: 1fr;
+    }
+
+    #payModal .payment-method-grid .method-card {
+        min-height: 62px;
+        flex-direction: row;
+        justify-content: flex-start;
+        padding: 12px 14px;
+    }
+
     .ledger-modal .modal-dialog {
         margin: 10px;
     }
@@ -746,6 +1007,55 @@
         background-color: #ffffff !important;
         border-color: #cbd5e1 !important;
         box-shadow: 0 6px 16px -2px rgba(15, 23, 42, 0.08) !important;
+    }
+
+    .table-responsive-invoices tbody tr.invoice-installment-summary {
+        border-color: #bfdbfe !important;
+        background: #f8fbff !important;
+        background-color: #f8fbff !important;
+    }
+
+    .table-responsive-invoices tbody tr.invoice-installment-child {
+        width: calc(100% - 18px) !important;
+        margin-left: 18px !important;
+        border-left: 3px solid #bfdbfe !important;
+        border-radius: 12px !important;
+        background: #fbfdff !important;
+        background-color: #fbfdff !important;
+    }
+
+    .table-responsive-invoices tbody tr.invoice-installment-child.d-none {
+        display: none !important;
+    }
+
+    .invoice-installment-child::before {
+        content: "Installment";
+        position: absolute;
+        top: -9px;
+        left: 12px;
+        padding: 1px 7px;
+        border: 1px solid #bfdbfe;
+        border-radius: 999px;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-size: 0.62rem;
+        font-weight: 800;
+        line-height: 1.2;
+    }
+
+    .invoice-installment-child .invoice-cell-select::before,
+    .invoice-installment-child .invoice-cell-select::after {
+        display: none;
+    }
+
+    .invoice-child-kicker {
+        font-size: 0.68rem !important;
+        margin-bottom: 5px !important;
+    }
+
+    .invoice-installment-meta {
+        font-size: 0.72rem !important;
+        margin-top: 5px !important;
     }
 
     .table-responsive-invoices tbody tr.invoice-row:has(.invoice-check:checked),
@@ -1262,4 +1572,92 @@
 }
 .ledger-date-cell {
     font-size: 0.75rem;
+}
+
+/* ==========================================================================
+   Create Single Invoice Modal Dialog, Internal Scroll & Responsive Layout
+   ========================================================================== */
+#createInvoiceModal .create-invoice-dialog {
+    max-width: 680px;
+    margin: 1.25rem auto;
+}
+
+@media (min-width: 992px) {
+    #createInvoiceModal .create-invoice-dialog {
+        max-width: 700px;
+    }
+}
+
+#createInvoiceModal .create-invoice-modal {
+    border-radius: 18px !important;
+    max-height: calc(100vh - 2.5rem);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.2) !important;
+}
+
+#createInvoiceModal .modal-header {
+    flex-shrink: 0;
+    padding: 14px 24px !important;
+    border-bottom: 1px solid #edf2f7 !important;
+    background: #ffffff;
+}
+
+#createInvoiceModal .modal-body {
+    flex: 1 1 auto;
+    overflow-y: auto !important;
+    max-height: calc(85vh - 75px);
+    padding: 20px 24px !important;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+#createInvoiceModal .modal-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+#createInvoiceModal .modal-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#createInvoiceModal .modal-body::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 6px;
+}
+
+#createInvoiceModal .modal-body::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+#createInvoiceModal .plan-breakdown-list {
+    max-height: 120px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+#createInvoiceModal .plan-breakdown-list::-webkit-scrollbar {
+    width: 5px;
+}
+
+#createInvoiceModal .plan-breakdown-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+#createInvoiceModal .plan-breakdown-list::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 6px;
+}
+
+@media (max-width: 767.98px) {
+    #createInvoiceModal .create-invoice-dialog {
+        max-width: none;
+        margin: 10px;
+    }
+
+    #createInvoiceModal .modal-header,
+    #createInvoiceModal .modal-body {
+        padding: 16px !important;
+    }
 }
