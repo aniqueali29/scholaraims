@@ -174,7 +174,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             </div>
                             <div class="col-12">
                                 <label class="form-label small text-muted fw-bold mb-1">Residential Address</label>
-                                <textarea class="form-control rounded-4" name="address" rows="1" placeholder="Street address, neighborhood, city..."><?= htmlspecialchars($formData['address'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                                <textarea class="form-control rounded-4" name="address" rows="2" placeholder="Street address, neighborhood, city..."><?= htmlspecialchars($formData['address'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
                             </div>
                         </div>
                     </div>

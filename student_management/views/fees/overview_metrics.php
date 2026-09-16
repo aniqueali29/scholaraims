@@ -12,7 +12,7 @@ ob_start();
     <i class="fas fa-file-invoice"></i>
     <span>Go to Invoices</span>
 </button>
-<button type="button" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="open-plan-modal" data-tour="fees-btn-create-plan">
+<button type="button" id="structuresPrimaryBtn" class="btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="open-plan-modal" data-tour="fees-btn-create-plan">
     <i class="fas fa-layer-group"></i>
     <span>Create Fee Plan</span>
 </button>

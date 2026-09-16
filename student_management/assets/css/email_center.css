@@ -100,35 +100,40 @@
     margin: 0;
 }
 
-.ec-info-strip {
-    background: var(--ec-surface);
-    border: 1px solid var(--ec-border);
+.ec-settings-alert {
+    margin-bottom: 1.25rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid rgba(217, 119, 6, 0.22);
     border-radius: var(--ec-radius-md);
-    padding: 0.75rem 1.25rem;
-    margin-bottom: 1.5rem;
+    background: var(--ec-warning-subtle);
+    color: var(--ec-text-primary);
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    font-size: 0.825rem;
-    color: var(--ec-text-secondary);
+    gap: 0.85rem;
     box-shadow: var(--ec-shadow-soft);
 }
 
-.ec-pulse-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--ec-success);
-    display: inline-block;
+.ec-settings-alert-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: var(--ec-radius-sm);
+    background: #ffffff;
+    color: var(--ec-warning);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: 0 0 auto;
-    animation: ecPulseGlow 2s infinite;
 }
 
-@keyframes ecPulseGlow {
-    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(5, 150, 105, 0.7); }
-    70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(5, 150, 105, 0); }
-    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(5, 150, 105, 0); }
+.ec-settings-alert strong,
+.ec-settings-alert span {
+    display: block;
+}
+
+.ec-settings-alert span {
+    margin-top: 0.15rem;
+    color: var(--ec-text-secondary);
+    font-size: 0.82rem;
 }
 
 .ec-panel {
@@ -256,6 +261,34 @@ select.ec-page-size {
     border-color: var(--ec-primary);
 }
 
+.email-center button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    box-shadow: none !important;
+}
+
+.ec-row-action {
+    min-height: 30px;
+    padding: 0 0.65rem;
+    border: 1px solid var(--ec-border);
+    border-radius: 999px;
+    background: var(--ec-surface);
+    color: var(--ec-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    font-size: 0.74rem;
+    font-weight: 800;
+    vertical-align: middle;
+    transition: var(--ec-transition);
+}
+
+.ec-row-action:hover {
+    background: var(--ec-primary-subtle);
+    border-color: var(--ec-primary);
+}
+
 .ec-list {
     display: flex;
     flex-direction: column;
@@ -309,6 +342,7 @@ select.ec-page-size {
 .ec-col-status { width: 110px; }
 .ec-col-attempts { width: 86px; }
 .ec-col-date { width: 155px; color: var(--ec-text-secondary); }
+.ec-col-action { width: 96px; }
 
 .ec-subject-preview {
     max-width: 100%;
@@ -509,10 +543,55 @@ select.ec-page-size {
     color: var(--ec-text-secondary);
     font-size: 0.9rem;
     line-height: 1.6;
-    white-space: pre-wrap;
+    white-space: normal;
     overflow: auto;
     max-height: calc(min(72vh, 560px) - 65px);
     overflow-wrap: anywhere;
+}
+
+.ec-detail-grid {
+    display: grid;
+    gap: 0.7rem;
+    margin: 0;
+}
+
+.ec-detail-grid div {
+    display: grid;
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 0.9rem;
+    padding-bottom: 0.7rem;
+    border-bottom: 1px solid var(--ec-border-light);
+}
+
+.ec-detail-grid dt {
+    color: var(--ec-text-muted);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.ec-detail-grid dd {
+    margin: 0;
+    color: var(--ec-text-primary);
+    font-weight: 650;
+}
+
+.ec-detail-error {
+    margin-top: 1rem;
+    padding: 0.85rem;
+    border: 1px solid rgba(225, 29, 72, 0.2);
+    border-radius: var(--ec-radius-md);
+    background: var(--ec-danger-subtle);
+    color: var(--ec-danger);
+}
+
+.ec-detail-error p {
+    margin: 0.35rem 0 0;
+}
+
+.ec-detail-actions {
+    margin-top: 1rem;
 }
 
 @media (max-width: 1200px) {
@@ -560,12 +639,6 @@ select.ec-page-size {
 
     .ec-metric strong {
         font-size: 1.55rem;
-    }
-
-    .ec-info-strip {
-        align-items: flex-start;
-        flex-direction: column;
-        gap: 0.55rem;
     }
 
     .ec-panel-header {

@@ -21,26 +21,29 @@ body {
 }
 
 .page-container {
-    width: 297mm;
-    min-height: 180mm;
+    width: min(100%, 297mm);
+    min-height: 190mm;
     background: white;
     margin: 0 auto;
     padding: 5mm;
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    justify-content: center;
+    align-items: stretch;
     overflow: hidden;
     break-inside: avoid;
     page-break-inside: avoid;
 }
 
 .voucher-column {
-    width: 24%;
     height: 100%;
     border-right: 1px dashed #d1d1d1;
     padding: 14px 8px 10px;
     display: flex;
     flex-direction: column;
     position: relative;
+    min-width: 0;
+    overflow: hidden;
 }
 .voucher-column:last-child {
     border-right: none;
@@ -50,8 +53,8 @@ body {
 .header {
     display: flex;
     align-items: center;
-    margin-bottom: 8px;
-    min-height: 46px;
+    margin-bottom: 10px;
+    min-height: 50px;
     position: relative;
 }
 
@@ -62,13 +65,13 @@ body {
 }
 
 .logo-box {
-    width: 36px;
-    margin-right: 8px;
+    width: 40px;
+    margin-right: 9px;
     flex-shrink: 0;
 }
 .logo-box img {
     max-width: 100%;
-    max-height: 36px;
+    max-height: 40px;
     display: block;
     filter: saturate(1.2);
 }
@@ -85,7 +88,7 @@ body {
 }
 .inst-name {
     font-weight: 600;
-    font-size: 10.5px;
+    font-size: 11.4px;
     line-height: 1.2;
     text-transform: uppercase;
     margin-bottom: 2px;
@@ -93,7 +96,7 @@ body {
     letter-spacing: -0.1px;
 }
 .inst-sub {
-    font-size: 9px;
+    font-size: 9.8px;
     color: #555;
     font-weight: 400;
 }
@@ -112,14 +115,14 @@ body {
 }
 
 .details-section {
-    margin-bottom: 7px;
-    line-height: 1.42;
+    margin-bottom: 9px;
+    line-height: 1.5;
     color: #555;
     letter-spacing: -0.1px;
 }
 .headings {
     font-weight: 600;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.45;
     margin-bottom: 4px;
 }
@@ -135,7 +138,7 @@ body {
     width: 95px;
     flex-shrink: 0;
     color: #666;
-    font-size: 10.5px;
+    font-size: 11.2px;
 }
 .val {
     flex: 1;
@@ -147,45 +150,50 @@ body {
 .val-bold {
     font-weight: 600;
     color: #111;
-    font-size: 11px;
+    font-size: 12px;
     letter-spacing: 0.2px;
 }
 
 .fee-table {
     width: 100%;
+    max-width: 100%;
     border-collapse: collapse;
-    margin: 6px 0;
+    margin: 8px 0 7px;
     table-layout: fixed;
 }
 .fee-table th {
     border: 1px solid #dcdcdc;
-    padding: 2px 4px;
+    padding: 3px 4px;
     background: #f8f9fa;
     text-align: left;
     font-weight: 700;
-    font-size: 9px;
+    font-size: 11.2px;
     color: #004d40;
     text-transform: none;
     letter-spacing: 0;
     height: 16px;
+    overflow-wrap: anywhere;
 }
 .fee-table td {
     border: 1px solid #dcdcdc;
-    padding: 2px 4px !important;
+    padding: 3px 4px !important;
     vertical-align: top;
     color: #004d40;
     letter-spacing: 0;
-    font-size: 9px;
+    font-size: 11.2px;
+    overflow-wrap: anywhere;
+    word-break: normal;
 }
 .desc-cell {
     height: auto;
     min-height: 15px;
-    line-height: 1.1;
+    line-height: 1.2;
 }
 .desc-col {
-    width: 70%;
+    width: 61%;
 }
 .amount-col {
+    width: 39%;
     text-align: right;
 }
 .text-center-cell {
@@ -203,9 +211,9 @@ body {
 }
 
 .amt-words {
-    font-size: 9.5px;
-    margin-bottom: 7px;
-    min-height: 18px;
+    font-size: 10.4px;
+    margin-bottom: 9px;
+    min-height: 22px;
     font-weight: 500;
     border-bottom: 1px solid #f0f0f0;
     padding-bottom: 4px;
@@ -217,20 +225,20 @@ body {
     margin-top: auto;
     display: flex;
     justify-content: space-between;
-    padding: 12px 5px 12px;
+    padding: 18px 5px 15px;
 }
 .sig-box {
     text-align: center;
     border-top: 1.2px solid #666;
     width: 44%;
-    font-size: 8px;
+    font-size: 8.8px;
     padding-top: 5px;
     font-weight: 500;
     color: #555;
 }
 
 .meta-info {
-    font-size: 7.5px;
+    font-size: 8.2px;
     color: #888;
     margin-top: 5px;
     line-height: 1.5;
@@ -238,7 +246,7 @@ body {
     padding-top: 5px;
 }
 .challan-note {
-    font-size: 8.5px;
+    font-size: 9.2px;
     color: #444;
     margin-bottom: 7px;
     border: 1px dashed #ccc;
@@ -284,6 +292,12 @@ body {
 
 .fee-amount-cell {
     text-align: center;
+    white-space: nowrap;
+    font-size: 10.5px;
+}
+.fee-table th:nth-child(2),
+.fee-table td:nth-child(2) {
+    font-size: 10.5px;
     white-space: nowrap;
 }
 
@@ -367,7 +381,7 @@ body {
 @media print {
     html,
     body {
-        width: 297mm;
+        width: auto !important;
         height: auto !important;
         min-height: 0 !important;
         background: white;
@@ -394,10 +408,11 @@ body {
     }
     .page-container {
         margin: 0 auto !important;
-        padding: 3mm;
-        height: 166mm !important;
-        min-height: 166mm !important;
-        width: 282mm !important;
+        padding: 2.5mm 3mm;
+        height: 197mm !important;
+        min-height: 197mm !important;
+        width: 100% !important;
+        max-width: none !important;
         background: #fff !important;
         overflow: hidden;
         box-shadow: none;
@@ -416,13 +431,92 @@ body {
     }
     @page {
         size: A4 landscape;
-        margin: 0;
+        margin: 4mm;
     }
     .voucher-column {
         background: #fff !important;
         border-right: 1px dashed #999;
-        height: 160mm !important;
-        padding: 6px 6px 5px;
+        height: 192mm !important;
+        min-width: 0;
+        overflow: hidden;
+        padding: 8px 7px 7px;
+    }
+    .header {
+        margin-bottom: 8px;
+        min-height: 45px;
+    }
+    .logo-box {
+        width: 36px;
+        margin-right: 7px;
+    }
+    .logo-box img {
+        max-height: 36px;
+    }
+    .inst-name {
+        font-size: 10.5px;
+        line-height: 1.15;
+    }
+    .inst-sub {
+        font-size: 8.8px;
+    }
+    .copy-label {
+        top: -9px;
+        font-size: 8.5px;
+        max-width: 70%;
+        text-align: right;
+    }
+    .details-section {
+        margin-bottom: 9px;
+        line-height: 1.5;
+    }
+    .headings,
+    .val-bold {
+        font-size: 11.6px;
+    }
+    .key {
+        font-size: 10.8px;
+    }
+    .fee-table {
+        margin: 9px 0 7px;
+    }
+    .desc-col {
+        width: 60%;
+    }
+    .amount-col {
+        width: 40%;
+    }
+    .fee-table th,
+    .fee-table td {
+        font-size: 10.8px;
+        padding: 3.2px 3px !important;
+        line-height: 1.22;
+        overflow-wrap: anywhere;
+    }
+    .fee-table th:nth-child(2),
+    .fee-table td:nth-child(2) {
+        font-size: 10px;
+        white-space: nowrap;
+    }
+    .fee-amount-cell {
+        font-size: 10px;
+        white-space: nowrap;
+    }
+    .amt-words {
+        font-size: 10px;
+        margin-bottom: 9px;
+        min-height: 22px;
+    }
+    .challan-note {
+        font-size: 9.4px;
+        padding: 5px;
+        margin-bottom: 9px;
+    }
+    .footer-sig {
+        padding: 21px 5px 16px;
+    }
+    .meta-info {
+        font-size: 8.4px;
+        line-height: 1.5;
     }
     .bulk-challan-print .bulk-invoice-page {
         margin-bottom: 0;

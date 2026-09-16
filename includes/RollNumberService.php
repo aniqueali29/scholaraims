@@ -390,69 +390,50 @@ class RollNumberService {
 
         while ($attempt < $maxAttempts) {
             $attempt++;
+            $cId = intval($config['id']);
+            $currentSeq = 0;
 
             if ($commitSequence) {
-                // High-concurrency atomic counter:
-                // Check if scope row exists
-                $cId = intval($config['id']);
+                // Lock the scope while choosing the first free sequence.
                 $seqStmt = $this->conn->prepare("SELECT `current_seq` FROM `roll_number_sequences`
                     WHERE `institution_id` = ? AND `config_id` = ? AND `scope_key` = ? FOR UPDATE");
                 $seqStmt->bind_param("iis", $this->institutionId, $cId, $scopeKey);
                 $seqStmt->execute();
                 $seqRow = $seqStmt->get_result()->fetch_assoc();
                 $seqStmt->close();
-
-                if ($seqRow) {
-                    $nextSeq = intval($seqRow['current_seq']) + 1;
-                    $upd = $this->conn->prepare("UPDATE `roll_number_sequences` SET `current_seq` = ?
-                        WHERE `institution_id` = ? AND `config_id` = ? AND `scope_key` = ?");
-                    $upd->bind_param("iiis", $nextSeq, $this->institutionId, $cId, $scopeKey);
-                    $upd->execute();
-                    $upd->close();
-                    $assignedSeq = $nextSeq;
-                } else {
-                    $assignedSeq = $startingSeq;
-                    $ins = $this->conn->prepare("INSERT INTO `roll_number_sequences`
-                        (`institution_id`, `config_id`, `scope_key`, `current_seq`)
-                        VALUES (?, ?, ?, ?)");
-                    $ins->bind_param("iisi", $this->institutionId, $cId, $scopeKey, $assignedSeq);
-                    $ins->execute();
-                    $ins->close();
-                }
+                $currentSeq = $seqRow ? intval($seqRow['current_seq']) : 0;
             } else {
                 // Read-only next expected sequence
-                $cId = intval($config['id']);
                 $seqStmt = $this->conn->prepare("SELECT `current_seq` FROM `roll_number_sequences`
                     WHERE `institution_id` = ? AND `config_id` = ? AND `scope_key` = ?");
                 $seqStmt->bind_param("iis", $this->institutionId, $cId, $scopeKey);
                 $seqStmt->execute();
                 $seqRow = $seqStmt->get_result()->fetch_assoc();
                 $seqStmt->close();
-                $assignedSeq = $seqRow ? (intval($seqRow['current_seq']) + 1) : $startingSeq;
+                $currentSeq = $seqRow ? intval($seqRow['current_seq']) : 0;
             }
 
-            // Build roll string
-            $seqStr = (string)$assignedSeq;
-            $tokens['SEQ']      = $seqStr;
-            $tokens['SEQ_PAD2'] = str_pad($seqStr, 2, '0', STR_PAD_LEFT);
-            $tokens['SEQ_PAD3'] = str_pad($seqStr, 3, '0', STR_PAD_LEFT);
-            $tokens['SEQ_PAD4'] = str_pad($seqStr, 4, '0', STR_PAD_LEFT);
-            $tokens['SEQ_PAD5'] = str_pad($seqStr, 5, '0', STR_PAD_LEFT);
+            $scanSeq = $startingSeq;
+            $scanLimit = max($startingSeq, $currentSeq + $maxAttempts);
+            while ($scanSeq <= $scanLimit) {
+                $seqStr = (string)$scanSeq;
+                $tokens['SEQ']      = $padding > 1 ? str_pad($seqStr, $padding, '0', STR_PAD_LEFT) : $seqStr;
+                $tokens['SEQ_PAD2'] = str_pad($seqStr, 2, '0', STR_PAD_LEFT);
+                $tokens['SEQ_PAD3'] = str_pad($seqStr, 3, '0', STR_PAD_LEFT);
+                $tokens['SEQ_PAD4'] = str_pad($seqStr, 4, '0', STR_PAD_LEFT);
+                $tokens['SEQ_PAD5'] = str_pad($seqStr, 5, '0', STR_PAD_LEFT);
 
-            if ($padding > 1) {
-                $tokens['SEQ'] = str_pad($seqStr, $padding, '0', STR_PAD_LEFT);
+                $candidateRoll = $this->renderTemplate($config['format_template'], $tokens);
+                if (!rollNumberExists($this->conn, $this->institutionId, $candidateRoll)) {
+                    $assignedSeq = $scanSeq;
+                    $generatedRoll = $candidateRoll;
+                    break 2;
+                }
+                $scanSeq++;
             }
 
-            $candidateRoll = $this->renderTemplate($config['format_template'], $tokens);
-
-            if (!rollNumberExists($this->conn, $this->institutionId, $candidateRoll)) {
-                $generatedRoll = $candidateRoll;
+            if ($commitSequence) {
                 break;
-            }
-
-            // If collision occurred in uncommitted mode, just increment assignedSeq and loop
-            if (!$commitSequence) {
-                $startingSeq = $assignedSeq + 1;
             }
         }
 
@@ -461,6 +442,24 @@ class RollNumberService {
                 'success' => false,
                 'message' => 'Unable to generate a unique roll number for the configured pattern after 15 attempts.'
             ];
+        }
+
+        if ($commitSequence) {
+            $storedSeq = max($currentSeq, $assignedSeq);
+            if ($currentSeq > 0) {
+                $upd = $this->conn->prepare("UPDATE `roll_number_sequences` SET `current_seq` = ?
+                    WHERE `institution_id` = ? AND `config_id` = ? AND `scope_key` = ?");
+                $upd->bind_param("iiis", $storedSeq, $this->institutionId, $cId, $scopeKey);
+                $upd->execute();
+                $upd->close();
+            } else {
+                $ins = $this->conn->prepare("INSERT INTO `roll_number_sequences`
+                    (`institution_id`, `config_id`, `scope_key`, `current_seq`)
+                    VALUES (?, ?, ?, ?)");
+                $ins->bind_param("iisi", $this->institutionId, $cId, $scopeKey, $storedSeq);
+                $ins->execute();
+                $ins->close();
+            }
         }
 
         $oldTemplate = $tokens['TYPE_CODE'] === ($this->decodeMap($config['admission_type_code_map'] ?? null, ['direct_2nd_year' => 'D'])['direct_2nd_year'] ?? 'D')

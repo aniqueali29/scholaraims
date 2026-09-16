@@ -1657,19 +1657,19 @@
         if (e.target && e.target.id === 'clearSearchIcon') {
             window.clearStudentSearch();
         }
-        if (e.target && e.target.id === 'floatBtnStatus') {
+        if (e.target.closest('#floatBtnStatus')) {
             window.openBulkStatusModal();
         }
-        if (e.target && e.target.id === 'floatBtnResetExport') {
+        if (e.target.closest('#floatBtnResetExport')) {
             window.confirmBulkResetExport();
         }
-        if (e.target && e.target.id === 'floatBtnPerf') {
+        if (e.target.closest('#floatBtnPerf')) {
             window.openBulkPerformanceToolkit();
         }
-        if (e.target && (e.target.id === 'floatBtnReenroll' || e.target.id === 'floatBtnPromote')) {
+        if (e.target.closest('#floatBtnReenroll, #floatBtnPromote')) {
             window.showPromoteModal();
         }
-        if (e.target && e.target.id === 'floatBtnDelete') {
+        if (e.target.closest('#floatBtnDelete')) {
             window.confirmBulkDelete();
         }
     });

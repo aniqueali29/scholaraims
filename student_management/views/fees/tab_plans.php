@@ -13,7 +13,14 @@ $plan_type_meta = [
 ];
 
 $active_subview = $active_subview ?? 'plans';
+$scholarship_plans = array_values(array_filter($fee_plans ?? [], static function ($plan) {
+    return strtolower((string)($plan['plan_type'] ?? '')) === 'scholarship';
+}));
+$fee_plans = array_values(array_filter($fee_plans ?? [], static function ($plan) {
+    return strtolower((string)($plan['plan_type'] ?? '')) !== 'scholarship';
+}));
 $total_plans = count($fee_plans ?? []);
+$total_scholarships = count($scholarship_plans);
 $total_structures = count($structures ?? []);
 ?>
 <div class="tab-pane fade <?php echo ($active_tab == 'structures') ? 'show active' : ''; ?>" id="structures">
@@ -30,6 +37,17 @@ $total_structures = count($structures ?? []);
                     <i class="fas fa-layer-group"></i>
                     <span>Fee Plans</span>
                     <span class="badge rounded-pill bg-white text-secondary border count-pill"><?php echo $total_plans; ?></span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link rounded-pill px-3 py-1.5 d-flex align-items-center gap-2 <?php echo $active_subview === 'scholarships' ? 'active' : ''; ?>"
+                    id="subtab-scholarships-btn"
+                    data-fees-subview="scholarships"
+                    type="button"
+                    role="tab">
+                    <i class="fas fa-star"></i>
+                    <span>Scholarships</span>
+                    <span class="badge rounded-pill bg-white text-secondary border count-pill"><?php echo $total_scholarships; ?></span>
                 </button>
             </li>
             <li class="nav-item" role="presentation">
@@ -69,8 +87,67 @@ $total_structures = count($structures ?? []);
                 <button type="button" class="btn" data-plans-view="grid" title="Card Grid View">
                     <i class="fas fa-table-cells-large"></i>
                 </button>
-            </div>
-        </div>
+    </div>
+</div>
+
+<script nonce="<?= defined('CSP_NONCE') ? CSP_NONCE : '' ?>">
+(function() {
+    function applyStructuresFilter() {
+        const activePanel = document.querySelector('.fees-subview-panel.active');
+        if (!activePanel || typeof window.applyStructuresLiveFilter === 'function') {
+            if (typeof window.applyStructuresLiveFilter === 'function') window.applyStructuresLiveFilter();
+            return;
+        }
+    }
+
+    window.switchStructuresSubview = window.switchStructuresSubview || function(subview) {
+        subview = subview || 'plans';
+        document.querySelectorAll('#structuresSubTabs [data-fees-subview]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.feesSubview === subview);
+        });
+        document.querySelectorAll('.fees-subview-panel').forEach(panel => {
+            const active = panel.id === 'subview-' + subview;
+            panel.classList.toggle('d-none', !active);
+            panel.classList.toggle('active', active);
+        });
+
+        const primaryBtn = document.getElementById('structuresPrimaryBtn');
+        const plansToggle = document.getElementById('feePlansLayoutToggle');
+        if (primaryBtn) {
+            if (subview === 'scholarships') {
+                primaryBtn.dataset.feesAction = 'open-plan-modal';
+                primaryBtn.dataset.defaultPlanType = 'scholarship';
+                primaryBtn.className = 'btn btn-warning rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap fw-bold';
+                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span>Create Scholarship</span>';
+                plansToggle?.classList.add('d-none');
+            } else if (subview === 'catalog') {
+                primaryBtn.dataset.feesAction = 'open-structure-modal';
+                delete primaryBtn.dataset.defaultPlanType;
+                primaryBtn.className = 'btn btn-outline-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap';
+                primaryBtn.innerHTML = '<i class="fas fa-bolt"></i><span>Quick Fee Type</span>';
+                plansToggle?.classList.add('d-none');
+            } else {
+                primaryBtn.dataset.feesAction = 'open-plan-modal';
+                delete primaryBtn.dataset.defaultPlanType;
+                primaryBtn.className = 'btn btn-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap';
+                primaryBtn.innerHTML = '<i class="fas fa-layer-group"></i><span>Create Fee Plan</span>';
+                plansToggle?.classList.remove('d-none');
+            }
+        }
+        applyStructuresFilter();
+    };
+
+    if (!window.__feesSubviewFallbackBound) {
+        window.__feesSubviewFallbackBound = true;
+        document.addEventListener('click', function(e) {
+            const btn = e.target.closest('#structuresSubTabs [data-fees-subview]');
+            if (!btn) return;
+            e.preventDefault();
+            window.switchStructuresSubview(btn.dataset.feesSubview || 'plans');
+        });
+    }
+})();
+</script>
     </div>
 
     <!-- ═══════════════════════════════════════════════════ -->
@@ -452,6 +529,102 @@ $total_structures = count($structures ?? []);
                 <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create structured tuition packages and fee breakdowns linked to academic sessions.</p>
                 <button type="button" class="btn btn-fee-primary rounded-pill px-4 py-2" data-fees-action="open-plan-modal">
                     <i class="fas fa-plus me-1.5"></i>Create Fee Plan
+                </button>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════ -->
+    <!-- SUB-VIEW 2: SCHOLARSHIPS & CONCESSIONS             -->
+    <!-- ═══════════════════════════════════════════════════ -->
+    <div class="fees-subview-panel <?php echo $active_subview === 'scholarships' ? 'active' : 'd-none'; ?>" id="subview-scholarships">
+        <?php if (!empty($scholarship_plans)): ?>
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 fees-dense-table">
+                        <thead class="bg-light border-bottom">
+                            <tr>
+                                <th class="ps-3 py-2.5 text-secondary text-uppercase small fw-bold">Scholarship / Concession</th>
+                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Configured Value</th>
+                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Fee Heads</th>
+                                <th class="py-2.5 text-secondary text-uppercase small fw-bold d-none d-xl-table-cell text-nowrap">Usage</th>
+                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Status</th>
+                                <th class="pe-3 py-2.5 text-end text-secondary text-uppercase small fw-bold text-nowrap">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="scholarshipsTableBody">
+                            <?php foreach ($scholarship_plans as $plan):
+                                $items = $plan['items'] ?? [];
+                                $total = array_sum(array_column($items, 'amount'));
+                                $headsCount = count($items);
+                                $shortCode = trim((string)($plan['short_code'] ?? ''));
+                                $invCount = (int)($plan['invoice_count'] ?? 0);
+                                $stdCount = (int)($plan['student_count'] ?? 0);
+                                $status = !empty($plan['is_active']) ? 'active' : 'inactive';
+                            ?>
+                            <tr class="fees-scholarship-row"
+                                data-status="<?php echo $status; ?>"
+                                data-search-text="<?php echo strtolower(htmlspecialchars($shortCode . ' ' . $plan['name'] . ' scholarship concession freeship ' . ($plan['session_name'] ?? '') . ' ' . ($plan['dept_name'] ?? '') . ' ' . ($plan['tech_name'] ?? ''), ENT_QUOTES, 'UTF-8')); ?>">
+                                <td class="ps-3 py-2.5">
+                                    <div class="fw-bold text-dark text-truncate" title="<?php echo htmlspecialchars($plan['name']); ?>">
+                                        <?php if ($shortCode !== ''): ?>
+                                            <span class="fees-plan-short-code me-1">[<?php echo htmlspecialchars($shortCode, ENT_QUOTES, 'UTF-8'); ?>]</span>
+                                        <?php endif; ?>
+                                        <?php echo htmlspecialchars($plan['name']); ?>
+                                    </div>
+                                    <div class="small text-muted mt-0.5">
+                                        <i class="fas fa-star text-warning me-1"></i>Applied as scholarship / concession setup
+                                    </div>
+                                </td>
+                                <td class="py-2.5 text-nowrap">
+                                    <div class="fw-bold text-dark fees-plan-amount"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($total, 2); ?></div>
+                                </td>
+                                <td class="py-2.5 text-nowrap">
+                                    <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small fw-medium">
+                                        <i class="fas fa-list-check text-primary me-1"></i><?php echo $headsCount; ?> <?php echo $headsCount === 1 ? 'Head' : 'Heads'; ?>
+                                    </span>
+                                </td>
+                                <td class="py-2.5 d-none d-xl-table-cell text-nowrap">
+                                    <?php if ($invCount > 0): ?>
+                                        <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small fw-medium" title="<?php echo $invCount; ?> invoices created (<?php echo $stdCount; ?> students)">
+                                            <i class="fas fa-file-invoice me-1 text-primary"></i><?php echo $invCount; ?> <?php echo $invCount === 1 ? 'inv' : 'invs'; ?>
+                                        </span>
+                                    <?php else: ?>
+                                        <span class="text-muted small opacity-75">0 inv</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="py-2.5 text-nowrap">
+                                    <span class="badge rounded-pill <?php echo !empty($plan['is_active']) ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-muted border'; ?>" style="font-size:0.75rem;">
+                                        <i class="fas <?php echo !empty($plan['is_active']) ? 'fa-check-circle' : 'fa-pause-circle'; ?> me-1"></i>
+                                        <?php echo !empty($plan['is_active']) ? 'Active' : 'Inactive'; ?>
+                                    </span>
+                                </td>
+                                <td class="pe-3 py-2.5 text-end text-nowrap">
+                                    <div class="d-inline-flex gap-1">
+                                        <button type="button" class="btn btn-sm btn-light rounded-circle btn-plan-action" data-fees-action="open-clone-modal" data-id="<?php echo (int)$plan['id']; ?>" data-name="<?php echo htmlspecialchars($plan['name'], ENT_QUOTES, 'UTF-8'); ?>" title="Clone Scholarship">
+                                            <i class="fas fa-copy icon-plan-action-blue"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-light rounded-circle btn-plan-action" data-fees-action="open-plan-modal" data-id="<?php echo (int)$plan['id']; ?>" title="Edit Scholarship">
+                                            <i class="fas fa-pen icon-plan-action-blue"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-light rounded-circle btn-plan-action" data-fees-action="delete-plan" data-id="<?php echo (int)$plan['id']; ?>" title="Delete Scholarship">
+                                            <i class="fas fa-trash icon-plan-action-red"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        <?php else: ?>
+            <div class="text-center py-5 fees-empty-state-wrap rounded-4 border bg-white p-4">
+                <div class="mb-3"><i class="fas fa-star text-muted opacity-50 fees-empty-icon" style="font-size: 2.5rem;"></i></div>
+                <h5 class="fw-bold text-dark mb-1">No Scholarships Yet</h5>
+                <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create scholarship and concession packages separately from normal payable fee plans.</p>
+                <button type="button" class="btn btn-warning rounded-pill px-4 py-2 fw-bold" data-fees-action="open-plan-modal" data-default-plan-type="scholarship">
+                    <i class="fas fa-plus me-1.5"></i>Create Scholarship
                 </button>
             </div>
         <?php endif; ?>

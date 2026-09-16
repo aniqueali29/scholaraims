@@ -39,7 +39,7 @@ if (session_status() === PHP_SESSION_NONE) {
 // SECURITY FIX #13: Global License Enforcement
 // We exclude essential pages to avoid redirect loops or blocking the recovery path
 $current_page = basename($_SERVER['PHP_SELF']);
-$public_pages = ['login.php', 'logout.php', 'license_failed.php', 'license_status.php', 'captcha_gen.php'];
+$public_pages = ['login.php', 'logout.php', 'license_failed.php', 'license_status.php', 'captcha_gen.php', 'print_challan.php', 'print_bulk_challans.php'];
 
 
 if (!in_array($current_page, $public_pages)) {

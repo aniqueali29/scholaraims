@@ -14,22 +14,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/FeeService.php');
 
-$institution = requireInstitutionApproval($conn);
-$institution_id = (int)$institution['id'];
-
-// 1. Validate Login & Role Permissions
-requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
-
-$user_role = $_SESSION['role'] ?? '';
-$isStudentRole = ($user_role === 'student');
-
-$can_manage_finance = $isStudentRole || checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'institution_admin', 'accountant'], true);
-if (!$can_manage_finance) {
-    http_response_code(403);
-    die("Access Denied: Permission 'finance' or 'fee_invoices' required.");
-}
-
-// 2. Resolve & Validate Secure Token
+// 1. Resolve & Validate Secure Token
 $token = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
@@ -47,6 +32,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if (empty($token) || strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
     http_response_code(400);
     die("Invalid or Missing Secure Token");
+}
+
+$isPublicTokenView = $_SERVER['REQUEST_METHOD'] === 'GET' && !isLoggedIn();
+
+if ($isPublicTokenView) {
+    $instStmt = $conn->prepare("
+        SELECT inst.*
+        FROM fee_invoices fi
+        JOIN institutions inst ON inst.id = fi.institution_id
+        WHERE fi.token = ? AND inst.approval_status IN ('approved', 'active')
+        LIMIT 1
+    ");
+    if (!$instStmt) {
+        http_response_code(500);
+        die("Unable to validate invoice institution.");
+    }
+    $instStmt->bind_param("s", $token);
+    $instStmt->execute();
+    $institution = $instStmt->get_result()->fetch_assoc();
+    $instStmt->close();
+    if (!$institution) {
+        http_response_code(404);
+        die("Invoice not found or institution unavailable.");
+    }
+    if (!defined('INST_CURRENCY_SYMBOL')) {
+        define('INST_CURRENCY_SYMBOL', !empty($institution['currency_symbol']) ? $institution['currency_symbol'] : 'Rs.');
+    }
+    if (!defined('INST_CURRENCY_CODE')) {
+        define('INST_CURRENCY_CODE', !empty($institution['currency_code']) ? $institution['currency_code'] : 'PKR');
+    }
+    if (!defined('INST_CURRENCY_NAME')) {
+        define('INST_CURRENCY_NAME', !empty($institution['currency_name']) ? $institution['currency_name'] : 'Rupees');
+    }
+    $GLOBALS['institution'] = $institution;
+} else {
+    $institution = requireInstitutionApproval($conn);
+}
+$institution_id = (int)$institution['id'];
+
+// 2. Validate Login & Role Permissions unless this is an emailed token link.
+if (!$isPublicTokenView) {
+    requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
+}
+
+$user_role = $_SESSION['role'] ?? '';
+$isStudentRole = ($user_role === 'student');
+
+if (!$isPublicTokenView) {
+    $can_manage_finance = $isStudentRole || checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'institution_admin', 'accountant'], true);
+    if (!$can_manage_finance) {
+        http_response_code(403);
+        die("Access Denied: Permission 'finance' or 'fee_invoices' required.");
+    }
 }
 
 // 3. Delegate Data Assembly & Auto-Penalty Engine to FeeService
@@ -72,6 +110,8 @@ $acc_num         = $challanData['acc_num'];
 $logo_src        = $challanData['logo_src'];
 $amount_in_words = $challanData['amount_in_words'];
 $copies          = $challanData['copies'];
+$items           = $challanData['items'] ?? [];
+$line_item_padding = (int)($challanData['line_item_padding'] ?? 5);
 
 $portalBaseUrl   = getAppBaseUrl() . 'student_management/';
 ?>

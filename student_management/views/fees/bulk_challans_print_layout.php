@@ -65,6 +65,7 @@
             <table class="fee-table">
                 <thead><tr><th class="desc-col">Description</th><th class="amount-col">Amount</th></tr></thead>
                 <tbody>
+                    <?php $itemCount = !empty($data['items']) ? count($data['items']) : 1; ?>
                     <?php if (!empty($data['items'])): ?>
                         <?php foreach ($data['items'] as $itm): ?>
                             <tr>
@@ -78,6 +79,12 @@
                             <td class="fee-amount-cell"><?= defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR' ?> <?= number_format((float)$data['total_amount']) ?>/=</td>
                         </tr>
                     <?php endif; ?>
+                    <?php for ($i = $itemCount; $i < 5; $i++): ?>
+                        <tr>
+                            <td class="fee-title-cell">&nbsp;</td>
+                            <td class="fee-amount-cell">&nbsp;</td>
+                        </tr>
+                    <?php endfor; ?>
                     <tr class="total-row">
                         <td class="fee-title-cell">Total</td>
                         <td class="fee-amount-cell"><?= defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'PKR' ?> <?= number_format((float)$data['total_amount']) ?>/=</td>

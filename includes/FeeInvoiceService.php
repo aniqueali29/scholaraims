@@ -184,16 +184,6 @@ class FeeInvoiceService {
         $grossAmount = $amount;
         $discountAmount = 0.0;
         $discountReason = null;
-        if ($feePlanId && $feePlanId > 0) {
-            $policy = $this->concessionService->getActiveConcessionPolicyForPlan($feePlanId);
-            if ($policy) {
-                $discountAmount = $this->concessionService->calculateConcessionAmount($grossAmount, $policy);
-                if ($discountAmount > 0) {
-                    $amount = round($grossAmount - $discountAmount, 2);
-                    $discountReason = $policy['reason'];
-                }
-            }
-        }
 
         if (empty($title) || strlen($title) > 255) return ['status' => 'error', 'message' => 'Invoice title is required (max 255 chars)'];
         if ($amount <= 0 || $amount > 10000000) return ['status' => 'error', 'message' => 'Amount must be between 0 and 10,000,000'];
@@ -1022,17 +1012,6 @@ class FeeInvoiceService {
                 $grossAmount = $amount;
                 $discountAmount = 0.0;
                 $discountReason = null;
-                $rowPlanId = !empty($row['fee_plan_id']) ? (int)$row['fee_plan_id'] : null;
-                if ($rowPlanId) {
-                    $policy = $this->concessionService->getActiveConcessionPolicyForPlan($rowPlanId);
-                    if ($policy) {
-                        $discountAmount = $this->concessionService->calculateConcessionAmount($grossAmount, $policy);
-                        if ($discountAmount > 0) {
-                            $amount = round($grossAmount - $discountAmount, 2);
-                            $discountReason = $policy['reason'];
-                        }
-                    }
-                }
 
                 $consumer_number = $nextVoucherNo((int)$row['id'], (string)($row['roll_no'] ?? ''), $row['session_id'] ?? $this->activeSessionId);
                 $token = bin2hex(random_bytes(16));
@@ -1326,6 +1305,10 @@ class FeeInvoiceService {
             return ['status' => 'error', 'message' => 'Invoice or student email not found.'];
         }
 
+        $invoiceUrl = !empty($inv['token'])
+            ? EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode((string)$inv['token']))
+            : null;
+
         $sent = EmailService::sendFeeInvoice(
             $inv['student_email'],
             $inv['name'],
@@ -1334,7 +1317,8 @@ class FeeInvoiceService {
             $inv['due_date'],
             $inv['consumer_number'] ?: (int)$inv['id'],
             $institution['institution_name'] ?? 'Your Institution',
-            $inv['roll_no'] ?? 'N/A'
+            $inv['roll_no'] ?? 'N/A',
+            $invoiceUrl
         );
 
         if (!$sent) {

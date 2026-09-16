@@ -4,11 +4,31 @@
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
 
+<?php
+$smtpEnabled = (($_ENV['SMTP_ENABLED'] ?? 'true') === 'true');
+$mailHost = trim((string)($_ENV['MAIL_HOST'] ?? ''));
+$mailFrom = trim((string)($_ENV['MAIL_FROM'] ?? ''));
+$mailUser = trim((string)($_ENV['MAIL_USER'] ?? ''));
+$emailSettingIssues = [];
+if (!$smtpEnabled) {
+    $emailSettingIssues[] = 'SMTP is disabled';
+}
+if ($mailHost === '') {
+    $emailSettingIssues[] = 'MAIL_HOST is missing';
+}
+if ($mailFrom === '') {
+    $emailSettingIssues[] = 'MAIL_FROM is missing';
+}
+if ($mailUser === '') {
+    $emailSettingIssues[] = 'MAIL_USER is missing';
+}
+?>
+
 <div class="sa-module-page email-center"
      data-csrf="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>"
-     data-smtp-status="<?php echo (($_ENV['SMTP_ENABLED'] ?? 'true') === 'true') ? 'Enabled' : 'Disabled'; ?>"
-     data-mail-host="<?php echo htmlspecialchars($_ENV['MAIL_HOST'] ?? 'Not set'); ?>"
-     data-mail-from="<?php echo htmlspecialchars($_ENV['MAIL_FROM'] ?? 'Not set'); ?>"
+     data-smtp-status="<?php echo $smtpEnabled ? 'Enabled' : 'Disabled'; ?>"
+     data-mail-host="<?php echo htmlspecialchars($mailHost !== '' ? $mailHost : 'Not set'); ?>"
+     data-mail-from="<?php echo htmlspecialchars($mailFrom !== '' ? $mailFrom : 'Not set'); ?>"
      data-mail-mode="<?php echo htmlspecialchars($_ENV['MAIL_MODE'] ?? 'sync'); ?>">
     <?php ob_start(); ?>
         <span class="sa-page-meta-item"><b><?php echo htmlspecialchars($institution['institution_name'] ?? 'Institution'); ?></b></span>
@@ -17,9 +37,17 @@
         <span class="sa-page-meta-item">Mode:<b><?php echo strtoupper(htmlspecialchars($_ENV['MAIL_MODE'] ?? 'sync')); ?></b></span>
     <?php $emailCenterMeta = ob_get_clean(); ?>
     <?php ob_start(); ?>
+        <button type="button" class="btn btn-outline-primary rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2" id="ecTestSettingsBtn">
+            <i class="fas fa-paper-plane"></i>
+            <span>Test Email</span>
+        </button>
+        <button type="button" class="btn btn-outline-danger rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2" id="ecRetryFailedBtn">
+            <i class="fas fa-rotate-right"></i>
+            <span>Retry Failed</span>
+        </button>
         <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2" id="ecProcessQueueBtn">
             <i class="fas fa-play"></i>
-            <span>Process Queue</span>
+            <span>Send Pending</span>
         </button>
     <?php $emailCenterActions = ob_get_clean(); ?>
     <?php renderPageHeader([
@@ -28,6 +56,16 @@
         'meta' => $emailCenterMeta,
         'actions' => $emailCenterActions,
     ]); ?>
+
+    <?php if (!empty($emailSettingIssues)): ?>
+        <div class="ec-settings-alert">
+            <div class="ec-settings-alert-icon"><i class="fas fa-triangle-exclamation"></i></div>
+            <div>
+                <strong>Email settings need attention</strong>
+                <span><?php echo htmlspecialchars(implode(', ', $emailSettingIssues)); ?>. Update Institution Profile before sending live emails.</span>
+            </div>
+        </div>
+    <?php endif; ?>
 
     <section class="ec-metrics">
         <div class="ec-metric kpi-sent">
@@ -48,7 +86,7 @@
             <div class="ec-kpi-icon-box"><i class="fas fa-clock"></i></div>
             <div>
                 <strong id="ecMetricQueued"><?php echo (int)($overview['queue']['pending'] ?? 0); ?></strong>
-                <span>Pending In Queue</span>
+                <span>Pending Emails</span>
             </div>
         </div>
         <div class="ec-metric kpi-mode">
@@ -60,50 +98,21 @@
         </div>
     </section>
 
-    <div class="ec-info-strip">
-        <div class="d-flex align-items-center gap-2">
-            <span class="ec-pulse-dot"></span>
-            <span>Email dispatcher uses the saved SMTP settings and processes queued messages in controlled batches.</span>
-        </div>
-        <div class="text-muted small">
-            <i class="fas fa-check me-1 text-success"></i> Logs, queue, and diagnostics are available below
-        </div>
-    </div>
-
     <section class="ec-panel active">
         <div class="ec-panel-header">
             <div class="d-flex align-items-center gap-3">
                 <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
                     <i class="fas fa-list-check text-primary"></i>
-                    Email Records
+                    Email Activity
                 </h6>
                 <div class="ec-tabs" role="tablist" aria-label="Email Center record filters">
-                    <button type="button" class="ec-tab active" id="ecTabLogs" data-ec-tab-type="log" aria-selected="true">Logs</button>
-                    <button type="button" class="ec-tab" id="ecTabQueue" data-ec-tab-type="queue" aria-selected="false">Queue</button>
-                    <button type="button" class="ec-tab" id="ecTabTemplates" data-ec-tab-type="template" aria-selected="false">Templates</button>
+                    <button type="button" class="ec-tab active" data-ec-status-filter="" aria-selected="true">All Emails</button>
+                    <button type="button" class="ec-tab" data-ec-status-filter="failed" aria-selected="false">Failed</button>
+                    <button type="button" class="ec-tab" data-ec-status-filter="sent" aria-selected="false">Sent</button>
+                    <button type="button" class="ec-tab" data-ec-status-filter="pending" aria-selected="false">Pending</button>
                 </div>
             </div>
             <div class="ec-toolbar">
-                <select id="ecRecordType" class="ec-input">
-                    <option value="">All types</option>
-                    <option value="log">Logs</option>
-                    <option value="queue">Queue</option>
-                    <option value="template">Templates</option>
-                    <option value="diagnostic">Diagnostics</option>
-                </select>
-                <select id="ecRecordStatus" class="ec-input">
-                    <option value="">All statuses</option>
-                    <option value="sent">Sent</option>
-                    <option value="failed">Failed</option>
-                    <option value="queued">Queued</option>
-                    <option value="pending">Pending</option>
-                    <option value="processing">Processing</option>
-                    <option value="skipped">Skipped</option>
-                    <option value="canceled">Canceled</option>
-                    <option value="enabled">Enabled</option>
-                    <option value="disabled">Disabled</option>
-                    <option value="configured">Configured</option>
-                </select>
                 <div class="ec-search-wrap">
                     <input type="search" id="ecRecordSearch" class="ec-input ec-search-input" placeholder="Search records">
                 </div>

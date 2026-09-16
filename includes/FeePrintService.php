@@ -304,7 +304,7 @@ class FeePrintService {
             'amount_in_words' => $amount_in_words,
             'copies' => $copies,
             'items' => $invItems,
-            'line_item_padding' => (int)($data['challan_line_padding'] ?? 1)
+            'line_item_padding' => max(5, (int)($data['challan_line_padding'] ?? 0))
         ];
     }
 

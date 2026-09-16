@@ -8,7 +8,7 @@ return [
         'Roll No' => '{{roll_no}}',
         'Invoice' => '#{{invoice_id}}',
         'Description' => '{{invoice_title}}',
-        'Amount due' => '{{amount}}',
+        'Amount due now' => '{{amount}}',
         'Due date' => '{{due_date}}',
     ],
     'button_url' => '{{login_url}}',

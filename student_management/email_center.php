@@ -57,14 +57,26 @@ if ($isApiRequest) {
         case 'queue':
             echo json_encode($service->queue($_GET));
             break;
+        case 'activity':
+            echo json_encode($service->activity($_GET));
+            break;
         case 'templates':
             echo json_encode($service->templates());
             break;
         case 'process_queue':
             echo json_encode($service->processQueue((int)($_POST['limit'] ?? 50)));
             break;
+        case 'test_settings':
+            echo json_encode($service->testSettings());
+            break;
         case 'retry':
             echo json_encode($service->retryQueued((int)($_POST['id'] ?? 0)));
+            break;
+        case 'retry_log':
+            echo json_encode($service->retryMatchingFailedLog((int)($_POST['id'] ?? 0)));
+            break;
+        case 'retry_failed':
+            echo json_encode($service->retryFailedQueued());
             break;
         case 'cancel':
             echo json_encode($service->cancelQueued((int)($_POST['id'] ?? 0)));

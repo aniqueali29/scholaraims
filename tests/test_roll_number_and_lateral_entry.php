@@ -100,8 +100,15 @@ try {
 
     test_assert($gen1['success'] === true, "Generated Regular 1st Year Roll Number successfully");
     test_assert(str_contains($gen1['roll_no'], "$expectedYear2-DAE-MEC-M-R-"), "Roll number conforms to configured technical format: " . $gen1['roll_no']);
-    test_assert(str_contains($gen1['old_roll_no'], "$expectedYear2-MET-"), "Legacy abbreviated roll conforms to old format: " . $gen1['old_roll_no']);
+    test_assert(str_contains($gen1['old_roll_no'], "$expectedYear2-ME-"), "Legacy abbreviated roll conforms to old format: " . $gen1['old_roll_no']);
     $seq1 = $gen1['sequence'];
+
+    $reuseName1 = 'DEV_TEST Roll Reuse 1 ' . $suffix;
+    $reuseStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, technology_id, status) VALUES (?, ?, ?, ?, '1st Year', 'A', ?, 'active')");
+    $reuseStmt->bind_param('iissi', $institutionId, $sessionId, $gen1['roll_no'], $reuseName1, $techId);
+    $reuseStmt->execute();
+    $reuseStudent1 = (int)$conn->insert_id;
+    $createdStudentIds[] = $reuseStudent1;
 
     // 4. Test Concurrency & Sequence Increment: Second Regular Student in Same Scope
     $gen2 = $rollService->generateRollNumber([
@@ -113,6 +120,23 @@ try {
 
     test_assert($gen2['sequence'] === $seq1 + 1, "Subsequent regular student received incremented sequence ($seq1 -> {$gen2['sequence']})");
 
+    $reuseName2 = 'DEV_TEST Roll Reuse 2 ' . $suffix;
+    $reuseStmt->bind_param('iissi', $institutionId, $sessionId, $gen2['roll_no'], $reuseName2, $techId);
+    $reuseStmt->execute();
+    $reuseStudent2 = (int)$conn->insert_id;
+    $createdStudentIds[] = $reuseStudent2;
+    $reuseStmt->close();
+
+    $conn->query("DELETE FROM students WHERE id = {$reuseStudent1} AND institution_id = {$institutionId}");
+    $createdStudentIds = array_values(array_filter($createdStudentIds, fn($id) => (int)$id !== $reuseStudent1));
+    $reusePreview = $rollService->generateRollNumber([
+        'tech_code'      => 'MEC',
+        'program_code'   => 'DAE',
+        'shift'          => 'Morning',
+        'admission_type' => 'regular'
+    ], null, false);
+    test_assert(($reusePreview['roll_no'] ?? '') === $gen1['roll_no'], "Deleted roll number is reused before assigning a new sequence: " . ($reusePreview['roll_no'] ?? ''));
+
     // 5. Test Direct 2nd Year Lateral Entry (Must have separate sequence counter and 'D' type)
     $directGen = $rollService->processDirect2ndYearAdmission([
         'tech_code'      => 'MEC',
@@ -122,7 +146,7 @@ try {
 
     test_assert($directGen['success'] === true, "Direct 2nd Year lateral admission processed successfully");
     test_assert(str_contains($directGen['roll_no'], "$expectedYear2-DAE-MEC-M-D-"), "Lateral roll contains '-D-': " . $directGen['roll_no']);
-    test_assert(str_contains($directGen['old_roll_no'], "-II-"), "Legacy roll contains '-II-' infix for lateral entry: " . $directGen['old_roll_no']);
+    test_assert(str_contains($directGen['old_roll_no'], "-D-"), "Legacy roll contains '-D-' infix for lateral entry: " . $directGen['old_roll_no']);
 
     // 6. Test Custom Institutional Pattern (e.g. University Style)
     $customConfigRes = $rollService->saveConfiguration([
@@ -151,7 +175,7 @@ try {
 
     $expectedYear4 = date('Y');
     test_assert($customGen['success'] === true, "Generated roll using custom pattern");
-    test_assert($customGen['roll_no'] === "$expectedYear4/BS/CIT/PM/N/Y2/0101", "Roll number matches custom mapped padded template: " . $customGen['roll_no']);
+    test_assert($customGen['roll_no'] === "$expectedYear4/BS/CIT/PM/N/2/0101", "Roll number matches custom mapped padded template: " . $customGen['roll_no']);
     test_assert($customGen['old_roll_no'] === "OLD-$expectedYear2-CI-101", "Old roll number matches custom template: " . $customGen['old_roll_no']);
 
     // 7. Test Sequence Counter Reset

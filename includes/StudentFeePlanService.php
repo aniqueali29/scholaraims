@@ -645,8 +645,8 @@ class StudentFeePlanService {
         }
 
         $invoiceUrl = count($tokens) > 1
-            ? EmailService::getAppBaseUrl('student_management/print_bulk_challans.php?tokens=' . rawurlencode(implode(',', $tokens)))
-            : EmailService::getAppBaseUrl('student_management/print_challan.php?token=' . rawurlencode($tokens[0] ?? ''));
+            ? EmailService::getAppBaseUrl('print-bulk-challans?tokens=' . rawurlencode(implode(',', $tokens)))
+            : EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode($tokens[0] ?? ''));
 
         try {
             $sent = EmailService::sendFeeInvoice(

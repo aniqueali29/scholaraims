@@ -1042,7 +1042,7 @@
         window.recalcPlanTotal();
     };
 
-    window.openPlanModal = function(id) {
+    window.openPlanModal = function(id, defaultPlanType) {
         const title = document.getElementById('planModalTitle');
         const form  = document.getElementById('planForm');
         const container = document.getElementById('planItemsContainer');
@@ -1051,6 +1051,12 @@
         if (container) container.innerHTML = '';
         document.getElementById('planId').value = 0;
         if (title) title.innerHTML = '<i class="fas fa-layer-group me-2 text-primary"></i>Create Fee Plan';
+        if (defaultPlanType && document.getElementById('planType')) {
+            document.getElementById('planType').value = defaultPlanType;
+            if (defaultPlanType === 'scholarship' && title) {
+                title.innerHTML = '<i class="fas fa-star me-2 text-warning"></i>Create Scholarship';
+            }
+        }
         _planItemIdx = 0;
         window.recalcPlanTotal();
 
@@ -1372,10 +1378,18 @@
         if (primaryBtn) {
             if (subview === 'plans') {
                 primaryBtn.dataset.feesAction = 'open-plan-modal';
+                delete primaryBtn.dataset.defaultPlanType;
                 primaryBtn.setAttribute('data-tour', 'fees-btn-create-plan');
                 primaryBtn.className = 'btn btn-fee-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2';
                 primaryBtn.innerHTML = '<i class="fas fa-layer-group"></i><span id="structuresPrimaryBtnText">Create Fee Plan</span>';
                 if (plansToggle) plansToggle.classList.remove('d-none');
+            } else if (subview === 'scholarships') {
+                primaryBtn.dataset.feesAction = 'open-plan-modal';
+                primaryBtn.dataset.defaultPlanType = 'scholarship';
+                primaryBtn.removeAttribute('data-tour');
+                primaryBtn.className = 'btn btn-warning rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 fw-bold';
+                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span id="structuresPrimaryBtnText">Create Scholarship</span>';
+                if (plansToggle) plansToggle.classList.add('d-none');
             } else if (subview === 'concessions') {
                 primaryBtn.dataset.feesAction = 'open-concession-modal';
                 primaryBtn.removeAttribute('data-tour');
@@ -1417,6 +1431,12 @@
                 const textMatch = !query || searchText.includes(query) || title.includes(query);
                 const statusMatch = (status === 'all') || (col.dataset.status === status);
                 col.style.display = (textMatch && statusMatch) ? '' : 'none';
+            });
+        } else if (activePanel.id === 'subview-scholarships') {
+            document.querySelectorAll('#scholarshipsTableBody .fees-scholarship-row').forEach(row => {
+                const textMatch = !query || (row.dataset.searchText && row.dataset.searchText.includes(query));
+                const statusMatch = (status === 'all') || (row.dataset.status === status);
+                row.style.display = (textMatch && statusMatch) ? '' : 'none';
             });
         } else if (activePanel.id === 'subview-concessions') {
             document.querySelectorAll('#concessionsTableBody .concession-table-row').forEach(row => {
@@ -2260,7 +2280,7 @@
                 if (typeof loadModule === 'function') loadModule(el.dataset.module || 'fees.php');
                 else window.location.href = el.dataset.module || 'fees.php';
             }
-            if (action === 'open-plan-modal') window.openPlanModal(el.dataset.id || null);
+            if (action === 'open-plan-modal') window.openPlanModal(el.dataset.id || null, el.dataset.defaultPlanType || null);
             if (action === 'open-structure-modal') window.openStructureModal();
             if (action === 'open-clone-modal') window.openCloneModal(el.dataset.id, el.dataset.name || '');
             if (action === 'delete-plan') window.deletePlan(el.dataset.id);

@@ -68,6 +68,8 @@ class MailService
     {
         $institutionId = self::institutionId($institutionId);
         $data['institution_name'] = $data['institution_name'] ?? self::institutionName();
+        $subject = $data['subject'] ?? $templateKey;
+        $html = '';
 
         try {
             $override = null;
@@ -131,6 +133,7 @@ class MailService
 
             $result = self::mailer()->send($to, $subject, $html, true);
             $success = !empty($result['success']);
+            $error = $success ? null : ($result['message'] ?? 'SMTP send failed');
 
             MailLogger::log(self::db(), [
                 'institution_id' => $institutionId,
@@ -138,19 +141,39 @@ class MailService
                 'subject' => $subject,
                 'template_key' => $templateKey,
                 'status' => $success ? 'sent' : 'failed',
-                'error_message' => $success ? null : ($result['message'] ?? 'SMTP send failed'),
+                'error_message' => $error,
             ]);
+            if (!$success) {
+                MailQueue::enqueue(self::db(), [
+                    'institution_id' => $institutionId,
+                    'recipient' => $to,
+                    'subject' => $subject,
+                    'template_key' => $templateKey,
+                    'body_html' => $html,
+                    'priority' => $priority,
+                ]);
+            }
 
             return $success;
         } catch (Throwable $e) {
             MailLogger::log(self::db(), [
                 'institution_id' => $institutionId,
                 'recipient' => $to,
-                'subject' => $data['subject'] ?? $templateKey,
+                'subject' => $subject,
                 'template_key' => $templateKey,
                 'status' => 'failed',
                 'error_message' => $e->getMessage(),
             ]);
+            if ($html !== '' && MailConfig::isEnabled($channel)) {
+                MailQueue::enqueue(self::db(), [
+                    'institution_id' => $institutionId,
+                    'recipient' => $to,
+                    'subject' => $subject,
+                    'template_key' => $templateKey,
+                    'body_html' => $html,
+                    'priority' => $priority,
+                ]);
+            }
             error_log('MailService Error: ' . $e->getMessage());
             return false;
         }
@@ -366,7 +389,7 @@ class MailService
         ], 'FINANCE', 'high');
     }
 
-    public static function sendPaymentConfirmation($email, $studentName, $invoiceTitle, $amountPaid, $newStatus, $invoiceId, $institutionName = null): bool
+    public static function sendPaymentConfirmation($email, $studentName, $invoiceTitle, $amountPaid, $newStatus, $invoiceId, $institutionName = null, ?string $invoiceUrl = null): bool
     {
         return self::sendTemplate(null, $email, 'payment_confirmation', [
             'institution_name' => $institutionName ?: self::institutionName(),
@@ -376,6 +399,7 @@ class MailService
             'amount_paid' => 'PKR ' . number_format((float)$amountPaid, 2),
             'status' => ucfirst((string)$newStatus),
             'payment_date' => date('F j, Y'),
+            'login_url' => $invoiceUrl ?: self::getAppBaseUrl('auth/login.php'),
         ], 'FINANCE', 'high');
     }
 

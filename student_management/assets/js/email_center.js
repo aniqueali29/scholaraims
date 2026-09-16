@@ -56,12 +56,32 @@
         return modal;
     }
 
-    function openDetailModal(title, detail) {
+    function detailHtml(row) {
+        const items = [
+            ['Email Type', row.template],
+            ['Recipient', row.label],
+            ['Subject', row.subject],
+            ['Status', row.status],
+            ['Created', row.raw_created_at || row.created_at],
+            ['Sent / Scheduled', row.raw_sent_at || row.created_at]
+        ].filter(item => item[1] !== undefined && item[1] !== null && String(item[1]) !== '');
+        const retry = row.status === 'failed' && row.retryable && row.id
+            ? '<div class="ec-detail-actions"><button type="button" class="ec-row-action" data-ec-retry-type="' + escapeHtml(row.type) + '" data-ec-retry-id="' + escapeHtml(row.id) + '"><i class="fas fa-rotate-right"></i><span>Retry</span></button></div>'
+            : '';
+        const error = row.raw_error
+            ? '<div class="ec-detail-error"><strong>Error Details</strong><p>' + escapeHtml(row.raw_error) + '</p></div>'
+            : '';
+        return '<dl class="ec-detail-grid">'
+            + items.map(([label, value]) => '<div><dt>' + escapeHtml(label) + '</dt><dd>' + escapeHtml(value) + '</dd></div>').join('')
+            + '</dl>' + error + retry;
+    }
+
+    function openDetailModal(title, html) {
         const modal = ensureDetailModal();
         const titleEl = document.getElementById('ecDetailModalTitle');
         const bodyEl = document.getElementById('ecDetailModalBody');
         if (titleEl) titleEl.textContent = title || 'Email Detail';
-        if (bodyEl) bodyEl.textContent = detail || '';
+        if (bodyEl) bodyEl.innerHTML = html || '';
         modal.hidden = false;
     }
 
@@ -70,70 +90,46 @@
         if (modal) modal.hidden = true;
     }
 
+    function labelTemplate(key) {
+        const labels = {
+            fee_invoice: 'Fee Invoice',
+            payment_confirmation: 'Payment Receipt',
+            smtp_test: 'SMTP Test',
+            staff_password_reset: 'Staff Password Reset',
+            custom_notification: 'Custom Email',
+            admission_credentials: 'Admission Credentials',
+            library_reservation_available: 'Library Reservation',
+            library_book_due_tomorrow: 'Library Reminder'
+        };
+        return labels[key] || String(key || '')
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, char => char.toUpperCase());
+    }
+
     let records = [];
     let currentPage = 1;
     let pageSize = 10;
+    let activeStatusFilter = '';
 
-    function diagnosticRows() {
-        const smtpStatus = root.dataset.smtpStatus || 'Disabled';
-        const host = root.dataset.mailHost || 'Not set';
-        const sender = root.dataset.mailFrom || 'Not set';
-        const mode = root.dataset.mailMode || 'sync';
-
-        return [
-            {
-                type: 'diagnostic',
-                label: 'SMTP',
-                subject: smtpStatus,
-                status: smtpStatus.toLowerCase(),
-                created_at: 'Current setting',
-                detail: 'SMTP: ' + smtpStatus
-            },
-            {
-                type: 'diagnostic',
-                label: 'Host',
-                subject: host,
-                status: host === 'Not set' ? 'disabled' : 'configured',
-                created_at: 'Current setting',
-                detail: 'Host: ' + host
-            },
-            {
-                type: 'diagnostic',
-                label: 'Sender',
-                subject: sender,
-                status: sender === 'Not set' ? 'disabled' : 'configured',
-                created_at: 'Current setting',
-                detail: 'Sender: ' + sender + '\nMode: ' + mode
-            }
-        ];
-    }
-
-    function normalizeRecord(row, type) {
+    function normalizeRecord(row) {
+        const source = row.source || 'log';
         const rawError = row.error_message || row.last_error || '';
+        const templateLabel = labelTemplate(row.template_key || row.priority || '');
+        const rawSubject = row.subject || '';
+        const subject = !rawSubject || rawSubject === row.template_key ? templateLabel : rawSubject;
         return {
             id: row.id || '',
-            type,
+            type: source,
             label: row.recipient || '',
-            subject: row.subject || '(No subject)',
-            template: row.template_key || row.priority || '',
+            subject: subject || '(No subject)',
+            template: templateLabel,
             status: row.status || 'unknown',
             attempts: row.attempts ?? '',
-            created_at: row.sent_at || row.scheduled_at || row.created_at || '',
+            created_at: row.display_at || row.sent_at || row.scheduled_at || row.created_at || '',
             raw_created_at: row.created_at || '',
             raw_error: rawError,
-            detail: [
-                'Type: ' + (type === 'queue' ? 'Queue' : 'Log'),
-                row.id ? 'ID: #' + row.id : '',
-                'Recipient: ' + (row.recipient || ''),
-                'Subject: ' + (row.subject || '(No subject)'),
-                'Template: ' + (row.template_key || ''),
-                'Priority: ' + (row.priority || ''),
-                'Status: ' + (row.status || ''),
-                row.attempts !== undefined ? 'Attempts: ' + row.attempts : '',
-                'Created: ' + (row.created_at || ''),
-                'Sent/Scheduled: ' + (row.sent_at || row.scheduled_at || ''),
-                rawError ? 'Error: ' + rawError : ''
-            ].filter(Boolean).join('\n')
+            retryable: Boolean(row.retryable),
+            raw_sent_at: row.sent_at || row.scheduled_at || ''
         };
     }
 
@@ -175,14 +171,14 @@
         const start = (currentPage - 1) * pageSize;
         const end = start + pageSize;
         const visibleRows = rows.slice(start, end);
-        const headers = ['Type', 'Recipient / Item', 'Subject / Value', 'Status', 'Time / Info'];
+        const headers = ['Type', 'Recipient / Item', 'Subject / Value', 'Status', 'Time / Info', 'Action'];
         const body = visibleRows.map(row => {
             const status = escapeHtml(row.status || 'unknown');
             const rawSubject = row.subject || '';
             const subject = escapeHtml(rawSubject);
             const label = escapeHtml(row.label || '');
-            const typeLabel = row.type === 'queue' ? 'Queue' : (row.type === 'template' ? 'Template' : (row.type === 'diagnostic' ? 'Diagnostic' : 'Log'));
-            const detail = escapeHtml(row.detail || '');
+            const typeLabel = 'Email';
+            const detail = escapeHtml(detailHtml(row));
             const error = row.raw_error
                 ? '<button type="button" class="ec-detail-preview ec-error" data-ec-title="Email Delivery Detail" data-ec-detail="' + detail + '">'
                     + escapeHtml(row.raw_error)
@@ -190,12 +186,17 @@
                 : '';
             const subjectPreview = '<button type="button" class="ec-detail-preview ec-subject-preview" data-ec-title="Email Delivery Detail" data-ec-detail="' + detail + '">' + subject + '</button>';
             const statusPill = '<span class="ec-status ' + statusClass(row.status || 'failed') + '">' + status + '</span>';
+            const canRetry = row.status === 'failed' && row.retryable && row.id;
+            const retryAction = canRetry
+                ? '<button type="button" class="ec-row-action" data-ec-retry-type="' + escapeHtml(row.type) + '" data-ec-retry-id="' + escapeHtml(row.id) + '"><i class="fas fa-rotate-right"></i><span>Retry</span></button>'
+                : '';
             return '<tr>'
                 + '<td data-label="Type" class="ec-col-type">' + typeLabel + '</td>'
                 + '<td data-label="Recipient / Item" class="ec-col-recipient">' + label + '<div class="ec-meta">' + escapeHtml(row.template || '') + '</div></td>'
                 + '<td data-label="Subject / Value" class="ec-col-subject">' + subjectPreview + error + '</td>'
                 + '<td data-label="Status" class="ec-col-status">' + statusPill + '</td>'
                 + '<td data-label="Time / Info" class="ec-col-date">' + escapeHtml(row.created_at || '') + '</td>'
+                + '<td data-label="Action" class="ec-col-action">' + retryAction + '</td>'
                 + '</tr>';
         }).join('');
 
@@ -208,15 +209,20 @@
     function loadOverview() {
         getJson('email_center.php?ajax=1&action=overview').then(data => {
             if (!data.success) return;
-            document.getElementById('ecMetricSent').textContent = data.logs?.sent || 0;
-            document.getElementById('ecMetricFailed').textContent = data.logs?.failed || 0;
-            document.getElementById('ecMetricQueued').textContent = data.queue?.pending || 0;
+            const sent = Number(data.logs?.sent || 0);
+            const failed = Number(data.logs?.failed || 0);
+            const pending = Number(data.queue?.pending || 0);
+            document.getElementById('ecMetricSent').textContent = sent;
+            document.getElementById('ecMetricFailed').textContent = failed;
+            document.getElementById('ecMetricQueued').textContent = pending;
+            const retryBtn = document.getElementById('ecRetryFailedBtn');
+            const pendingBtn = document.getElementById('ecProcessQueueBtn');
+            if (retryBtn) retryBtn.disabled = failed <= 0;
+            if (pendingBtn) pendingBtn.disabled = pending <= 0;
         });
     }
 
     function applyFilters() {
-        const type = document.getElementById('ecRecordType')?.value || '';
-        const status = document.getElementById('ecRecordStatus')?.value || '';
         const q = (document.getElementById('ecRecordSearch')?.value || '').toLowerCase();
         const filtered = records.filter(row => {
             const haystack = [
@@ -228,32 +234,13 @@
                 row.created_at,
                 row.raw_error
             ].join(' ').toLowerCase();
-            return (!type || row.type === type)
-                && (!status || row.status === status)
+            const statusMatch = !activeStatusFilter
+                || row.status === activeStatusFilter
+                || (activeStatusFilter === 'pending' && row.type === 'queue' && ['pending', 'processing', 'queued'].includes(row.status));
+            return statusMatch
                 && (!q || haystack.includes(q));
         });
         renderRows('ecRecordsList', filtered);
-    }
-
-    function normalizeTemplate(row) {
-        return {
-            id: row.key || '',
-            type: 'template',
-            label: row.key || '',
-            subject: row.title || row.subject || '(No title)',
-            template: row.subject || '',
-            status: 'configured',
-            attempts: '',
-            created_at: 'Template',
-            raw_created_at: '',
-            raw_error: '',
-            detail: [
-                'Type: Template',
-                'Key: ' + (row.key || ''),
-                'Title: ' + (row.title || ''),
-                'Subject: ' + (row.subject || '')
-            ].filter(Boolean).join('\n')
-        };
     }
 
     function resetAndApplyFilters() {
@@ -264,22 +251,10 @@
 
     function loadRecords() {
         loadOverview();
-        const logsParams = new URLSearchParams({ ajax: '1', action: 'logs', limit: '500' });
-        const queueParams = new URLSearchParams({ ajax: '1', action: 'queue', limit: '500' });
-        const templateParams = new URLSearchParams({ ajax: '1', action: 'templates' });
-        Promise.all([
-            getJson('email_center.php?' + logsParams.toString()),
-            getJson('email_center.php?' + queueParams.toString()),
-            getJson('email_center.php?' + templateParams.toString())
-        ]).then(([logsData, queueData, templateData]) => {
-            if (!logsData.success) toast(logsData.message || 'Failed to load email logs.', 'error');
-            if (!queueData.success) toast(queueData.message || 'Failed to load email queue.', 'error');
-            records = [
-                ...(logsData.success ? (logsData.logs || []).map(row => normalizeRecord(row, 'log')) : []),
-                ...(queueData.success ? (queueData.queue || []).map(row => normalizeRecord(row, 'queue')) : []),
-                ...(templateData.success ? (templateData.templates || []).map(normalizeTemplate) : []),
-                ...diagnosticRows()
-            ];
+        const params = new URLSearchParams({ ajax: '1', action: 'activity', limit: '500' });
+        getJson('email_center.php?' + params.toString()).then(data => {
+            if (!data.success) toast(data.message || 'Failed to load email activity.', 'error');
+            records = data.success ? (data.activity || []).map(normalizeRecord) : [];
             applyFilters();
         });
     }
@@ -289,11 +264,39 @@
             postAction('process_queue', { limit: 50 }).then(data => {
                 const msg = data.success
                     ? `Processed ${data.processed || 0}. Sent ${data.sent || 0}, failed ${data.failed || 0}.`
-                    : (data.message || 'Queue processing failed.');
+                    : (data.message || 'Pending emails could not be sent.');
                 toast(msg, data.success ? 'success' : 'error');
                 loadRecords();
                 loadOverview();
             });
+        }
+
+        if (e.target.closest('#ecTestSettingsBtn')) {
+            postAction('test_settings').then(data => {
+                toast(data.message || 'Email settings test finished.', data.success ? 'success' : 'error');
+                loadRecords();
+                loadOverview();
+            });
+        }
+
+        if (e.target.closest('#ecRetryFailedBtn')) {
+            postAction('retry_failed').then(data => {
+                toast(data.message || 'Failed emails queued for retry.', data.success ? 'success' : 'error');
+                loadRecords();
+                loadOverview();
+            });
+        }
+
+        const retryBtn = e.target.closest('[data-ec-retry-id]');
+        if (retryBtn) {
+            const action = retryBtn.dataset.ecRetryType === 'log' ? 'retry_log' : 'retry';
+            postAction(action, { id: retryBtn.dataset.ecRetryId }).then(data => {
+                toast(data.message || 'Email queued for retry.', data.success ? 'success' : 'error');
+                closeDetailModal();
+                loadRecords();
+                loadOverview();
+            });
+            return;
         }
 
         const pageBtn = e.target.closest('[data-ec-page]');
@@ -309,16 +312,14 @@
             return;
         }
 
-        const tabBtn = e.target.closest('[data-ec-tab-type]');
+        const tabBtn = e.target.closest('[data-ec-status-filter]');
         if (tabBtn) {
-            const type = tabBtn.dataset.ecTabType || '';
-            document.querySelectorAll('[data-ec-tab-type]').forEach(btn => {
+            activeStatusFilter = tabBtn.dataset.ecStatusFilter || '';
+            document.querySelectorAll('[data-ec-status-filter]').forEach(btn => {
                 const active = btn === tabBtn;
                 btn.classList.toggle('active', active);
                 btn.setAttribute('aria-selected', active ? 'true' : 'false');
             });
-            const typeSelect = document.getElementById('ecRecordType');
-            if (typeSelect) typeSelect.value = type;
             resetAndApplyFilters();
             return;
         }
@@ -335,12 +336,8 @@
     });
 
     document.getElementById('ecRefreshRecords')?.addEventListener('click', loadRecords);
-    document.getElementById('ecRecordType')?.addEventListener('change', resetAndApplyFilters);
-    document.getElementById('ecRecordStatus')?.addEventListener('change', resetAndApplyFilters);
     document.getElementById('ecPageSize')?.addEventListener('change', resetAndApplyFilters);
-    document.getElementById('ecRecordSearch')?.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter') return;
-        e.preventDefault();
+    document.getElementById('ecRecordSearch')?.addEventListener('input', () => {
         resetAndApplyFilters();
     });
 

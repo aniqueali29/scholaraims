@@ -1735,8 +1735,8 @@ class StudentService {
             $d_stmt->close();
         }
 
-        // Fee Plans for student assignment. Plans carry the payable package; legacy
-        // concession policies are intentionally not shown or auto-applied.
+        // Fee Plans for student assignment. Archived concession policies are
+        // not shown or auto-applied; fee plans define the payable package.
         $all_fee_plans = [];
         $p_stmt = $this->conn->prepare("
             SELECT fp.id, fp.name, fp.short_code, fp.plan_type, fp.total_amount
@@ -1750,6 +1750,9 @@ class StudentService {
             $p_res = $p_stmt->get_result();
             $seenPlanIds = [];
             while ($r = $p_res->fetch_assoc()) {
+                if (strtolower((string)($r['plan_type'] ?? '')) === 'scholarship') {
+                    continue;
+                }
                 $planId = (int)$r['id'];
                 if (isset($seenPlanIds[$planId])) {
                     continue; // Strict guarantee: 1 dropdown option per fee plan ID

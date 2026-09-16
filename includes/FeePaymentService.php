@@ -40,7 +40,7 @@ class FeePaymentService {
 
         $this->conn->begin_transaction();
         try {
-            $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, s.name as student_name, COALESCE(u.email, s.email) as student_email
+            $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, i.token, s.name as student_name, COALESCE(u.email, s.email) as student_email
                                         FROM fee_invoices i
                                         JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                                         LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username) AND u.institution_id = i.institution_id
@@ -133,7 +133,10 @@ class FeePaymentService {
 
             try {
                 if (!empty($invoice['student_email'])) {
-                    EmailService::sendPaymentConfirmation($invoice['student_email'], $invoice['student_name'], $invoice['title'], $amount, $new_status, $invoiceId, $institution['institution_name'] ?? 'Your Institution');
+                    $invoiceUrl = !empty($invoice['token'])
+                        ? EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode((string)$invoice['token']))
+                        : null;
+                    EmailService::sendPaymentConfirmation($invoice['student_email'], $invoice['student_name'], $invoice['title'], $amount, $new_status, $invoiceId, $institution['institution_name'] ?? 'Your Institution', $invoiceUrl);
                 }
             } catch (Throwable $e) {
                 error_log("Payment confirmation alert failed: " . $e->getMessage());
