@@ -57,7 +57,7 @@ $total_structures = count($structures ?? []);
                     type="button"
                     role="tab">
                     <i class="fas fa-bolt"></i>
-                    <span>Quick Fee Types</span>
+                    <span>One-off Templates</span>
                     <span class="badge rounded-pill bg-white text-secondary border count-pill"><?php echo $total_structures; ?></span>
                 </button>
             </li>
@@ -80,7 +80,7 @@ $total_structures = count($structures ?? []);
             </select>
 
             <!-- Fee Plan View Switcher (Visible on Fee Plans tab only) -->
-            <div class="fees-view-switcher rounded-pill" id="feePlansLayoutToggle" role="group" aria-label="Fee plans layout view">
+            <div class="fees-view-switcher rounded-pill <?php echo $active_subview === 'plans' ? '' : 'd-none'; ?>" id="feePlansLayoutToggle" role="group" aria-label="Fee plans layout view">
                 <button type="button" class="btn active" data-plans-view="table" title="Dense Table View">
                     <i class="fas fa-table-list"></i>
                 </button>
@@ -124,7 +124,7 @@ $total_structures = count($structures ?? []);
                 primaryBtn.dataset.feesAction = 'open-structure-modal';
                 delete primaryBtn.dataset.defaultPlanType;
                 primaryBtn.className = 'btn btn-outline-primary rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap';
-                primaryBtn.innerHTML = '<i class="fas fa-bolt"></i><span>Quick Fee Type</span>';
+                primaryBtn.innerHTML = '<i class="fas fa-bolt"></i><span>One-off Template</span>';
                 plansToggle?.classList.add('d-none');
             } else {
                 primaryBtn.dataset.feesAction = 'open-plan-modal';
@@ -631,7 +631,7 @@ $total_structures = count($structures ?? []);
     </div>
 
     <!-- ═══════════════════════════════════════════════════ -->
-    <!-- SUB-VIEW 3: QUICK FEE TYPES & CATALOG              -->
+    <!-- SUB-VIEW 3: ONE-OFF INVOICE TEMPLATES              -->
     <!-- ═══════════════════════════════════════════════════ -->
     <div class="fees-subview-panel <?php echo $active_subview === 'catalog' ? 'active' : 'd-none'; ?>" id="subview-catalog">
         <?php if (!empty($structures)): ?>
@@ -647,7 +647,7 @@ $total_structures = count($structures ?? []);
             ?>
             <div class="d-flex align-items-center gap-2 mb-3 pb-1 overflow-auto flex-nowrap fee-category-chips-scroll">
                 <button type="button" class="btn btn-sm btn-category-chip active rounded-pill px-3 py-1.5 d-inline-flex align-items-center gap-1.5" data-filter-cat="all">
-                    <span>All Heads</span>
+                    <span>All Templates</span>
                     <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary"><?php echo $cat_counts['ALL']; ?></span>
                 </button>
                 <?php foreach ($grouped as $c_name => $c_items): ?>
@@ -718,10 +718,10 @@ $total_structures = count($structures ?? []);
         <?php else: ?>
             <div class="text-center py-5 fees-empty-state-wrap rounded-4 border bg-white p-4">
                 <div class="mb-3"><i class="fas fa-bolt text-muted opacity-50 fees-empty-icon" style="font-size: 2.5rem;"></i></div>
-                <h5 class="fw-bold text-dark mb-1">No Fee Types Configured</h5>
-                <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create quick fee types and catalog heads for simplified single-amount invoices.</p>
+                <h5 class="fw-bold text-dark mb-1">No One-off Templates Configured</h5>
+                <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create reusable templates for simple single-amount invoices like certificates, fines, or repeat exam charges.</p>
                 <button type="button" class="btn btn-fee-primary rounded-pill px-4 py-2" data-fees-action="open-structure-modal">
-                    <i class="fas fa-plus me-1.5"></i>Quick Fee Type
+                    <i class="fas fa-plus me-1.5"></i>One-off Template
                 </button>
             </div>
         <?php endif; ?>

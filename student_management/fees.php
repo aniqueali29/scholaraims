@@ -56,7 +56,7 @@ if (empty($_POST['action']) && isset($_GET['tab']) && $_GET['tab'] === 'bank_scr
 
 $active_tab = 'structures';
 $active_subview = trim($_GET['subview'] ?? 'plans');
-if (!in_array($active_subview, ['plans', 'catalog'], true)) {
+if (!in_array($active_subview, ['plans', 'scholarships', 'catalog'], true)) {
     $active_subview = 'plans';
 }
 $userEmail = $_SESSION['email'] ?? '';
@@ -107,7 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     $response = ['status' => 'error', 'message' => 'Invalid action'];
 
     switch ($action) {
-        // --- Structures & Quick Fee Types ---
+        // --- One-off invoice templates ---
         case 'save_structure':
             $dt_parts = explode('_', $_POST['department_technology'] ?? '');
             $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;

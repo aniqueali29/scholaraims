@@ -90,18 +90,18 @@
     </div>
 </div>
 
-<!-- 2. ADD FEE STRUCTURE MODAL -->
+<!-- 2. ADD ONE-OFF INVOICE TEMPLATE MODAL -->
 <div class="modal fade" id="structModal">
     <div class="modal-dialog">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-body p-4">
-                <h5 class="fw-bold mb-4">Add Fee Structure</h5>
+                <h5 class="fw-bold mb-4">Add One-off Invoice Template</h5>
                 <form id="structForm" method="POST" data-ajax-self="true">
                     <input type="hidden" name="action" value="save_structure">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
 
                     <div class="mb-3">
-                        <label class="form-label">Fee Title</label>
+                        <label class="form-label">Template Title</label>
                         <input type="text" name="title" id="structTitle" class="form-control" placeholder="e.g. Monthly Tuition">
                     </div>
                     <div class="mb-3">
@@ -134,19 +134,19 @@
                         </select>
                         <div class="form-text">Defaults to all students if left empty.</div>
                     </div>
-                    <button type="button" data-fees-action="submit-structure-manual" class="btn btn-primary w-100 rounded-pill">Save Structure</button>
+                    <button type="button" data-fees-action="submit-structure-manual" class="btn btn-primary w-100 rounded-pill">Save Template</button>
                 </form>
             </div>
         </div>
     </div>
 </div>
 
-<!-- 3. EDIT FEE STRUCTURE MODAL -->
+<!-- 3. EDIT ONE-OFF INVOICE TEMPLATE MODAL -->
 <div class="modal fade" id="editStructModal">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 rounded-4 shadow-lg">
             <div class="modal-header border-0 bg-light py-3">
-                <h5 class="modal-title fw-bold"><i class="fas fa-pen me-2 text-primary"></i>Edit Fee Type</h5>
+                <h5 class="modal-title fw-bold"><i class="fas fa-pen me-2 text-primary"></i>Edit One-off Template</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
@@ -156,7 +156,7 @@
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label fw-bold small text-secondary">FEE TITLE <span class="text-danger">*</span></label>
+                            <label class="form-label fw-bold small text-secondary">TEMPLATE TITLE <span class="text-danger">*</span></label>
                             <input type="text" name="title" id="editStructTitle" class="form-control rounded-3 border-0 bg-light fw-bold" maxlength="255">
                         </div>
                         <div class="col-6">
@@ -329,9 +329,9 @@
                     <input type="hidden" name="action" value="bulk_generate">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
                     <div class="mb-3">
-                        <label class="form-label">Fee Structure</label>
+                        <label class="form-label">One-off Invoice Template</label>
                         <select class="form-select" name="structure_id" required>
-                            <option value="">Select Fee Type...</option>
+                            <option value="">Select Template...</option>
                             <?php foreach ($structures as $st): ?>
                                 <option value="<?php echo $st['id']; ?>" data-amount="<?php echo $st['amount']; ?>">
                                     <?php echo htmlspecialchars($st['title']); ?> (<?php echo INST_CURRENCY_SYMBOL; ?> <?php echo $st['amount']; ?>)
@@ -404,7 +404,7 @@
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label">Fee Type (Optional)</label>
+                        <label class="form-label">One-off Template (Optional)</label>
                         <select class="form-select" id="feeTypeSelect">
                             <option value="">-- Manual Entry --</option>
                             <?php foreach ($structures as $st): ?>

@@ -121,7 +121,7 @@ if (!defined('CSP_NONCE')) exit;
                         <select class="form-select border-primary fw-bold" name="billing_mode" id="bulkBillingMode" required>
                             <option value="auto" class="bulk-mode-auto-opt">[AUTO] Use Student's Assigned Fee Plan</option>
                             <option value="plan">Use Specific Fee Plan (Select below)</option>
-                            <option value="fixed">Use Fixed Fee Type (Select below)</option>
+                            <option value="fixed">Use One-off Template (Select below)</option>
                         </select>
                     </div>
 
@@ -145,11 +145,11 @@ if (!defined('CSP_NONCE')) exit;
                         </div>
                     </div>
 
-                    <!-- Fixed Structure (Hidden by default) -->
+                    <!-- One-off template (Hidden by default) -->
                     <div id="bulkFixedSection" class="mt-3 d-none">
-                        <label class="form-label fw-bold small text-secondary">Select Fee Type</label>
+                        <label class="form-label fw-bold small text-secondary">Select One-off Template</label>
                         <select class="form-select" name="structure_id" id="bulkStructureSelect">
-                            <option value="">-- Select Structure --</option>
+                            <option value="">-- Select Template --</option>
                             <?php foreach ($structures as $st): ?>
                                 <option value="<?php echo $st['id']; ?>" data-amount="<?php echo $st['amount']; ?>">
                                     <?php echo htmlspecialchars($st['title']); ?> (<?php echo INST_CURRENCY_SYMBOL; ?> <?php echo $st['amount']; ?>)
@@ -249,7 +249,7 @@ if (!defined('CSP_NONCE')) exit;
                     <div id="manualFields" class="d-none">
                         <div class="row g-2 mb-2">
                             <div class="col-sm-7">
-                                <label class="form-label text-muted small fw-bold">Custom Fee Type</label>
+                                <label class="form-label text-muted small fw-bold">One-off Template</label>
                                 <select class="form-select form-select-sm" id="feeTypeSelect">
                                     <option value="">-- Manual Entry --</option>
                                     <?php foreach ($structures as $st): ?>

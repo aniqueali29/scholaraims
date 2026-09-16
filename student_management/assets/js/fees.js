@@ -752,7 +752,7 @@
             if (d.status === 'success') {
                 form.reset();
                 if (fm.structModal) fm.structModal.hide();
-                if (typeof showToast === 'function') showToast('Fee structure saved successfully.', 'success');
+                if (typeof showToast === 'function') showToast('One-off template saved successfully.', 'success');
                 if (typeof loadModule === 'function') loadModule('fees.php?tab=structures');
                 else window.location.reload();
             } else {
@@ -848,7 +848,7 @@
     };
 
     window.deleteStructure = function(id) {
-        safeConfirm('Delete Fee Type', 'Are you sure you want to delete this fee structure?', function() {
+        safeConfirm('Delete One-off Template', 'Are you sure you want to delete this one-off invoice template?', function() {
             const fd = new FormData();
             fd.append('action', 'delete_structure');
             fd.append('id', id);
@@ -859,7 +859,7 @@
             .then(d => {
                 if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                 if (d.status === 'success') {
-                    if (typeof showToast === 'function') showToast('Fee structure deleted.', 'success');
+                    if (typeof showToast === 'function') showToast('One-off template deleted.', 'success');
                     if (typeof loadModule === 'function') loadModule('fees.php?tab=structures');
                     else window.location.reload();
                 } else {
@@ -1400,7 +1400,7 @@
                 primaryBtn.dataset.feesAction = 'open-structure-modal';
                 primaryBtn.removeAttribute('data-tour');
                 primaryBtn.className = 'btn btn-fee-outline rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2';
-                primaryBtn.innerHTML = '<i class="fas fa-bolt"></i><span id="structuresPrimaryBtnText">Quick Fee Type</span>';
+                primaryBtn.innerHTML = '<i class="fas fa-bolt"></i><span id="structuresPrimaryBtnText">One-off Template</span>';
                 if (plansToggle) plansToggle.classList.add('d-none');
             }
         }
