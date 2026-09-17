@@ -161,6 +161,19 @@ try {
     $pwdHex = $credServiceA->generateDefaultPassword($sampleStudent, ['password_pattern' => 'random_hex']);
     assertTest(strlen($pwdHex) === 10 && ctype_xdigit($pwdHex), "Pattern random_hex generates 10-char hex string (got: {$pwdHex})");
 
+    $printableRow = $sampleStudent + [
+        'force_password_change' => 1,
+        'password_hash' => password_hash($pwdA, PASSWORD_DEFAULT),
+    ];
+    assertTest($credServiceA->resolvePrintablePassword($printableRow, $fetchedA) === $pwdA, "Printable slip shows deterministic password only when it matches stored hash");
+
+    $stalePrintableRow = $sampleStudent + [
+        'force_password_change' => 1,
+        'password_hash' => password_hash('DifferentCustom#999', PASSWORD_DEFAULT),
+    ];
+    assertTest($credServiceA->resolvePrintablePassword($stalePrintableRow, $fetchedA) !== $pwdA, "Printable slip hides stale generated password when stored hash differs");
+    assertTest($credServiceA->resolvePrintablePassword($stalePrintableRow, $fetchedA, 'RecentExact#123') === 'RecentExact#123', "Printable slip preserves exact recent reset password");
+
     // --------------------------------------------------------------------------
     // Test 4: Roll Number Transforms
     // --------------------------------------------------------------------------

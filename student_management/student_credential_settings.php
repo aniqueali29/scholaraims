@@ -202,13 +202,11 @@ if (($_GET['action'] ?? '') === 'print_slips') {
             if ($row) {
                 $displayPassword = '';
                 // Check recent session reset first (exact password just generated)
+                $recentPassword = null;
                 if (isset($_SESSION['sc_recent_resets'][$singleId]) && ($now - (int)($_SESSION['sc_recent_resets'][$singleId]['timestamp'] ?? 0)) < 1800) {
-                    $displayPassword = $_SESSION['sc_recent_resets'][$singleId]['password'];
-                } elseif ((int)($row['force_password_change'] ?? 1) === 1 && in_array($settings['password_pattern'], ['prefix_roll', 'roll_number', 'dob', 'fixed'], true)) {
-                    $displayPassword = $credService->generateDefaultPassword($row, $settings);
-                } else {
-                    $displayPassword = '•••••••• (Private / Set by Student)';
+                    $recentPassword = (string)$_SESSION['sc_recent_resets'][$singleId]['password'];
                 }
+                $displayPassword = $credService->resolvePrintablePassword($row, $settings, $recentPassword);
 
                 $slips[] = [
                     'id'               => $row['id'],
@@ -278,13 +276,11 @@ if (($_GET['action'] ?? '') === 'print_slips') {
             while ($row = $res->fetch_assoc()) {
                 $sid = (int)$row['id'];
                 $displayPassword = '';
+                $recentPassword = null;
                 if (isset($_SESSION['sc_recent_resets'][$sid]) && ($now - (int)($_SESSION['sc_recent_resets'][$sid]['timestamp'] ?? 0)) < 1800) {
-                    $displayPassword = $_SESSION['sc_recent_resets'][$sid]['password'];
-                } elseif ((int)($row['force_password_change'] ?? 1) === 1 && in_array($settings['password_pattern'], ['prefix_roll', 'roll_number', 'dob', 'fixed'], true)) {
-                    $displayPassword = $credService->generateDefaultPassword($row, $settings);
-                } else {
-                    $displayPassword = '•••••••• (Private / Set by Student)';
+                    $recentPassword = (string)$_SESSION['sc_recent_resets'][$sid]['password'];
                 }
+                $displayPassword = $credService->resolvePrintablePassword($row, $settings, $recentPassword);
 
                 $slips[] = [
                     'id'               => $row['id'],

@@ -248,6 +248,26 @@ class StudentCredentialService {
     }
 
     /**
+     * Resolve the password that is safe to print on a credential slip.
+     */
+    public function resolvePrintablePassword(array $studentData, array $settings, ?string $recentPlainPassword = null): string {
+        if ($recentPlainPassword !== null && $recentPlainPassword !== '') {
+            return $recentPlainPassword;
+        }
+
+        $privateMask = '•••••••• (Private / Set by Student)';
+        $pattern = $settings['password_pattern'] ?? 'prefix_roll';
+        if ((int)($studentData['force_password_change'] ?? 1) !== 1 || !in_array($pattern, ['prefix_roll', 'roll_number', 'dob', 'fixed'], true)) {
+            return $privateMask;
+        }
+
+        $candidatePassword = $this->generateDefaultPassword($studentData, $settings);
+        return (!empty($studentData['password_hash']) && password_verify($candidatePassword, $studentData['password_hash']))
+            ? $candidatePassword
+            : $privateMask;
+    }
+
+    /**
      * Generate standard username according to institutional rules
      */
     public function generateUsername(string $rollNo, string $studentName = '', ?array $settings = null): string {
@@ -412,7 +432,11 @@ class StudentCredentialService {
             return ['status' => 'error', 'message' => 'Database error preparing student query.'];
         }
         $s_stmt->bind_param("ii", $studentId, $this->institutionId);
-        $s_stmt->execute();
+        if (!$s_stmt->execute()) {
+            $err = $s_stmt->error;
+            $s_stmt->close();
+            return ['status' => 'error', 'message' => 'Database error loading student record: ' . $err];
+        }
         $student = $s_stmt->get_result()->fetch_assoc();
         $s_stmt->close();
 
@@ -445,9 +469,14 @@ class StudentCredentialService {
                   AND ((username = ? AND ? != '') OR (email = ? AND ? != ''))
                 LIMIT 1
             ");
+            if (!$u_find) {
+                throw new RuntimeException('Failed to prepare user lookup.');
+            }
             $email = trim((string)($student['email'] ?? ''));
             $u_find->bind_param("issss", $this->institutionId, $username, $username, $email, $email);
-            $u_find->execute();
+            if (!$u_find->execute()) {
+                throw new RuntimeException('Failed to lookup student user account.');
+            }
             $existingUser = $u_find->get_result()->fetch_assoc();
             $u_find->close();
 
@@ -458,17 +487,27 @@ class StudentCredentialService {
                         force_password_change = ?, last_password_change = CURRENT_TIMESTAMP
                     WHERE id = ? AND institution_id = ?
                 ");
+                if (!$u_upd) {
+                    throw new RuntimeException('Failed to prepare student user password update.');
+                }
                 $userId = (int)$existingUser['id'];
                 $u_upd->bind_param("siii", $hashed, $forceChange, $userId, $this->institutionId);
-                $u_upd->execute();
+                if (!$u_upd->execute() || $u_upd->affected_rows !== 1) {
+                    throw new RuntimeException('Failed to update student user password.');
+                }
                 $u_upd->close();
             } else {
                 // Re-create user account if missing
                 if (empty($username)) {
                     $username = $this->generateUsername($student['roll_no'], $student['name'], $settings);
                     $syncS = $this->conn->prepare("UPDATE students SET username = ? WHERE id = ? AND institution_id = ?");
+                    if (!$syncS) {
+                        throw new RuntimeException('Failed to prepare student username sync.');
+                    }
                     $syncS->bind_param("sii", $username, $studentId, $this->institutionId);
-                    $syncS->execute();
+                    if (!$syncS->execute() || $syncS->affected_rows !== 1) {
+                        throw new RuntimeException('Failed to assign student username.');
+                    }
                     $syncS->close();
                 }
                 $user_email = !empty($student['email']) ? $student['email'] : null;
@@ -476,8 +515,13 @@ class StudentCredentialService {
                     INSERT INTO users (institution_id, name, email, username, password, role, is_verified, force_password_change, last_password_change)
                     VALUES (?, ?, ?, ?, ?, 'student', 1, ?, CURRENT_TIMESTAMP)
                 ");
+                if (!$ins_u) {
+                    throw new RuntimeException('Failed to prepare student user account creation.');
+                }
                 $ins_u->bind_param("issssi", $this->institutionId, $student['name'], $user_email, $username, $hashed, $forceChange);
-                $ins_u->execute();
+                if (!$ins_u->execute()) {
+                    throw new RuntimeException('Failed to create student user account.');
+                }
                 $ins_u->close();
             }
 
@@ -577,7 +621,11 @@ class StudentCredentialService {
         }
 
         $stmt->bind_param($types, ...$params);
-        $stmt->execute();
+        if (!$stmt->execute()) {
+            $err = $stmt->error;
+            $stmt->close();
+            return ['status' => 'error', 'message' => 'Failed to load batch students: ' . $err];
+        }
         $res = $stmt->get_result();
         $students = [];
         while ($row = $res->fetch_assoc()) {
@@ -613,6 +661,10 @@ class StudentCredentialService {
                 VALUES (?, ?, ?, ?, ?, 'student', 1, ?, CURRENT_TIMESTAMP)
             ");
 
+            if (!$u_upd || !$sync_stmt || !$ins_user) {
+                throw new RuntimeException('Failed to prepare batch credential reset statements.');
+            }
+
             foreach ($students as $stu) {
                 $plainPass = !empty($overridePassword) 
                     ? trim($overridePassword) 
@@ -624,25 +676,36 @@ class StudentCredentialService {
                 if (empty($username)) {
                     $username = $this->generateUsername($stu['roll_no'], $stu['name'], $settings);
                     $sync_stmt->bind_param("sii", $username, $stu['id'], $this->institutionId);
-                    $sync_stmt->execute();
+                    if (!$sync_stmt->execute() || $sync_stmt->affected_rows !== 1) {
+                        throw new RuntimeException('Failed to assign username for ' . $stu['roll_no'] . '.');
+                    }
                 }
 
                 // Update user password
                 $u_upd->bind_param("siis", $hashedPass, $forceChange, $this->institutionId, $username);
-                $u_upd->execute();
+                if (!$u_upd->execute()) {
+                    throw new RuntimeException('Failed to update password for ' . $stu['roll_no'] . '.');
+                }
 
                 if ($u_upd->affected_rows === 0) {
                     // Check if account exists by username
                     $chk = $this->conn->prepare("SELECT id FROM users WHERE username = ? AND institution_id = ? LIMIT 1");
+                    if (!$chk) {
+                        throw new RuntimeException('Failed to prepare user account existence check.');
+                    }
                     $chk->bind_param("si", $username, $this->institutionId);
-                    $chk->execute();
+                    if (!$chk->execute()) {
+                        throw new RuntimeException('Failed to verify user account existence for ' . $stu['roll_no'] . '.');
+                    }
                     $chkRow = $chk->get_result()->fetch_assoc();
                     $chk->close();
 
                     if (!$chkRow) {
                         $sEmail = !empty($stu['email']) ? $stu['email'] : null;
                         $ins_user->bind_param("issssi", $this->institutionId, $stu['name'], $sEmail, $username, $hashedPass, $forceChange);
-                        $ins_user->execute();
+                        if (!$ins_user->execute()) {
+                            throw new RuntimeException('Failed to create user account for ' . $stu['roll_no'] . '.');
+                        }
                     }
                 }
 
