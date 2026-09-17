@@ -62,6 +62,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             if (!empty($loginResult['is_student'])) {
                 $_SESSION['student_id'] = $loginResult['student_id'];
             }
+            $_SESSION['force_password_change'] = !empty($loginResult['force_password_change']);
 
             session_regenerate_id(true);
             session_write_close();

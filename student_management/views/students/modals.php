@@ -30,3 +30,6 @@ require __DIR__ . '/modals/bulk_floating_toolbar.php';
 
 // 9. Generic Bulk Action Confirmation Modal
 require __DIR__ . '/modals/bulk_confirm_modal.php';
+
+// 10. Newly Created Student Credentials Modal
+require __DIR__ . '/modals/new_credentials_modal.php';

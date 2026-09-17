@@ -153,8 +153,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($isAjax) {
             header('Content-Type: application/json');
             echo json_encode([
-                'status' => $res['status'],
-                'message' => $res['message'],
+                'status'       => $res['status'],
+                'message'      => $res['message'],
+                'credentials'  => $res['credentials'] ?? null,
+                'student_id'   => $res['student_id'] ?? null,
                 'redirect_url' => $res['status'] === 'success' ? 'students' : null
             ]);
             exit;
@@ -166,6 +168,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($res['status'] === 'success') {
             $_SESSION['toast_message'] = $res['message'];
             $_SESSION['toast_type'] = 'success';
+            if (!empty($res['credentials'])) {
+                $creds = $res['credentials'];
+                if (empty($creds['student_id']) && !empty($res['student_id'])) {
+                    $creds['student_id'] = $res['student_id'];
+                }
+                $_SESSION['new_student_credentials'] = $creds;
+            }
             header("Location: students");
             exit;
         } else {

@@ -54,6 +54,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
          </div>
       </div>
 
+      <?php include __DIR__ . '/force_password_change_modal.php'; ?>
+
       <!-- plugins:js -->
       <script src="assets/vendors/js/vendor.bundle.base.js"></script>
       <script src="assets/vendors/chart.js/chart.umd.js"></script>

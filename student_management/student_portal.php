@@ -70,5 +70,54 @@ if (!empty($institution['logo_small_path']) && file_exists(__DIR__ . '/../' . $i
     $miniLogoPath = $base_url . '/' . $institution['favicon_path'];
 }
 
+// Check Force Password Change or Self-Service Password Change
+require_once(__DIR__ . '/../includes/StudentCredentialService.php');
+$credService = new StudentCredentialService($conn, $institution_id);
+$credSettings = $credService->getSettings();
+
+$userId = (int)($_SESSION['user_id'] ?? 0);
+$forcePasswordChange = false;
+if ($userId > 0) {
+    $chkForce = $conn->prepare("SELECT force_password_change FROM users WHERE id = ? AND institution_id = ? LIMIT 1");
+    if ($chkForce) {
+        $chkForce->bind_param("ii", $userId, $institution_id);
+        $chkForce->execute();
+        $fRow = $chkForce->get_result()->fetch_assoc();
+        $chkForce->close();
+        if (!empty($fRow['force_password_change'])) {
+            $forcePasswordChange = true;
+        }
+    }
+}
+
+// Handle Student Portal Password Change POST
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'portal_change_password') {
+    if (!verifyCSRFToken()) {
+        $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'Security token mismatch. Please try again.'];
+    } else {
+        $newPass = trim((string)($_POST['new_password'] ?? ''));
+        $confirmPass = trim((string)($_POST['confirm_password'] ?? ''));
+        $minLen = (int)($credSettings['min_password_length'] ?? 6);
+
+        if (strlen($newPass) < $minLen) {
+            $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => "New password must be at least {$minLen} characters long."];
+        } elseif ($newPass !== $confirmPass) {
+            $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'New passwords do not match.'];
+        } else {
+            $hashed = password_hash($newPass, PASSWORD_DEFAULT);
+            $uStmt = $conn->prepare("UPDATE users SET password = ?, force_password_change = 0, last_password_change = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ?");
+            if ($uStmt) {
+                $uStmt->bind_param("sii", $hashed, $userId, $institution_id);
+                $uStmt->execute();
+                $uStmt->close();
+                unset($_SESSION['force_password_change']);
+                $_SESSION['portal_toast'] = ['type' => 'success', 'message' => 'Your password has been updated successfully!'];
+                header("Location: " . $base_url . "/portal");
+                exit;
+            }
+        }
+    }
+}
+
 // 7. Render Layout Shell
 require_once(__DIR__ . '/views/student_portal/student_portal_layout.php');

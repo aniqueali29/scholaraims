@@ -38,7 +38,8 @@ class RoleService {
             'staff_management'      => 'Staff Management',
             'module_management'     => 'Module Configuration',
             'audit_logs'            => 'Audit Logs',
-            'sms_monitoring'        => 'SMS Monitoring Console'
+            'sms_monitoring'        => 'SMS Monitoring Console',
+            'student_credentials'   => 'Student Credentials & Passwords'
         ];
     }
 

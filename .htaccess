@@ -143,6 +143,10 @@ RewriteRule ^system-backups/gdrive-callback$ student_management/index.php?action
 RewriteRule ^module-management$ student_management/index.php?module=settings/module_management.php [QSA,L]
 RewriteRule ^staff-management$ student_management/index.php?module=settings/staff_management.php [QSA,L]
 RewriteRule ^role-management$ student_management/index.php?module=settings/role_management.php [QSA,L]
+RewriteRule ^settings/student-credentials$ student_management/index.php?module=student_credential_settings.php [QSA,L]
+RewriteRule ^student-credentials$ student_management/index.php?module=student_credential_settings.php [QSA,L]
+RewriteRule ^student_credential_settings$ student_management/index.php?module=student_credential_settings.php [QSA,L]
+RewriteRule ^student_management/student_credential_settings$ student_management/index.php?module=student_credential_settings.php [QSA,L]
 
 # General clean URL fallback to student_management
 RewriteCond %{REQUEST_FILENAME} !-f

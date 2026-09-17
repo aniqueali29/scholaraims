@@ -1137,17 +1137,21 @@ class AdmissionsService {
                 throw new Exception("Roll Number $safe_roll is already taken.");
             }
 
-            $username = generateUniqueUsername($this->conn, $this->institutionId, $roll_no, $name);
-            $placeholderPass = bin2hex(random_bytes(32));
-            $hashed_pass = password_hash($placeholderPass, PASSWORD_DEFAULT);
+            require_once(__DIR__ . '/StudentCredentialService.php');
+            $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
+            $credSettings = $credSvc->getSettings();
+            $username = $credSvc->generateUsername($roll_no, $name, $credSettings);
+            $defaultPassword = $credSvc->generateDefaultPassword(['roll_no' => $roll_no, 'dob' => $dob, 'name' => $name], $credSettings);
+            $hashed_pass = password_hash($defaultPassword, PASSWORD_DEFAULT);
             $user_email = $email !== '' ? $email : null;
+            $forceChange = !empty($credSettings['force_password_change']) ? 1 : 0;
 
             // 1. Create User
-            $u_stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified) VALUES (?, ?, ?, ?, ?, 'student', 1)");
+            $u_stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified, force_password_change, last_password_change) VALUES (?, ?, ?, ?, ?, 'student', 1, ?, CURRENT_TIMESTAMP)");
             if (!$u_stmt) {
                 throw new Exception('Unable to prepare the student user record.');
             }
-            $u_stmt->bind_param("issss", $this->institutionId, $name, $user_email, $username, $hashed_pass);
+            $u_stmt->bind_param("issssi", $this->institutionId, $name, $user_email, $username, $hashed_pass, $forceChange);
             if (!$u_stmt->execute()) {
                 throw new Exception('Unable to create the student user record.');
             }

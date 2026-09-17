@@ -80,7 +80,8 @@ $can_see_role_mgmt = in_array($_SESSION['role'] ?? '', ['super_admin', 'institut
 $can_see_module_mgmt = checkPermission('module_management');
 $is_inst_admin = ($_SESSION['role'] ?? '') === 'institution_admin';
 $can_see_audit_logs = checkPermission('audit_logs');
-$show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs);
+$can_see_student_credentials = ($is_inst_admin || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true) || checkPermission('student_credentials'));
+$show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_student_credentials);
 ?>
     <!-- Sidebar Start -->
     <aside class="left-sidebar d-flex flex-column justify-content-between">
@@ -651,6 +652,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="settings/module_management.php" data-module="settings/module_management.php">
                         <span><i class="ti ti-settings-automation"></i></span>
                         <span class="hide-menu">Module Configuration</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_student_credentials): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="student_credential_settings.php" data-module="student_credential_settings.php">
+                        <span><i class="ti ti-key"></i></span>
+                        <span class="hide-menu">Student Credentials</span>
                       </a>
                     </li>
                   <?php endif; ?>

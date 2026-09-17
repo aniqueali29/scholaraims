@@ -115,6 +115,8 @@ $message = '';
 $messageType = '';
 $auto_download_csv = null;
 $import_details = [];
+$newStudentCreds = $_SESSION['new_student_credentials'] ?? null;
+unset($_SESSION['new_student_credentials']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {

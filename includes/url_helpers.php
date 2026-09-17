@@ -103,6 +103,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'audit_logs'                => 'audit-logs',
             'license_status'            => 'license-status',
             'system_backups'            => 'system-backups',
+            'student_credential_settings' => 'settings/student-credentials',
             'timetables'                => 'timetables',
             'subjects'                  => 'subjects',
             'students'                  => 'students',

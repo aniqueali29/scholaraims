@@ -26,7 +26,7 @@ class StudentService {
     /**
      * Centrally manages student account creation with uniqueness checks & retries
      */
-    public function createStudentUserAccount(string $studentName, ?string $studentEmail, string $hashedPassword, string $rollNo, bool $hasActiveTransaction = false): array {
+    public function createStudentUserAccount(string $studentName, ?string $studentEmail, string $hashedPassword, string $rollNo, bool $hasActiveTransaction = false, int $forceChange = 1): array {
         if (!empty($studentEmail)) {
             $emailValidation = validateEmailSecure($studentEmail);
             if (!$emailValidation['valid']) {
@@ -43,14 +43,31 @@ class StudentService {
             $e_chk->close();
         }
         
+        require_once(__DIR__ . '/StudentCredentialService.php');
+        $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
+        $credSettings = $credSvc->getSettings();
+
+        $pattern = $credSettings['username_pattern'] ?? 'prefix_year_roll';
+        $prefix  = $credSettings['username_prefix'] ?? 'std';
+        $curr_year = date('Y');
+        $clean_roll = preg_replace("/[^a-z0-9]/", "", strtolower(trim($rollNo)));
+
+        if ($pattern === 'roll_only' && !empty($clean_roll)) {
+            $base_username = $clean_roll;
+        } else {
+            $base_username = $prefix . $curr_year . $clean_roll;
+        }
+
+        if (empty($base_username)) {
+            $clean_name = preg_replace("/[^a-z0-9]/", "", strtolower(explode(' ', trim($studentName))[0] ?? ''));
+            $base_username = $prefix . $curr_year . ($clean_name ?: 'user' . random_int(100, 999));
+        }
+
         $attempt = 0;
-        $maxRetries = 10;
+        $maxRetries = 15;
         
         do {
             $attempt++;
-            $clean_roll = preg_replace("/[^a-z0-9]/", "", strtolower($rollNo));
-            $curr_year = date('Y');
-            $base_username = 'std' . $curr_year . $clean_roll;
             $gen_username = ($attempt === 1) ? $base_username : $base_username . ($attempt - 1);
             $user_email = !empty($studentEmail) ? $studentEmail : NULL;
             
@@ -59,8 +76,8 @@ class StudentService {
             }
             
             try {
-                $ins_u = $this->conn->prepare("INSERT INTO users (name, email, institution_id, password, username, role, is_verified) VALUES (?, ?, ?, ?, ?, 'student', 1)");
-                $ins_u->bind_param("ssiss", $studentName, $user_email, $this->institutionId, $hashedPassword, $gen_username);
+                $ins_u = $this->conn->prepare("INSERT INTO users (name, email, institution_id, password, username, role, is_verified, force_password_change, last_password_change) VALUES (?, ?, ?, ?, ?, 'student', 1, ?, CURRENT_TIMESTAMP)");
+                $ins_u->bind_param("ssissi", $studentName, $user_email, $this->institutionId, $hashedPassword, $gen_username, $forceChange);
                 
                 if ($ins_u->execute()) {
                     $ins_u->close();
@@ -222,9 +239,19 @@ class StudentService {
             $student_image = $imgValidation['filename'];
         }
 
-        // Create Credentials
-        $random_password = substr(bin2hex(random_bytes(8)), 0, 12);
-        $hashed_password = password_hash($random_password, PASSWORD_DEFAULT);
+        // Prepare Credential Policy
+        require_once(__DIR__ . '/StudentCredentialService.php');
+        $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
+        $credSettings = $credSvc->getSettings();
+        $customInitialPass = trim((string)($postData['initial_password'] ?? ''));
+        $forceChange = !empty($credSettings['force_password_change']) ? 1 : 0;
+
+        if (!empty($customInitialPass)) {
+            $minLen = (int)($credSettings['min_password_length'] ?? 6);
+            if (mb_strlen($customInitialPass) < $minLen) {
+                return ['status' => 'error', 'message' => "Initial password must be at least {$minLen} characters."];
+            }
+        }
 
         if (!empty($roll_no) && (strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no))) {
             return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only, max 20 chars).'];
@@ -264,7 +291,12 @@ class StudentService {
             }
             $stmt_check->close();
 
-            $user_created = $this->createStudentUserAccount($student_name, $student_email, $hashed_password, $roll_no, true);
+            $initial_password = !empty($customInitialPass)
+                ? $customInitialPass
+                : $credSvc->generateDefaultPassword(['roll_no' => $roll_no, 'dob' => $dob, 'name' => $student_name], $credSettings);
+            $hashed_password = password_hash($initial_password, PASSWORD_DEFAULT);
+
+            $user_created = $this->createStudentUserAccount($student_name, $student_email, $hashed_password, $roll_no, true, $forceChange);
             if (isset($user_created['error'])) {
                 throw new Exception('Account creation failed: ' . ($user_created['message'] ?? 'Error'));
             }
@@ -349,7 +381,21 @@ class StudentService {
             }
 
             $statusNote = ($initialStatus === 'pending_payment') ? ' | Status: Pending Payment' : '';
-            return ['status' => 'success', 'message' => "Student registered successfully! Username: $gen_username | Temp Pass: $random_password{$statusNote}", 'student_id' => $student_id];
+            return [
+                'status' => 'success',
+                'message' => "Student registered successfully! Username: $gen_username | Password: $initial_password{$statusNote}",
+                'student_id' => $student_id,
+                'credentials' => [
+                    'student_id' => $student_id,
+                    'username' => $gen_username,
+                    'password' => $initial_password,
+                    'roll_no' => $roll_no,
+                    'name' => $student_name,
+                    'class_name' => $class_name,
+                    'section' => $section,
+                    'force_password_change' => ($forceChange === 1)
+                ]
+            ];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Registration failed: ' . $e->getMessage()];
@@ -1064,8 +1110,13 @@ class StudentService {
         $details = [];
         $detailLimit = 50;
         $rowNumber = 1;
+        require_once(__DIR__ . '/StudentCredentialService.php');
+        $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
+        $credSettings = $credSvc->getSettings();
+        $forceChange = !empty($credSettings['force_password_change']) ? 1 : 0;
+
         $csv_rows = [];
-        $csv_rows[] = ['Roll No', 'Student Name', 'Class', 'Section', 'Username', 'Temporary Password'];
+        $csv_rows[] = ['Roll No', 'Student Name', 'Class', 'Section', 'Username', 'Initial Password'];
 
         while (($data = fgetcsv($handle, 0, ",")) !== FALSE) {
             $rowNumber++;
@@ -1146,12 +1197,12 @@ class StudentService {
             $fee_plan_id = $feePlanService->pickPrimaryPlanId($sanitizedAssignments);
             $initialStatus = !empty($sanitizedAssignments) ? 'pending_payment' : 'active';
 
-            $gen_pass = substr(bin2hex(random_bytes(8)), 0, 10);
+            $gen_pass = $credSvc->generateDefaultPassword(['roll_no' => $roll, 'dob' => $date_of_birth, 'name' => $name], $credSettings);
             $hashed = password_hash($gen_pass, PASSWORD_DEFAULT);
 
             $this->conn->begin_transaction();
             try {
-                $userRes = $this->createStudentUserAccount($name, $email, $hashed, $roll, true);
+                $userRes = $this->createStudentUserAccount($name, $email, $hashed, $roll, true, $forceChange);
                 if (isset($userRes['error'])) throw new Exception($userRes['message'] ?? 'Account error');
 
                 $gen_username = $userRes['username'];

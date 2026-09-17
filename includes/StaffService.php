@@ -41,7 +41,8 @@ class StaffService {
         'staff_management'     => 'Staff Management',
         'module_management'    => 'Module Configuration',
         'audit_logs'           => 'Audit Logs',
-        'sms_monitoring'       => 'SMS Monitoring Console'
+        'sms_monitoring'       => 'SMS Monitoring Console',
+        'student_credentials'  => 'Student Credentials & Passwords'
     ];
 
     public const BASE_ROLES = [
@@ -829,7 +830,7 @@ class StaffService {
      * Permissions sanitization
      */
     private function sanitizePermissions(array $submittedPerms, array $allowedList, string $callerRole): string {
-        $adminOnlyModules = ['staff_management', 'module_management', 'audit_logs', 'institution_profile', 'sms_monitoring'];
+        $adminOnlyModules = ['staff_management', 'module_management', 'audit_logs', 'institution_profile', 'sms_monitoring', 'student_credentials'];
         if (!in_array($callerRole, ['super_admin', 'institution_admin'])) {
             $allowedList = array_diff($allowedList, $adminOnlyModules);
         }

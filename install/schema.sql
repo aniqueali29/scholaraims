@@ -2347,6 +2347,8 @@ CREATE TABLE `users` (
   `credits` int(11) DEFAULT 0,
   `institution_id` int(11) DEFAULT NULL,
   `password` varchar(255) NOT NULL,
+  `force_password_change` tinyint(1) NOT NULL DEFAULT 0,
+  `last_password_change` timestamp NULL DEFAULT NULL,
   `blocked` tinyint(1) DEFAULT 0,
   `suspension_reason` text DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -2394,6 +2396,30 @@ CREATE TABLE `user_technologies` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `student_credential_settings`
+--
+
+CREATE TABLE `student_credential_settings` (
+  `institution_id` int(10) unsigned NOT NULL,
+  `password_pattern` enum('prefix_roll','roll_number','dob','fixed','random_memorable','random_hex') NOT NULL DEFAULT 'prefix_roll',
+  `password_prefix` varchar(30) NOT NULL DEFAULT 'Std@',
+  `fixed_password` varchar(100) NOT NULL DEFAULT 'Scholar@123',
+  `dob_format` varchar(20) NOT NULL DEFAULT 'dmY',
+  `roll_transform` enum('raw','clean','upper','lower') NOT NULL DEFAULT 'raw',
+  `username_prefix` varchar(20) NOT NULL DEFAULT 'std',
+  `username_pattern` enum('prefix_year_roll','roll_only','custom') NOT NULL DEFAULT 'prefix_year_roll',
+  `allow_roll_login` tinyint(1) NOT NULL DEFAULT 1,
+  `force_password_change` tinyint(1) NOT NULL DEFAULT 1,
+  `allow_portal_self_service` tinyint(1) NOT NULL DEFAULT 1,
+  `min_password_length` int(10) unsigned NOT NULL DEFAULT 6,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`institution_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Indexes for dumped tables

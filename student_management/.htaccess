@@ -63,6 +63,9 @@ RewriteRule ^sms-debug$ index.php?module=sms_debug.php [QSA,L]
 RewriteRule ^audit-logs$ index.php?module=audit_logs.php [QSA,L]
 RewriteRule ^license-status$ index.php?module=license_status.php [QSA,L]
 RewriteRule ^system-backups$ index.php?module=system_backups.php [QSA,L]
+RewriteRule ^settings/student-credentials$ index.php?module=student_credential_settings.php [QSA,L]
+RewriteRule ^student-credentials$ index.php?module=student_credential_settings.php [QSA,L]
+RewriteRule ^student_credential_settings$ index.php?module=student_credential_settings.php [QSA,L]
 
 # General clean URL fallback
 RewriteCond %{REQUEST_FILENAME} !-f

@@ -63,7 +63,8 @@
     'student_create.php': 'students/create',
     'settings/module_management': 'module-management',
     'settings/staff_management': 'staff-management',
-    'settings/role_management': 'role-management'
+    'settings/role_management': 'role-management',
+    'student_credential_settings': 'settings/student-credentials'
   };
   if (window.SAUrls) {
     window.SAUrls.moduleShortNames = MODULE_SHORT_NAMES;
@@ -85,6 +86,8 @@
   REVERSE_SHORT_NAMES['admission-records'] = 'student_admissions.php';
   REVERSE_SHORT_NAMES['admission-form'] = 'registration_builder.php';
   REVERSE_SHORT_NAMES['admit-card-builder'] = 'admit_card_builder.php';
+  REVERSE_SHORT_NAMES['settings/student-credentials'] = 'student_credential_settings.php';
+  REVERSE_SHORT_NAMES['student-credentials'] = 'student_credential_settings.php';
 
   const TRANSIENT_QUERY_KEYS = new Set(['activated', 'sync_license', 'sync']);
 

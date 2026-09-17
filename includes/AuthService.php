@@ -157,7 +157,7 @@ class AuthService {
             return ['success' => false, 'error' => $error_message];
         }
 
-        $sql = "SELECT id, name, email, username, password, blocked, is_verified, institution_id, role, suspension_reason, two_factor_enabled, permissions, technology_id, department_id FROM users WHERE email=? OR username=?";
+        $sql = "SELECT id, name, email, username, password, blocked, is_verified, institution_id, role, suspension_reason, two_factor_enabled, permissions, technology_id, department_id, force_password_change FROM users WHERE email=? OR username=?";
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
             return ['success' => false, 'error' => "System error. Please try again."];
@@ -167,8 +167,60 @@ class AuthService {
         $stmt->execute();
         $stmt->store_result();
 
+        $force_password_change = 0;
+
         if ($stmt->num_rows < 1) {
             $stmt->close();
+
+            // Roll Number Direct Login Resolution for Students (Multi-Tenant Disambiguation)
+            require_once(__DIR__ . '/StudentCredentialService.php');
+            $compactRoll = preg_replace('/[^a-zA-Z0-9]/', '', $email);
+            $r_check = $this->conn->prepare("
+                SELECT DISTINCT s.institution_id
+                FROM students s
+                WHERE s.roll_no = ? OR REPLACE(REPLACE(s.roll_no, '-', ''), ' ', '') = ?
+                LIMIT 25
+            ");
+            if ($r_check) {
+                $r_check->bind_param("ss", $email, $compactRoll);
+                $r_check->execute();
+                $rcRes = $r_check->get_result();
+                $verifiedCandidates = [];
+
+                while ($instRow = $rcRes->fetch_assoc()) {
+                    $candInstId = (int)$instRow['institution_id'];
+                    $credSvc = new StudentCredentialService($this->conn, $candInstId);
+                    $candUser = $credSvc->resolveUserByRollNo($email, $candInstId);
+                    if ($candUser && !empty($candUser['password']) && password_verify($password, $candUser['password'])) {
+                        $verifiedCandidates[] = $candUser;
+                    }
+                }
+                $r_check->close();
+
+                if (count($verifiedCandidates) === 1) {
+                    $resolved = $verifiedCandidates[0];
+                    $id = $resolved['user_id'];
+                    $name = $resolved['name'];
+                    $db_email = $resolved['email'];
+                    $db_username = $resolved['username'];
+                    $hashed_password = $resolved['password'];
+                    $blocked = $resolved['blocked'];
+                    $is_verified = $resolved['is_verified'];
+                    $institution_id = $resolved['institution_id'];
+                    $db_role = 'student';
+                    $suspension_reason = $resolved['suspension_reason'];
+                    $two_factor_enabled = 0;
+                    $permissions = $resolved['permissions'] ?? '';
+                    $db_tech_id = $resolved['technology_id'] ?? null;
+                    $db_dept_id = $resolved['department_id'] ?? null;
+                    $force_password_change = $resolved['force_password_change'] ?? 0;
+                    goto auth_verified_account;
+                } elseif (count($verifiedCandidates) > 1) {
+                    error_log("Tenant isolation guard blocked duplicate roll match across multiple institutions with matching password.");
+                    return ['success' => false, 'error' => "Multiple accounts match this login. Please log in using your Username or Email."];
+                }
+            }
+
             return ['success' => false, 'error' => "Invalid credentials."];
         }
 
@@ -179,9 +231,11 @@ class AuthService {
         }
 
         $id = $name = $db_email = $db_username = $hashed_password = $blocked = $is_verified = $institution_id = $db_role = $suspension_reason = $two_factor_enabled = $permissions = $db_tech_id = $db_dept_id = null;
-        $stmt->bind_result($id, $name, $db_email, $db_username, $hashed_password, $blocked, $is_verified, $institution_id, $db_role, $suspension_reason, $two_factor_enabled, $permissions, $db_tech_id, $db_dept_id);
+        $stmt->bind_result($id, $name, $db_email, $db_username, $hashed_password, $blocked, $is_verified, $institution_id, $db_role, $suspension_reason, $two_factor_enabled, $permissions, $db_tech_id, $db_dept_id, $force_password_change);
         $stmt->fetch();
         $stmt->close();
+
+        auth_verified_account:
 
         if ($blocked == 1) {
             $reason_msg = !empty($suspension_reason) ? "<br><strong>Reason:</strong> " . htmlspecialchars($suspension_reason) : "";
@@ -327,7 +381,8 @@ class AuthService {
             'role'                => $final_role,
             'is_student'          => $is_student,
             'student_id'          => $resolved_student_id,
-            'permissions'         => $parsed_permissions
+            'permissions'         => $parsed_permissions,
+            'force_password_change' => (bool)$force_password_change
         ];
     }
 
