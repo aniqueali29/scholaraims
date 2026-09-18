@@ -4,28 +4,30 @@
  */
 
 // Helper to determine theme-tinted icon box styles
-function saGetRoleIconMeta(string $slug, bool $isSystem): array {
-    $slug = strtolower($slug);
-    $map = [
-        'admin' => ['icon' => 'ti ti-shield-check', 'color' => '#4f46e5', 'bg' => 'rgba(79, 70, 229, 0.08)'],
-        'principal' => ['icon' => 'ti ti-crown', 'color' => '#7c3aed', 'bg' => 'rgba(124, 58, 237, 0.08)'],
-        'teacher' => ['icon' => 'ti ti-school', 'color' => '#0284c7', 'bg' => 'rgba(2, 132, 199, 0.08)'],
-        'coordinator' => ['icon' => 'ti ti-route', 'color' => '#0891b2', 'bg' => 'rgba(8, 145, 178, 0.08)'],
-        'hod' => ['icon' => 'ti ti-building-community', 'color' => '#2563eb', 'bg' => 'rgba(37, 99, 235, 0.08)'],
-        'accountant' => ['icon' => 'ti ti-receipt-2', 'color' => '#059669', 'bg' => 'rgba(5, 150, 105, 0.08)'],
-        'operator' => ['icon' => 'ti ti-device-desktop', 'color' => '#d97706', 'bg' => 'rgba(217, 119, 6, 0.08)'],
-        'staff' => ['icon' => 'ti ti-id-badge-2', 'color' => '#475569', 'bg' => 'rgba(71, 85, 105, 0.08)'],
-    ];
+if (!function_exists('saGetRoleIconMeta')) {
+    function saGetRoleIconMeta(string $slug, bool $isSystem): array {
+        $slug = strtolower($slug);
+        $map = [
+            'admin' => ['icon' => 'ti ti-shield-check', 'color' => '#4f46e5', 'bg' => 'rgba(79, 70, 229, 0.08)'],
+            'principal' => ['icon' => 'ti ti-crown', 'color' => '#7c3aed', 'bg' => 'rgba(124, 58, 237, 0.08)'],
+            'teacher' => ['icon' => 'ti ti-school', 'color' => '#0284c7', 'bg' => 'rgba(2, 132, 199, 0.08)'],
+            'coordinator' => ['icon' => 'ti ti-route', 'color' => '#0891b2', 'bg' => 'rgba(8, 145, 178, 0.08)'],
+            'hod' => ['icon' => 'ti ti-building-community', 'color' => '#2563eb', 'bg' => 'rgba(37, 99, 235, 0.08)'],
+            'accountant' => ['icon' => 'ti ti-receipt-2', 'color' => '#059669', 'bg' => 'rgba(5, 150, 105, 0.08)'],
+            'operator' => ['icon' => 'ti ti-device-desktop', 'color' => '#d97706', 'bg' => 'rgba(217, 119, 6, 0.08)'],
+            'staff' => ['icon' => 'ti ti-id-badge-2', 'color' => '#475569', 'bg' => 'rgba(71, 85, 105, 0.08)'],
+        ];
 
-    if (isset($map[$slug])) {
-        return $map[$slug];
+        if (isset($map[$slug])) {
+            return $map[$slug];
+        }
+
+        return [
+            'icon' => $isSystem ? 'ti ti-lock' : 'ti ti-sparkles',
+            'color' => $isSystem ? '#475569' : '#8b5cf6',
+            'bg' => $isSystem ? 'rgba(71, 85, 105, 0.08)' : 'rgba(139, 92, 246, 0.08)'
+        ];
     }
-
-    return [
-        'icon' => $isSystem ? 'ti ti-lock' : 'ti ti-sparkles',
-        'color' => $isSystem ? '#475569' : '#8b5cf6',
-        'bg' => $isSystem ? 'rgba(71, 85, 105, 0.08)' : 'rgba(139, 92, 246, 0.08)'
-    ];
 }
 ?>
 
@@ -81,17 +83,20 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
     </div>
 </div>
 
+<?php
+$activeTab = (isset($_GET['tab']) && $_GET['tab'] === 'designations') ? 'designations' : 'roles';
+?>
 <!-- ── 2. Navigation Tabs (Roles vs Designations) ─────────────── -->
 <div class="role-tabs-wrapper mb-4">
     <ul class="nav nav-pills role-mgmt-tabs" id="roleMgmtTabs" role="tablist">
         <li class="nav-item" role="presentation">
-            <button class="nav-link role-mgmt-tab-btn active" id="tab-roles-btn" data-bs-toggle="pill" data-bs-target="#tab-roles-pane" type="button" role="tab" aria-controls="tab-roles-pane" aria-selected="true">
+            <button class="nav-link role-mgmt-tab-btn<?= $activeTab === 'roles' ? ' active' : '' ?>" id="tab-roles-btn" data-bs-toggle="pill" data-bs-target="#tab-roles-pane" type="button" role="tab" aria-controls="tab-roles-pane" aria-selected="<?= $activeTab === 'roles' ? 'true' : 'false' ?>">
                 <i class="fas fa-shield-alt me-2"></i>Authority Roles &amp; Permissions
                 <span class="role-tab-badge ms-2"><?= (int)($total_roles ?? count($roles)) ?></span>
             </button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link role-mgmt-tab-btn" id="tab-designations-btn" data-bs-toggle="pill" data-bs-target="#tab-designations-pane" type="button" role="tab" aria-controls="tab-designations-pane" aria-selected="false">
+            <button class="nav-link role-mgmt-tab-btn<?= $activeTab === 'designations' ? ' active' : '' ?>" id="tab-designations-btn" data-bs-toggle="pill" data-bs-target="#tab-designations-pane" type="button" role="tab" aria-controls="tab-designations-pane" aria-selected="<?= $activeTab === 'designations' ? 'true' : 'false' ?>">
                 <i class="fas fa-id-badge me-2"></i>Staff Designation Master
                 <span class="role-tab-badge ms-2"><?= (int)($total_designations ?? 0) ?></span>
             </button>
@@ -101,7 +106,7 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
 
 <div class="tab-content" id="roleMgmtTabContent">
     <!-- ── TAB 1: Authority Roles & Permissions ───────────────── -->
-    <div class="tab-pane fade show active" id="tab-roles-pane" role="tabpanel" aria-labelledby="tab-roles-btn">
+    <div class="tab-pane fade<?= $activeTab === 'roles' ? ' show active' : '' ?>" id="tab-roles-pane" role="tabpanel" aria-labelledby="tab-roles-btn">
 
         <!-- ── 2. Search & Filter Toolbar ─────────────────────────────── -->
         <div class="role-toolbar-card p-3 rounded-4 mb-4 border bg-white shadow-sm">
@@ -287,7 +292,7 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
 </div>
 
 <!-- ── TAB 2: Staff Designation Master ───────────────────── -->
-<div class="tab-pane fade" id="tab-designations-pane" role="tabpanel" aria-labelledby="tab-designations-btn">
+<div class="tab-pane fade<?= $activeTab === 'designations' ? ' show active' : '' ?>" id="tab-designations-pane" role="tabpanel" aria-labelledby="tab-designations-btn">
         <!-- Designation Search & Filter Toolbar -->
         <div class="role-toolbar-card p-3 rounded-4 mb-4 border bg-white shadow-sm">
             <div class="row g-3 align-items-center justify-content-between">
@@ -390,9 +395,23 @@ function saGetRoleIconMeta(string $slug, bool $isSystem): array {
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-center">
-                                        <span class="badge-staff-pill">
-                                            <i class="fas fa-users me-1.5 opacity-75"></i><?= $staffCount ?> <?= $staffCount === 1 ? 'member' : 'members' ?>
-                                        </span>
+                                        <?php if ($staffCount > 0): ?>
+                                            <button type="button"
+                                                    class="badge-staff-pill badge-staff-clickable"
+                                                    data-desig-action="view-staff"
+                                                    data-designation-id="<?= (int)$dId ?>"
+                                                    data-designation-name="<?= htmlspecialchars($dName, ENT_QUOTES, 'UTF-8') ?>"
+                                                    title="View staff assigned to <?= htmlspecialchars($dName, ENT_QUOTES, 'UTF-8') ?>">
+                                                <?= $staffCount ?> <?= $staffCount === 1 ? 'member' : 'members' ?>
+                                                <i class="fas fa-external-link-alt ms-1 fs-xxs opacity-75"></i>
+                                            </button>
+                                        <?php else: ?>
+                                            <span class="badge-staff-pill badge-staff-disabled opacity-50"
+                                                  data-designation-id="<?= (int)$dId ?>"
+                                                  data-designation-name="<?= htmlspecialchars($dName, ENT_QUOTES, 'UTF-8') ?>">
+                                                0 members
+                                            </span>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <?php if ($source === 'system'): ?>

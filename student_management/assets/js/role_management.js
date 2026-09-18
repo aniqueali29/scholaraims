@@ -516,6 +516,331 @@
     window.deleteDesignation = deleteDesignation;
     window.filterDesignations = filterDesignations;
 
+    // --------------------------------------------------------------------------
+    // Staff Members by Designation Modal Logic
+    // --------------------------------------------------------------------------
+    let currentDesignationStaffCache = [];
+
+    function escapeHtml(str) {
+        if (str == null) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function getStaffInitials(name) {
+        if (!name) return 'S';
+        const cleaned = name.replace(/^(mr|mrs|ms|dr|prof|engr|hafiz|syed|sheikh|advocate)\.?\s+/i, '').trim();
+        if (!cleaned) return name.substring(0, 2).toUpperCase();
+        const parts = cleaned.split(/\s+/).filter(Boolean);
+        if (parts.length >= 2) {
+            return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+        }
+        return cleaned.substring(0, Math.min(2, cleaned.length)).toUpperCase();
+    }
+
+    function setDesignationModalState(state) {
+        const loading = document.getElementById('designationStaffModalLoading');
+        const emptyState = document.getElementById('designationStaffModalEmpty');
+        const tableWrap = document.getElementById('designationStaffModalTableWrap');
+
+        if (loading) {
+            if (state === 'loading') {
+                loading.classList.remove('d-none');
+                loading.style.removeProperty('display');
+            } else {
+                loading.classList.add('d-none');
+                loading.style.setProperty('display', 'none', 'important');
+            }
+        }
+
+        if (emptyState) {
+            if (state === 'empty') {
+                emptyState.classList.remove('d-none');
+                emptyState.style.removeProperty('display');
+            } else {
+                emptyState.classList.add('d-none');
+                emptyState.style.setProperty('display', 'none', 'important');
+            }
+        }
+
+        if (tableWrap) {
+            if (state === 'table') {
+                tableWrap.classList.remove('d-none');
+                tableWrap.style.removeProperty('display');
+            } else {
+                tableWrap.classList.add('d-none');
+                tableWrap.style.setProperty('display', 'none', 'important');
+            }
+        }
+    }
+
+    function renderDesignationStaffRows(staffList) {
+        const tbody = document.getElementById('designationStaffModalTbody');
+        const emptyState = document.getElementById('designationStaffModalEmpty');
+        const tableWrap = document.getElementById('designationStaffModalTableWrap');
+        const countTextEl = document.getElementById('designationStaffModalCountText');
+        const headerBadge = document.getElementById('designationStaffModalHeaderBadge');
+
+        if (!tbody || !emptyState || !tableWrap) return;
+
+        const countStr = `${staffList.length} ${staffList.length === 1 ? 'member' : 'members'}`;
+        if (countTextEl) countTextEl.textContent = countStr;
+        if (headerBadge) headerBadge.textContent = countStr;
+
+        if (staffList.length === 0) {
+            setDesignationModalState('empty');
+            const emptyTitle = document.getElementById('designationStaffModalEmptyTitle');
+            const emptyDesc = document.getElementById('designationStaffModalEmptyDesc');
+            const emptyIcon = document.getElementById('designationStaffModalEmptyIcon');
+            const resetBtn = document.getElementById('designationStaffModalResetSearchBtn');
+            const searchInput = document.getElementById('designationStaffModalSearch');
+            const hasQuery = searchInput && searchInput.value.trim() !== '';
+
+            if (hasQuery) {
+                if (emptyTitle) emptyTitle.textContent = 'No Matching Staff Found';
+                if (emptyDesc) emptyDesc.textContent = 'No assigned staff members match the filter query in this designation.';
+                if (emptyIcon) emptyIcon.innerHTML = '<i class="fas fa-search fs-4"></i>';
+                if (resetBtn) resetBtn.classList.remove('d-none');
+            } else {
+                if (emptyTitle) emptyTitle.textContent = 'No Staff Assigned';
+                if (emptyDesc) emptyDesc.textContent = 'There are currently no staff members actively assigned to this designation.';
+                if (emptyIcon) emptyIcon.innerHTML = '<i class="fas fa-user-slash fs-4"></i>';
+                if (resetBtn) resetBtn.classList.add('d-none');
+            }
+            tbody.innerHTML = '';
+            return;
+        }
+
+        setDesignationModalState('table');
+
+        const roleClassMap = {
+            'admin': 'desig-role-admin',
+            'principal': 'desig-role-principal',
+            'teacher': 'desig-role-teacher',
+            'hod': 'desig-role-hod',
+            'coordinator': 'desig-role-coordinator',
+            'accountant': 'desig-role-accountant',
+            'operator': 'desig-role-operator',
+            'staff': 'desig-role-staff'
+        };
+
+        tbody.innerHTML = staffList.map(member => {
+            const initials = getStaffInitials(member.name);
+            const phoneHtml = member.phone
+                ? `<div class="desig-staff-phone">${escapeHtml(member.phone)}</div>`
+                : '';
+
+            let contactHtml = '';
+            if (member.email) {
+                contactHtml += `<div class="desig-staff-email text-truncate" style="max-width: 220px;" title="${escapeHtml(member.email)}"><span class="text-truncate">${escapeHtml(member.email)}</span></div>`;
+            }
+            if (member.username) {
+                contactHtml += `<div class="desig-staff-username" title="Username / Employee ID">${escapeHtml(member.username)}</div>`;
+            }
+            if (!contactHtml) {
+                contactHtml = `<span class="text-muted fs-xs">No email set</span>`;
+            }
+
+            const roleRaw = (member.role || 'staff').toLowerCase().trim();
+            const roleClass = roleClassMap[roleRaw] || 'desig-role-default';
+            const roleLabel = roleRaw.charAt(0).toUpperCase() + roleRaw.slice(1).replace(/_/g, ' ');
+            const roleBadge = `<span class="desig-role-badge ${roleClass}">${escapeHtml(roleLabel)}</span>`;
+
+            let deptHtml = '';
+            if (member.department_name) {
+                deptHtml += `<div class="desig-dept-badge">${escapeHtml(member.department_name)}</div>`;
+            }
+            if (member.technology_names) {
+                const techArray = member.technology_names.split(',').map(t => t.trim()).filter(Boolean);
+                deptHtml += `<div class="d-flex flex-wrap gap-1 mt-1">` +
+                    techArray.map(t => `<span class="desig-tech-chip">${escapeHtml(t)}</span>`).join('') +
+                    `</div>`;
+            }
+            if (!deptHtml) {
+                deptHtml = '<span class="text-muted fs-xs">—</span>';
+            }
+
+            const status = (member.staff_status || 'active').toLowerCase().trim();
+            let statusHtml = '';
+            if (status === 'inactive') {
+                statusHtml += '<span class="desig-status-pill desig-status-inactive">Inactive</span>';
+            } else if (status === 'left') {
+                statusHtml += '<span class="desig-status-pill desig-status-left">Left</span>';
+            } else {
+                statusHtml += '<span class="desig-status-pill desig-status-active">Active</span>';
+            }
+
+            if (Number(member.blocked) === 1) {
+                statusHtml += '<span class="desig-status-pill desig-status-blocked ms-1.5">Blocked</span>';
+            }
+
+            return `
+                <tr>
+                    <td class="ps-3 ps-sm-4 py-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="desig-staff-avatar">
+                                ${escapeHtml(initials)}
+                            </div>
+                            <div>
+                                <div class="desig-staff-name">${escapeHtml(member.name || 'Unnamed')}</div>
+                                ${phoneHtml}
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-3">
+                        ${contactHtml}
+                    </td>
+                    <td class="py-3">
+                        ${roleBadge}
+                    </td>
+                    <td class="py-3">
+                        ${deptHtml}
+                    </td>
+                    <td class="text-center pe-3 pe-sm-4 py-3">
+                        <div class="d-inline-flex align-items-center justify-content-center flex-wrap gap-1">
+                            ${statusHtml}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function filterDesignationStaffModalList() {
+        const searchInput = document.getElementById('designationStaffModalSearch');
+        const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+
+        if (!query) {
+            renderDesignationStaffRows(currentDesignationStaffCache);
+            return;
+        }
+
+        const filtered = currentDesignationStaffCache.filter(m => {
+            const name = (m.name || '').toLowerCase();
+            const email = (m.email || '').toLowerCase();
+            const username = (m.username || '').toLowerCase();
+            const role = (m.role || '').toLowerCase();
+            const phone = (m.phone || '').toLowerCase();
+            const dept = (m.department_name || '').toLowerCase();
+            const tech = (m.technology_names || '').toLowerCase();
+            const status = (m.staff_status || '').toLowerCase();
+
+            return name.includes(query) ||
+                email.includes(query) ||
+                username.includes(query) ||
+                role.includes(query) ||
+                phone.includes(query) ||
+                dept.includes(query) ||
+                tech.includes(query) ||
+                status.includes(query);
+        });
+
+        renderDesignationStaffRows(filtered);
+    }
+
+    function openDesignationStaffModal(id, designationName) {
+        if (!id || id <= 0) return;
+
+        const modalEl = document.getElementById('designationStaffModal');
+        if (!modalEl) return;
+
+        // Reset state & set designation title safely
+        const titleSpan = document.getElementById('designationStaffModalDesignationName');
+        const subtitle = document.getElementById('designationStaffModalSubtitle');
+        const toolbar = document.getElementById('designationStaffModalToolbar');
+        const searchInput = document.getElementById('designationStaffModalSearch');
+        const countTextEl = document.getElementById('designationStaffModalCountText');
+        const headerBadge = document.getElementById('designationStaffModalHeaderBadge');
+
+        if (titleSpan) titleSpan.textContent = designationName || 'Designation';
+        if (subtitle) subtitle.textContent = 'Assigned personnel for this official job title';
+        setDesignationModalState('loading');
+        if (toolbar) {
+            toolbar.classList.add('d-none');
+            toolbar.style.setProperty('display', 'none', 'important');
+        }
+        if (searchInput) searchInput.value = '';
+        if (countTextEl) countTextEl.textContent = '...';
+        if (headerBadge) headerBadge.textContent = '...';
+        currentDesignationStaffCache = [];
+
+        // Show modal via Bootstrap
+        if (window.bootstrap && window.bootstrap.Modal) {
+            const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
+            modalInstance.show();
+        } else if (window.jQuery && $('#designationStaffModal').length) {
+            $('#designationStaffModal').modal('show');
+        }
+
+        const ajaxUrl = typeof getAjaxTargetUrl === 'function'
+            ? getAjaxTargetUrl(`settings/save_role_ajax.php?action=get_designation_staff_members&designation_id=${encodeURIComponent(id)}`)
+            : `settings/save_role_ajax.php?action=get_designation_staff_members&designation_id=${encodeURIComponent(id)}`;
+
+        fetch(ajaxUrl, {
+            method: 'GET',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(r => r.json())
+        .then(res => {
+            if (!res || !res.success) {
+                setDesignationModalState('empty');
+                const emptyTitle = document.getElementById('designationStaffModalEmptyTitle');
+                const emptyDesc = document.getElementById('designationStaffModalEmptyDesc');
+                const emptyIcon = document.getElementById('designationStaffModalEmptyIcon');
+                const resetBtn = document.getElementById('designationStaffModalResetSearchBtn');
+                if (emptyTitle) emptyTitle.textContent = 'Unable to Load Staff';
+                if (emptyDesc) emptyDesc.textContent = res.message || 'Failed to retrieve assigned staff members.';
+                if (emptyIcon) emptyIcon.innerHTML = '<i class="fas fa-exclamation-triangle fs-4 text-warning"></i>';
+                if (resetBtn) resetBtn.classList.add('d-none');
+                return;
+            }
+
+            const staffList = Array.isArray(res.data) ? res.data : [];
+            currentDesignationStaffCache = staffList;
+
+            if (toolbar) {
+                toolbar.classList.remove('d-none');
+                toolbar.style.removeProperty('display');
+            }
+
+            if (staffList.length === 0) {
+                setDesignationModalState('empty');
+                const emptyTitle = document.getElementById('designationStaffModalEmptyTitle');
+                const emptyDesc = document.getElementById('designationStaffModalEmptyDesc');
+                const emptyIcon = document.getElementById('designationStaffModalEmptyIcon');
+                const resetBtn = document.getElementById('designationStaffModalResetSearchBtn');
+                if (emptyTitle) emptyTitle.textContent = 'No Staff Assigned';
+                if (emptyDesc) emptyDesc.textContent = 'There are currently no staff members actively assigned to this designation.';
+                if (emptyIcon) emptyIcon.innerHTML = '<i class="fas fa-user-slash fs-4"></i>';
+                if (resetBtn) resetBtn.classList.add('d-none');
+                if (countTextEl) countTextEl.textContent = '0 members';
+                if (headerBadge) headerBadge.textContent = '0 members';
+            } else {
+                renderDesignationStaffRows(staffList);
+            }
+        })
+        .catch(err => {
+            console.error('Error fetching designation staff members:', err);
+            setDesignationModalState('empty');
+            const emptyTitle = document.getElementById('designationStaffModalEmptyTitle');
+            const emptyDesc = document.getElementById('designationStaffModalEmptyDesc');
+            const emptyIcon = document.getElementById('designationStaffModalEmptyIcon');
+            const resetBtn = document.getElementById('designationStaffModalResetSearchBtn');
+            if (emptyTitle) emptyTitle.textContent = 'Connection Error';
+            if (emptyDesc) emptyDesc.textContent = 'Unable to connect to server. Please try again.';
+            if (emptyIcon) emptyIcon.innerHTML = '<i class="fas fa-wifi fs-4 text-danger"></i>';
+            if (resetBtn) resetBtn.classList.add('d-none');
+        });
+    }
+
+    window.openDesignationStaffModal = openDesignationStaffModal;
+
     function filterRoleCards() {
         const searchInput = document.getElementById('roleSearchInput');
         const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
@@ -584,10 +909,190 @@
         }
     }
 
+    // --------------------------------------------------------------------------
+    // Tab Persistence & History Synchronization (Authority Roles vs Designation Master)
+    // --------------------------------------------------------------------------
+    const ROLE_MGMT_TAB_STORAGE_KEY = 'scholaraims.roleManagement.activeTab';
+    const ROLE_MGMT_ALLOWED_TABS = ['roles', 'designations'];
+    let isProgrammaticRoleTabSwitch = false;
+
+    function getResolvedRoleTab() {
+        try {
+            const urlParams = new URLSearchParams(window.location.search);
+            if (urlParams.has('tab')) {
+                const urlTab = urlParams.get('tab');
+                return ROLE_MGMT_ALLOWED_TABS.includes(urlTab) ? urlTab : 'roles';
+            }
+        } catch (e) {}
+
+        try {
+            const savedTab = localStorage.getItem(ROLE_MGMT_TAB_STORAGE_KEY);
+            if (savedTab && ROLE_MGMT_ALLOWED_TABS.includes(savedTab)) {
+                return savedTab;
+            }
+        } catch (e) {}
+
+        return 'roles';
+    }
+
+    function isRoleManagementUrl(urlObj) {
+        if (!urlObj) return false;
+        const pathname = urlObj.pathname || '';
+        const search = urlObj.searchParams;
+        if (pathname.endsWith('/role-management') || pathname.includes('/role-management/')) return true;
+        if (pathname.endsWith('/role_management.php')) return true;
+        if (search && (search.get('module') === 'settings/role_management.php' || search.get('module') === 'settings/role_management')) return true;
+        return false;
+    }
+
+    function updateRoleTabUrl(tabKey, pushToHistory = false) {
+        if (!window.history) return;
+        try {
+            const url = new URL(window.location.href);
+            const currentTab = url.searchParams.get('tab');
+            if (currentTab === tabKey) return;
+
+            // If pushing to history and current URL lacks tab param, anchor existing history entry first
+            if (pushToHistory && !url.searchParams.has('tab') && window.history.replaceState) {
+                const initialTab = (tabKey === 'designations') ? 'roles' : 'designations';
+                url.searchParams.set('tab', initialTab);
+                const initialModule = 'settings/role_management.php?tab=' + encodeURIComponent(initialTab);
+                window.history.replaceState(Object.assign({}, window.history.state || {}, {
+                    module: initialModule,
+                    roleTab: initialTab
+                }), '', url.toString());
+            }
+
+            url.searchParams.set('tab', tabKey);
+            const cleanUrl = url.toString();
+            const currentModule = 'settings/role_management.php?tab=' + encodeURIComponent(tabKey);
+            const stateObj = Object.assign({}, window.history.state || {}, {
+                module: currentModule,
+                roleTab: tabKey
+            });
+
+            if (pushToHistory && window.history.pushState) {
+                window.history.pushState(stateObj, '', cleanUrl);
+            } else if (window.history.replaceState) {
+                window.history.replaceState(stateObj, '', cleanUrl);
+            }
+        } catch (e) {}
+    }
+
+    function manualActivateRoleTab(tabKey) {
+        const rolesBtn = document.getElementById('tab-roles-btn');
+        const desigBtn = document.getElementById('tab-designations-btn');
+        const rolesPane = document.getElementById('tab-roles-pane');
+        const desigPane = document.getElementById('tab-designations-pane');
+
+        if (tabKey === 'designations') {
+            if (rolesBtn) { rolesBtn.classList.remove('active'); rolesBtn.setAttribute('aria-selected', 'false'); }
+            if (desigBtn) { desigBtn.classList.add('active'); desigBtn.setAttribute('aria-selected', 'true'); }
+            if (rolesPane) { rolesPane.classList.remove('show', 'active'); }
+            if (desigPane) { desigPane.classList.add('show', 'active'); }
+        } else {
+            if (desigBtn) { desigBtn.classList.remove('active'); desigBtn.setAttribute('aria-selected', 'false'); }
+            if (rolesBtn) { rolesBtn.classList.add('active'); rolesBtn.setAttribute('aria-selected', 'true'); }
+            if (desigPane) { desigPane.classList.remove('show', 'active'); }
+            if (rolesPane) { rolesPane.classList.add('show', 'active'); }
+        }
+    }
+
+    function switchRoleTab(tabKey, updateUrl = false, pushToHistory = false) {
+        if (!ROLE_MGMT_ALLOWED_TABS.includes(tabKey)) {
+            tabKey = 'roles';
+        }
+
+        const btnId = tabKey === 'designations' ? 'tab-designations-btn' : 'tab-roles-btn';
+        const targetBtn = document.getElementById(btnId);
+        if (!targetBtn) return;
+
+        const isAlreadyActive = targetBtn.classList.contains('active');
+
+        if (!isAlreadyActive) {
+            isProgrammaticRoleTabSwitch = true;
+            try {
+                if (window.bootstrap && window.bootstrap.Tab) {
+                    const tabInstance = bootstrap.Tab.getOrCreateInstance(targetBtn);
+                    tabInstance.show();
+                } else {
+                    targetBtn.click();
+                }
+            } catch (err) {
+                manualActivateRoleTab(tabKey);
+            } finally {
+                isProgrammaticRoleTabSwitch = false;
+            }
+        }
+
+        try {
+            localStorage.setItem(ROLE_MGMT_TAB_STORAGE_KEY, tabKey);
+        } catch (e) {}
+
+        if (updateUrl) {
+            updateRoleTabUrl(tabKey, pushToHistory);
+        }
+    }
+
+    function onRoleTabSelectedByUser(tabKey) {
+        if (isProgrammaticRoleTabSwitch) return;
+        if (!ROLE_MGMT_ALLOWED_TABS.includes(tabKey)) return;
+
+        try {
+            localStorage.setItem(ROLE_MGMT_TAB_STORAGE_KEY, tabKey);
+        } catch (e) {}
+
+        updateRoleTabUrl(tabKey, true);
+    }
+
+    function handleRoleTabPopState(e) {
+        const tabsContainer = document.getElementById('roleMgmtTabs');
+        if (!tabsContainer) return;
+
+        try {
+            const currentUrl = new URL(window.location.href);
+            if (isRoleManagementUrl(currentUrl)) {
+                const targetTab = getResolvedRoleTab();
+                switchRoleTab(targetTab, false, false);
+                if (e && typeof e.stopImmediatePropagation === 'function') {
+                    e.stopImmediatePropagation();
+                }
+            }
+        } catch (err) {
+            const targetTab = getResolvedRoleTab();
+            switchRoleTab(targetTab, false, false);
+        }
+    }
+
+    function initRoleManagementTabs() {
+        const tabsContainer = document.getElementById('roleMgmtTabs');
+        if (!tabsContainer) return;
+
+        const resolvedTab = getResolvedRoleTab();
+        const urlParams = new URLSearchParams(window.location.search);
+        const hasUrlTab = urlParams.has('tab');
+
+        if (resolvedTab === 'designations') {
+            switchRoleTab('designations', !hasUrlTab, false);
+        } else {
+            if (hasUrlTab && !ROLE_MGMT_ALLOWED_TABS.includes(urlParams.get('tab'))) {
+                updateRoleTabUrl('roles', false);
+            }
+            switchRoleTab('roles', false, false);
+        }
+    }
+
     if (!window.roleManagementDelegatedEventsBound) {
         window.roleManagementDelegatedEventsBound = true;
 
         document.addEventListener('click', function(e) {
+            const roleTabBtn = e.target.closest('#roleMgmtTabs .role-mgmt-tab-btn');
+            if (roleTabBtn) {
+                const tabKey = roleTabBtn.id === 'tab-designations-btn' ? 'designations' : 'roles';
+                onRoleTabSelectedByUser(tabKey);
+                return;
+            }
+
             if (e.target && e.target.id === 'toggleAllRolePerms') {
                 e.preventDefault();
                 const container = document.getElementById('roleEditContent');
@@ -656,13 +1161,25 @@
             if (desigEl) {
                 e.preventDefault();
                 const action = desigEl.dataset.desigAction;
-                const id = Number(desigEl.dataset.id || 0);
+                const id = Number(desigEl.dataset.designationId || desigEl.dataset.id || 0);
                 if (action === 'edit') {
                     openEditDesignation(id);
                 } else if (action === 'toggle-status') {
                     toggleDesignationStatus(id, desigEl.dataset.active || '1');
                 } else if (action === 'delete') {
                     deleteDesignation(id, desigEl.dataset.name || '', Number(desigEl.dataset.count || 0));
+                } else if (action === 'view-staff') {
+                    openDesignationStaffModal(id, desigEl.dataset.designationName || '');
+                }
+                return;
+            }
+
+            if (e.target && e.target.id === 'designationStaffModalResetSearchBtn') {
+                e.preventDefault();
+                const searchInput = document.getElementById('designationStaffModalSearch');
+                if (searchInput) {
+                    searchInput.value = '';
+                    filterDesignationStaffModalList();
                 }
                 return;
             }
@@ -695,6 +1212,10 @@
             if (e.target && e.target.id === 'designationSearchInput') {
                 filterDesignations();
             }
+
+            if (e.target && e.target.id === 'designationStaffModalSearch') {
+                filterDesignationStaffModalList();
+            }
         });
 
         document.addEventListener('change', function(e) {
@@ -706,5 +1227,23 @@
                 if (activeVal) activeVal.value = e.target.checked ? '1' : '0';
             }
         });
+
+        document.addEventListener('shown.bs.tab', function(e) {
+            if (e.target && e.target.closest('#roleMgmtTabs')) {
+                const tabKey = e.target.id === 'tab-designations-btn' ? 'designations' : 'roles';
+                onRoleTabSelectedByUser(tabKey);
+            }
+        });
+
+        window.addEventListener('popstate', handleRoleTabPopState, true);
+    }
+
+    window.initRoleManagementTabs = initRoleManagementTabs;
+    window.switchRoleTab = switchRoleTab;
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initRoleManagementTabs, { once: true });
+    } else {
+        initRoleManagementTabs();
     }
 })();
