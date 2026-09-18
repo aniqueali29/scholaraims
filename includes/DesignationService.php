@@ -12,23 +12,38 @@
 require_once __DIR__ . '/app_context.php';
 
 class DesignationService {
-    private static function getSafeDesignationCanonicalMap(): array {
+    public static function getSafeDesignationCanonicalMap(): array {
         return [
-            'assitant librarian'     => 'Assistant Librarian',
-            'assistant librerian'    => 'Assistant Librarian',
-            'assitant library'       => 'Assistant Librarian',
-            'librerian'              => 'Librarian',
-            'gardner'                => 'Gardener',
-            'store keeper'           => 'Storekeeper',
-            'store-keeper'           => 'Storekeeper',
-            'assistant i t officer'  => 'IT Officer',
-            'assistant it officer'   => 'IT Officer',
-            'i t officer'            => 'IT Officer',
-            'associate h o d'        => 'Head of Department',
-            'associate hod'          => 'Head of Department',
-            'data entry oprator'     => 'Data Entry Operator',
-            'co-ordinator'           => 'Coordinator',
-            'accountent'             => 'Accountant',
+            // Spelling & Typo Corrections (strictly preserving rank and hierarchy)
+            'assitant librarian'                   => 'Assistant Librarian',
+            'assistant librerian'                  => 'Assistant Librarian',
+            'assitant library'                     => 'Assistant Librarian',
+            'librerian'                            => 'Librarian',
+            'gardner'                              => 'Gardener',
+            'accountent'                           => 'Accountant',
+            'data entry oprator'                   => 'Data Entry Operator',
+            'assistant director admin & fimance'   => 'Assistant Director Admin & Finance',
+            'assistant director admin and fimance' => 'Assistant Director Admin & Finance',
+            'assistant controller reg & exa'       => 'Assistant Controller Reg & Exams',
+
+            // Spacing, Hyphenation & Abbreviation Variants (strictly preserving hierarchy prefixes)
+            'store keeper'                         => 'Storekeeper',
+            'store-keeper'                         => 'Storekeeper',
+            'care taker'                           => 'Caretaker',
+            'care-taker'                           => 'Caretaker',
+            'night watchman'                       => 'Night Watchman',
+            'night watch man'                      => 'Night Watchman',
+            'assistant i t officer'                => 'Assistant IT Officer',
+            'assistant it officer'                 => 'Assistant IT Officer',
+            'i t officer'                          => 'IT Officer',
+            'associate h o d'                      => 'Associate Head of Department',
+            'associate hod'                        => 'Associate Head of Department',
+            'co-ordinator'                         => 'Coordinator',
+            'asst. accounts officer'               => 'Assistant Accounts Officer',
+            'asst accounts officer'                => 'Assistant Accounts Officer',
+            'advisor q e c & e t d p'              => 'Advisor QEC & ETDP',
+            'secretary to principal/ h r officer'  => 'Secretary to Principal / HR Officer',
+            'secretary to principal/hr officer'    => 'Secretary to Principal / HR Officer',
         ];
     }
 
@@ -212,6 +227,113 @@ class DesignationService {
         }
 
         return null;
+    }
+
+    /**
+     * Get all staff members assigned to a designation (normalized match, strictly tenant-scoped).
+     * Excludes non-staff roles: super_admin, institution_admin, admin, owner, student.
+     */
+    public static function getStaffByDesignation(mysqli $conn, int $institutionId, int $designationId): array {
+        $desig = self::getDesignationById($conn, $institutionId, $designationId);
+        if (!$desig) {
+            return [
+                'success' => false,
+                'code' => 404,
+                'message' => 'Designation not found.',
+                'data' => []
+            ];
+        }
+
+        $normalizedName = $desig['normalized_name'];
+
+        $stmt = $conn->prepare("
+            SELECT
+                u.id,
+                u.name,
+                u.username,
+                u.email,
+                u.phone,
+                u.role,
+                u.designation,
+                u.employment_type,
+                u.staff_status,
+                u.blocked,
+                u.profile_photo,
+                d.name as department_name,
+                GROUP_CONCAT(DISTINCT t.name ORDER BY t.name SEPARATOR ', ') as technology_names
+            FROM users u
+            LEFT JOIN departments d
+                ON u.department_id = d.id
+               AND d.institution_id = u.institution_id
+            LEFT JOIN user_technologies ut
+                ON u.id = ut.user_id
+            LEFT JOIN technologies t
+                ON ut.technology_id = t.id
+               AND EXISTS (
+                   SELECT 1 FROM departments td
+                   WHERE td.id = t.dept_id
+                     AND td.institution_id = u.institution_id
+               )
+            WHERE u.institution_id = ?
+              AND LOWER(REGEXP_REPLACE(TRIM(u.designation), '[[:space:]]+', ' ')) = ?
+              AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+            GROUP BY u.id
+            ORDER BY u.name ASC
+        ");
+
+        if (!$stmt) {
+            return [
+                'success' => false,
+                'code' => 500,
+                'message' => 'Database error preparing staff query: ' . $conn->error,
+                'data' => []
+            ];
+        }
+
+        $stmt->bind_param("is", $institutionId, $normalizedName);
+        if (!$stmt->execute()) {
+            $err = $stmt->error;
+            $stmt->close();
+            return [
+                'success' => false,
+                'code' => 500,
+                'message' => 'Database error executing staff query: ' . $err,
+                'data' => []
+            ];
+        }
+
+        $res = $stmt->get_result();
+        $staff = [];
+        while ($row = $res->fetch_assoc()) {
+            $staff[] = [
+                'id' => (int)$row['id'],
+                'name' => (string)($row['name'] ?? ''),
+                'username' => (string)($row['username'] ?? ''),
+                'email' => (string)($row['email'] ?? ''),
+                'phone' => (string)($row['phone'] ?? ''),
+                'role' => (string)($row['role'] ?? ''),
+                'designation' => (string)($row['designation'] ?? ''),
+                'employment_type' => (string)($row['employment_type'] ?? ''),
+                'staff_status' => strtolower((string)($row['staff_status'] ?? 'active')),
+                'blocked' => (int)($row['blocked'] ?? 0),
+                'department_name' => (string)($row['department_name'] ?? ''),
+                'technology_names' => (string)($row['technology_names'] ?? ''),
+            ];
+        }
+        $stmt->close();
+
+        return [
+            'success' => true,
+            'code' => 200,
+            'designation' => [
+                'id' => (int)$desig['id'],
+                'name' => (string)$desig['name'],
+                'normalized_name' => (string)$desig['normalized_name'],
+                'staff_count' => count($staff),
+            ],
+            'data' => $staff,
+            'count' => count($staff)
+        ];
     }
 
     /**
@@ -458,5 +580,246 @@ class DesignationService {
         }
 
         return ['success' => false, 'message' => 'Could not register designation.'];
+    }
+
+    /**
+     * Check if two designation titles represent sensitive hierarchy or rank differences that must not be merged.
+     */
+    public static function isHierarchySensitive(string $title1, string $title2): bool {
+        $n1 = self::getNormalizedKey($title1);
+        $n2 = self::getNormalizedKey($title2);
+        if ($n1 === $n2) return false;
+
+        $safeMap = self::getSafeDesignationCanonicalMap();
+        $c1 = isset($safeMap[$n1]) ? self::getNormalizedKey($safeMap[$n1]) : $n1;
+        $c2 = isset($safeMap[$n2]) ? self::getNormalizedKey($safeMap[$n2]) : $n2;
+        if ($c1 === $c2) return false;
+
+        $strictPairs = [
+            ['lecturer', 'senior lecturer'],
+            ['instructor', 'senior instructor'],
+            ['instructor', 'junior instructor'],
+            ['junior instructor', 'senior instructor'],
+            ['lab assistant', 'lab attendant'],
+            ['assistant it officer', 'it officer'],
+            ['associate head of department', 'head of department'],
+            ['principal', 'vice principal'],
+            ['accountant', 'chief finance officer'],
+            ['director', 'deputy director'],
+            ['director', 'assistant director'],
+        ];
+
+        foreach ($strictPairs as $pair) {
+            if (($n1 === $pair[0] && $n2 === $pair[1]) || ($n1 === $pair[1] && $n2 === $pair[0])) {
+                return true;
+            }
+        }
+
+        $hierarchyWords = ['senior', 'junior', 'assistant', 'associate', 'attendant', 'chief', 'head', 'vice', 'deputy'];
+        $words1 = preg_split('/\s+/', $n1);
+        $words2 = preg_split('/\s+/', $n2);
+
+        $h1 = array_intersect($words1, $hierarchyWords);
+        $h2 = array_intersect($words2, $hierarchyWords);
+
+        sort($h1);
+        sort($h2);
+        return $h1 !== $h2;
+    }
+
+    /**
+     * Apply direct canonicalization cleanup across institutions or for a specific institution.
+     */
+    public static function applyCanonicalCleanup(mysqli $conn, ?int $institutionId = null, string $userEmail = ''): array {
+        $safeMap = self::getSafeDesignationCanonicalMap();
+
+        $institutions = [];
+        if ($institutionId !== null && $institutionId > 0) {
+            $institutions[] = (int)$institutionId;
+        } else {
+            $instRes = $conn->query("SELECT id FROM institutions");
+            if (!$instRes) {
+                return ['success' => false, 'message' => 'Failed to fetch institutions: ' . $conn->error];
+            }
+            while ($row = $instRes->fetch_assoc()) {
+                $institutions[] = (int)$row['id'];
+            }
+        }
+
+        if (empty($institutions)) {
+            return ['success' => true, 'total_cleaned' => 0, 'total_staff_affected' => 0];
+        }
+
+        $updUserStmt = $conn->prepare("
+            UPDATE users
+            SET designation = ?
+            WHERE institution_id = ?
+              AND (LOWER(TRIM(designation)) = ? OR LOWER(REPLACE(REPLACE(TRIM(designation), '   ', ' '), '  ', ' ')) = ?)
+              AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+        ");
+        if (!$updUserStmt) {
+            return ['success' => false, 'message' => 'Failed to prepare user update statement: ' . $conn->error];
+        }
+
+        $chkMasterStmt = $conn->prepare("
+            SELECT id FROM staff_designations
+            WHERE institution_id = ? AND normalized_name = ? AND is_active = 1
+        ");
+        if (!$chkMasterStmt) {
+            $updUserStmt->close();
+            return ['success' => false, 'message' => 'Failed to prepare master check statement: ' . $conn->error];
+        }
+
+        $findCanonicalStmt = $conn->prepare("
+            SELECT id, is_active FROM staff_designations
+            WHERE institution_id = ? AND normalized_name = ?
+        ");
+        if (!$findCanonicalStmt) {
+            $updUserStmt->close();
+            $chkMasterStmt->close();
+            return ['success' => false, 'message' => 'Failed to prepare canonical search statement: ' . $conn->error];
+        }
+
+        $insCanonicalStmt = $conn->prepare("
+            INSERT INTO staff_designations (institution_id, name, normalized_name, recommended_role, is_active, source)
+            VALUES (?, ?, ?, ?, 1, 'manual')
+            ON DUPLICATE KEY UPDATE is_active = 1
+        ");
+        if (!$insCanonicalStmt) {
+            $updUserStmt->close();
+            $chkMasterStmt->close();
+            $findCanonicalStmt->close();
+            return ['success' => false, 'message' => 'Failed to prepare canonical insert statement: ' . $conn->error];
+        }
+
+        $reactivateCanonicalStmt = $conn->prepare("
+            UPDATE staff_designations
+            SET is_active = 1
+            WHERE id = ? AND is_active = 0
+        ");
+        if (!$reactivateCanonicalStmt) {
+            $updUserStmt->close();
+            $chkMasterStmt->close();
+            $findCanonicalStmt->close();
+            $insCanonicalStmt->close();
+            return ['success' => false, 'message' => 'Failed to prepare canonical reactivation statement: ' . $conn->error];
+        }
+
+        $deactMasterStmt = $conn->prepare("
+            UPDATE staff_designations
+            SET is_active = 0
+            WHERE institution_id = ?
+              AND normalized_name = ?
+              AND id != ?
+        ");
+        if (!$deactMasterStmt) {
+            $updUserStmt->close();
+            $chkMasterStmt->close();
+            $findCanonicalStmt->close();
+            $insCanonicalStmt->close();
+            $reactivateCanonicalStmt->close();
+            return ['success' => false, 'message' => 'Failed to prepare master deactivation statement: ' . $conn->error];
+        }
+
+        $totalCleaned = 0;
+        $totalStaff = 0;
+        $affectedByInst = [];
+
+        $conn->begin_transaction();
+        try {
+            foreach ($institutions as $instId) {
+                foreach ($safeMap as $rawKey => $canonicalTitle) {
+                    $canonicalNorm = self::getNormalizedKey($canonicalTitle);
+                    if ($rawKey === $canonicalNorm) {
+                        continue;
+                    }
+
+                    $updUserStmt->bind_param("siss", $canonicalTitle, $instId, $rawKey, $rawKey);
+                    if (!$updUserStmt->execute()) {
+                        throw new RuntimeException("Staff update failed: " . $updUserStmt->error);
+                    }
+                    $affectedStaff = $updUserStmt->affected_rows;
+                    $totalStaff += $affectedStaff;
+
+                    $chkMasterStmt->bind_param("is", $instId, $rawKey);
+                    if (!$chkMasterStmt->execute()) {
+                        throw new RuntimeException("Master check failed: " . $chkMasterStmt->error);
+                    }
+                    $dirtyRow = $chkMasterStmt->get_result()->fetch_assoc();
+
+                    if ($affectedStaff > 0 || $dirtyRow) {
+                        $totalCleaned++;
+                        if (!isset($affectedByInst[$instId])) {
+                            $affectedByInst[$instId] = ['cleaned' => 0, 'staff' => 0];
+                        }
+                        $affectedByInst[$instId]['cleaned']++;
+                        $affectedByInst[$instId]['staff'] += $affectedStaff;
+
+                        $findCanonicalStmt->bind_param("is", $instId, $canonicalNorm);
+                        if (!$findCanonicalStmt->execute()) {
+                            throw new RuntimeException("Canonical search failed: " . $findCanonicalStmt->error);
+                        }
+                        $canonRow = $findCanonicalStmt->get_result()->fetch_assoc();
+
+                        $canonicalId = (int)($canonRow['id'] ?? 0);
+                        if ($canonicalId === 0) {
+                            $cleanedTitle = self::cleanName($canonicalTitle);
+                            $role = self::inferRecommendedRole($cleanedTitle);
+                            $insCanonicalStmt->bind_param("isss", $instId, $cleanedTitle, $canonicalNorm, $role);
+                            if (!$insCanonicalStmt->execute()) {
+                                throw new RuntimeException("Canonical insert failed: " . $insCanonicalStmt->error);
+                            }
+                            $canonicalId = (int)$conn->insert_id;
+                        } else {
+                            if ((int)($canonRow['is_active'] ?? 1) === 0) {
+                                $reactivateCanonicalStmt->bind_param("i", $canonicalId);
+                                if (!$reactivateCanonicalStmt->execute()) {
+                                    throw new RuntimeException("Canonical reactivation failed: " . $reactivateCanonicalStmt->error);
+                                }
+                            }
+                        }
+
+                        if ($dirtyRow && $canonicalId > 0 && (int)$dirtyRow['id'] !== $canonicalId) {
+                            $deactMasterStmt->bind_param("isi", $instId, $rawKey, $canonicalId);
+                            if (!$deactMasterStmt->execute()) {
+                                throw new RuntimeException("Master deactivation failed: " . $deactMasterStmt->error);
+                            }
+                        }
+                    }
+                }
+            }
+
+            $conn->commit();
+        } catch (Throwable $e) {
+            $conn->rollback();
+            $updUserStmt->close();
+            $chkMasterStmt->close();
+            $findCanonicalStmt->close();
+            $insCanonicalStmt->close();
+            $reactivateCanonicalStmt->close();
+            $deactMasterStmt->close();
+            return ['success' => false, 'message' => 'Transaction failed: ' . $e->getMessage()];
+        }
+
+        $updUserStmt->close();
+        $chkMasterStmt->close();
+        $findCanonicalStmt->close();
+        $insCanonicalStmt->close();
+        $reactivateCanonicalStmt->close();
+        $deactMasterStmt->close();
+
+        if ($userEmail !== '') {
+            foreach ($affectedByInst as $auditInstId => $stats) {
+                if ($stats['cleaned'] > 0 || $stats['staff'] > 0) {
+                    logAdminAction($conn, $auditInstId, $userEmail, "DESIGNATION_CLEANUP", "Canonicalized {$stats['cleaned']} designation(s) affecting {$stats['staff']} staff.");
+                }
+            }
+        }
+
+        return [
+            'success' => true,
+            'total_cleaned' => $totalCleaned,
+            'total_staff_affected' => $totalStaff
+        ];
     }
 }

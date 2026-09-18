@@ -99,7 +99,10 @@ try {
     assertTest($spacedStoreKeeper['name'] === 'Storekeeper', "Safe spacing title 'Store Keeper' canonicalizes directly to 'Storekeeper'");
 
     $spacedITOfficer = DesignationService::findOrCreate($conn, $instAId, "Assistant I T Officer", null, "imported");
-    assertTest($spacedITOfficer['name'] === 'IT Officer', "Safe spacing title 'Assistant I T Officer' canonicalizes directly to 'IT Officer'");
+    assertTest($spacedITOfficer['name'] === 'Assistant IT Officer', "Safe spacing title 'Assistant I T Officer' canonicalizes directly to 'Assistant IT Officer' preserving rank");
+
+    $assocHOD = DesignationService::findOrCreate($conn, $instAId, "Associate HOD", null, "imported");
+    assertTest($assocHOD['name'] === 'Associate Head of Department', "Hierarchy title 'Associate HOD' canonicalizes to 'Associate Head of Department' preserving rank");
 
     // -------------------------------------------------------------------------
     // Case 3: Role Recommendation Inference
@@ -518,6 +521,8 @@ try {
 
     assertTest(strpos($renderedHtml, 'id="tab-designations-pane"') !== false, "Rendered HTML contains #tab-designations-pane");
     assertTest(strpos($renderedHtml, 'id="roleEmptyFilterState"') !== false, "Rendered HTML contains #roleEmptyFilterState");
+    assertTest(strpos($renderedHtml, 'id="canonicalCleanupCard"') === false, "Rendered HTML strictly excludes #canonicalCleanupCard (no workflow UI)");
+    assertTest(strpos($renderedHtml, 'Run Direct Normalization') === false, "Rendered HTML strictly excludes operator normalization buttons");
 
     $emptyStart = strpos($renderedHtml, 'id="roleEmptyFilterState"');
     $tabDesigStart = strpos($renderedHtml, 'id="tab-designations-pane"');
@@ -531,6 +536,157 @@ try {
     $openDivs = substr_count($betweenBlock, '<div');
     $closeDivs = substr_count($betweenBlock, '</div');
     assertTest($closeDivs >= $openDivs, "#roleEmptyFilterState and #tab-roles-pane are closed (open divs: $openDivs, close divs: $closeDivs); tab-designations-pane is not nested inside");
+
+    // -------------------------------------------------------------------------
+    // Case 15: Direct Canonical Cleanup & Role Separation
+    // -------------------------------------------------------------------------
+    echo PHP_EOL . "--- Case 15: Direct Canonical Cleanup & Role Separation ---" . PHP_EOL;
+
+    // Create staff in Tenant A with raw imported FoxPro designations
+    $pwHash = password_hash('Pass123!', PASSWORD_DEFAULT);
+    $staffLibrarianEmail = strtolower($prefix . "raw_lib@test.com");
+    $staffOperatorEmail  = strtolower($prefix . "raw_op@test.com");
+    $staffStoreEmail     = strtolower($prefix . "raw_store@test.com");
+    $staffQasidEmail     = strtolower($prefix . "raw_qasid@test.com");
+    $staffPeonEmail      = strtolower($prefix . "raw_peon@test.com");
+    $staffLecturerEmail  = strtolower($prefix . "lecturer@test.com");
+
+    $conn->query("
+        INSERT INTO users (institution_id, username, email, name, role, designation, staff_status, blocked, password)
+        VALUES
+            ($instAId, 'u_lib_raw', '$staffLibrarianEmail', 'Librarian Staff', 'staff', 'Assitant Librarian', 'active', 0, '$pwHash'),
+            ($instAId, 'u_op_raw', '$staffOperatorEmail', 'Operator Staff', 'operator', 'Data Entry Oprator', 'active', 0, '$pwHash'),
+            ($instAId, 'u_str_raw', '$staffStoreEmail', 'Store Staff', 'accountant', 'Store Keeper', 'active', 0, '$pwHash'),
+            ($instAId, 'u_qasid', '$staffQasidEmail', 'Support Qasid', 'staff', 'Naib Qasid', 'active', 0, '$pwHash'),
+            ($instAId, 'u_peon', '$staffPeonEmail', 'Support Peon', 'staff', 'Peon', 'active', 0, '$pwHash'),
+            ($instAId, 'u_lec_1', '$staffLecturerEmail', 'Academic Lecturer', 'teacher', 'Lecturer', 'active', 0, '$pwHash')
+    ");
+
+    // Create a staff member in Tenant B with raw title to test tenant isolation
+    $tenantBUserEmail = strtolower($prefix . "tenant_b_lib@test.com");
+    $conn->query("
+        INSERT INTO users (institution_id, username, email, name, role, designation, staff_status, blocked, password)
+        VALUES ($instBId, 'u_b_lib', '$tenantBUserEmail', 'Tenant B Librarian', 'staff', 'Assitant Librarian', 'active', 0, '$pwHash')
+    ");
+
+    // Verify hierarchy ranks are never treated as merge candidates
+    assertTest(DesignationService::isHierarchySensitive('Lecturer', 'Senior Lecturer'), "Hierarchy check strictly forbids Lecturer vs Senior Lecturer merge");
+    assertTest(DesignationService::isHierarchySensitive('Instructor', 'Senior Instructor'), "Hierarchy check strictly forbids Instructor vs Senior Instructor merge");
+    assertTest(DesignationService::isHierarchySensitive('Lab Assistant', 'Lab Attendant'), "Hierarchy check strictly forbids Lab Assistant vs Lab Attendant merge");
+    assertTest(DesignationService::isHierarchySensitive('Assistant IT Officer', 'IT Officer'), "Hierarchy check strictly forbids Assistant IT Officer vs IT Officer merge");
+    assertTest(DesignationService::isHierarchySensitive('Associate Head of Department', 'Head of Department'), "Hierarchy check strictly forbids Associate Head of Department vs Head of Department merge");
+
+    // Create an active dirty master row with ZERO assigned staff to verify master-only cleanup
+    $conn->query("
+        INSERT INTO staff_designations (institution_id, name, normalized_name, recommended_role, is_active, source)
+        VALUES ($instAId, 'Accountent', 'accountent', 'accountant', 1, 'imported')
+    ");
+
+    // Create an inactive canonical row and dirty spacing staff to verify inactive canonical is reactivated
+    $staffCareEmail = strtolower($prefix . "raw_care@test.com");
+    $conn->query("
+        INSERT INTO staff_designations (institution_id, name, normalized_name, recommended_role, is_active, source)
+        VALUES ($instAId, 'Caretaker', 'caretaker', 'staff', 0, 'manual')
+    ");
+    $conn->query("
+        INSERT INTO users (institution_id, username, email, name, role, designation, staff_status, blocked, password)
+        VALUES ($instAId, 'u_care_raw', '$staffCareEmail', 'Care Staff', 'staff', 'Care Taker', 'active', 0, '$pwHash')
+    ");
+
+    // Execute direct canonical cleanup for Tenant A
+    $cleanupRes = DesignationService::applyCanonicalCleanup($conn, $instAId, 'admin@scholaraims.test');
+    assertTest($cleanupRes['success'] === true, "applyCanonicalCleanup executed successfully without approval modals");
+    assertTest($cleanupRes['total_cleaned'] >= 5, "applyCanonicalCleanup cleaned at least 5 titles including master-only row (cleaned: {$cleanupRes['total_cleaned']})");
+    assertTest($cleanupRes['total_staff_affected'] >= 4, "applyCanonicalCleanup updated affected staff records (updated: {$cleanupRes['total_staff_affected']})");
+
+    // Verify master row with zero assigned staff was deactivated and canonical ensured
+    $dirtyMaster = $conn->query("SELECT is_active FROM staff_designations WHERE institution_id = $instAId AND normalized_name = 'accountent'")->fetch_assoc();
+    assertTest($dirtyMaster && (int)$dirtyMaster['is_active'] === 0, "Active dirty master row 'Accountent' with 0 assigned staff is deactivated");
+
+    $canonicalMaster = $conn->query("SELECT is_active, name FROM staff_designations WHERE institution_id = $instAId AND normalized_name = 'accountant'")->fetch_assoc();
+    assertTest($canonicalMaster && (int)$canonicalMaster['is_active'] === 1 && $canonicalMaster['name'] === 'Accountant', "Canonical master row 'Accountant' ensured active");
+
+    // Verify existing inactive canonical row was reactivated
+    $careMaster = $conn->query("SELECT is_active, name FROM staff_designations WHERE institution_id = $instAId AND normalized_name = 'caretaker'")->fetch_assoc();
+    assertTest($careMaster && (int)$careMaster['is_active'] === 1, "Existing inactive canonical row 'Caretaker' was reactivated to is_active=1");
+
+    $careRow = $conn->query("SELECT designation FROM users WHERE email = '$staffCareEmail'")->fetch_assoc();
+    assertTest($careRow && $careRow['designation'] === 'Caretaker', "Raw 'Care Taker' normalized to reactivated canonical 'Caretaker'");
+
+    // Verify staff records updated to canonical designations
+    $libRow = $conn->query("SELECT designation, role FROM users WHERE email = '$staffLibrarianEmail'")->fetch_assoc();
+    assertTest($libRow && $libRow['designation'] === 'Assistant Librarian', "Raw typo 'Assitant Librarian' canonicalized to 'Assistant Librarian'");
+    assertTest($libRow && $libRow['role'] === 'staff', "Staff account role remains strictly 'staff' after canonicalization (zero role mutation)");
+
+    $opRow = $conn->query("SELECT designation, role FROM users WHERE email = '$staffOperatorEmail'")->fetch_assoc();
+    assertTest($opRow && $opRow['designation'] === 'Data Entry Operator', "Typo 'Data Entry Oprator' normalized to 'Data Entry Operator'");
+    assertTest($opRow && $opRow['role'] === 'operator', "Operator account role preserved as 'operator'");
+
+    $strRow = $conn->query("SELECT designation, role FROM users WHERE email = '$staffStoreEmail'")->fetch_assoc();
+    assertTest($strRow && $strRow['designation'] === 'Storekeeper', "Spacing variant 'Store Keeper' normalized to canonical 'Storekeeper'");
+    assertTest($strRow && $strRow['role'] === 'accountant', "Store staff account role preserved as 'accountant' (role independent from designation)");
+
+    // Verify Naib Qasid and Peon are strictly preserved as real job titles (NOT renamed to generic category)
+    $qasidRow = $conn->query("SELECT designation, role FROM users WHERE email = '$staffQasidEmail'")->fetch_assoc();
+    assertTest($qasidRow && $qasidRow['designation'] === 'Naib Qasid', "Real job title 'Naib Qasid' strictly preserved (not silently renamed to category)");
+
+    $peonRow = $conn->query("SELECT designation, role FROM users WHERE email = '$staffPeonEmail'")->fetch_assoc();
+    assertTest($peonRow && $peonRow['designation'] === 'Peon', "Real job title 'Peon' strictly preserved (not silently renamed to category)");
+
+    $lecRow = $conn->query("SELECT designation, role FROM users WHERE email = '$staffLecturerEmail'")->fetch_assoc();
+    assertTest($lecRow && $lecRow['designation'] === 'Lecturer', "Lecturer rank designation remains strictly untouched");
+
+    // Verify Tenant Isolation: Tenant B record must be completely untouched
+    $tenantBRow = $conn->query("SELECT designation FROM users WHERE email = '$tenantBUserEmail'")->fetch_assoc();
+    assertTest($tenantBRow && $tenantBRow['designation'] === 'Assitant Librarian', "Tenant B staff record remains untouched by Tenant A cleanup (strict tenant isolation)");
+
+    // Verify Migration m083 execution
+    $m083 = require __DIR__ . '/../includes/migrations/list/m083_canonical_staff_designation_cleanup.php';
+    assertTest(is_callable($m083), "Migration m083 returns an executable migration callable");
+    $migResult = $m083($conn);
+    assertTest($migResult === true, "Migration m083 executes successfully and idempotently across institutions");
+
+    // -------------------------------------------------------------------------
+    // Case 16: Staff Members by Designation Query, Normalized Matching & RBAC Exclusions
+    // -------------------------------------------------------------------------
+    echo PHP_EOL . "--- Case 16: Staff Members by Designation Query & Tenant Isolation ---" . PHP_EOL;
+
+    $asstLibDesig = $conn->query("SELECT id, name, normalized_name FROM staff_designations WHERE institution_id = $instAId AND normalized_name = 'assistant librarian'")->fetch_assoc();
+    assertTest(!empty($asstLibDesig['id']), "Found Assistant Librarian designation in Tenant A");
+    $asstLibId = (int)$asstLibDesig['id'];
+
+    $staffQueryRes = DesignationService::getStaffByDesignation($conn, $instAId, $asstLibId);
+    assertTest($staffQueryRes['success'] === true, "getStaffByDesignation returned success for Assistant Librarian");
+    assertTest($staffQueryRes['count'] >= 1, "getStaffByDesignation returned at least 1 assigned staff member");
+    assertTest(in_array($staffLibrarianEmail, array_column($staffQueryRes['data'], 'email'), true), "Assigned librarian staff record present in returned members list");
+
+    // Insert non-staff roles (admin, super_admin, student, owner) with matching designation
+    $adminUserEmail = $prefix . "admin_test@test.com";
+    $conn->query("INSERT INTO users (institution_id, name, email, role, designation, staff_status) VALUES ($instAId, 'Test Admin', '$adminUserEmail', 'admin', 'Assistant Librarian', 'active')");
+    $studentUserEmail = $prefix . "student_test@test.com";
+    $conn->query("INSERT INTO users (institution_id, name, email, role, designation, staff_status) VALUES ($instAId, 'Test Student', '$studentUserEmail', 'student', 'Assistant Librarian', 'active')");
+    $ownerUserEmail = $prefix . "owner_test@test.com";
+    $conn->query("INSERT INTO users (institution_id, name, email, role, designation, staff_status) VALUES ($instAId, 'Test Owner', '$ownerUserEmail', 'owner', 'Assistant Librarian', 'active')");
+
+    $staffQueryRes2 = DesignationService::getStaffByDesignation($conn, $instAId, $asstLibId);
+    $returnedEmails = array_column($staffQueryRes2['data'], 'email');
+    assertTest(!in_array($adminUserEmail, $returnedEmails, true), "Non-staff account 'admin' strictly excluded from staff usage query");
+    assertTest(!in_array($studentUserEmail, $returnedEmails, true), "Non-staff account 'student' strictly excluded from staff usage query");
+    assertTest(!in_array($ownerUserEmail, $returnedEmails, true), "Non-staff account 'owner' strictly excluded from staff usage query");
+
+    // Test normalized matching with extra spaces and case variation
+    $multiSpaceUserEmail = $prefix . "space_lib@test.com";
+    $conn->query("INSERT INTO users (institution_id, name, email, role, designation, staff_status) VALUES ($instAId, 'Multi-Space Lib', '$multiSpaceUserEmail', 'staff', 'assistant   librarian', 'active')");
+    $staffQueryRes3 = DesignationService::getStaffByDesignation($conn, $instAId, $asstLibId);
+    assertTest(in_array($multiSpaceUserEmail, array_column($staffQueryRes3['data'], 'email'), true), "Multi-space / casing variation 'assistant   librarian' matches normalized designation");
+
+    // Test Tenant Isolation: Tenant B querying Tenant A's designation ID must fail closed
+    $tenantBStaffQuery = DesignationService::getStaffByDesignation($conn, $instBId, $asstLibId);
+    assertTest($tenantBStaffQuery['success'] === false && $tenantBStaffQuery['code'] === 404, "Tenant B cannot query Tenant A designation staff (fails closed 404)");
+
+    // Test Non-existent designation
+    $nonExistentQuery = DesignationService::getStaffByDesignation($conn, $instAId, 9999999);
+    assertTest($nonExistentQuery['success'] === false && $nonExistentQuery['code'] === 404, "Non-existent designation ID returns 404");
 
 } catch (Throwable $e) {
     $errors[] = "Exception: " . $e->getMessage() . " on line " . $e->getLine();
