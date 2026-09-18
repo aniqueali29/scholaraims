@@ -362,6 +362,16 @@ button.staff-action-btn i {
     }
 }
 
+@media (min-width: 992px) {
+    .custom-table-card {
+        overflow: visible;
+    }
+
+    .table-responsive {
+        overflow: visible !important;
+    }
+}
+
 /* ── Staff Add/Edit Modal Modern UI Standard ── */
 #addStaffModal.modal,
 #editStaffModal.modal {
