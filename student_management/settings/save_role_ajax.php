@@ -93,6 +93,13 @@ switch ($action) {
             echo json_encode(['success' => false, 'message' => 'Designation not found.']);
         }
         exit;
+    case 'get_designation_staff_members':
+        header('Content-Type: application/json');
+        $id = intval($_GET['designation_id'] ?? $_POST['designation_id'] ?? $_GET['id'] ?? 0);
+        $res = DesignationService::getStaffByDesignation($conn, $institution_id, $id);
+        http_response_code($res['code'] ?? 200);
+        echo json_encode($res);
+        exit;
     case 'update_designation':
         header('Content-Type: application/json');
         $id = intval($_POST['id'] ?? 0);

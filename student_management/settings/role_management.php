@@ -43,5 +43,6 @@ $unique_designations_count = $total_designations;
 <?php include(__DIR__ . '/../views/settings/roles/edit_role_modal.php'); ?>
 <?php include(__DIR__ . '/../views/settings/roles/add_designation_modal.php'); ?>
 <?php include(__DIR__ . '/../views/settings/roles/edit_designation_modal.php'); ?>
+<?php include(__DIR__ . '/../views/settings/roles/staff_members_modal.php'); ?>
 
 <script src="assets/js/role_management.js?v=<?= file_exists(__DIR__ . '/../assets/js/role_management.js') ? filemtime(__DIR__ . '/../assets/js/role_management.js') : time() ?>"></script>

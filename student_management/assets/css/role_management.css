@@ -741,6 +741,39 @@
     align-items: center;
 }
 
+.badge-staff-clickable {
+    cursor: pointer;
+    transition: all 0.15s ease-in-out;
+    outline: none;
+    font-family: inherit;
+}
+
+.badge-staff-clickable:hover {
+    background: rgba(79, 70, 229, 0.08) !important;
+    color: #4f46e5 !important;
+    border-color: rgba(79, 70, 229, 0.3) !important;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(79, 70, 229, 0.1);
+}
+
+.badge-staff-clickable:active {
+    transform: translateY(0);
+}
+
+.badge-staff-disabled {
+    cursor: default;
+    user-select: none;
+}
+
+.designation-staff-table th {
+    letter-spacing: 0.03em;
+}
+
+.designation-staff-table td {
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
+}
+
 .badge-source-pill {
     font-size: 0.72rem;
     font-weight: 600;
@@ -815,5 +848,373 @@
     background: #fee2e2;
     color: #dc2626;
     border-color: #fca5a5;
+}
+
+/* ── 9. Staff Members by Designation Modal ──────────────────── */
+.desig-staff-modal-dialog {
+    max-width: 960px;
+    margin: 1.75rem auto;
+}
+
+#designationStaffModal .modal-content {
+    border-radius: 20px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(15, 23, 42, 0.05);
+    background: #ffffff;
+}
+
+.desig-modal-icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+    border: 1px solid #c7d2fe;
+    color: #4338ca;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.desig-modal-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.desig-modal-title-highlight {
+    color: #4f46e5;
+    font-weight: 800;
+}
+
+.desig-modal-header-badge {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.65rem;
+    border-radius: 50px;
+    letter-spacing: 0.02em;
+}
+
+.desig-modal-subtitle {
+    font-size: 0.78rem;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+.desig-modal-close-btn {
+    border-radius: 50%;
+    padding: 0.65rem;
+    transition: all 0.15s ease;
+}
+
+.desig-modal-toolbar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.75rem 1.25rem;
+}
+
+.desig-modal-search-box {
+    position: relative;
+    max-width: 380px;
+    width: 100%;
+}
+
+.desig-modal-search-box .search-icon {
+    position: absolute;
+    left: 0.95rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 0.82rem;
+    pointer-events: none;
+}
+
+.desig-modal-search-input {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 50px !important;
+    padding: 0.45rem 1rem 0.45rem 2.35rem !important;
+    font-size: 0.82rem !important;
+    color: #0f172a !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+    transition: all 0.15s ease-in-out !important;
+}
+
+.desig-modal-search-input:focus {
+    border-color: #4f46e5 !important;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15) !important;
+    outline: none !important;
+}
+
+.desig-modal-counter-pill {
+    background: #ffffff;
+    color: #1e293b !important;
+    border: 1px solid #cbd5e1;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.35rem 0.85rem;
+    border-radius: 50px;
+    display: inline-flex;
+    align-items: center;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.desig-staff-table-wrap {
+    max-height: calc(85vh - 230px);
+    overflow-y: auto;
+}
+
+/* Ensure modal states reliably hide even when parent framework sets .table-responsive { display: block !important } */
+#designationStaffModalLoading.d-none,
+#designationStaffModalEmpty.d-none,
+#designationStaffModalToolbar.d-none,
+#designationStaffModalTableWrap.d-none,
+.desig-staff-table-wrap.d-none {
+    display: none !important;
+}
+
+.desig-staff-table {
+    margin-bottom: 0;
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.desig-staff-table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.8rem 1.15rem;
+    border-bottom: 2px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+.desig-staff-table tbody tr {
+    border-bottom: 1px solid #f1f5f9;
+    transition: background-color 0.15s ease;
+}
+
+.desig-staff-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.desig-staff-table tbody td {
+    padding: 0.85rem 1.15rem;
+    vertical-align: middle;
+}
+
+/* Staff Avatar & Profile */
+.desig-staff-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
+    color: #3730a3;
+    font-weight: 700;
+    font-size: 0.82rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 2px solid #ffffff;
+    box-shadow: 0 2px 4px rgba(79, 70, 229, 0.15);
+}
+
+.desig-staff-name {
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 0.875rem;
+    line-height: 1.25;
+}
+
+.desig-staff-phone {
+    font-size: 0.75rem;
+    color: #64748b;
+    margin-top: 2px;
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Contact & Credentials */
+.desig-staff-email {
+    font-weight: 600;
+    color: #334155;
+    font-size: 0.82rem;
+    display: flex;
+    align-items: center;
+}
+
+.desig-staff-username {
+    font-size: 0.72rem;
+    color: #475569;
+    margin-top: 3px;
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    padding: 1px 7px;
+    border-radius: 4px;
+    border: 1px solid #e2e8f0;
+    font-family: var(--sa-font-mono, monospace);
+    font-weight: 600;
+}
+
+/* Account Role Badges with explicit high-contrast colors */
+.desig-role-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 0.28rem 0.7rem;
+    border-radius: 50px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.desig-role-staff {
+    background: #f0f9ff !important;
+    color: #0369a1 !important;
+    border: 1px solid #bae6fd !important;
+}
+
+.desig-role-teacher {
+    background: #ecfdf5 !important;
+    color: #047857 !important;
+    border: 1px solid #a7f3d0 !important;
+}
+
+.desig-role-accountant {
+    background: #fffbeb !important;
+    color: #b45309 !important;
+    border: 1px solid #fde68a !important;
+}
+
+.desig-role-hod {
+    background: #f5f3ff !important;
+    color: #6d28d9 !important;
+    border: 1px solid #ddd6fe !important;
+}
+
+.desig-role-coordinator {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    border: 1px solid #bfdbfe !important;
+}
+
+.desig-role-operator {
+    background: #f4f4f5 !important;
+    color: #52525b !important;
+    border: 1px solid #e4e4e7 !important;
+}
+
+.desig-role-admin {
+    background: #eef2ff !important;
+    color: #4338ca !important;
+    border: 1px solid #c7d2fe !important;
+}
+
+.desig-role-principal {
+    background: #faf5ff !important;
+    color: #7e22ce !important;
+    border: 1px solid #e9d5ff !important;
+}
+
+.desig-role-default {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+/* Department & Tech */
+.desig-dept-badge {
+    font-weight: 700;
+    color: #1e293b;
+    font-size: 0.82rem;
+}
+
+.desig-tech-chip {
+    display: inline-block;
+    background: #f8fafc;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-right: 4px;
+    margin-top: 3px;
+}
+
+/* Status Badges */
+.desig-status-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.22rem 0.65rem;
+    border-radius: 50px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.desig-status-active {
+    background: #ecfdf5 !important;
+    color: #047857 !important;
+    border: 1px solid #a7f3d0 !important;
+}
+
+.desig-status-inactive {
+    background: #fffbeb !important;
+    color: #b45309 !important;
+    border: 1px solid #fde68a !important;
+}
+
+.desig-status-left {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+.desig-status-blocked {
+    background: #fef2f2 !important;
+    color: #b91c1c !important;
+    border: 1px solid #fecaca !important;
+}
+
+/* Modal Footer & Buttons */
+.desig-modal-footer {
+    background: #ffffff;
+    border-top: 1px solid #f1f5f9;
+    padding: 1rem 1.5rem;
+}
+
+.desig-modal-footer-note {
+    font-size: 0.78rem;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+}
+
+.desig-modal-btn-close {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    transition: all 0.15s ease-in-out;
+}
+
+.desig-modal-btn-close:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+    border-color: #94a3b8;
 }
 
