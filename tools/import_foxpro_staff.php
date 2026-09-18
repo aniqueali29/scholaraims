@@ -63,6 +63,8 @@ try {
     echo "  New Staff Profiles to Create: " . $result['new_staff_count'] . " (will insert user & salary structure)\n";
     echo "  Total Salary Structures:      " . $result['salary_structures_to_sync'] . " rows\n";
     echo "  Legacy Aliases to Persist:    " . ($result['legacy_aliases_to_persist'] ?? 0) . " aliases (SUPCODE renewals + EMP_ID)\n";
+    echo "  Active Status Staff:          " . ($result['active_staff_count'] ?? 0) . " (staff_status='active', login enabled)\n";
+    echo "  Left / Terminated Staff:      " . ($result['left_staff_count'] ?? 0) . " (staff_status='left', login blocked, archive preserved)\n";
     echo "  Missing 13-digit CNIC:        " . $result['missing_cnic_count'] . "\n";
     echo "  Missing EMP_ID:               " . $result['missing_code_count'] . "\n";
     echo "------------------------------------------------------------------------\n\n";
