@@ -2538,7 +2538,8 @@ CREATE TABLE `users` (
   `gender` enum('male','female','other') DEFAULT 'male',
   `dob` date DEFAULT NULL,
   `designation` varchar(100) DEFAULT NULL,
-  `employment_type` enum('full_time','part_time','contract') DEFAULT 'full_time',
+  `employment_type` enum('full_time','part_time','contract') DEFAULT NULL,
+  `staff_status` enum('active','inactive','left') NOT NULL DEFAULT 'active',
   `bank_account` varchar(100) DEFAULT NULL,
   `emergency_contact` varchar(50) DEFAULT NULL,
   `subjects` text DEFAULT NULL,
@@ -3490,6 +3491,7 @@ ALTER TABLE `users`
   ADD UNIQUE KEY `slug` (`slug`),
   ADD UNIQUE KEY `unique_username` (`username`),
   ADD KEY `idx_institution` (`institution_id`),
+  ADD KEY `idx_users_inst_staff_status` (`institution_id`,`staff_status`),
   ADD KEY `idx_users_demo_created` (`is_demo`,`created_at`);
 
 --

@@ -1396,7 +1396,8 @@ class PayrollService {
                          FROM staff_salary_structures s
                          JOIN users u ON u.id = s.staff_id AND u.institution_id = s.institution_id
                          LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = s.institution_id
-                         WHERE s.institution_id = ? AND s.status = 'active'";
+                         WHERE s.institution_id = ? AND s.status = 'active'
+                           AND (u.staff_status IS NULL OR u.staff_status = 'active')";
 
             $staffStmt = $this->conn->prepare($staffSql);
             $staffStmt->bind_param("i", $institutionId);
@@ -5293,12 +5294,12 @@ class PayrollService {
 
         // Load existing staff users
         $stmt = $this->conn->prepare("
-            SELECT u.id, u.username, u.email, u.name, u.phone, u.cnic, u.role, u.designation, u.bank_account,
+            SELECT u.id, u.username, u.email, u.name, u.phone, u.cnic, u.role, u.designation, u.bank_account, u.staff_status, u.blocked,
                    s.employee_code, s.gross_salary, s.basic_salary, s.disbursement_mode
             FROM users u
             LEFT JOIN staff_salary_structures s ON u.id = s.staff_id AND s.institution_id = u.institution_id
             WHERE u.institution_id = ?
-              AND u.role IN ('staff', 'teacher', 'admin', 'accountant', 'institution_admin')
+              AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
         ");
         if (!$stmt) {
             throw new RuntimeException("Database prepare error: " . $this->conn->error);
@@ -5464,6 +5465,8 @@ class PayrollService {
                     'existing_user_id' => (int)$matchedUser['id'],
                     'existing_user_name' => $matchedUser['name'],
                     'existing_user_role' => $matchedUser['role'],
+                    'existing_staff_status' => $matchedUser['staff_status'] ?? 'active',
+                    'existing_blocked' => (int)($matchedUser['blocked'] ?? 0),
                     'profile' => $profileData
                 ];
             } else {
@@ -5479,6 +5482,25 @@ class PayrollService {
             }
         }
 
+        $leftStaffCount = 0;
+        $activeStaffCount = 0;
+        foreach ($matchedStaff as $m) {
+            if (!empty($m['profile']['is_left']) || ($m['existing_staff_status'] ?? '') === 'left') {
+                $leftStaffCount++;
+            } elseif (($m['existing_staff_status'] ?? '') === 'inactive') {
+                // Preserved as inactive
+            } else {
+                $activeStaffCount++;
+            }
+        }
+        foreach ($newStaff as $n) {
+            if (!empty($n['is_left'])) {
+                $leftStaffCount++;
+            } else {
+                $activeStaffCount++;
+            }
+        }
+
         return [
             'total_dbf_records' => count($records),
             'active_records' => count($records) - $deletedCount,
@@ -5489,6 +5511,8 @@ class PayrollService {
             'matched_existing' => $matchedStaff,
             'new_staff_count' => count($newStaff),
             'new_staff' => $newStaff,
+            'active_staff_count' => $activeStaffCount,
+            'left_staff_count' => $leftStaffCount,
             'missing_cnic_count' => count($missingCnic),
             'missing_cnic' => $missingCnic,
             'missing_code_count' => count($missingCode),
@@ -5517,9 +5541,54 @@ class PayrollService {
             $salaryStructuresSynced = 0;
             $aliasesPersisted = 0;
 
+            // Resolve default DAE program group for this institution
+            $defaultDeptId = null;
+            $deptStmt = $this->conn->prepare("SELECT id FROM departments WHERE institution_id = ? AND (name LIKE '%D.A.E%' OR name LIKE '%DAE%' OR description LIKE '%DAE%') ORDER BY id ASC LIMIT 1");
+            if ($deptStmt) {
+                $deptStmt->bind_param("i", $institutionId);
+                $deptStmt->execute();
+                $dRow = $deptStmt->get_result()->fetch_assoc();
+                $deptStmt->close();
+                if ($dRow && !empty($dRow['id'])) {
+                    $defaultDeptId = (int)$dRow['id'];
+                }
+            }
+            if (!$defaultDeptId) {
+                $deptStmt2 = $this->conn->prepare("SELECT id FROM departments WHERE institution_id = ? ORDER BY id ASC LIMIT 1");
+                if ($deptStmt2) {
+                    $deptStmt2->bind_param("i", $institutionId);
+                    $deptStmt2->execute();
+                    $dRow2 = $deptStmt2->get_result()->fetch_assoc();
+                    $deptStmt2->close();
+                    if ($dRow2 && !empty($dRow2['id'])) {
+                        $defaultDeptId = (int)$dRow2['id'];
+                    }
+                }
+            }
+
+            // Load technologies lookup for this default department
+            $techLookup = []; // normalized name -> tech_id
+            if ($defaultDeptId) {
+                $tStmt = $this->conn->prepare("SELECT id, name FROM technologies WHERE dept_id = ?");
+                if ($tStmt) {
+                    $tStmt->bind_param("i", $defaultDeptId);
+                    $tStmt->execute();
+                    $tRes = $tStmt->get_result();
+                    while ($tr = $tRes->fetch_assoc()) {
+                        $norm = strtolower(preg_replace('/[^a-z0-9]/i', '', $tr['name']));
+                        $techLookup[$norm] = (int)$tr['id'];
+                    }
+                    $tStmt->close();
+                }
+            }
+
             // 1. Process matched existing staff
             $updateUserStmt = $this->conn->prepare("
                 UPDATE users SET
+                    department_id = CASE WHEN (department_id IS NULL OR department_id = 0) THEN ? ELSE department_id END,
+                    employment_type = CASE WHEN (employment_type IS NULL OR employment_type = '' OR employment_type NOT IN ('full_time','part_time','contract')) THEN 'full_time' ELSE employment_type END,
+                    staff_status = ?,
+                    blocked = ?,
                     cnic = CASE WHEN (cnic IS NULL OR cnic = '') THEN ? ELSE cnic END,
                     phone = CASE WHEN (phone IS NULL OR phone = '') THEN ? ELSE phone END,
                     designation = CASE WHEN (designation IS NULL OR designation = '') THEN ? ELSE designation END,
@@ -5533,9 +5602,27 @@ class PayrollService {
             foreach ($analysis['matched_existing'] as $matched) {
                 $p = $matched['profile'];
                 $userId = (int)$matched['existing_user_id'];
+                $existingStatus = $matched['existing_staff_status'] ?? 'active';
+                $existingBlocked = (int)($matched['existing_blocked'] ?? 0);
+
+                if (!empty($p['is_left'])) {
+                    // FoxPro confirms staff departed -> map to left and blocked
+                    $matchedStaffStatus = 'left';
+                    $matchedBlocked = 1;
+                } elseif (in_array($existingStatus, ['inactive', 'left'], true)) {
+                    // Do not reactivate a manually inactive or departed staff member
+                    $matchedStaffStatus = $existingStatus;
+                    $matchedBlocked = $existingBlocked;
+                } else {
+                    $matchedStaffStatus = 'active';
+                    $matchedBlocked = 0;
+                }
 
                 $updateUserStmt->bind_param(
-                    "ssssssdii",
+                    "isissssssdii",
+                    $defaultDeptId,
+                    $matchedStaffStatus,
+                    $matchedBlocked,
                     $p['cnic'],
                     $p['phone'],
                     $p['designation'],
@@ -5565,7 +5652,7 @@ class PayrollService {
                     'pf_rate_percent'      => $p['pf_ok'] ? 8.33 : 0.00,
                     'disbursement_mode'    => $p['disbursement_mode'],
                     'bank_account_no'      => $p['bank_account_no'],
-                    'status'               => $p['is_left'] ? 'inactive' : 'active'
+                    'status'               => ($matchedStaffStatus === 'active') ? 'active' : 'inactive'
                 ]);
                 $salaryStructuresSynced++;
 
@@ -5581,6 +5668,19 @@ class PayrollService {
                     $p['emp_id'] ?? null,
                     'foxpro'
                 );
+
+                // Map technology for matched staff
+                $rawDept = trim($p['department'] ?? '');
+                $normDept = strtolower(preg_replace('/[^a-z0-9]/i', '', $rawDept));
+                if (!empty($normDept) && isset($techLookup[$normDept])) {
+                    $matchedTechId = $techLookup[$normDept];
+                    $insTech = $this->conn->prepare("INSERT IGNORE INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
+                    if ($insTech) {
+                        $insTech->bind_param("ii", $userId, $matchedTechId);
+                        $insTech->execute();
+                        $insTech->close();
+                    }
+                }
             }
             $updateUserStmt->close();
 
@@ -5589,8 +5689,8 @@ class PayrollService {
                 INSERT INTO users (
                     institution_id, username, email, name, role, phone, cnic,
                     joining_date, dob, designation, address, bank_account,
-                    base_salary, blocked, password
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    base_salary, department_id, employment_type, staff_status, blocked, password
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
 
             $placeholderHash = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
@@ -5625,11 +5725,13 @@ class PayrollService {
                 }
                 $existingUsernames[$email] = true;
 
-                $blocked = $p['is_left'] ? 1 : 0;
+                $staffStatus = !empty($p['is_left']) ? 'left' : 'active';
+                $blocked = !empty($p['is_left']) ? 1 : 0;
                 $addr = $p['address'] ?? '';
+                $empType = 'full_time';
 
                 $insertUserStmt->bind_param(
-                    "isssssssssssdis",
+                    "isssssssssssdissis",
                     $institutionId,
                     $uname,
                     $email,
@@ -5643,12 +5745,28 @@ class PayrollService {
                     $addr,
                     $p['bank_account_no'],
                     $p['gross_salary'],
+                    $defaultDeptId,
+                    $empType,
+                    $staffStatus,
                     $blocked,
                     $placeholderHash
                 );
                 $insertUserStmt->execute();
                 $newUserId = (int)$this->conn->insert_id;
                 $newCreated++;
+
+                // Map technology for newly created staff
+                $rawDept = trim($p['department'] ?? '');
+                $normDept = strtolower(preg_replace('/[^a-z0-9]/i', '', $rawDept));
+                if (!empty($normDept) && isset($techLookup[$normDept])) {
+                    $matchedTechId = $techLookup[$normDept];
+                    $insTech = $this->conn->prepare("INSERT IGNORE INTO user_technologies (user_id, technology_id) VALUES (?, ?)");
+                    if ($insTech) {
+                        $insTech->bind_param("ii", $newUserId, $matchedTechId);
+                        $insTech->execute();
+                        $insTech->close();
+                    }
+                }
 
                 // Sync salary structure
                 $this->configureStaffSalary($institutionId, $newUserId, [

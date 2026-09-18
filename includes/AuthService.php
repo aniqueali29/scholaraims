@@ -157,7 +157,7 @@ class AuthService {
             return ['success' => false, 'error' => $error_message];
         }
 
-        $sql = "SELECT id, name, email, username, password, blocked, is_verified, institution_id, role, suspension_reason, two_factor_enabled, permissions, technology_id, department_id, force_password_change FROM users WHERE email=? OR username=?";
+        $sql = "SELECT id, name, email, username, password, blocked, is_verified, institution_id, role, suspension_reason, two_factor_enabled, permissions, technology_id, department_id, force_password_change, staff_status FROM users WHERE email=? OR username=?";
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
             return ['success' => false, 'error' => "System error. Please try again."];
@@ -230,20 +230,25 @@ class AuthService {
             return ['success' => false, 'error' => "Multiple accounts match this login. Please contact support."];
         }
 
-        $id = $name = $db_email = $db_username = $hashed_password = $blocked = $is_verified = $institution_id = $db_role = $suspension_reason = $two_factor_enabled = $permissions = $db_tech_id = $db_dept_id = null;
-        $stmt->bind_result($id, $name, $db_email, $db_username, $hashed_password, $blocked, $is_verified, $institution_id, $db_role, $suspension_reason, $two_factor_enabled, $permissions, $db_tech_id, $db_dept_id, $force_password_change);
+        $id = $name = $db_email = $db_username = $hashed_password = $blocked = $is_verified = $institution_id = $db_role = $suspension_reason = $two_factor_enabled = $permissions = $db_tech_id = $db_dept_id = $staff_status = null;
+        $stmt->bind_result($id, $name, $db_email, $db_username, $hashed_password, $blocked, $is_verified, $institution_id, $db_role, $suspension_reason, $two_factor_enabled, $permissions, $db_tech_id, $db_dept_id, $force_password_change, $staff_status);
         $stmt->fetch();
         $stmt->close();
 
         auth_verified_account:
 
+        if (!password_verify($password, $hashed_password)) {
+            return ['success' => false, 'error' => "Invalid credentials."];
+        }
+
+        // Staff Lifecycle Guard: Inactive or Left staff cannot log in (evaluated after password to prevent status enumeration)
+        if (!in_array($db_role, ['super_admin', 'institution_admin', 'admin', 'owner', 'student'], true) && in_array($staff_status, ['inactive', 'left'], true)) {
+            return ['success' => false, 'error' => "Your staff account is not active. Please contact administration."];
+        }
+
         if ($blocked == 1) {
             $reason_msg = !empty($suspension_reason) ? "<br><strong>Reason:</strong> " . htmlspecialchars($suspension_reason) : "";
             return ['success' => false, 'error' => "Your account has been suspended. Please contact your School/Institute Admin.$reason_msg<br>"];
-        }
-
-        if (!password_verify($password, $hashed_password)) {
-            return ['success' => false, 'error' => "Invalid credentials."];
         }
 
         if ($is_verified != 1) {

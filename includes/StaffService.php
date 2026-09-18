@@ -67,11 +67,12 @@ class StaffService {
         $page = max(1, $page);
         $offset = ($page - 1) * $limit;
 
-        $roleFilter = $filters['role'] ?? '';
-        $deptFilter = $filters['dept'] ?? '';
-        $search     = $filters['search'] ?? '';
-        $sortBy     = $filters['sort'] ?? 'u.created_at';
-        $sortOrder  = strtoupper($filters['order'] ?? 'DESC') === 'ASC' ? 'ASC' : 'DESC';
+        $roleFilter   = $filters['role'] ?? '';
+        $deptFilter   = $filters['dept'] ?? '';
+        $statusFilter = strtolower(trim((string)($filters['status'] ?? 'active')));
+        $search       = $filters['search'] ?? '';
+        $sortBy       = $filters['sort'] ?? 'u.created_at';
+        $sortOrder    = strtoupper($filters['order'] ?? 'DESC') === 'ASC' ? 'ASC' : 'DESC';
 
         $allowedSort = ['u.name', 'u.role', 'd.name', 'u.designation', 'u.created_at'];
         if (!in_array($sortBy, $allowedSort)) $sortBy = 'u.created_at';
@@ -81,8 +82,8 @@ class StaffService {
         $staffLimit = $planDetails['limit'];
         $isPro = $planDetails['is_pro'];
 
-        // Total staff count for limit check
-        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')");
+        // Total staff count for limit check (active + inactive count against staff limits, left staff do not)
+        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student') AND staff_status != 'left'");
         $countStmt->bind_param("i", $institutionId);
         $countStmt->execute();
         $currentStaffCount = (int)($countStmt->get_result()->fetch_assoc()['count'] ?? 0);
@@ -91,9 +92,22 @@ class StaffService {
         $canAddMore = ($currentStaffCount < $staffLimit);
 
         // Build filtered query
-        $whereClauses = ["u.institution_id = ?", "u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')"];
+        $whereClauses = ["u.institution_id = ?", "u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')"];
         $params = [$institutionId];
         $types = "i";
+
+        // Staff lifecycle status filter: default to 'active' only
+        if ($statusFilter === 'all') {
+            // No status clause
+        } elseif ($statusFilter === 'inactive') {
+            $whereClauses[] = "u.staff_status = 'inactive'";
+        } elseif ($statusFilter === 'left') {
+            $whereClauses[] = "u.staff_status = 'left'";
+        } else {
+            // Default active
+            $whereClauses[] = "(u.staff_status = 'active' OR u.staff_status IS NULL)";
+            $statusFilter = 'active';
+        }
 
         if ($roleFilter) {
             $whereClauses[] = "u.role = ?";
@@ -139,7 +153,7 @@ class StaffService {
         $totalPages = ceil($totalRecords / $limit);
 
         // Fetch staff records
-        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
+        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.staff_status, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
         $typesStaff = $types . "ii";
         $paramsStaff = array_merge($params, [$limit, $offset]);
 
@@ -152,6 +166,9 @@ class StaffService {
             $staffMembers[] = $row;
         }
         $staffStmt->close();
+
+        // Ensure status filter is updated in returned filters
+        $filters['status'] = $statusFilter;
 
         // Departments Tree
         $departmentsTree = $this->getDepartmentsTree($institutionId);
@@ -191,7 +208,7 @@ class StaffService {
         $planDetails = $this->getInstitutionPlanDetails($institutionId);
 
         // Count staff
-        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')");
+        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         $countStmt->bind_param("i", $institutionId);
         $countStmt->execute();
         $currentCount = (int)($countStmt->get_result()->fetch_assoc()['count'] ?? 0);
@@ -274,11 +291,17 @@ class StaffService {
             $sanitizedPerms = $this->sanitizePermissions($permissions, array_keys(self::FULL_MODULES_LIST), $_SESSION['role'] ?? '');
         }
 
+        $staffStatus = strtolower(trim($data['staff_status'] ?? 'active'));
+        if (!in_array($staffStatus, ['active', 'inactive', 'left'], true)) {
+            $staffStatus = 'active';
+        }
+        $blocked = ($staffStatus === 'active') ? 0 : 1;
+
         $this->conn->begin_transaction();
-        $stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, password, role, phone, department_id, designation, employment_type, base_salary, joining_date, cnic, dob, gender, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
-        $stmt->bind_param("isssssissdsssssssssss",
+        $stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, password, role, phone, department_id, designation, employment_type, staff_status, blocked, base_salary, joining_date, cnic, dob, gender, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
+        $stmt->bind_param("isssssisssidsssssssssss",
             $institutionId, $name, $email, $hashedPassword, $role, $phone,
-            $deptId, $designation, $employmentType, $baseSalary, $joiningDate,
+            $deptId, $designation, $employmentType, $staffStatus, $blocked, $baseSalary, $joiningDate,
             $cnic, $dob, $gender, $bankAccount, $emergency, $address, $qualifications,
             $subjects, $profilePhoto, $sanitizedPerms
         );
@@ -340,7 +363,7 @@ class StaffService {
         if ($staffId <= 0) return ['success' => false, 'message' => 'Invalid staff member specified.'];
 
         // Verify staff belongs to institution
-        $stmtCheck = $this->conn->prepare("SELECT * FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')");
+        $stmtCheck = $this->conn->prepare("SELECT * FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         $stmtCheck->bind_param("ii", $staffId, $institutionId);
         $stmtCheck->execute();
         $currUser = $stmtCheck->get_result()->fetch_assoc();
@@ -415,10 +438,21 @@ class StaffService {
             $photoUpdated = true;
         }
 
+        $staffStatus = $currUser['staff_status'] ?? 'active';
+        $blocked = (int)($currUser['blocked'] ?? 0);
+        if (isset($data['staff_status'])) {
+            $candidateStatus = strtolower(trim($data['staff_status']));
+            if (in_array($candidateStatus, ['active', 'inactive', 'left'], true)) {
+                $staffStatus = $candidateStatus;
+                $blocked = ($staffStatus === 'active') ? 0 : 1;
+            }
+        }
+
         $this->conn->begin_transaction();
-        $stmt = $this->conn->prepare("UPDATE users SET name=?, email=?, role=?, phone=?, department_id=?, designation=?, employment_type=?, base_salary=?, joining_date=?, cnic=?, dob=?, gender=?, bank_account=?, emergency_contact=?, address=?, qualifications=?, subjects=?, profile_photo=? WHERE id=? AND institution_id=?");
-        $stmt->bind_param("ssssissdssssssssssii",
+        $stmt = $this->conn->prepare("UPDATE users SET name=?, email=?, role=?, phone=?, department_id=?, designation=?, employment_type=?, staff_status=?, blocked=?, base_salary=?, joining_date=?, cnic=?, dob=?, gender=?, bank_account=?, emergency_contact=?, address=?, qualifications=?, subjects=?, profile_photo=? WHERE id=? AND institution_id=?");
+        $stmt->bind_param("ssssisssidssssssssssii",
             $name, $email, $role, $phone, $deptId, $designation, $employmentType,
+            $staffStatus, $blocked,
             $baseSalary, $joiningDate, $cnic, $dob, $gender, $bankAccount,
             $emergency, $address, $qualifications, $subjects, $profilePhoto,
             $staffId, $institutionId
@@ -472,7 +506,7 @@ class StaffService {
      * Get staff member details including assigned technologies and permissions
      */
     public function getStaffDetails(int $institutionId, int $staffId): array {
-        $stmt = $this->conn->prepare("SELECT u.*, d.name as department_name FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ? AND u.institution_id = ? AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')");
+        $stmt = $this->conn->prepare("SELECT u.*, d.name as department_name FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ? AND u.institution_id = ? AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
         $staff = $stmt->get_result()->fetch_assoc();
@@ -484,6 +518,7 @@ class StaffService {
 
         // Normalize employment_type for clean UI select binding
         $staff['employment_type'] = $this->normalizeEmploymentType($staff['employment_type'] ?? '');
+        $staff['staff_status'] = !empty($staff['staff_status']) ? strtolower(trim($staff['staff_status'])) : 'active';
 
         // Assigned technologies
         $techStmt = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
@@ -513,7 +548,7 @@ class StaffService {
      */
     public function updatePermissions(int $institutionId, int $staffId, array $permissions, string $userEmail, string $callerRole): array {
         // Verify user exists and belongs to institution
-        $stmtCheck = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')");
+        $stmtCheck = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         $stmtCheck->bind_param("ii", $staffId, $institutionId);
         $stmtCheck->execute();
         $staff = $stmtCheck->get_result()->fetch_assoc();
@@ -539,7 +574,7 @@ class StaffService {
      * Toggle blocked / active status
      */
     public function toggleBlock(int $institutionId, int $staffId, string $userEmail): array {
-        $stmt = $this->conn->prepare("SELECT id, name, email, blocked FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')");
+        $stmt = $this->conn->prepare("SELECT id, name, email, blocked, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
         $staff = $stmt->get_result()->fetch_assoc();
@@ -549,9 +584,20 @@ class StaffService {
             return ['success' => false, 'message' => 'Staff member not found.'];
         }
 
+        // Staff Lifecycle Guard: Permanently departed ('left') staff cannot be revived via toggle.
+        // Re-activation requires an explicit administrative decision via Edit Profile modal.
+        if (($staff['staff_status'] ?? '') === 'left') {
+            return [
+                'success' => false,
+                'message' => 'Staff member has permanently departed (left). Re-activation requires explicitly updating their lifecycle status in Edit Profile.'
+            ];
+        }
+
         $newBlocked = $staff['blocked'] ? 0 : 1;
-        $upStmt = $this->conn->prepare("UPDATE users SET blocked = ? WHERE id = ? AND institution_id = ?");
-        $upStmt->bind_param("iii", $newBlocked, $staffId, $institutionId);
+        $newStatus = $newBlocked ? 'inactive' : 'active';
+
+        $upStmt = $this->conn->prepare("UPDATE users SET blocked = ?, staff_status = ? WHERE id = ? AND institution_id = ?");
+        $upStmt->bind_param("isii", $newBlocked, $newStatus, $staffId, $institutionId);
         $upStmt->execute();
         $upStmt->close();
 
@@ -569,7 +615,7 @@ class StaffService {
      * Reset password for staff member
      */
     public function resetPassword(int $institutionId, int $staffId, string $userEmail, array $institution, ?string $customPassword = null): array {
-        $stmt = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')");
+        $stmt = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
         $staff = $stmt->get_result()->fetch_assoc();
@@ -609,7 +655,7 @@ class StaffService {
      * Delete staff member
      */
     public function deleteStaff(int $institutionId, int $staffId, string $userEmail): array {
-        $stmt = $this->conn->prepare("SELECT id, name, email, profile_photo FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')");
+        $stmt = $this->conn->prepare("SELECT id, name, email, profile_photo FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
         $staff = $stmt->get_result()->fetch_assoc();
@@ -1245,7 +1291,7 @@ class StaffService {
      * Fetch complete staff profile details for a specific institution.
      */
     public static function getStaffProfile(mysqli $conn, int $staffId, int $institutionId): ?array {
-        $stmt = $conn->prepare("SELECT id, name, email, phone, role, permissions, cnic, joining_date, gender, dob, designation, employment_type, base_salary, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, created_at FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'student')");
+        $stmt = $conn->prepare("SELECT id, name, email, phone, role, permissions, cnic, joining_date, gender, dob, designation, employment_type, base_salary, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, created_at FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         if (!$stmt) return null;
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
