@@ -59,7 +59,8 @@ if (in_array($action, ['export_payroll_report', 'export_reports_csv'], true)) {
 if ($action === 'export_annual_statutory_csv') {
     $filter_year = !empty($_GET['year']) && is_numeric($_GET['year']) ? (int)$_GET['year'] : null;
     $statutory_type = trim($_GET['statutory_type'] ?? 'all');
-    $payrollService->exportAnnualStatutoryCsv($institution_id, $filter_year, $statutory_type, $institution['institution_name'] ?? '');
+    $period_type = trim($_GET['period_type'] ?? 'calendar');
+    $payrollService->exportAnnualStatutoryCsv($institution_id, $filter_year, $statutory_type, $institution['institution_name'] ?? '', $period_type);
     exit;
 }
 
@@ -70,33 +71,62 @@ if ($action === 'export_tax_certificate_csv') {
     exit;
 }
 
+if ($action === 'export_bank_letter_csv') {
+    $letter_id = !empty($_GET['letter_id']) && is_numeric($_GET['letter_id']) ? (int)$_GET['letter_id'] : 0;
+    $payrollService->exportBankLetterCsv($institution_id, $letter_id, $institution['institution_name'] ?? '');
+    exit;
+}
+
+if ($action === 'export_pf_schedule_csv') {
+    $run_id = !empty($_GET['run_id']) && is_numeric($_GET['run_id']) ? (int)$_GET['run_id'] : 0;
+    $payrollService->exportPfScheduleCsv($institution_id, $run_id, $institution['institution_name'] ?? '');
+    exit;
+}
+
+if ($action === 'export_loan_balance_csv') {
+    $payrollService->exportLoanBalanceCsv($institution_id, $institution['institution_name'] ?? '');
+    exit;
+}
+
 if (isset($_GET['tab']) && $_GET['tab'] === 'settings') {
     $redirectRoute = function_exists('getCleanModuleRoute') ? getCleanModuleRoute('finance_settings') : 'finance_settings.php';
     header("Location: " . $redirectRoute . "?tab=salary_policy", true, 302);
     exit;
 }
 
-$allowed_tabs = ['runs', 'structures', 'loans', 'bank', 'eobi', 'reports', 'annual'];
+$allowed_tabs = ['runs', 'structures', 'loans', 'bank', 'bank_letters', 'pf', 'advances', 'eobi', 'reports', 'annual', 'historical'];
 $active_tab = trim($_GET['tab'] ?? 'runs');
 if (!in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'runs';
 }
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
+// Fetch Tab Specific Service Data
+$bank_letters = $payrollService->getBankLetters($institution_id);
+$pf_policies = $payrollService->getPfPolicies($institution_id);
+$expense_advances = $payrollService->getExpenseAdvances($institution_id);
+$loan_balance_report = $payrollService->getLoanBalanceReport($institution_id);
+$historical_summary = $payrollService->getHistoricalPayrollSummary($institution_id);
+
 // Fetch Payroll & Statutory Report data
 $filter_year = !empty($_GET['year']) && is_numeric($_GET['year']) ? (int)$_GET['year'] : null;
 $filter_run_id = !empty($_GET['run_id']) && is_numeric($_GET['run_id']) ? (int)$_GET['run_id'] : null;
+$period_type = trim($_GET['period_type'] ?? 'calendar');
+if (!in_array($period_type, ['calendar', 'fiscal'], true)) {
+    $period_type = 'calendar';
+}
+
 $payroll_report = $payrollService->getPayrollReport($institution_id, $filter_year, $filter_run_id);
 
 // Fetch Annual Statutory Returns and Staff Tax Certificate data
-$annual_statutory_report = $payrollService->getAnnualStatutoryReport($institution_id, $filter_year);
+$annual_statutory_report = $payrollService->getAnnualStatutoryReport($institution_id, $filter_year, $period_type);
 
 $selected_staff_id = !empty($_GET['staff_id']) && is_numeric($_GET['staff_id']) ? (int)$_GET['staff_id'] : 0;
 if ($selected_staff_id <= 0 && !empty($annual_statutory_report['all_staff_summaries'])) {
     $selected_staff_id = (int)$annual_statutory_report['all_staff_summaries'][0]['staff_id'];
 }
 $target_cert_year = $annual_statutory_report['selected_year'] ?? (int)date('Y');
-$staff_tax_certificate = $payrollService->getStaffAnnualTaxCertificate($institution_id, $target_cert_year, $selected_staff_id);
+$staff_tax_certificate = $payrollService->getStaffAnnualTaxCertificate($institution_id, $target_cert_year, $selected_staff_id, $period_type);
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));

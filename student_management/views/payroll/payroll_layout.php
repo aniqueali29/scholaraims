@@ -126,6 +126,26 @@
                 <i class="fas fa-file-invoice-dollar me-2"></i>Annual Returns &amp; Certificates
             </button>
         </li>
+        <li class="nav-item">
+            <button class="nav-link <?= $active_tab == 'pf' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-pf" data-payroll-tab="pf">
+                <i class="fas fa-piggy-bank me-2"></i>Provident Fund
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link <?= $active_tab == 'bank_letters' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-bank-letters" data-payroll-tab="bank_letters">
+                <i class="fas fa-envelope-open-text me-2"></i>Bank Letters
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link <?= $active_tab == 'advances' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-advances" data-payroll-tab="advances">
+                <i class="fas fa-hand-holding-dollar me-2"></i>Advances &amp; Loans
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link <?= $active_tab == 'historical' ? 'active' : '' ?> rounded-pill" data-bs-toggle="tab" data-bs-target="#tab-historical" data-payroll-tab="historical">
+                <i class="fas fa-database me-2"></i>Historical DBF
+            </button>
+        </li>
     </ul>
 
     <!-- Tab Contents -->
@@ -746,6 +766,26 @@
         <!-- TAB 7: Annual Statutory Returns & Tax Certificates -->
         <div class="tab-pane fade <?= $active_tab == 'annual' ? 'show active' : '' ?>" id="tab-annual">
             <?php include __DIR__ . '/tab_annual.php'; ?>
+        </div>
+
+        <!-- TAB 8: Provident Fund -->
+        <div class="tab-pane fade <?= $active_tab == 'pf' ? 'show active' : '' ?>" id="tab-pf">
+            <?php include __DIR__ . '/tab_pf.php'; ?>
+        </div>
+
+        <!-- TAB 9: Bank Advice Letters Register -->
+        <div class="tab-pane fade <?= $active_tab == 'bank_letters' ? 'show active' : '' ?>" id="tab-bank-letters">
+            <?php include __DIR__ . '/tab_bank_letters.php'; ?>
+        </div>
+
+        <!-- TAB 10: Loans & Expense Advances Ledger -->
+        <div class="tab-pane fade <?= $active_tab == 'advances' ? 'show active' : '' ?>" id="tab-advances">
+            <?php include __DIR__ . '/tab_advances.php'; ?>
+        </div>
+
+        <!-- TAB 11: Historical Legacy DBF Archive -->
+        <div class="tab-pane fade <?= $active_tab == 'historical' ? 'show active' : '' ?>" id="tab-historical">
+            <?php include __DIR__ . '/tab_historical.php'; ?>
         </div>
 
         <!-- TAB 5: Settings -->
@@ -1537,14 +1577,45 @@
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-bold">Excess Leave (Days)</label>
-                            <input type="number" step="0.5" min="0" max="31" class="form-control rounded-3 bg-light border-0" name="excess_leave_days" id="adjExcessDays" value="0">
+                            <label class="form-label small fw-bold text-danger">Shift Morning Excess (Days)</label>
+                            <input type="number" step="0.5" min="0" max="31" class="form-control rounded-3 bg-light border-0" name="morning_excess_days" id="adjMorningExcess" value="0">
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-bold">Manual Override (Rs.)</label>
-                            <input type="number" step="0.01" min="0" class="form-control rounded-3 bg-light border-0" name="manual_excess_leave_deduction" id="adjManualDeduction" placeholder="Optional">
+                            <label class="form-label small fw-bold text-danger">Shift Evening Excess (Days)</label>
+                            <input type="number" step="0.5" min="0" max="31" class="form-control rounded-3 bg-light border-0" name="evening_excess_days" id="adjEveningExcess" value="0">
                         </div>
-                        <div class="col-md-12">
+
+                        <!-- Itemized Leave Classification (FoxPro leave_loan_100 parity) -->
+                        <div class="col-md-2">
+                            <label class="form-label small text-muted">Casual Leave</label>
+                            <input type="number" step="0.5" min="0" max="31" class="form-control form-control-sm rounded-3 bg-light border-0" name="casual_leave_days" id="adjCasualLeave" value="0">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small text-muted">Medical Leave</label>
+                            <input type="number" step="0.5" min="0" max="31" class="form-control form-control-sm rounded-3 bg-light border-0" name="medical_leave_days" id="adjMedicalLeave" value="0">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small text-muted">Earned Leave</label>
+                            <input type="number" step="0.5" min="0" max="31" class="form-control form-control-sm rounded-3 bg-light border-0" name="earned_leave_days" id="adjEarnedLeave" value="0">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small text-danger fw-bold">Absent Days</label>
+                            <input type="number" step="0.5" min="0" max="31" class="form-control form-control-sm rounded-3 bg-light border-0" name="absent_days" id="adjAbsentDays" value="0">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small text-warning fw-bold">Late Joining (Days)</label>
+                            <input type="number" step="1" min="0" max="31" class="form-control form-control-sm rounded-3 bg-light border-0" name="late_joining_days" id="adjLateJoiningDays" value="0" title="Days of month elapsed before joining date">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small text-dark fw-bold">Total Unpaid Days</label>
+                            <input type="number" step="0.5" min="0" max="31" class="form-control form-control-sm rounded-3 bg-light border-0" name="excess_leave_days" id="adjExcessDays" value="0">
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold">Manual Override (Rs.)</label>
+                            <input type="number" step="0.01" min="0" class="form-control rounded-3 bg-light border-0" name="manual_excess_leave_deduction" id="adjManualDeduction" placeholder="Optional fixed deduction override">
+                        </div>
+                        <div class="col-md-6">
                             <label class="form-label small fw-bold">Reason / Notes</label>
                             <input type="text" class="form-control rounded-3 bg-light border-0" name="notes" id="adjNotes" placeholder="e.g. 3 unexcused leave days in Sep 2026">
                         </div>
@@ -1562,8 +1633,10 @@
                         <thead class="bg-light">
                             <tr>
                                 <th class="py-2 px-3">STAFF MEMBER</th>
-                                <th class="py-2 px-3 text-center">EXCESS LEAVE (DAYS)</th>
-                                <th class="py-2 px-3 text-end">MANUAL OVERRIDE</th>
+                                <th class="py-2 px-2 text-center">SHIFT M / E</th>
+                                <th class="py-2 px-2 text-center">LATE JOIN</th>
+                                <th class="py-2 px-2 text-center">UNPAID DAYS</th>
+                                <th class="py-2 px-3 text-end">OVERRIDE</th>
                                 <th class="py-2 px-3">NOTES</th>
                                 <th class="py-2 px-3 text-end">ACTION</th>
                             </tr>

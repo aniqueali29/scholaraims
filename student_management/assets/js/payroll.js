@@ -1257,7 +1257,7 @@
         }
     };
 
-    // 6. Staff Monthly Leave & Attendance Adjustments
+    // 6. Staff Monthly Leave & Attendance Adjustments (FoxPro leave_loan_100 parity)
     const monthAdjustmentForm = document.getElementById('monthAdjustmentForm');
     const adjFilterMonth = document.getElementById('adjFilterMonth');
     const adjFilterYear = document.getElementById('adjFilterYear');
@@ -1275,63 +1275,109 @@
         if (formMonth) formMonth.value = month;
         if (formYear) formYear.value = year;
 
-        monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Loading adjustments...</td></tr>';
+        monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-3 text-muted"><i class="fas fa-spinner fa-spin me-1"></i>Loading adjustments...</td></tr>';
 
         const formData = new FormData();
         formData.append('action', 'get_month_adjustments');
-        formData.append('month', month);
-        formData.append('year', year);
+        formData.append('payroll_month', month);
+        formData.append('payroll_year', year);
         formData.append('csrf_token', window.csrfToken || '');
 
         fetch('payroll_ajax.php', { method: 'POST', body: formData })
             .then(parsePayrollResponse)
             .then(data => {
                 if (data.status === 'success') {
-                    renderMonthAdjustments(data.data || {});
+                    renderMonthAdjustments(data.data || []);
                 } else {
-                    monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-danger">' + escapeHtml(data.message || 'Error loading adjustments.') + '</td></tr>';
+                    monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-3 text-danger">' + escapeHtml(data.message || 'Error loading adjustments.') + '</td></tr>';
                 }
             })
             .catch(err => {
-                monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-danger">' + escapeHtml(err.message || 'Network error.') + '</td></tr>';
+                monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-3 text-danger">' + escapeHtml(err.message || 'Network error.') + '</td></tr>';
             });
     }
 
-    function renderMonthAdjustments(adjustments) {
+    function renderMonthAdjustments(items) {
         if (!monthAdjustmentsTableBody) return;
-        const keys = Object.keys(adjustments);
-        if (keys.length === 0) {
-            monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="5" class="text-center py-3 text-muted">No attendance adjustments recorded for this cycle yet.</td></tr>';
+        const list = Array.isArray(items) ? items : Object.values(items || {});
+        if (list.length === 0) {
+            monthAdjustmentsTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No attendance adjustments recorded for this cycle yet.</td></tr>';
             return;
         }
 
         let html = '';
-        keys.forEach(k => {
-            const adj = adjustments[k];
+        list.forEach(adj => {
+            const shiftText = parseFloat(adj.morning_excess_days || 0) + ' / ' + parseFloat(adj.evening_excess_days || 0);
+            const lateJoinText = parseFloat(adj.late_joining_days || 0) + ' d';
+            const unpaidDays = parseFloat(adj.excess_leave_days || 0);
+            const overrideVal = (adj.manual_excess_leave_deduction !== null && adj.manual_excess_leave_deduction !== undefined && adj.manual_excess_leave_deduction !== '')
+                ? 'Rs. ' + parseFloat(adj.manual_excess_leave_deduction).toFixed(2)
+                : '-';
             const staffName = adj.staff_name || ('Staff #' + adj.staff_id);
             const role = adj.role ? ' (' + adj.role + ')' : '';
-            const excessDays = parseFloat(adj.excess_leave_days) || 0;
-            const manualDeduct = adj.manual_excess_leave_deduction !== null ? 'Rs. ' + parseFloat(adj.manual_excess_leave_deduction).toFixed(2) : '-';
-            const notes = adj.notes || '-';
 
             html += '<tr>' +
-                '<td class="py-2 px-3 fw-bold text-dark">' + escapeHtml(staffName + role) + '</td>' +
-                '<td class="py-2 px-3 text-center fw-bold text-warning">' + excessDays.toFixed(1) + '</td>' +
-                '<td class="py-2 px-3 text-end fw-bold text-danger">' + escapeHtml(manualDeduct) + '</td>' +
-                '<td class="py-2 px-3 small text-muted">' + escapeHtml(notes) + '</td>' +
-                '<td class="py-2 px-3 text-end">' +
-                    '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 btn-edit-adj" ' +
+                '<td class="px-3 fw-bold text-dark">' + escapeHtml(staffName + role) + '</td>' +
+                '<td class="px-2 text-center text-danger small">' + shiftText + '</td>' +
+                '<td class="px-2 text-center text-warning small">' + lateJoinText + '</td>' +
+                '<td class="px-2 text-center fw-bold">' + unpaidDays + '</td>' +
+                '<td class="px-3 text-end text-danger">' + escapeHtml(overrideVal) + '</td>' +
+                '<td class="px-3 small text-muted">' + escapeHtml(adj.notes || '-') + '</td>' +
+                '<td class="px-3 text-end">' +
+                    '<button type="button" class="btn btn-sm btn-outline-primary rounded-circle me-1 btn-edit-adj" ' +
                         'data-staff-id="' + parseInt(adj.staff_id, 10) + '" ' +
-                        'data-excess-days="' + excessDays + '" ' +
-                        'data-manual-deduct="' + (adj.manual_excess_leave_deduction !== null ? adj.manual_excess_leave_deduction : '') + '" ' +
-                        'data-notes="' + escapeHtml(adj.notes || '') + '">' +
-                        '<i class="fas fa-edit me-1"></i>Edit' +
+                        'data-morning="' + (adj.morning_excess_days || 0) + '" ' +
+                        'data-evening="' + (adj.evening_excess_days || 0) + '" ' +
+                        'data-late-join="' + (adj.late_joining_days || 0) + '" ' +
+                        'data-casual="' + (adj.casual_leave_days || 0) + '" ' +
+                        'data-medical="' + (adj.medical_leave_days || 0) + '" ' +
+                        'data-earned="' + (adj.earned_leave_days || 0) + '" ' +
+                        'data-absent="' + (adj.absent_days || 0) + '" ' +
+                        'data-excess-days="' + unpaidDays + '" ' +
+                        'data-manual-deduct="' + (adj.manual_excess_leave_deduction !== null && adj.manual_excess_leave_deduction !== undefined ? adj.manual_excess_leave_deduction : '') + '" ' +
+                        'data-notes="' + escapeHtml(adj.notes || '') + '" title="Edit Adjustment">' +
+                        '<i class="fas fa-edit"></i>' +
+                    '</button>' +
+                    '<button type="button" class="btn btn-sm btn-outline-danger rounded-circle btn-delete-adj" data-adj-id="' + (adj.id || '') + '" title="Remove Adjustment">' +
+                        '<i class="fas fa-trash-alt"></i>' +
                     '</button>' +
                 '</td>' +
             '</tr>';
         });
-
         monthAdjustmentsTableBody.innerHTML = html;
+
+        monthAdjustmentsTableBody.querySelectorAll('.btn-delete-adj').forEach(btn => {
+            btn.addEventListener('click', function () {
+                const adjId = this.getAttribute('data-adj-id');
+                if (!adjId) return;
+                const doDelete = () => {
+                    const fd = new FormData();
+                    fd.append('action', 'delete_month_adjustment');
+                    fd.append('adjustment_id', adjId);
+                    fd.append('csrf_token', window.csrfToken || '');
+
+                    fetch('payroll_ajax.php', { method: 'POST', body: fd })
+                        .then(parsePayrollResponse)
+                        .then(res => {
+                            if (res.status === 'success') {
+                                if (typeof showToast === 'function') showToast(res.message, 'success');
+                                loadMonthAdjustments();
+                            } else {
+                                if (typeof showToast === 'function') showToast(res.message || 'Failed to remove', 'error');
+                            }
+                        })
+                        .catch(err => {
+                            if (typeof showToast === 'function') showToast(err.message, 'error');
+                        });
+                };
+
+                if (typeof smartConfirm === 'function') {
+                    smartConfirm('Remove Attendance Adjustment', 'Are you sure you want to remove this attendance adjustment?', doDelete);
+                } else if (typeof showToast === 'function') {
+                    showToast('Confirmation dialog is not available.', 'error');
+                }
+            });
+        });
     }
 
     if (monthAdjustmentForm) {
@@ -1384,10 +1430,25 @@
             const editAdj = e.target.closest('.btn-edit-adj');
             if (editAdj) {
                 const staffId = document.getElementById('adjStaffId');
+                const morning = document.getElementById('adjMorningExcess');
+                const evening = document.getElementById('adjEveningExcess');
+                const lateJoin = document.getElementById('adjLateJoiningDays');
+                const casual = document.getElementById('adjCasualLeave');
+                const medical = document.getElementById('adjMedicalLeave');
+                const earned = document.getElementById('adjEarnedLeave');
+                const absent = document.getElementById('adjAbsentDays');
                 const excessDays = document.getElementById('adjExcessDays');
                 const manualDeduct = document.getElementById('adjManualDeduction');
                 const notes = document.getElementById('adjNotes');
+
                 if (staffId) staffId.value = editAdj.dataset.staffId || '';
+                if (morning) morning.value = editAdj.dataset.morning || '0';
+                if (evening) evening.value = editAdj.dataset.evening || '0';
+                if (lateJoin) lateJoin.value = editAdj.dataset.lateJoin || '0';
+                if (casual) casual.value = editAdj.dataset.casual || '0';
+                if (medical) medical.value = editAdj.dataset.medical || '0';
+                if (earned) earned.value = editAdj.dataset.earned || '0';
+                if (absent) absent.value = editAdj.dataset.absent || '0';
                 if (excessDays) excessDays.value = editAdj.dataset.excessDays || '0';
                 if (manualDeduct) manualDeduct.value = editAdj.dataset.manualDeduct || '';
                 if (notes) notes.value = editAdj.dataset.notes || '';
@@ -1571,6 +1632,236 @@
         }
         exportHtmlTableToCsv(table, 'SESSI_Statutory_Schedule_' + new Date().toISOString().slice(0, 10) + '.csv');
     };
+
+    // ----------------------------------------------------
+    // 11. Provident Fund Policy & Schedules (FoxPro pf_rate.dbf parity)
+    // ----------------------------------------------------
+    const pfPolicyForm = document.getElementById('pfPolicyForm');
+    if (pfPolicyForm) {
+        pfPolicyForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const fd = new FormData(pfPolicyForm);
+            fd.append('action', 'save_pf_policy');
+            fd.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: fd })
+                .then(parsePayrollResponse)
+                .then(res => {
+                    if (res.status === 'success') {
+                        if (typeof showToast === 'function') showToast(res.message, 'success');
+                        setTimeout(() => window.location.reload(), 800);
+                    } else {
+                        if (typeof showToast === 'function') showToast(res.message || 'Failed to save policy', 'error');
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message, 'error');
+                });
+        });
+    }
+
+    const pfCycleSelect = document.getElementById('pfCycleSelect');
+    if (pfCycleSelect) {
+        pfCycleSelect.addEventListener('change', function () {
+            if (this.form) this.form.submit();
+        });
+    }
+
+    // ----------------------------------------------------
+    // 12. Bank Advice Letters Register (FoxPro bank_letter.dbf parity)
+    // ----------------------------------------------------
+    const generateBankLetterForm = document.getElementById('generateBankLetterForm');
+    if (generateBankLetterForm) {
+        generateBankLetterForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const fd = new FormData(generateBankLetterForm);
+            fd.append('action', 'save_bank_letter');
+            fd.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: fd })
+                .then(parsePayrollResponse)
+                .then(res => {
+                    if (res.status === 'success') {
+                        if (typeof showToast === 'function') showToast(res.message, 'success');
+                        setTimeout(() => window.location.reload(), 800);
+                    } else {
+                        if (typeof showToast === 'function') showToast(res.message || 'Failed to generate letter', 'error');
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message, 'error');
+                });
+        });
+    }
+
+    document.querySelectorAll('.btn-delete-bank-letter').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const letterId = this.getAttribute('data-letter-id');
+            if (!letterId) return;
+
+            const doDelete = () => {
+                const fd = new FormData();
+                fd.append('action', 'delete_bank_letter');
+                fd.append('letter_id', letterId);
+                fd.append('csrf_token', window.csrfToken || '');
+
+                fetch('payroll_ajax.php', { method: 'POST', body: fd })
+                    .then(parsePayrollResponse)
+                    .then(res => {
+                        if (res.status === 'success') {
+                            if (typeof showToast === 'function') showToast(res.message, 'success');
+                            setTimeout(() => window.location.reload(), 700);
+                        } else {
+                            if (typeof showToast === 'function') showToast(res.message || 'Failed to delete', 'error');
+                        }
+                    })
+                    .catch(err => {
+                        if (typeof showToast === 'function') showToast(err.message, 'error');
+                    });
+            };
+
+            if (typeof smartConfirm === 'function') {
+                smartConfirm('Delete Bank Advice Letter', 'Are you sure you want to delete this bank advice letter?', doDelete);
+            } else if (typeof showToast === 'function') {
+                showToast('Confirmation dialog is not available.', 'error');
+            }
+        });
+    });
+
+    // ----------------------------------------------------
+    // 13. Operational Advances Ledger & Settlement
+    // ----------------------------------------------------
+    const newAdvanceForm = document.getElementById('newAdvanceForm');
+    if (newAdvanceForm) {
+        newAdvanceForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const fd = new FormData(newAdvanceForm);
+            fd.append('action', 'save_expense_advance');
+            fd.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: fd })
+                .then(parsePayrollResponse)
+                .then(res => {
+                    if (res.status === 'success') {
+                        if (typeof showToast === 'function') showToast(res.message, 'success');
+                        setTimeout(() => window.location.reload(), 800);
+                    } else {
+                        if (typeof showToast === 'function') showToast(res.message || 'Failed to issue advance', 'error');
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message, 'error');
+                });
+        });
+    }
+
+    document.querySelectorAll('.btn-settle-advance').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const advId = this.getAttribute('data-advance-id');
+            const staffName = this.getAttribute('data-staff-name');
+            const balance = this.getAttribute('data-balance');
+
+            const idInput = document.getElementById('settleAdvId');
+            const nameEl = document.getElementById('settleAdvStaffName');
+            const balEl = document.getElementById('settleAdvBalance');
+            const amtInput = document.getElementById('settleAdvAmountInput');
+
+            if (idInput) idInput.value = advId;
+            if (nameEl) nameEl.textContent = staffName;
+            if (balEl) balEl.textContent = 'Rs. ' + parseFloat(balance).toFixed(2);
+            if (amtInput) amtInput.value = balance;
+        });
+    });
+
+    const settleAdvanceForm = document.getElementById('settleAdvanceForm');
+    if (settleAdvanceForm) {
+        settleAdvanceForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const fd = new FormData(settleAdvanceForm);
+            fd.append('action', 'settle_expense_advance');
+            fd.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: fd })
+                .then(parsePayrollResponse)
+                .then(res => {
+                    if (res.status === 'success') {
+                        if (typeof showToast === 'function') showToast(res.message, 'success');
+                        setTimeout(() => window.location.reload(), 800);
+                    } else {
+                        if (typeof showToast === 'function') showToast(res.message || 'Failed to settle advance', 'error');
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message, 'error');
+                });
+        });
+    }
+
+    // ----------------------------------------------------
+    // 14. Historical Legacy DBF Search (salary3.dbf archive)
+    // ----------------------------------------------------
+    const historicalSearchForm = document.getElementById('historicalSearchForm');
+    const historicalTableBody = document.getElementById('historicalTableBody');
+    if (historicalSearchForm) {
+        historicalSearchForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            const fd = new FormData(historicalSearchForm);
+            fd.append('action', 'search_historical_payroll');
+            fd.append('csrf_token', window.csrfToken || '');
+
+            fetch('payroll_ajax.php', { method: 'POST', body: fd })
+                .then(parsePayrollResponse)
+                .then(res => {
+                    if (res.status === 'success' && historicalTableBody) {
+                        renderHistoricalRows(res.data ? res.data.records || [] : []);
+                    }
+                })
+                .catch(err => {
+                    if (typeof showToast === 'function') showToast(err.message, 'error');
+                });
+        });
+    }
+
+    function renderHistoricalRows(records) {
+        if (!historicalTableBody) return;
+        if (records.length === 0) {
+            historicalTableBody.innerHTML = '<tr><td colspan="10" class="text-center py-5 text-muted">No historical records matched query.</td></tr>';
+            return;
+        }
+
+        let html = '';
+        records.forEach(r => {
+            const empCode = r.employee_code || r.legacy_employee_code || '-';
+            const staffName = r.staff_name || r.employee_name || 'Staff';
+            const desig = r.designation || '-';
+            const dept = r.department || '-';
+            const basic = parseFloat(r.basic_salary || 0).toFixed(2);
+            const gross = parseFloat(r.total_gross || r.gross_salary || 0).toFixed(2);
+            const eobi = parseFloat(r.eobi_employee || r.eobi_deduction || 0).toFixed(2);
+            const tax = parseFloat(r.income_tax || r.income_tax_deduction || 0).toFixed(2);
+            const totDed = parseFloat(r.total_deductions || 0).toFixed(2);
+            const net = parseFloat(r.net_salary || 0).toFixed(2);
+            const srcTable = r.source_table || r.source_dbf_file || 'salary3';
+
+            html += `
+            <tr>
+                <td class="px-3 fw-bold">${escapeHtml((r.payroll_month || '') + ' ' + (r.payroll_year || ''))}</td>
+                <td class="px-3 text-dark">
+                    <span class="badge bg-light text-dark border me-1">${escapeHtml(empCode)}</span>
+                    <strong>${escapeHtml(staffName)}</strong>
+                </td>
+                <td class="px-3 small">${escapeHtml(desig)} <span class="text-muted">(${escapeHtml(dept)})</span></td>
+                <td class="px-3 text-end">${basic}</td>
+                <td class="px-3 text-end text-primary">${gross}</td>
+                <td class="px-3 text-end text-info">${eobi}</td>
+                <td class="px-3 text-end text-danger">${tax}</td>
+                <td class="px-3 text-end text-danger">${totDed}</td>
+                <td class="px-3 text-end fw-bold text-success">${net}</td>
+                <td class="px-3 text-center small text-muted"><span class="badge bg-secondary">${escapeHtml(srcTable)}</span></td>
+            </tr>`;
+        });
+        historicalTableBody.innerHTML = html;
+    }
 
     function escapeHtml(str) {
         if (!str) return '';

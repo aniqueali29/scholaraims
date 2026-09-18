@@ -26,30 +26,40 @@ if (!in_array($statutoryView, ['combined', 'eobi', 'sessi', 'tax', 'certificate'
     $statutoryView = 'combined';
 }
 
+$periodType = trim($_GET['period_type'] ?? ($annual_statutory_report['period_type'] ?? 'calendar'));
+if (!in_array($periodType, ['calendar', 'fiscal'], true)) {
+    $periodType = 'calendar';
+}
+
 $exportAllUrl = 'payroll.php?' . http_build_query([
     'action'         => 'export_annual_statutory_csv',
     'year'           => $selectedYear,
+    'period_type'    => $periodType,
     'statutory_type' => 'all',
 ]);
 $exportEobiUrl = 'payroll.php?' . http_build_query([
     'action'         => 'export_annual_statutory_csv',
     'year'           => $selectedYear,
+    'period_type'    => $periodType,
     'statutory_type' => 'eobi',
 ]);
 $exportSessiUrl = 'payroll.php?' . http_build_query([
     'action'         => 'export_annual_statutory_csv',
     'year'           => $selectedYear,
+    'period_type'    => $periodType,
     'statutory_type' => 'sessi',
 ]);
 $exportTaxUrl = 'payroll.php?' . http_build_query([
     'action'         => 'export_annual_statutory_csv',
     'year'           => $selectedYear,
+    'period_type'    => $periodType,
     'statutory_type' => 'tax',
 ]);
 $exportCertUrl = 'payroll.php?' . http_build_query([
-    'action'   => 'export_tax_certificate_csv',
-    'year'     => $selectedYear,
-    'staff_id' => $selected_staff_id,
+    'action'      => 'export_tax_certificate_csv',
+    'year'        => $selectedYear,
+    'period_type' => $periodType,
+    'staff_id'    => $selected_staff_id,
 ]);
 ?>
 
@@ -76,6 +86,14 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                                 Tax Year <?= (int)$yr ?>
                             </option>
                         <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="input-group input-group-sm payroll-report-filter-group">
+                    <span class="input-group-text bg-light border-end-0 text-muted"><i class="fas fa-clock"></i></span>
+                    <select name="period_type" class="form-select form-select-sm border-start-0" id="annualPeriodTypeSelect">
+                        <option value="calendar" <?= ($periodType === 'calendar') ? 'selected' : '' ?>>Calendar (Jan - Dec)</option>
+                        <option value="fiscal" <?= ($periodType === 'fiscal') ? 'selected' : '' ?>>Fiscal (July - June)</option>
                     </select>
                 </div>
 
@@ -536,8 +554,9 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                         <input type="hidden" name="tab" value="annual">
                         <input type="hidden" name="statutory_view" value="certificate">
                         <input type="hidden" name="year" value="<?= $selectedYear ?>">
+                        <input type="hidden" name="period_type" value="<?= htmlspecialchars($periodType) ?>">
 
-                        <div class="col-md-5">
+                        <div class="col-md-4">
                             <label class="form-label small fw-bold text-dark mb-1">Select Staff Member</label>
                             <select name="staff_id" class="form-select form-select-sm" id="certificateStaffSelect">
                                 <?php foreach ($allStaff as $st): ?>
@@ -548,20 +567,26 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                             </select>
                         </div>
 
-                        <div class="col-md-3 align-self-end">
-                            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm">
-                                <i class="fas fa-id-card me-1"></i>Generate Certificate
+                        <div class="col-md-2 align-self-end">
+                            <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm w-100">
+                                <i class="fas fa-id-card me-1"></i>Generate
                             </button>
                         </div>
 
-                        <div class="col-md-4 align-self-end text-md-end">
+                        <div class="col-md-6 align-self-end text-md-end">
                             <?php if ($staff_tax_certificate['has_records']): ?>
-                                <a href="<?= htmlspecialchars($exportCertUrl) ?>" class="btn btn-sm btn-outline-success rounded-pill px-3 shadow-sm me-2">
-                                    <i class="fas fa-file-csv me-1"></i>Export CSV
+                                <a href="<?= htmlspecialchars($exportCertUrl) ?>" class="btn btn-sm btn-outline-success rounded-pill px-2 shadow-sm me-1">
+                                    <i class="fas fa-file-csv me-1"></i>CSV
                                 </a>
-                                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm" data-payroll-action="print-certificate">
-                                    <i class="fas fa-print me-1"></i>Print Certificate
-                                </button>
+                                <a href="print_tax_certificate.php?cert_type=tax&staff_id=<?= (int)$selected_staff_id ?>&year=<?= $selectedYear ?>&period_type=<?= $periodType ?>" target="_blank" class="btn btn-sm btn-primary rounded-pill px-2 shadow-sm me-1">
+                                    <i class="fas fa-print me-1"></i>Tax Cert
+                                </a>
+                                <a href="print_tax_certificate.php?cert_type=eobi&staff_id=<?= (int)$selected_staff_id ?>&year=<?= $selectedYear ?>&period_type=<?= $periodType ?>" target="_blank" class="btn btn-sm btn-outline-warning rounded-pill px-2 shadow-sm me-1">
+                                    <i class="fas fa-receipt me-1"></i>EOBI Cert
+                                </a>
+                                <a href="print_tax_certificate.php?cert_type=sessi&staff_id=<?= (int)$selected_staff_id ?>&year=<?= $selectedYear ?>&period_type=<?= $periodType ?>" target="_blank" class="btn btn-sm btn-outline-info rounded-pill px-2 shadow-sm">
+                                    <i class="fas fa-shield-alt me-1"></i>SESSI Cert
+                                </a>
                             <?php endif; ?>
                         </div>
                     </form>

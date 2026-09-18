@@ -2069,8 +2069,10 @@ CREATE TABLE `staff_payroll_items` (
   `sessi_employer` decimal(10,2) NOT NULL DEFAULT 0.00,
   `income_tax` decimal(10,2) NOT NULL DEFAULT 0.00,
   `provident_fund` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `provident_fund_employer` decimal(10,2) NOT NULL DEFAULT 0.00,
   `loan_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
   `excess_leave_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `late_joining_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
   `other_deductions` decimal(10,2) NOT NULL DEFAULT 0.00,
   `total_deductions` decimal(12,2) NOT NULL DEFAULT 0.00,
   `net_salary` decimal(12,2) NOT NULL DEFAULT 0.00,
@@ -2090,7 +2092,152 @@ CREATE TABLE `staff_payroll_month_adjustments` (
   `payroll_month` varchar(20) NOT NULL,
   `payroll_year` int(11) NOT NULL,
   `excess_leave_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `casual_leave_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `medical_leave_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `earned_leave_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `absent_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `morning_excess_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `evening_excess_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `late_joining_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `late_joining_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
   `manual_excess_leave_deduction` decimal(10,2) DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `created_by` int(10) UNSIGNED DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll_bank_letters`
+--
+
+CREATE TABLE `payroll_bank_letters` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `letter_no` varchar(50) NOT NULL,
+  `payroll_run_id` int(10) UNSIGNED NOT NULL,
+  `payroll_month` varchar(20) NOT NULL,
+  `payroll_year` int(11) NOT NULL,
+  `bank_name` varchar(100) NOT NULL,
+  `branch_name` varchar(100) DEFAULT NULL,
+  `account_no` varchar(50) DEFAULT NULL,
+  `cheque_no` varchar(50) DEFAULT NULL,
+  `cheque_date` date DEFAULT NULL,
+  `letter_date` date NOT NULL,
+  `staff_count` int(10) UNSIGNED NOT NULL DEFAULT 0,
+  `total_amount` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `scope` enum('all','special','regular') NOT NULL DEFAULT 'all',
+  `signatory_title` varchar(100) DEFAULT 'Principal / Authorized Officer',
+  `signatory_1` varchar(100) DEFAULT NULL,
+  `signatory_2` varchar(100) DEFAULT NULL,
+  `status` enum('draft','issued','cancelled') NOT NULL DEFAULT 'issued',
+  `notes` varchar(255) DEFAULT NULL,
+  `created_by` int(10) UNSIGNED DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll_pf_policies`
+--
+
+CREATE TABLE `payroll_pf_policies` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `policy_name` varchar(100) NOT NULL,
+  `employee_rate_percent` decimal(5,2) NOT NULL DEFAULT 10.00,
+  `employer_matching_rate_percent` decimal(5,2) NOT NULL DEFAULT 10.00,
+  `calculation_basis` enum('basic_salary','gross_salary') NOT NULL DEFAULT 'basic_salary',
+  `effective_from` date NOT NULL DEFAULT '1970-01-01',
+  `effective_to` date DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `notes` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `legacy_payroll_archive`
+--
+
+CREATE TABLE `legacy_payroll_archive` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `source_table` varchar(40) NOT NULL DEFAULT 'salary3',
+  `supcode` varchar(30) DEFAULT NULL,
+  `employee_code` varchar(50) DEFAULT NULL,
+  `staff_name` varchar(150) NOT NULL,
+  `department` varchar(100) DEFAULT NULL,
+  `designation` varchar(100) DEFAULT NULL,
+  `cnic_no` varchar(25) DEFAULT NULL,
+  `payroll_month` varchar(25) NOT NULL,
+  `payroll_year` int(11) NOT NULL,
+  `month_number` tinyint(4) DEFAULT 0,
+  `disbursement_mode` varchar(30) DEFAULT 'Bank',
+  `bank_account_no` varchar(50) DEFAULT NULL,
+  `basic_salary` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `house_rent` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `medical_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `conveyance_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `utility_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `morning_gross` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `evening_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `special_allowance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `arrears` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `bonus` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `period_load` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `total_gross` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `eobi_employee` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `eobi_employer` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `sessi_amount` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `income_tax` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `provident_fund` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `loan_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `excess_leave_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `late_joining_deduction` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `other_deductions` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `total_deductions` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `net_salary` decimal(14,2) NOT NULL DEFAULT 0.00,
+  `loan_balance` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `casual_leaves` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `earned_leaves` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `medical_leaves` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `absent_days` decimal(5,2) NOT NULL DEFAULT 0.00,
+  `is_special` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `staff_expense_advances`
+--
+
+CREATE TABLE `staff_expense_advances` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `staff_id` int(10) UNSIGNED DEFAULT NULL,
+  `recipient_name` varchar(150) NOT NULL,
+  `recipient_type` enum('staff','outsider') NOT NULL DEFAULT 'staff',
+  `department` varchar(100) DEFAULT NULL,
+  `purpose` varchar(255) NOT NULL,
+  `advance_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `advance_date` date NOT NULL,
+  `advance_voucher_no` varchar(50) DEFAULT NULL,
+  `expense_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `expense_date` date DEFAULT NULL,
+  `expense_voucher_no` varchar(50) DEFAULT NULL,
+  `refund_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `refund_date` date DEFAULT NULL,
+  `refund_voucher_no` varchar(50) DEFAULT NULL,
+  `balance_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `status` enum('open','adjusted','settled') NOT NULL DEFAULT 'open',
   `notes` varchar(255) DEFAULT NULL,
   `created_by` int(10) UNSIGNED DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp(),

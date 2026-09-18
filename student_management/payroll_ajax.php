@@ -64,19 +64,32 @@ try {
             break;
 
         case 'save_month_adjustment':
+            $stfId = (int)($_POST['staff_id'] ?? 0);
+            if ($stfId <= 0) {
+                throw new InvalidArgumentException("Staff member is required.");
+            }
             $result = $payrollService->saveStaffMonthAdjustment($institution_id, $_POST, $user_id);
             echo json_encode([
                 'status'  => !empty($result['success']) ? 'success' : 'error',
-                'message' => !empty($result['success']) ? 'Monthly attendance adjustment saved.' : 'Failed to save monthly adjustment.',
+                'message' => !empty($result['success']) ? 'Attendance & leave adjustment saved successfully.' : 'Failed to save monthly adjustment.',
                 'data'    => $result
             ]);
             break;
 
         case 'get_month_adjustments':
-            $month = trim($_POST['month'] ?? date('F'));
-            $year = (int)($_POST['year'] ?? date('Y'));
-            $adjustments = $payrollService->getMonthAdjustments($institution_id, $month, $year);
-            echo json_encode(['status' => 'success', 'data' => $adjustments]);
+            $pMonth = trim($_POST['payroll_month'] ?? ($_POST['month'] ?? date('F')));
+            $pYear  = (int)($_POST['payroll_year'] ?? ($_POST['year'] ?? date('Y')));
+            $adjList = $payrollService->getStaffMonthAdjustments($institution_id, $pMonth, $pYear);
+            echo json_encode(['status' => 'success', 'data' => $adjList]);
+            break;
+
+        case 'delete_month_adjustment':
+            $adjId = (int)($_POST['adjustment_id'] ?? 0);
+            if ($adjId <= 0) {
+                throw new InvalidArgumentException("Invalid adjustment ID.");
+            }
+            $deleted = $payrollService->deleteStaffMonthAdjustment($institution_id, $adjId);
+            echo json_encode(['status' => $deleted ? 'success' : 'error', 'message' => $deleted ? 'Adjustment removed.' : 'Failed to delete adjustment.']);
             break;
 
         case 'save_eobi_slab':
@@ -296,6 +309,55 @@ try {
             }
             $register = $payrollService->getMonthlyChequeRegister($institution_id, $runId);
             echo json_encode(['status' => 'success', 'data' => $register]);
+            break;
+
+        case 'save_bank_letter':
+            $res = $payrollService->generateBankLetter($institution_id, $_POST, $user_id);
+            echo json_encode(['status' => 'success', 'message' => 'Bank advice letter created successfully.', 'data' => $res]);
+            break;
+
+        case 'delete_bank_letter':
+            $letterId = (int)($_POST['letter_id'] ?? 0);
+            if ($letterId <= 0) throw new InvalidArgumentException("Invalid bank letter ID.");
+            $deleted = $payrollService->deleteBankLetter($institution_id, $letterId);
+            echo json_encode(['status' => $deleted ? 'success' : 'error', 'message' => $deleted ? 'Bank letter deleted.' : 'Failed to delete bank letter.']);
+            break;
+
+        case 'save_pf_policy':
+            $res = $payrollService->savePfPolicy($institution_id, $_POST);
+            echo json_encode(['status' => 'success', 'message' => 'Provident fund policy saved.', 'data' => $res]);
+            break;
+
+        case 'get_pf_schedule':
+            $runId = (int)($_POST['payroll_run_id'] ?? 0);
+            if ($runId <= 0) throw new InvalidArgumentException("Invalid payroll run ID.");
+            $sched = $payrollService->getMonthlyPfSchedule($institution_id, $runId);
+            echo json_encode(['status' => 'success', 'data' => $sched]);
+            break;
+
+        case 'save_expense_advance':
+            $res = $payrollService->saveExpenseAdvance($institution_id, $_POST, $user_id);
+            echo json_encode(['status' => 'success', 'message' => 'Staff operational advance recorded.', 'data' => $res]);
+            break;
+
+        case 'settle_expense_advance':
+            $advId = (int)($_POST['advance_id'] ?? 0);
+            $settleAmt = (float)($_POST['settle_amount'] ?? 0.0);
+            $settleType = trim($_POST['settle_type'] ?? 'cash');
+            $pRunId = !empty($_POST['payroll_run_id']) ? (int)$_POST['payroll_run_id'] : null;
+            $rcptNo = trim($_POST['receipt_no'] ?? '');
+            $notes = trim($_POST['notes'] ?? '');
+            if ($advId <= 0 || $settleAmt <= 0.0) throw new InvalidArgumentException("Valid advance ID and settlement amount required.");
+            $res = $payrollService->settleExpenseAdvance($institution_id, $advId, $settleAmt, $settleType, $pRunId, $rcptNo, $notes);
+            echo json_encode(['status' => 'success', 'message' => 'Expense advance settled successfully.', 'data' => $res]);
+            break;
+
+
+        case 'search_historical_payroll':
+            $page = max(1, (int)($_POST['page'] ?? 1));
+            $perPage = max(10, min(100, (int)($_POST['per_page'] ?? 50)));
+            $res = $payrollService->searchHistoricalPayroll($institution_id, $_POST, $page, $perPage);
+            echo json_encode(['status' => 'success', 'data' => $res]);
             break;
 
         default:

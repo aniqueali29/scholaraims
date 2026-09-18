@@ -381,7 +381,7 @@ class PayrollService {
     }
 
     /**
-     * Get month adjustments for staff (excess leave days, manual deduction overrides, notes)
+     * Get month adjustments for staff (excess leave days, itemized leave quotas, late joining, manual deduction overrides, notes)
      * @return array Keyed by staff_id => adjustment row
      */
     public function getMonthAdjustments(int $institutionId, string $month, int $year): array {
@@ -407,6 +407,14 @@ class PayrollService {
                 'payroll_month'                 => $row['payroll_month'],
                 'payroll_year'                  => (int)$row['payroll_year'],
                 'excess_leave_days'             => (float)$row['excess_leave_days'],
+                'casual_leave_days'             => (float)($row['casual_leave_days'] ?? 0.0),
+                'medical_leave_days'            => (float)($row['medical_leave_days'] ?? 0.0),
+                'earned_leave_days'             => (float)($row['earned_leave_days'] ?? 0.0),
+                'absent_days'                   => (float)($row['absent_days'] ?? 0.0),
+                'morning_excess_days'           => (float)($row['morning_excess_days'] ?? 0.0),
+                'evening_excess_days'           => (float)($row['evening_excess_days'] ?? 0.0),
+                'late_joining_days'             => (float)($row['late_joining_days'] ?? 0.0),
+                'late_joining_deduction'        => (float)($row['late_joining_deduction'] ?? 0.0),
                 'manual_excess_leave_deduction' => $row['manual_excess_leave_deduction'] !== null ? (float)$row['manual_excess_leave_deduction'] : null,
                 'notes'                         => $row['notes'],
                 'created_by'                    => $row['created_by'] ? (int)$row['created_by'] : null,
@@ -419,13 +427,26 @@ class PayrollService {
     }
 
     /**
-     * Save or update a staff monthly adjustment (excess leave days and optional manual override)
+     * Save or update a staff monthly adjustment (itemized leave days, morning/evening split, late joining, overrides)
      */
     public function saveStaffMonthAdjustment(int $institutionId, array $data, ?int $userId = null): array {
         $staffId = (int)($data['staff_id'] ?? 0);
         $month = trim((string)($data['payroll_month'] ?? ''));
         $year = (int)($data['payroll_year'] ?? 0);
+        $casualDays = max(0.0, (float)($data['casual_leave_days'] ?? 0.0));
+        $medicalDays = max(0.0, (float)($data['medical_leave_days'] ?? 0.0));
+        $earnedDays = max(0.0, (float)($data['earned_leave_days'] ?? 0.0));
+        $absentDays = max(0.0, (float)($data['absent_days'] ?? 0.0));
+        $morningExcess = max(0.0, (float)($data['morning_excess_days'] ?? 0.0));
+        $eveningExcess = max(0.0, (float)($data['evening_excess_days'] ?? 0.0));
+        $lateJoiningDays = max(0.0, (float)($data['late_joining_days'] ?? 0.0));
+        $lateJoiningDeduct = max(0.0, (float)($data['late_joining_deduction'] ?? 0.0));
+
         $excessLeaveDays = max(0.0, (float)($data['excess_leave_days'] ?? 0.0));
+        if ($excessLeaveDays <= 0.0 && ($morningExcess + $eveningExcess) > 0.0) {
+            $excessLeaveDays = $morningExcess + $eveningExcess;
+        }
+
         $manualDeduction = isset($data['manual_excess_leave_deduction']) && $data['manual_excess_leave_deduction'] !== ''
             ? max(0.0, (float)$data['manual_excess_leave_deduction'])
             : null;
@@ -457,28 +478,66 @@ class PayrollService {
 
         $stmt = $this->conn->prepare("
             INSERT INTO staff_payroll_month_adjustments
-                (institution_id, staff_id, payroll_month, payroll_year, excess_leave_days, manual_excess_leave_deduction, notes, created_by)
+                (institution_id, staff_id, payroll_month, payroll_year, excess_leave_days,
+                 casual_leave_days, medical_leave_days, earned_leave_days, absent_days,
+                 morning_excess_days, evening_excess_days, late_joining_days, late_joining_deduction,
+                 manual_excess_leave_deduction, notes, created_by)
             VALUES
-                (?, ?, ?, ?, ?, ?, ?, ?)
+                (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE
                 excess_leave_days = VALUES(excess_leave_days),
+                casual_leave_days = VALUES(casual_leave_days),
+                medical_leave_days = VALUES(medical_leave_days),
+                earned_leave_days = VALUES(earned_leave_days),
+                absent_days = VALUES(absent_days),
+                morning_excess_days = VALUES(morning_excess_days),
+                evening_excess_days = VALUES(evening_excess_days),
+                late_joining_days = VALUES(late_joining_days),
+                late_joining_deduction = VALUES(late_joining_deduction),
                 manual_excess_leave_deduction = VALUES(manual_excess_leave_deduction),
                 notes = VALUES(notes),
                 created_by = VALUES(created_by)
         ");
         if (!$stmt) throw new RuntimeException('Database query preparation failed: ' . $this->conn->error);
-        $stmt->bind_param("iisidssi", $institutionId, $staffId, $month, $year, $excessLeaveDays, $manualDeduction, $notes, $userId);
+        $stmt->bind_param(
+            "iisiddddddddddsi",
+            $institutionId, $staffId, $month, $year, $excessLeaveDays,
+            $casualDays, $medicalDays, $earnedDays, $absentDays,
+            $morningExcess, $eveningExcess, $lateJoiningDays, $lateJoiningDeduct,
+            $manualDeduction, $notes, $userId
+        );
         $res = $stmt->execute();
         $stmt->close();
 
         return [
-            'success' => $res,
-            'staff_id' => $staffId,
-            'payroll_month' => $month,
-            'payroll_year' => $year,
-            'excess_leave_days' => $excessLeaveDays,
-            'manual_excess_leave_deduction' => $manualDeduction
+            'success'                        => $res,
+            'staff_id'                       => $staffId,
+            'payroll_month'                  => $month,
+            'payroll_year'                   => $year,
+            'excess_leave_days'              => $excessLeaveDays,
+            'casual_leave_days'              => $casualDays,
+            'medical_leave_days'             => $medicalDays,
+            'earned_leave_days'              => $earnedDays,
+            'absent_days'                    => $absentDays,
+            'morning_excess_days'            => $morningExcess,
+            'evening_excess_days'            => $eveningExcess,
+            'late_joining_days'              => $lateJoiningDays,
+            'late_joining_deduction'         => $lateJoiningDeduct,
+            'manual_excess_leave_deduction'  => $manualDeduction
         ];
+    }
+
+    public function getStaffMonthAdjustments(int $institutionId, string $month, int $year): array {
+        return array_values($this->getMonthAdjustments($institutionId, $month, $year));
+    }
+
+    public function deleteStaffMonthAdjustment(int $institutionId, int $adjustmentId): bool {
+        $stmt = $this->conn->prepare("DELETE FROM staff_payroll_month_adjustments WHERE id = ? AND institution_id = ?");
+        if (!$stmt) return false;
+        $stmt->bind_param("ii", $adjustmentId, $institutionId);
+        $ok = $stmt->execute();
+        $stmt->close();
+        return $ok;
     }
 
     /**
@@ -1381,15 +1440,18 @@ class PayrollService {
             $sumEobiCol = 0.0;
             $sumSessiEmp = 0.0;
             $sumSessiCol = 0.0;
+            $sumPfEmp = 0.0;
+            $sumPfCol = 0.0;
 
             $itemSql = "INSERT INTO staff_payroll_items (
                 institution_id, payroll_run_id, staff_id, employee_code, staff_name, cnic_no,
                 designation, department, disbursement_mode, bank_account_no, morning_gross,
                 basic_salary, house_rent, medical_allowance, conveyance_allowance, utility_allowance,
                 evening_allowance, special_allowance, arrears, bonus, period_load, total_gross,
-                eobi_employee, eobi_employer, sessi_amount, sessi_employer, income_tax, provident_fund, loan_deduction,
-                excess_leave_deduction, other_deductions, total_deductions, net_salary
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                eobi_employee, eobi_employer, sessi_amount, sessi_employer, income_tax,
+                provident_fund, provident_fund_employer, loan_deduction,
+                excess_leave_deduction, late_joining_deduction, other_deductions, total_deductions, net_salary
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
             $itemStmt = $this->conn->prepare($itemSql);
             if (!$itemStmt) {
@@ -1440,10 +1502,12 @@ class PayrollService {
                 $sessiEmp = $sessiCalc['employee_share'];
                 $sessiCol = $sessiCalc['employer_share'];
 
-                // Provident Fund: (pf_rate * basic) / 100
+                // Provident Fund: (pf_rate * basic) / 100 + employer matching share
                 $pf = 0.00;
+                $pfEmployer = 0.00;
                 if (!empty($st['is_pf_active']) && (float)$st['pf_rate_percent'] > 0.0) {
                     $pf = round(($basic * (float)$st['pf_rate_percent']) / 100.0, 2);
+                    $pfEmployer = $pf;
                 }
 
                 // Income Tax Withholding calculation
@@ -1482,7 +1546,7 @@ class PayrollService {
                 $basisSalary = ($deductionBasis === 'basic_salary') ? $basic : $morningGross;
                 $perDaySalary = $salaryDayDivisor > 0 ? ($basisSalary / (float)$salaryDayDivisor) : 0.0;
 
-                // Excess leave calculation
+                // Excess leave calculation (supporting FoxPro shift-wise split)
                 $excessLeaveDays = 0.0;
                 if (isset($adj['excess_leave_days'])) {
                     $excessLeaveDays = max(0.0, (float)$adj['excess_leave_days']);
@@ -1490,15 +1554,31 @@ class PayrollService {
                     $excessLeaveDays = max(0.0, (float)$monthAdj['excess_leave_days']);
                 }
 
+                $morningExcess = (float)($adj['morning_excess_days'] ?? ($monthAdj['morning_excess_days'] ?? 0.0));
+                $eveningExcess = (float)($adj['evening_excess_days'] ?? ($monthAdj['evening_excess_days'] ?? 0.0));
+
                 $autoExcessLeaveDeduct = 0.00;
-                if ($enableExcessLeave && $excessLeaveDays > 0.0) {
-                    $chargeableDays = max(0.0, round($excessLeaveDays - $paidLeaveAllowance, 2));
-                    $autoExcessLeaveDeduct = round($chargeableDays * $perDaySalary, 2);
+                if ($enableExcessLeave) {
+                    if ($morningExcess > 0.0 || $eveningExcess > 0.0) {
+                        $mDed = round(($morningGross / (float)$salaryDayDivisor) * $morningExcess, 2);
+                        $eDed = round(($evening / (float)$salaryDayDivisor) * $eveningExcess, 2);
+                        $autoExcessLeaveDeduct = round($mDed + $eDed, 2);
+                    } elseif ($excessLeaveDays > 0.0) {
+                        $chargeableDays = max(0.0, round($excessLeaveDays - $paidLeaveAllowance, 2));
+                        $autoExcessLeaveDeduct = round($chargeableDays * $perDaySalary, 2);
+                    }
                 }
 
                 // Late joining calculation
+                $lateJoinDays = (float)($adj['late_joining_days'] ?? ($monthAdj['late_joining_days'] ?? 0.0));
                 $autoLateJoiningDeduct = 0.00;
-                if ($enableLateJoining && !empty($st['joining_date'])) {
+                if (isset($adj['late_joining_deduction']) && $adj['late_joining_deduction'] !== '' && $adj['late_joining_deduction'] !== null) {
+                    $autoLateJoiningDeduct = max(0.0, (float)$adj['late_joining_deduction']);
+                } elseif (!empty($monthAdj['late_joining_deduction']) && (float)$monthAdj['late_joining_deduction'] > 0.0) {
+                    $autoLateJoiningDeduct = max(0.0, (float)$monthAdj['late_joining_deduction']);
+                } elseif ($lateJoinDays > 0.0) {
+                    $autoLateJoiningDeduct = round($lateJoinDays * $perDaySalary, 2);
+                } elseif ($enableLateJoining && !empty($st['joining_date'])) {
                     $joiningTs = strtotime($st['joining_date']);
                     if ($joiningTs !== false) {
                         $joinYear = (int)date('Y', $joiningTs);
@@ -1533,6 +1613,8 @@ class PayrollService {
                     $excessLeave = round($autoExcessLeaveDeduct + $autoLateJoiningDeduct, 2);
                 }
 
+                $lateJoiningSaved = $autoLateJoiningDeduct;
+
                 // Total Deductions (B): eobi + sessi + tax + pf + loan + excess_leave + other
                 $totalDeduct = round($eobiEmp + $sessiEmp + $tax + $pf + $loanDeduct + $excessLeave + $otherDeduct, 2);
 
@@ -1548,13 +1630,14 @@ class PayrollService {
                 $accNo    = $st['bank_account_no'] ?: '';
 
                 $itemStmt->bind_param(
-                    "iiisssssssddddddddddddddddddddddd",
+                    "iiisssssssddddddddddddddddddddddddd",
                     $institutionId, $runId, $staffId, $empCode, $name, $cnic,
                     $desig, $dept, $mode, $accNo, $morningGross,
                     $basic, $house, $medical, $conv, $utility,
                     $evening, $special, $arrears, $bonus, $periodLoad, $totalGross,
-                    $eobiEmp, $eobiCol, $sessiEmp, $sessiCol, $tax, $pf, $loanDeduct,
-                    $excessLeave, $otherDeduct, $totalDeduct, $netSalary
+                    $eobiEmp, $eobiCol, $sessiEmp, $sessiCol, $tax,
+                    $pf, $pfEmployer, $loanDeduct,
+                    $excessLeave, $lateJoiningSaved, $otherDeduct, $totalDeduct, $netSalary
                 );
                 $itemStmt->execute();
 
@@ -1566,6 +1649,8 @@ class PayrollService {
                 $sumEobiCol    += $eobiCol;
                 $sumSessiEmp   += $sessiEmp;
                 $sumSessiCol   += $sessiCol;
+                $sumPfEmp      += $pf;
+                $sumPfCol      += $pfEmployer;
             }
             $itemStmt->close();
 
@@ -1573,9 +1658,10 @@ class PayrollService {
             $updRun = $this->conn->prepare("UPDATE staff_payroll_runs SET
                 total_staff_count = ?, total_gross_amount = ?, total_deductions_amount = ?,
                 total_net_payable = ?, total_eobi_employee = ?, total_eobi_employer = ?,
-                total_sessi_employee = ?, total_sessi_employer = ?
+                total_sessi_employee = ?, total_sessi_employer = ?,
+                total_pf_employee = ?, total_pf_employer = ?
                 WHERE id = ? AND institution_id = ?");
-            $updRun->bind_param("idddddddii", $totalStaff, $sumGross, $sumDeductions, $sumNet, $sumEobiEmp, $sumEobiCol, $sumSessiEmp, $sumSessiCol, $runId, $institutionId);
+            $updRun->bind_param("idddddddddii", $totalStaff, $sumGross, $sumDeductions, $sumNet, $sumEobiEmp, $sumEobiCol, $sumSessiEmp, $sumSessiCol, $sumPfEmp, $sumPfCol, $runId, $institutionId);
             $updRun->execute();
             $updRun->close();
 
@@ -1593,7 +1679,10 @@ class PayrollService {
                 'total_eobi'           => round($sumEobiEmp + $sumEobiCol, 2),
                 'total_sessi_employee' => $sumSessiEmp,
                 'total_sessi_employer' => $sumSessiCol,
-                'total_sessi'          => round($sumSessiEmp + $sumSessiCol, 2)
+                'total_sessi'          => round($sumSessiEmp + $sumSessiCol, 2),
+                'total_pf_employee'    => $sumPfEmp,
+                'total_pf_employer'    => $sumPfCol,
+                'total_pf'             => round($sumPfEmp + $sumPfCol, 2)
             ];
 
         } catch (Exception $e) {
@@ -2922,7 +3011,7 @@ class PayrollService {
      * @param int|null $year Optional year filter (defaults to current or latest available)
      * @return array
      */
-    public function getAnnualStatutoryReport(int $institutionId, ?int $year = null): array {
+    public function getAnnualStatutoryReport(int $institutionId, $year = null, string $periodType = 'calendar'): array {
         // 1. Fetch available years for filter
         $yearStmt = $this->conn->prepare("
             SELECT DISTINCT payroll_year
@@ -2944,58 +3033,153 @@ class PayrollService {
             $years = [(int)date('Y')];
         }
 
-        if ($year === null || $year <= 0) {
-            $year = $years[0];
+        $isFiscal = ($periodType === 'fiscal');
+
+        if ($year === null || (is_numeric($year) && (int)$year <= 0)) {
+            if ($isFiscal) {
+                // If fiscal, current date: if month >= 7, fiscal start is current year, else current year - 1
+                $cMonth = (int)date('n');
+                $cYear = (int)date('Y');
+                $startYear = ($cMonth >= 7) ? $cYear : ($cYear - 1);
+            } else {
+                $startYear = $years[0];
+            }
+        } else {
+            $startYear = (int)$year;
         }
 
-        // 2. Fetch draft runs in the selected year (surfaced as warnings, excluded from totals)
-        $draftStmt = $this->conn->prepare("
-            SELECT id, payroll_month, payroll_year, month_number, run_date, total_staff_count, total_gross_amount, status
-            FROM staff_payroll_runs
-            WHERE institution_id = ? AND payroll_year = ? AND status = 'draft'
-            ORDER BY month_number ASC, id ASC
-        ");
-        $draftWarnings = [];
-        if ($draftStmt) {
-            $draftStmt->bind_param("ii", $institutionId, $year);
-            $draftStmt->execute();
-            $draftWarnings = $draftStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-            $draftStmt->close();
-        }
+        $endYear = $isFiscal ? ($startYear + 1) : $startYear;
+        $periodLabel = $isFiscal
+            ? sprintf("FY %d-%d (July %d - June %d)", $startYear, $endYear, $startYear, $endYear)
+            : sprintf("CY %d (January - December)", $startYear);
 
-        // 3. Fetch finalized/disbursed runs in the selected year
-        $finalizedStmt = $this->conn->prepare("
-            SELECT id, payroll_month, payroll_year, month_number, run_date, total_staff_count,
-                   total_gross_amount, total_deductions_amount, total_net_payable,
-                   total_eobi_employee, total_eobi_employer, total_sessi_employee, total_sessi_employer,
-                   status
-            FROM staff_payroll_runs
-            WHERE institution_id = ? AND payroll_year = ? AND status IN ('finalized', 'disbursed')
-            ORDER BY month_number ASC, id ASC
-        ");
-        $finalizedRuns = [];
-        $runIds = [];
-        if ($finalizedStmt) {
-            $finalizedStmt->bind_param("ii", $institutionId, $year);
-            $finalizedStmt->execute();
-            $finalizedRuns = $finalizedStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-            $finalizedStmt->close();
-            foreach ($finalizedRuns as $fr) {
-                $runIds[] = (int)$fr['id'];
+        // 2. Fetch draft runs in the selected period (surfaced as warnings, excluded from totals)
+        if ($isFiscal) {
+            $draftSql = "
+                SELECT id, payroll_month, payroll_year, month_number, run_date, total_staff_count, total_gross_amount, status
+                FROM staff_payroll_runs
+                WHERE institution_id = ? AND ((payroll_year = ? AND month_number >= 7) OR (payroll_year = ? AND month_number <= 6)) AND status = 'draft'
+                ORDER BY (CASE WHEN month_number >= 7 THEN month_number - 7 ELSE month_number + 5 END) ASC, id ASC
+            ";
+            $draftStmt = $this->conn->prepare($draftSql);
+            $draftWarnings = [];
+            if ($draftStmt) {
+                $draftStmt->bind_param("iii", $institutionId, $startYear, $endYear);
+                $draftStmt->execute();
+                $draftWarnings = $draftStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $draftStmt->close();
+            }
+        } else {
+            $draftStmt = $this->conn->prepare("
+                SELECT id, payroll_month, payroll_year, month_number, run_date, total_staff_count, total_gross_amount, status
+                FROM staff_payroll_runs
+                WHERE institution_id = ? AND payroll_year = ? AND status = 'draft'
+                ORDER BY month_number ASC, id ASC
+            ");
+            $draftWarnings = [];
+            if ($draftStmt) {
+                $draftStmt->bind_param("ii", $institutionId, $startYear);
+                $draftStmt->execute();
+                $draftWarnings = $draftStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $draftStmt->close();
             }
         }
 
-        // 4. Initialize 12-month calendar progression structure
+        // 3. Fetch finalized/disbursed runs in the selected period
+        if ($isFiscal) {
+            $finalizedSql = "
+                SELECT id, payroll_month, payroll_year, month_number, run_date, total_staff_count,
+                       total_gross_amount, total_deductions_amount, total_net_payable,
+                       total_eobi_employee, total_eobi_employer, total_sessi_employee, total_sessi_employer,
+                       status
+                FROM staff_payroll_runs
+                WHERE institution_id = ? AND ((payroll_year = ? AND month_number >= 7) OR (payroll_year = ? AND month_number <= 6)) AND status IN ('finalized', 'disbursed')
+                ORDER BY (CASE WHEN month_number >= 7 THEN month_number - 7 ELSE month_number + 5 END) ASC, id ASC
+            ";
+            $finalizedStmt = $this->conn->prepare($finalizedSql);
+            $finalizedRuns = [];
+            $runIds = [];
+            if ($finalizedStmt) {
+                $finalizedStmt->bind_param("iii", $institutionId, $startYear, $endYear);
+                $finalizedStmt->execute();
+                $finalizedRuns = $finalizedStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $finalizedStmt->close();
+                foreach ($finalizedRuns as $fr) {
+                    $runIds[] = (int)$fr['id'];
+                }
+            }
+        } else {
+            $finalizedStmt = $this->conn->prepare("
+                SELECT id, payroll_month, payroll_year, month_number, run_date, total_staff_count,
+                       total_gross_amount, total_deductions_amount, total_net_payable,
+                       total_eobi_employee, total_eobi_employer, total_sessi_employee, total_sessi_employer,
+                       status
+                FROM staff_payroll_runs
+                WHERE institution_id = ? AND payroll_year = ? AND status IN ('finalized', 'disbursed')
+                ORDER BY month_number ASC, id ASC
+            ");
+            $finalizedRuns = [];
+            $runIds = [];
+            if ($finalizedStmt) {
+                $finalizedStmt->bind_param("ii", $institutionId, $startYear);
+                $finalizedStmt->execute();
+                $finalizedRuns = $finalizedStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $finalizedStmt->close();
+                foreach ($finalizedRuns as $fr) {
+                    $runIds[] = (int)$fr['id'];
+                }
+            }
+        }
+
+        // 4. Initialize 12-month progression structure (July-June for fiscal, Jan-Dec for calendar)
         $monthNames = [
             1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
             5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
             9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December'
         ];
+        $shortMonths = [
+            1 => 'jan', 2 => 'feb', 3 => 'mar', 4 => 'apr',
+            5 => 'may', 6 => 'jun', 7 => 'jul', 8 => 'aug',
+            9 => 'sep', 10 => 'oct', 11 => 'nov', 12 => 'dec'
+        ];
+
+        if ($isFiscal) {
+            $monthSeq = [
+                ['month' => 7,  'year' => $startYear],
+                ['month' => 8,  'year' => $startYear],
+                ['month' => 9,  'year' => $startYear],
+                ['month' => 10, 'year' => $startYear],
+                ['month' => 11, 'year' => $startYear],
+                ['month' => 12, 'year' => $startYear],
+                ['month' => 1,  'year' => $endYear],
+                ['month' => 2,  'year' => $endYear],
+                ['month' => 3,  'year' => $endYear],
+                ['month' => 4,  'year' => $endYear],
+                ['month' => 5,  'year' => $endYear],
+                ['month' => 6,  'year' => $endYear],
+            ];
+        } else {
+            $monthSeq = [];
+            for ($m = 1; $m <= 12; $m++) {
+                $monthSeq[] = ['month' => $m, 'year' => $startYear];
+            }
+        }
+
         $monthlySchedule = [];
-        for ($m = 1; $m <= 12; $m++) {
-            $monthlySchedule[$m] = [
-                'month_number'      => $m,
-                'payroll_month'     => $monthNames[$m],
+        $monthSlotMap = []; // 'YYYY_MM' => index in $monthlySchedule
+        foreach ($monthSeq as $idx => $mInfo) {
+            $mNum = $mInfo['month'];
+            $mYr  = $mInfo['year'];
+            $slotKey = sprintf("%04d_%02d", $mYr, $mNum);
+            $monthSlotMap[$slotKey] = $idx;
+            $monthlySchedule[$idx] = [
+                'sequence_index'    => $idx + 1,
+                'month_number'      => $mNum,
+                'payroll_year'      => $mYr,
+                'slot_key'          => $slotKey,
+                'payroll_month'     => $monthNames[$mNum],
+                'short_code'        => $shortMonths[$mNum],
+                'display_label'     => $monthNames[$mNum] . ' ' . $mYr,
                 'runs_count'        => 0,
                 'staff_count'       => 0,
                 'gross_amount'      => 0.0,
@@ -3022,7 +3206,7 @@ class PayrollService {
                 FROM staff_payroll_items i
                 INNER JOIN staff_payroll_runs r ON r.id = i.payroll_run_id AND r.institution_id = i.institution_id
                 WHERE i.institution_id = ? AND r.id IN ({$inPlaceholders})
-                ORDER BY r.month_number ASC, i.staff_name ASC
+                ORDER BY r.payroll_year ASC, r.month_number ASC, i.staff_name ASC
             ";
             $itemsStmt = $this->conn->prepare($itemsSql);
             if ($itemsStmt) {
@@ -3035,6 +3219,8 @@ class PayrollService {
                 $monthStaffSeen = [];
                 while ($item = $itemsRes->fetch_assoc()) {
                     $mNum = (int)$item['month_number'];
+                    $mYr  = (int)$item['payroll_year'];
+                    $slotKey = sprintf("%04d_%02d", $mYr, $mNum);
                     $staffId = (int)$item['staff_id'];
                     $gross = (float)$item['total_gross'];
                     $net = (float)$item['net_salary'];
@@ -3046,28 +3232,29 @@ class PayrollService {
                     $tax = (float)($item['income_tax'] ?? 0.0);
 
                     // Update Monthly Schedule
-                    if (isset($monthlySchedule[$mNum])) {
-                        if (!isset($monthStaffSeen[$mNum][$staffId])) {
-                            $monthStaffSeen[$mNum][$staffId] = true;
-                            $monthlySchedule[$mNum]['staff_count']++;
+                    if (isset($monthSlotMap[$slotKey])) {
+                        $sIdx = $monthSlotMap[$slotKey];
+                        if (!isset($monthStaffSeen[$slotKey][$staffId])) {
+                            $monthStaffSeen[$slotKey][$staffId] = true;
+                            $monthlySchedule[$sIdx]['staff_count']++;
                         }
-                        $monthlySchedule[$mNum]['gross_amount']   += $gross;
-                        $monthlySchedule[$mNum]['net_payable']    += $net;
-                        $monthlySchedule[$mNum]['eobi_employee']  += $eobiEmp;
-                        $monthlySchedule[$mNum]['eobi_employer']  += $eobiEmpr;
-                        $monthlySchedule[$mNum]['total_eobi']     += ($eobiEmp + $eobiEmpr);
+                        $monthlySchedule[$sIdx]['gross_amount']   += $gross;
+                        $monthlySchedule[$sIdx]['net_payable']    += $net;
+                        $monthlySchedule[$sIdx]['eobi_employee']  += $eobiEmp;
+                        $monthlySchedule[$sIdx]['eobi_employer']  += $eobiEmpr;
+                        $monthlySchedule[$sIdx]['total_eobi']     += ($eobiEmp + $eobiEmpr);
                         if ($eobiEmp > 0 || $eobiEmpr > 0) {
-                            $monthlySchedule[$mNum]['eobi_staff_count']++;
+                            $monthlySchedule[$sIdx]['eobi_staff_count']++;
                         }
-                        $monthlySchedule[$mNum]['sessi_employee'] += $sessiEmp;
-                        $monthlySchedule[$mNum]['sessi_employer'] += $sessiEmpr;
-                        $monthlySchedule[$mNum]['total_sessi']    += ($sessiEmp + $sessiEmpr);
+                        $monthlySchedule[$sIdx]['sessi_employee'] += $sessiEmp;
+                        $monthlySchedule[$sIdx]['sessi_employer'] += $sessiEmpr;
+                        $monthlySchedule[$sIdx]['total_sessi']    += ($sessiEmp + $sessiEmpr);
                         if ($sessiEmp > 0 || $sessiEmpr > 0) {
-                            $monthlySchedule[$mNum]['sessi_staff_count']++;
+                            $monthlySchedule[$sIdx]['sessi_staff_count']++;
                         }
-                        $monthlySchedule[$mNum]['income_tax']     += $tax;
+                        $monthlySchedule[$sIdx]['income_tax']     += $tax;
                         if ($tax > 0) {
-                            $monthlySchedule[$mNum]['tax_staff_count']++;
+                            $monthlySchedule[$sIdx]['tax_staff_count']++;
                         }
                     }
 
@@ -3095,6 +3282,7 @@ class PayrollService {
                             'sessi_months'     => 0,
                             'income_tax'       => 0.0,
                             'tax_months'       => 0,
+                            'monthly_breakdown'=> [],
                         ];
                     }
 
@@ -3119,16 +3307,30 @@ class PayrollService {
                     if ($tax > 0) {
                         $staffMap[$staffId]['tax_months']++;
                     }
+
+                    // FoxPro cross-tab matrix per staff member
+                    $staffMap[$staffId]['monthly_breakdown'][$slotKey] = [
+                        'gross'       => round($gross, 2),
+                        'basic'       => round($basic, 2),
+                        'eobi_emp'    => round($eobiEmp, 2),
+                        'eobi_empr'   => round($eobiEmpr, 2),
+                        'sessi_emp'   => round($sessiEmp, 2),
+                        'sessi_empr'  => round($sessiEmpr, 2),
+                        'income_tax'  => round($tax, 2),
+                        'net'         => round($net, 2),
+                    ];
                 }
                 $itemsStmt->close();
             }
         }
 
-        // Count finalized runs per month
+        // Count finalized runs per month slot
         foreach ($finalizedRuns as $fr) {
             $mNum = (int)$fr['month_number'];
-            if (isset($monthlySchedule[$mNum])) {
-                $monthlySchedule[$mNum]['runs_count']++;
+            $mYr  = (int)$fr['payroll_year'];
+            $slotKey = sprintf("%04d_%02d", $mYr, $mNum);
+            if (isset($monthSlotMap[$slotKey])) {
+                $monthlySchedule[$monthSlotMap[$slotKey]]['runs_count']++;
             }
         }
 
@@ -3235,11 +3437,16 @@ class PayrollService {
 
         return [
             'years'                => $years,
-            'selected_year'        => $year,
+            'selected_year'        => $startYear,
+            'fiscal_end_year'      => $endYear,
+            'period_type'          => $periodType,
+            'period_label'         => $periodLabel,
             'draft_warnings'       => $draftWarnings,
             'finalized_runs_count' => count($finalizedRuns),
             'kpis'                 => $grandTotals,
+            'summary'              => $grandTotals,
             'monthly_schedule'     => array_values($monthlySchedule),
+            'staff_matrix'         => array_values($monthlySchedule),
             'staff_eobi_schedule'  => $staffEobiSchedule,
             'staff_sessi_schedule' => $staffSessiSchedule,
             'staff_tax_schedule'   => $staffTaxSchedule,
@@ -3253,11 +3460,23 @@ class PayrollService {
      * Strictly includes finalized/disbursed items only.
      *
      * @param int $institutionId Tenant institution ID
-     * @param int $year Tax year (e.g. 2026)
-     * @param int $staffId Target staff user ID
+     * @param int $arg2 Year or Staff ID (auto-detected)
+     * @param int $arg3 Staff ID or Year (auto-detected)
+     * @param string $periodType 'calendar' or 'fiscal'
      * @return array
      */
-    public function getStaffAnnualTaxCertificate(int $institutionId, int $year, int $staffId): array {
+    public function getStaffAnnualTaxCertificate(int $institutionId, int $arg2, int $arg3, string $periodType = 'calendar'): array {
+        if ($arg2 > 1900) {
+            $year = $arg2;
+            $staffId = $arg3;
+        } else {
+            $staffId = $arg2;
+            $year = $arg3;
+        }
+
+        $isFiscal = ($periodType === 'fiscal');
+        $endYear = $isFiscal ? ($year + 1) : $year;
+
         // 1. Fetch Institution Metadata
         $instStmt = $this->conn->prepare("
             SELECT id, institution_name, institution_code, email, phone, address, city, state, country, postal_code, principal_name
@@ -3290,21 +3509,39 @@ class PayrollService {
             $staffStmt->close();
         }
 
-        // 3. Fetch Finalized/Disbursed Payroll Items for this staff member in target year
-        $itemsSql = "
-            SELECT i.*, r.payroll_month, r.month_number, r.payroll_year, r.run_date, r.status as run_status
-            FROM staff_payroll_items i
-            INNER JOIN staff_payroll_runs r ON r.id = i.payroll_run_id AND r.institution_id = i.institution_id
-            WHERE i.institution_id = ? AND r.payroll_year = ? AND i.staff_id = ? AND r.status IN ('finalized', 'disbursed')
-            ORDER BY r.month_number ASC, r.id ASC
-        ";
-        $itemsStmt = $this->conn->prepare($itemsSql);
-        $items = [];
-        if ($itemsStmt) {
-            $itemsStmt->bind_param("iii", $institutionId, $year, $staffId);
-            $itemsStmt->execute();
-            $items = $itemsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
-            $itemsStmt->close();
+        // 3. Fetch Finalized/Disbursed Payroll Items for this staff member in target period
+        if ($isFiscal) {
+            $itemsSql = "
+                SELECT i.*, r.payroll_month, r.month_number, r.payroll_year, r.run_date, r.status as run_status
+                FROM staff_payroll_items i
+                INNER JOIN staff_payroll_runs r ON r.id = i.payroll_run_id AND r.institution_id = i.institution_id
+                WHERE i.institution_id = ? AND ((r.payroll_year = ? AND r.month_number >= 7) OR (r.payroll_year = ? AND r.month_number <= 6)) AND i.staff_id = ? AND r.status IN ('finalized', 'disbursed')
+                ORDER BY (CASE WHEN r.month_number >= 7 THEN r.month_number - 7 ELSE r.month_number + 5 END) ASC, r.id ASC
+            ";
+            $itemsStmt = $this->conn->prepare($itemsSql);
+            $items = [];
+            if ($itemsStmt) {
+                $itemsStmt->bind_param("iiii", $institutionId, $year, $endYear, $staffId);
+                $itemsStmt->execute();
+                $items = $itemsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $itemsStmt->close();
+            }
+        } else {
+            $itemsSql = "
+                SELECT i.*, r.payroll_month, r.month_number, r.payroll_year, r.run_date, r.status as run_status
+                FROM staff_payroll_items i
+                INNER JOIN staff_payroll_runs r ON r.id = i.payroll_run_id AND r.institution_id = i.institution_id
+                WHERE i.institution_id = ? AND r.payroll_year = ? AND i.staff_id = ? AND r.status IN ('finalized', 'disbursed')
+                ORDER BY r.month_number ASC, r.id ASC
+            ";
+            $itemsStmt = $this->conn->prepare($itemsSql);
+            $items = [];
+            if ($itemsStmt) {
+                $itemsStmt->bind_param("iii", $institutionId, $year, $staffId);
+                $itemsStmt->execute();
+                $items = $itemsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+                $itemsStmt->close();
+            }
         }
 
         // If staff profile wasn't in users, populate from first item if available
@@ -3365,6 +3602,7 @@ class PayrollService {
             $monthlyRows[] = [
                 'month_number'     => (int)$it['month_number'],
                 'payroll_month'    => $it['payroll_month'],
+                'payroll_year'     => (int)$it['payroll_year'],
                 'run_date'         => $it['run_date'],
                 'gross_salary'     => round($gross, 2),
                 'basic_salary'     => round($basic, 2),
@@ -3383,12 +3621,16 @@ class PayrollService {
         }
 
         $totAllowances = max(0.0, $totGross - $totBasic);
-        $certificateNo = sprintf("CERT-TAX-%d-%d-%d", $year, $institutionId, $staffId);
+        $certSuffix = $isFiscal ? sprintf("FY%d-%d", $year, $endYear) : (string)$year;
+        $certificateNo = sprintf("CERT-TAX-%s-%d-%d", $certSuffix, $institutionId, $staffId);
 
         return [
             'institution'        => $instData,
             'staff'              => $staffProfile,
             'tax_year'           => $year,
+            'fiscal_end_year'    => $endYear,
+            'period_type'        => $periodType,
+            'period_label'       => $isFiscal ? sprintf("%d-%d (Tax Year %d)", $year, $endYear, $endYear) : (string)$year,
             'certificate_number' => $certificateNo,
             'issue_date'         => date('Y-m-d'),
             'law_reference'      => 'Section 149 of the Income Tax Ordinance, 2001',
@@ -3414,15 +3656,42 @@ class PayrollService {
     }
 
     /**
+     * Get Individual Staff Annual EOBI Contribution Certificate Data
+     */
+    public function getStaffAnnualEobiCertificate(int $institutionId, int $arg2, int $arg3, string $periodType = 'calendar'): array {
+        $taxCert = $this->getStaffAnnualTaxCertificate($institutionId, $arg2, $arg3, $periodType);
+        $taxCert['law_reference'] = 'Employees Old-Age Benefits Act, 1976 (EOBI)';
+        $staffId = $taxCert['staff']['id'] ?? ($arg2 > 1900 ? $arg3 : $arg2);
+        $year = $taxCert['tax_year'] ?? ($arg2 > 1900 ? $arg2 : $arg3);
+        $certSuffix = ($periodType === 'fiscal') ? sprintf("FY%d-%d", $year, $taxCert['fiscal_end_year'] ?? ($year + 1)) : (string)$year;
+        $taxCert['certificate_number'] = sprintf("CERT-EOBI-%s-%d-%d", $certSuffix, $institutionId, $staffId);
+        return $taxCert;
+    }
+
+    /**
+     * Get Individual Staff Annual SESSI Contribution Certificate Data
+     */
+    public function getStaffAnnualSessiCertificate(int $institutionId, int $arg2, int $arg3, string $periodType = 'calendar'): array {
+        $taxCert = $this->getStaffAnnualTaxCertificate($institutionId, $arg2, $arg3, $periodType);
+        $taxCert['law_reference'] = 'Sindh Employees Social Security Act, 2016 (SESSI)';
+        $staffId = $taxCert['staff']['id'] ?? ($arg2 > 1900 ? $arg3 : $arg2);
+        $year = $taxCert['tax_year'] ?? ($arg2 > 1900 ? $arg2 : $arg3);
+        $certSuffix = ($periodType === 'fiscal') ? sprintf("FY%d-%d", $year, $taxCert['fiscal_end_year'] ?? ($year + 1)) : (string)$year;
+        $taxCert['certificate_number'] = sprintf("CERT-SESSI-%s-%d-%d", $certSuffix, $institutionId, $staffId);
+        return $taxCert;
+    }
+
+    /**
      * Export Annual Statutory Report to CSV (Formula-Injection Protected)
      *
      * @param int $institutionId Tenant institution ID
      * @param int|null $year Optional year filter
      * @param string $type Report sub-type: 'all', 'eobi', 'sessi', 'tax'
      * @param string $institutionName Institution name for header
+     * @param string $periodType 'calendar' or 'fiscal'
      */
-    public function exportAnnualStatutoryCsv(int $institutionId, ?int $year = null, string $type = 'all', string $institutionName = ''): void {
-        $report = $this->getAnnualStatutoryReport($institutionId, $year);
+    public function exportAnnualStatutoryCsv(int $institutionId, ?int $year = null, string $type = 'all', string $institutionName = '', string $periodType = 'calendar'): void {
+        $report = $this->getAnnualStatutoryReport($institutionId, $year, $periodType);
         $selectedYear = $report['selected_year'];
         $kpis = $report['kpis'];
         $monthly = $report['monthly_schedule'];
@@ -3692,5 +3961,1042 @@ class PayrollService {
         if (PHP_SAPI !== 'cli') {
             exit;
         }
+    }
+
+// ==========================================
+    // 1. BANK LETTERS REGISTER
+    // ==========================================
+
+    public function getBankLetters(int $institutionId, ?int $year = null, ?int $month = null): array {
+        $sql = "SELECT b.*, r.payroll_month, r.payroll_year, r.month_number, r.status as run_status
+                FROM payroll_bank_letters b
+                LEFT JOIN staff_payroll_runs r ON r.id = b.payroll_run_id AND r.institution_id = b.institution_id
+                WHERE b.institution_id = ?";
+        $params = [$institutionId];
+        $types = "i";
+        if ($year !== null && $year > 0) {
+            $sql .= " AND (r.payroll_year = ? OR YEAR(b.letter_date) = ?)";
+            $params[] = $year;
+            $params[] = $year;
+            $types .= "ii";
+        }
+        if ($month !== null && $month >= 1 && $month <= 12) {
+            $sql .= " AND (r.month_number = ? OR MONTH(b.letter_date) = ?)";
+            $params[] = $month;
+            $params[] = $month;
+            $types .= "ii";
+        }
+        $sql .= " ORDER BY b.letter_date DESC, b.id DESC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $res;
+    }
+
+    public function generateBankLetter(int $institutionId, array $data, int $userId): array {
+        $letterNo = trim($data['letter_no'] ?? '');
+        $letterDate = !empty($data['letter_date']) ? $data['letter_date'] : date('Y-m-d');
+        $runId = !empty($data['payroll_run_id']) ? (int)$data['payroll_run_id'] : null;
+        $bankName = trim($data['bank_name'] ?? '');
+        $branchName = trim($data['branch_name'] ?? '');
+        $accountNo = trim($data['account_no'] ?? '');
+        $chequeNo = trim($data['cheque_no'] ?? '');
+        $chequeDate = !empty($data['cheque_date']) ? $data['cheque_date'] : null;
+        $sig1 = trim($data['signatory_1'] ?? ($data['signatory_title'] ?? 'Principal / Authorized Signatory'));
+        $sig2 = trim($data['signatory_2'] ?? 'Accounts Officer / Bursar');
+        $sigTitle = $sig1;
+        $scope = in_array($data['scope'] ?? '', ['all', 'special', 'regular'], true) ? $data['scope'] : 'all';
+        $status = 'issued';
+        $notes = trim($data['notes'] ?? '');
+
+        $pMonth = date('F');
+        $pYear = (int)date('Y');
+
+        if ($runId) {
+            $runRowStmt = $this->conn->prepare("SELECT payroll_month, payroll_year FROM staff_payroll_runs WHERE id = ? AND institution_id = ?");
+            $runRowStmt->bind_param("ii", $runId, $institutionId);
+            $runRowStmt->execute();
+            $rRow = $runRowStmt->get_result()->fetch_assoc();
+            $runRowStmt->close();
+            if ($rRow) {
+                $pMonth = $rRow['payroll_month'];
+                $pYear = (int)$rRow['payroll_year'];
+            }
+
+            $calcStmt = $this->conn->prepare("
+                SELECT COUNT(*) as staff_cnt, COALESCE(SUM(net_salary), 0) as total_net
+                FROM staff_payroll_items
+                WHERE institution_id = ? AND payroll_run_id = ? AND (disbursement_mode = 'bank' OR bank_account_no != '')
+            ");
+            $calcStmt->bind_param("ii", $institutionId, $runId);
+            $calcStmt->execute();
+            $calc = $calcStmt->get_result()->fetch_assoc();
+            $calcStmt->close();
+            $staffCount = (int)($calc['staff_cnt'] ?? 0);
+            $totalAmount = (float)($calc['total_net'] ?? 0.0);
+        } else {
+            $staffCount = (int)($data['staff_count'] ?? 0);
+            $totalAmount = (float)($data['total_amount'] ?? 0.0);
+        }
+
+        if (empty($letterNo)) {
+            $seqStmt = $this->conn->prepare("SELECT COUNT(*) as cnt FROM payroll_bank_letters WHERE institution_id = ?");
+            $seqStmt->bind_param("i", $institutionId);
+            $seqStmt->execute();
+            $seq = (int)($seqStmt->get_result()->fetch_assoc()['cnt'] ?? 0) + 1;
+            $seqStmt->close();
+            $letterNo = sprintf("BL-%s-%04d", date('Ym'), $seq);
+        }
+
+        $insStmt = $this->conn->prepare("
+            INSERT INTO payroll_bank_letters
+            (institution_id, letter_no, payroll_run_id, payroll_month, payroll_year, bank_name, branch_name, account_no, cheque_no, cheque_date, letter_date, staff_count, total_amount, scope, signatory_title, signatory_1, signatory_2, status, notes, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $insStmt->bind_param("isissssssssidssssssi", $institutionId, $letterNo, $runId, $pMonth, $pYear, $bankName, $branchName, $accountNo, $chequeNo, $chequeDate, $letterDate, $staffCount, $totalAmount, $scope, $sigTitle, $sig1, $sig2, $status, $notes, $userId);
+        $insStmt->execute();
+        $newId = $this->conn->insert_id;
+        $insStmt->close();
+
+        return [
+            'success'      => true,
+            'letter_id'    => $newId,
+            'letter_no'    => $letterNo,
+            'total_amount' => $totalAmount,
+            'staff_count'  => $staffCount
+        ];
+    }
+
+    public function getBankLetterPrintData(int $institutionId, int $letterId): array {
+        $stmt = $this->conn->prepare("
+            SELECT b.*, r.payroll_month, r.payroll_year, r.run_date, r.status as run_status
+            FROM payroll_bank_letters b
+            LEFT JOIN staff_payroll_runs r ON r.id = b.payroll_run_id AND r.institution_id = b.institution_id
+            WHERE b.id = ? AND b.institution_id = ?
+        ");
+        $stmt->bind_param("ii", $letterId, $institutionId);
+        $stmt->execute();
+        $letter = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$letter) {
+            throw new InvalidArgumentException("Bank advice letter not found.");
+        }
+
+        // Fetch institution details
+        $instStmt = $this->conn->prepare("SELECT id, institution_name, institution_code, email, phone, address, city, state, postal_code, principal_name FROM institutions WHERE id = ?");
+        $instStmt->bind_param("i", $institutionId);
+        $instStmt->execute();
+        $inst = $instStmt->get_result()->fetch_assoc() ?: [];
+        $instStmt->close();
+
+        // Fetch staff items attached to this bank letter / payroll run
+        $staffItems = [];
+        if (!empty($letter['payroll_run_id'])) {
+            $itemStmt = $this->conn->prepare("
+                SELECT id, staff_id, employee_code, staff_name, cnic_no, designation, department,
+                       disbursement_mode, bank_account_no, net_salary
+                FROM staff_payroll_items
+                WHERE institution_id = ? AND payroll_run_id = ? AND (disbursement_mode = 'bank' OR bank_account_no != '')
+                ORDER BY staff_name ASC
+            ");
+            $itemStmt->bind_param("ii", $institutionId, $letter['payroll_run_id']);
+            $itemStmt->execute();
+            $staffItems = $itemStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $itemStmt->close();
+        }
+
+        return [
+            'letter'      => $letter,
+            'institution' => $inst,
+            'staff_items' => $staffItems,
+            'items'       => $staffItems,
+        ];
+    }
+
+    public function deleteBankLetter(int $institutionId, int $letterId): bool {
+        $stmt = $this->conn->prepare("DELETE FROM payroll_bank_letters WHERE id = ? AND institution_id = ?");
+        if (!$stmt) return false;
+        $stmt->bind_param("ii", $letterId, $institutionId);
+        $res = $stmt->execute();
+        $aff = $stmt->affected_rows;
+        $stmt->close();
+        return ($res && $aff > 0);
+    }
+
+    public function exportBankLetterCsv(int $institutionId, int $letterId, string $institutionName = ''): void {
+        $data = $this->getBankLetterPrintData($institutionId, $letterId);
+        $letter = $data['letter'];
+        $staff = $data['staff_items'];
+
+        $filename = 'bank_letter_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $letter['letter_no']) . '_' . date('Ymd_His') . '.csv';
+
+        if (ob_get_length()) {
+            ob_end_clean();
+        }
+        if (!headers_sent()) {
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+        }
+
+        $out = fopen('php://output', 'w');
+        if ($out) {
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            $csvSanitize = function ($value) {
+                $str = (string)($value ?? '');
+                if (preg_match('/^[=\+\-\@\t\r]/', $str)) return "'" . $str;
+                return $str;
+            };
+
+            fputcsv($out, array_map($csvSanitize, ['BANK SALARY TRANSFER ADVICE SCHEDULE', $institutionName ?: 'ScholarAIMS']));
+            fputcsv($out, array_map($csvSanitize, ['Advice Letter No:', $letter['letter_no'] ?? '', 'Date:', $letter['letter_date'] ?? '']));
+            fputcsv($out, array_map($csvSanitize, ['Bank Name:', $letter['bank_name'] ?? '', 'Branch:', $letter['branch_name'] ?? '']));
+            fputcsv($out, array_map($csvSanitize, ['Institution Account No:', $letter['account_no'] ?? '', 'Cheque No:', $letter['cheque_no'] ?? '', 'Cheque Date:', $letter['cheque_date'] ?? '']));
+            fputcsv($out, array_map($csvSanitize, ['Payroll Cycle:', ($letter['payroll_month'] ?? '') . ' ' . ($letter['payroll_year'] ?? '')]));
+            fputcsv($out, array_map($csvSanitize, ['Total Transfer Amount (PKR):', number_format((float)($letter['total_amount'] ?? 0), 2, '.', ''), 'Beneficiary Staff Count:', (string)($letter['staff_count'] ?? 0)]));
+            fputcsv($out, []);
+
+            fputcsv($out, array_map($csvSanitize, ['Sr #', 'Employee Code', 'Staff Name', 'CNIC No', 'Designation', 'Department', 'Bank Account No', 'Net Salary Payable (PKR)']));
+            $sr = 1;
+            foreach ($staff as $st) {
+                fputcsv($out, array_map($csvSanitize, [
+                    $sr++,
+                    $st['employee_code'] ?? '',
+                    $st['staff_name'] ?? '',
+                    $st['cnic_no'] ?? '',
+                    $st['designation'] ?? '',
+                    $st['department'] ?? '',
+                    $st['bank_account_no'] ?? '',
+                    number_format((float)($st['net_salary'] ?? 0), 2, '.', '')
+                ]));
+            }
+            fputcsv($out, []);
+            fputcsv($out, array_map($csvSanitize, ['Authorized Signatory 1:', $letter['signatory_1'] ?? $letter['signatory_title'] ?? 'Principal']));
+            fputcsv($out, array_map($csvSanitize, ['Authorized Signatory 2:', $letter['signatory_2'] ?? 'Accounts Officer']));
+            fclose($out);
+        }
+        if (PHP_SAPI !== 'cli') {
+            exit;
+        }
+    }
+
+    // ==========================================
+    // 2. PROVIDENT FUND WORKFLOW & REPORTS
+    // ==========================================
+
+    public function getPfPolicies(int $institutionId): array {
+        $stmt = $this->conn->prepare("
+            SELECT id, institution_id, policy_name, employee_rate_percent, employer_matching_rate_percent,
+                   employer_matching_rate_percent AS employer_rate_percent,
+                   calculation_basis, effective_from, effective_from AS effective_date, is_active, notes, created_at, updated_at
+            FROM payroll_pf_policies
+            WHERE institution_id = ?
+            ORDER BY effective_from DESC, id DESC
+        ");
+        if (!$stmt) return [];
+        $stmt->bind_param("i", $institutionId);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $res;
+    }
+
+    public function getActivePfPolicy(int $institutionId): ?array {
+        $stmt = $this->conn->prepare("
+            SELECT id, institution_id, policy_name, employee_rate_percent, employer_matching_rate_percent,
+                   employer_matching_rate_percent AS employer_rate_percent,
+                   calculation_basis, effective_from, effective_from AS effective_date, is_active, notes, created_at, updated_at
+            FROM payroll_pf_policies
+            WHERE institution_id = ? AND is_active = 1
+            LIMIT 1
+        ");
+        if (!$stmt) return null;
+        $stmt->bind_param("i", $institutionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ?: null;
+    }
+
+    public function savePfPolicy(int $institutionId, array $data): array {
+        $id = !empty($data['id']) ? (int)$data['id'] : null;
+        $policyName = trim($data['policy_name'] ?? 'Standard PF Dual Matching Policy');
+        $empRate = max(0.0, (float)($data['employee_rate_percent'] ?? 10.0));
+        $emprRate = max(0.0, (float)($data['employer_rate_percent'] ?? ($data['employer_matching_rate_percent'] ?? 10.0)));
+        $calcBasis = in_array($data['calculation_basis'] ?? '', ['basic_salary', 'gross_salary'], true) ? $data['calculation_basis'] : 'basic_salary';
+        $effFrom = !empty($data['effective_date']) ? $data['effective_date'] : (!empty($data['effective_from']) ? $data['effective_from'] : date('Y-m-01'));
+        $isActive = !empty($data['is_active']) ? 1 : 0;
+        $notes = trim($data['notes'] ?? '');
+
+        if ($isActive) {
+            $resetStmt = $this->conn->prepare("UPDATE payroll_pf_policies SET is_active = 0 WHERE institution_id = ?");
+            $resetStmt->bind_param("i", $institutionId);
+            $resetStmt->execute();
+            $resetStmt->close();
+        }
+
+        if ($id) {
+            $stmt = $this->conn->prepare("
+                UPDATE payroll_pf_policies
+                SET policy_name = ?, employee_rate_percent = ?, employer_matching_rate_percent = ?,
+                    calculation_basis = ?, effective_from = ?, is_active = ?, notes = ?
+                WHERE id = ? AND institution_id = ?
+            ");
+            $stmt->bind_param("sddssisii", $policyName, $empRate, $emprRate, $calcBasis, $effFrom, $isActive, $notes, $id, $institutionId);
+            $stmt->execute();
+            $stmt->close();
+            $policyId = $id;
+        } else {
+            $stmt = $this->conn->prepare("
+                INSERT INTO payroll_pf_policies
+                (institution_id, policy_name, employee_rate_percent, employer_matching_rate_percent, calculation_basis, effective_from, is_active, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $stmt->bind_param("isddssis", $institutionId, $policyName, $empRate, $emprRate, $calcBasis, $effFrom, $isActive, $notes);
+            $stmt->execute();
+            $policyId = $this->conn->insert_id;
+            $stmt->close();
+        }
+
+        return ['success' => true, 'policy_id' => $policyId];
+    }
+
+    public function getMonthlyPfSchedule(int $institutionId, int $payrollRunId): array {
+        $runStmt = $this->conn->prepare("SELECT * FROM staff_payroll_runs WHERE id = ? AND institution_id = ?");
+        $runStmt->bind_param("ii", $payrollRunId, $institutionId);
+        $runStmt->execute();
+        $run = $runStmt->get_result()->fetch_assoc();
+        $runStmt->close();
+
+        if (!$run) {
+            throw new InvalidArgumentException("Payroll cycle not found.");
+        }
+
+        $itemsStmt = $this->conn->prepare("
+            SELECT id, staff_id, employee_code, staff_name, cnic_no, designation, department,
+                   basic_salary, morning_gross, total_gross, provident_fund, provident_fund_employer
+            FROM staff_payroll_items
+            WHERE institution_id = ? AND payroll_run_id = ? AND (provident_fund > 0.005 OR provident_fund_employer > 0.005)
+            ORDER BY staff_name ASC
+        ");
+        $itemsStmt->bind_param("ii", $institutionId, $payrollRunId);
+        $itemsStmt->execute();
+        $items = $itemsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $itemsStmt->close();
+
+        $totEmp = 0.0;
+        $totEmpr = 0.0;
+        $rows = [];
+        foreach ($items as $it) {
+            $emp = (float)$it['provident_fund'];
+            $empr = (float)$it['provident_fund_employer'];
+            $comb = round($emp + $empr, 2);
+            $totEmp += $emp;
+            $totEmpr += $empr;
+
+            $rows[] = [
+                'staff_id'            => (int)$it['staff_id'],
+                'employee_code'       => $it['employee_code'],
+                'staff_name'          => $it['staff_name'],
+                'cnic_no'             => $it['cnic_no'],
+                'designation'         => $it['designation'],
+                'department'          => $it['department'],
+                'basic_salary'        => (float)$it['basic_salary'],
+                'employee_share'      => $emp,
+                'employer_share'      => $empr,
+                'total_contribution'  => $comb,
+            ];
+        }
+
+        return [
+            'run'                  => $run,
+            'items'                => $rows,
+            'total_staff'          => count($rows),
+            'total_employee_share' => round($totEmp, 2),
+            'total_employer_share' => round($totEmpr, 2),
+            'grand_total_pf'       => round($totEmp + $totEmpr, 2),
+        ];
+    }
+
+    public function getAnnualPfSchedule(int $institutionId, int $year, string $periodType = 'fiscal'): array {
+        $isFiscal = ($periodType === 'fiscal');
+        $endYear = $isFiscal ? ($year + 1) : $year;
+
+        if ($isFiscal) {
+            $sql = "
+                SELECT i.staff_id, i.employee_code, i.staff_name, i.cnic_no, i.designation, i.department,
+                       i.basic_salary, i.provident_fund, i.provident_fund_employer,
+                       r.payroll_month, r.month_number, r.payroll_year
+                FROM staff_payroll_items i
+                INNER JOIN staff_payroll_runs r ON r.id = i.payroll_run_id AND r.institution_id = i.institution_id
+                WHERE i.institution_id = ? AND ((r.payroll_year = ? AND r.month_number >= 7) OR (r.payroll_year = ? AND r.month_number <= 6))
+                      AND (i.provident_fund > 0.005 OR i.provident_fund_employer > 0.005) AND r.status IN ('finalized', 'disbursed')
+                ORDER BY (CASE WHEN r.month_number >= 7 THEN r.month_number - 7 ELSE r.month_number + 5 END) ASC, i.staff_name ASC
+            ";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->bind_param("iii", $institutionId, $year, $endYear);
+        } else {
+            $sql = "
+                SELECT i.staff_id, i.employee_code, i.staff_name, i.cnic_no, i.designation, i.department,
+                       i.basic_salary, i.provident_fund, i.provident_fund_employer,
+                       r.payroll_month, r.month_number, r.payroll_year
+                FROM staff_payroll_items i
+                INNER JOIN staff_payroll_runs r ON r.id = i.payroll_run_id AND r.institution_id = i.institution_id
+                WHERE i.institution_id = ? AND r.payroll_year = ?
+                      AND (i.provident_fund > 0.005 OR i.provident_fund_employer > 0.005) AND r.status IN ('finalized', 'disbursed')
+                ORDER BY r.month_number ASC, i.staff_name ASC
+            ";
+            $stmt = $this->conn->prepare($sql);
+            $stmt->bind_param("ii", $institutionId, $year);
+        }
+
+        $items = [];
+        if ($stmt) {
+            $stmt->execute();
+            $items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+        }
+
+        $staffMap = [];
+        $totalEmp = 0.0;
+        $totalEmpr = 0.0;
+
+        foreach ($items as $it) {
+            $sId = (int)$it['staff_id'];
+            $emp = (float)$it['provident_fund'];
+            $empr = (float)$it['provident_fund_employer'];
+            $slotKey = sprintf("%04d_%02d", (int)$it['payroll_year'], (int)$it['month_number']);
+
+            if (!isset($staffMap[$sId])) {
+                $staffMap[$sId] = [
+                    'staff_id'           => $sId,
+                    'employee_code'      => $it['employee_code'],
+                    'staff_name'         => $it['staff_name'],
+                    'cnic_no'            => $it['cnic_no'],
+                    'designation'        => $it['designation'],
+                    'department'         => $it['department'],
+                    'months_contributed' => 0,
+                    'total_employee'     => 0.0,
+                    'total_employer'     => 0.0,
+                    'total_pf'           => 0.0,
+                    'monthly_breakdown'  => [],
+                ];
+            }
+
+            $staffMap[$sId]['months_contributed']++;
+            $staffMap[$sId]['total_employee'] += $emp;
+            $staffMap[$sId]['total_employer'] += $empr;
+            $staffMap[$sId]['total_pf'] += ($emp + $empr);
+            $staffMap[$sId]['monthly_breakdown'][$slotKey] = [
+                'employee' => round($emp, 2),
+                'employer' => round($empr, 2),
+                'total'    => round($emp + $empr, 2),
+            ];
+
+            $totalEmp += $emp;
+            $totalEmpr += $empr;
+        }
+
+        return [
+            'year'                 => $year,
+            'fiscal_end_year'      => $endYear,
+            'period_type'          => $periodType,
+            'period_label'         => $isFiscal ? sprintf("FY %d-%d", $year, $endYear) : (string)$year,
+            'staff_schedule'       => array_values($staffMap),
+            'total_staff'          => count($staffMap),
+            'total_employee_share' => round($totalEmp, 2),
+            'total_employer_share' => round($totalEmpr, 2),
+            'grand_total_pf'       => round($totalEmp + $totalEmpr, 2),
+        ];
+    }
+
+    public function exportPfScheduleCsv(int $institutionId, int $runId, string $institutionName = ''): void {
+        $schedule = $this->getMonthlyPfSchedule($institutionId, $runId);
+        $run = $schedule['run'];
+        $items = $schedule['items'];
+
+        $filename = 'pf_schedule_' . ($run['payroll_month'] ?? 'month') . '_' . ($run['payroll_year'] ?? date('Y')) . '_' . date('Ymd_His') . '.csv';
+
+        if (ob_get_length()) ob_end_clean();
+        if (!headers_sent()) {
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+        }
+
+        $out = fopen('php://output', 'w');
+        if ($out) {
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            $csvSanitize = function ($val) {
+                $s = (string)($val ?? '');
+                if (preg_match('/^[=\+\-\@\t\r]/', $s)) return "'" . $s;
+                return $s;
+            };
+
+            fputcsv($out, array_map($csvSanitize, ['PROVIDENT FUND MONTHLY CONTRIBUTION SCHEDULE', $institutionName ?: 'ScholarAIMS']));
+            fputcsv($out, array_map($csvSanitize, ['Payroll Cycle:', ($run['payroll_month'] ?? '') . ' ' . ($run['payroll_year'] ?? ''), 'Status:', $run['status']]));
+            fputcsv($out, array_map($csvSanitize, ['Total Subscribing Staff:', (string)$schedule['total_staff'], 'Total PF Remittance:', number_format($schedule['grand_total_pf'], 2, '.', '')]));
+            fputcsv($out, []);
+
+            fputcsv($out, array_map($csvSanitize, ['Sr #', 'Employee Code', 'Staff Name', 'CNIC No', 'Designation', 'Department', 'Basic Salary (PKR)', 'Employee Share (10%)', 'Employer Share (10%)', 'Total PF (PKR)']));
+            $sr = 1;
+            foreach ($items as $it) {
+                fputcsv($out, array_map($csvSanitize, [
+                    $sr++,
+                    $it['employee_code'],
+                    $it['staff_name'],
+                    $it['cnic_no'],
+                    $it['designation'],
+                    $it['department'],
+                    number_format($it['basic_salary'], 2, '.', ''),
+                    number_format($it['employee_share'], 2, '.', ''),
+                    number_format($it['employer_share'], 2, '.', ''),
+                    number_format($it['total_contribution'], 2, '.', '')
+                ]));
+            }
+            fputcsv($out, []);
+            fputcsv($out, array_map($csvSanitize, ['TOTALS', '', '', '', '', '', '', number_format($schedule['total_employee_share'], 2, '.', ''), number_format($schedule['total_employer_share'], 2, '.', ''), number_format($schedule['grand_total_pf'], 2, '.', '')]));
+            fclose($out);
+        }
+        if (PHP_SAPI !== 'cli') exit;
+    }
+
+    // ==========================================
+    // 3. LOAN BALANCES & OPERATIONAL ADVANCES
+    // ==========================================
+
+    public function getLoanBalanceReport(int $institutionId, ?string $status = null): array {
+        $sql = "
+            SELECT l.*, u.name as staff_name, u.cnic as staff_cnic, d.name as department_name, s.employee_code
+            FROM staff_loan_accounts l
+            LEFT JOIN users u ON u.id = l.staff_id AND u.institution_id = l.institution_id
+            LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = l.institution_id
+            LEFT JOIN staff_salary_structures s ON s.staff_id = l.staff_id AND s.institution_id = l.institution_id
+            WHERE l.institution_id = ?
+        ";
+        $params = [$institutionId];
+        $types = "i";
+
+        if (!empty($status)) {
+            $sql .= " AND l.status = ?";
+            $params[] = $status;
+            $types .= "s";
+        }
+        $sql .= " ORDER BY u.name ASC, l.id ASC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $accounts = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $totPrincipal = 0.0;
+        $totRecovered = 0.0;
+        $totBalance = 0.0;
+        $totInstallment = 0.0;
+
+        foreach ($accounts as &$a) {
+            $a['principal_amount']    = (float)$a['principal_amount'];
+            $a['recovered_amount']    = (float)$a['recovered_amount'];
+            $a['balance_amount']      = (float)$a['balance_amount'];
+            $a['monthly_installment'] = (float)$a['monthly_installment'];
+
+            $totPrincipal   += $a['principal_amount'];
+            $totRecovered   += $a['recovered_amount'];
+            $totBalance     += $a['balance_amount'];
+            $totInstallment += $a['monthly_installment'];
+        }
+        unset($a);
+
+        return [
+            'accounts'          => $accounts,
+            'total_accounts'    => count($accounts),
+            'total_principal'   => round($totPrincipal, 2),
+            'total_recovered'   => round($totRecovered, 2),
+            'total_balance'     => round($totBalance, 2),
+            'total_installment' => round($totInstallment, 2),
+            'summary'           => [
+                'total_accounts'    => count($accounts),
+                'total_principal'   => round($totPrincipal, 2),
+                'total_recovered'   => round($totRecovered, 2),
+                'total_outstanding' => round($totBalance, 2),
+                'total_balance'     => round($totBalance, 2),
+                'total_installment' => round($totInstallment, 2),
+            ],
+        ];
+    }
+
+    public function exportLoanBalanceCsv(int $institutionId, string $institutionName = ''): void {
+        $rep = $this->getLoanBalanceReport($institutionId);
+        $accounts = $rep['accounts'];
+
+        $filename = 'staff_loan_balances_' . date('Ymd_His') . '.csv';
+
+        if (ob_get_length()) ob_end_clean();
+        if (!headers_sent()) {
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . $filename . '"');
+            header('Pragma: no-cache');
+            header('Expires: 0');
+        }
+
+        $out = fopen('php://output', 'w');
+        if ($out) {
+            fprintf($out, chr(0xEF) . chr(0xBB) . chr(0xBF));
+            $csvSanitize = function ($v) {
+                $s = (string)($v ?? '');
+                if (preg_match('/^[=\+\-\@\t\r]/', $s)) return "'" . $s;
+                return $s;
+            };
+
+            fputcsv($out, array_map($csvSanitize, ['STAFF LOANS & ADVANCES OUTSTANDING BALANCE REPORT', $institutionName ?: 'ScholarAIMS']));
+            fputcsv($out, array_map($csvSanitize, ['Generated Date:', date('Y-m-d H:i:s'), 'Total Accounts:', (string)$rep['total_accounts']]));
+            fputcsv($out, []);
+
+            fputcsv($out, array_map($csvSanitize, ['Ref No', 'Employee Code', 'Staff Name', 'Department', 'Loan Type', 'Issued Date', 'Principal (PKR)', 'Installment (PKR)', 'Recovered (PKR)', 'Balance (PKR)', 'Status']));
+            foreach ($accounts as $a) {
+                fputcsv($out, array_map($csvSanitize, [
+                    $a['reference_no'],
+                    $a['employee_code'],
+                    $a['staff_name'],
+                    $a['department_name'],
+                    strtoupper($a['loan_type']),
+                    $a['issued_date'],
+                    number_format($a['principal_amount'], 2, '.', ''),
+                    number_format($a['monthly_installment'], 2, '.', ''),
+                    number_format($a['recovered_amount'], 2, '.', ''),
+                    number_format($a['balance_amount'], 2, '.', ''),
+                    strtoupper($a['status'])
+                ]));
+            }
+            fputcsv($out, []);
+            fputcsv($out, array_map($csvSanitize, ['TOTALS', '', '', '', '', '', number_format($rep['total_principal'], 2, '.', ''), number_format($rep['total_installment'], 2, '.', ''), number_format($rep['total_recovered'], 2, '.', ''), number_format($rep['total_balance'], 2, '.', '')]));
+            fclose($out);
+        }
+        if (PHP_SAPI !== 'cli') exit;
+    }
+
+    public function getExpenseAdvances(int $institutionId, ?int $staffId = null, ?string $status = null): array {
+        $sql = "
+            SELECT a.*, u.name as staff_name, u.cnic as staff_cnic, d.name as department_name, s.employee_code
+            FROM staff_expense_advances a
+            LEFT JOIN users u ON u.id = a.staff_id AND u.institution_id = a.institution_id
+            LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = a.institution_id
+            LEFT JOIN staff_salary_structures s ON s.staff_id = a.staff_id AND s.institution_id = a.institution_id
+            WHERE a.institution_id = ?
+        ";
+        $params = [$institutionId];
+        $types = "i";
+
+        if (!empty($staffId)) {
+            $sql .= " AND a.staff_id = ?";
+            $params[] = $staffId;
+            $types .= "i";
+        }
+        if (!empty($status)) {
+            $sql .= " AND a.status = ?";
+            $params[] = $status;
+            $types .= "s";
+        }
+        $sql .= " ORDER BY a.advance_date DESC, a.id DESC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $res;
+    }
+
+    public function saveExpenseAdvance(int $institutionId, array $data, int $userId): array {
+        $staffId = !empty($data['staff_id']) ? (int)$data['staff_id'] : null;
+        $advDate = !empty($data['advance_date']) ? $data['advance_date'] : date('Y-m-d');
+        $amount = max(0.0, (float)($data['amount'] ?? 0.0));
+        $purpose = trim($data['purpose'] ?? 'Official expense advance');
+        $notes = trim($data['notes'] ?? '');
+        $recipientName = trim($data['recipient_name'] ?? '');
+        $recipientType = in_array($data['recipient_type'] ?? '', ['staff', 'outsider'], true) ? $data['recipient_type'] : 'staff';
+        $department = trim($data['department'] ?? '');
+
+        if ($staffId && empty($recipientName)) {
+            $uStmt = $this->conn->prepare("SELECT name, designation FROM users WHERE id = ? AND institution_id = ?");
+            $uStmt->bind_param("ii", $staffId, $institutionId);
+            $uStmt->execute();
+            $uRow = $uStmt->get_result()->fetch_assoc();
+            $uStmt->close();
+            if ($uRow) {
+                $recipientName = $uRow['name'];
+                if (empty($department)) {
+                    $department = $uRow['designation'] ?? 'Staff';
+                }
+            }
+        }
+        if (empty($recipientName)) {
+            $recipientName = 'Staff Member';
+        }
+
+        if ($amount <= 0.0) {
+            throw new InvalidArgumentException("Valid advance amount is required.");
+        }
+
+        $voucherNo = sprintf("ADV-%s-%04d", date('Ym'), (time() % 9000) + 1000);
+        $bal = $amount;
+        $status = 'open';
+
+        $stmt = $this->conn->prepare("
+            INSERT INTO staff_expense_advances
+            (institution_id, staff_id, recipient_name, recipient_type, department, purpose, advance_amount, advance_date, advance_voucher_no, balance_amount, status, notes, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $stmt->bind_param("iissssdsdsssi", $institutionId, $staffId, $recipientName, $recipientType, $department, $purpose, $amount, $advDate, $voucherNo, $bal, $status, $notes, $userId);
+        $stmt->execute();
+        $newId = $this->conn->insert_id;
+        $stmt->close();
+
+        return ['success' => true, 'advance_id' => $newId, 'voucher_no' => $voucherNo];
+    }
+
+    public function settleExpenseAdvance(int $institutionId, int $advanceId, float $settleAmount, string $settleType = 'cash', ?int $payrollRunId = null, ?string $receiptNo = null, ?string $notes = null): array {
+        $stmt = $this->conn->prepare("SELECT * FROM staff_expense_advances WHERE id = ? AND institution_id = ?");
+        $stmt->bind_param("ii", $advanceId, $institutionId);
+        $stmt->execute();
+        $adv = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$adv) {
+            throw new InvalidArgumentException("Expense advance record not found.");
+        }
+
+        $settleAmount = max(0.0, $settleAmount);
+        $advAmount = (float)$adv['advance_amount'];
+        $currExpense = (float)$adv['expense_amount'];
+        $currRefund = (float)$adv['refund_amount'];
+
+        $settleDate = date('Y-m-d');
+        $voucher = $receiptNo ?: sprintf("SET-%s-%04d", date('Ym'), (time() % 9000) + 1000);
+
+        if ($settleType === 'cash') {
+            $newRefund = round($currRefund + $settleAmount, 2);
+            $newExpense = $currExpense;
+            $newBal = max(0.0, round($advAmount - ($newExpense + $newRefund), 2));
+            $newStatus = ($newBal <= 0.0) ? 'settled' : 'adjusted';
+
+            $upd = $this->conn->prepare("
+                UPDATE staff_expense_advances
+                SET refund_amount = ?, refund_date = ?, refund_voucher_no = ?, balance_amount = ?, status = ?
+                WHERE id = ? AND institution_id = ?
+            ");
+            $upd->bind_param("dssdsii", $newRefund, $settleDate, $voucher, $newBal, $newStatus, $advanceId, $institutionId);
+            $upd->execute();
+            $upd->close();
+        } else {
+            $newExpense = round($currExpense + $settleAmount, 2);
+            $newRefund = $currRefund;
+            $newBal = max(0.0, round($advAmount - ($newExpense + $newRefund), 2));
+            $newStatus = ($newBal <= 0.0) ? 'settled' : 'adjusted';
+
+            $upd = $this->conn->prepare("
+                UPDATE staff_expense_advances
+                SET expense_amount = ?, expense_date = ?, expense_voucher_no = ?, balance_amount = ?, status = ?
+                WHERE id = ? AND institution_id = ?
+            ");
+            $upd->bind_param("dssdsii", $newExpense, $settleDate, $voucher, $newBal, $newStatus, $advanceId, $institutionId);
+            $upd->execute();
+            $upd->close();
+        }
+
+        return [
+            'success'           => true,
+            'advance_id'        => $advanceId,
+            'remaining_balance' => $newBal,
+            'status'            => ($newBal <= 0.0) ? 'settled' : 'partial',
+            'db_status'         => $newStatus,
+        ];
+    }
+
+    // ==========================================
+    // 4. HISTORICAL SALARY DBF ARCHIVE
+    // ==========================================
+
+    public function searchHistoricalPayroll(int $institutionId, array $filters = [], int $page = 1, int $perPage = 50): array {
+        $where = ["institution_id = ?"];
+        $params = [$institutionId];
+        $types = "i";
+
+        if (!empty($filters['year'])) {
+            $where[] = "payroll_year = ?";
+            $params[] = (int)$filters['year'];
+            $types .= "i";
+        }
+        if (!empty($filters['month'])) {
+            $where[] = "payroll_month LIKE ?";
+            $params[] = '%' . trim($filters['month']) . '%';
+            $types .= "s";
+        }
+        if (!empty($filters['employee_code'])) {
+            $where[] = "employee_code LIKE ?";
+            $params[] = '%' . trim($filters['employee_code']) . '%';
+            $types .= "s";
+        }
+        if (!empty($filters['staff_name'])) {
+            $where[] = "staff_name LIKE ?";
+            $params[] = '%' . trim($filters['staff_name']) . '%';
+            $types .= "s";
+        }
+        if (!empty($filters['department'])) {
+            $where[] = "department LIKE ?";
+            $params[] = '%' . trim($filters['department']) . '%';
+            $types .= "s";
+        }
+        if (!empty($filters['designation'])) {
+            $where[] = "designation LIKE ?";
+            $params[] = '%' . trim($filters['designation']) . '%';
+            $types .= "s";
+        }
+
+        $whereClause = implode(" AND ", $where);
+
+        // Count total matching
+        $cntStmt = $this->conn->prepare("SELECT COUNT(*) as cnt FROM legacy_payroll_archive WHERE {$whereClause}");
+        $cntStmt->bind_param($types, ...$params);
+        $cntStmt->execute();
+        $totalRecords = (int)($cntStmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $cntStmt->close();
+
+        $offset = max(0, ($page - 1) * $perPage);
+        $sql = "SELECT * FROM legacy_payroll_archive WHERE {$whereClause} ORDER BY payroll_year DESC, month_number DESC, staff_name ASC LIMIT ? OFFSET ?";
+        $paramsWithLimit = array_merge($params, [$perPage, $offset]);
+        $typesWithLimit = $types . "ii";
+
+        $dataStmt = $this->conn->prepare($sql);
+        $dataStmt->bind_param($typesWithLimit, ...$paramsWithLimit);
+        $dataStmt->execute();
+        $records = $dataStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $dataStmt->close();
+
+        return [
+            'records'       => $records,
+            'total_records' => $totalRecords,
+            'page'          => $page,
+            'per_page'      => $perPage,
+            'total_pages'   => ceil($totalRecords / max(1, $perPage)),
+        ];
+    }
+
+    public function getHistoricalPayrollSummary(int $institutionId): array {
+        $stmt = $this->conn->prepare("
+            SELECT COUNT(*) as total_records,
+                   COUNT(DISTINCT payroll_year) as years_count,
+                   COUNT(DISTINCT employee_code) as unique_staff_count,
+                   COALESCE(SUM(total_gross), 0) as total_gross,
+                   COALESCE(SUM(net_salary), 0) as total_net,
+                   MIN(payroll_year) as earliest_year,
+                   MAX(payroll_year) as latest_year
+            FROM legacy_payroll_archive
+            WHERE institution_id = ?
+        ");
+        if (!$stmt) return [];
+        $stmt->bind_param("i", $institutionId);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+        return $res;
+    }
+
+    public function importLegacyPayrollRecord(int $institutionId, array $r): bool {
+        $sql = "INSERT INTO legacy_payroll_archive (
+            institution_id, source_table, supcode, employee_code, staff_name,
+            department, designation, cnic_no, payroll_month, payroll_year,
+            month_number, disbursement_mode, bank_account_no, basic_salary,
+            house_rent, medical_allowance, conveyance_allowance, utility_allowance,
+            morning_gross, evening_allowance, special_allowance, arrears,
+            bonus, period_load, total_gross, eobi_employee,
+            eobi_employer, sessi_amount, income_tax, provident_fund,
+            loan_deduction, excess_leave_deduction, late_joining_deduction,
+            other_deductions, total_deductions, net_salary, loan_balance,
+            casual_leaves, earned_leaves, medical_leaves, absent_days, is_special
+        ) VALUES (
+            ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?,
+            ?, ?, ?, ?,
+            ?, ?, ?, ?,
+            ?, ?, ?, ?,
+            ?, ?, ?, ?,
+            ?, ?, ?, ?,
+            ?, ?, ?,
+            ?, ?, ?, ?,
+            ?, ?, ?, ?, ?
+        )";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return false;
+
+        $sourceTable = (string)($r['source_table'] ?? $r['legacy_source_file'] ?? 'salary3');
+        $supcode     = (string)($r['supcode'] ?? $r['legacy_record_id'] ?? '');
+        $empCode     = (string)($r['employee_code'] ?? '');
+        $name        = (string)($r['staff_name'] ?? '');
+        $dept        = (string)($r['department'] ?? '');
+        $desig       = (string)($r['designation'] ?? '');
+        $cnic        = (string)($r['cnic_no'] ?? '');
+        $month       = (string)($r['payroll_month'] ?? date('F'));
+        $year        = (int)($r['payroll_year'] ?? date('Y'));
+        $mNum        = (int)($r['month_number'] ?? date('n'));
+        $mode        = (string)($r['disbursement_mode'] ?? 'Bank');
+        $accNo       = (string)($r['bank_account_no'] ?? '');
+        $basic       = (float)($r['basic_salary'] ?? 0.0);
+        $house       = (float)($r['house_rent'] ?? 0.0);
+        $med         = (float)($r['medical_allowance'] ?? 0.0);
+        $conv        = (float)($r['conveyance_allowance'] ?? 0.0);
+        $util        = (float)($r['utility_allowance'] ?? 0.0);
+        $mgross      = (float)($r['morning_gross'] ?? $basic);
+        $eve         = (float)($r['evening_allowance'] ?? 0.0);
+        $spec        = (float)($r['special_allowance'] ?? 0.0);
+        $arr         = (float)($r['arrears'] ?? 0.0);
+        $bon         = (float)($r['bonus'] ?? 0.0);
+        $load        = (float)($r['period_load'] ?? 0.0);
+        $oAllow      = (float)($r['other_allowance'] ?? 0.0);
+        $tgross      = (float)($r['total_gross'] ?? ($basic + $house + $med + $conv + $util + $eve + $spec + $arr + $bon + $load + $oAllow));
+        $eobiEmp     = (float)($r['eobi_employee'] ?? 0.0);
+        $eobiEmpr    = (float)($r['eobi_employer'] ?? 0.0);
+        $sessi       = (float)($r['sessi_amount'] ?? 0.0);
+        $tax         = (float)($r['income_tax'] ?? 0.0);
+        $pf          = (float)($r['provident_fund'] ?? 0.0);
+        $loan        = (float)($r['loan_deduction'] ?? 0.0);
+        $exLeave     = (float)($r['excess_leave_deduction'] ?? 0.0);
+        $lateJoin    = (float)($r['late_joining_deduction'] ?? 0.0);
+        $oDeduct     = (float)($r['other_deductions'] ?? 0.0);
+        $tdeduct     = (float)($r['total_deductions'] ?? ($eobiEmp + $sessi + $tax + $pf + $loan + $exLeave + $lateJoin + $oDeduct));
+        $net         = (float)($r['net_salary'] ?? max(0.0, $tgross - $tdeduct));
+        $loanBal     = (float)($r['loan_balance'] ?? 0.0);
+        $casLeaves   = (float)($r['casual_leaves'] ?? 0.0);
+        $earnLeaves  = (float)($r['earned_leaves'] ?? 0.0);
+        $medLeaves   = (float)($r['medical_leaves'] ?? 0.0);
+        $absentDays  = (float)($r['absent_days'] ?? 0.0);
+        $isSpec      = !empty($r['is_special']) ? 1 : 0;
+
+        $stmt->bind_param(
+            "issssssssiissdddddddddddddddddddddddddddii",
+            $institutionId, $sourceTable, $supcode, $empCode, $name,
+            $dept, $desig, $cnic, $month, $year,
+            $mNum, $mode, $accNo, $basic,
+            $house, $med, $conv, $util,
+            $mgross, $eve, $spec, $arr,
+            $bon, $load, $tgross, $eobiEmp,
+            $eobiEmpr, $sessi, $tax, $pf,
+            $loan, $exLeave, $lateJoin,
+            $oDeduct, $tdeduct, $net, $loanBal,
+            $casLeaves, $earnLeaves, $medLeaves, $absentDays, $isSpec
+        );
+        $ok = $stmt->execute();
+        $stmt->close();
+        return $ok;
+    }
+
+    // ==========================================
+    // 5. PRINT PRESENTATION LAYOUT DATA BUILDERS
+    // ==========================================
+
+    public function getMonthlyPayrollMasterSheet(int $institutionId, int $runId): array {
+        $runStmt = $this->conn->prepare("SELECT * FROM staff_payroll_runs WHERE id = ? AND institution_id = ?");
+        $runStmt->bind_param("ii", $runId, $institutionId);
+        $runStmt->execute();
+        $run = $runStmt->get_result()->fetch_assoc();
+        $runStmt->close();
+
+        if (!$run) {
+            throw new InvalidArgumentException("Payroll cycle not found.");
+        }
+
+        $instStmt = $this->conn->prepare("SELECT id, institution_name, institution_code, email, phone, address, city, state, postal_code, principal_name FROM institutions WHERE id = ?");
+        $instStmt->bind_param("i", $institutionId);
+        $instStmt->execute();
+        $inst = $instStmt->get_result()->fetch_assoc() ?: [];
+        $instStmt->close();
+
+        $itemStmt = $this->conn->prepare("
+            SELECT * FROM staff_payroll_items
+            WHERE institution_id = ? AND payroll_run_id = ?
+            ORDER BY department ASC, staff_name ASC
+        ");
+        $itemStmt->bind_param("ii", $institutionId, $runId);
+        $itemStmt->execute();
+        $items = $itemStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $itemStmt->close();
+
+        return [
+            'run'         => $run,
+            'institution' => $inst,
+            'items'       => $items,
+            'total_staff' => count($items),
+        ];
+    }
+
+    public function getCashPaymentSheet(int $institutionId, int $runId): array {
+        $master = $this->getMonthlyPayrollMasterSheet($institutionId, $runId);
+        $cashItems = array_filter($master['items'], function($it) {
+            return strtolower($it['disbursement_mode'] ?? '') === 'cash';
+        });
+        if (empty($cashItems) && count($master['items']) > 0) {
+            // If none explicitly tagged cash, fallback to all non-bank items
+            $cashItems = array_filter($master['items'], function($it) {
+                return empty($it['bank_account_no']) && strtolower($it['disbursement_mode'] ?? '') !== 'bank';
+            });
+        }
+        $master['items'] = array_values($cashItems);
+        $master['total_cash_staff'] = count($master['items']);
+        $master['total_cash_amount'] = array_sum(array_column($master['items'], 'net_salary'));
+        return $master;
+    }
+
+    public function getChequePaymentSheet(int $institutionId, int $runId): array {
+        $master = $this->getMonthlyPayrollMasterSheet($institutionId, $runId);
+        $chequeItems = array_filter($master['items'], function($it) {
+            return strtolower($it['disbursement_mode'] ?? '') === 'cheque';
+        });
+        $master['items'] = array_values($chequeItems);
+        $master['total_cheque_staff'] = count($master['items']);
+        $master['total_cheque_amount'] = array_sum(array_column($master['items'], 'net_salary'));
+        return $master;
+    }
+
+    public function getBankDirectCreditSheet(int $institutionId, int $runId): array {
+        $master = $this->getMonthlyPayrollMasterSheet($institutionId, $runId);
+        $bankItems = array_filter($master['items'], function($it) {
+            return !empty($it['bank_account_no']) || strtolower($it['disbursement_mode'] ?? '') === 'bank';
+        });
+        $master['items'] = array_values($bankItems);
+        $master['total_bank_staff'] = count($master['items']);
+        $master['total_bank_amount'] = array_sum(array_column($master['items'], 'net_salary'));
+        return $master;
+    }
+
+    public function getBatchPaySlips(int $institutionId, int $runId, ?array $staffIds = null): array {
+        $master = $this->getMonthlyPayrollMasterSheet($institutionId, $runId);
+        if (!empty($staffIds)) {
+            $filtered = [];
+            $sIdMap = array_flip($staffIds);
+            foreach ($master['items'] as $it) {
+                if (isset($sIdMap[(int)$it['staff_id']])) {
+                    $filtered[] = $it;
+                }
+            }
+            $master['items'] = $filtered;
+        }
+        $master['slips'] = array_map(function($it) {
+            return [
+                'item' => $it,
+                'adjustment' => null
+            ];
+        }, $master['items']);
+        return $master;
     }
 }

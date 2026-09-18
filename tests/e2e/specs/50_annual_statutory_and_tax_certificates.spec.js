@@ -124,7 +124,7 @@ test.describe('Phase 6.4 — Annual Statutory Returns & Tax Certificates QA Suit
     const hasCert = await certCard.isVisible().catch(() => false);
     if (hasCert) {
       await expect(certCard.getByText('Certificate of Collection / Deduction of Income Tax')).toBeVisible();
-      await expect(certCard.getByText('Section 149 of the Income Tax Ordinance, 2001')).toBeVisible();
+      await expect(certCard.getByText('Section 149 of the Income Tax Ordinance, 2001').first()).toBeVisible();
       await expect(certCard.getByText('Prepared By')).toBeVisible();
       await expect(certCard.getByText('Verified By')).toBeVisible();
       await expect(certCard.getByText('Authorized Signatory')).toBeVisible();
