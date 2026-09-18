@@ -194,6 +194,7 @@ class StaffService {
             'filters'                   => [
                 'role'   => $roleFilter,
                 'dept'   => $deptFilter,
+                'status' => $statusFilter,
                 'search' => $search,
                 'sort'   => $sortBy,
                 'order'  => $sortOrder

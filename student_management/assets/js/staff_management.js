@@ -10,6 +10,12 @@
     window.getCsrf = window.getCsrf || ((form) => form ? (form.querySelector('input[name=csrf_token]')?.value || window.currentCsrfToken) : (window.currentCsrfToken || ''));
     var _modAdd, _modEdit;
 
+    const syncRenderedStaffStatusFilter = () => {
+        const el = document.getElementById('staffStatusFilter');
+        if (el && el.dataset.currentStatus) el.value = el.dataset.currentStatus;
+    };
+    syncRenderedStaffStatusFilter();
+
     const triggerStaffSearch = () => {
         if ($('.modal.show').length > 0) return;
         loadStaffList(1);
@@ -25,7 +31,7 @@
             }
         });
 
-        $(document).on('change.staffManagementFilters', '#roleFilter, #deptFilter, #statusFilter', function() {
+        $(document).on('change.staffManagementFilters', '#roleFilter, #deptFilter, #staffStatusFilter', function() {
             if ($('.modal.show').length > 0) return;
             loadStaffList(1);
         });
@@ -53,7 +59,7 @@
 
         var role = (r !== '' && r !== undefined) ? r : ($('#roleFilter').val() || '');
         var dept = (d !== '' && d !== undefined) ? d : ($('#deptFilter').val() || '');
-        var status = (st !== '' && st !== undefined) ? st : ($('#statusFilter').val() || 'active');
+        var status = (st !== '' && st !== undefined) ? st : ($('#staffStatusFilter').val() || 'active');
         var search = (s !== undefined) ? s : ($('#staffSearchInput').val() || '');
         var curSort = sort || (window.currentStaffSort || 'u.created_at');
         var curOrder = order || (window.currentStaffOrder || 'DESC');
@@ -67,7 +73,7 @@
     function resetFilters() {
         $('#roleFilter').val('');
         $('#deptFilter').val('');
-        $('#statusFilter').val('active');
+        $('#staffStatusFilter').val('active');
         $('#staffSearchInput').val('');
         loadStaffList(1, '', '', 'active', '', 'u.created_at', 'DESC');
     }
@@ -358,7 +364,7 @@
                     });
                 }
                 setTimeout(() => {
-                    loadStaffList(1, undefined, undefined, formData.get('staff_status') || undefined);
+                    loadStaffList(1);
                 }, 250);
             } else {
                 if (typeof showToast === 'function') showToast(data.message || "Error updating staff.", "danger");
@@ -491,6 +497,7 @@
     function initStaffManagement() {
         _modAdd = null;
         _modEdit = null;
+        syncRenderedStaffStatusFilter();
 
         var phoneConfig = {
             separateDialCode: true,
@@ -763,11 +770,12 @@
             e.preventDefault();
 
             if (action === 'sort') {
+                const curStatus = el.dataset.status || $('#staffStatusFilter').val() || 'active';
                 window.loadStaffList(
                     Number(el.dataset.page || 1),
                     el.dataset.role || '',
                     el.dataset.dept || '',
-                    el.dataset.status || '',
+                    curStatus,
                     el.dataset.search || '',
                     el.dataset.sort || '',
                     el.dataset.order || ''

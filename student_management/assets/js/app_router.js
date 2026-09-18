@@ -418,6 +418,9 @@
           $('.modal-backdrop').remove();
           $('body').removeClass('modal-open').css({ 'overflow': '', 'padding-right': '' });
           $('#module-content').html(readyResponse);
+          $('#module-content select[data-current-status]').each(function () {
+            if (this.dataset.currentStatus) this.value = this.dataset.currentStatus;
+          });
           if (typeof window.enhanceSearchBoxes === 'function') {
             window.enhanceSearchBoxes($('#module-content')[0]);
           }

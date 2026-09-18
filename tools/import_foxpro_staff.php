@@ -55,6 +55,9 @@ try {
     echo "  Total Records in DBF:         " . $result['total_dbf_records'] . "\n";
     echo "  Active Records:               " . $result['active_records'] . "\n";
     echo "  Deleted Records (Skipped):    " . $result['deleted_records'] . "\n";
+    if (!empty($result['active_roster_path'])) {
+        echo "  Active Payroll Roster:        " . $result['active_roster_path'] . "\n";
+    }
     echo "  Deduplicated Unique Staff:    " . $result['unique_individuals'] . "\n";
     echo "  Within-DBF Re-appointments:   " . count($result['duplicate_renewal_groups']) . " individuals (" . (count($result['duplicate_renewal_groups']) * 2) . " records consolidated)\n\n";
 

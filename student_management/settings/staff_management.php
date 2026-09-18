@@ -57,6 +57,7 @@ $role_default_designations = $overview['role_default_designations'] ?? [];
 $available_designations    = $overview['available_designations'] ?? [];
 $full_modules_list         = $overview['full_modules_list'];
 $filters                   = $overview['filters'];
+$filters['status']         = $overview['filters']['status'] ?? ($filters['status'] ?? 'active');
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
 ?>

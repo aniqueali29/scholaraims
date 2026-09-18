@@ -5285,12 +5285,80 @@ class PayrollService {
         ];
     }
 
+    private function normalizeFoxProStaffName(string $name): string {
+        $name = trim($name);
+        $name = preg_replace('/^(mr\.|mrs\.|ms\.|miss\.|dr\.|engr\.|syed)\s+/i', '', $name);
+        return strtolower(preg_replace('/[^a-z0-9]/i', '', (string)$name));
+    }
+
+    private function getFoxProStaffMatchKeys(array $row): array {
+        $keys = [];
+        $cnic = preg_replace('/[^0-9]/', '', (string)(($row['CCNIC_NO'] ?? '') ?: ($row['CNIC_NO'] ?? '')));
+        if (strlen($cnic) >= 13) {
+            $keys[] = "CNIC:$cnic";
+        }
+
+        $empId = trim((string)($row['EMP_ID'] ?? ''));
+        if ($empId !== '') {
+            $keys[] = "EMP:$empId";
+        }
+
+        $supcode = trim((string)($row['SUPCODE'] ?? ''));
+        if ($supcode !== '') {
+            $keys[] = "SUP:$supcode";
+        }
+
+        $name = $this->normalizeFoxProStaffName((string)($row['NAME'] ?? ''));
+        if ($name !== '') {
+            $keys[] = "NAME:$name";
+        }
+
+        return array_values(array_unique($keys));
+    }
+
+    private function getFoxProActiveRosterKeys(?string $rosterPath): array {
+        if (!$rosterPath || !file_exists($rosterPath)) {
+            return [];
+        }
+
+        $parsed = $this->parseDbfFile($rosterPath);
+        $keys = [];
+        foreach ($parsed['records'] as $row) {
+            if (!empty($row['_is_deleted'])) {
+                continue;
+            }
+            foreach ($this->getFoxProStaffMatchKeys($row) as $key) {
+                $keys[$key] = true;
+            }
+        }
+
+        return $keys;
+    }
+
+    private function foxProRecordInRoster(array $row, array $activeRosterKeys): bool {
+        foreach ($this->getFoxProStaffMatchKeys($row) as $key) {
+            if (isset($activeRosterKeys[$key])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Audit and analyze FoxPro staff import (dry-run)
      */
     public function analyzeFoxProStaffImport(int $institutionId, string $dbfPath, array $options = []): array {
         $parsed = $this->parseDbfFile($dbfPath);
         $records = $parsed['records'];
+        $activeRosterPath = $options['active_roster_path'] ?? null;
+        if (!$activeRosterPath) {
+            $candidateRosterPath = dirname($dbfPath) . DIRECTORY_SEPARATOR . 'salary2.DBF';
+            if (file_exists($candidateRosterPath)) {
+                $activeRosterPath = $candidateRosterPath;
+            }
+        }
+        $activeRosterKeys = $this->getFoxProActiveRosterKeys($activeRosterPath);
+        $hasActiveRoster = !empty($activeRosterKeys);
 
         // Load existing staff users
         $stmt = $this->conn->prepare("
@@ -5455,7 +5523,9 @@ class PayrollService {
                 'pf_ok' => ($primary['PF_OK'] ?? '') === 'T',
                 'disbursement_mode' => in_array(ucfirst(strtolower($primary['MODE'] ?? '')), ['Bank', 'Cash', 'Cheque'], true) ? ucfirst(strtolower($primary['MODE'])) : 'Bank',
                 'bank_account_no' => $primary['ACC_NO'] ?? '',
-                'is_left' => ($primary['STATUS'] ?? '') === 'L',
+                'is_left' => $hasActiveRoster
+                    ? !$this->foxProRecordInRoster($primary, $activeRosterKeys)
+                    : strtoupper(trim((string)($primary['STATUS'] ?? ''))) === 'L',
                 'address' => $primary['ADDRESS'] ?? ''
             ];
 
@@ -5485,10 +5555,10 @@ class PayrollService {
         $leftStaffCount = 0;
         $activeStaffCount = 0;
         foreach ($matchedStaff as $m) {
-            if (!empty($m['profile']['is_left']) || ($m['existing_staff_status'] ?? '') === 'left') {
-                $leftStaffCount++;
-            } elseif (($m['existing_staff_status'] ?? '') === 'inactive') {
+            if (($m['existing_staff_status'] ?? '') === 'inactive') {
                 // Preserved as inactive
+            } elseif (!empty($m['profile']['is_left']) || ($m['existing_staff_status'] ?? '') === 'left') {
+                $leftStaffCount++;
             } else {
                 $activeStaffCount++;
             }
@@ -5513,6 +5583,7 @@ class PayrollService {
             'new_staff' => $newStaff,
             'active_staff_count' => $activeStaffCount,
             'left_staff_count' => $leftStaffCount,
+            'active_roster_path' => $hasActiveRoster ? $activeRosterPath : null,
             'missing_cnic_count' => count($missingCnic),
             'missing_cnic' => $missingCnic,
             'missing_code_count' => count($missingCode),
@@ -5605,13 +5676,17 @@ class PayrollService {
                 $existingStatus = $matched['existing_staff_status'] ?? 'active';
                 $existingBlocked = (int)($matched['existing_blocked'] ?? 0);
 
-                if (!empty($p['is_left'])) {
+                if ($existingStatus === 'inactive') {
+                    // Do not reclassify a manually inactive staff member during FoxPro sync
+                    $matchedStaffStatus = 'inactive';
+                    $matchedBlocked = $existingBlocked;
+                } elseif (!empty($p['is_left'])) {
                     // FoxPro confirms staff departed -> map to left and blocked
                     $matchedStaffStatus = 'left';
                     $matchedBlocked = 1;
-                } elseif (in_array($existingStatus, ['inactive', 'left'], true)) {
-                    // Do not reactivate a manually inactive or departed staff member
-                    $matchedStaffStatus = $existingStatus;
+                } elseif ($existingStatus === 'left') {
+                    // Do not reactivate a departed staff member unless explicitly restored in ScholarAIMS
+                    $matchedStaffStatus = 'left';
                     $matchedBlocked = $existingBlocked;
                 } else {
                     $matchedStaffStatus = 'active';

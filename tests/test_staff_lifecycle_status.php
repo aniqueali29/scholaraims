@@ -322,6 +322,8 @@ try {
         ['SUPCODE' => 'DEV_FP_04', 'EMP_ID' => 'EMP-D04', 'NAME' => 'DEV_TEST_Admin_Protection', 'CCNIC_NO' => '42201-7777777-4', 'CNIC_NO' => '42201-7777777-4', 'MOBILE_1' => '03001234570', 'DESIG' => 'System Director', 'DATE_J' => '20210101', 'BASIC1' => '99000.00', 'TOTAL_SAL1' => '99000.00', 'STATUS' => 'L'],
         // Record 5 matches DEV_TEST_Owner_Protection by CNIC, and FoxPro row says STATUS = 'L' (attempting to mark departed/blocked)
         ['SUPCODE' => 'DEV_FP_05', 'EMP_ID' => 'EMP-D05', 'NAME' => 'DEV_TEST_Owner_Protection', 'CCNIC_NO' => '42201-7777777-5', 'CNIC_NO' => '42201-7777777-5', 'MOBILE_1' => '03001234571', 'DESIG' => 'School Owner', 'DATE_J' => '20210101', 'BASIC1' => '150000.00', 'TOTAL_SAL1' => '150000.00', 'STATUS' => 'L'],
+        // Record 6 is in employee master but missing from the active salary roster, so it is treated as left.
+        ['SUPCODE' => 'DEV_FP_06', 'EMP_ID' => 'EMP-D06', 'NAME' => 'DEV_TEST_FoxPro_Roster_Left', 'CCNIC_NO' => '42201-7777777-6', 'CNIC_NO' => '42201-7777777-6', 'MOBILE_1' => '03001234572', 'DESIG' => 'Lab Assistant', 'DATE_J' => '20190101', 'BASIC1' => '42000.00', 'TOTAL_SAL1' => '42000.00', 'STATUS' => 'A'],
     ];
     $hLen = 32 + (count($synthFields) * 32) + 1;
     $rLen = 1;
@@ -335,26 +337,43 @@ try {
     fwrite($sFp, "\x0D");
     foreach ($synthRecords as $sr) {
         $line = ' ';
-        foreach ($synthFields as $sf) $line .= str_pad(substr((string)$sr[$sf['name']], 0, $sf['len']), $sf['len'], ' ');
+        foreach ($synthFields as $sf) $line .= str_pad(substr((string)($sr[$sf['name']] ?? ''), 0, $sf['len']), $sf['len'], ' ');
         fwrite($sFp, $line);
     }
     fwrite($sFp, "\x1A");
     fclose($sFp);
 
-    $parsedAnalysis = $payrollService->analyzeFoxProStaffImport($institutionId, $syntheticDbfPath);
+    $syntheticRosterPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'test_salary_roster_' . uniqid() . '.dbf';
+    $sRoster = fopen($syntheticRosterPath, 'wb');
+    fwrite($sRoster, pack('CCCCVvv', 0x03, 24, 9, 18, 1, $hLen, $rLen) . str_repeat("\x00", 20));
+    foreach ($synthFields as $sf) {
+        $fn = str_pad(substr($sf['name'], 0, 10), 11, "\x00");
+        fwrite($sRoster, $fn . $sf['type'] . pack('V', 0) . chr($sf['len']) . chr($sf['dec']) . str_repeat("\x00", 14));
+    }
+    fwrite($sRoster, "\x0D");
+    $line = ' ';
+    foreach ($synthFields as $sf) $line .= str_pad(substr((string)($synthRecords[0][$sf['name']] ?? ''), 0, $sf['len']), $sf['len'], ' ');
+    fwrite($sRoster, $line);
+    fwrite($sRoster, "\x1A");
+    fclose($sRoster);
+
+    $parsedAnalysis = $payrollService->analyzeFoxProStaffImport($institutionId, $syntheticDbfPath, ['active_roster_path' => $syntheticRosterPath]);
     expectTrue($parsedAnalysis['active_staff_count'] === 1, "analyzeFoxProStaffImport counted exactly 1 active new staff");
-    expectTrue($parsedAnalysis['left_staff_count'] === 3, "analyzeFoxProStaffImport counted 3 left new staff (Record 2 + Records 4 & 5 non-staff treated as new)");
+    expectTrue($parsedAnalysis['left_staff_count'] === 4, "analyzeFoxProStaffImport counted 4 left new staff (STATUS='L' rows + missing-from-roster row)");
 
     // CRITICAL: Ensure admin and owner users were NOT loaded into matched_existing staff
     $matchedExistingUserIds = array_column($parsedAnalysis['matched_existing'], 'existing_user_id');
     expectTrue(!in_array($adminProtectId, $matchedExistingUserIds, true), "Admin user is strictly excluded from matched existing staff candidates");
     expectTrue(!in_array($ownerProtectId, $matchedExistingUserIds, true), "Owner user is strictly excluded from matched existing staff candidates");
 
-    $fpImportResult = $payrollService->executeFoxProStaffImport($institutionId, $syntheticDbfPath, ['execute' => true]);
+    $fpImportResult = $payrollService->executeFoxProStaffImport($institutionId, $syntheticDbfPath, ['execute' => true, 'active_roster_path' => $syntheticRosterPath]);
     expectTrue($fpImportResult['executed'] === true, "executeFoxProStaffImport processed rows with executed = true");
 
     if (file_exists($syntheticDbfPath)) {
         unlink($syntheticDbfPath);
+    }
+    if (file_exists($syntheticRosterPath)) {
+        unlink($syntheticRosterPath);
     }
 
     // Verify new staff imports in users table
@@ -372,8 +391,16 @@ try {
     $fpStmt2->close();
     if ($fpLeft) $createdUserIds[] = (int)$fpLeft['id'];
 
+    $fpStmt3 = $conn->prepare("SELECT id, staff_status, blocked FROM users WHERE institution_id = ? AND name = 'DEV_TEST_FoxPro_Roster_Left'");
+    $fpStmt3->bind_param("i", $institutionId);
+    $fpStmt3->execute();
+    $fpDeletedLeft = $fpStmt3->get_result()->fetch_assoc();
+    $fpStmt3->close();
+    if ($fpDeletedLeft) $createdUserIds[] = (int)$fpDeletedLeft['id'];
+
     expectTrue($fpActive && $fpActive['staff_status'] === 'active' && (int)$fpActive['blocked'] === 0, "FoxPro active row mapped to staff_status='active' and blocked=0");
     expectTrue($fpLeft && $fpLeft['staff_status'] === 'left' && (int)$fpLeft['blocked'] === 1, "FoxPro STATUS='L' row mapped to staff_status='left' and blocked=1");
+    expectTrue($fpDeletedLeft && $fpDeletedLeft['staff_status'] === 'left' && (int)$fpDeletedLeft['blocked'] === 1, "FoxPro employee missing from active salary roster mapped to staff_status='left' and blocked=1");
 
     // Track any newly inserted users created for Records 4 & 5 so teardown cleans them
     $newStaffAdminFp = $conn->query("SELECT id FROM users WHERE institution_id = $institutionId AND name = 'DEV_TEST_Admin_Protection' AND id != $adminProtectId");
