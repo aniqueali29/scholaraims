@@ -101,43 +101,11 @@ echo "Detected Fields (" . count($fields) . "):\n";
 $fieldNames = array_column($fields, 'name');
 echo implode(', ', $fieldNames) . "\n\n";
 
-// 3. Prepare Database Insert Statement if executing
-$insertStmt = null;
-if (!$dryRun) {
-    $sql = "INSERT INTO legacy_payroll_archive (
-        institution_id, source_table, supcode, employee_code, staff_name,
-        department, designation, cnic_no, payroll_month, payroll_year,
-        month_number, disbursement_mode, bank_account_no, basic_salary,
-        house_rent, medical_allowance, conveyance_allowance, utility_allowance,
-        morning_gross, evening_allowance, special_allowance, arrears,
-        bonus, period_load, total_gross, eobi_employee,
-        eobi_employer, sessi_amount, income_tax, provident_fund,
-        loan_deduction, excess_leave_deduction, late_joining_deduction,
-        other_deductions, total_deductions, net_salary, loan_balance,
-        casual_leaves, earned_leaves, medical_leaves, absent_days, is_special
-    ) VALUES (
-        ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?, ?, ?
-    )";
-    $insertStmt = $conn->prepare($sql);
-    if (!$insertStmt) {
-        echo "ERROR preparing insert statement: " . $conn->error . "\n";
-        fclose($handle);
-        exit(1);
-    }
-}
-
+$payrollService = new PayrollService($conn);
 $processed = 0;
 $skippedDeleted = 0;
 $inserted = 0;
+$resolvedCount = 0;
 $baseFileName = basename($filePath);
 
 if (!$dryRun) {
@@ -227,40 +195,76 @@ while (!feof($handle) && ($sampleLimit <= 0 || $processed < $sampleLimit)) {
     $absentDays = (float)$findVal(['ABSENT_M', 'ABSENT_DAYS'], 0.0);
     $isSpec = !empty($record['SEP']) || !empty($record['SPECIAL']) ? 1 : 0;
 
+    $resolvedStaffId = $payrollService->resolveLegacyStaffId($institutionId, $supcode, $empCode, $baseFileName);
+    if ($resolvedStaffId) {
+        $resolvedCount++;
+    }
+
     if ($dryRun) {
         if ($processed <= 5 || $processed % 1000 === 0) {
-            echo "Record #$processed: [$empCode] $empName | Period: $month $year | Gross: $gross | Net: $net\n";
+            $linkInfo = $resolvedStaffId ? " -> Linked Staff #$resolvedStaffId" : " -> Unlinked";
+            echo "Record #$processed: [$empCode] $empName$linkInfo | Period: $month $year | Gross: $gross | Net: $net\n";
         }
     } else {
-        $insertStmt->bind_param(
-            "issssssssiissdddddddddddddddddddddddddddii",
-            $institutionId, $baseFileName, $supcode, $empCode, $empName,
-            $dept, $desig, $cnic, $month, $year,
-            $mNum, $mode, $accNo, $basic,
-            $house, $med, $conv, $util,
-            $morningGross, $eve, $spec, $arrears,
-            $bonus, $pLoad, $gross, $eobiEmp,
-            $eobiEmpr, $sessi, $tax, $pf,
-            $loan, $exLeave, $lateJoin,
-            $otherDed, $totDed, $net, $loanBal,
-            $casLeaves, $earnLeaves, $medLeaves, $absentDays, $isSpec
-        );
-        $insertStmt->execute();
-        $inserted++;
+        $recordData = [
+            'source_table'           => $baseFileName,
+            'staff_id'               => $resolvedStaffId,
+            'supcode'                => $supcode,
+            'employee_code'          => $empCode,
+            'staff_name'             => $empName,
+            'department'             => $dept,
+            'designation'            => $desig,
+            'cnic_no'                => $cnic,
+            'payroll_month'          => $month,
+            'payroll_year'           => $year,
+            'month_number'           => $mNum,
+            'disbursement_mode'      => $mode,
+            'bank_account_no'        => $accNo,
+            'basic_salary'           => $basic,
+            'house_rent'             => $house,
+            'medical_allowance'      => $med,
+            'conveyance_allowance'   => $conv,
+            'utility_allowance'      => $util,
+            'morning_gross'          => $morningGross,
+            'evening_allowance'      => $eve,
+            'special_allowance'      => $spec,
+            'arrears'                => $arrears,
+            'bonus'                  => $bonus,
+            'period_load'            => $pLoad,
+            'total_gross'            => $gross,
+            'eobi_employee'          => $eobiEmp,
+            'eobi_employer'          => $eobiEmpr,
+            'sessi_amount'           => $sessi,
+            'income_tax'             => $tax,
+            'provident_fund'         => $pf,
+            'loan_deduction'         => $loan,
+            'excess_leave_deduction' => $exLeave,
+            'late_joining_deduction' => $lateJoin,
+            'other_deductions'       => $otherDed,
+            'total_deductions'       => $totDed,
+            'net_salary'             => $net,
+            'loan_balance'           => $loanBal,
+            'casual_leaves'          => $casLeaves,
+            'earned_leaves'          => $earnLeaves,
+            'medical_leaves'         => $medLeaves,
+            'absent_days'            => $absentDays,
+            'is_special'             => $isSpec
+        ];
 
-        if ($inserted % 500 === 0) {
+        if ($payrollService->importLegacyPayrollRecord($institutionId, $recordData)) {
+            $inserted++;
+        }
+
+        if ($inserted % 500 === 0 && $inserted > 0) {
             $conn->commit();
             $conn->begin_transaction();
-            echo "Committed $inserted records...\n";
+            echo "Committed $inserted records ($resolvedCount linked to staff)...\n";
         }
     }
 }
 
 if (!$dryRun) {
     $conn->commit();
-    if ($insertStmt) {
-        $insertStmt->close();
-    }
 }
 
 fclose($handle);
@@ -269,6 +273,7 @@ echo "\n------------------------------------------------\n";
 echo "Finished processing $filePath\n";
 echo "Total Records Scanned: $processed\n";
 echo "Deleted Skipped:       $skippedDeleted\n";
+echo "Staff Linkages Found:  $resolvedCount\n";
 if (!$dryRun) {
     echo "Records Inserted:      $inserted\n";
 }

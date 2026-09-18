@@ -22,6 +22,8 @@ require_once __DIR__ . '/security.php';
 class PayrollService {
     private mysqli $conn;
     private ?array $lastAccountingResult = null;
+    private array $legacyAliasCache = [];
+    private ?mysqli_stmt $legacyArchiveInsertStmt = null;
 
     public function __construct(mysqli $conn) {
         $this->conn = $conn;
@@ -3473,12 +3475,29 @@ class PayrollService {
      * @return array
      */
     public function getStaffAnnualTaxCertificate(int $institutionId, int $arg2, int $arg3, string $periodType = 'calendar'): array {
-        if ($arg2 > 1900) {
+        if ($arg2 >= 1970 && $arg2 <= 2100 && ($arg3 < 1970 || $arg3 > 2100)) {
             $year = $arg2;
             $staffId = $arg3;
-        } else {
+        } elseif ($arg3 >= 1970 && $arg3 <= 2100 && ($arg2 < 1970 || $arg2 > 2100)) {
             $staffId = $arg2;
             $year = $arg3;
+        } else {
+            // Check if $arg2 exists as a user in this institution
+            $uCheck = $this->conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ?");
+            $isArg2User = false;
+            if ($uCheck) {
+                $uCheck->bind_param("ii", $arg2, $institutionId);
+                $uCheck->execute();
+                $isArg2User = $uCheck->get_result()->num_rows > 0;
+                $uCheck->close();
+            }
+            if ($isArg2User) {
+                $staffId = $arg2;
+                $year = $arg3;
+            } else {
+                $year = $arg2;
+                $staffId = $arg3;
+            }
         }
 
         $isFiscal = ($periodType === 'fiscal');
@@ -4769,6 +4788,11 @@ class PayrollService {
             $params[] = '%' . trim($filters['designation']) . '%';
             $types .= "s";
         }
+        if (!empty($filters['staff_id'])) {
+            $where[] = "staff_id = ?";
+            $params[] = (int)$filters['staff_id'];
+            $types .= "i";
+        }
 
         $whereClause = implode(" AND ", $where);
 
@@ -4804,6 +4828,8 @@ class PayrollService {
             SELECT COUNT(*) as total_records,
                    COUNT(DISTINCT payroll_year) as years_count,
                    COUNT(DISTINCT employee_code) as unique_staff_count,
+                   COUNT(DISTINCT staff_id) as linked_staff_count,
+                   COUNT(CASE WHEN staff_id IS NOT NULL THEN 1 END) as linked_records_count,
                    COALESCE(SUM(total_gross), 0) as total_gross,
                    COALESCE(SUM(net_salary), 0) as total_net,
                    MIN(payroll_year) as earliest_year,
@@ -4819,9 +4845,206 @@ class PayrollService {
         return $res;
     }
 
+    /**
+     * Persist legacy alias mapping for a staff user (multi-SUPCODE renewals and EMP_ID).
+     */
+    public function recordStaffLegacyAliases(
+        int $institutionId,
+        int $staffId,
+        array $supcodes,
+        ?string $primarySupcode = null,
+        ?string $empId = null,
+        string $source = 'foxpro'
+    ): int {
+        if ($institutionId <= 0 || $staffId <= 0) {
+            return 0;
+        }
+
+        $stmt = $this->conn->prepare("
+            INSERT INTO payroll_staff_legacy_aliases (
+                institution_id, staff_id, legacy_source, legacy_code_type, legacy_code, is_primary
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                staff_id = VALUES(staff_id),
+                is_primary = VALUES(is_primary)
+        ");
+        if (!$stmt) {
+            return 0;
+        }
+
+        $recorded = 0;
+        $cleanPrimarySup = trim((string)$primarySupcode);
+
+        // 1. Persist SUPCODE aliases
+        $processedCodes = [];
+        foreach ($supcodes as $code) {
+            $codeStr = trim((string)$code);
+            if ($codeStr === '' || isset($processedCodes[$codeStr])) {
+                continue;
+            }
+            $processedCodes[$codeStr] = true;
+            $isPrimary = ($codeStr === $cleanPrimarySup || (empty($cleanPrimarySup) && $recorded === 0)) ? 1 : 0;
+            $codeType = 'SUPCODE';
+
+            $stmt->bind_param("iisssi", $institutionId, $staffId, $source, $codeType, $codeStr, $isPrimary);
+            if ($stmt->execute()) {
+                $recorded++;
+            }
+        }
+
+        // Ensure primary supcode is recorded if provided and not in supcodes array
+        if ($cleanPrimarySup !== '' && !isset($processedCodes[$cleanPrimarySup])) {
+            $isPrimary = 1;
+            $codeType = 'SUPCODE';
+            $stmt->bind_param("iisssi", $institutionId, $staffId, $source, $codeType, $cleanPrimarySup, $isPrimary);
+            if ($stmt->execute()) {
+                $recorded++;
+            }
+        }
+
+        // 2. Persist EMP_ID alias
+        $cleanEmpId = trim((string)$empId);
+        if ($cleanEmpId !== '') {
+            $isPrimary = 1;
+            $codeType = 'EMP_ID';
+            $stmt->bind_param("iisssi", $institutionId, $staffId, $source, $codeType, $cleanEmpId, $isPrimary);
+            if ($stmt->execute()) {
+                $recorded++;
+            }
+        }
+
+        $stmt->close();
+
+        // Invalidate alias cache for this tenant
+        unset($this->legacyAliasCache[$institutionId]);
+
+        return $recorded;
+    }
+
+    /**
+     * Retrieve all legacy aliases recorded for a staff user.
+     */
+    public function getStaffLegacyAliases(int $institutionId, int $staffId): array {
+        $stmt = $this->conn->prepare("
+            SELECT id, institution_id, staff_id, legacy_source, legacy_code_type, legacy_code, is_primary, created_at
+            FROM payroll_staff_legacy_aliases
+            WHERE institution_id = ? AND staff_id = ?
+            ORDER BY legacy_code_type ASC, is_primary DESC, legacy_code ASC
+        ");
+        if (!$stmt) return [];
+        $stmt->bind_param("ii", $institutionId, $staffId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    /**
+     * Resolve a ScholarAIMS staff_id from legacy FoxPro SUPCODE or employee code.
+     */
+    public function resolveLegacyStaffId(int $institutionId, ?string $supcode = null, ?string $empCode = null, string $source = 'foxpro'): ?int {
+        if ($institutionId <= 0) {
+            return null;
+        }
+
+        $cleanSupcode = trim((string)$supcode);
+        $cleanEmpCode = trim((string)$empCode);
+
+        if ($cleanSupcode === '' && $cleanEmpCode === '') {
+            return null;
+        }
+
+        // Lazy load alias cache for institution
+        if (!isset($this->legacyAliasCache[$institutionId])) {
+            $this->legacyAliasCache[$institutionId] = [
+                'SUPCODE' => [],
+                'EMP_ID'  => [],
+            ];
+            $stmt = $this->conn->prepare("
+                SELECT legacy_source, legacy_code_type, legacy_code, staff_id
+                FROM payroll_staff_legacy_aliases
+                WHERE institution_id = ?
+            ");
+            if ($stmt) {
+                $stmt->bind_param("i", $institutionId);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                while ($row = $res->fetch_assoc()) {
+                    $type = $row['legacy_code_type'];
+                    $src = $row['legacy_source'];
+                    $code = $row['legacy_code'];
+                    $sid = (int)$row['staff_id'];
+                    $this->legacyAliasCache[$institutionId][$type][$src][$code] = $sid;
+                    $this->legacyAliasCache[$institutionId][$type]['*'][$code] = $sid;
+                }
+                $stmt->close();
+            }
+        }
+
+        $cache = $this->legacyAliasCache[$institutionId];
+
+        // 1. Try SUPCODE candidates in aliases
+        if ($cleanSupcode !== '') {
+            $supCandidates = [$cleanSupcode];
+            if (ctype_digit($cleanSupcode)) {
+                $supCandidates[] = (string)(int)$cleanSupcode;
+                $supCandidates[] = str_pad((string)(int)$cleanSupcode, 3, '0', STR_PAD_LEFT);
+                $supCandidates = array_unique($supCandidates);
+            }
+            foreach ($supCandidates as $sc) {
+                if (isset($cache['SUPCODE'][$source][$sc])) {
+                    return $cache['SUPCODE'][$source][$sc];
+                }
+                if (isset($cache['SUPCODE']['*'][$sc])) {
+                    return $cache['SUPCODE']['*'][$sc];
+                }
+            }
+        }
+
+        // 2. Try EMP_ID candidates in aliases
+        if ($cleanEmpCode !== '') {
+            if (isset($cache['EMP_ID'][$source][$cleanEmpCode])) {
+                return $cache['EMP_ID'][$source][$cleanEmpCode];
+            }
+            if (isset($cache['EMP_ID']['*'][$cleanEmpCode])) {
+                return $cache['EMP_ID']['*'][$cleanEmpCode];
+            }
+        }
+
+        // 3. Fallback: match against staff_salary_structures.employee_code
+        if ($cleanEmpCode !== '') {
+            $stmt = $this->conn->prepare("
+                SELECT staff_id FROM staff_salary_structures
+                WHERE institution_id = ? AND employee_code = ?
+                LIMIT 1
+            ");
+            if ($stmt) {
+                $stmt->bind_param("is", $institutionId, $cleanEmpCode);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!empty($row['staff_id'])) {
+                    $sid = (int)$row['staff_id'];
+                    $this->legacyAliasCache[$institutionId]['EMP_ID'][$source][$cleanEmpCode] = $sid;
+                    $this->legacyAliasCache[$institutionId]['EMP_ID']['*'][$cleanEmpCode] = $sid;
+                    return $sid;
+                }
+            }
+        }
+
+        return null;
+    }
+
     public function importLegacyPayrollRecord(int $institutionId, array $r): bool {
+        $sourceTable = (string)($r['source_table'] ?? $r['legacy_source_file'] ?? 'salary3');
+        $supcode     = (string)($r['supcode'] ?? $r['legacy_record_id'] ?? '');
+        $empCode     = (string)($r['employee_code'] ?? '');
+
+        // Resolve staff_id if not provided
+        $staffId = !empty($r['staff_id']) ? (int)$r['staff_id'] : $this->resolveLegacyStaffId($institutionId, $supcode, $empCode, $sourceTable);
+
         $sql = "INSERT INTO legacy_payroll_archive (
-            institution_id, source_table, supcode, employee_code, staff_name,
+            institution_id, staff_id, source_table, supcode, employee_code, staff_name,
             department, designation, cnic_no, payroll_month, payroll_year,
             month_number, disbursement_mode, bank_account_no, basic_salary,
             house_rent, medical_allowance, conveyance_allowance, utility_allowance,
@@ -4832,7 +5055,7 @@ class PayrollService {
             other_deductions, total_deductions, net_salary, loan_balance,
             casual_leaves, earned_leaves, medical_leaves, absent_days, is_special
         ) VALUES (
-            ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?,
             ?, ?, ?, ?,
             ?, ?, ?, ?,
@@ -4844,7 +5067,10 @@ class PayrollService {
             ?, ?, ?, ?, ?
         )";
 
-        $stmt = $this->conn->prepare($sql);
+        if (!$this->legacyArchiveInsertStmt) {
+            $this->legacyArchiveInsertStmt = $this->conn->prepare($sql);
+        }
+        $stmt = $this->legacyArchiveInsertStmt;
         if (!$stmt) return false;
 
         $sourceTable = (string)($r['source_table'] ?? $r['legacy_source_file'] ?? 'salary3');
@@ -4891,8 +5117,8 @@ class PayrollService {
         $isSpec      = !empty($r['is_special']) ? 1 : 0;
 
         $stmt->bind_param(
-            "issssssssiissdddddddddddddddddddddddddddii",
-            $institutionId, $sourceTable, $supcode, $empCode, $name,
+            "iissssssssiissddddddddddddddddddddddddddddi",
+            $institutionId, $staffId, $sourceTable, $supcode, $empCode, $name,
             $dept, $desig, $cnic, $month, $year,
             $mNum, $mode, $accNo, $basic,
             $house, $med, $conv, $util,
@@ -4903,9 +5129,7 @@ class PayrollService {
             $oDeduct, $tdeduct, $net, $loanBal,
             $casLeaves, $earnLeaves, $medLeaves, $absentDays, $isSpec
         );
-        $ok = $stmt->execute();
-        $stmt->close();
-        return $ok;
+        return $stmt->execute();
     }
 
     // ==========================================
@@ -5219,14 +5443,14 @@ class PayrollService {
                 'role' => strtoupper($primary['NATURE'] ?? '') === 'T' ? 'teacher' : 'staff',
                 'joining_date' => !empty($primary['DATE_J']) && strlen($primary['DATE_J']) === 8 ? (substr($primary['DATE_J'], 0, 4) . '-' . substr($primary['DATE_J'], 4, 2) . '-' . substr($primary['DATE_J'], 6, 2)) : null,
                 'dob' => !empty($primary['BIRTH_DATE']) && strlen($primary['BIRTH_DATE']) === 8 ? (substr($primary['BIRTH_DATE'], 0, 4) . '-' . substr($primary['BIRTH_DATE'], 4, 2) . '-' . substr($primary['BIRTH_DATE'], 6, 2)) : null,
-                'gross_salary' => (float)($primary['TOTAL_SAL1'] ?: 0),
-                'basic_salary' => (float)($primary['BASIC1'] ?: 0),
-                'house_rent' => (float)($primary['HOUSE1'] ?: 0),
-                'medical_allowance' => (float)($primary['MEDICAL1'] ?: 0),
-                'conveyance_allowance' => (float)($primary['CONV1'] ?: 0),
-                'utility_allowance' => (float)($primary['UTILITY1'] ?: 0),
-                'eobi' => (float)($primary['EOBI'] ?: 0),
-                'sessi' => (float)($primary['SESSI'] ?: 0),
+                'gross_salary' => (float)($primary['TOTAL_SAL1'] ?? 0),
+                'basic_salary' => (float)($primary['BASIC1'] ?? 0),
+                'house_rent' => (float)($primary['HOUSE1'] ?? 0),
+                'medical_allowance' => (float)($primary['MEDICAL1'] ?? 0),
+                'conveyance_allowance' => (float)($primary['CONV1'] ?? 0),
+                'utility_allowance' => (float)($primary['UTILITY1'] ?? 0),
+                'eobi' => (float)($primary['EOBI'] ?? 0),
+                'sessi' => (float)($primary['SESSI'] ?? 0),
                 'pf_ok' => ($primary['PF_OK'] ?? '') === 'T',
                 'disbursement_mode' => in_array(ucfirst(strtolower($primary['MODE'] ?? '')), ['Bank', 'Cash', 'Cheque'], true) ? ucfirst(strtolower($primary['MODE'])) : 'Bank',
                 'bank_account_no' => $primary['ACC_NO'] ?? '',
@@ -5247,6 +5471,14 @@ class PayrollService {
             }
         }
 
+        $totalAliases = 0;
+        foreach ($groups as $g) {
+            $totalAliases += count($g); // each SUPCODE in group
+            if (!empty($g[0]['EMP_ID'])) {
+                $totalAliases++; // emp_id
+            }
+        }
+
         return [
             'total_dbf_records' => count($records),
             'active_records' => count($records) - $deletedCount,
@@ -5261,7 +5493,8 @@ class PayrollService {
             'missing_cnic' => $missingCnic,
             'missing_code_count' => count($missingCode),
             'missing_code' => $missingCode,
-            'salary_structures_to_sync' => count($groups)
+            'salary_structures_to_sync' => count($groups),
+            'legacy_aliases_to_persist' => $totalAliases
         ];
     }
 
@@ -5282,6 +5515,7 @@ class PayrollService {
             $matchedUpdated = 0;
             $newCreated = 0;
             $salaryStructuresSynced = 0;
+            $aliasesPersisted = 0;
 
             // 1. Process matched existing staff
             $updateUserStmt = $this->conn->prepare("
@@ -5334,6 +5568,19 @@ class PayrollService {
                     'status'               => $p['is_left'] ? 'inactive' : 'active'
                 ]);
                 $salaryStructuresSynced++;
+
+                // Persist aliases for matched existing staff
+                $supcodes = !empty($p['associated_supcodes']) && is_array($p['associated_supcodes'])
+                    ? $p['associated_supcodes']
+                    : (!empty($p['supcode']) ? [$p['supcode']] : []);
+                $aliasesPersisted += $this->recordStaffLegacyAliases(
+                    $institutionId,
+                    $userId,
+                    $supcodes,
+                    $p['supcode'] ?? null,
+                    $p['emp_id'] ?? null,
+                    'foxpro'
+                );
             }
             $updateUserStmt->close();
 
@@ -5422,6 +5669,19 @@ class PayrollService {
                     'status'               => $p['is_left'] ? 'inactive' : 'active'
                 ]);
                 $salaryStructuresSynced++;
+
+                // Persist aliases for newly created staff
+                $supcodes = !empty($p['associated_supcodes']) && is_array($p['associated_supcodes'])
+                    ? $p['associated_supcodes']
+                    : (!empty($p['supcode']) ? [$p['supcode']] : []);
+                $aliasesPersisted += $this->recordStaffLegacyAliases(
+                    $institutionId,
+                    $newUserId,
+                    $supcodes,
+                    $p['supcode'] ?? null,
+                    $p['emp_id'] ?? null,
+                    'foxpro'
+                );
             }
             $insertUserStmt->close();
 
@@ -5432,7 +5692,8 @@ class PayrollService {
             $analysis['matched_updated_count'] = $matchedUpdated;
             $analysis['new_created_count'] = $newCreated;
             $analysis['salary_structures_synced_count'] = $salaryStructuresSynced;
-            $analysis['message'] = "Successfully executed import: $newCreated new staff created, $matchedUpdated existing staff updated, $salaryStructuresSynced salary structures configured.";
+            $analysis['aliases_persisted_count'] = $aliasesPersisted;
+            $analysis['message'] = "Successfully executed import: $newCreated new staff created, $matchedUpdated existing staff updated, $salaryStructuresSynced salary structures configured, $aliasesPersisted legacy aliases persisted.";
             return $analysis;
 
         } catch (Throwable $e) {

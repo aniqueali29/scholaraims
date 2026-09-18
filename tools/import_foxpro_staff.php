@@ -62,6 +62,7 @@ try {
     echo "  Matched Existing Staff:       " . $result['matched_existing_count'] . " (will update profile & salary structure)\n";
     echo "  New Staff Profiles to Create: " . $result['new_staff_count'] . " (will insert user & salary structure)\n";
     echo "  Total Salary Structures:      " . $result['salary_structures_to_sync'] . " rows\n";
+    echo "  Legacy Aliases to Persist:    " . ($result['legacy_aliases_to_persist'] ?? 0) . " aliases (SUPCODE renewals + EMP_ID)\n";
     echo "  Missing 13-digit CNIC:        " . $result['missing_cnic_count'] . "\n";
     echo "  Missing EMP_ID:               " . $result['missing_code_count'] . "\n";
     echo "------------------------------------------------------------------------\n\n";
@@ -161,6 +162,7 @@ try {
         echo "  Created Users:             " . ($result['new_created_count'] ?? 0) . "\n";
         echo "  Updated Existing Users:    " . ($result['matched_updated_count'] ?? 0) . "\n";
         echo "  Salary Structures Synced:  " . ($result['salary_structures_synced_count'] ?? 0) . "\n";
+        echo "  Legacy Aliases Persisted:  " . ($result['aliases_persisted_count'] ?? 0) . "\n";
         echo "Database changes committed successfully.\n";
         echo "========================================================================\n";
     }

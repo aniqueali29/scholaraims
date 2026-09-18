@@ -2169,6 +2169,7 @@ CREATE TABLE `payroll_pf_policies` (
 CREATE TABLE `legacy_payroll_archive` (
   `id` int(10) UNSIGNED NOT NULL,
   `institution_id` int(10) UNSIGNED NOT NULL,
+  `staff_id` int(10) UNSIGNED DEFAULT NULL,
   `source_table` varchar(40) NOT NULL DEFAULT 'salary3',
   `supcode` varchar(30) DEFAULT NULL,
   `employee_code` varchar(50) DEFAULT NULL,
@@ -2210,6 +2211,23 @@ CREATE TABLE `legacy_payroll_archive` (
   `medical_leaves` decimal(5,2) NOT NULL DEFAULT 0.00,
   `absent_days` decimal(5,2) NOT NULL DEFAULT 0.00,
   `is_special` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `payroll_staff_legacy_aliases`
+--
+
+CREATE TABLE `payroll_staff_legacy_aliases` (
+  `id` int(10) UNSIGNED NOT NULL,
+  `institution_id` int(10) UNSIGNED NOT NULL,
+  `staff_id` int(10) UNSIGNED NOT NULL,
+  `legacy_source` varchar(50) NOT NULL DEFAULT 'foxpro',
+  `legacy_code_type` enum('SUPCODE','EMP_ID') NOT NULL,
+  `legacy_code` varchar(50) NOT NULL,
+  `is_primary` tinyint(1) NOT NULL DEFAULT 0,
   `created_at` timestamp NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -3337,6 +3355,50 @@ ALTER TABLE `staff_payroll_month_adjustments`
   ADD KEY `idx_inst_month_year` (`institution_id`,`payroll_month`,`payroll_year`);
 
 --
+-- Indexes for table `payroll_bank_letters`
+--
+ALTER TABLE `payroll_bank_letters`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_inst_bank_letter` (`institution_id`, `letter_no`),
+  ADD KEY `idx_inst_run_letter` (`institution_id`, `payroll_run_id`),
+  ADD KEY `idx_inst_letter_date` (`institution_id`, `letter_date`);
+
+--
+-- Indexes for table `payroll_pf_policies`
+--
+ALTER TABLE `payroll_pf_policies`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst_pf_active` (`institution_id`, `is_active`, `effective_from`);
+
+--
+-- Indexes for table `legacy_payroll_archive`
+--
+ALTER TABLE `legacy_payroll_archive`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_legacy_inst_staff_id` (`institution_id`, `staff_id`),
+  ADD KEY `idx_legacy_inst_year_month` (`institution_id`, `payroll_year`, `month_number`),
+  ADD KEY `idx_legacy_inst_staff` (`institution_id`, `staff_name`),
+  ADD KEY `idx_legacy_inst_code` (`institution_id`, `employee_code`),
+  ADD KEY `idx_legacy_inst_supcode` (`institution_id`, `supcode`);
+
+--
+-- Indexes for table `payroll_staff_legacy_aliases`
+--
+ALTER TABLE `payroll_staff_legacy_aliases`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_inst_source_codetype_code` (`institution_id`, `legacy_source`, `legacy_code_type`, `legacy_code`),
+  ADD KEY `idx_inst_staff` (`institution_id`, `staff_id`);
+
+--
+-- Indexes for table `staff_expense_advances`
+--
+ALTER TABLE `staff_expense_advances`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_inst_advance_staff` (`institution_id`, `staff_id`),
+  ADD KEY `idx_inst_advance_status` (`institution_id`, `status`),
+  ADD KEY `idx_inst_advance_date` (`institution_id`, `advance_date`);
+
+--
 -- Indexes for table `roll_number_configurations`
 --
 ALTER TABLE `roll_number_configurations`
@@ -3970,6 +4032,36 @@ ALTER TABLE `staff_payroll_items`
 -- AUTO_INCREMENT for table `staff_payroll_month_adjustments`
 --
 ALTER TABLE `staff_payroll_month_adjustments`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `payroll_bank_letters`
+--
+ALTER TABLE `payroll_bank_letters`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `payroll_pf_policies`
+--
+ALTER TABLE `payroll_pf_policies`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `legacy_payroll_archive`
+--
+ALTER TABLE `legacy_payroll_archive`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `payroll_staff_legacy_aliases`
+--
+ALTER TABLE `payroll_staff_legacy_aliases`
+  MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `staff_expense_advances`
+--
+ALTER TABLE `staff_expense_advances`
   MODIFY `id` int(10) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --

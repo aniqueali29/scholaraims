@@ -394,7 +394,10 @@ try {
     // ----------------------------------------------------
     // Domain 9: FoxPro Staff Import & Deduplication Audit
     // ----------------------------------------------------
+    echo "\n--- Domain 9: FoxPro Staff Import & Deduplication Audit ---\n";
     $empDbfPath = 'C:/Users/Administrator/Desktop/jinnah/employee.dbf';
+    $syntheticDbfPath = null;
+
     if (file_exists($empDbfPath)) {
         $staffAudit = $payrollService->analyzeFoxProStaffImport($testInstId, $empDbfPath);
         assertCondition($staffAudit['total_dbf_records'] === 290, "FoxPro employee.dbf streaming reader reads exactly 290 records.");
@@ -402,7 +405,115 @@ try {
         assertCondition($staffAudit['unique_individuals'] === 253, "FoxPro employee contract renewal deduplication resolves 253 unique individuals.");
         assertCondition(count($staffAudit['duplicate_renewal_groups']) === 10, "FoxPro employee audit identifies exactly 10 contract renewal duplicate pairs.");
         assertCondition($staffAudit['salary_structures_to_sync'] === 253, "Salary structures sync target matches 253 unique individuals.");
+        assertCondition(($staffAudit['legacy_aliases_to_persist'] ?? 0) > 0, "Audit counts legacy aliases to persist for contract renewals.");
+    } else {
+        // Construct synthetic FoxPro DBF with a contract renewal duplicate group to guarantee non-skipping audit
+        $syntheticDbfPath = sys_get_temp_dir() . '/test_emp_parity_' . uniqid() . '.dbf';
+        $synthFields = [
+            ['name' => 'SUPCODE', 'type' => 'C', 'len' => 10, 'dec' => 0],
+            ['name' => 'EMP_ID', 'type' => 'C', 'len' => 10, 'dec' => 0],
+            ['name' => 'NAME', 'type' => 'C', 'len' => 30, 'dec' => 0],
+            ['name' => 'CCNIC_NO', 'type' => 'C', 'len' => 20, 'dec' => 0],
+            ['name' => 'CNIC_NO', 'type' => 'C', 'len' => 20, 'dec' => 0],
+            ['name' => 'MOBILE_1', 'type' => 'C', 'len' => 15, 'dec' => 0],
+            ['name' => 'DESIG', 'type' => 'C', 'len' => 20, 'dec' => 0],
+            ['name' => 'DATE_J', 'type' => 'C', 'len' => 8, 'dec' => 0],
+            ['name' => 'BASIC1', 'type' => 'N', 'len' => 10, 'dec' => 2],
+            ['name' => 'TOTAL_SAL1', 'type' => 'N', 'len' => 10, 'dec' => 2],
+            ['name' => 'STATUS', 'type' => 'C', 'len' => 1, 'dec' => 0],
+        ];
+        $synthRecords = [
+            ['SUPCODE' => '005', 'EMP_ID' => 'EMP-905', 'NAME' => 'Dr Contract Renewal Test', 'CCNIC_NO' => '42201-9999999-1', 'CNIC_NO' => '42201-9999999-1', 'MOBILE_1' => '03001234567', 'DESIG' => 'Senior Lecturer', 'DATE_J' => '20220101', 'BASIC1' => '40000.00', 'TOTAL_SAL1' => '60000.00', 'STATUS' => 'L'],
+            ['SUPCODE' => '085', 'EMP_ID' => 'EMP-905', 'NAME' => 'Dr Contract Renewal Test', 'CCNIC_NO' => '42201-9999999-1', 'CNIC_NO' => '42201-9999999-1', 'MOBILE_1' => '03001234567', 'DESIG' => 'Assistant Professor', 'DATE_J' => '20240101', 'BASIC1' => '55000.00', 'TOTAL_SAL1' => '85000.00', 'STATUS' => 'A']
+        ];
+        $hLen = 32 + (count($synthFields) * 32) + 1;
+        $rLen = 1;
+        foreach ($synthFields as $sf) $rLen += $sf['len'];
+        $sFp = fopen($syntheticDbfPath, 'wb');
+        fwrite($sFp, pack('CCCCVvv', 0x03, 24, 9, 18, count($synthRecords), $hLen, $rLen) . str_repeat("\x00", 20));
+        foreach ($synthFields as $sf) {
+            $fn = str_pad(substr($sf['name'], 0, 10), 11, "\x00");
+            fwrite($sFp, $fn . $sf['type'] . pack('V', 0) . chr($sf['len']) . chr($sf['dec']) . str_repeat("\x00", 14));
+        }
+        fwrite($sFp, "\x0D");
+        foreach ($synthRecords as $sr) {
+            $line = ' ';
+            foreach ($synthFields as $sf) $line .= str_pad(substr((string)$sr[$sf['name']], 0, $sf['len']), $sf['len'], ' ');
+            fwrite($sFp, $line);
+        }
+        fwrite($sFp, "\x1A");
+        fclose($sFp);
+
+        $staffAudit = $payrollService->analyzeFoxProStaffImport($testInstId, $syntheticDbfPath);
+        assertCondition($staffAudit['total_dbf_records'] === 2, "Synthetic DBF stream reader read exactly 2 records.");
+        assertCondition($staffAudit['unique_individuals'] === 1, "Deduplication resolved renewal pair to 1 unique individual.");
+        assertCondition(count($staffAudit['duplicate_renewal_groups']) === 1, "Detected contract renewal duplicate pair.");
+        assertCondition(($staffAudit['legacy_aliases_to_persist'] ?? 0) === 3, "Computed exactly 3 legacy aliases to persist (2 SUPCODEs + 1 EMP_ID).");
+
+        $execResult = $payrollService->executeFoxProStaffImport($testInstId, $syntheticDbfPath, ['execute' => true]);
+        assertCondition($execResult['executed'] === true, "FoxPro staff import executed successfully.");
+        assertCondition(($execResult['aliases_persisted_count'] ?? 0) === 3, "Import execution persisted 3 legacy aliases in database.");
     }
+
+    // ----------------------------------------------------
+    // Domain 10: Legacy Aliases and Historical Payroll Staff Linkage
+    // ----------------------------------------------------
+    echo "\n--- Domain 10: Legacy Aliases & Historical Linkage Verification ---\n";
+
+    // 1. Alias table stores multiple SUPCODE aliases for one staff user
+    $aliasCount = $payrollService->recordStaffLegacyAliases(
+        $testInstId,
+        $testStaffId,
+        ['012', '077'],
+        '077',
+        'EMP-077',
+        'foxpro'
+    );
+    assertCondition($aliasCount === 3, "Recorded 3 legacy aliases for test staff (2 SUPCODEs + 1 EMP_ID).");
+
+    $savedAliases = $payrollService->getStaffLegacyAliases($testInstId, $testStaffId);
+    assertCondition(count($savedAliases) === 3, "Alias table stores multiple SUPCODE aliases for one staff user.");
+
+    $supcodesInDb = array_column(array_filter($savedAliases, fn($a) => $a['legacy_code_type'] === 'SUPCODE'), 'legacy_code');
+    assertCondition(in_array('012', $supcodesInDb, true) && in_array('077', $supcodesInDb, true), "Both old renewal SUPCODE '012' and primary '077' persisted.");
+
+    $primaryAlias = array_values(array_filter($savedAliases, fn($a) => $a['legacy_code'] === '077' && $a['legacy_code_type'] === 'SUPCODE'))[0] ?? null;
+    assertCondition(!empty($primaryAlias['is_primary']), "Primary SUPCODE '077' marked as is_primary = 1.");
+
+    // 2. Historical salary import resolves an old SUPCODE to that staff_id
+    $histRecordOld = [
+        'source_table'  => 'salary.dbf',
+        'supcode'       => '012', // old contract renewal SUPCODE
+        'employee_code' => 'OLD-012',
+        'staff_name'    => 'Historical Professor A (Pre-Renewal)',
+        'department'    => 'Science',
+        'designation'   => 'Lecturer',
+        'payroll_month' => 'February',
+        'payroll_year'  => 2016,
+        'basic_salary'  => 30000.00,
+        'total_gross'   => 45000.00,
+        'net_salary'    => 42000.00
+    ];
+
+    $importOldOk = $payrollService->importLegacyPayrollRecord($testInstId, $histRecordOld);
+    assertCondition($importOldOk === true, "Imported historical salary row with old contract renewal SUPCODE '012'.");
+
+    $chkStmt = $conn->prepare("SELECT id, staff_id, supcode FROM legacy_payroll_archive WHERE institution_id = ? AND supcode = '012' AND payroll_year = 2016 LIMIT 1");
+    $chkStmt->bind_param("i", $testInstId);
+    $chkStmt->execute();
+    $archivedRow = $chkStmt->get_result()->fetch_assoc();
+    $chkStmt->close();
+
+    assertCondition(!empty($archivedRow['staff_id']), "Historical payroll archive row contains resolved non-null staff_id.");
+    assertCondition((int)$archivedRow['staff_id'] === $testStaffId, "Historical salary import successfully resolved old SUPCODE '012' to staff_id $testStaffId.");
+
+    // Verify searchHistoricalPayroll can filter by staff_id
+    $linkedSearch = $payrollService->searchHistoricalPayroll($testInstId, ['staff_id' => $testStaffId], 1, 10);
+    assertCondition(count($linkedSearch['records']) >= 1, "searchHistoricalPayroll successfully filters historical archive by staff_id.");
+
+    // Verify getHistoricalPayrollSummary reflects linked counts
+    $linkedSummary = $payrollService->getHistoricalPayrollSummary($testInstId);
+    assertCondition(($linkedSummary['linked_records_count'] ?? 0) >= 1, "Historical summary accurately reports linked_records_count >= 1.");
 
 } catch (Throwable $e) {
     echo "\n[ERROR] Test Exception: " . $e->getMessage() . "\n";
@@ -413,7 +524,11 @@ try {
     // Teardown: Complete Isolated Cleanup
     // ----------------------------------------------------
     echo "\n--- Cleaning up test fixtures ---\n";
+    if (!empty($syntheticDbfPath) && file_exists($syntheticDbfPath)) {
+        @unlink($syntheticDbfPath);
+    }
     if ($testInstId > 0) {
+        $conn->query("DELETE FROM payroll_staff_legacy_aliases WHERE institution_id = $testInstId");
         $conn->query("DELETE FROM legacy_payroll_archive WHERE institution_id = $testInstId");
         $conn->query("DELETE FROM staff_expense_advances WHERE institution_id = $testInstId");
         $conn->query("DELETE FROM payroll_bank_letters WHERE institution_id = $testInstId");
