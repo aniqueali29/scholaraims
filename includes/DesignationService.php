@@ -12,6 +12,25 @@
 require_once __DIR__ . '/app_context.php';
 
 class DesignationService {
+    private static function getSafeDesignationCanonicalMap(): array {
+        return [
+            'assitant librarian'     => 'Assistant Librarian',
+            'assistant librerian'    => 'Assistant Librarian',
+            'assitant library'       => 'Assistant Librarian',
+            'librerian'              => 'Librarian',
+            'gardner'                => 'Gardener',
+            'store keeper'           => 'Storekeeper',
+            'store-keeper'           => 'Storekeeper',
+            'assistant i t officer'  => 'IT Officer',
+            'assistant it officer'   => 'IT Officer',
+            'i t officer'            => 'IT Officer',
+            'associate h o d'        => 'Head of Department',
+            'associate hod'          => 'Head of Department',
+            'data entry oprator'     => 'Data Entry Operator',
+            'co-ordinator'           => 'Coordinator',
+            'accountent'             => 'Accountant',
+        ];
+    }
 
     /**
      * Normalize a display designation name by trimming and collapsing multiple spaces.
@@ -387,6 +406,11 @@ class DesignationService {
         }
 
         $normKey = self::getNormalizedKey($cleaned);
+        $safeMap = self::getSafeDesignationCanonicalMap();
+        if (isset($safeMap[$normKey]) && self::getNormalizedKey($safeMap[$normKey]) !== $normKey) {
+            $cleaned = $safeMap[$normKey];
+            $normKey = self::getNormalizedKey($cleaned);
+        }
 
         $stmt = $conn->prepare("SELECT id, name, recommended_role, is_active FROM staff_designations WHERE institution_id = ? AND normalized_name = ?");
         if ($stmt) {

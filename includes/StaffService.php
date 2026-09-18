@@ -233,7 +233,10 @@ class StaffService {
         }
         $designation = DesignationService::cleanName($designation);
         if ($designation !== '') {
-            DesignationService::findOrCreate($this->conn, $institutionId, $designation, $role, 'manual');
+            $resolved = DesignationService::findOrCreate($this->conn, $institutionId, $designation, $role, 'manual');
+            if (!empty($resolved['success']) && !empty($resolved['name'])) {
+                $designation = $resolved['name'];
+            }
         }
         $employmentType = $this->normalizeEmploymentType($data['employment_type'] ?? '');
         $baseSalary     = !empty($data['base_salary']) ? (float)$data['base_salary'] : 0.00;
@@ -392,7 +395,10 @@ class StaffService {
         }
         $designation = DesignationService::cleanName($designation);
         if ($designation !== '') {
-            DesignationService::findOrCreate($this->conn, $institutionId, $designation, $role, 'manual');
+            $resolved = DesignationService::findOrCreate($this->conn, $institutionId, $designation, $role, 'manual');
+            if (!empty($resolved['success']) && !empty($resolved['name'])) {
+                $designation = $resolved['name'];
+            }
         }
         $employmentType = $this->normalizeEmploymentType($data['employment_type'] ?? '');
         $baseSalary     = !empty($data['base_salary']) ? (float)$data['base_salary'] : 0.00;

@@ -92,6 +92,15 @@ try {
     $d3 = DesignationService::findOrCreate($conn, $instAId, "  head of   department  ", null, "imported");
     assertTest($d1['id'] === $d3['id'], "Whitespace variation '  head of   department  ' merged to same master entry");
 
+    $typoLibrarian = DesignationService::findOrCreate($conn, $instAId, "Assitant Librarian", null, "imported");
+    assertTest($typoLibrarian['name'] === 'Assistant Librarian', "Safe typo 'Assitant Librarian' canonicalizes directly to 'Assistant Librarian'");
+
+    $spacedStoreKeeper = DesignationService::findOrCreate($conn, $instAId, "Store Keeper", null, "imported");
+    assertTest($spacedStoreKeeper['name'] === 'Storekeeper', "Safe spacing title 'Store Keeper' canonicalizes directly to 'Storekeeper'");
+
+    $spacedITOfficer = DesignationService::findOrCreate($conn, $instAId, "Assistant I T Officer", null, "imported");
+    assertTest($spacedITOfficer['name'] === 'IT Officer', "Safe spacing title 'Assistant I T Officer' canonicalizes directly to 'IT Officer'");
+
     // -------------------------------------------------------------------------
     // Case 3: Role Recommendation Inference
     // -------------------------------------------------------------------------

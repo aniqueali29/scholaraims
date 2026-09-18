@@ -5612,7 +5612,7 @@ class PayrollService {
             $newCreated = 0;
             $salaryStructuresSynced = 0;
             $aliasesPersisted = 0;
-            $importedDesignationsRecorded = [];
+            $canonicalDesignationMap = [];
 
             // Resolve default DAE program group for this institution
             $defaultDeptId = null;
@@ -5674,12 +5674,17 @@ class PayrollService {
 
             foreach ($analysis['matched_existing'] as $matched) {
                 $p = $matched['profile'];
-                // Register imported designation in master
+                // Register imported designation in master and resolve to canonical if alias exists
                 if (!empty($p['designation'])) {
                     $normDesig = DesignationService::getNormalizedKey($p['designation']);
-                    if ($normDesig !== '' && !isset($importedDesignationsRecorded[$normDesig])) {
-                        DesignationService::findOrCreate($this->conn, $institutionId, $p['designation'], null, 'imported');
-                        $importedDesignationsRecorded[$normDesig] = true;
+                    if ($normDesig !== '') {
+                        if (!isset($canonicalDesignationMap[$normDesig])) {
+                            $resolved = DesignationService::findOrCreate($this->conn, $institutionId, $p['designation'], null, 'imported');
+                            $canonicalDesignationMap[$normDesig] = (!empty($resolved['success']) && !empty($resolved['name']))
+                                ? $resolved['name']
+                                : $p['designation'];
+                        }
+                        $p['designation'] = $canonicalDesignationMap[$normDesig];
                     }
                 }
 
@@ -5790,12 +5795,17 @@ class PayrollService {
             }
 
             foreach ($analysis['new_staff'] as $p) {
-                // Register imported designation in master
+                // Register imported designation in master and resolve to canonical if alias exists
                 if (!empty($p['designation'])) {
                     $normDesig = DesignationService::getNormalizedKey($p['designation']);
-                    if ($normDesig !== '' && !isset($importedDesignationsRecorded[$normDesig])) {
-                        DesignationService::findOrCreate($this->conn, $institutionId, $p['designation'], null, 'imported');
-                        $importedDesignationsRecorded[$normDesig] = true;
+                    if ($normDesig !== '') {
+                        if (!isset($canonicalDesignationMap[$normDesig])) {
+                            $resolved = DesignationService::findOrCreate($this->conn, $institutionId, $p['designation'], null, 'imported');
+                            $canonicalDesignationMap[$normDesig] = (!empty($resolved['success']) && !empty($resolved['name']))
+                                ? $resolved['name']
+                                : $p['designation'];
+                        }
+                        $p['designation'] = $canonicalDesignationMap[$normDesig];
                     }
                 }
                 $baseUname = 'emp_' . strtolower(preg_replace('/[^a-z0-9_]/i', '', $p['emp_id']));
