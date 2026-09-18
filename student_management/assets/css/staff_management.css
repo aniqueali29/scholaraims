@@ -228,6 +228,38 @@ button.staff-action-btn i {
     height: 38px !important;
 }
 
+.staff-money-input {
+    position: relative;
+}
+
+.staff-money-prefix {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    z-index: 2;
+    transform: translateY(-50%);
+    color: #64748b !important;
+    font-size: 0.82rem;
+    line-height: 1;
+    pointer-events: none;
+}
+
+.staff-money-input > .staff-money-control.form-control {
+    width: 100%;
+    height: 38px !important;
+    padding-left: 62px !important;
+    border: 1px solid #d1d5db !important;
+    border-radius: 8px !important;
+    background: #fff !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+    outline: 0 !important;
+}
+
+.staff-money-input > .staff-money-control.form-control:focus {
+    border-color: #86b7fe !important;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.12) !important;
+}
+
 .pro-search-box { 
     position: relative !important; 
     flex-shrink: 0;

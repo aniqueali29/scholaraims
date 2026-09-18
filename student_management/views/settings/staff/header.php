@@ -8,6 +8,12 @@ require_once __DIR__ . '/../../layout/page_header.php';
 ob_start();
 ?>
 <div class="header-right-side">
+    <select id="statusFilter" class="pro-filter-select shadow-none staff-status-filter">
+        <option value="active" <?= ($filters['status'] ?? 'active') === 'active' ? 'selected' : '' ?>>Active Staff</option>
+        <option value="all" <?= ($filters['status'] ?? '') === 'all' ? 'selected' : '' ?>>All Statuses</option>
+        <option value="inactive" <?= ($filters['status'] ?? '') === 'inactive' ? 'selected' : '' ?>>Inactive Staff</option>
+        <option value="left" <?= ($filters['status'] ?? '') === 'left' ? 'selected' : '' ?>>Left Staff</option>
+    </select>
     <select id="roleFilter" class="pro-filter-select shadow-none staff-role-filter">
         <option value="">All Roles</option>
         <?php foreach($dynamic_roles as $slug => $name): ?>

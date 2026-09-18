@@ -25,7 +25,7 @@
             }
         });
 
-        $(document).on('change.staffManagementFilters', '#roleFilter, #deptFilter', function() {
+        $(document).on('change.staffManagementFilters', '#roleFilter, #deptFilter, #statusFilter', function() {
             if ($('.modal.show').length > 0) return;
             loadStaffList(1);
         });
@@ -48,16 +48,17 @@
         }
     }
 
-    function loadStaffList(p = 1, r = '', d = '', s = undefined, sort = '', order = '') {
+    function loadStaffList(p = 1, r = '', d = '', st = '', s = undefined, sort = '', order = '') {
         if ($('.modal.show').length > 0) return;
 
         var role = (r !== '' && r !== undefined) ? r : ($('#roleFilter').val() || '');
         var dept = (d !== '' && d !== undefined) ? d : ($('#deptFilter').val() || '');
+        var status = (st !== '' && st !== undefined) ? st : ($('#statusFilter').val() || 'active');
         var search = (s !== undefined) ? s : ($('#staffSearchInput').val() || '');
         var curSort = sort || (window.currentStaffSort || 'u.created_at');
         var curOrder = order || (window.currentStaffOrder || 'DESC');
         
-        var url = 'settings/staff_management.php?page='+p+'&role='+encodeURIComponent(role)+'&dept='+encodeURIComponent(dept)+'&search='+encodeURIComponent(search)+'&sort='+encodeURIComponent(curSort)+'&order='+encodeURIComponent(curOrder);
+        var url = 'settings/staff_management.php?page='+p+'&role='+encodeURIComponent(role)+'&dept='+encodeURIComponent(dept)+'&status='+encodeURIComponent(status)+'&search='+encodeURIComponent(search)+'&sort='+encodeURIComponent(curSort)+'&order='+encodeURIComponent(curOrder);
         
         refreshStaffModule(url);
     }
@@ -66,8 +67,9 @@
     function resetFilters() {
         $('#roleFilter').val('');
         $('#deptFilter').val('');
+        $('#statusFilter').val('active');
         $('#staffSearchInput').val('');
-        loadStaffList(1, '', '', '', 'u.created_at', 'DESC');
+        loadStaffList(1, '', '', 'active', '', 'u.created_at', 'DESC');
     }
 
     function previewAvatar(input, previewId) {
@@ -189,7 +191,20 @@
                     editDesigEl.value = staff.designation || '';
                 }
 
-                setVal('edit_employment_type', staff.employment_type);
+                const rawEmp = (staff.employment_type || 'full_time').toLowerCase().replace(/[-\s]/g, '_');
+                const empEl = document.getElementById('edit_employment_type');
+                if (empEl) {
+                    empEl.value = rawEmp;
+                    if (!empEl.value) {
+                        Array.from(empEl.options).forEach(opt => {
+                            if (opt.value.toLowerCase().replace(/[-\s]/g, '_') === rawEmp) {
+                                empEl.value = opt.value;
+                            }
+                        });
+                    }
+                }
+
+                setVal('edit_staff_status', staff.staff_status || 'active');
                 setVal('edit_base_salary', staff.base_salary);
                 setVal('edit_joining_date', staff.joining_date);
                 setVal('edit_cnic', staff.cnic);
@@ -209,7 +224,11 @@
                 filterTechOptions(deptEl, 'edit_tech_select');
 
                 const techIds = Array.isArray(staff.technology_ids) ? staff.technology_ids.map(String) : [];
-                $('#edit_tech_select').val(techIds).trigger('change');
+                const $techSelect = $('#edit_tech_select');
+                if (typeof $.fn.select2 === 'function' && !$techSelect.hasClass('select2-hidden-accessible')) {
+                    $techSelect.select2({ placeholder: 'Select Technologies', allowClear: true, width: '100%', dropdownParent: $('#editStaffModal') });
+                }
+                $techSelect.val(techIds).trigger('change').trigger('change.select2');
                 
                 var preview = document.getElementById('edit_staff_photo_preview');
                 if (preview) {
@@ -339,7 +358,7 @@
                     });
                 }
                 setTimeout(() => {
-                    refreshStaffModule();
+                    loadStaffList(1, undefined, undefined, formData.get('staff_status') || undefined);
                 }, 250);
             } else {
                 if (typeof showToast === 'function') showToast(data.message || "Error updating staff.", "danger");
@@ -748,6 +767,7 @@
                     Number(el.dataset.page || 1),
                     el.dataset.role || '',
                     el.dataset.dept || '',
+                    el.dataset.status || '',
                     el.dataset.search || '',
                     el.dataset.sort || '',
                     el.dataset.order || ''

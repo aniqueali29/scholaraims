@@ -34,6 +34,7 @@ $staffService = new StaffService($conn);
 $filters = [
     'role'   => $_GET['role'] ?? '',
     'dept'   => $_GET['dept'] ?? '',
+    'status' => $_GET['status'] ?? 'active',
     'search' => $_GET['search'] ?? '',
     'sort'   => $_GET['sort'] ?? 'u.created_at',
     'order'  => $_GET['order'] ?? 'DESC'

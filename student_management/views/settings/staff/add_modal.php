@@ -88,10 +88,17 @@ if (!defined('CSP_NONCE')) exit;
                                 <label class="small fw-bold text-slate-700 mb-1">Employment Type</label>
                                 <select name="employment_type" id="add_employment_type" class="form-select rounded-3">
                                     <option value="">-- Select Employment Type --</option>
-                                    <option value="Full-time">Full Time</option>
-                                    <option value="Part-time">Part Time</option>
-                                    <option value="Contract">Contract</option>
-                                    <option value="Intern">Intern</option>
+                                    <option value="full_time">Full Time</option>
+                                    <option value="part_time">Part Time</option>
+                                    <option value="contract">Contract</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="small fw-bold text-slate-700 mb-1">Staff Status <span class="text-danger">*</span></label>
+                                <select name="staff_status" id="add_staff_status" class="form-select rounded-3" required>
+                                    <option value="active" selected>Active (Working &amp; Login Allowed)</option>
+                                    <option value="inactive">Inactive (Temporary Hold — Login Disabled)</option>
+                                    <option value="left">Left (Departed — Login Disabled)</option>
                                 </select>
                             </div>
                             <div class="col-12">
@@ -163,9 +170,9 @@ if (!defined('CSP_NONCE')) exit;
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="small fw-bold text-slate-700 mb-1">Base Salary</label>
-                                <div class="input-group">
-                                    <span class="input-group-text bg-light text-muted small">PKR</span>
-                                    <input type="number" name="base_salary" class="form-control" placeholder="e.g. 50000">
+                                <div class="staff-money-input">
+                                    <span class="staff-money-prefix">PKR</span>
+                                    <input type="number" name="base_salary" class="form-control staff-money-control" placeholder="e.g. 50000">
                                 </div>
                             </div>
                             <div class="col-md-6">

@@ -26,10 +26,11 @@ $sortOrder = $filters['order'];
 function getStaffSortAttrs($col, $page, $filters) {
     $newOrder = ($filters['sort'] == $col && $filters['order'] == 'ASC') ? 'DESC' : 'ASC';
     return sprintf(
-        'data-staff-action="sort" data-page="%d" data-role="%s" data-dept="%s" data-search="%s" data-sort="%s" data-order="%s"',
+        'data-staff-action="sort" data-page="%d" data-role="%s" data-dept="%s" data-status="%s" data-search="%s" data-sort="%s" data-order="%s"',
         (int)$page,
         htmlspecialchars((string)($filters['role'] ?? ''), ENT_QUOTES, 'UTF-8'),
         htmlspecialchars((string)($filters['dept'] ?? ''), ENT_QUOTES, 'UTF-8'),
+        htmlspecialchars((string)($filters['status'] ?? 'active'), ENT_QUOTES, 'UTF-8'),
         htmlspecialchars((string)($filters['search'] ?? ''), ENT_QUOTES, 'UTF-8'),
         htmlspecialchars((string)$col, ENT_QUOTES, 'UTF-8'),
         htmlspecialchars((string)$newOrder, ENT_QUOTES, 'UTF-8')
@@ -141,10 +142,27 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                         ];
                                         $roleClass = 'staff-role-default';
                                     }
+
+                                    $curStatus = strtolower(trim((string)($staff['staff_status'] ?? 'active')));
+                                    if ($curStatus === 'inactive') {
+                                        $statusBadgeClass = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                                        $statusLabel = 'Inactive';
+                                    } elseif ($curStatus === 'left') {
+                                        $statusBadgeClass = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle';
+                                        $statusLabel = 'Left';
+                                    } else {
+                                        $statusBadgeClass = 'badge bg-success-subtle text-success border border-success-subtle';
+                                        $statusLabel = 'Active';
+                                    }
                                 ?>
-                                <span class="badge-role staff-role-badge <?= htmlspecialchars($roleClass) ?>">
-                                    <?= htmlspecialchars($style['label']) ?>
-                                </span>
+                                <div class="d-flex flex-column gap-1 align-items-start">
+                                    <span class="badge-role staff-role-badge <?= htmlspecialchars($roleClass) ?>">
+                                        <?= htmlspecialchars($style['label']) ?>
+                                    </span>
+                                    <span class="<?= $statusBadgeClass ?>" style="font-size:0.7rem; padding: 2px 6px; font-weight:600; border-radius: 4px;">
+                                        <?= htmlspecialchars($statusLabel) ?>
+                                    </span>
+                                </div>
                             </td>
                             <td>
                                 <div class="fw-600 text-slate-700 staff-department"><?= htmlspecialchars($staff['department_name'] ?? 'General') ?></div>
