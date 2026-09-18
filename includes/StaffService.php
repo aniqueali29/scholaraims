@@ -13,6 +13,7 @@ require_once(__DIR__ . '/security.php');
 require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/StaffPasswordTokenService.php');
 require_once(__DIR__ . '/FeeService.php');
+require_once(__DIR__ . '/DesignationService.php');
 
 class StaffService {
     private mysqli $conn;
@@ -63,7 +64,7 @@ class StaffService {
     /**
      * Get staff list, metrics, departments tree, roles, and pagination data
      */
-    public function getStaffOverview(int $institutionId, array $filters, int $page = 1, int $limit = 20): array {
+    public function getStaffOverview(int $institutionId, array $filters = [], int $page = 1, int $limit = 20): array {
         $page = max(1, $page);
         $offset = ($page - 1) * $limit;
 
@@ -190,6 +191,7 @@ class StaffService {
             'dynamic_roles'             => $dynamicRoles,
             'role_default_designations' => $this->getRoleDefaultDesignations($institutionId),
             'available_designations'    => $this->getAvailableDesignations($institutionId),
+            'designation_master_list'   => $this->getDesignationMasterList($institutionId),
             'full_modules_list'         => self::FULL_MODULES_LIST,
             'filters'                   => [
                 'role'   => $roleFilter,
@@ -228,6 +230,10 @@ class StaffService {
         if ($designation === '') {
             $roleDefaults = $this->getRoleDefaultDesignations($institutionId);
             $designation = $roleDefaults[$role] ?? (!empty($role) ? ucfirst(str_replace('_', ' ', $role)) : '');
+        }
+        $designation = DesignationService::cleanName($designation);
+        if ($designation !== '') {
+            DesignationService::findOrCreate($this->conn, $institutionId, $designation, $role, 'manual');
         }
         $employmentType = $this->normalizeEmploymentType($data['employment_type'] ?? '');
         $baseSalary     = !empty($data['base_salary']) ? (float)$data['base_salary'] : 0.00;
@@ -383,6 +389,10 @@ class StaffService {
         if ($designation === '') {
             $roleDefaults = $this->getRoleDefaultDesignations($institutionId);
             $designation = $roleDefaults[$role] ?? (!empty($role) ? ucfirst(str_replace('_', ' ', $role)) : '');
+        }
+        $designation = DesignationService::cleanName($designation);
+        if ($designation !== '') {
+            DesignationService::findOrCreate($this->conn, $institutionId, $designation, $role, 'manual');
         }
         $employmentType = $this->normalizeEmploymentType($data['employment_type'] ?? '');
         $baseSalary     = !empty($data['base_salary']) ? (float)$data['base_salary'] : 0.00;
@@ -810,9 +820,16 @@ class StaffService {
 
     /**
      * Get all available designations for an institution:
-     * Combines role default designations with distinct designations currently used by staff.
+     * Pulls active designations from staff_designations master, falling back to legacy dynamic discovery if empty.
      */
     public function getAvailableDesignations(int $institutionId): array {
+        $active = DesignationService::getActiveDesignations($this->conn, $institutionId);
+        if (!empty($active)) {
+            $list = array_column($active, 'name');
+            sort($list, SORT_STRING | SORT_FLAG_CASE);
+            return $list;
+        }
+
         $designations = [];
 
         // 1. Collect from role default designations
@@ -842,6 +859,28 @@ class StaffService {
         $list = array_keys($designations);
         sort($list, SORT_STRING | SORT_FLAG_CASE);
         return $list;
+    }
+
+    /**
+     * Get active designation master records for staff add/edit modal dropdowns,
+     * including designation name and recommended_role.
+     */
+    public function getDesignationMasterList(int $institutionId): array {
+        $active = DesignationService::getActiveDesignations($this->conn, $institutionId);
+        if (!empty($active)) {
+            return $active;
+        }
+
+        $simpleList = $this->getAvailableDesignations($institutionId);
+        $result = [];
+        foreach ($simpleList as $name) {
+            $result[] = [
+                'id' => 0,
+                'name' => $name,
+                'recommended_role' => DesignationService::inferRecommendedRole($name)
+            ];
+        }
+        return $result;
     }
 
     /**

@@ -101,6 +101,10 @@
         if (preview) preview.innerHTML = `<i class="ti ti-camera fs-5 text-muted"></i>`;
         var form = document.getElementById('addStaffForm');
         if (form) form.reset();
+        var roleEl = document.getElementById('add_role');
+        if (roleEl) roleEl.dataset.userModified = 'false';
+        var hintEl = document.getElementById('add_role_rec_hint');
+        if (hintEl) hintEl.classList.add('d-none');
         _modAdd = bootstrap.Modal.getOrCreateInstance(document.getElementById('addStaffModal'));
         _modAdd.show();
     }
@@ -183,6 +187,10 @@
                 setVal('edit_email', staff.email);
                 if (typeof setEditStaffPhone === 'function') setEditStaffPhone(staff.phone || '');
                 setVal('edit_role', staff.role);
+                const editRoleEl = document.getElementById('edit_role');
+                if (editRoleEl) editRoleEl.dataset.userModified = 'true';
+                const editHintEl = document.getElementById('edit_role_rec_hint');
+                if (editHintEl) editHintEl.classList.add('d-none');
                 const editDesigEl = document.getElementById('edit_designation');
                 if (editDesigEl && staff.designation) {
                     let exists = Array.from(editDesigEl.options).some(opt => opt.value === staff.designation);
@@ -803,6 +811,28 @@
                     cb.checked = el.dataset.checked === '1';
                 });
             }
+
+            if (e.target && e.target.id === 'add_role_rec_apply') {
+                e.preventDefault();
+                var rEl = document.getElementById('add_role');
+                if (rEl && e.target.dataset.role) {
+                    rEl.value = e.target.dataset.role;
+                    rEl.dataset.userModified = 'true';
+                }
+                var hint = document.getElementById('add_role_rec_hint');
+                if (hint) hint.classList.add('d-none');
+                return;
+            }
+            if (e.target && e.target.id === 'edit_role_rec_apply') {
+                e.preventDefault();
+                var rEl = document.getElementById('edit_role');
+                if (rEl && e.target.dataset.role) {
+                    rEl.value = e.target.dataset.role;
+                }
+                var hint = document.getElementById('edit_role_rec_hint');
+                if (hint) hint.classList.add('d-none');
+                return;
+            }
         });
 
         document.addEventListener('submit', function(e) {
@@ -817,6 +847,58 @@
         });
 
         document.addEventListener('change', function(e) {
+            if (e.target && e.target.id === 'add_role') {
+                e.target.dataset.userModified = 'true';
+                var hint = document.getElementById('add_role_rec_hint');
+                if (hint) hint.classList.add('d-none');
+            }
+            if (e.target && e.target.id === 'add_designation') {
+                var selOpt = e.target.options[e.target.selectedIndex];
+                var recRole = selOpt ? (selOpt.dataset.recommendedRole || '') : '';
+                var rEl = document.getElementById('add_role');
+                var hint = document.getElementById('add_role_rec_hint');
+                var hintLink = document.getElementById('add_role_rec_apply');
+
+                if (recRole && rEl) {
+                    if (rEl.dataset.userModified !== 'true') {
+                        rEl.value = recRole;
+                        if (hint) hint.classList.add('d-none');
+                    } else if (rEl.value !== recRole) {
+                        if (hint && hintLink) {
+                            hintLink.textContent = recRole;
+                            hintLink.dataset.role = recRole;
+                            hint.classList.remove('d-none');
+                        }
+                    } else {
+                        if (hint) hint.classList.add('d-none');
+                    }
+                } else {
+                    if (hint) hint.classList.add('d-none');
+                }
+            }
+            if (e.target && e.target.id === 'edit_role') {
+                e.target.dataset.userModified = 'true';
+                var hint = document.getElementById('edit_role_rec_hint');
+                if (hint) hint.classList.add('d-none');
+            }
+            if (e.target && e.target.id === 'edit_designation') {
+                var selOpt = e.target.options[e.target.selectedIndex];
+                var recRole = selOpt ? (selOpt.dataset.recommendedRole || '') : '';
+                var rEl = document.getElementById('edit_role');
+                var hint = document.getElementById('edit_role_rec_hint');
+                var hintLink = document.getElementById('edit_role_rec_apply');
+
+                if (recRole && rEl && rEl.value !== recRole) {
+                    if (hint && hintLink) {
+                        hintLink.textContent = recRole;
+                        hintLink.dataset.role = recRole;
+                        hint.classList.remove('d-none');
+                    }
+                } else {
+                    if (hint) hint.classList.add('d-none');
+                }
+            }
+
             const el = e.target.closest('[data-staff-change]');
             if (!el) return;
 

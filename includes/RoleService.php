@@ -7,6 +7,7 @@
  */
 
 require_once __DIR__ . '/app_context.php';
+require_once __DIR__ . '/DesignationService.php';
 
 class RoleService {
 
@@ -185,6 +186,9 @@ class RoleService {
         $stmt->bind_param("isss", $institutionId, $name, $slug, $defaultDesignation);
         if ($stmt->execute()) {
             $stmt->close();
+            if (!empty($defaultDesignation)) {
+                DesignationService::findOrCreate($conn, $institutionId, $defaultDesignation, $slug, 'manual');
+            }
             $logMsg = "Created new custom role: $name (Slug: $slug" . ($defaultDesignation ? ", Default Title: $defaultDesignation" : "") . ")";
             logAdminAction($conn, $institutionId, $userEmail, "ROLE_CREATE", $logMsg);
             return ['success' => true, 'message' => 'Role created successfully. You can now configure permissions.'];
@@ -334,6 +338,7 @@ class RoleService {
                 $stmt->bind_param("sii", $defaultDesignation, $roleId, $institutionId);
                 $stmt->execute();
                 $stmt->close();
+                DesignationService::findOrCreate($conn, $institutionId, $defaultDesignation, $rData['role_slug'] ?? null, 'manual');
                 $logMsg = "Updated designation for system role: $rName (ID: $roleId) to '$defaultDesignation'";
                 logAdminAction($conn, $institutionId, $userEmail, "ROLE_PERM_UPDATE", $logMsg);
                 return ['success' => true, 'message' => 'Role designation updated successfully.'];
@@ -349,6 +354,9 @@ class RoleService {
         }
         $stmt->bind_param("ssii", $perms, $defaultDesignation, $roleId, $institutionId);
         if ($stmt->execute()) {
+            if (!empty($defaultDesignation)) {
+                DesignationService::findOrCreate($conn, $institutionId, $defaultDesignation, $rData['role_slug'] ?? null, 'manual');
+            }
             if ($stmt->affected_rows === 0) {
                 if (($rData['permissions'] ?? '') === $perms && ($rData['default_designation'] ?? null) === $defaultDesignation) {
                     $stmt->close();

@@ -18,6 +18,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 }
 
 require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/DesignationService.php';
 
 class PayrollService {
     private mysqli $conn;
@@ -5507,7 +5508,7 @@ class PayrollService {
                 'father_name' => $primary['F_NAME'] ?? '',
                 'cnic' => strlen($cnicClean) >= 13 ? (substr($cnicClean, 0, 5) . '-' . substr($cnicClean, 5, 7) . '-' . substr($cnicClean, 12, 1)) : ($primary['CCNIC_NO'] ?: $primary['CNIC_NO']),
                 'phone' => $primary['MOBILE_1'] ?? '',
-                'designation' => $primary['DESIG'] ?: ($primary['DESIGNATIO'] ?: 'Staff Member'),
+                'designation' => ($cleanedDesig = DesignationService::cleanName((string)($primary['DESIG'] ?: ($primary['DESIGNATIO'] ?: 'Staff Member')))) !== '' ? $cleanedDesig : 'Staff Member',
                 'department' => $primary['DEPARTMENT'] ?? '',
                 'role' => strtoupper($primary['NATURE'] ?? '') === 'T' ? 'teacher' : 'staff',
                 'joining_date' => !empty($primary['DATE_J']) && strlen($primary['DATE_J']) === 8 ? (substr($primary['DATE_J'], 0, 4) . '-' . substr($primary['DATE_J'], 4, 2) . '-' . substr($primary['DATE_J'], 6, 2)) : null,
@@ -5611,6 +5612,7 @@ class PayrollService {
             $newCreated = 0;
             $salaryStructuresSynced = 0;
             $aliasesPersisted = 0;
+            $importedDesignationsRecorded = [];
 
             // Resolve default DAE program group for this institution
             $defaultDeptId = null;
@@ -5672,6 +5674,15 @@ class PayrollService {
 
             foreach ($analysis['matched_existing'] as $matched) {
                 $p = $matched['profile'];
+                // Register imported designation in master
+                if (!empty($p['designation'])) {
+                    $normDesig = DesignationService::getNormalizedKey($p['designation']);
+                    if ($normDesig !== '' && !isset($importedDesignationsRecorded[$normDesig])) {
+                        DesignationService::findOrCreate($this->conn, $institutionId, $p['designation'], null, 'imported');
+                        $importedDesignationsRecorded[$normDesig] = true;
+                    }
+                }
+
                 $userId = (int)$matched['existing_user_id'];
                 $existingStatus = $matched['existing_staff_status'] ?? 'active';
                 $existingBlocked = (int)($matched['existing_blocked'] ?? 0);
@@ -5779,6 +5790,14 @@ class PayrollService {
             }
 
             foreach ($analysis['new_staff'] as $p) {
+                // Register imported designation in master
+                if (!empty($p['designation'])) {
+                    $normDesig = DesignationService::getNormalizedKey($p['designation']);
+                    if ($normDesig !== '' && !isset($importedDesignationsRecorded[$normDesig])) {
+                        DesignationService::findOrCreate($this->conn, $institutionId, $p['designation'], null, 'imported');
+                        $importedDesignationsRecorded[$normDesig] = true;
+                    }
+                }
                 $baseUname = 'emp_' . strtolower(preg_replace('/[^a-z0-9_]/i', '', $p['emp_id']));
                 if ($baseUname === 'emp_') {
                     $baseUname = 'emp_' . $p['supcode'];

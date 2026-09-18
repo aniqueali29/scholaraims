@@ -1728,6 +1728,24 @@ CREATE TABLE `roles` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `staff_designations`
+--
+
+CREATE TABLE `staff_designations` (
+  `id` int(11) NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `name` varchar(150) NOT NULL,
+  `normalized_name` varchar(150) NOT NULL,
+  `recommended_role` varchar(100) DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `source` enum('system','manual','imported') NOT NULL DEFAULT 'manual',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `schema_migrations`
 --
 
@@ -3228,6 +3246,15 @@ ALTER TABLE `roles`
   ADD PRIMARY KEY (`id`);
 
 --
+-- Indexes for table `staff_designations`
+--
+ALTER TABLE `staff_designations`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uq_inst_norm_designation` (`institution_id`, `normalized_name`),
+  ADD KEY `idx_inst_designation_active` (`institution_id`, `is_active`),
+  ADD KEY `idx_inst_recommended_role` (`institution_id`, `recommended_role`);
+
+--
 -- Indexes for table `schema_migrations`
 --
 ALTER TABLE `schema_migrations`
@@ -3937,6 +3964,12 @@ ALTER TABLE `reg_submission_data`
 -- AUTO_INCREMENT for table `roles`
 --
 ALTER TABLE `roles`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `staff_designations`
+--
+ALTER TABLE `staff_designations`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --

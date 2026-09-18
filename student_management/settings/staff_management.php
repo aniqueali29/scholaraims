@@ -55,6 +55,7 @@ $departments_tree          = $overview['departments_tree'];
 $dynamic_roles             = $overview['dynamic_roles'];
 $role_default_designations = $overview['role_default_designations'] ?? [];
 $available_designations    = $overview['available_designations'] ?? [];
+$designation_master_list   = $overview['designation_master_list'] ?? [];
 $full_modules_list         = $overview['full_modules_list'];
 $filters                   = $overview['filters'];
 $filters['status']         = $overview['filters']['status'] ?? ($filters['status'] ?? 'active');

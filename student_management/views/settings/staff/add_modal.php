@@ -123,15 +123,24 @@ if (!defined('CSP_NONCE')) exit;
                                     <?php endforeach; ?>
                                 </select>
                                 <div class="form-text text-muted small mt-1"><i class="ti ti-lock me-1"></i>Controls permissions and module access.</div>
+                                <div id="add_role_rec_hint" class="form-text text-primary small mt-1 d-none">
+                                    <i class="ti ti-bulb me-1"></i>Suggested role for title: <a href="#" id="add_role_rec_apply" class="fw-bold text-decoration-underline"></a>
+                                </div>
                             </div>
 
                             <div class="col-md-6">
                                 <label class="small fw-bold text-slate-700 mb-1">Designation</label>
                                 <select name="designation" id="add_designation" class="form-select rounded-3">
                                     <option value="">-- Select Designation --</option>
-                                    <?php foreach($available_designations as $desig): ?>
-                                        <option value="<?= htmlspecialchars($desig) ?>"><?= htmlspecialchars($desig) ?></option>
-                                    <?php endforeach; ?>
+                                    <?php if (!empty($designation_master_list)): ?>
+                                        <?php foreach($designation_master_list as $dm): ?>
+                                            <option value="<?= htmlspecialchars($dm['name']) ?>" data-recommended-role="<?= htmlspecialchars((string)($dm['recommended_role'] ?? '')) ?>"><?= htmlspecialchars($dm['name']) ?></option>
+                                        <?php endforeach; ?>
+                                    <?php else: ?>
+                                        <?php foreach($available_designations as $desig): ?>
+                                            <option value="<?= htmlspecialchars($desig) ?>"><?= htmlspecialchars($desig) ?></option>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
                                 </select>
                                 <div class="form-text text-muted small mt-1"><i class="ti ti-badge me-1"></i>Official job title shown in staff records & rosters.</div>
                             </div>
