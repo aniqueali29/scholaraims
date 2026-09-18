@@ -391,6 +391,19 @@ try {
     $slipsBatch = $payrollService->getBatchPaySlips($testInstId, $testRunId);
     assertCondition(!empty($slipsBatch['slips']), "Batch pay slips built (salary_slips.frx).");
 
+    // ----------------------------------------------------
+    // Domain 9: FoxPro Staff Import & Deduplication Audit
+    // ----------------------------------------------------
+    $empDbfPath = 'C:/Users/Administrator/Desktop/jinnah/employee.dbf';
+    if (file_exists($empDbfPath)) {
+        $staffAudit = $payrollService->analyzeFoxProStaffImport($testInstId, $empDbfPath);
+        assertCondition($staffAudit['total_dbf_records'] === 290, "FoxPro employee.dbf streaming reader reads exactly 290 records.");
+        assertCondition($staffAudit['active_records'] === 263, "FoxPro employee audit isolates 263 active records.");
+        assertCondition($staffAudit['unique_individuals'] === 253, "FoxPro employee contract renewal deduplication resolves 253 unique individuals.");
+        assertCondition(count($staffAudit['duplicate_renewal_groups']) === 10, "FoxPro employee audit identifies exactly 10 contract renewal duplicate pairs.");
+        assertCondition($staffAudit['salary_structures_to_sync'] === 253, "Salary structures sync target matches 253 unique individuals.");
+    }
+
 } catch (Throwable $e) {
     echo "\n[ERROR] Test Exception: " . $e->getMessage() . "\n";
     echo $e->getTraceAsString() . "\n";

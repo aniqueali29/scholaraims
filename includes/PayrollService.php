@@ -1182,6 +1182,13 @@ class PayrollService {
 
         $gross = max(0.0, (float)($data['gross_salary'] ?? 0.0));
         $breakdown = $this->calculateSalaryBreakdown($gross);
+        if (isset($data['basic_salary']) && (float)$data['basic_salary'] > 0) {
+            $breakdown['basic'] = (float)$data['basic_salary'];
+            if (isset($data['house_rent'])) $breakdown['house'] = (float)$data['house_rent'];
+            if (isset($data['medical_allowance'])) $breakdown['medical'] = (float)$data['medical_allowance'];
+            if (isset($data['conveyance_allowance'])) $breakdown['conveyance'] = (float)$data['conveyance_allowance'];
+            if (isset($data['utility_allowance'])) $breakdown['utility'] = (float)$data['utility_allowance'];
+        }
 
         $eveningAllow   = max(0.0, (float)($data['evening_allowance'] ?? 0.0));
         $specialAllow   = max(0.0, (float)($data['special_allowance'] ?? 0.0));
@@ -4998,5 +5005,439 @@ class PayrollService {
             ];
         }, $master['items']);
         return $master;
+    }
+
+    /**
+     * Pure PHP streaming DBF reader
+     */
+    public function parseDbfFile(string $filePath): array {
+        if (!file_exists($filePath)) {
+            throw new InvalidArgumentException("DBF file not found: $filePath");
+        }
+        $h = fopen($filePath, 'rb');
+        if (!$h) {
+            throw new RuntimeException("Cannot open DBF file: $filePath");
+        }
+        $headerRaw = fread($h, 32);
+        if (strlen($headerRaw) < 32) {
+            fclose($h);
+            throw new RuntimeException("Invalid DBF header");
+        }
+        $header = unpack('Cversion/Cy/Cm/Cd/VrecordCount/vheaderLength/vrecordLength', $headerRaw);
+        $fields = [];
+        $offset = 32;
+        while ($offset < $header['headerLength']) {
+            $fb = fread($h, 1);
+            if ($fb === "\r" || $fb === "\x0D" || $fb === '') break;
+            $rest = fread($h, 31);
+            if (strlen($rest) < 31) break;
+            $fRaw = $fb . $rest;
+            $fieldName = rtrim(substr($fRaw, 0, 11), "\0 \x00");
+            $fields[] = [
+                'name' => strtoupper($fieldName),
+                'type' => substr($fRaw, 11, 1),
+                'len'  => ord(substr($fRaw, 16, 1)),
+                'dec'  => ord(substr($fRaw, 17, 1))
+            ];
+            $offset += 32;
+        }
+
+        fseek($h, $header['headerLength']);
+        $records = [];
+        for ($i = 0; $i < $header['recordCount']; $i++) {
+            $del = fread($h, 1);
+            $row = ['_is_deleted' => ($del === '*')];
+            foreach ($fields as $f) {
+                $row[$f['name']] = trim(fread($h, $f['len']));
+            }
+            $records[] = $row;
+        }
+        fclose($h);
+        return [
+            'header' => $header,
+            'fields' => $fields,
+            'records' => $records
+        ];
+    }
+
+    /**
+     * Audit and analyze FoxPro staff import (dry-run)
+     */
+    public function analyzeFoxProStaffImport(int $institutionId, string $dbfPath, array $options = []): array {
+        $parsed = $this->parseDbfFile($dbfPath);
+        $records = $parsed['records'];
+
+        // Load existing staff users
+        $stmt = $this->conn->prepare("
+            SELECT u.id, u.username, u.email, u.name, u.phone, u.cnic, u.role, u.designation, u.bank_account,
+                   s.employee_code, s.gross_salary, s.basic_salary, s.disbursement_mode
+            FROM users u
+            LEFT JOIN staff_salary_structures s ON u.id = s.staff_id AND s.institution_id = u.institution_id
+            WHERE u.institution_id = ?
+              AND u.role IN ('staff', 'teacher', 'admin', 'accountant', 'institution_admin')
+        ");
+        if (!$stmt) {
+            throw new RuntimeException("Database prepare error: " . $this->conn->error);
+        }
+        $stmt->bind_param("i", $institutionId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $existingUsers = [];
+        while ($r = $res->fetch_assoc()) {
+            $existingUsers[] = $r;
+        }
+        $stmt->close();
+
+        // Index existing users
+        $byCnic = [];
+        $byCode = [];
+        $byPhone = [];
+        $byName = [];
+
+        foreach ($existingUsers as $u) {
+            $c = preg_replace('/[^0-9]/', '', (string)$u['cnic']);
+            $cd = trim($u['employee_code'] ?? '');
+            $ph = preg_replace('/[^0-9]/', '', (string)$u['phone']);
+            $ph10 = strlen($ph) >= 10 ? substr($ph, -10) : '';
+            $nm = strtolower(preg_replace('/[^a-z0-9]/i', '', preg_replace('/^(mr\.|mrs\.|ms\.|dr\.|engr\.|syed)\s+/i', '', trim((string)$u['name']))));
+
+            if (strlen($c) >= 13) $byCnic[$c] = $u;
+            if ($cd !== '') $byCode[$cd] = $u;
+            if ($ph10 !== '') $byPhone[$ph10] = $u;
+            if ($nm !== '') $byName[$nm] = $u;
+        }
+
+        // 1. Group by CNIC / EMP_ID to detect within-DBF duplicates & contract renewals
+        $groups = [];
+        $deletedCount = 0;
+
+        foreach ($records as $r) {
+            if ($r['_is_deleted']) {
+                $deletedCount++;
+                continue;
+            }
+            $cnicClean = preg_replace('/[^0-9]/', '', (string)($r['CCNIC_NO'] ?: $r['CNIC_NO']));
+            $empId = trim($r['EMP_ID'] ?? '');
+            $supcode = trim($r['SUPCODE'] ?? '');
+
+            if (strlen($cnicClean) >= 13) {
+                $groupKey = "CNIC:$cnicClean";
+            } elseif ($empId !== '') {
+                $groupKey = "CODE:$empId";
+            } else {
+                $groupKey = "SUP:$supcode";
+            }
+
+            if (!isset($groups[$groupKey])) {
+                $groups[$groupKey] = [];
+            }
+            $groups[$groupKey][] = $r;
+        }
+
+        $duplicateGroups = [];
+        $matchedStaff = [];
+        $newStaff = [];
+        $missingCnic = [];
+        $missingCode = [];
+
+        foreach ($groups as $key => $groupRecords) {
+            // Sort by DATE_J or SUPCODE descending to get newest/latest record as primary
+            usort($groupRecords, function($a, $b) {
+                $dateA = preg_replace('/[^0-9]/', '', $a['DATE_J'] ?? '');
+                $dateB = preg_replace('/[^0-9]/', '', $b['DATE_J'] ?? '');
+                if ($dateA !== $dateB) return strcmp($dateB, $dateA);
+                return (int)($b['SUPCODE'] ?? 0) <=> (int)($a['SUPCODE'] ?? 0);
+            });
+
+            $primary = $groupRecords[0];
+            $allSupcodes = array_map(fn($x) => $x['SUPCODE'], $groupRecords);
+
+            if (count($groupRecords) > 1) {
+                $duplicateGroups[] = [
+                    'key' => $key,
+                    'name' => $primary['NAME'],
+                    'records_count' => count($groupRecords),
+                    'supcodes' => $allSupcodes,
+                    'primary_supcode' => $primary['SUPCODE'],
+                    'primary_date_j' => $primary['DATE_J']
+                ];
+            }
+
+            $cnicClean = preg_replace('/[^0-9]/', '', (string)($primary['CCNIC_NO'] ?: $primary['CNIC_NO']));
+            $empId = trim($primary['EMP_ID'] ?? '');
+            $phoneClean = preg_replace('/[^0-9]/', '', (string)$primary['MOBILE_1']);
+            $phone10 = strlen($phoneClean) >= 10 ? substr($phoneClean, -10) : '';
+            $normN = strtolower(preg_replace('/[^a-z0-9]/i', '', preg_replace('/^(mr\.|mrs\.|ms\.|dr\.|engr\.|syed)\s+/i', '', trim((string)$primary['NAME']))));
+
+            if (strlen($cnicClean) < 13) {
+                $missingCnic[] = [
+                    'supcode' => $primary['SUPCODE'],
+                    'name' => $primary['NAME'],
+                    'raw_cnic' => $primary['CCNIC_NO'] ?: $primary['CNIC_NO']
+                ];
+            }
+            if ($empId === '') {
+                $missingCode[] = [
+                    'supcode' => $primary['SUPCODE'],
+                    'name' => $primary['NAME']
+                ];
+            }
+
+            // 4-Tier Match against existing users
+            $matchedUser = null;
+            $matchReason = null;
+
+            if (strlen($cnicClean) >= 13 && isset($byCnic[$cnicClean])) {
+                $matchedUser = $byCnic[$cnicClean];
+                $matchReason = "CNIC ($cnicClean)";
+            } elseif ($empId !== '' && isset($byCode[$empId])) {
+                $matchedUser = $byCode[$empId];
+                $matchReason = "Employee Code ($empId)";
+            } elseif ($phone10 !== '' && isset($byPhone[$phone10])) {
+                $matchedUser = $byPhone[$phone10];
+                $matchReason = "Phone ($phone10)";
+            } elseif ($normN !== '' && isset($byName[$normN])) {
+                $cand = $byName[$normN];
+                $candCnic = preg_replace('/[^0-9]/', '', (string)$cand['cnic']);
+                // Only match by name if user has no conflicting CNIC
+                if (!$candCnic || !$cnicClean || $candCnic === $cnicClean) {
+                    $matchedUser = $cand;
+                    $matchReason = "Normalized Name ($normN)";
+                }
+            }
+
+            $profileData = [
+                'supcode' => $primary['SUPCODE'],
+                'associated_supcodes' => $allSupcodes,
+                'emp_id' => $empId ?: str_pad($primary['SUPCODE'], 3, '0', STR_PAD_LEFT),
+                'name' => $primary['NAME'],
+                'father_name' => $primary['F_NAME'] ?? '',
+                'cnic' => strlen($cnicClean) >= 13 ? (substr($cnicClean, 0, 5) . '-' . substr($cnicClean, 5, 7) . '-' . substr($cnicClean, 12, 1)) : ($primary['CCNIC_NO'] ?: $primary['CNIC_NO']),
+                'phone' => $primary['MOBILE_1'] ?? '',
+                'designation' => $primary['DESIG'] ?: ($primary['DESIGNATIO'] ?: 'Staff Member'),
+                'department' => $primary['DEPARTMENT'] ?? '',
+                'role' => strtoupper($primary['NATURE'] ?? '') === 'T' ? 'teacher' : 'staff',
+                'joining_date' => !empty($primary['DATE_J']) && strlen($primary['DATE_J']) === 8 ? (substr($primary['DATE_J'], 0, 4) . '-' . substr($primary['DATE_J'], 4, 2) . '-' . substr($primary['DATE_J'], 6, 2)) : null,
+                'dob' => !empty($primary['BIRTH_DATE']) && strlen($primary['BIRTH_DATE']) === 8 ? (substr($primary['BIRTH_DATE'], 0, 4) . '-' . substr($primary['BIRTH_DATE'], 4, 2) . '-' . substr($primary['BIRTH_DATE'], 6, 2)) : null,
+                'gross_salary' => (float)($primary['TOTAL_SAL1'] ?: 0),
+                'basic_salary' => (float)($primary['BASIC1'] ?: 0),
+                'house_rent' => (float)($primary['HOUSE1'] ?: 0),
+                'medical_allowance' => (float)($primary['MEDICAL1'] ?: 0),
+                'conveyance_allowance' => (float)($primary['CONV1'] ?: 0),
+                'utility_allowance' => (float)($primary['UTILITY1'] ?: 0),
+                'eobi' => (float)($primary['EOBI'] ?: 0),
+                'sessi' => (float)($primary['SESSI'] ?: 0),
+                'pf_ok' => ($primary['PF_OK'] ?? '') === 'T',
+                'disbursement_mode' => in_array(ucfirst(strtolower($primary['MODE'] ?? '')), ['Bank', 'Cash', 'Cheque'], true) ? ucfirst(strtolower($primary['MODE'])) : 'Bank',
+                'bank_account_no' => $primary['ACC_NO'] ?? '',
+                'is_left' => ($primary['STATUS'] ?? '') === 'L',
+                'address' => $primary['ADDRESS'] ?? ''
+            ];
+
+            if ($matchedUser) {
+                $matchedStaff[] = [
+                    'match_reason' => $matchReason,
+                    'existing_user_id' => (int)$matchedUser['id'],
+                    'existing_user_name' => $matchedUser['name'],
+                    'existing_user_role' => $matchedUser['role'],
+                    'profile' => $profileData
+                ];
+            } else {
+                $newStaff[] = $profileData;
+            }
+        }
+
+        return [
+            'total_dbf_records' => count($records),
+            'active_records' => count($records) - $deletedCount,
+            'deleted_records' => $deletedCount,
+            'unique_individuals' => count($groups),
+            'duplicate_renewal_groups' => $duplicateGroups,
+            'matched_existing_count' => count($matchedStaff),
+            'matched_existing' => $matchedStaff,
+            'new_staff_count' => count($newStaff),
+            'new_staff' => $newStaff,
+            'missing_cnic_count' => count($missingCnic),
+            'missing_cnic' => $missingCnic,
+            'missing_code_count' => count($missingCode),
+            'missing_code' => $missingCode,
+            'salary_structures_to_sync' => count($groups)
+        ];
+    }
+
+    /**
+     * Execute FoxPro staff import (transactional)
+     */
+    public function executeFoxProStaffImport(int $institutionId, string $dbfPath, array $options = []): array {
+        $analysis = $this->analyzeFoxProStaffImport($institutionId, $dbfPath, $options);
+        if (empty($options['execute'])) {
+            $analysis['mode'] = 'dry_run';
+            $analysis['executed'] = false;
+            $analysis['message'] = 'Dry-run analysis completed. Zero records modified in database.';
+            return $analysis;
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $matchedUpdated = 0;
+            $newCreated = 0;
+            $salaryStructuresSynced = 0;
+
+            // 1. Process matched existing staff
+            $updateUserStmt = $this->conn->prepare("
+                UPDATE users SET
+                    cnic = CASE WHEN (cnic IS NULL OR cnic = '') THEN ? ELSE cnic END,
+                    phone = CASE WHEN (phone IS NULL OR phone = '') THEN ? ELSE phone END,
+                    designation = CASE WHEN (designation IS NULL OR designation = '') THEN ? ELSE designation END,
+                    bank_account = CASE WHEN (bank_account IS NULL OR bank_account = '') THEN ? ELSE bank_account END,
+                    joining_date = CASE WHEN joining_date IS NULL THEN ? ELSE joining_date END,
+                    dob = CASE WHEN dob IS NULL THEN ? ELSE dob END,
+                    base_salary = CASE WHEN (base_salary IS NULL OR base_salary = 0) THEN ? ELSE base_salary END
+                WHERE id = ? AND institution_id = ?
+            ");
+
+            foreach ($analysis['matched_existing'] as $matched) {
+                $p = $matched['profile'];
+                $userId = (int)$matched['existing_user_id'];
+
+                $updateUserStmt->bind_param(
+                    "ssssssdii",
+                    $p['cnic'],
+                    $p['phone'],
+                    $p['designation'],
+                    $p['bank_account_no'],
+                    $p['joining_date'],
+                    $p['dob'],
+                    $p['gross_salary'],
+                    $userId,
+                    $institutionId
+                );
+                $updateUserStmt->execute();
+                $matchedUpdated++;
+
+                // Sync salary structure
+                $this->configureStaffSalary($institutionId, $userId, [
+                    'employee_code'        => $p['emp_id'],
+                    'gross_salary'         => $p['gross_salary'],
+                    'basic_salary'         => $p['basic_salary'],
+                    'house_rent'           => $p['house_rent'],
+                    'medical_allowance'    => $p['medical_allowance'],
+                    'conveyance_allowance' => $p['conveyance_allowance'],
+                    'utility_allowance'    => $p['utility_allowance'],
+                    'is_eobi_exempt'       => $p['eobi'] <= 0 ? 1 : 0,
+                    'is_sessi_active'      => $p['sessi'] > 0 ? 1 : 0,
+                    'sessi_amount'         => $p['sessi'],
+                    'is_pf_active'         => $p['pf_ok'] ? 1 : 0,
+                    'pf_rate_percent'      => $p['pf_ok'] ? 8.33 : 0.00,
+                    'disbursement_mode'    => $p['disbursement_mode'],
+                    'bank_account_no'      => $p['bank_account_no'],
+                    'status'               => $p['is_left'] ? 'inactive' : 'active'
+                ]);
+                $salaryStructuresSynced++;
+            }
+            $updateUserStmt->close();
+
+            // 2. Process new staff to create
+            $insertUserStmt = $this->conn->prepare("
+                INSERT INTO users (
+                    institution_id, username, email, name, role, phone, cnic,
+                    joining_date, dob, designation, address, bank_account,
+                    base_salary, blocked, password
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+
+            $placeholderHash = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+
+            // Fetch existing usernames & emails across the DB to prevent collisions
+            $existingUsernames = [];
+            $uRes = $this->conn->query("SELECT username, email FROM users");
+            while ($row = $uRes->fetch_assoc()) {
+                if (!empty($row['username'])) $existingUsernames[strtolower($row['username'])] = true;
+                if (!empty($row['email'])) $existingUsernames[strtolower($row['email'])] = true;
+            }
+
+            foreach ($analysis['new_staff'] as $p) {
+                $baseUname = 'emp_' . strtolower(preg_replace('/[^a-z0-9_]/i', '', $p['emp_id']));
+                if ($baseUname === 'emp_') {
+                    $baseUname = 'emp_' . $p['supcode'];
+                }
+                $uname = $baseUname;
+                $counter = 1;
+                while (isset($existingUsernames[$uname])) {
+                    $uname = $baseUname . '_' . $institutionId . '_' . $counter;
+                    $counter++;
+                }
+                $existingUsernames[$uname] = true;
+
+                $baseEmail = 'emp_' . $p['supcode'] . '_' . $institutionId . '@scholaraims.local';
+                $email = $baseEmail;
+                $eCounter = 1;
+                while (isset($existingUsernames[$email])) {
+                    $email = 'emp_' . $p['supcode'] . '_' . $institutionId . '_' . $eCounter . '@scholaraims.local';
+                    $eCounter++;
+                }
+                $existingUsernames[$email] = true;
+
+                $blocked = $p['is_left'] ? 1 : 0;
+                $addr = $p['address'] ?? '';
+
+                $insertUserStmt->bind_param(
+                    "isssssssssssdis",
+                    $institutionId,
+                    $uname,
+                    $email,
+                    $p['name'],
+                    $p['role'],
+                    $p['phone'],
+                    $p['cnic'],
+                    $p['joining_date'],
+                    $p['dob'],
+                    $p['designation'],
+                    $addr,
+                    $p['bank_account_no'],
+                    $p['gross_salary'],
+                    $blocked,
+                    $placeholderHash
+                );
+                $insertUserStmt->execute();
+                $newUserId = (int)$this->conn->insert_id;
+                $newCreated++;
+
+                // Sync salary structure
+                $this->configureStaffSalary($institutionId, $newUserId, [
+                    'employee_code'        => $p['emp_id'],
+                    'gross_salary'         => $p['gross_salary'],
+                    'basic_salary'         => $p['basic_salary'],
+                    'house_rent'           => $p['house_rent'],
+                    'medical_allowance'    => $p['medical_allowance'],
+                    'conveyance_allowance' => $p['conveyance_allowance'],
+                    'utility_allowance'    => $p['utility_allowance'],
+                    'is_eobi_exempt'       => $p['eobi'] <= 0 ? 1 : 0,
+                    'is_sessi_active'      => $p['sessi'] > 0 ? 1 : 0,
+                    'sessi_amount'         => $p['sessi'],
+                    'is_pf_active'         => $p['pf_ok'] ? 1 : 0,
+                    'pf_rate_percent'      => $p['pf_ok'] ? 8.33 : 0.00,
+                    'disbursement_mode'    => $p['disbursement_mode'],
+                    'bank_account_no'      => $p['bank_account_no'],
+                    'status'               => $p['is_left'] ? 'inactive' : 'active'
+                ]);
+                $salaryStructuresSynced++;
+            }
+            $insertUserStmt->close();
+
+            $this->conn->commit();
+
+            $analysis['mode'] = 'execute';
+            $analysis['executed'] = true;
+            $analysis['matched_updated_count'] = $matchedUpdated;
+            $analysis['new_created_count'] = $newCreated;
+            $analysis['salary_structures_synced_count'] = $salaryStructuresSynced;
+            $analysis['message'] = "Successfully executed import: $newCreated new staff created, $matchedUpdated existing staff updated, $salaryStructuresSynced salary structures configured.";
+            return $analysis;
+
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
+        }
     }
 }
