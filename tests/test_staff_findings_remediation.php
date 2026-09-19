@@ -208,6 +208,69 @@ try {
     $chkStaffAfter->execute();
     sfr_assert($chkStaffAfter->get_result()->num_rows === 0, "Staff record deleted from users table");
     $chkStaffAfter->close();
+    // Staff B: Has a loan account record
+    $staffEmailB = 'dev_test_loan_staff_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
+    $createB = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Loan_Staff', 'email' => $staffEmailB, 'role' => 'staff'], null, $adminEmail, $institution);
+    $staffIdB = (int)$createB['user_id'];
+    $createdUserIds[] = $staffIdB;
+
+    $loanStmt = $conn->prepare("INSERT INTO staff_loan_accounts (institution_id, staff_id, reference_no, principal_amount, issued_date) VALUES (?, ?, ?, 25000, CURDATE())");
+    $refNo = 'LN-TEST-' . time() . '-' . mt_rand(100, 999);
+    $loanStmt->bind_param("iis", $institutionId, $staffIdB, $refNo);
+    $loanStmt->execute();
+    $loanId = $conn->insert_id;
+    $loanStmt->close();
+
+    $delLoanAttempt = $staffService->deleteStaff($institutionId, $staffIdB, $adminEmail);
+    sfr_assert($delLoanAttempt['success'] === false, "Deletion blocked for staff with loan records");
+    sfr_assert(stripos($delLoanAttempt['message'], 'loan') !== false, "Rejection message explains loan protection");
+
+    // Clean up loan account and clean delete
+    $conn->query("DELETE FROM staff_loan_accounts WHERE id = $loanId");
+    $delLoanClean = $staffService->deleteStaff($institutionId, $staffIdB, $adminEmail);
+    sfr_assert($delLoanClean['success'] === true, "Deletion succeeded once loan account was removed");
+
+    // Staff C: Has an assigned teaching subject
+    $staffEmailC = 'dev_test_subject_staff_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
+    $createC = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Subject_Staff', 'email' => $staffEmailC, 'role' => 'teacher'], null, $adminEmail, $institution);
+    $staffIdC = (int)$createC['user_id'];
+    $createdUserIds[] = $staffIdC;
+
+    $subjStmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, teacher_id) VALUES (?, 'DEV_TEST_Subject', 'Class 10', ?)");
+    $subjStmt->bind_param("ii", $institutionId, $staffIdC);
+    $subjStmt->execute();
+    $subjId = $conn->insert_id;
+    $subjStmt->close();
+
+    $delSubjAttempt = $staffService->deleteStaff($institutionId, $staffIdC, $adminEmail);
+    sfr_assert($delSubjAttempt['success'] === false, "Deletion blocked for staff with assigned teaching subjects");
+    sfr_assert(stripos($delSubjAttempt['message'], 'subject') !== false, "Rejection message explains subject protection");
+
+    // Clean up subject and clean delete
+    $conn->query("DELETE FROM subjects WHERE id = $subjId");
+    $delSubjClean = $staffService->deleteStaff($institutionId, $staffIdC, $adminEmail);
+    sfr_assert($delSubjClean['success'] === true, "Deletion succeeded once subject assignment was removed");
+
+    // Staff D: Has an active timetable slot
+    $staffEmailD = 'dev_test_tt_staff_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
+    $createD = $staffService->createStaff($institutionId, ['name' => 'DEV_TEST_Timetable_Staff', 'email' => $staffEmailD, 'role' => 'teacher'], null, $adminEmail, $institution);
+    $staffIdD = (int)$createD['user_id'];
+    $createdUserIds[] = $staffIdD;
+
+    $ttStmt = $conn->prepare("INSERT INTO timetables (institution_id, class_name, staff_id, day_of_week, start_time, end_time) VALUES (?, 'Class 9', ?, 'Monday', '09:00:00', '09:45:00')");
+    $ttStmt->bind_param("ii", $institutionId, $staffIdD);
+    $ttStmt->execute();
+    $ttId = $conn->insert_id;
+    $ttStmt->close();
+
+    $delTtAttempt = $staffService->deleteStaff($institutionId, $staffIdD, $adminEmail);
+    sfr_assert($delTtAttempt['success'] === false, "Deletion blocked for staff with active timetable slots");
+    sfr_assert(stripos($delTtAttempt['message'], 'timetable') !== false, "Rejection message explains timetable protection");
+
+    // Clean up timetable slot and clean delete
+    $conn->query("DELETE FROM timetables WHERE id = $ttId");
+    $delTtClean = $staffService->deleteStaff($institutionId, $staffIdD, $adminEmail);
+    sfr_assert($delTtClean['success'] === true, "Deletion succeeded once timetable slot was removed");
 
     // -------------------------------------------------------------------------
     // Test 4: Avatar Filename Collision Prevention & Target-User Scoping

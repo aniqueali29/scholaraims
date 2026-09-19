@@ -828,6 +828,57 @@ class StaffService {
     }
 
     /**
+     * Check if a staff member has connected HR, payroll, or academic records
+     * that would be orphaned or corrupted by a permanent hard delete.
+     *
+     * @return string|null Reason identifier if connected records exist, null if clean to delete
+     */
+    public function hasConnectedRecords(int $institutionId, int $staffId): ?string {
+        $checks = [
+            'payroll' => [
+                "SELECT 1 FROM staff_payroll_items WHERE staff_id = ? AND institution_id = ? LIMIT 1",
+                "SELECT 1 FROM staff_payroll WHERE user_id = ? AND institution_id = ? LIMIT 1",
+                "SELECT 1 FROM legacy_payroll_archive WHERE staff_id = ? AND institution_id = ? LIMIT 1"
+            ],
+            'loan' => [
+                "SELECT 1 FROM staff_loan_accounts WHERE staff_id = ? AND institution_id = ? LIMIT 1"
+            ],
+            'payroll_adjustment' => [
+                "SELECT 1 FROM staff_payroll_month_adjustments WHERE staff_id = ? AND institution_id = ? LIMIT 1"
+            ],
+            'salary_structure' => [
+                "SELECT 1 FROM staff_salary_structures WHERE staff_id = ? AND institution_id = ? LIMIT 1"
+            ],
+            'timetable' => [
+                "SELECT 1 FROM timetables WHERE staff_id = ? AND institution_id = ? LIMIT 1"
+            ],
+            'subject' => [
+                "SELECT 1 FROM subjects WHERE teacher_id = ? AND institution_id = ? LIMIT 1"
+            ],
+            'leadership' => [
+                "SELECT 1 FROM departments WHERE hod_id = ? AND institution_id = ? LIMIT 1",
+                "SELECT 1 FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.coordinator_id = ? AND d.institution_id = ? LIMIT 1"
+            ]
+        ];
+
+        foreach ($checks as $reason => $queries) {
+            foreach ($queries as $sql) {
+                $stmt = $this->conn->prepare($sql);
+                if ($stmt) {
+                    $stmt->bind_param("ii", $staffId, $institutionId);
+                    $stmt->execute();
+                    $hasRows = $stmt->get_result()->num_rows > 0;
+                    $stmt->close();
+                    if ($hasRows) {
+                        return $reason;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+    /**
      * Delete staff member
      */
     public function deleteStaff(int $institutionId, int $staffId, string $userEmail): array {
@@ -841,19 +892,22 @@ class StaffService {
             return ['success' => false, 'message' => 'Staff member not found or cannot be deleted.'];
         }
 
-        // Safety guard: Prevent deleting staff with existing payroll records to preserve financial audit trail
-        $payCheck = $this->conn->prepare("SELECT 1 FROM staff_payroll_items WHERE staff_id = ? AND institution_id = ? LIMIT 1");
-        if ($payCheck) {
-            $payCheck->bind_param("ii", $staffId, $institutionId);
-            $payCheck->execute();
-            $hasPayroll = $payCheck->get_result()->num_rows > 0;
-            $payCheck->close();
-            if ($hasPayroll) {
-                return [
-                    'success' => false,
-                    'message' => 'Cannot permanently delete staff member with existing payroll records. Please set their status to "Left" or "Inactive" in Edit Profile instead.'
-                ];
-            }
+        // Safety guard: Prevent deleting staff with connected HR, payroll, or academic records
+        if ($connectedReason = $this->hasConnectedRecords($institutionId, $staffId)) {
+            $friendlyReasons = [
+                'payroll'            => 'payroll records or payment history',
+                'loan'               => 'loan or advance records',
+                'payroll_adjustment' => 'monthly payroll adjustments',
+                'salary_structure'   => 'salary structure definitions',
+                'timetable'          => 'active timetable class slots',
+                'subject'            => 'assigned teaching subjects',
+                'leadership'         => 'department or program leadership assignments',
+            ];
+            $detail = $friendlyReasons[$connectedReason] ?? 'connected HR, payroll, or academic records';
+            return [
+                'success' => false,
+                'message' => "Cannot permanently delete staff member with existing {$detail}. Please set their status to \"Left\" or \"Inactive\" in Edit Profile instead."
+            ];
         }
 
         $this->conn->begin_transaction();
