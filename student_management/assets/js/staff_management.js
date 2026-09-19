@@ -400,7 +400,7 @@
 
     function deleteStaff(id, name) {
         if (typeof smartConfirm === 'function') {
-            smartConfirm('Remove Personnel?', 'Are you sure you want to remove ' + name + '? They will no longer be able to login.', () => {
+            smartConfirm('Delete Staff Member?', 'Are you sure you want to permanently delete ' + name + '? This will permanently remove their profile. (If they should only lose login access, set their status to Inactive or Left in Edit Profile).', () => {
                 executeDeleteStaff(id);
             });
         } else if (typeof showToast === 'function') {
@@ -417,7 +417,7 @@
         .then(response => response.json())
         .then(data => {
             if (data.success) {
-                if (typeof showToast === 'function') showToast("Staff access removed.", "success");
+                if (typeof showToast === 'function') showToast("Staff member deleted successfully.", "success");
                 setTimeout(() => {
                     refreshStaffModule();
                 }, 300);

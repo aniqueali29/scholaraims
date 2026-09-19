@@ -353,8 +353,8 @@ class StaffService {
     public function createStaff(int $institutionId, array $data, ?array $files, string $userEmail, array $institution): array {
         $planDetails = $this->getInstitutionPlanDetails($institutionId);
 
-        // Count staff
-        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        // Count staff (active + inactive count against staff limits, left staff do not)
+        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student') AND staff_status != 'left'");
         $countStmt->bind_param("i", $institutionId);
         $countStmt->execute();
         $currentCount = (int)($countStmt->get_result()->fetch_assoc()['count'] ?? 0);
@@ -463,12 +463,23 @@ class StaffService {
             // Technologies (validate against current institution departments)
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
-                $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
-                foreach ($techIds as $tId) {
-                    $tId = (int)$tId;
-                    if ($tId > 0 && $techStmt) {
-                        $techStmt->bind_param("iii", $newUserId, $tId, $institutionId);
-                        $techStmt->execute();
+                if (!empty($deptId)) {
+                    $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND t.dept_id = ? AND d.institution_id = ?");
+                    foreach ($techIds as $tId) {
+                        $tId = (int)$tId;
+                        if ($tId > 0 && $techStmt) {
+                            $techStmt->bind_param("iiii", $newUserId, $tId, $deptId, $institutionId);
+                            $techStmt->execute();
+                        }
+                    }
+                } else {
+                    $techStmt = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+                    foreach ($techIds as $tId) {
+                        $tId = (int)$tId;
+                        if ($tId > 0 && $techStmt) {
+                            $techStmt->bind_param("iii", $newUserId, $tId, $institutionId);
+                            $techStmt->execute();
+                        }
                     }
                 }
                 if ($techStmt) {
@@ -623,12 +634,23 @@ class StaffService {
 
             $techIds = $data['technology_ids'] ?? [];
             if (!empty($techIds) && is_array($techIds)) {
-                $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
-                foreach ($techIds as $tId) {
-                    $tId = (int)$tId;
-                    if ($tId > 0 && $insTech) {
-                        $insTech->bind_param("iii", $staffId, $tId, $institutionId);
-                        $insTech->execute();
+                if (!empty($deptId)) {
+                    $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND t.dept_id = ? AND d.institution_id = ?");
+                    foreach ($techIds as $tId) {
+                        $tId = (int)$tId;
+                        if ($tId > 0 && $insTech) {
+                            $insTech->bind_param("iiii", $staffId, $tId, $deptId, $institutionId);
+                            $insTech->execute();
+                        }
+                    }
+                } else {
+                    $insTech = $this->conn->prepare("INSERT INTO user_technologies (user_id, technology_id) SELECT ?, t.id FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
+                    foreach ($techIds as $tId) {
+                        $tId = (int)$tId;
+                        if ($tId > 0 && $insTech) {
+                            $insTech->bind_param("iii", $staffId, $tId, $institutionId);
+                            $insTech->execute();
+                        }
                     }
                 }
                 if ($insTech) {
@@ -819,6 +841,21 @@ class StaffService {
             return ['success' => false, 'message' => 'Staff member not found or cannot be deleted.'];
         }
 
+        // Safety guard: Prevent deleting staff with existing payroll records to preserve financial audit trail
+        $payCheck = $this->conn->prepare("SELECT 1 FROM staff_payroll_items WHERE staff_id = ? AND institution_id = ? LIMIT 1");
+        if ($payCheck) {
+            $payCheck->bind_param("ii", $staffId, $institutionId);
+            $payCheck->execute();
+            $hasPayroll = $payCheck->get_result()->num_rows > 0;
+            $payCheck->close();
+            if ($hasPayroll) {
+                return [
+                    'success' => false,
+                    'message' => 'Cannot permanently delete staff member with existing payroll records. Please set their status to "Left" or "Inactive" in Edit Profile instead.'
+                ];
+            }
+        }
+
         $this->conn->begin_transaction();
         // Delete relations
         $d1 = $this->conn->prepare("DELETE FROM user_technologies WHERE user_id = ?");
@@ -833,6 +870,18 @@ class StaffService {
 
         if ($res) {
             $this->conn->commit();
+
+            // Purge uploaded avatar file from disk if present
+            $photoFile = trim((string)($staff['profile_photo'] ?? ''));
+            if (!empty($photoFile)) {
+                $basePhoto = basename($photoFile);
+                $ignorePhotos = ['default.png', 'user-placeholder.png', 'placeholder.png', 'default_staff.png', 'student_default.png'];
+                if (!in_array(strtolower($basePhoto), $ignorePhotos, true)) {
+                    @unlink(__DIR__ . '/../uploads/avatars/' . $basePhoto);
+                    @unlink(__DIR__ . '/../uploads/' . $basePhoto);
+                }
+            }
+
             logAdminAction($this->conn, $institutionId, $userEmail, "STAFF_DELETED", "Removed staff account {$staff['name']} ({$staff['email']})");
             return ['success' => true, 'message' => 'Staff member deleted successfully.'];
         } else {
@@ -1105,7 +1154,10 @@ class StaffService {
         if (!file_exists($uploadDir)) mkdir($uploadDir, 0755, true);
 
         $fname = 'avatar_' . bin2hex(random_bytes(16)) . '.' . $validation['ext'];
-        if (move_uploaded_file($file['tmp_name'], $uploadDir . $fname)) {
+        $moved = php_sapi_name() === 'cli'
+            ? @copy($file['tmp_name'], $uploadDir . $fname)
+            : move_uploaded_file($file['tmp_name'], $uploadDir . $fname);
+        if ($moved) {
             return ['valid' => true, 'filename' => 'uploads/avatars/' . $fname];
         }
 

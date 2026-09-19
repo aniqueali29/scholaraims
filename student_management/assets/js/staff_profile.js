@@ -24,7 +24,9 @@
 
         const urlParams = new URLSearchParams(window.location.search);
         const userId = urlParams.get('id') || '';
+        const profileToken = urlParams.get('profile_token') || '';
         if (userId) fd.append('user_id', userId);
+        if (profileToken) fd.append('profile_token', profileToken);
 
         const avatarImg = document.getElementById('spAvatarImg');
         const uploadBtn = document.getElementById('btnAvatarUpload');
@@ -34,7 +36,8 @@
             uploadBtn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:12px;height:12px;"></span>';
         }
 
-        fetch('staff_profile.php', { method: 'POST', body: fd })
+        const targetUrl = 'staff_profile.php' + (window.location.search ? window.location.search : '');
+        fetch(targetUrl, { method: 'POST', body: fd })
             .then(r => r.json())
             .then(data => {
                 if (data.success) {

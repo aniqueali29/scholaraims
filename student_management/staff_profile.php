@@ -32,9 +32,9 @@ $current_uid    = (int)$_SESSION['user_id'];
 $admin_email    = $_SESSION['email'] ?? '';
 
 // Determine target user and view mode
-$target_id = isset($_GET['id']) ? (int)$_GET['id'] : $current_uid;
+$target_id = isset($_POST['user_id']) ? (int)$_POST['user_id'] : (isset($_GET['id']) ? (int)$_GET['id'] : $current_uid);
 $isSelf    = ($target_id === $current_uid);
-$profile_token = trim((string)($_GET['profile_token'] ?? ''));
+$profile_token = trim((string)($_POST['profile_token'] ?? ($_GET['profile_token'] ?? '')));
 
 // If viewing another staff member's dossier, verify permissions
 if (!$isSelf && !checkPermission('staff_management')) {
@@ -64,13 +64,20 @@ if (empty($_SESSION['csrf_token'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'upload_avatar') {
     header('Content-Type: application/json');
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
+        http_response_code(403);
         exit(json_encode(['success' => false, 'message' => 'Invalid security token.']));
     }
-    if (!$isSelf && !checkPermission('staff_management')) {
-        exit(json_encode(['success' => false, 'message' => 'Permission denied.']));
+    if (!$isSelf) {
+        if (!checkPermission('staff_management')) {
+            http_response_code(403);
+            exit(json_encode(['success' => false, 'message' => 'Permission denied: Staff Management permission required.']));
+        }
+        if (!StaffService::verifyStaffProfileToken($target_id, $institution_id, $profile_token)) {
+            http_response_code(403);
+            exit(json_encode(['success' => false, 'message' => 'Staff profile link is invalid or expired. Please open the dossier from Staff Directory.']));
+        }
     }
-    $target_uid = isset($_POST['user_id']) ? (int)$_POST['user_id'] : $target_id;
-    $res = StaffProfileService::uploadAvatar($conn, $target_uid, $institution_id, $_FILES['avatar'] ?? [], $admin_email);
+    $res = StaffProfileService::uploadAvatar($conn, $target_id, $institution_id, $_FILES['avatar'] ?? [], $admin_email);
     exit(json_encode($res));
 }
 
