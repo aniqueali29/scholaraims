@@ -32,12 +32,13 @@ $staffService = new StaffService($conn);
 
 // Filters & Pagination
 $filters = [
-    'role'   => $_GET['role'] ?? '',
-    'dept'   => $_GET['dept'] ?? '',
-    'status' => $_GET['status'] ?? 'active',
-    'search' => $_GET['search'] ?? '',
-    'sort'   => $_GET['sort'] ?? 'u.created_at',
-    'order'  => $_GET['order'] ?? 'DESC'
+    'role'        => $_GET['role'] ?? '',
+    'dept'        => $_GET['dept'] ?? '',
+    'designation' => $_GET['designation'] ?? '',
+    'status'      => $_GET['status'] ?? 'active',
+    'search'      => $_GET['search'] ?? '',
+    'sort'        => $_GET['sort'] ?? 'u.created_at',
+    'order'       => $_GET['order'] ?? 'DESC'
 ];
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
 $limit = 20;
@@ -53,6 +54,7 @@ $can_add_more        = $overview['can_add_more'];
 $is_pro              = $overview['is_pro'];
 $departments_tree          = $overview['departments_tree'];
 $dynamic_roles             = $overview['dynamic_roles'];
+$filter_counts             = $overview['filter_counts'] ?? [];
 $role_default_designations = $overview['role_default_designations'] ?? [];
 $available_designations    = $overview['available_designations'] ?? [];
 $designation_master_list   = $overview['designation_master_list'] ?? [];
@@ -76,7 +78,7 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
 
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time(); ?>">
-<link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/staff_management.css') ? filemtime(__DIR__ . '/../assets/css/staff_management.css') : getAssetVersion(); ?>">
 
 <div class="sa-module-page main-wrapper-refined">
     <!-- Header Partial -->

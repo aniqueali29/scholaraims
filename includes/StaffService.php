@@ -68,12 +68,13 @@ class StaffService {
         $page = max(1, $page);
         $offset = ($page - 1) * $limit;
 
-        $roleFilter   = $filters['role'] ?? '';
-        $deptFilter   = $filters['dept'] ?? '';
-        $statusFilter = strtolower(trim((string)($filters['status'] ?? 'active')));
-        $search       = $filters['search'] ?? '';
-        $sortBy       = $filters['sort'] ?? 'u.created_at';
-        $sortOrder    = strtoupper($filters['order'] ?? 'DESC') === 'ASC' ? 'ASC' : 'DESC';
+        $roleFilter        = $filters['role'] ?? '';
+        $deptFilter        = $filters['dept'] ?? '';
+        $designationFilter = trim((string)($filters['designation'] ?? ''));
+        $statusFilter      = strtolower(trim((string)($filters['status'] ?? 'active')));
+        $search            = $filters['search'] ?? '';
+        $sortBy            = $filters['sort'] ?? 'u.created_at';
+        $sortOrder         = strtoupper($filters['order'] ?? 'DESC') === 'ASC' ? 'ASC' : 'DESC';
 
         $allowedSort = ['u.name', 'u.role', 'd.name', 'u.designation', 'u.created_at'];
         if (!in_array($sortBy, $allowedSort)) $sortBy = 'u.created_at';
@@ -135,6 +136,13 @@ class StaffService {
                 $types .= "i";
             }
         }
+        if ($designationFilter !== '') {
+            $designationKey = DesignationService::getNormalizedKey($designationFilter);
+            $whereClauses[] = "(LOWER(TRIM(u.designation)) = ? OR LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' ')) = ?)";
+            $params[] = $designationKey;
+            $params[] = $designationKey;
+            $types .= "ss";
+        }
         if ($search) {
             $whereClauses[] = "(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR u.designation LIKE ?)";
             $likeSearch = "%$search%";
@@ -176,6 +184,7 @@ class StaffService {
 
         // Dynamic Roles
         $dynamicRoles = $this->getDynamicRoles($institutionId);
+        $filterCounts = $this->getStaffFilterCounts($institutionId, $filters);
 
         return [
             'staff_members'       => $staffMembers,
@@ -189,18 +198,152 @@ class StaffService {
             'is_pro'              => $isPro,
             'departments_tree'          => $departmentsTree,
             'dynamic_roles'             => $dynamicRoles,
+            'filter_counts'             => $filterCounts,
             'role_default_designations' => $this->getRoleDefaultDesignations($institutionId),
             'available_designations'    => $this->getAvailableDesignations($institutionId),
             'designation_master_list'   => $this->getDesignationMasterList($institutionId),
             'full_modules_list'         => self::FULL_MODULES_LIST,
             'filters'                   => [
-                'role'   => $roleFilter,
-                'dept'   => $deptFilter,
-                'status' => $statusFilter,
-                'search' => $search,
-                'sort'   => $sortBy,
-                'order'  => $sortOrder
+                'role'        => $roleFilter,
+                'dept'        => $deptFilter,
+                'designation' => $designationFilter,
+                'status'      => $statusFilter,
+                'search'      => $search,
+                'sort'        => $sortBy,
+                'order'       => $sortOrder
             ]
+        ];
+    }
+
+    private function buildStaffFilterWhere(int $institutionId, array $filters, string $exclude = ''): array {
+        $whereClauses = ["u.institution_id = ?", "u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')"];
+        $params = [$institutionId];
+        $types = "i";
+
+        $roleFilter = $filters['role'] ?? '';
+        $deptFilter = $filters['dept'] ?? '';
+        $designationFilter = trim((string)($filters['designation'] ?? ''));
+        $statusFilter = strtolower(trim((string)($filters['status'] ?? 'active')));
+        $search = $filters['search'] ?? '';
+
+        if ($exclude !== 'status') {
+            if ($statusFilter === 'inactive') {
+                $whereClauses[] = "u.staff_status = 'inactive'";
+            } elseif ($statusFilter === 'left') {
+                $whereClauses[] = "u.staff_status = 'left'";
+            } elseif ($statusFilter !== 'all') {
+                $whereClauses[] = "(u.staff_status = 'active' OR u.staff_status IS NULL)";
+            }
+        }
+
+        if ($exclude !== 'role' && $roleFilter) {
+            $whereClauses[] = "u.role = ?";
+            $params[] = $roleFilter;
+            $types .= "s";
+        }
+
+        if ($exclude !== 'dept' && $deptFilter !== '' && $deptFilter !== null) {
+            $parts = preg_split('/[_|]/', (string)$deptFilter);
+            $dId = !empty($parts[0]) ? (int)$parts[0] : 0;
+            $tId = !empty($parts[1]) ? (int)$parts[1] : 0;
+
+            if ($dId > 0 && $tId > 0) {
+                $whereClauses[] = "(u.department_id = ? AND EXISTS (SELECT 1 FROM user_technologies ut_f WHERE ut_f.user_id = u.id AND ut_f.technology_id = ?))";
+                $params[] = $dId;
+                $params[] = $tId;
+                $types .= "ii";
+            } elseif ($dId > 0) {
+                $whereClauses[] = "u.department_id = ?";
+                $params[] = $dId;
+                $types .= "i";
+            } elseif ($tId > 0) {
+                $whereClauses[] = "EXISTS (SELECT 1 FROM user_technologies ut_f WHERE ut_f.user_id = u.id AND ut_f.technology_id = ?)";
+                $params[] = $tId;
+                $types .= "i";
+            }
+        }
+
+        if ($exclude !== 'designation' && $designationFilter !== '') {
+            $designationKey = DesignationService::getNormalizedKey($designationFilter);
+            $whereClauses[] = "(LOWER(TRIM(u.designation)) = ? OR LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' ')) = ?)";
+            $params[] = $designationKey;
+            $params[] = $designationKey;
+            $types .= "ss";
+        }
+
+        if ($search) {
+            $whereClauses[] = "(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR u.designation LIKE ?)";
+            $likeSearch = "%$search%";
+            array_push($params, $likeSearch, $likeSearch, $likeSearch, $likeSearch);
+            $types .= "ssss";
+        }
+
+        return [implode(" AND ", $whereClauses), $types, $params];
+    }
+
+    private function countStaffForFilters(int $institutionId, array $filters, string $exclude = ''): int {
+        [$whereSql, $types, $params] = $this->buildStaffFilterWhere($institutionId, $filters, $exclude);
+        $stmt = $this->conn->prepare("SELECT COUNT(DISTINCT u.id) AS c FROM users u WHERE $whereSql");
+        if (!$stmt) return 0;
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $count = (int)($stmt->get_result()->fetch_assoc()['c'] ?? 0);
+        $stmt->close();
+        return $count;
+    }
+
+    private function getGroupedStaffCounts(int $institutionId, array $filters, string $exclude, string $select, string $groupBy, string $join = ''): array {
+        [$whereSql, $types, $params] = $this->buildStaffFilterWhere($institutionId, $filters, $exclude);
+        $stmt = $this->conn->prepare("SELECT $select AS k, COUNT(DISTINCT u.id) AS c FROM users u $join WHERE $whereSql GROUP BY $groupBy");
+        if (!$stmt) return [];
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $counts = [];
+        while ($row = $res->fetch_assoc()) {
+            $key = (string)($row['k'] ?? '');
+            if ($key !== '') {
+                $counts[$key] = (int)($row['c'] ?? 0);
+            }
+        }
+        $stmt->close();
+        return $counts;
+    }
+
+    private function getStaffFilterCounts(int $institutionId, array $filters): array {
+        $statusCounts = [
+            'all' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'all']), ''),
+            'active' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'active']), ''),
+            'inactive' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'inactive']), ''),
+            'left' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'left']), ''),
+        ];
+
+        $roleCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'role', 'u.role', 'u.role');
+        $deptCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'dept', 'u.department_id', 'u.department_id');
+        $techCounts = $this->getGroupedStaffCounts(
+            $institutionId,
+            $filters,
+            'dept',
+            "CONCAT(u.department_id, '_', ut_count.technology_id)",
+            "u.department_id, ut_count.technology_id",
+            "INNER JOIN user_technologies ut_count ON ut_count.user_id = u.id"
+        );
+        $designationCounts = $this->getGroupedStaffCounts(
+            $institutionId,
+            $filters,
+            'designation',
+            "LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' '))",
+            "LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' '))"
+        );
+
+        return [
+            'status' => $statusCounts,
+            'role' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'role')] + $roleCounts,
+            'dept' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'dept')] + $deptCounts,
+            'tech' => $techCounts,
+            'designation' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'designation')] + $designationCounts,
         ];
     }
 
@@ -243,10 +386,7 @@ class StaffService {
         $joiningDate    = !empty($data['joining_date']) ? $data['joining_date'] : date('Y-m-d');
         $cnic           = trim($data['cnic'] ?? '');
         $dob            = !empty($data['dob']) ? $data['dob'] : null;
-        $gender         = trim($data['gender'] ?? '');
-        if ($gender === '') {
-            $gender = 'Other';
-        }
+        $gender         = $this->normalizeGender($data['gender'] ?? '');
         $bankAccount    = trim($data['bank_account'] ?? '');
         $emergency      = trim($data['emergency_contact'] ?? '');
         $address        = trim($data['address'] ?? '');
@@ -405,10 +545,7 @@ class StaffService {
         $joiningDate    = !empty($data['joining_date']) ? $data['joining_date'] : $currUser['joining_date'];
         $cnic           = trim($data['cnic'] ?? '');
         $dob            = !empty($data['dob']) ? $data['dob'] : null;
-        $gender         = trim($data['gender'] ?? '');
-        if ($gender === '') {
-            $gender = 'Other';
-        }
+        $gender         = $this->normalizeGender($data['gender'] ?? '');
         $bankAccount    = trim($data['bank_account'] ?? '');
         $emergency      = trim($data['emergency_contact'] ?? '');
         $address        = trim($data['address'] ?? '');
@@ -901,6 +1038,17 @@ class StaffService {
         return 'full_time';
     }
 
+    public function normalizeGender(?string $gender): string {
+        $clean = strtolower(trim((string)$gender));
+        $clean = match ($clean) {
+            'm', 'male' => 'male',
+            'f', 'female' => 'female',
+            default => $clean,
+        };
+
+        return in_array($clean, ['male', 'female', 'other'], true) ? $clean : 'other';
+    }
+
 
     private function isAssignableStaffRole(int $institutionId, string $role): bool {
         if (in_array($role, ['super_admin', 'institution_admin', 'admin', 'owner', 'student'], true)) {
@@ -1336,8 +1484,22 @@ class StaffService {
     /**
      * Fetch complete staff profile details for a specific institution.
      */
+    public static function getStaffProfileToken(int $staffId, int $institutionId): string {
+        $sessionId = session_id();
+        $key = defined('APP_ENCRYPTION_KEY') ? APP_ENCRYPTION_KEY : '';
+        return hash_hmac('sha256', $institutionId . '|' . $staffId . '|' . $sessionId, $key);
+    }
+
+    public static function verifyStaffProfileToken(int $staffId, int $institutionId, string $token): bool {
+        if ($staffId <= 0 || $institutionId <= 0 || $token === '') {
+            return false;
+        }
+
+        return hash_equals(self::getStaffProfileToken($staffId, $institutionId), $token);
+    }
+
     public static function getStaffProfile(mysqli $conn, int $staffId, int $institutionId): ?array {
-        $stmt = $conn->prepare("SELECT id, name, email, phone, role, permissions, cnic, joining_date, gender, dob, designation, employment_type, base_salary, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, created_at FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        $stmt = $conn->prepare("SELECT id, name, email, phone, role, permissions, cnic, joining_date, gender, dob, designation, employment_type, staff_status, base_salary, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, created_at FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         if (!$stmt) return null;
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();

@@ -9,35 +9,53 @@ $currentStaffStatus = strtolower(trim((string)($filters['status'] ?? ($_GET['sta
 if (!in_array($currentStaffStatus, ['active', 'all', 'inactive', 'left'], true)) {
     $currentStaffStatus = 'active';
 }
+$staffFilterCountLabel = static fn($label, $count) => $label . ' (' . (int)$count . ')';
+$statusCounts = $filter_counts['status'] ?? [];
+$roleCounts = $filter_counts['role'] ?? [];
+$deptCounts = $filter_counts['dept'] ?? [];
+$techCounts = $filter_counts['tech'] ?? [];
+$designationCounts = $filter_counts['designation'] ?? [];
 
 ob_start();
 ?>
 <div class="header-right-side">
     <select id="staffStatusFilter" class="pro-filter-select shadow-none staff-status-filter" data-current-status="<?= htmlspecialchars($currentStaffStatus, ENT_QUOTES, 'UTF-8') ?>" autocomplete="off">
-        <option value="active" <?= $currentStaffStatus === 'active' ? 'selected' : '' ?>>Active Staff</option>
-        <option value="all" <?= $currentStaffStatus === 'all' ? 'selected' : '' ?>>All Statuses</option>
-        <option value="inactive" <?= $currentStaffStatus === 'inactive' ? 'selected' : '' ?>>Inactive Staff</option>
-        <option value="left" <?= $currentStaffStatus === 'left' ? 'selected' : '' ?>>Left Staff</option>
+        <option value="active" <?= $currentStaffStatus === 'active' ? 'selected' : '' ?>><?= htmlspecialchars($staffFilterCountLabel('Active Staff', $statusCounts['active'] ?? 0)) ?></option>
+        <option value="all" <?= $currentStaffStatus === 'all' ? 'selected' : '' ?>><?= htmlspecialchars($staffFilterCountLabel('All Statuses', $statusCounts['all'] ?? 0)) ?></option>
+        <option value="inactive" <?= $currentStaffStatus === 'inactive' ? 'selected' : '' ?>><?= htmlspecialchars($staffFilterCountLabel('Inactive Staff', $statusCounts['inactive'] ?? 0)) ?></option>
+        <option value="left" <?= $currentStaffStatus === 'left' ? 'selected' : '' ?>><?= htmlspecialchars($staffFilterCountLabel('Left Staff', $statusCounts['left'] ?? 0)) ?></option>
     </select>
     <select id="roleFilter" class="pro-filter-select shadow-none staff-role-filter">
-        <option value="">All Roles</option>
+        <option value=""><?= htmlspecialchars($staffFilterCountLabel('All Roles', $roleCounts['all'] ?? 0)) ?></option>
         <?php foreach($dynamic_roles as $slug => $name): ?>
-            <option value="<?= htmlspecialchars($slug) ?>" <?= ($filters['role'] ?? '') == $slug ? 'selected' : '' ?>><?= htmlspecialchars($name) ?></option>
+            <option value="<?= htmlspecialchars($slug) ?>" <?= ($filters['role'] ?? '') == $slug ? 'selected' : '' ?>><?= htmlspecialchars($staffFilterCountLabel($name, $roleCounts[$slug] ?? 0)) ?></option>
         <?php endforeach; ?>
     </select>
     <select id="deptFilter" class="pro-filter-select shadow-none staff-dept-filter">
-        <option value="">All Program Groups</option>
+        <option value=""><?= htmlspecialchars($staffFilterCountLabel('All Program', $deptCounts['all'] ?? 0)) ?></option>
         <?php foreach($departments_tree as $d): ?>
             <optgroup label="<?= htmlspecialchars($d['name']) ?>">
                 <option value="<?= $d['id'] ?>_0" <?= (($filters['dept'] ?? '') === ($d['id'] . '_0') || ($filters['dept'] ?? '') === (string)$d['id']) ? 'selected' : '' ?>>
-                    All <?= htmlspecialchars($d['name']) ?>
+                    <?= htmlspecialchars($staffFilterCountLabel('All ' . $d['name'], $deptCounts[(string)$d['id']] ?? 0)) ?>
                 </option>
                 <?php foreach($d['technologies'] as $tech): ?>
                     <option value="<?= $d['id'] ?>_<?= $tech['id'] ?>" <?= (($filters['dept'] ?? '') === ($d['id'] . '_' . $tech['id'])) ? 'selected' : '' ?>>
-                        <?= htmlspecialchars($tech['name']) ?>
+                        <?= htmlspecialchars($staffFilterCountLabel($tech['name'], $techCounts[$d['id'] . '_' . $tech['id']] ?? 0)) ?>
                     </option>
                 <?php endforeach; ?>
             </optgroup>
+        <?php endforeach; ?>
+    </select>
+    <select id="designationFilter" class="pro-filter-select shadow-none staff-designation-filter">
+        <option value=""><?= htmlspecialchars($staffFilterCountLabel('All Designations', $designationCounts['all'] ?? 0)) ?></option>
+        <?php foreach($designation_master_list as $dm): ?>
+            <?php $dmName = trim((string)($dm['name'] ?? '')); ?>
+            <?php if ($dmName !== ''): ?>
+                <?php $dmCountKey = strtolower(trim(preg_replace('/\s+/', ' ', $dmName))); ?>
+                <option value="<?= htmlspecialchars($dmName, ENT_QUOTES, 'UTF-8') ?>" <?= (($filters['designation'] ?? '') === $dmName) ? 'selected' : '' ?>>
+                    <?= htmlspecialchars($staffFilterCountLabel($dmName, $designationCounts[$dmCountKey] ?? 0), ENT_QUOTES, 'UTF-8') ?>
+                </option>
+            <?php endif; ?>
         <?php endforeach; ?>
     </select>
     <div class="pro-search-box shadow-none">

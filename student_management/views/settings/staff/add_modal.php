@@ -80,11 +80,11 @@ if (!defined('CSP_NONCE')) exit;
                                 <label class="small fw-bold text-slate-700 mb-1">Email Address <span class="text-danger">*</span></label>
                                 <input type="email" name="email" class="form-control rounded-3" placeholder="name@example.com" autocomplete="off" required>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="small fw-bold text-slate-700 mb-1">Phone Number <span class="text-danger">*</span></label>
                                 <input type="tel" name="phone" id="add_staff_phone" class="form-control rounded-3" placeholder="0300 1234567" required>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="small fw-bold text-slate-700 mb-1">Employment Type</label>
                                 <select name="employment_type" id="add_employment_type" class="form-select rounded-3">
                                     <option value="">-- Select Employment Type --</option>
@@ -93,7 +93,7 @@ if (!defined('CSP_NONCE')) exit;
                                     <option value="contract">Contract</option>
                                 </select>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="small fw-bold text-slate-700 mb-1">Staff Status <span class="text-danger">*</span></label>
                                 <select name="staff_status" id="add_staff_status" class="form-select rounded-3" required>
                                     <option value="active" selected>Active (Working &amp; Login Allowed)</option>
@@ -204,9 +204,9 @@ if (!defined('CSP_NONCE')) exit;
                                 <label class="small fw-bold text-slate-700 mb-1">Gender</label>
                                 <select name="gender" id="add_gender" class="form-select rounded-3">
                                     <option value="">-- Select Gender --</option>
-                                    <option value="Male">Male</option>
-                                    <option value="Female">Female</option>
-                                    <option value="Other">Other</option>
+                                    <option value="male">Male</option>
+                                    <option value="female">Female</option>
+                                    <option value="other">Other</option>
                                 </select>
                             </div>
                             <div class="col-md-4">

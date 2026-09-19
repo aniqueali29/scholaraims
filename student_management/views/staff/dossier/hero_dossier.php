@@ -10,10 +10,29 @@ $initial = strtoupper(substr($staff['name'] ?? 'U', 0, 1));
 $roleLabel = ucfirst(str_replace('_', ' ', $staff['role'] ?? 'Staff'));
 $designation = $staff['designation'] ?: 'Faculty Member';
 $cnic = $staff['cnic'] ?? '';
-$maskedCnic = (!empty($cnic) && strlen($cnic) > 4) ? str_repeat('*', strlen($cnic) - 4) . substr($cnic, -4) : ($cnic ?: 'Not Recorded');
+$displayCnic = $cnic ?: 'Not Recorded';
 $dobFormatted = !empty($staff['dob']) ? date('M d, Y', strtotime($staff['dob'])) : 'Not Provided';
 $avatarUrl = trim((string)($staff['avatar_url'] ?? ''));
 $fallbackAvatarUrl = trim((string)($staff['fallback_avatar_url'] ?? ''));
+$staffStatus = strtolower(trim((string)($staff['staff_status'] ?? 'active')));
+$statusMeta = [
+    'active' => [
+        'label' => 'Active Profile',
+        'icon' => 'fa-circle-check',
+        'style' => 'background:#d1fae5; color:#047857; border-color:rgba(16,185,129,.35);',
+    ],
+    'inactive' => [
+        'label' => 'Inactive Profile',
+        'icon' => 'fa-circle-pause',
+        'style' => 'background:#fef3c7; color:#b45309; border-color:rgba(245,158,11,.35);',
+    ],
+    'left' => [
+        'label' => 'Left Staff',
+        'icon' => 'fa-circle-xmark',
+        'style' => 'background:#fee2e2; color:#b91c1c; border-color:rgba(239,68,68,.35);',
+    ],
+];
+$status = $statusMeta[$staffStatus] ?? $statusMeta['active'];
 ?>
 <div class="sp-hero-card">
     <div class="sp-hero-inner">
@@ -54,8 +73,8 @@ $fallbackAvatarUrl = trim((string)($staff['fallback_avatar_url'] ?? ''));
                     </div>
                 </div>
 
-                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill fw-bold" style="font-size:0.78rem; letter-spacing:0.5px; background:#d1fae5; color:#047857; border-color:rgba(16,185,129,.35);">
-                    <i class="fas fa-circle-check me-1"></i> ACTIVE PROFILE
+                <span class="badge border px-3 py-2 rounded-pill fw-bold" style="font-size:0.78rem; letter-spacing:0.5px; <?= htmlspecialchars($status['style']) ?>">
+                    <i class="fas <?= htmlspecialchars($status['icon']) ?> me-1"></i> <?= htmlspecialchars($status['label']) ?>
                 </span>
             </div>
 
@@ -64,7 +83,7 @@ $fallbackAvatarUrl = trim((string)($staff['fallback_avatar_url'] ?? ''));
                 <div class="row g-3 text-white" style="color:#ffffff;">
                     <div class="col-6 col-md-3">
                         <div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.5px; opacity:0.8;">Identity / CNIC</div>
-                        <div class="fw-bold" style="font-size:0.84rem;"><?= htmlspecialchars($maskedCnic) ?></div>
+                        <div class="fw-bold" style="font-size:0.84rem;"><?= htmlspecialchars($displayCnic) ?></div>
                     </div>
                     <div class="col-6 col-md-2">
                         <div style="font-size:0.68rem; text-transform:uppercase; letter-spacing:0.5px; opacity:0.8;">Gender</div>

@@ -56,7 +56,7 @@
                                                 } else if (item.email) {
                                                     targetUrl = `sms_report.php?email=${encodeURIComponent(item.email)}`;
                                                 } else {
-                                                    targetUrl = `settings/staff_profile.php?id=${safeId}`;
+                                                    targetUrl = item.url;
                                                 }
                                             }
                                         }

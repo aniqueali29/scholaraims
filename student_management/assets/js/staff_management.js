@@ -31,7 +31,7 @@
             }
         });
 
-        $(document).on('change.staffManagementFilters', '#roleFilter, #deptFilter, #staffStatusFilter', function() {
+        $(document).on('change.staffManagementFilters', '#roleFilter, #deptFilter, #designationFilter, #staffStatusFilter', function() {
             if ($('.modal.show').length > 0) return;
             loadStaffList(1);
         });
@@ -54,17 +54,18 @@
         }
     }
 
-    function loadStaffList(p = 1, r = '', d = '', st = '', s = undefined, sort = '', order = '') {
+    function loadStaffList(p = 1, r = '', d = '', st = '', s = undefined, sort = '', order = '', desig = '') {
         if ($('.modal.show').length > 0) return;
 
         var role = (r !== '' && r !== undefined) ? r : ($('#roleFilter').val() || '');
         var dept = (d !== '' && d !== undefined) ? d : ($('#deptFilter').val() || '');
+        var designation = (desig !== '' && desig !== undefined) ? desig : ($('#designationFilter').val() || '');
         var status = (st !== '' && st !== undefined) ? st : ($('#staffStatusFilter').val() || 'active');
         var search = (s !== undefined) ? s : ($('#staffSearchInput').val() || '');
         var curSort = sort || (window.currentStaffSort || 'u.created_at');
         var curOrder = order || (window.currentStaffOrder || 'DESC');
         
-        var url = 'settings/staff_management.php?page='+p+'&role='+encodeURIComponent(role)+'&dept='+encodeURIComponent(dept)+'&status='+encodeURIComponent(status)+'&search='+encodeURIComponent(search)+'&sort='+encodeURIComponent(curSort)+'&order='+encodeURIComponent(curOrder);
+        var url = 'settings/staff_management.php?page='+p+'&role='+encodeURIComponent(role)+'&dept='+encodeURIComponent(dept)+'&designation='+encodeURIComponent(designation)+'&status='+encodeURIComponent(status)+'&search='+encodeURIComponent(search)+'&sort='+encodeURIComponent(curSort)+'&order='+encodeURIComponent(curOrder);
         
         refreshStaffModule(url);
     }
@@ -73,6 +74,7 @@
     function resetFilters() {
         $('#roleFilter').val('');
         $('#deptFilter').val('');
+        $('#designationFilter').val('');
         $('#staffStatusFilter').val('active');
         $('#staffSearchInput').val('');
         loadStaffList(1, '', '', 'active', '', 'u.created_at', 'DESC');
@@ -223,7 +225,7 @@
                 setVal('edit_joining_date', staff.joining_date);
                 setVal('edit_cnic', staff.cnic);
                 setVal('edit_dob', staff.dob);
-                setVal('edit_gender', staff.gender);
+                setVal('edit_gender', String(staff.gender || '').trim().toLowerCase());
                 setVal('edit_bank_account', staff.bank_account);
                 setVal('edit_emergency_contact', staff.emergency_contact);
                 setVal('edit_address', staff.address);
@@ -240,7 +242,7 @@
                 const techIds = Array.isArray(staff.technology_ids) ? staff.technology_ids.map(String) : [];
                 const $techSelect = $('#edit_tech_select');
                 if (typeof $.fn.select2 === 'function' && !$techSelect.hasClass('select2-hidden-accessible')) {
-                    $techSelect.select2({ placeholder: 'Select Technologies', allowClear: true, width: '100%', dropdownParent: $('#editStaffModal') });
+                    $techSelect.select2({ placeholder: 'Select Programs', allowClear: true, width: '100%', dropdownParent: $('#editStaffModal') });
                 }
                 $techSelect.val(techIds).trigger('change').trigger('change.select2');
                 
@@ -519,7 +521,7 @@
                 const $el = $(this);
                 if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
                 const modalId = $el.closest('.modal').attr('id');
-                const config = { placeholder: 'Select Technologies', allowClear: true, width: '100%' };
+                const config = { placeholder: 'Select Programs', allowClear: true, width: '100%' };
                 if (modalId) config.dropdownParent = $('#' + modalId);
                 $el.select2(config);
             });
@@ -786,11 +788,12 @@
                     curStatus,
                     el.dataset.search || '',
                     el.dataset.sort || '',
-                    el.dataset.order || ''
+                    el.dataset.order || '',
+                    el.dataset.designation || ''
                 );
             } else if (action === 'load-profile') {
                 if (typeof loadModule === 'function') {
-                    loadModule('settings/staff_profile.php?id=' + encodeURIComponent(el.dataset.id || ''), null);
+                    loadModule('settings/staff_profile.php?id=' + encodeURIComponent(el.dataset.id || '') + '&profile_token=' + encodeURIComponent(el.dataset.profileToken || ''), null);
                 }
             } else if (action === 'open-add') {
                 window.openAddStaffModal();

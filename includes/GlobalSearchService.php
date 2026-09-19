@@ -5,6 +5,8 @@
  * and Multi-Domain Database Search Queries (Students, Staff, Invoices, SMS Queue).
  */
 
+require_once __DIR__ . '/StaffService.php';
+
 class GlobalSearchService {
 
     /**
@@ -331,7 +333,7 @@ class GlobalSearchService {
 
                 $typeText = 'STAFF';
                 $title = $row['name'];
-                $url = 'settings/staff_profile.php?id=' . $row['id'];
+                $url = 'settings/staff_profile.php?id=' . $row['id'] . '&profile_token=' . urlencode(StaffService::getStaffProfileToken((int)$row['id'], $instId));
                 $meta = ucfirst($row['role']) . " | @" . $row['username'];
                 if (!empty($row['phone'])) $meta .= " | Ph: " . $row['phone'];
                 if (!empty($row['email'])) $meta .= " | Email: " . $row['email'];

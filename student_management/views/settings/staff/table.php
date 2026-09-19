@@ -22,14 +22,16 @@ $totalPages = $overview['total_pages'];
 $offset = ($page - 1) * $limit;
 $sortBy = $filters['sort'];
 $sortOrder = $filters['order'];
+$staffTableInstitutionId = (int)($institution_id ?? ($_SESSION['institution_id'] ?? 0));
 
 function getStaffSortAttrs($col, $page, $filters) {
     $newOrder = ($filters['sort'] == $col && $filters['order'] == 'ASC') ? 'DESC' : 'ASC';
     return sprintf(
-        'data-staff-action="sort" data-page="%d" data-role="%s" data-dept="%s" data-status="%s" data-search="%s" data-sort="%s" data-order="%s"',
+        'data-staff-action="sort" data-page="%d" data-role="%s" data-dept="%s" data-designation="%s" data-status="%s" data-search="%s" data-sort="%s" data-order="%s"',
         (int)$page,
         htmlspecialchars((string)($filters['role'] ?? ''), ENT_QUOTES, 'UTF-8'),
         htmlspecialchars((string)($filters['dept'] ?? ''), ENT_QUOTES, 'UTF-8'),
+        htmlspecialchars((string)($filters['designation'] ?? ''), ENT_QUOTES, 'UTF-8'),
         htmlspecialchars((string)($filters['status'] ?? 'active'), ENT_QUOTES, 'UTF-8'),
         htmlspecialchars((string)($filters['search'] ?? ''), ENT_QUOTES, 'UTF-8'),
         htmlspecialchars((string)$col, ENT_QUOTES, 'UTF-8'),
@@ -196,13 +198,13 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                         <i class="fas fa-ellipsis-v" style="font-size:11px;"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 staff-dropdown">
-                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
+                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>" data-profile-token="<?= htmlspecialchars(StaffService::getStaffProfileToken((int)$staff['id'], $staffTableInstitutionId), ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="edit-staff" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</button></li>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="manage-access" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</button></li>
                                         <li><hr class="dropdown-divider opacity-50"></li>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="reset-password" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-key text-warning fs-5"></i>Reset Password</button></li>
                                         <li><hr class="dropdown-divider opacity-50"></li>
-                                        <li><button type="button" class="dropdown-item text-danger d-flex align-items-center px-3 py-2" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash me-2"></i>Remove Access</button></li>
+                                        <li><button type="button" class="dropdown-item text-danger py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash fs-5"></i>Remove Access</button></li>
                                     </ul>
                                 </div>
                             </td>

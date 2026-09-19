@@ -22,6 +22,17 @@ function renderStaffHeaderForTest(string $headerPath, array $filtersInput): stri
         'accountant' => 'Accountant'
     ];
     $departments_tree = [];
+    $designation_master_list = [
+        ['name' => 'Lab Assistant', 'recommended_role' => 'staff'],
+        ['name' => 'Assistant Librarian', 'recommended_role' => 'staff'],
+    ];
+    $filter_counts = [
+        'status' => ['active' => 7, 'all' => 10, 'inactive' => 2, 'left' => 1],
+        'role' => ['all' => 7, 'teacher' => 4, 'accountant' => 3],
+        'dept' => ['all' => 7],
+        'tech' => [],
+        'designation' => ['all' => 7, 'lab assistant' => 5, 'assistant librarian' => 2],
+    ];
 
     ob_start();
     include $headerPath;
@@ -109,5 +120,30 @@ if (!str_contains($jsContent, '#staffStatusFilter')) {
 }
 
 echo "  [PASS] staff_management.js verified: 0 occurrences of '#statusFilter', uses '#staffStatusFilter' everywhere.\n";
+
+echo "\nChecking Staff Designation Filter UI & JS Wiring...\n";
+$designationHtml = renderStaffHeaderForTest($headerPath, [
+    'status' => 'active',
+    'designation' => 'Assistant Librarian',
+]);
+
+if (!str_contains($designationHtml, 'id="designationFilter"')) {
+    echo "[FAIL] Header missing designation filter selector.\n";
+    exit(1);
+}
+if (!str_contains($designationHtml, '<option value="Assistant Librarian" selected')) {
+    echo "[FAIL] Header does not preserve selected designation filter.\n";
+    exit(1);
+}
+if (!str_contains($jsContent, '#designationFilter')) {
+    echo "[FAIL] staff_management.js does not listen to #designationFilter.\n";
+    exit(1);
+}
+if (!str_contains($jsContent, 'designation=')) {
+    echo "[FAIL] staff_management.js does not include designation in staff list URL.\n";
+    exit(1);
+}
+
+echo "  [PASS] designation filter selector, selected value, and JS URL wiring verified.\n";
 
 echo "\nAll Staff Management Status Filter UI Binding & JS Wiring Tests PASSED!\n";

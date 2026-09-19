@@ -6,8 +6,15 @@
 }
 
 .staff-header-icon { font-size: 1.35rem; }
-.staff-role-filter { width: 120px; flex-shrink: 0; }
-.staff-dept-filter { width: 160px; flex-shrink: 0; }
+.staff-status-filter,
+.staff-role-filter,
+.staff-dept-filter,
+.staff-designation-filter {
+    width: 132px !important;
+    min-width: 132px !important;
+    max-width: 132px !important;
+    flex: 0 0 132px;
+}
 .staff-search-input { width: 180px; }
 .staff-empty-icon { font-size: 4rem; opacity: 0.3; }
 .staff-sortable { cursor: pointer; user-select: none; }
@@ -54,6 +61,14 @@
 .staff-employment { font-size: 0.72rem; }
 .staff-phone-icon { font-size: 0.75rem; }
 .staff-dropdown { border-radius: 14px; min-width: 190px; font-size: 0.85rem; }
+.staff-dropdown .dropdown-item.active i,
+.staff-dropdown .dropdown-item:active i {
+    color: #fff !important;
+}
+.staff-dropdown .dropdown-item.text-danger:active,
+.staff-dropdown .dropdown-item.text-danger.active {
+    color: #fff !important;
+}
 .staff-page-link-active { background-color: #0056b3 !important; }
 .modal-card { border-radius: 16px; overflow: hidden; }
 .modal-card-soft { border-radius: 24px; }
@@ -260,6 +275,185 @@ button.staff-action-btn i {
     box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.12) !important;
 }
 
+#addStaffModal .select2-container,
+#editStaffModal .select2-container {
+    width: 100% !important;
+    font-size: 1rem;
+    min-height: 38px !important;
+}
+
+#addStaffModal .select2-container--default .select2-selection--multiple,
+#editStaffModal .select2-container--default .select2-selection--multiple {
+    min-height: 38px !important;
+    height: 38px !important;
+    max-height: 38px !important;
+    border: 1px solid #dee2e6 !important;
+    border-radius: 8px !important;
+    background-color: #fff !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23334155' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") !important;
+    background-position: right 0.75rem center !important;
+    background-repeat: no-repeat !important;
+    background-size: 16px 12px !important;
+    box-shadow: none !important;
+    padding: 6px 36px 6px 12px !important;
+    overflow: hidden !important;
+}
+
+#addStaffModal .select2-container--default.select2-container--focus .select2-selection--multiple,
+#editStaffModal .select2-container--default.select2-container--focus .select2-selection--multiple,
+#addStaffModal .select2-container--default.select2-container--open .select2-selection--multiple,
+#editStaffModal .select2-container--default.select2-container--open .select2-selection--multiple {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 0 0 0.18rem rgba(59, 130, 246, 0.12) !important;
+}
+
+#addStaffModal .select2-container--default .select2-selection--multiple .select2-selection__choice,
+#editStaffModal .select2-container--default .select2-selection--multiple .select2-selection__choice {
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    color: #1e293b !important;
+    font-size: 0.95rem;
+    font-weight: 400;
+    line-height: 24px;
+    margin: 0 !important;
+    max-width: 160px;
+    overflow: hidden;
+    padding: 0 !important;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#addStaffModal .select2-container--default .select2-selection--multiple .select2-selection__choice:not(:last-of-type)::after,
+#editStaffModal .select2-container--default .select2-selection--multiple .select2-selection__choice:not(:last-of-type)::after {
+    content: ",";
+}
+
+#addStaffModal .select2-container--default .select2-selection--multiple .select2-selection__choice__remove,
+#editStaffModal .select2-container--default .select2-selection--multiple .select2-selection__choice__remove {
+    display: none !important;
+}
+
+#addStaffModal .select2-container--default .select2-selection--multiple .select2-selection__rendered,
+#editStaffModal .select2-container--default .select2-selection--multiple .select2-selection__rendered {
+    align-items: center;
+    display: flex !important;
+    flex-wrap: nowrap;
+    gap: 3px;
+    height: 24px;
+    overflow: hidden;
+    padding: 0 !important;
+}
+
+#addStaffModal .select2-container--default .select2-search--inline .select2-search__field,
+#editStaffModal .select2-container--default .select2-search--inline .select2-search__field {
+    height: 24px !important;
+    min-height: 24px !important;
+    margin: 0 !important;
+    font-size: 0.95rem !important;
+    color: #334155 !important;
+    line-height: 24px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+}
+
+#addStaffModal .select2-dropdown,
+#editStaffModal .select2-dropdown {
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    background: #fff !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12) !important;
+    overflow: hidden !important;
+    margin-top: 4px;
+    padding: 0 !important;
+    scrollbar-width: none !important;
+}
+
+#addStaffModal .select2-dropdown::-webkit-scrollbar,
+#editStaffModal .select2-dropdown::-webkit-scrollbar,
+#addStaffModal .select2-results::-webkit-scrollbar,
+#editStaffModal .select2-results::-webkit-scrollbar,
+#addStaffModal .select2-results__options--nested::-webkit-scrollbar,
+#editStaffModal .select2-results__options--nested::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+#addStaffModal .select2-results,
+#editStaffModal .select2-results {
+    max-height: none !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    scrollbar-width: none !important;
+}
+
+#addStaffModal .select2-results > .select2-results__options,
+#editStaffModal .select2-results > .select2-results__options {
+    max-height: 220px !important;
+    overflow-y: auto !important;
+    padding: 6px !important;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+#addStaffModal .select2-results > .select2-results__options::-webkit-scrollbar,
+#editStaffModal .select2-results > .select2-results__options::-webkit-scrollbar {
+    width: 6px;
+}
+
+#addStaffModal .select2-results > .select2-results__options::-webkit-scrollbar-thumb,
+#editStaffModal .select2-results > .select2-results__options::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+}
+
+#addStaffModal .select2-results__options--nested,
+#editStaffModal .select2-results__options--nested {
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    scrollbar-width: none !important;
+}
+
+#addStaffModal .select2-results__group,
+#editStaffModal .select2-results__group {
+    color: #475569 !important;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0;
+    padding: 7px 8px 4px !important;
+}
+
+#addStaffModal .select2-results__option,
+#editStaffModal .select2-results__option {
+    border-left: 0 !important;
+    border-radius: 8px;
+    box-shadow: none !important;
+    color: #334155;
+    font-size: 0.84rem;
+    line-height: 1.25;
+    margin: 0 !important;
+    padding: 8px 10px !important;
+}
+
+#addStaffModal .select2-container--default .select2-results__option[aria-selected="true"],
+#editStaffModal .select2-container--default .select2-results__option[aria-selected="true"] {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    font-weight: 600;
+}
+
+#addStaffModal .select2-container--default .select2-results__option--highlighted[aria-selected],
+#editStaffModal .select2-container--default .select2-results__option--highlighted[aria-selected],
+#addStaffModal .select2-container--default .select2-results__option[aria-selected="true"].select2-results__option--highlighted,
+#editStaffModal .select2-container--default .select2-results__option[aria-selected="true"].select2-results__option--highlighted {
+    background: #eef4ff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+}
+
 .pro-search-box { 
     position: relative !important; 
     flex-shrink: 0;
@@ -350,7 +544,7 @@ button.staff-action-btn i {
         width: 100%;
         flex-wrap: wrap;
     }
-    .staff-role-filter, .staff-dept-filter {
+    .staff-status-filter, .staff-role-filter, .staff-dept-filter, .staff-designation-filter {
         flex: 1 1 calc(50% - 4px);
         width: auto;
     }

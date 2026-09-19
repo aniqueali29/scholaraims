@@ -116,6 +116,13 @@ echo "--- Step 2: Isolated Generic Staff Lifecycle Verification & Teardown ---\n
 $createdUserIds = [];
 
 try {
+    $editModal = file_get_contents(__DIR__ . '/../student_management/views/settings/staff/edit_modal.php');
+    $addModal = file_get_contents(__DIR__ . '/../student_management/views/settings/staff/add_modal.php');
+    $staffJs = file_get_contents(__DIR__ . '/../student_management/assets/js/staff_management.js');
+    expectTrue(strpos($editModal, '<option value="male">Male</option>') !== false, "Edit modal gender option uses lowercase DB enum value");
+    expectTrue(strpos($addModal, '<option value="female">Female</option>') !== false, "Add modal gender option uses lowercase DB enum value");
+    expectTrue(strpos($staffJs, "String(staff.gender || '').trim().toLowerCase()") !== false, "Edit modal JS normalizes staff.gender before select binding");
+
     // 3a. Verify that creating staff WITHOUT department leaves department_id NULL (product-generic behavior)
     $emailNoDept = 'dev_test_nodept_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local';
     $resNoDept = $staffService->createStaff($institutionId, [
@@ -123,6 +130,7 @@ try {
         'email'           => $emailNoDept,
         'role'            => 'staff',
         'employment_type' => 'Full-time',
+        'gender'          => 'Male',
         'designation'     => 'Support Staff'
     ], null, 'admin@scholaraims.local', ['id' => $institutionId]);
 
@@ -133,6 +141,7 @@ try {
     $noDeptDetails = $staffService->getStaffDetails($institutionId, $noDeptUserId);
     expectTrue(empty($noDeptDetails['data']['department_id']), "Staff created without department keeps department_id NULL (no silent default injection)");
     expectTrue($noDeptDetails['data']['employment_type'] === 'full_time', "Employment type normalized to 'full_time'");
+    expectTrue($noDeptDetails['data']['gender'] === 'male', "Gender normalized to lowercase DB enum value on create");
 
     // 3b. Verify staff creation with explicit department & technology
     if ($testDeptId && $testTechId1) {
@@ -144,6 +153,7 @@ try {
             'phone'           => '03001234567',
             'department_tech' => $testDeptId . '|0',
             'employment_type' => 'Full-time',
+            'gender'          => 'Female',
             'technology_ids'  => [$testTechId1],
             'designation'     => 'Assistant Lecturer',
             'base_salary'     => 40000
@@ -170,6 +180,7 @@ try {
             'role'            => 'staff',
             'designation'     => 'Senior Lecturer',
             'employment_type' => 'Contract',
+            'gender'          => 'Other',
             'department_tech' => $testDeptId . '|0',
             'technology_ids'  => $updateTechs,
             'base_salary'     => 55000
@@ -181,6 +192,7 @@ try {
         $reloaded = $staffService->getStaffDetails($institutionId, $withDeptUserId)['data'];
         expectTrue($reloaded['designation'] === 'Senior Lecturer', "Designation updated to 'Senior Lecturer'");
         expectTrue($reloaded['employment_type'] === 'contract', "Employment type normalized and persisted as 'contract'");
+        expectTrue($reloaded['gender'] === 'other', "Gender normalized and persisted as lowercase DB enum on update");
         expectTrue(in_array($testTechId1, $reloaded['technology_ids']), "Tech 1 retained after update");
         if ($testTechId2) {
             expectTrue(in_array($testTechId2, $reloaded['technology_ids']), "Tech 2 added and persisted after update");

@@ -11,6 +11,7 @@ require_once('../includes/security.php');
 require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/StaffProfileService.php');
+require_once('../includes/StaffService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
@@ -19,8 +20,9 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'mes
 // Redirect GET requests to App Shell if accessed directly in the browser
 if (!$isAjax && !defined('APP_SHELL_LOADED') && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
     $targetParam = isset($_GET['id']) ? '&id=' . (int)$_GET['id'] : '';
+    $profileTokenParam = isset($_GET['profile_token']) ? '&profile_token=' . urlencode((string)$_GET['profile_token']) : '';
     $focusParam  = isset($_GET['focus']) ? '&focus=' . urlencode((string)$_GET['focus']) : '';
-    header("Location: index.php?module=staff_profile.php" . $targetParam . $focusParam);
+    header("Location: index.php?module=staff_profile.php" . $targetParam . $profileTokenParam . $focusParam);
     exit;
 }
 
@@ -32,6 +34,7 @@ $admin_email    = $_SESSION['email'] ?? '';
 // Determine target user and view mode
 $target_id = isset($_GET['id']) ? (int)$_GET['id'] : $current_uid;
 $isSelf    = ($target_id === $current_uid);
+$profile_token = trim((string)($_GET['profile_token'] ?? ''));
 
 // If viewing another staff member's dossier, verify permissions
 if (!$isSelf && !checkPermission('staff_management')) {
@@ -41,6 +44,15 @@ if (!$isSelf && !checkPermission('staff_management')) {
     }
     http_response_code(403);
     die("<div class='alert alert-danger m-4'>Error 403: You do not have permission to view other staff dossiers.</div>");
+}
+
+if (!$isSelf && !StaffService::verifyStaffProfileToken($target_id, $institution_id, $profile_token)) {
+    if ($isAjax) {
+        http_response_code(403);
+        exit(json_encode(['success' => false, 'message' => 'Staff profile link is invalid or expired. Please open the dossier from Staff Directory.']));
+    }
+    http_response_code(403);
+    die("<div class='alert alert-danger m-4'>Staff profile link is invalid or expired. Please open the dossier from Staff Directory.</div>");
 }
 
 // Ensure CSRF Token
@@ -103,10 +115,7 @@ if (!$isSelf && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? ''
         $output = fopen('php://output', 'w');
 
         $raw_cnic = $staff['cnic'] ?? 'N/A';
-        $masked_cnic = ($raw_cnic !== 'N/A' && strlen($raw_cnic) > 4) ? str_repeat('*', strlen($raw_cnic) - 4) . substr($raw_cnic, -4) : $raw_cnic;
-        
         $raw_bank = $staff['bank_account'] ?? 'N/A';
-        $masked_bank = ($raw_bank !== 'N/A' && strlen($raw_bank) > 4) ? str_repeat('*', strlen($raw_bank) - 4) . substr($raw_bank, -4) : $raw_bank;
 
         fputcsv($output, ['HR DOSSIER RECORD', '', 'Generated On:', date('Y-m-d H:i:s')]);
         fputcsv($output, []);
@@ -115,14 +124,14 @@ if (!$isSelf && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? ''
         fputcsv($output, ['System Role', $staff['role']]);
         fputcsv($output, ['Designation', $staff['designation'] ?: 'Faculty Member']);
         fputcsv($output, ['Joined Date', $staff['joining_date'] ?: $staff['created_at']]);
-        fputcsv($output, ['CNIC / Identity', $masked_cnic]);
+        fputcsv($output, ['CNIC / Identity', $raw_cnic]);
         fputcsv($output, ['Email', $staff['email']]);
         fputcsv($output, ['Phone', $staff['phone'] ?: 'N/A']);
         fputcsv($output, ['Gender', $staff['gender'] ?: 'N/A']);
         fputcsv($output, ['Birth Date', $staff['dob'] ?: 'N/A']);
         fputcsv($output, ['Address', $staff['address'] ?: 'N/A']);
         fputcsv($output, ['Base Salary', (defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : '$') . ' ' . ($staff['base_salary'] ?? '0.00')]);
-        fputcsv($output, ['Bank Account', $masked_bank]);
+        fputcsv($output, ['Bank Account', $raw_bank]);
         fputcsv($output, ['Permissions', $staff['permissions'] ?: 'N/A']);
         fputcsv($output, ['Academic Qualifications', $staff['qualifications'] ?: 'N/A']);
         fputcsv($output, ['Subject Expertise', $staff['subjects'] ?: 'N/A']);
@@ -143,6 +152,7 @@ if (!$user) {
 // Prepare Dossier Variables
 $staff = $user;
 $staff_id = $target_id;
+$staff_profile_token = !$isSelf ? StaffService::getStaffProfileToken($staff_id, $institution_id) : '';
 $permsList = $user['permissions_list'] ?? [];
 $permsCount = count(array_filter($permsList, fn($p) => !empty($p['has_access'])));
 
