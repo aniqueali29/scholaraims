@@ -111,15 +111,12 @@ $activeTab = (isset($_GET['tab']) && $_GET['tab'] === 'designations') ? 'designa
         <!-- ── 2. Search & Filter Toolbar ─────────────────────────────── -->
         <div class="role-toolbar-card p-3 rounded-4 mb-4 border bg-white shadow-sm">
     <div class="row g-3 align-items-center justify-content-between">
-        <div class="col-12 col-md-5 col-lg-4">
-            <div class="input-group role-search-box">
-                <span class="input-group-text bg-transparent border-end-0 text-muted ps-3">
-                    <i class="ti ti-search"></i>
-                </span>
-                <input type="text" id="roleSearchInput" class="form-control border-start-0 ps-1" placeholder="Search by role, designation, ID..." autocomplete="off">
+        <div class="col-12 col-md-6 col-lg-5 col-xl-5">
+            <div class="role-search-box">
+                <input type="text" id="roleSearchInput" class="form-control" placeholder="Search by role, designation, ID..." autocomplete="off">
             </div>
         </div>
-        <div class="col-12 col-md-7 col-lg-6">
+        <div class="col-12 col-md-6 col-lg-7 col-xl-7">
             <div class="d-flex align-items-center justify-content-md-end gap-2 flex-wrap">
                 <span class="fs-xs text-uppercase fw-bold text-muted me-1 d-none d-sm-inline">Filter:</span>
                 <button type="button" class="btn btn-sm role-filter-btn active" data-role-filter="all">
@@ -296,15 +293,12 @@ $activeTab = (isset($_GET['tab']) && $_GET['tab'] === 'designations') ? 'designa
         <!-- Designation Search & Filter Toolbar -->
         <div class="role-toolbar-card p-3 rounded-4 mb-4 border bg-white shadow-sm">
             <div class="row g-3 align-items-center justify-content-between">
-                <div class="col-12 col-md-5 col-lg-4">
-                    <div class="input-group role-search-box">
-                        <span class="input-group-text bg-transparent border-end-0 text-muted ps-3">
-                            <i class="fas fa-search"></i>
-                        </span>
-                        <input type="text" id="designationSearchInput" class="form-control border-start-0 ps-1" placeholder="Search designations, roles, sources..." autocomplete="off">
+                <div class="col-12 col-md-6 col-lg-5 col-xl-5">
+                    <div class="role-search-box">
+                        <input type="text" id="designationSearchInput" class="form-control" placeholder="Search designations, roles, sources..." autocomplete="off">
                     </div>
                 </div>
-                <div class="col-12 col-md-7 col-lg-7">
+                <div class="col-12 col-md-6 col-lg-7 col-xl-7">
                     <div class="d-flex align-items-center justify-content-md-end gap-2 flex-wrap">
                         <span class="fs-xs text-uppercase fw-bold text-muted me-1 d-none d-sm-inline">Filter:</span>
                         <button type="button" class="btn btn-sm designation-filter-btn active" data-desig-filter="all">

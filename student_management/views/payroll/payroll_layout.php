@@ -284,8 +284,9 @@
                                 <select class="form-select rounded-3 bg-light border-0" name="staff_id" id="structStaffSelect" required>
                                     <option value="">Choose Staff Member...</option>
                                     <?php foreach ($staff_users as $su): ?>
+                                        <?php $hasProfile = in_array((int)$su['id'], $configured_staff_ids ?? [], true); ?>
                                         <option value="<?= (int)$su['id'] ?>">
-                                            <?= htmlspecialchars($su['name']) ?> (<?= htmlspecialchars($su['designation'] ?: ucfirst($su['role'])) ?>)
+                                            <?= htmlspecialchars($su['name']) ?> (<?= htmlspecialchars($su['designation'] ?: ucfirst($su['role'])) ?>)<?= !$hasProfile ? ' — Needs Setup' : '' ?>
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
@@ -371,15 +372,40 @@
                 <!-- Configured Structures List -->
                 <div class="col-lg-7">
                     <div class="card payroll-card p-4">
-                        <div class="d-flex justify-content-between align-items-center mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                             <h5 class="fw-bold mb-0 text-dark">Configured Staff Salary Profiles</h5>
-                            <span class="badge bg-light text-primary px-3 py-1.5 rounded-pill border fw-bold">
-                                <?= count($salary_structures) ?> Active Profiles
-                            </span>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <?php if (!empty($missing_salary_count) && $missing_salary_count > 0): ?>
+                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1.5 rounded-pill fw-semibold" id="missingSalaryIndicator" title="Active staff members without a configured salary structure">
+                                        <i class="fas fa-exclamation-circle me-1"></i><?= (int)$missing_salary_count ?> active staff <?= $missing_salary_count === 1 ? 'needs' : 'need' ?> salary setup
+                                    </span>
+                                <?php else: ?>
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill fw-semibold" id="missingSalaryIndicator">
+                                        <i class="fas fa-check-circle me-1"></i>All active staff configured
+                                    </span>
+                                <?php endif; ?>
+                                <span class="badge bg-light text-primary px-3 py-1.5 rounded-pill border fw-bold" id="totalActiveProfilesBadge">
+                                    <span id="activeProfilesCountVal"><?= count($salary_structures) ?></span> Active Profiles
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Global Search Bar -->
+                        <div class="row g-2 mb-3 align-items-center">
+                            <div class="col-md-7 col-12">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-light border-end-0 text-muted"><i class="fas fa-search"></i></span>
+                                    <input type="text" class="form-control bg-light border-start-0 shadow-none" id="salaryProfileSearchInput" placeholder="Search by name, role, designation, mode..." autocomplete="off">
+                                    <button class="btn btn-outline-secondary border d-none" type="button" id="btnClearSalarySearch" title="Clear search"><i class="fas fa-times"></i></button>
+                                </div>
+                            </div>
+                            <div class="col-md-5 col-12 text-md-end text-muted small" id="salaryProfileCountSummary">
+                                Showing 1 to <?= min(20, count($salary_structures)) ?> of <?= count($salary_structures) ?> profiles
+                            </div>
                         </div>
 
                         <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0">
+                            <table class="table table-hover align-middle mb-0" id="salaryProfilesTable">
                                 <thead class="bg-light">
                                     <tr>
                                         <th class="py-3 px-3">STAFF MEMBER</th>
@@ -389,15 +415,18 @@
                                         <th class="py-3 px-3">MODE</th>
                                     </tr>
                                 </thead>
-                                <tbody>
+                                <tbody id="salaryProfilesTableBody">
                                     <?php if (empty($salary_structures)): ?>
                                         <tr>
-                                            <td colspan="5" class="text-center py-5 text-muted">
+                                            <td colspan="5" class="text-center py-5 text-muted" id="salaryProfilesEmptyRow">
                                                 No staff salary structures configured yet.
                                             </td>
                                         </tr>
                                     <?php else: ?>
-                                        <?php foreach ($salary_structures as $str): ?>
+                                        <?php
+                                            $initial_display_structures = array_slice($salary_structures, 0, 20);
+                                            foreach ($initial_display_structures as $str):
+                                        ?>
                                             <tr>
                                                 <td class="px-3">
                                                     <div class="fw-bold text-dark"><?= htmlspecialchars($str['staff_name']) ?></div>
@@ -422,6 +451,18 @@
                                     <?php endif; ?>
                                 </tbody>
                             </table>
+                        </div>
+
+                        <!-- Clean Pagination Footer -->
+                        <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 border-top mt-3" id="salaryProfilesPaginationWrapper" style="<?= count($salary_structures) <= 20 ? 'display:none;' : '' ?>">
+                            <div class="text-muted small" id="salaryProfilesPaginationInfo">
+                                Page 1 of <?= max(1, (int)ceil(count($salary_structures) / 20)) ?>
+                            </div>
+                            <nav aria-label="Salary profiles pagination">
+                                <ul class="pagination pagination-sm m-0 border-0" id="salaryProfilesPaginationList">
+                                    <!-- Rendered dynamically by JS -->
+                                </ul>
+                            </nav>
                         </div>
                     </div>
                 </div>
@@ -1657,6 +1698,9 @@
 </div>
 
 <!-- Global JS Token Initializers -->
+<script id="salaryStructuresData" type="application/json">
+<?= json_encode($salary_structures, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>
+</script>
 <script nonce="<?= CSP_NONCE ?>">
 window.csrfToken = <?= json_encode($_SESSION['csrf_token'] ?? '') ?>;
 window.currencySymbol = <?= json_encode(INST_CURRENCY_SYMBOL) ?>;

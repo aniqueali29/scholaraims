@@ -1863,11 +1863,301 @@
         historicalTableBody.innerHTML = html;
     }
 
+    // =========================================================================
+    // 15. Salary Structures Tab: Global Search & Pagination (20 per page)
+    // =========================================================================
+    function initSalaryProfilesPagination() {
+        const dataScript = document.getElementById('salaryStructuresData');
+        const tableBody = document.getElementById('salaryProfilesTableBody');
+        const searchInput = document.getElementById('salaryProfileSearchInput');
+        const clearBtn = document.getElementById('btnClearSalarySearch');
+        const countSummary = document.getElementById('salaryProfileCountSummary');
+        const paginationInfo = document.getElementById('salaryProfilesPaginationInfo');
+        const paginationList = document.getElementById('salaryProfilesPaginationList');
+        const paginationWrapper = document.getElementById('salaryProfilesPaginationWrapper');
+
+        if (!dataScript || !tableBody) return;
+
+        let allProfiles = [];
+        try {
+            allProfiles = JSON.parse(dataScript.textContent || '[]');
+        } catch (e) {
+            console.error('Failed to parse salary structures data:', e);
+            allProfiles = [];
+        }
+
+        const PER_PAGE = 20;
+        let currentPage = 1;
+        let currentSearch = '';
+        const currency = window.currencySymbol || window.INST_CURRENCY_SYMBOL || 'Rs.';
+
+        function formatMoney(num) {
+            const val = parseFloat(num) || 0;
+            return currency + ' ' + val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function getFilteredProfiles() {
+            if (!currentSearch) return allProfiles;
+            const term = currentSearch.toLowerCase();
+            return allProfiles.filter(p => {
+                const name = String(p.staff_name || '').toLowerCase();
+                const desig = String(p.user_designation || '').toLowerCase();
+                const role = String(p.staff_role || '').toLowerCase();
+                const dept = String(p.department_name || '').toLowerCase();
+                const slab = String(p.slab_name || '').toLowerCase();
+                const mode = String(p.disbursement_mode || '').toLowerCase();
+                const bank = String(p.bank_account_no || '').toLowerCase();
+                const code = String(p.employee_code || '').toLowerCase();
+                return name.includes(term) ||
+                       desig.includes(term) ||
+                       role.includes(term) ||
+                       dept.includes(term) ||
+                       slab.includes(term) ||
+                       mode.includes(term) ||
+                       bank.includes(term) ||
+                       code.includes(term);
+            });
+        }
+
+        function renderTable() {
+            const filtered = getFilteredProfiles();
+            const totalRecords = filtered.length;
+            const totalPages = Math.ceil(totalRecords / PER_PAGE) || 1;
+
+            if (currentPage > totalPages) currentPage = totalPages;
+            if (currentPage < 1) currentPage = 1;
+
+            const startIndex = (currentPage - 1) * PER_PAGE;
+            const endIndex = Math.min(startIndex + PER_PAGE, totalRecords);
+            const pageRecords = filtered.slice(startIndex, endIndex);
+
+            // Update summaries
+            if (totalRecords === 0) {
+                if (countSummary) countSummary.textContent = '0 profiles found';
+                if (paginationInfo) paginationInfo.textContent = 'Page 0 of 0';
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="text-center py-5 text-muted">
+                            <i class="fas fa-search fs-3 d-block mb-2 opacity-25"></i>
+                            No salary profiles found matching "<strong>${escapeHtml(currentSearch)}</strong>".
+                            <div class="mt-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="btnResetSalarySearch">
+                                    Clear Search
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                document.getElementById('btnResetSalarySearch')?.addEventListener('click', () => {
+                    if (searchInput) searchInput.value = '';
+                    currentSearch = '';
+                    clearBtn?.classList.add('d-none');
+                    currentPage = 1;
+                    updateUrlParams();
+                    renderTable();
+                });
+            } else {
+                const searchNotice = currentSearch ? ` (filtered from ${allProfiles.length} total)` : '';
+                const summaryText = `Showing ${startIndex + 1} to ${endIndex} of ${totalRecords} profiles${searchNotice}`;
+                if (countSummary) countSummary.textContent = summaryText;
+                if (paginationInfo) paginationInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+
+                let rowsHtml = '';
+                pageRecords.forEach(str => {
+                    const desigText = str.user_designation || (str.staff_role ? str.staff_role.charAt(0).toUpperCase() + str.staff_role.slice(1) : 'Staff');
+                    const slabBadge = str.is_eobi_exempt == 1
+                        ? `<span class="badge bg-secondary">Exempt</span>`
+                        : `<span class="badge bg-info text-dark">${escapeHtml(str.slab_name || 'Tier 5 (Statutory)')}</span>`;
+                    const modeBadge = str.disbursement_mode === 'Bank'
+                        ? `<span class="badge bg-success">Bank</span>`
+                        : `<span class="badge bg-warning text-dark">${escapeHtml(str.disbursement_mode || 'Cash')}</span>`;
+
+                    rowsHtml += `
+                        <tr>
+                            <td class="px-3">
+                                <div class="fw-bold text-dark">${escapeHtml(str.staff_name)}</div>
+                                <div class="small text-muted">${escapeHtml(desigText)}</div>
+                            </td>
+                            <td class="px-3 fw-bold text-primary">${formatMoney(str.gross_salary)}</td>
+                            <td class="px-3 text-dark">${formatMoney(str.basic_salary)}</td>
+                            <td class="px-3">${slabBadge}</td>
+                            <td class="px-3">${modeBadge}</td>
+                        </tr>
+                    `;
+                });
+                tableBody.innerHTML = rowsHtml;
+            }
+
+            // Render pagination buttons
+            if (paginationList) {
+                if (totalPages <= 1) {
+                    paginationList.innerHTML = '';
+                    if (paginationWrapper) {
+                        paginationWrapper.style.display = totalRecords > 0 ? 'flex' : 'none';
+                    }
+                } else {
+                    if (paginationWrapper) paginationWrapper.style.display = 'flex';
+                    let pagesHtml = '';
+
+                    // Previous button
+                    pagesHtml += `
+                        <li class="page-item ${currentPage <= 1 ? 'disabled' : ''}">
+                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-struct-page="${currentPage - 1}" aria-label="Previous">
+                                <i class="fas fa-chevron-left small"></i>
+                            </button>
+                        </li>
+                    `;
+
+                    // Smart pagination window
+                    const maxButtons = 5;
+                    let startPage = Math.max(1, currentPage - Math.floor(maxButtons / 2));
+                    let endPage = Math.min(totalPages, startPage + maxButtons - 1);
+                    if (endPage - startPage + 1 < maxButtons) {
+                        startPage = Math.max(1, endPage - maxButtons + 1);
+                    }
+
+                    if (startPage > 1) {
+                        pagesHtml += `
+                            <li class="page-item">
+                                <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-struct-page="1">1</button>
+                            </li>
+                        `;
+                        if (startPage > 2) {
+                            pagesHtml += `<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">…</span></li>`;
+                        }
+                    }
+
+                    for (let p = startPage; p <= endPage; p++) {
+                        const isActive = p === currentPage;
+                        pagesHtml += `
+                            <li class="page-item ${isActive ? 'active' : ''}">
+                                <button type="button" class="page-link rounded-2 border-0 shadow-none ${isActive ? 'text-white' : 'bg-white text-dark'}" ${isActive ? 'style="background-color: #0056b3 !important;"' : ''} data-struct-page="${p}">${p}</button>
+                            </li>
+                        `;
+                    }
+
+                    if (endPage < totalPages) {
+                        if (endPage < totalPages - 1) {
+                            pagesHtml += `<li class="page-item disabled"><span class="page-link border-0 bg-transparent text-muted">…</span></li>`;
+                        }
+                        pagesHtml += `
+                            <li class="page-item">
+                                <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-struct-page="${totalPages}">${totalPages}</button>
+                            </li>
+                        `;
+                    }
+
+                    // Next button
+                    pagesHtml += `
+                        <li class="page-item ${currentPage >= totalPages ? 'disabled' : ''}">
+                            <button type="button" class="page-link rounded-2 border-0 shadow-none bg-white text-dark" data-struct-page="${currentPage + 1}" aria-label="Next">
+                                <i class="fas fa-chevron-right small"></i>
+                            </button>
+                        </li>
+                    `;
+
+                    paginationList.innerHTML = pagesHtml;
+                }
+            }
+        }
+
+        function updateUrlParams() {
+            if (!window.history || !window.history.replaceState || !window.URL) return;
+            const currentTab = document.querySelector('#payrollTabs .nav-link.active')?.dataset.payrollTab || '';
+            if (currentTab !== 'structures') return;
+
+            const url = new URL(window.location.href);
+            url.searchParams.set('tab', 'structures');
+            if (currentSearch) {
+                url.searchParams.set('search', currentSearch);
+            } else {
+                url.searchParams.delete('search');
+            }
+            if (currentPage > 1) {
+                url.searchParams.set('page', currentPage);
+            } else {
+                url.searchParams.delete('page');
+            }
+            window.history.replaceState({}, '', url.toString());
+        }
+
+        // Pagination click event delegation
+        paginationList?.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-struct-page]');
+            if (!btn) return;
+            e.preventDefault();
+            const targetPage = parseInt(btn.dataset.structPage, 10);
+            if (targetPage && targetPage !== currentPage) {
+                currentPage = targetPage;
+                updateUrlParams();
+                renderTable();
+            }
+        });
+
+        // Search input handling
+        let debounceTimeout = null;
+        searchInput?.addEventListener('input', function () {
+            const val = this.value.trim();
+            if (val) {
+                clearBtn?.classList.remove('d-none');
+            } else {
+                clearBtn?.classList.add('d-none');
+            }
+            clearTimeout(debounceTimeout);
+            debounceTimeout = setTimeout(() => {
+                currentSearch = val;
+                currentPage = 1;
+                updateUrlParams();
+                renderTable();
+            }, 200);
+        });
+
+        clearBtn?.addEventListener('click', function () {
+            if (searchInput) searchInput.value = '';
+            currentSearch = '';
+            clearBtn.classList.add('d-none');
+            currentPage = 1;
+            updateUrlParams();
+            renderTable();
+            searchInput?.focus();
+        });
+
+        // Read initial search or page from URL if present
+        try {
+            const urlParams = new URLSearchParams(window.location.search);
+            const initialTab = urlParams.get('tab');
+            if (initialTab === 'structures') {
+                const initialSearch = (urlParams.get('search') || '').trim();
+                const initialPage = parseInt(urlParams.get('page') || '', 10);
+                if (initialSearch && searchInput) {
+                    currentSearch = initialSearch;
+                    searchInput.value = initialSearch;
+                    clearBtn?.classList.remove('d-none');
+                }
+                if (initialPage > 1) {
+                    currentPage = initialPage;
+                }
+            }
+        } catch (e) {
+            // Ignore URLSearchParams error
+        }
+
+        // Initial render
+        renderTable();
+    }
+
     function escapeHtml(str) {
         if (!str) return '';
         return String(str).replace(/[&<>"']/g, function (m) {
             return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' })[m];
         });
+    }
+
+    // Initialize on load
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initSalaryProfilesPagination);
+    } else {
+        initSalaryProfilesPagination();
     }
 
 })();

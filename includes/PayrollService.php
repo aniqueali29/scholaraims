@@ -477,7 +477,7 @@ class PayrollService {
         }
 
         // Verify staff belongs to institution and is active
-        $stmtCheck = $this->conn->prepare("SELECT id, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student', 'super_admin') LIMIT 1");
+        $stmtCheck = $this->conn->prepare("SELECT id, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student') LIMIT 1");
         if (!$stmtCheck) throw new RuntimeException('Database query preparation failed.');
         $stmtCheck->bind_param("ii", $staffId, $institutionId);
         $stmtCheck->execute();
@@ -1184,7 +1184,7 @@ class PayrollService {
      */
     public function configureStaffSalary(int $institutionId, int $staffId, array $data): bool {
         // Validate staff exists and is active
-        $userCheck = $this->conn->prepare("SELECT id, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student', 'super_admin')");
+        $userCheck = $this->conn->prepare("SELECT id, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
         if (!$userCheck) return false;
         $userCheck->bind_param("ii", $staffId, $institutionId);
         $userCheck->execute();
@@ -2315,7 +2315,7 @@ class PayrollService {
 
     private function staffBelongsToInstitution(int $institutionId, int $staffId): bool {
         $activeClause = StaffService::activeStaffWhereClause('');
-        $stmt = $this->conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student', 'super_admin') AND {$activeClause} LIMIT 1");
+        $stmt = $this->conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student') AND {$activeClause} LIMIT 1");
         if (!$stmt) return false;
         $stmt->bind_param('ii', $staffId, $institutionId);
         $stmt->execute();
@@ -2707,7 +2707,7 @@ class PayrollService {
         $stmt = $this->conn->prepare("SELECT u.id, u.name, u.role, u.designation, d.name as department_name
                                       FROM users u
                                       LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = u.institution_id
-                                      WHERE u.institution_id = ? AND u.role NOT IN ('student', 'super_admin')
+                                      WHERE u.institution_id = ? AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
                                         AND {$activeClause}
                                       ORDER BY u.name ASC");
         if (!$stmt) return [];
@@ -2716,6 +2716,33 @@ class PayrollService {
         $res = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         return $res ?: [];
+    }
+
+    /**
+     * Get count of active staff users who do not have a salary structure configured yet.
+     *
+     * @param int $institutionId Tenant institution ID
+     * @return int Count of active staff needing salary setup
+     */
+    public function getActiveStaffMissingSalaryCount(int $institutionId): int {
+        $activeClause = StaffService::activeStaffWhereClause('u');
+        $stmt = $this->conn->prepare("
+            SELECT COUNT(*) as cnt
+            FROM users u
+            WHERE u.institution_id = ?
+              AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+              AND {$activeClause}
+              AND NOT EXISTS (
+                  SELECT 1 FROM staff_salary_structures s
+                  WHERE s.staff_id = u.id AND s.institution_id = u.institution_id
+              )
+        ");
+        if (!$stmt) return 0;
+        $stmt->bind_param("i", $institutionId);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return (int)($res['cnt'] ?? 0);
     }
 
     /**
@@ -4678,7 +4705,7 @@ class PayrollService {
         $department = trim($data['department'] ?? '');
 
         if ($staffId) {
-            $uStmt = $this->conn->prepare("SELECT name, designation, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student', 'super_admin')");
+            $uStmt = $this->conn->prepare("SELECT name, designation, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
             $uStmt->bind_param("ii", $staffId, $institutionId);
             $uStmt->execute();
             $uRow = $uStmt->get_result()->fetch_assoc();

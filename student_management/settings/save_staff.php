@@ -64,6 +64,13 @@ try {
             sendJson($res);
             break;
 
+        case 'change_status':
+            $staffId = (int)($_POST['id'] ?? 0);
+            $newStatus = strtolower(trim((string)($_POST['status'] ?? '')));
+            $res = $staffService->changeStaffStatus($institution_id, $staffId, $newStatus, $userEmail);
+            sendJson($res);
+            break;
+
         case 'get_staff':
             $staffId = (int)($_POST['id'] ?? 0);
             $res = $staffService->getStaffDetails($institution_id, $staffId);

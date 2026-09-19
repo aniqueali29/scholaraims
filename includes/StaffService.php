@@ -799,6 +799,79 @@ class StaffService {
     }
 
     /**
+     * Change staff lifecycle status (active, inactive, left)
+     *
+     * Synchronizes blocked flag:
+     * - 'active'   => blocked = 0
+     * - 'inactive' => blocked = 1
+     * - 'left'     => blocked = 1
+     *
+     * Protected roles (super_admin, institution_admin, admin, owner, student) cannot be altered.
+     */
+    public function changeStaffStatus(int $institutionId, int $staffId, string $newStatus, string $userEmail): array {
+        $allowedStatuses = ['active', 'inactive', 'left'];
+        $newStatus = strtolower(trim($newStatus));
+        if (!in_array($newStatus, $allowedStatuses, true)) {
+            return ['success' => false, 'message' => 'Invalid lifecycle status specified.'];
+        }
+
+        $stmt = $this->conn->prepare("SELECT id, name, email, blocked, staff_status, role FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Database error preparing staff query.'];
+        }
+        $stmt->bind_param("ii", $staffId, $institutionId);
+        $stmt->execute();
+        $staff = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$staff) {
+            return ['success' => false, 'message' => 'Staff member not found or action not permitted for this account.'];
+        }
+
+        $currentStatus = strtolower(trim((string)($staff['staff_status'] ?? 'active')));
+        if ($currentStatus === $newStatus) {
+            return [
+                'success' => true,
+                'message' => 'Staff member is already marked as ' . ucfirst($newStatus) . '.',
+                'status' => $newStatus,
+                'previous_status' => $currentStatus,
+                'blocked' => (int)$staff['blocked']
+            ];
+        }
+
+        $newBlocked = ($newStatus === 'active') ? 0 : 1;
+
+        $upStmt = $this->conn->prepare("UPDATE users SET staff_status = ?, blocked = ? WHERE id = ? AND institution_id = ?");
+        if (!$upStmt) {
+            return ['success' => false, 'message' => 'Database error preparing status update statement.'];
+        }
+        $upStmt->bind_param("siii", $newStatus, $newBlocked, $staffId, $institutionId);
+        $executed = $upStmt->execute();
+        $upStmt->close();
+
+        if (!$executed) {
+            return ['success' => false, 'message' => 'Failed to update staff lifecycle status.'];
+        }
+
+        $actionVerb = ($newStatus === 'active') ? 'ACTIVATED' : (($newStatus === 'inactive') ? 'DEACTIVATED' : 'DEPARTED');
+        logAdminAction($this->conn, $institutionId, $userEmail, "STAFF_$actionVerb", "Changed status of {$staff['name']} ({$staff['email']}) from {$currentStatus} to {$newStatus}");
+
+        $statusLabels = [
+            'active' => 'Active',
+            'inactive' => 'Inactive',
+            'left' => 'Left (Departed)'
+        ];
+
+        return [
+            'success' => true,
+            'message' => 'Staff member status changed to ' . ($statusLabels[$newStatus] ?? ucfirst($newStatus)) . ' successfully.',
+            'status' => $newStatus,
+            'previous_status' => $currentStatus,
+            'blocked' => $newBlocked
+        ];
+    }
+
+    /**
      * Reset password for staff member
      */
     public function resetPassword(int $institutionId, int $staffId, string $userEmail, array $institution, ?string $customPassword = null): array {

@@ -6,7 +6,7 @@ if (!defined('CSP_NONCE')) exit;
 ?>
 <!-- Manage Access Modal -->
 <div class="modal fade" id="manageAccessModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg modal-xl">
         <form id="manageAccessForm" data-staff-submit="manage-access" class="modal-content modal-card shadow-lg border-0">
             <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
             <div class="modal-header-clean bg-white p-4 flex-shrink-0 d-flex justify-content-between align-items-center">
@@ -30,13 +30,13 @@ if (!defined('CSP_NONCE')) exit;
                     <i class="ti ti-info-circle me-2 fs-5"></i>
                     <span><strong>Pro Tip:</strong> Uncheck all boxes to have this user automatically follow their <span class="fw-bold">Role defaults</span>.</span>
                 </div>
-                <div class="row g-2">
+                <div class="row g-2.5">
                     <?php foreach($full_modules_list as $key => $label): ?>
-                    <div class="col-6">
-                        <label class="p-3 bg-light rounded-3 border d-block w-100 staff-clickable" for="acc_p_<?= $key ?>">
-                            <div class="form-check m-0">
-                                <input class="form-check-input access-perm staff-clickable" type="checkbox" name="permissions[]" value="<?= $key ?>" id="acc_p_<?= $key ?>">
-                                <span class="form-check-label small fw-bold ms-1 staff-clickable"><?= $label ?></span>
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label class="p-3 bg-light rounded-3 border d-block w-100 staff-clickable staff-access-card h-100" for="acc_p_<?= $key ?>">
+                            <div class="form-check m-0 d-flex align-items-center">
+                                <input class="form-check-input access-perm staff-clickable flex-shrink-0" type="checkbox" name="permissions[]" value="<?= $key ?>" id="acc_p_<?= $key ?>">
+                                <span class="form-check-label small fw-bold ms-2 staff-clickable"><?= htmlspecialchars((string)$label, ENT_QUOTES, 'UTF-8') ?></span>
                             </div>
                         </label>
                     </div>

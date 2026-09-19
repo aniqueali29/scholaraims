@@ -32,6 +32,8 @@ $payroll_settings = $payrollService->getPayrollSettings($institution_id);
 $payroll_runs = $payrollService->getPayrollRuns($institution_id, 12);
 $salary_structures = $payrollService->getSalaryStructures($institution_id);
 $staff_users = $payrollService->getEligibleStaffUsers($institution_id);
+$missing_salary_count = $payrollService->getActiveStaffMissingSalaryCount($institution_id);
+$configured_staff_ids = array_map('intval', array_column($salary_structures, 'staff_id'));
 $loan_accounts = $payrollService->getStaffLoanAccounts($institution_id);
 $loan_summary = $payrollService->getStaffLoanSummary($institution_id);
 

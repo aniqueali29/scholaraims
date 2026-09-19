@@ -106,7 +106,7 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
     window.roleDefaultDesignations = <?= json_encode($role_default_designations) ?>;
 </script>
 <script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
-<script src="assets/js/staff_management.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script src="assets/js/staff_management.js?v=<?php echo file_exists(__DIR__ . '/../assets/js/staff_management.js') ? filemtime(__DIR__ . '/../assets/js/staff_management.js') : getAssetVersion(); ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

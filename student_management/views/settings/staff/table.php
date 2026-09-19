@@ -24,24 +24,28 @@ $sortBy = $filters['sort'];
 $sortOrder = $filters['order'];
 $staffTableInstitutionId = (int)($institution_id ?? ($_SESSION['institution_id'] ?? 0));
 
-function getStaffSortAttrs($col, $page, $filters) {
-    $newOrder = ($filters['sort'] == $col && $filters['order'] == 'ASC') ? 'DESC' : 'ASC';
-    return sprintf(
-        'data-staff-action="sort" data-page="%d" data-role="%s" data-dept="%s" data-designation="%s" data-status="%s" data-search="%s" data-sort="%s" data-order="%s"',
-        (int)$page,
-        htmlspecialchars((string)($filters['role'] ?? ''), ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)($filters['dept'] ?? ''), ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)($filters['designation'] ?? ''), ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)($filters['status'] ?? 'active'), ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)($filters['search'] ?? ''), ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)$col, ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)$newOrder, ENT_QUOTES, 'UTF-8')
-    );
+if (!function_exists('getStaffSortAttrs')) {
+    function getStaffSortAttrs($col, $page, $filters) {
+        $newOrder = ($filters['sort'] == $col && $filters['order'] == 'ASC') ? 'DESC' : 'ASC';
+        return sprintf(
+            'data-staff-action="sort" data-page="%d" data-role="%s" data-dept="%s" data-designation="%s" data-status="%s" data-search="%s" data-sort="%s" data-order="%s"',
+            (int)$page,
+            htmlspecialchars((string)($filters['role'] ?? ''), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)($filters['dept'] ?? ''), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)($filters['designation'] ?? ''), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)($filters['status'] ?? 'active'), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)($filters['search'] ?? ''), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)$col, ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)$newOrder, ENT_QUOTES, 'UTF-8')
+        );
+    }
 }
 
-function getStaffSortIcon($col, $sortBy, $sortOrder) {
-    if ($sortBy != $col) return '<i class="fas fa-sort text-slate-300 ms-1 staff-sort-icon"></i>';
-    return $sortOrder == 'ASC' ? '<i class="fas fa-sort-up text-primary ms-1"></i>' : '<i class="fas fa-sort-down text-primary ms-1"></i>';
+if (!function_exists('getStaffSortIcon')) {
+    function getStaffSortIcon($col, $sortBy, $sortOrder) {
+        if ($sortBy != $col) return '<i class="fas fa-sort text-slate-300 ms-1 staff-sort-icon"></i>';
+        return $sortOrder == 'ASC' ? '<i class="fas fa-sort-up text-primary ms-1"></i>' : '<i class="fas fa-sort-down text-primary ms-1"></i>';
+    }
 }
 ?>
 
@@ -204,7 +208,54 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                         <li><hr class="dropdown-divider opacity-50"></li>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="reset-password" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-key text-warning fs-5"></i>Reset Password</button></li>
                                         <li><hr class="dropdown-divider opacity-50"></li>
-                                        <li><button type="button" class="dropdown-item text-danger py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash fs-5"></i>Delete Staff</button></li>
+                                        <li class="dropdown-submenu position-relative">
+                                            <button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center justify-content-between gap-2 staff-submenu-toggle" data-staff-action="toggle-status-submenu" aria-expanded="false">
+                                                <span class="d-flex align-items-center gap-2"><i class="ti ti-user-cog text-primary fs-5"></i>Change Status</span>
+                                                <i class="ti ti-chevron-left fs-6 text-muted staff-submenu-arrow"></i>
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-submenu-menu border-0 shadow-lg p-2 staff-dropdown">
+                                                <li>
+                                                    <button type="button" class="dropdown-item py-2 rounded-2 d-flex align-items-center justify-content-between gap-2 <?= $curStatus === 'active' ? 'disabled text-muted bg-light' : '' ?>"
+                                                        data-staff-action="change-status"
+                                                        data-id="<?= (int)$staff['id'] ?>"
+                                                        data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-status="active"
+                                                        data-current-status="<?= htmlspecialchars($curStatus, ENT_QUOTES, 'UTF-8') ?>"
+                                                        <?= $curStatus === 'active' ? 'disabled aria-disabled="true"' : '' ?>>
+                                                        <span class="d-flex align-items-center gap-2"><i class="ti ti-user-check text-success fs-5"></i>Mark Active</span>
+                                                        <?php if ($curStatus === 'active'): ?><span class="badge bg-success-subtle text-success border border-success-subtle py-0 px-1" style="font-size:0.65rem;">Current</span><?php endif; ?>
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item py-2 rounded-2 d-flex align-items-center justify-content-between gap-2 <?= $curStatus === 'inactive' ? 'disabled text-muted bg-light' : '' ?>"
+                                                        data-staff-action="change-status"
+                                                        data-id="<?= (int)$staff['id'] ?>"
+                                                        data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-status="inactive"
+                                                        data-current-status="<?= htmlspecialchars($curStatus, ENT_QUOTES, 'UTF-8') ?>"
+                                                        <?= $curStatus === 'inactive' ? 'disabled aria-disabled="true"' : '' ?>>
+                                                        <span class="d-flex align-items-center gap-2"><i class="ti ti-user-pause text-warning fs-5"></i>Mark Inactive</span>
+                                                        <?php if ($curStatus === 'inactive'): ?><span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle py-0 px-1" style="font-size:0.65rem;">Current</span><?php endif; ?>
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item py-2 rounded-2 d-flex align-items-center justify-content-between gap-2 <?= $curStatus === 'left' ? 'disabled text-muted bg-light' : '' ?>"
+                                                        data-staff-action="change-status"
+                                                        data-id="<?= (int)$staff['id'] ?>"
+                                                        data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-status="left"
+                                                        data-current-status="<?= htmlspecialchars($curStatus, ENT_QUOTES, 'UTF-8') ?>"
+                                                        <?= $curStatus === 'left' ? 'disabled aria-disabled="true"' : '' ?>>
+                                                        <span class="d-flex align-items-center gap-2"><i class="ti ti-user-x text-secondary fs-5"></i>Mark Left</span>
+                                                        <?php if ($curStatus === 'left'): ?><span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle py-0 px-1" style="font-size:0.65rem;">Current</span><?php endif; ?>
+                                                    </button>
+                                                </li>
+                                            </ul>
+                                        </li>
+                                        <?php if ($curStatus !== 'active'): ?>
+                                            <li><hr class="dropdown-divider opacity-50"></li>
+                                            <li><button type="button" class="dropdown-item text-danger py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash fs-5"></i>Delete Staff</button></li>
+                                        <?php endif; ?>
                                     </ul>
                                 </div>
                             </td>

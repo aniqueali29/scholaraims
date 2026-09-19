@@ -60,7 +60,12 @@
 .staff-designation { font-size: 0.65rem; letter-spacing: 0.5px; }
 .staff-employment { font-size: 0.72rem; }
 .staff-phone-icon { font-size: 0.75rem; }
-.staff-dropdown { border-radius: 14px; min-width: 190px; font-size: 0.85rem; }
+.staff-dropdown { border-radius: 14px; min-width: 205px; font-size: 0.85rem; }
+.staff-dropdown .dropdown-item.disabled,
+.staff-dropdown .dropdown-item:disabled {
+    opacity: 0.7;
+    pointer-events: none;
+}
 .staff-dropdown .dropdown-item.active i,
 .staff-dropdown .dropdown-item:active i {
     color: #fff !important;
@@ -68,6 +73,60 @@
 .staff-dropdown .dropdown-item.text-danger:active,
 .staff-dropdown .dropdown-item.text-danger.active {
     color: #fff !important;
+}
+/* Staff Dropdown Submenu */
+.staff-dropdown .dropdown-submenu {
+    position: relative;
+}
+.staff-dropdown .dropdown-submenu-menu {
+    position: absolute !important;
+    top: 0 !important;
+    right: 100% !important;
+    left: auto !important;
+    margin-top: -6px !important;
+    margin-right: 6px !important;
+    margin-left: 0 !important;
+    min-width: 215px !important;
+    width: max-content !important;
+    white-space: nowrap !important;
+    display: none;
+    z-index: 1060;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+}
+.staff-dropdown .dropdown-submenu.is-open > .dropdown-submenu-menu {
+    display: block !important;
+    right: 100% !important;
+    left: auto !important;
+}
+@media (hover: hover) and (pointer: fine) {
+    .staff-dropdown .dropdown-submenu:hover > .dropdown-submenu-menu {
+        display: block !important;
+        right: 100% !important;
+        left: auto !important;
+    }
+    .staff-dropdown .dropdown-submenu:hover > .staff-submenu-toggle .staff-submenu-arrow {
+        transform: translateX(-2px);
+    }
+}
+.staff-dropdown .staff-submenu-arrow {
+    transition: transform 0.15s ease-in-out;
+}
+.staff-dropdown .dropdown-submenu.is-open > .staff-submenu-toggle .staff-submenu-arrow {
+    transform: rotate(-90deg);
+}
+
+@media (max-width: 576px) {
+    .staff-dropdown .dropdown-submenu-menu {
+        position: static !important;
+        margin: 4px 0 0 0 !important;
+        box-shadow: none !important;
+        border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        background-color: #f8fafc;
+        width: 100%;
+    }
+    .staff-dropdown .dropdown-submenu.is-open > .staff-submenu-toggle .staff-submenu-arrow {
+        transform: rotate(90deg);
+    }
 }
 .staff-page-link-active { background-color: #0056b3 !important; }
 .modal-card { border-radius: 16px; overflow: hidden; }
@@ -579,6 +638,51 @@ button.staff-action-btn i {
     height: auto;
     max-height: calc(100vh - 40px);
     margin: 20px auto;
+}
+
+#manageAccessModal .modal-dialog {
+    max-width: 980px;
+    height: auto;
+    max-height: calc(100vh - 40px);
+    margin: 20px auto;
+}
+
+#manageAccessModal .modal-content {
+    max-height: calc(100vh - 40px);
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    border-radius: 20px;
+    border: none;
+    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+    overflow: hidden;
+    background: #ffffff;
+}
+
+.staff-access-card {
+    transition: all 0.15s ease-in-out;
+    background-color: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+    cursor: pointer;
+}
+
+.staff-access-card:hover {
+    background-color: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+.staff-access-card:has(.form-check-input:checked) {
+    background-color: #eff6ff !important;
+    border-color: #93c5fd !important;
+}
+
+@media (max-width: 991.98px) {
+    #manageAccessModal .modal-dialog {
+        max-width: calc(100% - 30px);
+        margin: 15px auto;
+    }
 }
 
 #addStaffModal .modal-content,

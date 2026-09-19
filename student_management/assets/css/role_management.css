@@ -71,13 +71,25 @@
     box-shadow: var(--role-shadow-card);
 }
 
+.role-search-box {
+    width: 100%;
+    max-width: 520px;
+}
+
+@media (min-width: 768px) {
+    .role-search-box {
+        min-width: 380px;
+    }
+}
+
 .role-search-box .form-control {
     background: #f8fafc;
     border: 1px solid var(--role-border);
-    border-radius: var(--role-radius-md);
+    border-radius: 50px;
     font-size: 0.85rem;
     color: var(--role-text-main);
-    padding: 0.5rem 0.75rem;
+    padding: 0.5rem 1.15rem;
+    width: 100%;
 }
 
 .role-search-box .form-control:focus {
