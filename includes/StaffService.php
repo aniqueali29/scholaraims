@@ -62,6 +62,17 @@ class StaffService {
     }
 
     /**
+     * SQL condition fragment to restrict user rows to active staff members.
+     *
+     * @param string $prefix Table alias prefix, e.g. 'u' or empty string
+     * @return string
+     */
+    public static function activeStaffWhereClause(string $prefix = 'u'): string {
+        $col = $prefix !== '' ? rtrim($prefix, '.') . '.staff_status' : 'staff_status';
+        return "$col = 'active'";
+    }
+
+    /**
      * Get staff list, metrics, departments tree, roles, and pagination data
      */
     public function getStaffOverview(int $institutionId, array $filters = [], int $page = 1, int $limit = 20): array {

@@ -19,6 +19,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 
 require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/DesignationService.php';
+require_once __DIR__ . '/StaffService.php';
 
 class PayrollService {
     private mysqli $conn;
@@ -32,6 +33,13 @@ class PayrollService {
 
     public function getLastAccountingResult(): ?array {
         return $this->lastAccountingResult;
+    }
+
+    /**
+     * Centralized helper returning SQL condition fragment for active staff.
+     */
+    public static function activeStaffWhereClause(string $prefix = 'u'): string {
+        return StaffService::activeStaffWhereClause($prefix);
     }
 
     /**
@@ -468,8 +476,8 @@ class PayrollService {
             throw new InvalidArgumentException('Manual deduction overrides are not permitted by current payroll policy.');
         }
 
-        // Verify staff belongs to institution
-        $stmtCheck = $this->conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? LIMIT 1");
+        // Verify staff belongs to institution and is active
+        $stmtCheck = $this->conn->prepare("SELECT id, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student', 'super_admin') LIMIT 1");
         if (!$stmtCheck) throw new RuntimeException('Database query preparation failed.');
         $stmtCheck->bind_param("ii", $staffId, $institutionId);
         $stmtCheck->execute();
@@ -477,6 +485,9 @@ class PayrollService {
         $stmtCheck->close();
         if (!$staffExists) {
             throw new InvalidArgumentException('Selected staff member was not found in this institution.');
+        }
+        if (($staffExists['staff_status'] ?? 'active') !== 'active') {
+            throw new InvalidArgumentException('Cannot record monthly adjustments for inactive or departed staff.');
         }
 
         $stmt = $this->conn->prepare("
@@ -1172,16 +1183,20 @@ class PayrollService {
      * Configure or update staff salary structure
      */
     public function configureStaffSalary(int $institutionId, int $staffId, array $data): bool {
-        // Validate staff exists
-        $userCheck = $this->conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ?");
+        // Validate staff exists and is active
+        $userCheck = $this->conn->prepare("SELECT id, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student', 'super_admin')");
         if (!$userCheck) return false;
         $userCheck->bind_param("ii", $staffId, $institutionId);
         $userCheck->execute();
-        if ($userCheck->get_result()->num_rows === 0) {
-            $userCheck->close();
+        $userRow = $userCheck->get_result()->fetch_assoc();
+        $userCheck->close();
+        if (!$userRow) {
             throw new InvalidArgumentException("Staff member not found in this institution.");
         }
-        $userCheck->close();
+        $allowInactive = !empty($data['allow_inactive']) || !empty($data['is_import']);
+        if (!$allowInactive && ($userRow['staff_status'] ?? 'active') !== 'active') {
+            throw new InvalidArgumentException("Cannot configure salary for inactive or departed staff.");
+        }
 
         $gross = max(0.0, (float)($data['gross_salary'] ?? 0.0));
         $breakdown = $this->calculateSalaryBreakdown($gross);
@@ -1391,14 +1406,15 @@ class PayrollService {
                 }
             }
 
-            // Fetch active salary structures
+            // Fetch active salary structures for active staff only
+            $activeStaffClause = StaffService::activeStaffWhereClause('u');
             $staffSql = "SELECT s.*, u.name as staff_name, u.designation, u.phone, u.cnic, u.joining_date,
                                 d.name as department_name
                          FROM staff_salary_structures s
                          JOIN users u ON u.id = s.staff_id AND u.institution_id = s.institution_id
                          LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = s.institution_id
                          WHERE s.institution_id = ? AND s.status = 'active'
-                           AND (u.staff_status IS NULL OR u.staff_status = 'active')";
+                           AND {$activeStaffClause}";
 
             $staffStmt = $this->conn->prepare($staffSql);
             $staffStmt->bind_param("i", $institutionId);
@@ -1406,12 +1422,14 @@ class PayrollService {
             $staffRows = $staffStmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $staffStmt->close();
 
-            // Fetch active staff loan accounts for automated payroll recovery calculation
+            // Fetch active staff loan accounts for automated payroll recovery calculation (active staff only)
             $activeLoanDeductionsByStaff = [];
-            $loanSql = "SELECT staff_id, monthly_installment, balance_amount
-                        FROM staff_loan_accounts
-                        WHERE institution_id = ? AND status = 'active' AND balance_amount > 0.005
-                        ORDER BY id ASC";
+            $loanSql = "SELECT l.staff_id, l.monthly_installment, l.balance_amount
+                        FROM staff_loan_accounts l
+                        JOIN users u ON u.id = l.staff_id AND u.institution_id = l.institution_id
+                        WHERE l.institution_id = ? AND l.status = 'active' AND l.balance_amount > 0.005
+                          AND {$activeStaffClause}
+                        ORDER BY l.id ASC";
             $loanStmt = $this->conn->prepare($loanSql);
             if ($loanStmt) {
                 $loanStmt->bind_param("i", $institutionId);
@@ -2151,7 +2169,7 @@ class PayrollService {
             return ['success' => false, 'message' => 'Invalid issued date.'];
         }
         if (!$this->staffBelongsToInstitution($institutionId, $staffId)) {
-            return ['success' => false, 'message' => 'Staff member not found or access denied.'];
+            return ['success' => false, 'message' => 'Staff member not found or not currently active.'];
         }
 
         try {
@@ -2296,7 +2314,8 @@ class PayrollService {
     }
 
     private function staffBelongsToInstitution(int $institutionId, int $staffId): bool {
-        $stmt = $this->conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student', 'super_admin') LIMIT 1");
+        $activeClause = StaffService::activeStaffWhereClause('');
+        $stmt = $this->conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student', 'super_admin') AND {$activeClause} LIMIT 1");
         if (!$stmt) return false;
         $stmt->bind_param('ii', $staffId, $institutionId);
         $stmt->execute();
@@ -2662,14 +2681,15 @@ class PayrollService {
     /**
      * Get configured staff salary structures for institution
      */
-    public function getSalaryStructures(int $institutionId): array {
+    public function getSalaryStructures(int $institutionId, bool $activeOnly = true): array {
+        $statusClause = $activeOnly ? (" AND " . StaffService::activeStaffWhereClause('u')) : "";
         $stmt = $this->conn->prepare("SELECT s.*, u.name as staff_name, u.role as staff_role, u.designation as user_designation,
                                              d.name as department_name, sl.slab_name
                                       FROM staff_salary_structures s
                                       JOIN users u ON u.id = s.staff_id AND u.institution_id = s.institution_id
                                       LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = s.institution_id
                                       LEFT JOIN payroll_eobi_slabs sl ON sl.id = s.eobi_slab_id AND sl.institution_id = s.institution_id
-                                      WHERE s.institution_id = ?
+                                      WHERE s.institution_id = ?{$statusClause}
                                       ORDER BY u.name ASC");
         if (!$stmt) return [];
         $stmt->bind_param("i", $institutionId);
@@ -2683,10 +2703,12 @@ class PayrollService {
      * Get active staff users for payroll configuration dropdowns
      */
     public function getEligibleStaffUsers(int $institutionId): array {
+        $activeClause = StaffService::activeStaffWhereClause('u');
         $stmt = $this->conn->prepare("SELECT u.id, u.name, u.role, u.designation, d.name as department_name
                                       FROM users u
                                       LEFT JOIN departments d ON d.id = u.department_id AND d.institution_id = u.institution_id
                                       WHERE u.institution_id = ? AND u.role NOT IN ('student', 'super_admin')
+                                        AND {$activeClause}
                                       ORDER BY u.name ASC");
         if (!$stmt) return [];
         $stmt->bind_param("i", $institutionId);
@@ -4655,13 +4677,19 @@ class PayrollService {
         $recipientType = in_array($data['recipient_type'] ?? '', ['staff', 'outsider'], true) ? $data['recipient_type'] : 'staff';
         $department = trim($data['department'] ?? '');
 
-        if ($staffId && empty($recipientName)) {
-            $uStmt = $this->conn->prepare("SELECT name, designation FROM users WHERE id = ? AND institution_id = ?");
+        if ($staffId) {
+            $uStmt = $this->conn->prepare("SELECT name, designation, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('student', 'super_admin')");
             $uStmt->bind_param("ii", $staffId, $institutionId);
             $uStmt->execute();
             $uRow = $uStmt->get_result()->fetch_assoc();
             $uStmt->close();
-            if ($uRow) {
+            if (!$uRow) {
+                throw new InvalidArgumentException("Selected staff member was not found.");
+            }
+            if (($uRow['staff_status'] ?? 'active') !== 'active') {
+                throw new InvalidArgumentException("Cannot issue expense advance to inactive or departed staff.");
+            }
+            if (empty($recipientName)) {
                 $recipientName = $uRow['name'];
                 if (empty($department)) {
                     $department = $uRow['designation'] ?? 'Staff';
@@ -5729,6 +5757,7 @@ class PayrollService {
 
                 // Sync salary structure
                 $this->configureStaffSalary($institutionId, $userId, [
+                    'allow_inactive'       => true,
                     'employee_code'        => $p['emp_id'],
                     'gross_salary'         => $p['gross_salary'],
                     'basic_salary'         => $p['basic_salary'],
@@ -5874,6 +5903,7 @@ class PayrollService {
 
                 // Sync salary structure
                 $this->configureStaffSalary($institutionId, $newUserId, [
+                    'allow_inactive'       => true,
                     'employee_code'        => $p['emp_id'],
                     'gross_salary'         => $p['gross_salary'],
                     'basic_salary'         => $p['basic_salary'],
