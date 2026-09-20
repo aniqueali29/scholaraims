@@ -36,55 +36,39 @@
     };
 
     function initStaffLibrary() {
-        const tabBooksBtn = document.getElementById('tabBooksBtn');
-        const tabHistoryBtn = document.getElementById('tabHistoryBtn');
-        const filterForm = document.getElementById('staffLibFilter');
-        const searchInput = document.getElementById('staffLibSearch');
-        const searchClearBtn = document.querySelector('.btn-search-clear');
+        if (typeof $ === 'undefined') return;
 
-        if (tabBooksBtn && !tabBooksBtn._bound) {
-            tabBooksBtn._bound = true;
-            tabBooksBtn.addEventListener('click', function() {
-                window.switchLibraryTab('books');
-            });
-        }
+        $(document).off('.staffLibrary');
 
-        if (tabHistoryBtn && !tabHistoryBtn._bound) {
-            tabHistoryBtn._bound = true;
-            tabHistoryBtn.addEventListener('click', function() {
-                window.switchLibraryTab('history');
-            });
-        }
+        $(document).on('click.staffLibrary', '#tabBooksBtn', function() {
+            window.switchLibraryTab('books');
+        });
 
-        if (filterForm && !filterForm._bound) {
-            filterForm._bound = true;
-            filterForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-                window.applyStaffLibFilters();
-            });
-        }
+        $(document).on('click.staffLibrary', '#tabHistoryBtn', function() {
+            window.switchLibraryTab('history');
+        });
 
-        if (searchInput && searchClearBtn && !searchClearBtn._bound) {
-            searchClearBtn._bound = true;
-            searchClearBtn.addEventListener('click', function() {
-                searchInput.value = '';
-                searchClearBtn.style.display = 'none';
-                window.applyStaffLibFilters();
-            });
+        $(document).on('submit.staffLibrary', '#staffLibFilter', function(e) {
+            e.preventDefault();
+            window.applyStaffLibFilters();
+        });
 
-            searchInput.addEventListener('input', function() {
-                if (searchInput.value.trim().length > 0) {
-                    searchClearBtn.style.display = 'inline-flex';
-                } else {
-                    searchClearBtn.style.display = 'none';
-                }
-            });
-        }
+        $(document).on('click.staffLibrary', '.btn-search-clear', function() {
+            const searchInput = document.getElementById('staffLibSearch');
+            if (searchInput) searchInput.value = '';
+            $(this).hide();
+            window.applyStaffLibFilters();
+        });
+
+        $(document).on('input.staffLibrary', '#staffLibSearch', function() {
+            const $btn = $('.btn-search-clear');
+            if (this.value.trim().length > 0) {
+                $btn.css('display', 'inline-flex');
+            } else {
+                $btn.hide();
+            }
+        });
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initStaffLibrary);
-    } else {
-        initStaffLibrary();
-    }
+    initStaffLibrary();
 })();

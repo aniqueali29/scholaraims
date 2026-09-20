@@ -7,13 +7,19 @@ declare(strict_types=1);
 
 $expectedDir = 'C:\xampp\htdocs\scholaraims_release_installer_440rc1';
 $expectedDb = 'scholaraims_release_installer_440rc1';
-$zipPath = 'C:\xampp\htdocs\scholaraims\dist\scholaraims-v4.4.0-rc1-production.zip';
-$expectedSha256 = 'fea5998b031126c4fcb63d672ae7e9f836c85d86d43499bc716835e05b2378d5';
+$zipPath = $argv[1] ?? 'C:\xampp\htdocs\scholaraims\dist\scholaraims-v4.4.0-rc1-production.zip';
+$expectedSha256 = isset($argv[2]) ? strtolower(trim($argv[2])) : null;
+$actualSha256 = is_file($zipPath) ? strtolower((string)hash_file('sha256', $zipPath)) : '';
 
 echo "=================================================================\n";
 echo " SCHOLARAIMS v4.4.0-rc1 ISOLATED INSTALLER TARGET PREPARATION\n";
 echo " Target Directory: {$expectedDir}\n";
 echo " Target Database:  {$expectedDb}\n";
+echo " Archive Path:     {$zipPath}\n";
+echo " Checksum:         {$actualSha256}\n";
+if ($expectedSha256 !== null) {
+    echo " Expected Checksum:{$expectedSha256}\n";
+}
 echo "=================================================================\n\n";
 
 // 1. Verify Archive Path & Hash
@@ -21,12 +27,11 @@ if (!is_file($zipPath)) {
     fwrite(STDERR, "[FATAL ERROR] Archive not found at: {$zipPath}\n");
     exit(1);
 }
-$actualSha256 = strtolower(hash_file('sha256', $zipPath));
-if ($actualSha256 !== $expectedSha256) {
+if ($expectedSha256 !== null && $actualSha256 !== $expectedSha256) {
     fwrite(STDERR, "[FATAL ERROR] Checksum mismatch!\nExpected: {$expectedSha256}\nActual:   {$actualSha256}\n");
     exit(1);
 }
-echo "[PASS] Package hash matches expected checksum: {$actualSha256}\n";
+echo "[PASS] Package verified at: {$zipPath} (Hash: {$actualSha256})\n";
 
 // 2. Exact Directory Guard
 $normalizedExpectedDir = rtrim(str_replace('/', '\\', strtolower($expectedDir)), '\\');

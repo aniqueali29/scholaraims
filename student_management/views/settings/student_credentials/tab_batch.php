@@ -78,9 +78,10 @@
                         <div class="col-md-4">
                             <label class="sc-form-label" for="batch_status">Enrollment Status</label>
                             <select class="sc-select" id="batch_status" name="status">
-                                <option value="active" selected>Active Students</option>
-                                <option value="pending_payment">Pending Payment</option>
-                                <option value="">All Enrolled</option>
+                                <option value="" selected>Active &amp; Pending Payment</option>
+                                <option value="active">Active Students Only</option>
+                                <option value="pending_payment">Pending Payment Only</option>
+                                <option value="all">All Enrolled (Including Inactive / Suspended)</option>
                             </select>
                         </div>
                     </div>
@@ -97,20 +98,83 @@
                         </div>
                     </div>
 
+                    <!-- Uninitialized Credentials Filter Switch -->
+                    <div class="p-3 bg-light rounded-3 border mb-3">
+                        <div class="form-check form-switch d-flex align-items-center gap-2 mb-1">
+                            <input class="form-check-input" type="checkbox" role="switch" id="batch_uninitialized_only" name="uninitialized_only" value="1" style="cursor: pointer;">
+                            <label class="form-check-label fw-semibold text-dark mb-0" for="batch_uninitialized_only" style="cursor: pointer;">
+                                Only reset students without initialized credentials
+                            </label>
+                        </div>
+                        <div class="sc-form-hint ms-4">
+                            Recommended for ongoing admissions. Skips students who already have active login credentials to avoid changing their existing passwords.
+                        </div>
+                    </div>
+
+                    <!-- Pre-Reset Live Cohort Summary & Large Cohort Warning -->
+                    <div id="batchCohortBanner" class="p-3 mb-3 rounded-3 border bg-white shadow-xs" style="display: none;">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-primary-subtle text-primary p-2 rounded-circle">
+                                    <i class="ti ti-users"></i>
+                                </span>
+                                <div>
+                                    <span class="fw-bold text-dark" id="batchCohortSummaryText">Calculating matched students...</span>
+                                    <div class="small text-secondary" id="batchCohortSubtext"></div>
+                                </div>
+                            </div>
+                            <div id="batchCohortWarning" class="alert alert-warning py-1 px-3 small mb-0 rounded-pill d-none">
+                                <i class="ti ti-alert-triangle me-1"></i> Large cohort (&gt;50). Processing runs in safe chunks.
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Action Buttons -->
-                    <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
-                        <button type="button" class="btn btn-outline-secondary rounded-pill px-3" id="btnBatchPrintCurrent" title="Print slips for matched students without modifying existing passwords">
-                            <i class="ti ti-printer me-1"></i> Print Slips (Current)
+                    <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center pt-3 border-top">
+                        <!-- Primary Action -->
+                        <button type="button" class="btn btn-primary rounded-pill px-4 shadow-sm" id="btnBatchResetOnly">
+                            <i class="ti ti-key me-1"></i> Apply Passwords
                         </button>
-                        <button type="button" class="btn btn-outline-purple rounded-pill px-3" id="btnBatchResetAndPrint" style="border-color: #8b5cf6; color: #7c3aed;">
-                            <i class="ti ti-refresh-dot me-1"></i> Reset &amp; Print Slips
-                        </button>
-                        <button type="button" class="btn btn-outline-primary rounded-pill px-3" id="btnBatchDownloadCsv">
-                            <i class="ti ti-file-spreadsheet me-1"></i> Reset &amp; Download CSV
-                        </button>
-                        <button type="submit" class="btn btn-primary rounded-pill px-4" id="btnBatchResetOnly">
-                            <i class="ti ti-refresh me-1"></i> Apply Passwords
-                        </button>
+                    </div>
+
+                    <!-- Chunked Processing Progress Bar Container -->
+                    <div id="batchProgressCard" class="mt-3 p-3 rounded-3 border border-primary-subtle bg-primary-subtle" style="display: none;">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="small fw-bold text-primary" id="batchProgressStatus">
+                                <i class="ti ti-loader rotate me-1"></i> Initializing credential batch...
+                            </span>
+                            <span class="badge bg-primary text-white" id="batchProgressPct">0%</span>
+                        </div>
+                        <div class="progress" style="height: 10px; border-radius: 999px; background: rgba(59, 130, 246, 0.2);">
+                            <div id="batchProgressBar" class="progress-bar progress-bar-striped progress-bar-animated bg-primary" role="progressbar" style="width: 0%; border-radius: 999px;"></div>
+                        </div>
+                        <div class="d-flex justify-content-between small text-secondary mt-1">
+                            <span id="batchProgressDetails">Connecting to server...</span>
+                            <span class="text-muted" style="font-size: 0.75rem;">Chunk size: 20 students</span>
+                        </div>
+                    </div>
+
+                    <!-- Post-Apply Success Notification Box (Appears smoothly once applied) -->
+                    <div id="batchSuccessCard" class="mt-3 p-3 rounded-3 border border-success-subtle bg-success-subtle" style="display: none;">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-success rounded-circle p-2 text-white">
+                                    <i class="ti ti-check"></i>
+                                </span>
+                                <div>
+                                    <strong class="text-success d-block" id="batchSuccessTitle">Passwords Applied Successfully!</strong>
+                                    <span class="text-secondary small" id="batchSuccessDesc">Cohort credentials are initialized. You can now print slips or preview the spreadsheet.</span>
+                                </div>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-purple rounded-pill px-3 text-white" id="btnBatchSuccessPrint" style="background: #7c3aed;">
+                                    <i class="ti ti-printer me-1"></i> Print Slips
+                                </button>
+                                <button type="button" class="btn btn-sm btn-success rounded-pill px-3 text-white" id="btnBatchSuccessCsv">
+                                    <i class="ti ti-file-spreadsheet me-1"></i> Export CSV
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </form>
             </div>
@@ -126,14 +190,19 @@
                 </h6>
             </div>
             <div class="sc-card-body">
-                <h6 class="fw-bold text-dark mb-2" style="font-size: 0.9rem;">1. Beginning of Academic Year</h6>
+                <h6 class="fw-bold text-dark mb-2" style="font-size: 0.9rem;">1. Apply Passwords</h6>
                 <p class="text-secondary small mb-3">
-                    Filter by the incoming Class and Section (e.g. <em>1st Year, Sec A</em>), then click <strong>Print Distribution Slips</strong> to generate physical credential cards formatted 4-per-page for student orientation.
+                    Select the target session, program, and class. Click <strong>Apply Passwords</strong> to securely hash and assign credentials to all matched students.
                 </p>
 
-                <h6 class="fw-bold text-dark mb-2" style="font-size: 0.9rem;">2. Class Teacher Roster</h6>
+                <h6 class="fw-bold text-dark mb-2" style="font-size: 0.9rem;">2. Interactive CSV Preview</h6>
                 <p class="text-secondary small mb-3">
-                    Click <strong>Reset &amp; Download CSV Roster</strong> to obtain a master spreadsheet containing Student Names, Roll Numbers, Usernames, and Initial Passwords for class records.
+                    Click <strong>Export CSV</strong> to open the full interactive spreadsheet preview with quick search, copy to clipboard, and instant CSV file download.
+                </p>
+
+                <h6 class="fw-bold text-dark mb-2" style="font-size: 0.9rem;">3. Physical Distribution Slips</h6>
+                <p class="text-secondary small mb-3">
+                    Click <strong>Print Slips</strong> to generate tear-off orientation cards formatted for A4 paper with customizable 4, 6, 8, or 10 cards per sheet.
                 </p>
 
                 <div class="alert alert-warning py-2 px-3 small mb-0 rounded-3">

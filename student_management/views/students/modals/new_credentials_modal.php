@@ -51,7 +51,7 @@ if (!empty($newStudentCreds)):
                 </p>
             </div>
             <div class="modal-footer justify-content-between">
-                <a href="student_credential_settings.php?action=print_slips&student_id=<?= (int)($newStudentCreds['student_id'] ?? 0); ?>"
+                <a href="<?= htmlspecialchars(getAppBaseUrl()); ?>print-credential-slips?student_id=<?= (int)($newStudentCreds['student_id'] ?? 0); ?>"
                    target="_blank" class="btn btn-outline-secondary rounded-pill">
                     <i class="ti ti-printer me-1"></i> Print Admission Slip
                 </a>

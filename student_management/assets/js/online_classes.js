@@ -140,7 +140,9 @@
     }
 
     function setupListeners() {
-        const signal = window.__onlineClassesAbortController.signal;
+        if (typeof $ === 'undefined') return;
+
+        $(document).off('.onlineClassesModule');
         loadSections('All');
 
         const classSelectOnline = document.getElementById('classSelectOnline');
@@ -150,109 +152,101 @@
             loadSubjectsOnline(classSelectOnline.value);
         }
 
-        classSelectOnline?.addEventListener('change', function () {
+        $(document).on('change.onlineClassesModule', '#classSelectOnline', function () {
             loadSections(this.value);
             loadSubjectsOnline(this.value);
             queueAudiencePreview();
-        }, { signal });
+        });
 
-        document.getElementById('sectionSelect')?.addEventListener('change', function () {
-            const classVal = document.getElementById('classSelectOnline')?.value || 'All';
+        $(document).on('change.onlineClassesModule', '#sectionSelect', function () {
+            const classVal = $('#classSelectOnline').val() || 'All';
             loadSubjectsOnline(classVal);
             queueAudiencePreview();
-        }, { signal });
+        });
 
-        document.getElementById('deptTechSelectOnline')?.addEventListener('change', function () {
-            const classVal = document.getElementById('classSelectOnline')?.value || 'All';
+        $(document).on('change.onlineClassesModule', '#deptTechSelectOnline', function () {
+            const classVal = $('#classSelectOnline').val() || 'All';
             loadSections(classVal);
             loadSubjectsOnline(classVal);
             queueAudiencePreview();
-        }, { signal });
+        });
 
-        const addForm = document.getElementById('addOnlineClassForm');
-        addForm?.addEventListener('submit', submitOnlineClass, { signal });
+        $(document).on('submit.onlineClassesModule', '#addOnlineClassForm', submitOnlineClass);
         queueAudiencePreview();
 
-        const ocSearchInput = document.getElementById('searchInput');
-        if (ocSearchInput) {
-            const filterOnlineClasses = function (e) {
-                if (e && e.key === 'Enter') {
-                    loadOnlineClasses(1);
-                    return;
+        const filterOnlineClasses = function (e) {
+            const ocSearchInput = document.getElementById('searchInput');
+            if (e && e.key === 'Enter') {
+                loadOnlineClasses(1);
+                return;
+            }
+
+            const filter = (ocSearchInput?.value || '').toLowerCase().trim();
+            const items = document.querySelectorAll('.online-class-item');
+            let visibleCount = 0;
+
+            items.forEach(item => {
+                const text = item.innerText.toLowerCase();
+                const matches = (filter === '' || text.includes(filter));
+                if (matches) {
+                    item.classList.remove('is-search-hidden');
+                    item.style.display = '';
+                    visibleCount++;
+                } else {
+                    item.classList.add('is-search-hidden');
+                    item.style.display = 'none';
                 }
+            });
 
-                const filter = (ocSearchInput.value || '').toLowerCase().trim();
-                const items = document.querySelectorAll('.online-class-item');
-                let visibleCount = 0;
-
-                items.forEach(item => {
-                    const text = item.innerText.toLowerCase();
-                    const matches = (filter === '' || text.includes(filter));
-                    if (matches) {
-                        item.classList.remove('is-search-hidden');
-                        item.style.display = '';
-                        visibleCount++;
-                    } else {
-                        item.classList.add('is-search-hidden');
-                        item.style.display = 'none';
+            let noMatchRow = document.getElementById('noOnlineClassesSearchMatch');
+            if (visibleCount === 0 && items.length > 0 && filter !== '') {
+                if (!noMatchRow) {
+                    const tbody = document.querySelector('#onlineClassesTable tbody') || document.querySelector('tbody');
+                    if (tbody) {
+                        noMatchRow = document.createElement('tr');
+                        noMatchRow.id = 'noOnlineClassesSearchMatch';
+                        noMatchRow.innerHTML = '<td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-search mb-2 fa-2x d-block opacity-50"></i>No matching online classes found.</td>';
+                        tbody.appendChild(noMatchRow);
                     }
-                });
-
-                let noMatchRow = document.getElementById('noOnlineClassesSearchMatch');
-                if (visibleCount === 0 && items.length > 0 && filter !== '') {
-                    if (!noMatchRow) {
-                        const tbody = document.querySelector('#onlineClassesTable tbody') || document.querySelector('tbody');
-                        if (tbody) {
-                            noMatchRow = document.createElement('tr');
-                            noMatchRow.id = 'noOnlineClassesSearchMatch';
-                            noMatchRow.innerHTML = '<td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-search mb-2 fa-2x d-block opacity-50"></i>No matching online classes found.</td>';
-                            tbody.appendChild(noMatchRow);
-                        }
-                    } else {
-                        noMatchRow.style.display = '';
-                    }
-                } else if (noMatchRow) {
-                    noMatchRow.style.display = 'none';
+                } else {
+                    noMatchRow.style.display = '';
                 }
-            };
+            } else if (noMatchRow) {
+                noMatchRow.style.display = 'none';
+            }
+        };
+        window.filterOnlineClassesList = filterOnlineClasses;
 
-            ocSearchInput.addEventListener('keydown', function(e) {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                filterOnlineClasses();
-            }, { signal });
-            window.filterOnlineClassesList = filterOnlineClasses;
-        }
+        $(document).on('keydown.onlineClassesModule', '#searchInput', function(e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            filterOnlineClasses(e);
+        });
 
-        document.getElementById('filterClass')?.addEventListener('change', () => loadOnlineClasses(1), { signal });
-        document.getElementById('filterDeptTech')?.addEventListener('change', () => loadOnlineClasses(1), { signal });
+        $(document).on('change.onlineClassesModule', '#filterClass, #filterDeptTech', function() {
+            loadOnlineClasses(1);
+        });
 
-        document.getElementById('btnFloatingAddOnlineClass')?.addEventListener('click', function (e) {
+        $(document).on('click.onlineClassesModule', '#btnFloatingAddOnlineClass', function (e) {
             e.stopPropagation();
             const modalEl = document.getElementById('addClassModal');
             if (modalEl && typeof bootstrap !== 'undefined') {
                 e.preventDefault();
                 bootstrap.Modal.getOrCreateInstance(modalEl).show();
             }
-        }, { signal });
+        });
 
-        document.addEventListener('click', function (e) {
-            const delBtn = e.target.closest('.js-btn-delete-class');
-            if (delBtn) {
-                const form = delBtn.closest('form');
-                if (form) confirmDeleteClass(form);
-                return;
-            }
+        $(document).on('click.onlineClassesModule', '.js-btn-delete-class', function () {
+            const form = this.closest('form');
+            if (form) confirmDeleteClass(form);
+        });
 
-            const pageBtn = e.target.closest('.js-btn-online-page');
-            if (pageBtn) {
-                const pageNum = parseInt(pageBtn.dataset.page, 10);
-                if (!isNaN(pageNum) && pageNum > 0) {
-                    loadOnlineClasses(pageNum);
-                }
-                return;
+        $(document).on('click.onlineClassesModule', '.js-btn-online-page', function () {
+            const pageNum = parseInt(this.dataset.page, 10);
+            if (!isNaN(pageNum) && pageNum > 0) {
+                loadOnlineClasses(pageNum);
             }
-        }, { signal });
+        });
     }
 
     let audienceTimer = null;

@@ -207,10 +207,10 @@ class AdmissionsService {
             ];
             $currentStatus = $submission['status'];
             if ($status !== $currentStatus && !in_array($status, $transitions[$currentStatus] ?? [], true)) {
-                throw new Exception("Applications cannot move from {$currentStatus} to {$status}.");
+                throw new DomainException("Applications cannot move from {$currentStatus} to {$status}.");
             }
             if ($status === 'approved' && $submission['document_status'] !== 'verified') {
-                throw new Exception('Verify the applicant documents before approval.');
+                throw new DomainException('Verify the applicant documents before approval.');
             }
 
             // Resolve and check program seat capacity when approving
@@ -229,7 +229,7 @@ class AdmissionsService {
                     if (!$techStmt->execute()) {
                         $err = $techStmt->error ?: $this->conn->error;
                         $techStmt->close();
-                        throw new Exception("Program lock verification error: " . $err);
+                        throw new DomainException("Program lock verification error: " . $err);
                     }
                     $techRes = $techStmt->get_result();
                     $techRow = $techRes ? $techRes->fetch_assoc() : null;
@@ -262,7 +262,7 @@ class AdmissionsService {
                         $rStmt->close();
 
                         if (($enrolled + $reserved) >= $cap && !$overrideQuota) {
-                            throw new Exception("Program '{$techRow['name']}' has reached its seat capacity ({$cap} seats). Current occupancy: {$enrolled} enrolled, {$reserved} reserved.");
+                            throw new DomainException("Program '{$techRow['name']}' has reached its seat capacity ({$cap} seats). Current occupancy: {$enrolled} enrolled, {$reserved} reserved.");
                         }
                     }
                 }
@@ -320,6 +320,10 @@ class AdmissionsService {
             }
 
             return ['success' => true];
+        } catch (DomainException | InvalidArgumentException $e) {
+            $this->conn->rollback();
+            $validationMsg = $e->getMessage();
+            return ['success' => false, 'message' => $validationMsg];
         } catch (Throwable $e) {
             $this->conn->rollback();
             error_log('Admission status update failed: ' . $e->getMessage());

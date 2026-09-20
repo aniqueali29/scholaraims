@@ -32,7 +32,7 @@ $institution_id = (int)$_SESSION['institution_id'];
 $res   = null;
 $error = '';
 
-$check = checkInstitutionApproval($conn);
+$check = checkInstitutionApproval($conn, $institution_id);
 if (!$check['approved']) {
     $error = $check['message'];
 } else {

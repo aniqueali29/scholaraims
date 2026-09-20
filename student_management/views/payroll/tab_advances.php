@@ -39,7 +39,7 @@ foreach ($expense_advances as $ea) {
             <h5 class="fw-bold mb-1 text-dark d-flex align-items-center">
                 <i class="fas fa-wallet me-2 text-warning"></i>Operational Advances &amp; Loan Balances Ledger
             </h5>
-            <p class="text-muted small mb-0">Outstanding loan balances &amp; staff petty operational expense advances (FoxPro loan_bal.frx parity)</p>
+            <p class="text-muted small mb-0">Outstanding loan balances &amp; staff petty operational expense advances</p>
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">

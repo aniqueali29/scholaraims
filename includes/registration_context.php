@@ -16,7 +16,7 @@ function resolveRegistrationInstitution(mysqli $conn): ?array {
         }
     }
 
-    $regSessionInstId = (int)($_SESSION['registration_institution_id'] ?? 0);
+    $regSessionInstId = (int)($_SESSION['registration_institution_id'] ?? $_SESSION['institution_id'] ?? 0);
     $configuredInstId = (int)($_ENV['REGISTRATION_INSTITUTION_ID'] ?? getenv('REGISTRATION_INSTITUTION_ID') ?: 0);
     $instId = $regSessionInstId > 0 ? $regSessionInstId : $configuredInstId;
 

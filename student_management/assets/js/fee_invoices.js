@@ -487,7 +487,9 @@ window.FinanceModule = window.FinanceModule || {};
             if (d.status === 'success' && d.tokens && d.tokens.length > 0) {
                 const form = document.createElement('form');
                 form.method = 'POST';
-                form.action = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_bulk_challans.php') : 'print_bulk_challans.php';
+                form.action = (window.SAUrls && typeof window.SAUrls.appPath === 'function')
+                    ? window.SAUrls.appPath('print-bulk-challans')
+                    : (typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_bulk_challans.php') : 'print-bulk-challans');
                 form.target = '_blank';
 
                 d.tokens.forEach((token) => {
@@ -1392,7 +1394,9 @@ window.FinanceModule = window.FinanceModule || {};
 
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_bulk_challans.php') : 'print_bulk_challans.php';
+        form.action = (window.SAUrls && typeof window.SAUrls.appPath === 'function')
+            ? window.SAUrls.appPath('print-bulk-challans')
+            : (typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_bulk_challans.php') : 'print-bulk-challans');
         form.target = '_blank';
 
         cleanTokens.forEach((token) => {

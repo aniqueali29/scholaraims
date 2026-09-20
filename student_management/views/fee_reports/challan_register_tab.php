@@ -237,7 +237,7 @@ ob_start();
                     </td>
                     <td class="text-center pe-3">
                         <?php if (!empty($row['token'])): ?>
-                            <a class="btn btn-sm btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px;" href="print_challan.php?token=<?= urlencode($row['token']) ?>" target="_blank" rel="noopener" title="Print challan">
+                            <a class="btn btn-sm btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px;" href="<?= htmlspecialchars(getAppBaseUrl() . 'print-challan?token=' . urlencode($row['token']), ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="Print challan">
                                 <i class="fas fa-print font-size-11"></i>
                             </a>
                         <?php else: ?>

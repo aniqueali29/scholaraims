@@ -51,14 +51,12 @@
         });
     }
 
-    // Bind Delegated Events Once
-    if (!window.attendanceDelegatedEventsBound) {
-        window.attendanceDelegatedEventsBound = true;
+    // Bind Delegated Events with Proper SPA Lifecycle
+    if (typeof $ !== 'undefined') {
+        $(document).off('.attendanceModule');
 
-        document.addEventListener('click', function (e) {
-            const el = e.target.closest('[data-attendance-action]');
-            if (!el) return;
-
+        $(document).on('click.attendanceModule', '[data-attendance-action]', function (e) {
+            const el = this;
             const action = el.dataset.attendanceAction;
             if (action === 'load-module') {
                 e.preventDefault();
@@ -93,10 +91,8 @@
             }
         });
 
-        document.addEventListener('change', function (e) {
-            const el = e.target.closest('[data-attendance-change]');
-            if (!el) return;
-
+        $(document).on('change.attendanceModule', '[data-attendance-change]', function () {
+            const el = this;
             const action = el.dataset.attendanceChange;
             if (action === 'filter-attendance') {
                 filterAttendance(true);
@@ -123,6 +119,10 @@
             } else if (action === 'suggest-toggle') {
                 handleSuggestToggle(el.checked);
             }
+        });
+
+        $(document).on('input.attendanceModule', '#studentSearch', function() {
+            if (typeof window.triggerSearch === 'function') window.triggerSearch();
         });
     }
 
@@ -945,12 +945,6 @@
                 }
             });
     };
-
-    // Attach search input listener
-    var searchInput = document.getElementById('studentSearch');
-    if (searchInput) {
-        searchInput.addEventListener('input', window.triggerSearch);
-    }
 
     if (document.getElementById('qr-mode')) {
         window.checkActiveQRSession();

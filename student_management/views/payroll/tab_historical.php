@@ -23,7 +23,7 @@ $latestYear = $historical_summary['latest_year'] ?? 'N/A';
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 pb-3 border-bottom">
         <div>
             <h5 class="fw-bold mb-1 text-dark d-flex align-items-center">
-                <i class="fas fa-box-archive me-2 text-secondary"></i>Historical Legacy Salary Archive (FoxPro DBF Parity)
+                <i class="fas fa-box-archive me-2 text-secondary"></i>Historical Legacy Salary Archive
             </h5>
             <p class="text-muted small mb-0">Read-only historical payroll archive queried seamlessly alongside live cycles</p>
         </div>
@@ -130,7 +130,7 @@ $latestYear = $historical_summary['latest_year'] ?? 'N/A';
                     <tr>
                         <td colspan="10" class="text-center py-5 text-muted">
                             <i class="fas fa-box-open fs-1 d-block mb-3 opacity-25"></i>
-                            No historical records in archive. Use CLI import script <code>tools/import_legacy_salary_dbf.php</code> to stream FoxPro DBF data into this tenant.
+                            No historical records in archive. Use CLI import script <code>tools/import_legacy_salary_dbf.php</code> to stream legacy DBF data into this tenant.
                         </td>
                     </tr>
                 <?php else: ?>

@@ -56,6 +56,11 @@
                     <a class="dropdown-item" href="#profile">
                         <i class="fas fa-user-circle text-primary me-2"></i> My Profile
                     </a>
+                    <?php if (!empty($credSettings['allow_portal_self_service']) && empty($forcePasswordChange)): ?>
+                    <a class="dropdown-item" href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#selfServicePasswordModal">
+                        <i class="fas fa-key text-warning me-2"></i> Change Password
+                    </a>
+                    <?php endif; ?>
                     <a class="dropdown-item" id="btnHeaderLogout" href="../auth/logout.php">
                         <i class="fas fa-sign-out-alt text-danger me-2"></i> Logout
                     </a>

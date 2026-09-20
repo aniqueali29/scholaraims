@@ -377,106 +377,104 @@
         return true;
     }
 
-    // Toggle Passwords/Tokens Visibility
-    document.addEventListener('click', function(e) {
-        toggleSecretVisibility(e.target, e);
-    });
+    if (typeof $ !== 'undefined') {
+        $(document).off('.institutionProfile');
 
-    document.addEventListener('keydown', function(e) {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        const t = e.target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleSmsWaToken, #toggleTurnstileSecret, .toggleSmsgatePass');
-        if (!t) return;
-        toggleSecretVisibility(t, e);
-    });
+        // Toggle Passwords/Tokens Visibility
+        $(document).on('click.institutionProfile', function(e) {
+            toggleSecretVisibility(e.target, e);
+        });
 
-    const saveBtn = document.getElementById('ipSaveBtn');
-    if (saveBtn) {
-        saveBtn.addEventListener('click', function(){
+        $(document).on('keydown.institutionProfile', function(e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const t = e.target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleSmsWaToken, #toggleTurnstileSecret, .toggleSmsgatePass');
+            if (!t) return;
+            toggleSecretVisibility(t, e);
+        });
+
+        $(document).on('click.institutionProfile', '#ipSaveBtn', function() {
             this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
             this.classList.add('disabled-btn');
         });
-    }
 
-    document.addEventListener('click', function(e) {
-        const tabBtn = e.target.closest('.iph-tab-btn');
-        if (tabBtn) {
-            const tabId = tabBtn.dataset.tab;
-            if (typeof switchIphTab === 'function') switchIphTab(tabId, tabBtn);
-        }
+        $(document).on('click.institutionProfile', '.iph-tab-btn', function() {
+            const tabId = this.dataset.tab;
+            if (typeof switchIphTab === 'function') switchIphTab(tabId, this);
+        });
 
-        const defaultBtn = e.target.closest('.js-email-template-default');
-        if (defaultBtn) {
+        $(document).on('click.institutionProfile', '.js-email-template-default', function(e) {
             e.preventDefault();
-            resetEmailTemplateCard(defaultBtn);
-        }
+            resetEmailTemplateCard(this);
+        });
 
-        const smsDefaultBtn = e.target.closest('.js-sms-template-default');
-        if (smsDefaultBtn) {
+        $(document).on('click.institutionProfile', '.js-sms-template-default', function(e) {
             e.preventDefault();
-            resetSmsTemplateCard(smsDefaultBtn);
-        }
-    });
+            resetSmsTemplateCard(this);
+        });
 
-    document.getElementById('smtpTestBtn')?.addEventListener('click', sendSmtpTest);
-    document.getElementById('smsProfileTestBtn')?.addEventListener('click', sendSmsTest);
-    initSmsTemplateCounters();
+        $(document).on('click.institutionProfile', '#smtpTestBtn', sendSmtpTest);
+        $(document).on('click.institutionProfile', '#smsProfileTestBtn', sendSmsTest);
 
-    document.getElementById('ipLogoInput')?.addEventListener('change', function() {
-        if (typeof ipPreviewLogo === 'function') ipPreviewLogo(this);
-    });
-    document.getElementById('ipLogoSmallInput')?.addEventListener('change', function() {
-        if (typeof ipPreviewSmallLogo === 'function') ipPreviewSmallLogo(this);
-    });
-    document.getElementById('ipFaviconInput')?.addEventListener('change', function() {
-        if (typeof ipPreviewFavicon === 'function') ipPreviewFavicon(this);
-    });
+        $(document).on('change.institutionProfile', '#ipLogoInput', function() {
+            if (typeof ipPreviewLogo === 'function') ipPreviewLogo(this);
+        });
 
-    document.getElementById('btnStaffManagement')?.addEventListener('click', function() {
-        if (typeof loadModule === 'function') loadModule('settings/staff_management.php');
-    });
-    document.getElementById('btnSetup2fa')?.addEventListener('click', function() {
-        window.location.href = '../auth/setup_2fa.php';
-    });
+        $(document).on('change.institutionProfile', '#ipLogoSmallInput', function() {
+            if (typeof ipPreviewSmallLogo === 'function') ipPreviewSmallLogo(this);
+        });
 
-    document.getElementById('currencyPresetSelect')?.addEventListener('change', function() {
-        const sym = this.value;
-        const opt = this.options[this.selectedIndex];
-        if (opt) {
-            const code = opt.getAttribute('data-code') || '';
-            const name = opt.getAttribute('data-name') || '';
-            const symInput = document.getElementById('curr_sym');
-            const codeInput = document.getElementById('curr_code');
-            const nameInput = document.getElementById('curr_name');
-            if (symInput) symInput.value = sym;
-            if (codeInput) codeInput.value = code;
-            if (nameInput) nameInput.value = name;
-        }
-    });
+        $(document).on('change.institutionProfile', '#ipFaviconInput', function() {
+            if (typeof ipPreviewFavicon === 'function') ipPreviewFavicon(this);
+        });
 
-    document.querySelectorAll('input[name="messaging_mode"]').forEach(function(el) {
-        el.addEventListener('change', function() {
+        $(document).on('click.institutionProfile', '#btnStaffManagement', function() {
+            if (typeof loadModule === 'function') loadModule('settings/staff_management.php');
+        });
+
+        $(document).on('click.institutionProfile', '#btnSetup2fa', function() {
+            window.location.href = '../auth/setup_2fa.php';
+        });
+
+        $(document).on('change.institutionProfile', '#currencyPresetSelect', function() {
+            const sym = this.value;
+            const opt = this.options[this.selectedIndex];
+            if (opt) {
+                const code = opt.getAttribute('data-code') || '';
+                const name = opt.getAttribute('data-name') || '';
+                const symInput = document.getElementById('curr_sym');
+                const codeInput = document.getElementById('curr_code');
+                const nameInput = document.getElementById('curr_name');
+                if (symInput) symInput.value = sym;
+                if (codeInput) codeInput.value = code;
+                if (nameInput) nameInput.value = name;
+            }
+        });
+
+        $(document).on('change.institutionProfile', 'input[name="messaging_mode"]', function() {
             if (typeof updateMessagingModeUI === 'function') updateMessagingModeUI(this);
         });
-    });
 
-    document.getElementById('messaging_service')?.addEventListener('change', function() {
-        const isSms = document.querySelector('input[name="messaging_mode"]:checked')?.value === 'sms';
-        if (isSms) {
-            lastSmsService = this.value;
-            this.setAttribute('data-saved-service', this.value);
-        }
-        if (typeof toggleGatewayFields === 'function') toggleGatewayFields(this.value);
-    });
+        $(document).on('change.institutionProfile', '#messaging_service', function() {
+            const isSms = document.querySelector('input[name="messaging_mode"]:checked')?.value === 'sms';
+            if (isSms) {
+                lastSmsService = this.value;
+                this.setAttribute('data-saved-service', this.value);
+            }
+            if (typeof toggleGatewayFields === 'function') toggleGatewayFields(this.value);
+        });
 
-    // Academic Risk Policy: Auto-check custom radio when input is focused
-    document.addEventListener('focusin', function(e) {
-        if (!e.target) return;
-        if (e.target.id === 'custom_min_average' || e.target.id === 'custom_min_average_card') {
-            const radio = document.getElementById(e.target.id === 'custom_min_average_card' ? 'avg_source_custom_card' : 'avg_source_custom');
-            if (radio) radio.checked = true;
-        } else if (e.target.id === 'custom_min_attendance' || e.target.id === 'custom_min_attendance_card') {
-            const radio = document.getElementById(e.target.id === 'custom_min_attendance_card' ? 'att_source_custom_card' : 'att_source_custom');
-            if (radio) radio.checked = true;
-        }
-    });
+        // Academic Risk Policy: Auto-check custom radio when input is focused
+        $(document).on('focusin.institutionProfile', function(e) {
+            if (!e.target) return;
+            if (e.target.id === 'custom_min_average' || e.target.id === 'custom_min_average_card') {
+                const radio = document.getElementById(e.target.id === 'custom_min_average_card' ? 'avg_source_custom_card' : 'avg_source_custom');
+                if (radio) radio.checked = true;
+            } else if (e.target.id === 'custom_min_attendance' || e.target.id === 'custom_min_attendance_card') {
+                const radio = document.getElementById(e.target.id === 'custom_min_attendance_card' ? 'att_source_custom_card' : 'att_source_custom');
+                if (radio) radio.checked = true;
+            }
+        });
+    }
+
+    initSmsTemplateCounters();
 })();

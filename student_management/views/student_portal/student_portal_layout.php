@@ -55,6 +55,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       </div>
 
       <?php include __DIR__ . '/force_password_change_modal.php'; ?>
+      <?php include __DIR__ . '/self_service_password_modal.php'; ?>
 
       <!-- plugins:js -->
       <script src="assets/vendors/js/vendor.bundle.base.js"></script>
@@ -65,5 +66,14 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <script src="assets/js/todolist.js"></script>
       <script src="assets/js/app_urls.js?v=<?php echo getAssetVersion(); ?>"></script>
       <script src="assets/js/student_portal_shell.js?v=<?php echo getAssetVersion(); ?>"></script>
+      <?php if (!empty($_SESSION['portal_toast']) && empty($forcePasswordChange)): ?>
+      <script nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
+      document.addEventListener('DOMContentLoaded', function() {
+          if (typeof showToast === 'function') {
+              showToast(<?php echo json_encode($_SESSION['portal_toast']['message']); ?>, <?php echo json_encode($_SESSION['portal_toast']['type']); ?>);
+          }
+      });
+      </script>
+      <?php unset($_SESSION['portal_toast']); endif; ?>
    </body>
 </html>

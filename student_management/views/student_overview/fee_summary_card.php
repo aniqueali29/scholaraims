@@ -58,8 +58,8 @@ $fee_pending = (float)($overview['fee_pending'] ?? 0.0);
                     <i class="far fa-calendar-alt me-1"></i> Due: <strong style="color:#334155;"><?= date('M j, Y', strtotime($inv['due_date'] ?? 'now')) ?></strong>
                 </span>
                 <?php if (!empty($inv['token'])): ?>
-                    <a href="print_challan.php?token=<?= urlencode($inv['token']) ?>" 
-                       target="_blank" 
+                    <a href="<?= htmlspecialchars(getAppBaseUrl() . 'print-challan?token=' . urlencode($inv['token']), ENT_QUOTES, 'UTF-8') ?>"
+                       target="_blank"
                        class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm"
                        style="font-size:0.75rem;font-weight:600;">
                         <i class="fas fa-print me-1"></i> Print Challan

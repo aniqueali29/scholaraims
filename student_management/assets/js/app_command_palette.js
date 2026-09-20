@@ -3,6 +3,9 @@
  * Handles Ctrl+K modal, quick navigation, and submitted async searches.
  */
 (function () {
+  // Teardown previous listeners for Command Palette
+  $(document).off('.appCommandPalette');
+
   let selectedIdx = -1;
   let lastSearchQuery = '';
 
@@ -74,7 +77,7 @@
   }
 
   // Keyboard shortcut Ctrl+K / Cmd+K & Escape
-  $(document).on('keydown', function (e) {
+  $(document).on('keydown.appCommandPalette', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
       e.preventDefault();
       toggleSearchModal();
@@ -85,7 +88,7 @@
   });
 
   // Clear button handler
-  $(document).on('click', '#globalSearchClearBtn', function (e) {
+  $(document).on('click.appCommandPalette', '#globalSearchClearBtn', function (e) {
     e.preventDefault();
     e.stopPropagation();
     $('#globalSearchInput').val('').focus();
@@ -134,7 +137,7 @@
   }
 
   // Typing only updates controls; Enter executes the search.
-  $(document).on('input', '#globalSearchInput', function () {
+  $(document).on('input.appCommandPalette', '#globalSearchInput', function () {
     const q = $(this).val().trim();
     selectedIdx = -1;
 
@@ -152,7 +155,7 @@
   });
 
   // Keyboard navigation within results
-  $(document).on('keydown', '#globalSearchInput', function (e) {
+  $(document).on('keydown.appCommandPalette', '#globalSearchInput', function (e) {
     const items = $('.search-item');
 
     if (e.key === 'ArrowDown' && items.length > 0) {
@@ -179,7 +182,7 @@
   });
 
   // Click on search overlay backdrop or search results
-  $(document).on('click', '#searchOverlay', function (e) {
+  $(document).on('click.appCommandPalette', '#searchOverlay', function (e) {
     if (e.target === this) {
       toggleSearchModal();
       return;

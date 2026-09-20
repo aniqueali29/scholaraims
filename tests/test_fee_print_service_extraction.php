@@ -75,12 +75,13 @@ print_test_assert($ctorParams[2]->isOptional(), "Constructor param 2 \$instTz is
 // =========================================================================
 echo "\n--- 2. FeePrintService Method Existence & Visibilities ---\n";
 $targetMethods = [
-    'formatChallanSerial'     => ['public', true],
-    'getPrintChallanData'     => ['public', false],
-    'parseChallanCopies'      => ['public', true],
-    'numberToWords'           => ['public', true],
-    'convertSubNumberToWords' => ['private', true],
-    'getBulkVoucherData'      => ['public', true]
+    'formatChallanSerial'               => ['public', true],
+    'getPrintChallanData'               => ['public', false],
+    'parseChallanCopies'                => ['public', true],
+    'numberToWords'                     => ['public', true],
+    'convertSubNumberToWords'           => ['private', true],
+    'getBulkVoucherData'                => ['public', true],
+    'resolvePublicInvoiceInstitution'   => ['public', true]
 ];
 
 foreach ($targetMethods as $methodName => [$expectedVis, $expectedStatic]) {
@@ -442,6 +443,13 @@ try {
     // Empty tokens list
     $bulkEmpty = FeePrintService::getBulkVoucherData($conn, $instA, [], ['id' => $instA]);
     print_test_assert(empty($bulkEmpty), "Empty tokens list returned empty array");
+
+    // Public institution resolution via token
+    $resolvedInstA = FeePrintService::resolvePublicInvoiceInstitution($conn, $tokA1);
+    print_test_assert(!empty($resolvedInstA) && (int)$resolvedInstA['id'] === $instA, "resolvePublicInvoiceInstitution resolves valid invoice institution");
+
+    $resolvedInvalid = FeePrintService::resolvePublicInvoiceInstitution($conn, 'invalid_tok_12345678901234567890123456');
+    print_test_assert($resolvedInvalid === null, "resolvePublicInvoiceInstitution returns null for nonexistent token");
 
     // =========================================================================
     // SECTION 10: Façade End-to-End Delegation Verification

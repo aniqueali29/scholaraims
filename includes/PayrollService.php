@@ -5669,27 +5669,31 @@ class PayrollService {
             $aliasesPersisted = 0;
             $canonicalDesignationMap = [];
 
-            // Resolve default DAE program group for this institution
+            // Resolve default department for this institution (generic & tenant-safe)
             $defaultDeptId = null;
-            $deptStmt = $this->conn->prepare("SELECT id FROM departments WHERE institution_id = ? AND (name LIKE '%D.A.E%' OR name LIKE '%DAE%' OR description LIKE '%DAE%') ORDER BY id ASC LIMIT 1");
-            if ($deptStmt) {
-                $deptStmt->bind_param("i", $institutionId);
-                $deptStmt->execute();
-                $dRow = $deptStmt->get_result()->fetch_assoc();
-                $deptStmt->close();
-                if ($dRow && !empty($dRow['id'])) {
-                    $defaultDeptId = (int)$dRow['id'];
+            $specifiedDeptId = (int)($options['department_id'] ?? ($options['default_department_id'] ?? 0));
+            if ($specifiedDeptId > 0) {
+                $specStmt = $this->conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ? LIMIT 1");
+                if ($specStmt) {
+                    $specStmt->bind_param("ii", $specifiedDeptId, $institutionId);
+                    $specStmt->execute();
+                    $sRow = $specStmt->get_result()->fetch_assoc();
+                    $specStmt->close();
+                    if ($sRow && !empty($sRow['id'])) {
+                        $defaultDeptId = (int)$sRow['id'];
+                    }
                 }
             }
+
             if (!$defaultDeptId) {
-                $deptStmt2 = $this->conn->prepare("SELECT id FROM departments WHERE institution_id = ? ORDER BY id ASC LIMIT 1");
-                if ($deptStmt2) {
-                    $deptStmt2->bind_param("i", $institutionId);
-                    $deptStmt2->execute();
-                    $dRow2 = $deptStmt2->get_result()->fetch_assoc();
-                    $deptStmt2->close();
-                    if ($dRow2 && !empty($dRow2['id'])) {
-                        $defaultDeptId = (int)$dRow2['id'];
+                $deptStmt = $this->conn->prepare("SELECT id FROM departments WHERE institution_id = ? ORDER BY id ASC LIMIT 1");
+                if ($deptStmt) {
+                    $deptStmt->bind_param("i", $institutionId);
+                    $deptStmt->execute();
+                    $dRow = $deptStmt->get_result()->fetch_assoc();
+                    $deptStmt->close();
+                    if ($dRow && !empty($dRow['id'])) {
+                        $defaultDeptId = (int)$dRow['id'];
                     }
                 }
             }

@@ -42,4 +42,4 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 </div>
 </div>
 <script src="assets/js/student_scan.js?v=<?php echo getAssetVersion(); ?>"></script>
-<script>window.initStudentScan?.();</script>
+<script nonce="<?= CSP_NONCE; ?>">window.initStudentScan?.();</script>

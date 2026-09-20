@@ -7,9 +7,9 @@ if (!empty($forcePasswordChange)):
 <div class="modal fade show" id="forcePasswordChangeModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-modal="true" role="dialog" style="display: block; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(4px);">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header bg-primary text-white border-0 py-3">
-                <h5 class="modal-title fw-bold">
-                    <i class="ti ti-shield-lock me-2"></i>Welcome! Set Your New Password
+            <div class="modal-header border-0 py-3 px-4 d-flex align-items-center" style="background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);">
+                <h5 class="modal-title fw-bold text-white d-flex align-items-center mb-0" style="color: #ffffff !important; font-size: 1.1rem; letter-spacing: -0.01em;">
+                    <i class="fas fa-shield-alt me-2 text-white" style="color: #ffffff !important; font-size: 1.15rem;"></i>Welcome! Set Your New Password
                 </h5>
             </div>
             <form method="POST">
@@ -18,8 +18,8 @@ if (!empty($forcePasswordChange)):
 
                 <div class="modal-body p-4">
                     <div class="text-center mb-3">
-                        <div class="d-inline-flex align-items-center justify-content-center bg-primary-subtle text-primary rounded-circle mb-2" style="width: 50px; height: 50px;">
-                            <i class="ti ti-key fs-2"></i>
+                        <div class="d-inline-flex align-items-center justify-content-center text-primary rounded-circle mb-2" style="width: 52px; height: 52px; background: rgba(79, 70, 229, 0.1) !important;">
+                            <i class="fas fa-key fs-3 text-primary"></i>
                         </div>
                         <h6 class="fw-bold text-dark mb-1">Hello, <?= htmlspecialchars($studentName, ENT_QUOTES, 'UTF-8'); ?>!</h6>
                         <p class="text-secondary small mb-0">
@@ -48,12 +48,12 @@ if (!empty($forcePasswordChange)):
                     </div>
                 </div>
 
-                <div class="modal-footer border-top bg-light justify-content-between">
+                <div class="modal-footer border-top bg-light justify-content-between px-4 py-3">
                     <a href="../auth/logout.php" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-                        <i class="ti ti-logout me-1"></i> Log Out
+                        <i class="fas fa-sign-out-alt me-1"></i> Log Out
                     </a>
-                    <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4">
-                        <i class="ti ti-check me-1"></i> Save &amp; Enter Portal
+                    <button type="submit" class="btn btn-primary btn-sm rounded-pill px-4" style="background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%); border: none;">
+                        <i class="fas fa-check me-1"></i> Save &amp; Enter Portal
                     </button>
                 </div>
             </form>

@@ -9,6 +9,7 @@
     <meta charset="UTF-8">
     <title>Bulk Print Challans (<?= count($invoices) ?>)</title>
     <base href="<?= htmlspecialchars($portalBaseUrl ?? (getAppBaseUrl() . 'student_management/')) ?>">
+    <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= function_exists('getAssetVersion') ? getAssetVersion() : time() ?>">
     <link rel="stylesheet" href="assets/css/print_challan.css?v=<?= (int)@filemtime(__DIR__ . '/../../assets/css/print_challan.css') ?>">
 </head>
@@ -20,7 +21,7 @@
         </button>
         <?php foreach ($invoices as $data): ?>
             <?php if (!empty($data['token'])): ?>
-                <a class="bulk-open-link" href="print_challan.php?token=<?= rawurlencode((string)$data['token']) ?>" target="_blank" rel="noopener">
+                <a class="bulk-open-link" href="<?= htmlspecialchars(getAppBaseUrl() . 'print-challan?token=' . rawurlencode((string)$data['token']), ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener">
                     Open Voucher #<?= htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id']), ENT_QUOTES, 'UTF-8') ?>
                 </a>
             <?php endif; ?>

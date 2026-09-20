@@ -9,6 +9,7 @@ require_once('../includes/session_config.php');
 require_once('../connection/db_config.php');
 require_once('../includes/security.php');
 require_once('../includes/app_context.php');
+require_once('../includes/SessionService.php');
 require_once('../includes/PreviewService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
@@ -32,15 +33,8 @@ if ($reqSess !== null) {
         $active_session_id = null;
     } elseif ((int)$reqSessStr > 0) {
         $candidate_sess_id = (int)$reqSessStr;
-        $stmtCheck = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND id = ? LIMIT 1");
-        if ($stmtCheck) {
-            $stmtCheck->bind_param("ii", $institution_id, $candidate_sess_id);
-            $stmtCheck->execute();
-            $resCheck = $stmtCheck->get_result();
-            if ($resCheck && $resCheck->fetch_assoc()) {
-                $active_session_id = $candidate_sess_id;
-            }
-            $stmtCheck->close();
+        if (SessionService::isValidSession($conn, $institution_id, $candidate_sess_id)) {
+            $active_session_id = $candidate_sess_id;
         }
     }
 }
@@ -100,7 +94,8 @@ $allowedSources = [
     'library_books' => ['permission' => 'library'],
     'library_transactions' => ['permission' => 'library'],
     'library_analytics' => ['permission' => 'library'],
-    'staff_payroll' => ['permission' => 'staff_management']
+    'staff_payroll' => ['permission' => 'staff_management'],
+    'student_credentials' => ['permission' => 'student_credentials']
 ];
 
 if (!isset($allowedSources[$source])) {
@@ -116,6 +111,8 @@ if (in_array($source, $financeSources, true)) {
     $hasPreviewPermission = checkPermission('finance') || checkPermission('fee_invoices') || in_array($userRole, $allowedPayrollRoles, true);
 } elseif ($source === 'staff_payroll') {
     $hasPreviewPermission = in_array($userRole, $allowedPayrollRoles, true) && (checkPermission('finance') || checkPermission('staff_management'));
+} elseif ($source === 'student_credentials') {
+    $hasPreviewPermission = checkPermission('student_credentials') || in_array($userRole, ['admin', 'institution_admin', 'super_admin'], true);
 } else {
     $hasPreviewPermission = checkPermission($allowedSources[$source]['permission']);
 }

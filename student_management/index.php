@@ -14,6 +14,12 @@ require_once __DIR__ . '/../includes/BackupService.php';
 // REQUIRE LOGIN
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
+// Direct standalone printable slips escape hatch: render direct printable document without app shell
+if (isset($_GET['action']) && $_GET['action'] === 'print_slips') {
+  require __DIR__ . '/student_credential_settings.php';
+  exit;
+}
+
 // Enforce Canonical Clean Routes for direct browser visits to student_management folder/index.php
 $rawUriPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
 if (PHP_SAPI !== 'cli' && empty($_GET['ajax']) && (!isset($_SERVER['HTTP_X_REQUESTED_WITH']) || strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) !== 'xmlhttprequest')) {

@@ -20,7 +20,7 @@ try {
     $institutionName = 'E2E_TEST Registration ' . $suffix;
     $institutionEmail = 'e2e-registration-' . strtolower($suffix) . '@example.invalid';
     $fee = 250.00;
-    $institutionStmt = $conn->prepare('INSERT INTO institutions (institution_name, email, registration_fee, enable_registration_payment) VALUES (?, ?, ?, 1)');
+    $institutionStmt = $conn->prepare("INSERT INTO institutions (institution_name, email, registration_fee, enable_registration_payment, approval_status) VALUES (?, ?, ?, 1, 'approved')");
     $institutionStmt->bind_param('ssd', $institutionName, $institutionEmail, $fee);
     registration_assert($institutionStmt->execute(), 'Could not create test institution.');
     $institutionId = (int)$institutionStmt->insert_id;

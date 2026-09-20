@@ -80,19 +80,11 @@ $forcePasswordChange = false;
 $currentPasswordHash = '';
 $currentPasswordLoaded = false;
 if ($userId > 0) {
-    $chkForce = $conn->prepare("SELECT force_password_change, password FROM users WHERE id = ? AND institution_id = ? LIMIT 1");
-    if ($chkForce) {
-        $chkForce->bind_param("ii", $userId, $institution_id);
-        $fRow = null;
-        if ($chkForce->execute()) {
-            $fRow = $chkForce->get_result()->fetch_assoc();
-        }
-        $chkForce->close();
-        $currentPasswordHash = (string)($fRow['password'] ?? '');
+    $pwdStatus = $credService->getUserPasswordStatus($userId);
+    if ($pwdStatus) {
+        $currentPasswordHash = $pwdStatus['password_hash'];
         $currentPasswordLoaded = $currentPasswordHash !== '';
-        if (!empty($fRow['force_password_change'])) {
-            $forcePasswordChange = true;
-        }
+        $forcePasswordChange = $pwdStatus['force_password_change'];
     }
 }
 
@@ -103,9 +95,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
     } else {
         $newPass = trim((string)($_POST['new_password'] ?? ''));
         $confirmPass = trim((string)($_POST['confirm_password'] ?? ''));
+        $currentPassInput = (string)($_POST['current_password'] ?? '');
         $minLen = (int)($credSettings['min_password_length'] ?? 6);
 
-        if (strlen($newPass) < $minLen) {
+        if (!$forcePasswordChange && empty($credSettings['allow_portal_self_service'])) {
+            $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'Student self-service password updates are disabled by the institution administrator.'];
+        } elseif (!$forcePasswordChange && (!$currentPasswordLoaded || !password_verify($currentPassInput, $currentPasswordHash))) {
+            $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'Your current password was incorrect. Please try again.'];
+        } elseif (strlen($newPass) < $minLen) {
             $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => "New password must be at least {$minLen} characters long."];
         } elseif ($newPass !== $confirmPass) {
             $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'New passwords do not match.'];
@@ -114,18 +111,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         } elseif (password_verify($newPass, $currentPasswordHash)) {
             $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'Please choose a new password different from your current password.'];
         } else {
-            $hashed = password_hash($newPass, PASSWORD_DEFAULT);
-            $uStmt = $conn->prepare("UPDATE users SET password = ?, force_password_change = 0, last_password_change = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ?");
-            if ($uStmt) {
-                $uStmt->bind_param("sii", $hashed, $userId, $institution_id);
-                if ($uStmt->execute() && $uStmt->affected_rows === 1) {
-                    $uStmt->close();
-                    unset($_SESSION['force_password_change']);
-                    $_SESSION['portal_toast'] = ['type' => 'success', 'message' => 'Your password has been updated successfully!'];
-                    header("Location: " . $base_url . "/portal");
-                    exit;
-                }
-                $uStmt->close();
+            if ($credService->updatePortalPassword($userId, $newPass)) {
+                unset($_SESSION['force_password_change']);
+                $_SESSION['portal_toast'] = ['type' => 'success', 'message' => 'Your password has been updated successfully!'];
+                header("Location: " . $base_url . "/portal");
+                exit;
             }
             $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'Password update failed. Please try again.'];
         }

@@ -206,32 +206,29 @@
 
     // Event Listeners Binding
     function _hwSetupListeners() {
-        const classInput = document.getElementById('classInput');
-        if (classInput) {
-            classInput.addEventListener('change', function () {
-                window.loadSubjects(this.value);
-                window.loadSectionsHW(this.value);
-                queueHomeworkAudiencePreview();
-            });
-        }
+        if (typeof $ === 'undefined') return;
 
-        const deptTechInput = document.getElementById('deptTechInput');
-        if (deptTechInput) {
-            deptTechInput.addEventListener('change', function () {
-                const classVal = document.getElementById('classInput')?.value || '';
-                window.loadSectionsHW(classVal);
-                if (classVal) window.loadSubjects(classVal);
-                else {
-                    const sel = document.getElementById('subjectSelect');
-                    if (sel) sel.innerHTML = '<option value="">Select Class First</option>';
-                }
-                queueHomeworkAudiencePreview();
-            });
-        }
+        $(document).off('.homeworkModule');
 
-        document.getElementById('sectionSelectHW')?.addEventListener('change', queueHomeworkAudiencePreview);
-        const assignmentForm = document.getElementById('homeworkAssignmentForm');
-        assignmentForm?.addEventListener('submit', function () {
+        $(document).on('change.homeworkModule', '#classInput', function () {
+            window.loadSubjects(this.value);
+            window.loadSectionsHW(this.value);
+            queueHomeworkAudiencePreview();
+        });
+
+        $(document).on('change.homeworkModule', '#deptTechInput', function () {
+            const classVal = $('#classInput').val() || '';
+            window.loadSectionsHW(classVal);
+            if (classVal) window.loadSubjects(classVal);
+            else {
+                $('#subjectSelect').html('<option value="">Select Class First</option>');
+            }
+            queueHomeworkAudiencePreview();
+        });
+
+        $(document).on('change.homeworkModule', '#sectionSelectHW', queueHomeworkAudiencePreview);
+
+        $(document).on('submit.homeworkModule', '#homeworkAssignmentForm', function () {
             const button = document.getElementById('homeworkSubmitButton');
             if (button && this.checkValidity()) {
                 button.disabled = true;
@@ -239,85 +236,70 @@
             }
         });
 
-        const searchInput = document.getElementById('searchInput');
-        if (searchInput) {
-            const filterHomework = function () {
-                let filter = (searchInput.value || '').toLowerCase().trim();
-                let items = document.querySelectorAll('.homework-item');
-                let visibleCount = 0;
-                items.forEach(item => {
-                    const match = (filter === '' || item.innerText.toLowerCase().includes(filter));
-                    item.style.display = match ? "" : "none";
-                    if (match) visibleCount++;
-                });
+        const filterHomework = function () {
+            const searchInput = document.getElementById('searchInput');
+            let filter = (searchInput?.value || '').toLowerCase().trim();
+            let items = document.querySelectorAll('.homework-item');
+            let visibleCount = 0;
+            items.forEach(item => {
+                const match = (filter === '' || item.innerText.toLowerCase().includes(filter));
+                item.style.display = match ? "" : "none";
+                if (match) visibleCount++;
+            });
 
-                // Show/hide empty state placeholder if no match
-                let noMatchRow = document.getElementById('noHomeworkSearchMatch');
-                if (visibleCount === 0 && items.length > 0 && filter !== '') {
-                    if (!noMatchRow) {
-                        const tbody = document.querySelector('.homework-list-tbody') || document.querySelector('tbody');
-                        if (tbody) {
-                            noMatchRow = document.createElement('tr');
-                            noMatchRow.id = 'noHomeworkSearchMatch';
-                            noMatchRow.innerHTML = '<td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-search mb-2 fa-2x d-block opacity-50"></i>No matching homework assignments found.</td>';
-                            tbody.appendChild(noMatchRow);
-                        }
-                    } else {
-                        noMatchRow.style.display = '';
+            // Show/hide empty state placeholder if no match
+            let noMatchRow = document.getElementById('noHomeworkSearchMatch');
+            if (visibleCount === 0 && items.length > 0 && filter !== '') {
+                if (!noMatchRow) {
+                    const tbody = document.querySelector('.homework-list-tbody') || document.querySelector('tbody');
+                    if (tbody) {
+                        noMatchRow = document.createElement('tr');
+                        noMatchRow.id = 'noHomeworkSearchMatch';
+                        noMatchRow.innerHTML = '<td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-search mb-2 fa-2x d-block opacity-50"></i>No matching homework assignments found.</td>';
+                        tbody.appendChild(noMatchRow);
                     }
-                } else if (noMatchRow) {
-                    noMatchRow.style.display = 'none';
+                } else {
+                    noMatchRow.style.display = '';
                 }
-            };
+            } else if (noMatchRow) {
+                noMatchRow.style.display = 'none';
+            }
+        };
+        window.filterHomeworkList = filterHomework;
 
-            searchInput.addEventListener('keydown', function(e) {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                filterHomework();
-            });
-            window.filterHomeworkList = filterHomework;
-        }
+        $(document).on('keydown.homeworkModule', '#searchInput', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            filterHomework();
+        });
 
-        if (!window.homeworkHandlersBound) {
-            window.homeworkHandlersBound = true;
+        $(document).on('change.homeworkModule', '.js-homework-filter', function () {
+            window.loadHomework();
+        });
 
-            document.addEventListener('change', function (e) {
-                if (e.target.closest('.js-homework-filter')) window.loadHomework();
-            });
+        $(document).on('click.homeworkModule', '.js-edit-homework', function () {
+            window.editHomework(JSON.parse(this.dataset.homework));
+        });
 
-            document.addEventListener('click', function (e) {
-                const editBtn = e.target.closest('.js-edit-homework');
-                if (editBtn) {
-                    window.editHomework(JSON.parse(editBtn.dataset.homework));
-                    return;
-                }
+        $(document).on('click.homeworkModule', '.js-load-module', function () {
+            if (typeof window.loadModule === 'function') {
+                window.loadModule(this.dataset.module);
+            }
+        });
 
-                const loadBtn = e.target.closest('.js-load-module');
-                if (loadBtn) {
-                    if (typeof window.loadModule === 'function') {
-                        window.loadModule(loadBtn.dataset.module);
-                    }
-                    return;
-                }
+        $(document).on('click.homeworkModule', '.js-delete-homework', function () {
+            const form = this.closest('form');
+            if (form) window.confirmDeleteHW(form);
+        });
 
-                const deleteBtn = e.target.closest('.js-delete-homework');
-                if (deleteBtn) {
-                    window.confirmDeleteHW(deleteBtn.closest('form'));
-                    return;
-                }
+        $(document).on('click.homeworkModule', '.js-load-homework-page', function (e) {
+            e.preventDefault();
+            window.loadHomework(parseInt(this.dataset.page, 10));
+        });
 
-                const pageLink = e.target.closest('.js-load-homework-page');
-                if (pageLink) {
-                    e.preventDefault();
-                    window.loadHomework(parseInt(pageLink.dataset.page, 10));
-                    return;
-                }
-
-                if (e.target.closest('.js-reset-homework-modal')) {
-                    window.resetHomeworkModal();
-                }
-            });
-        }
+        $(document).on('click.homeworkModule', '.js-reset-homework-modal', function () {
+            window.resetHomeworkModal();
+        });
     }
 
     let homeworkAudienceTimer = null;

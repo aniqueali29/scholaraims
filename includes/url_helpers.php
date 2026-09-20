@@ -111,10 +111,12 @@ if (!function_exists('getCleanModuleRoute')) {
             // Printables / Standalone URLs
             'student_portal'            => 'portal',
             'print_challan'             => 'print-challan',
+            'print_bulk_challans'       => 'print-bulk-challans',
             'id_card_print'             => 'print-id-cards',
             'print_timetable'           => 'print-timetable',
             'print_student_dossier'     => 'print-dossier',
-            'preview'                   => 'preview'
+            'preview'                   => 'preview',
+            'print_credential_slips'    => 'print-credential-slips'
         ];
 
         if (str_starts_with($normalized, 'fee-reports/') || str_starts_with($normalized, 'fee_reports/')) {
@@ -224,10 +226,9 @@ if (!function_exists('enforceCleanAppRoute')) {
             'performance_export.php',
             'library_report_export.php',
             'export_payroll.php',
-            'print_bulk_challans.php',
             'print_salary.php'
         ];
-        if (in_array(basename($moduleFile), $standaloneExemptions, true)) {
+        if (in_array(basename($moduleFile), $standaloneExemptions, true) || (basename($moduleFile) === 'student_credential_settings.php' && ($_GET['action'] ?? '') === 'print_slips')) {
             return;
         }
 

@@ -64,7 +64,12 @@
     'settings/module_management': 'module-management',
     'settings/staff_management': 'staff-management',
     'settings/role_management': 'role-management',
-    'student_credential_settings': 'settings/student-credentials'
+    'student_credential_settings': 'settings/student-credentials',
+    'student_credentials': 'settings/student-credentials',
+    'print_bulk_challans': 'print-bulk-challans',
+    'print_bulk_challans.php': 'print-bulk-challans',
+    'print_challan': 'print-challan',
+    'print_challan.php': 'print-challan'
   };
   if (window.SAUrls) {
     window.SAUrls.moduleShortNames = MODULE_SHORT_NAMES;
@@ -88,6 +93,7 @@
   REVERSE_SHORT_NAMES['admit-card-builder'] = 'admit_card_builder.php';
   REVERSE_SHORT_NAMES['settings/student-credentials'] = 'student_credential_settings.php';
   REVERSE_SHORT_NAMES['student-credentials'] = 'student_credential_settings.php';
+  REVERSE_SHORT_NAMES['student_credentials'] = 'student_credential_settings.php';
 
   const TRANSIENT_QUERY_KEYS = new Set(['activated', 'sync_license', 'sync']);
 

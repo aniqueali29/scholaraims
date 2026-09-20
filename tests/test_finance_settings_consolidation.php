@@ -444,7 +444,7 @@ try {
 
     // Action 7: P2 Fix Validation - Prepared Hydration Queries & Exception Handling
     echo "\n--- P2 & P3 Review Fix Validations ---\n";
-    $feeServiceCode = file_get_contents(__DIR__ . '/../includes/FeeService.php');
+    $feeServiceCode = file_get_contents(__DIR__ . '/../includes/FeeService.php') . (file_exists(__DIR__ . '/../includes/FeeSettingsService.php') ? file_get_contents(__DIR__ . '/../includes/FeeSettingsService.php') : '');
     assertTest(strpos($feeServiceCode, 'WHERE id = " . (int)$this->institutionId') === false, "P2 Fix: FeeService does not use concatenated query for institutions hydration");
     assertTest(strpos($feeServiceCode, 'WHERE institution_id = " . (int)$this->institutionId') === false, "P2 Fix: FeeService does not use concatenated query for global_attendance_settings hydration");
     assertTest(strpos($feeServiceCode, 'SELECT bank_name, account_title, account_number, challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope FROM institutions WHERE id = ?') !== false, "P2 Fix: FeeService uses prepared statement for institutions hydration");

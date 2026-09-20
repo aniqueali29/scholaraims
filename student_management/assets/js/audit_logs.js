@@ -28,44 +28,32 @@
         return 'audit_logs.php' + (params.toString() ? '?' + params.toString() : '');
     }
 
-    if (!window.auditLogsHandlersBound) {
-        window.auditLogsHandlersBound = true;
+    if (typeof $ !== 'undefined') {
+        $(document).off('.auditLogs');
 
-        document.addEventListener('click', function(e) {
-            const refreshBtn = e.target.closest('#btnRefreshAudit');
-            if (refreshBtn) {
-                e.preventDefault();
-                navigate(getCurrentAuditUrl());
-                return;
-            }
-
-            const tabBtn = e.target.closest('.audit-tab-link[data-tab-url]');
-            if (tabBtn) {
-                e.preventDefault();
-                navigate(tabBtn.dataset.tabUrl);
-                return;
-            }
-
-            const pageLink = e.target.closest('.audit-page-btn[data-page-url]');
-            if (pageLink) {
-                e.preventDefault();
-                navigate(pageLink.dataset.pageUrl);
-                return;
-            }
-
-            const clearBtn = e.target.closest('.btn-audit-reset[data-clear-url]');
-            if (clearBtn) {
-                e.preventDefault();
-                navigate(clearBtn.dataset.clearUrl);
-            }
+        $(document).on('click.auditLogs', '#btnRefreshAudit', function(e) {
+            e.preventDefault();
+            navigate(getCurrentAuditUrl());
         });
 
-        document.addEventListener('submit', function(e) {
-            const form = e.target.closest('#auditFilterForm');
-            if (form) {
-                e.preventDefault();
-                navigate(getCurrentAuditUrl());
-            }
+        $(document).on('click.auditLogs', '.audit-tab-link[data-tab-url]', function(e) {
+            e.preventDefault();
+            navigate(this.dataset.tabUrl);
+        });
+
+        $(document).on('click.auditLogs', '.audit-page-btn[data-page-url]', function(e) {
+            e.preventDefault();
+            navigate(this.dataset.pageUrl);
+        });
+
+        $(document).on('click.auditLogs', '.btn-audit-reset[data-clear-url]', function(e) {
+            e.preventDefault();
+            navigate(this.dataset.clearUrl);
+        });
+
+        $(document).on('submit.auditLogs', '#auditFilterForm', function(e) {
+            e.preventDefault();
+            navigate(getCurrentAuditUrl());
         });
     }
 })();

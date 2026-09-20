@@ -2042,5 +2042,4 @@ class FeeInvoiceService {
             'invoices'   => $invoices
         ];
     }
-
 }

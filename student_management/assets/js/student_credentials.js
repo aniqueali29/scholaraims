@@ -168,6 +168,7 @@ function initStudentCredentials() {
             fetch('student_credential_settings.php', {
                 method: 'POST',
                 headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
                     'X-Requested-With': 'XMLHttpRequest'
                 },
                 body: new URLSearchParams(formData).toString()
@@ -198,150 +199,406 @@ function initStudentCredentials() {
     handleFormSubmit('scSecurityForm', 'btnSaveSecurity', 'Security rules updated successfully.');
 
     // =========================================================================
-    // 3. BATCH OPERATIONS & PRINTABLE SLIPS
+    // 3. BATCH OPERATIONS & PRINTABLE SLIPS / PREVIEW
     // =========================================================================
+    let currentBatchKey = null;
 
-    // A. Read-only print of current students (GET without resetting passwords)
-    const btnBatchPrintCurrent = document.getElementById('btnBatchPrintCurrent');
-    if (btnBatchPrintCurrent) {
-        btnBatchPrintCurrent.addEventListener('click', function () {
-            const form = document.getElementById('scBatchForm');
-            if (!form) return;
-            const params = new URLSearchParams(new FormData(form));
-            params.set('action', 'print_slips');
-            params.delete('override_password');
-            params.delete('csrf_token');
-            params.delete('download_csv');
-            window.open('student_credential_settings.php?' + params.toString(), '_blank');
-        });
+    function openBatchCsvPreview() {
+        const form = document.getElementById('scBatchForm');
+        if (!form) return;
+        const formData = new FormData(form);
+        const params = new URLSearchParams();
+        params.set('source', 'student_credentials');
+        params.set('doc_type', 'csv');
+        if (formData.get('session_id')) params.set('session_id', formData.get('session_id'));
+        if (formData.get('technology_id')) params.set('technology_id', formData.get('technology_id'));
+        if (formData.get('class_name')) params.set('class_name', formData.get('class_name'));
+        if (formData.get('section')) params.set('section', formData.get('section'));
+        if (formData.get('status')) params.set('status', formData.get('status'));
+        if (currentBatchKey) params.set('batch', currentBatchKey);
+
+        const previewTarget = (window.SAUrls ? window.SAUrls.appPath('preview') : 'preview') + '?' + params.toString();
+        window.open(previewTarget, '_blank');
     }
 
-    // B. Reset passwords AND open printable distribution slips (POST + CSRF)
-    const btnBatchResetAndPrint = document.getElementById('btnBatchResetAndPrint');
-    if (btnBatchResetAndPrint) {
-        btnBatchResetAndPrint.addEventListener('click', function (e) {
-            e.preventDefault();
-            const form = document.getElementById('scBatchForm');
-            if (!form) return;
+    function openBatchPrintSlips() {
+        const form = document.getElementById('scBatchForm');
+        if (!form) return;
+        const formData = new FormData(form);
+        const params = new URLSearchParams();
+        if (formData.get('session_id')) params.set('session_id', formData.get('session_id'));
+        if (formData.get('technology_id')) params.set('technology_id', formData.get('technology_id'));
+        if (formData.get('class_name')) params.set('class_name', formData.get('class_name'));
+        if (formData.get('section')) params.set('section', formData.get('section'));
+        if (formData.get('status')) params.set('status', formData.get('status'));
+        if (currentBatchKey) params.set('batch', currentBatchKey);
 
-            const confirmTitle = "Reset & Print Slips";
-            const confirmMsg = "Reset passwords for all matching students and open new printable distribution slips? This will overwrite active passwords.";
-            safeConfirm(confirmTitle, confirmMsg, () => {
-                const btn = btnBatchResetAndPrint;
-                const orig = btn.innerHTML;
-                btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Generating Slips...';
-
-                document.getElementById('batchDownloadCsv').value = '0';
-                const formData = new FormData(form);
-
-                fetch('student_credential_settings.php', {
-                    method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: new URLSearchParams(formData).toString()
-                })
-                .then(res => res.json())
-                .then(data => {
-                    btn.disabled = false;
-                    btn.innerHTML = orig;
-                    if (data.status === 'success') {
-                        safeToast(data.message || 'Slips generated successfully.', 'success');
-                        triggerLookupSearch('');
-                        if (data.print_url) {
-                            window.open(data.print_url, '_blank');
-                        }
-                    } else {
-                        safeToast(data.message || 'Batch slip generation failed.', 'danger');
-                    }
-                })
-                .catch(() => {
-                    btn.disabled = false;
-                    btn.innerHTML = orig;
-                    safeToast('Batch execution error.', 'danger');
-                });
-            });
-        });
+        const printTarget = (window.SAUrls ? window.SAUrls.appPath('print-credential-slips') : 'print-credential-slips') + '?' + params.toString();
+        window.open(printTarget, '_blank');
     }
 
-    // C. Reset passwords and download CSV roster
-    const btnBatchCsv = document.getElementById('btnBatchDownloadCsv');
-    if (btnBatchCsv) {
-        btnBatchCsv.addEventListener('click', function () {
-            const form = document.getElementById('scBatchForm');
-            if (!form) return;
-
-            const confirmTitle = "Reset & Download CSV";
-            const confirmMsg = "Reset passwords for all matching students and download the credential CSV roster? This will overwrite active passwords.";
-            safeConfirm(confirmTitle, confirmMsg, () => {
-                document.getElementById('batchDownloadCsv').value = '1';
-                form.submit();
-                setTimeout(() => {
-                    document.getElementById('batchDownloadCsv').value = '0';
-                }, 1000);
-            });
-        });
+    // Attach Export CSV listener (Green Success Panel)
+    const btnBatchSuccessCsv = document.getElementById('btnBatchSuccessCsv');
+    if (btnBatchSuccessCsv) {
+        btnBatchSuccessCsv.addEventListener('click', openBatchCsvPreview);
     }
 
-    // D. Apply Default Passwords Only (AJAX POST + CSRF)
-    const btnBatchReset = document.getElementById('btnBatchResetOnly');
-    if (btnBatchReset) {
-        btnBatchReset.addEventListener('click', function (e) {
-            e.preventDefault();
-            const form = document.getElementById('scBatchForm');
-            if (!form) return;
-
-            const confirmTitle = "Apply Default Passwords";
-            const confirmMsg = "Apply default institutional passwords to all matching students? This will overwrite their active passwords.";
-            safeConfirm(confirmTitle, confirmMsg, () => {
-                const btn = btnBatchReset;
-                const orig = btn.innerHTML;
-                btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Processing...';
-
-                document.getElementById('batchDownloadCsv').value = '0';
-                const formData = new FormData(form);
-
-                fetch('student_credential_settings.php', {
-                    method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: new URLSearchParams(formData).toString()
-                })
-                .then(res => res.json())
-                .then(data => {
-                    btn.disabled = false;
-                    btn.innerHTML = orig;
-                    if (data.status === 'success') {
-                        safeToast(data.message || 'Batch reset completed.', 'success');
-                        triggerLookupSearch('');
-                    } else {
-                        safeToast(data.message || 'Batch reset failed.', 'danger');
-                    }
-                })
-                .catch(() => {
-                    btn.disabled = false;
-                    btn.innerHTML = orig;
-                    safeToast('Batch execution error.', 'danger');
-                });
-            });
-        });
+    // Attach Print Slips listener (Green Success Panel)
+    const btnBatchSuccessPrint = document.getElementById('btnBatchSuccessPrint');
+    if (btnBatchSuccessPrint) {
+        btnBatchSuccessPrint.addEventListener('click', openBatchPrintSlips);
     }
 
-    // =========================================================================
-    // 4. LIVE STUDENT LOOKUP & SEARCH
-    // =========================================================================
-    let searchDebounceTimer = null;
-    const lookupInput = document.getElementById('lookupSearchInput');
-    const lookupTableBody = document.getElementById('lookupTableBody');
-    const lookupCountBadge = document.getElementById('lookupCountBadge');
+    // Live Cohort Count Preview & Large Cohort Warning
+    let cohortCountTimer = null;
+    let lastCohortCounts = null;
 
-    function triggerLookupSearch(query) {
+    function refreshBatchCohortCount() {
+        const form = document.getElementById('scBatchForm');
+        if (!form) return;
+
+        const banner = document.getElementById('batchCohortBanner');
+        const summaryText = document.getElementById('batchCohortSummaryText');
+        const subtext = document.getElementById('batchCohortSubtext');
+        const warning = document.getElementById('batchCohortWarning');
+        if (!banner || !summaryText) return;
+
+        banner.style.display = 'block';
+        summaryText.innerHTML = '<i class="ti ti-loader rotate me-1"></i> Calculating matching students...';
+
+        const formData = new FormData(form);
+        formData.set('action', 'count_batch');
+
         fetch('student_credential_settings.php', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded',
                 'X-Requested-With': 'XMLHttpRequest'
             },
-            body: new URLSearchParams({ action: 'search_students', query: query }).toString()
+            body: new URLSearchParams(formData).toString()
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                const total = parseInt(data.total) || 0;
+                const uninit = parseInt(data.uninitialized) || 0;
+                const init = parseInt(data.initialized) || 0;
+                const isUninitOnly = document.getElementById('batch_uninitialized_only')?.checked;
+                const effective = isUninitOnly ? uninit : total;
+
+                lastCohortCounts = {
+                    total: total,
+                    uninitialized: uninit,
+                    initialized: init,
+                    effective: effective
+                };
+
+                if (isUninitOnly) {
+                    summaryText.textContent = `${uninit} uninitialized students targeted`;
+                    if (subtext) subtext.textContent = `${init} already initialized students will be skipped (${total} total matching cohort)`;
+                } else {
+                    summaryText.textContent = `${total} matching students in cohort`;
+                    if (subtext) subtext.textContent = `Breakdown: ${init} already initialized, ${uninit} uninitialized`;
+                }
+
+                if (warning) {
+                    if (effective > 50) {
+                        warning.classList.remove('d-none');
+                        warning.innerHTML = `<i class="ti ti-alert-triangle me-1"></i> Large cohort (${effective}). Processing runs in safe chunks with progress feedback.`;
+                    } else {
+                        warning.classList.add('d-none');
+                    }
+                }
+            } else {
+                summaryText.textContent = 'Unable to calculate student count';
+            }
+        })
+        .catch(() => {
+            summaryText.textContent = 'Cohort count unavailable';
+        });
+    }
+
+    // Reset workflow and debounce cohort count calculation when filter selections change
+    const scBatchForm = document.getElementById('scBatchForm');
+    if (scBatchForm) {
+        scBatchForm.querySelectorAll('select, input').forEach(el => {
+            el.addEventListener('change', function () {
+                if (currentBatchKey !== null) {
+                    currentBatchKey = null;
+                    const successCard = document.getElementById('batchSuccessCard');
+                    if (successCard) successCard.style.display = 'none';
+                    const btn = document.getElementById('btnBatchResetOnly');
+                    if (btn) {
+                        btn.innerHTML = '<i class="ti ti-key me-1"></i> Apply Passwords';
+                    }
+                }
+                clearTimeout(cohortCountTimer);
+                cohortCountTimer = setTimeout(refreshBatchCohortCount, 200);
+            });
+        });
+
+        // Initialize cohort count on tab load
+        refreshBatchCohortCount();
+    }
+
+    // Apply Passwords (Chunked Background Execution with Progress Feedback)
+    function triggerConfirmedBatchReset() {
+        const form = document.getElementById('scBatchForm');
+        if (!form) return;
+
+        const isUninitOnly = document.getElementById('batch_uninitialized_only')?.checked;
+        const targetCount = lastCohortCounts ? lastCohortCounts.effective : null;
+
+        if (targetCount === 0) {
+            safeToast('No students match the selected cohort criteria.', 'warning');
+            return;
+        }
+
+        const confirmTitle = "Apply Cohort Passwords";
+        let confirmMsg = targetCount !== null
+            ? `Apply passwords to ${targetCount} students? This updates active credentials immediately.`
+            : `Apply default institutional or override passwords to all matching students? This updates active credentials immediately.`;
+
+        if (isUninitOnly) {
+            confirmMsg += ` (Only students without initialized credentials will be reset).`;
+        }
+        if (targetCount !== null && targetCount > 50) {
+            confirmMsg += ` Note: Large cohort selected (${targetCount} students) — processing will run smoothly in chunks with live progress.`;
+        }
+
+        safeConfirm(confirmTitle, confirmMsg, () => {
+            const btn = document.getElementById('btnBatchResetOnly');
+            const orig = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Processing...';
+            }
+
+            const progressCard = document.getElementById('batchProgressCard');
+            const progressBar = document.getElementById('batchProgressBar');
+            const progressPct = document.getElementById('batchProgressPct');
+            const progressStatus = document.getElementById('batchProgressStatus');
+            const progressDetails = document.getElementById('batchProgressDetails');
+
+            if (progressCard) progressCard.style.display = 'block';
+            if (progressBar) progressBar.style.width = '5%';
+            if (progressPct) progressPct.textContent = '0%';
+            if (progressStatus) progressStatus.innerHTML = '<i class="ti ti-loader rotate me-1"></i> Initializing cohort batch...';
+            if (progressDetails) progressDetails.textContent = 'Preparing student records...';
+
+            document.getElementById('batchDownloadCsv').value = '0';
+            const activeCsrfToken = csrfToken || (typeof CSRF_TOKEN !== 'undefined' ? CSRF_TOKEN : '');
+            const initData = new FormData(form);
+            initData.set('action', 'batch_init');
+            if (activeCsrfToken && !initData.has('csrf_token')) {
+                initData.set('csrf_token', activeCsrfToken);
+            }
+
+            // 1. Init Phase
+            fetch('student_credential_settings.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: new URLSearchParams(initData).toString()
+            })
+            .then(res => res.json())
+            .then(initRes => {
+                if (initRes.status !== 'success' || !initRes.student_ids || !initRes.student_ids.length) {
+                    throw new Error(initRes.message || 'Failed to initialize batch.');
+                }
+
+                const jobId = initRes.job_id;
+                const studentIds = initRes.student_ids;
+                const chunkSize = initRes.chunk_size || 20;
+                const totalStudents = studentIds.length;
+
+                // Split into chunks of chunkSize
+                const chunks = [];
+                for (let i = 0; i < studentIds.length; i += chunkSize) {
+                    chunks.push(studentIds.slice(i, i + chunkSize));
+                }
+
+                let chunkIndex = 0;
+                let processedStudents = 0;
+
+                function executeNextChunk() {
+                    if (chunkIndex >= chunks.length) {
+                        // 3. Finalize Phase
+                        if (progressStatus) progressStatus.innerHTML = '<i class="ti ti-loader rotate me-1"></i> Finalizing batch...';
+                        if (progressDetails) progressDetails.textContent = `All ${totalStudents} students hashed. Generating distribution slips...`;
+
+                        const finalData = new URLSearchParams();
+                        finalData.set('action', 'batch_finalize');
+                        finalData.set('job_id', jobId);
+                        if (activeCsrfToken) finalData.set('csrf_token', activeCsrfToken);
+
+                        fetch('student_credential_settings.php', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            },
+                            body: finalData.toString()
+                        })
+                        .then(r => r.json())
+                        .then(finalRes => {
+                            if (btn) {
+                                btn.disabled = false;
+                                btn.innerHTML = '<i class="ti ti-check me-1"></i> Re-apply Passwords';
+                            }
+                            if (progressCard) progressCard.style.display = 'none';
+
+                            if (finalRes.status === 'success') {
+                                currentBatchKey = finalRes.print_key || null;
+                                safeToast(finalRes.message || 'Passwords applied successfully.', 'success');
+
+                                const successCard = document.getElementById('batchSuccessCard');
+                                if (successCard) successCard.style.display = 'block';
+
+                                const successTitle = document.getElementById('batchSuccessTitle');
+                                if (successTitle) {
+                                    successTitle.textContent = `Passwords Applied Successfully (${finalRes.count || totalStudents} Students)`;
+                                }
+
+                                const lookupBody = document.getElementById('lookupTableBody');
+                                if (lookupBody) triggerLookupSearch('');
+
+                                refreshBatchCohortCount();
+                            } else {
+                                safeToast(finalRes.message || 'Finalizing batch failed.', 'danger');
+                            }
+                        })
+                        .catch(() => {
+                            if (btn) {
+                                btn.disabled = false;
+                                btn.innerHTML = orig;
+                            }
+                            if (progressCard) progressCard.style.display = 'none';
+                            safeToast('Batch finalization error.', 'danger');
+                        });
+                        return;
+                    }
+
+                    // 2. Chunk Phase
+                    const currentChunk = chunks[chunkIndex];
+                    const chunkData = new URLSearchParams();
+                    chunkData.set('action', 'batch_chunk');
+                    chunkData.set('job_id', jobId);
+                    currentChunk.forEach(id => chunkData.append('chunk_ids[]', id));
+                    if (activeCsrfToken) chunkData.set('csrf_token', activeCsrfToken);
+
+                    const pct = Math.round((processedStudents / totalStudents) * 100);
+                    if (progressBar) progressBar.style.width = Math.max(pct, 5) + '%';
+                    if (progressPct) progressPct.textContent = pct + '%';
+                    if (progressStatus) progressStatus.innerHTML = `<i class="ti ti-loader rotate me-1"></i> Processing chunk ${chunkIndex + 1} of ${chunks.length}...`;
+                    if (progressDetails) progressDetails.textContent = `Processed ${processedStudents} of ${totalStudents} students`;
+
+                    fetch('student_credential_settings.php', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: chunkData.toString()
+                    })
+                    .then(r => r.json())
+                    .then(chunkRes => {
+                        if (chunkRes.status !== 'success') {
+                            throw new Error(chunkRes.message || 'Chunk processing failed.');
+                        }
+                        processedStudents += currentChunk.length;
+                        chunkIndex++;
+
+                        const newPct = Math.round((processedStudents / totalStudents) * 100);
+                        if (progressBar) progressBar.style.width = newPct + '%';
+                        if (progressPct) progressPct.textContent = newPct + '%';
+
+                        executeNextChunk();
+                    })
+                    .catch(err => {
+                        if (btn) {
+                            btn.disabled = false;
+                            btn.innerHTML = orig;
+                        }
+                        if (progressCard) progressCard.style.display = 'none';
+                        safeToast(err.message || 'Chunk processing failed.', 'danger');
+                    });
+                }
+
+                executeNextChunk();
+            })
+            .catch(err => {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = orig;
+                }
+                if (progressCard) progressCard.style.display = 'none';
+                safeToast(err.message || 'Batch initialization failed.', 'danger');
+            });
+        });
+    }
+
+    const btnBatchReset = document.getElementById('btnBatchResetOnly');
+    if (btnBatchReset) {
+        btnBatchReset.addEventListener('click', function (e) {
+            e.preventDefault();
+            triggerConfirmedBatchReset();
+        });
+    }
+
+    // Intercept native form submission (e.g. Enter key pressed in input fields)
+    if (scBatchForm) {
+        scBatchForm.addEventListener('submit', function (e) {
+            // Allow intentional CSV export form submit to proceed
+            if (document.getElementById('batchDownloadCsv')?.value === '1') {
+                return;
+            }
+            e.preventDefault();
+            triggerConfirmedBatchReset();
+        });
+    }
+
+    // =========================================================================
+    // 4. LIVE STUDENT LOOKUP & SEARCH (Search-Only Mode)
+    // =========================================================================
+    let searchDebounceTimer = null;
+    const lookupInput = document.getElementById('lookupSearchInput');
+    const lookupTableBody = document.getElementById('lookupTableBody');
+    const lookupCountBadge = document.getElementById('lookupCountBadge');
+
+    const EMPTY_HELP_STATE_HTML = '<tr><td colspan="7" class="text-center py-5 text-muted"><i class="ti ti-search fs-2 opacity-50 d-block mb-2"></i><span>Search by name, roll no, phone, email, username, or class.</span></td></tr>';
+    const SHORT_HINT_STATE_HTML = '<tr><td colspan="7" class="text-center py-5 text-muted"><i class="ti ti-keyboard fs-2 opacity-50 d-block mb-2"></i><span>Type 4+ characters or press Enter to search.</span></td></tr>';
+
+    function resetLookupToEmptyState() {
+        clearTimeout(searchDebounceTimer);
+        if (lookupTableBody) {
+            lookupTableBody.innerHTML = EMPTY_HELP_STATE_HTML;
+        }
+        if (lookupCountBadge) {
+            lookupCountBadge.textContent = 'Showing 0 Students';
+        }
+    }
+
+    function triggerLookupSearch(query) {
+        const cleanQuery = (query || '').trim();
+        if (!cleanQuery) {
+            resetLookupToEmptyState();
+            return;
+        }
+
+        if (lookupTableBody) {
+            lookupTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted"><span class="spinner-border spinner-border-sm me-2" role="status"></span>Searching student records...</td></tr>';
+        }
+
+        fetch('student_credential_settings.php', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: new URLSearchParams({ action: 'search_students', query: cleanQuery }).toString()
         })
         .then(res => res.json())
         .then(res => {
@@ -350,9 +607,16 @@ function initStudentCredentials() {
                 if (lookupCountBadge) {
                     lookupCountBadge.textContent = 'Showing ' + (res.data || []).length + ' Students';
                 }
+            } else if (res.message && lookupTableBody) {
+                lookupTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">' + escapeHtml(res.message) + '</td></tr>';
             }
         })
-        .catch(err => console.error('Search error:', err));
+        .catch(err => {
+            console.error('Search error:', err);
+            if (lookupTableBody) {
+                lookupTableBody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-danger">An error occurred while loading students. Please try again.</td></tr>';
+            }
+        });
     }
 
     function renderLookupRows(students) {
@@ -375,6 +639,8 @@ function initStudentCredentials() {
                 ? '<span class="badge bg-warning-subtle text-warning small px-2 py-1"><i class="ti ti-rotate-clockwise-2 me-1"></i> Change on 1st Login</span>'
                 : '<span class="text-muted small">Standard</span>';
 
+            const printSlipUrl = (window.SAUrls ? window.SAUrls.appPath('print-credential-slips') : 'print-credential-slips') + `?student_id=${encodeURIComponent(stu.id)}`;
+
             html += `
                 <tr>
                     <td>
@@ -383,6 +649,7 @@ function initStudentCredentials() {
                     <td>
                         <strong class="text-dark">${escapeHtml(stu.name)}</strong>
                         ${stu.phone ? `<div class="text-secondary small" style="font-size: 0.75rem;">${escapeHtml(stu.phone)}</div>` : ''}
+                        ${stu.email ? `<div class="text-muted small text-truncate" style="font-size: 0.75rem; max-width: 240px;" title="${escapeHtml(stu.email)}"><i class="ti ti-mail me-1"></i>${escapeHtml(stu.email)}</div>` : ''}
                     </td>
                     <td>
                         ${escapeHtml(stu.class_name || 'N/A')}
@@ -411,7 +678,7 @@ function initStudentCredentials() {
                                     title="Set custom password">
                                 <i class="ti ti-edit"></i>
                             </button>
-                            <a href="student_credential_settings.php?action=print_slips&student_id=${stu.id}"
+                            <a href="${printSlipUrl}"
                                target="_blank" class="btn btn-outline-secondary" title="Print admission credential slip">
                                 <i class="ti ti-printer"></i>
                             </a>
@@ -426,11 +693,36 @@ function initStudentCredentials() {
     }
 
     if (lookupInput) {
+        lookupInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                clearTimeout(searchDebounceTimer);
+                const val = this.value.trim();
+                if (val.length > 0) {
+                    triggerLookupSearch(val);
+                } else {
+                    resetLookupToEmptyState();
+                }
+            }
+        });
+
         lookupInput.addEventListener('input', function () {
             clearTimeout(searchDebounceTimer);
-            searchDebounceTimer = setTimeout(() => {
-                triggerLookupSearch(this.value.trim());
-            }, 250);
+            const val = this.value.trim();
+            if (val.length === 0) {
+                resetLookupToEmptyState();
+            } else if (val.length < 4) {
+                if (lookupTableBody) {
+                    lookupTableBody.innerHTML = SHORT_HINT_STATE_HTML;
+                }
+                if (lookupCountBadge) {
+                    lookupCountBadge.textContent = 'Showing 0 Students';
+                }
+            } else {
+                searchDebounceTimer = setTimeout(() => {
+                    triggerLookupSearch(val);
+                }, 400);
+            }
         });
     }
 
@@ -438,7 +730,8 @@ function initStudentCredentials() {
     if (btnClearLookup && lookupInput) {
         btnClearLookup.addEventListener('click', function () {
             lookupInput.value = '';
-            triggerLookupSearch('');
+            lookupInput.focus();
+            resetLookupToEmptyState();
         });
     }
 
@@ -569,7 +862,8 @@ function initStudentCredentials() {
 
         const printBtn = document.getElementById('btnCsPrintSlip');
         if (printBtn) {
-            printBtn.href = data.print_url || `student_credential_settings.php?action=print_slips&student_id=${stu.id || ''}`;
+            const defPrintUrl = (window.SAUrls ? window.SAUrls.appPath('print-credential-slips') : 'print-credential-slips') + `?student_id=${stu.id || ''}`;
+            printBtn.href = data.print_url || defPrintUrl;
         }
 
         const modal = new bootstrap.Modal(modalEl);
@@ -588,6 +882,34 @@ function initStudentCredentials() {
             });
         });
     }
+
+    // =========================================================================
+    // 6. TAB STATE SYNCHRONIZATION & DEEP LINKING
+    // =========================================================================
+    const urlParams = new URLSearchParams(window.location.search);
+    const tabParam = urlParams.get('tab');
+    const hashParam = window.location.hash.replace('#', '').replace('-pane', '');
+    const targetTab = tabParam || hashParam;
+    if (targetTab) {
+        const tabBtn = document.getElementById(`${targetTab}-tab`) || root.querySelector(`[data-bs-target="#${targetTab}-pane"]`);
+        if (tabBtn && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
+            const bTab = bootstrap.Tab.getInstance(tabBtn) || new bootstrap.Tab(tabBtn);
+            bTab.show();
+        }
+    }
+
+    const tabButtons = root.querySelectorAll('#scTabs button[data-bs-toggle="pill"]');
+    tabButtons.forEach(btn => {
+        btn.addEventListener('shown.bs.tab', function (e) {
+            const target = e.target.getAttribute('data-bs-target') || '';
+            const cleanName = target.replace('#', '').replace('-pane', '');
+            if (cleanName && history.replaceState) {
+                const currentUrl = new URL(window.location.href);
+                currentUrl.searchParams.set('tab', cleanName);
+                history.replaceState(null, '', currentUrl.toString());
+            }
+        });
+    });
 }
 
 // Auto-run if DOM is already ready (SPA Ajax mount), or wait for DOMContentLoaded

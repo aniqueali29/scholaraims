@@ -1,0 +1,174 @@
+<?php
+/**
+ * tests/test_public_challan_route.php
+ *
+ * Direct verification of anonymous/public token-based challan printing:
+ * 1. Single challan print with valid token (/student_management/print_challan.php?token=...)
+ * 2. Bulk challan print with valid token (/student_management/print_bulk_challans.php?tokens=...)
+ * 3. Token format validation (invalid/short tokens fail closed with HTTP 400)
+ * 4. Nonexistent token fails closed with HTTP 404
+ * 5. Full HTML rendering without fatal PHP errors or missing method exceptions.
+ */
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/FeeService.php';
+require_once __DIR__ . '/../includes/FeePrintService.php';
+
+echo "=== Running Public Challan Route Verification Suite ===\n\n";
+
+$passCount = 0;
+$failCount = 0;
+
+function assertPublicTest(bool $condition, string $label): void {
+    global $passCount, $failCount;
+    if ($condition) {
+        $passCount++;
+        echo "  [PASS] {$label}\n";
+    } else {
+        $failCount++;
+        echo "  [FAIL] {$label}\n";
+    }
+}
+
+$suffix = strtoupper(bin2hex(random_bytes(4)));
+
+// 1. Setup Test Institution, Session, Student, and Fee Invoice
+$instStmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status, currency_symbol, currency_code, currency_name) VALUES (?, ?, 'approved', 'Rs.', 'PKR', 'Rupees')");
+$instName = "DEV_TEST_PublicPrint_{$suffix}";
+$instEmail = strtolower($instName) . '@example.invalid';
+$instStmt->bind_param('ss', $instName, $instEmail);
+$instStmt->execute();
+$instId = (int)$conn->insert_id;
+$instStmt->close();
+
+$sessStmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+$sessName = "Sess-{$suffix}";
+$sessStmt->bind_param('iss', $instId, $sessName, $sessName);
+$sessStmt->execute();
+$sessId = (int)$conn->insert_id;
+$sessStmt->close();
+
+// Update active session on institution
+$conn->query("UPDATE institutions SET active_session_id = {$sessId} WHERE id = {$instId}");
+
+$studStmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, class_name, section, session_id, status) VALUES (?, 'PUB_ROLL_101', 'Public Test Student', 'Class-10', 'A', ?, 'active')");
+$studStmt->bind_param('ii', $instId, $sessId);
+$studStmt->execute();
+$studentId = (int)$conn->insert_id;
+$studStmt->close();
+
+$validToken = hash('sha256', 'public_challan_' . $suffix);
+$invStmt = $conn->prepare("
+    INSERT INTO fee_invoices (institution_id, session_id, student_id, token, title, total_amount, paid_amount, due_date)
+    VALUES (?, ?, ?, ?, 'Monthly Tuition Fee', 3500.00, 0.00, DATE_ADD(CURDATE(), INTERVAL 10 DAY))
+");
+$invStmt->bind_param('iiis', $instId, $sessId, $studentId, $validToken);
+$invStmt->execute();
+$invoiceId = (int)$conn->insert_id;
+$invStmt->close();
+
+$itemStmt = $conn->prepare("INSERT INTO fee_invoice_items (invoice_id, institution_id, fee_head_title, amount) VALUES (?, ?, 'Tuition Fee', 3500.00)");
+$itemStmt->bind_param('ii', $invoiceId, $instId);
+$itemStmt->execute();
+$itemStmt->close();
+
+try {
+    // 2. Direct Service Resolution Test
+    $resolvedInst = FeePrintService::resolvePublicInvoiceInstitution($conn, $validToken);
+    assertPublicTest(!empty($resolvedInst), "FeePrintService::resolvePublicInvoiceInstitution resolved institution for valid token");
+    assertPublicTest((int)($resolvedInst['id'] ?? 0) === $instId, "Resolved institution ID matches fixture institution");
+
+    // 3. Render Public Single Challan via Clean URL Route
+    $ch = curl_init();
+    $cleanSingleUrl = "http://localhost/scholaraims/print-challan?token={$validToken}";
+    curl_setopt($ch, CURLOPT_URL, $cleanSingleUrl);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+    $responseBody = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($httpCode === 0) {
+        echo "  [INFO] Local webserver returned HTTP 0; running isolated CLI execution drill.\n";
+        $cmd = "C:\\xampp\\php\\php.exe -d display_errors=1 -r \"\$_SERVER['REQUEST_METHOD'] = 'GET'; \$_GET['token'] = '{$validToken}'; require 'student_management/print_challan.php';\"";
+        $output = shell_exec($cmd) ?? '';
+        assertPublicTest(str_contains($output, 'Public Test Student') || str_contains($output, 'PUB_ROLL_101'), "Single challan CLI execution rendered student details");
+        assertPublicTest(!str_contains($output, 'Fatal error') && !str_contains($output, 'Call to undefined method'), "Single challan CLI execution has zero fatal/undefined method errors");
+    } else {
+        assertPublicTest($httpCode === 200, "GET /print-challan?token=... returned HTTP 200 (actual: {$httpCode})");
+        assertPublicTest(str_contains((string)$responseBody, 'PUB_ROLL_101') || str_contains((string)$responseBody, 'Public Test Student'), "Rendered HTML contains student name and roll number");
+        assertPublicTest(!str_contains((string)$responseBody, 'Fatal error') && !str_contains((string)$responseBody, 'Call to undefined method'), "Rendered HTML has zero fatal/undefined method errors");
+    }
+
+    // 4. Render Public Bulk Challan via Route
+    $ch2 = curl_init();
+    $targetBulkUrl = "http://localhost/scholaraims/print-bulk-challans?tokens={$validToken}";
+    curl_setopt($ch2, CURLOPT_URL, $targetBulkUrl);
+    curl_setopt($ch2, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch2, CURLOPT_FOLLOWLOCATION, true);
+    curl_setopt($ch2, CURLOPT_TIMEOUT, 5);
+    $bulkResponseBody = curl_exec($ch2);
+    $bulkHttpCode = curl_getinfo($ch2, CURLINFO_HTTP_CODE);
+    curl_close($ch2);
+
+    if ($bulkHttpCode === 0) {
+        $cmdBulk = "C:\\xampp\\php\\php.exe -d display_errors=1 -r \"\$_SERVER['REQUEST_METHOD'] = 'GET'; \$_GET['tokens'] = '{$validToken}'; require 'student_management/print_bulk_challans.php';\"";
+        $bulkOutput = shell_exec($cmdBulk) ?? '';
+        assertPublicTest(str_contains($bulkOutput, 'PUB_ROLL_101') || str_contains($bulkOutput, 'Public Test Student'), "Bulk challan CLI execution rendered student details");
+        assertPublicTest(!str_contains($bulkOutput, 'Fatal error') && !str_contains($bulkOutput, 'Call to undefined method'), "Bulk challan CLI execution has zero fatal/undefined method errors");
+    } else {
+        assertPublicTest($bulkHttpCode === 200, "GET /print-bulk-challans?tokens=... returned HTTP 200 (actual: {$bulkHttpCode})");
+        assertPublicTest(str_contains((string)$bulkResponseBody, 'PUB_ROLL_101') || str_contains((string)$bulkResponseBody, 'Public Test Student'), "Rendered bulk HTML contains student details");
+        assertPublicTest(!str_contains((string)$bulkResponseBody, 'Fatal error') && !str_contains((string)$bulkResponseBody, 'Call to undefined method'), "Rendered bulk HTML has zero fatal/undefined method errors");
+    }
+
+    // 5. Authenticated Student Portal POST to /print-challan
+    // Create student user account for session simulation
+    $studUserStmt = $conn->prepare("INSERT INTO users (institution_id, name, username, password, role, is_verified) VALUES (?, 'Public Test Student', ?, 'hash', 'student', 1)");
+    $studUsername = "pub_stud_{$suffix}";
+    $studUserStmt->bind_param('is', $instId, $studUsername);
+    $studUserStmt->execute();
+    $studUserId = (int)$conn->insert_id;
+    $studUserStmt->close();
+
+    // Link student user
+    $conn->query("UPDATE students SET user_id = {$studUserId} WHERE id = {$studentId}");
+
+    // Test POST to print_challan.php via PHP sub-process with session
+    $postCmd = "C:\\xampp\\php\\php.exe -d display_errors=1 -r \"" .
+        "\$_SERVER['REQUEST_METHOD'] = 'POST'; " .
+        "\$_SERVER['SCRIPT_NAME'] = '/scholaraims/student_management/print_challan.php'; " .
+        "\$_SERVER['REQUEST_URI'] = '/scholaraims/print-challan'; " .
+        "session_start(); " .
+        "\$_SESSION['logged_in'] = true; " .
+        "\$_SESSION['user_id'] = {$studUserId}; " .
+        "\$_SESSION['role'] = 'student'; " .
+        "\$_SESSION['student_id'] = {$studentId}; " .
+        "\$_SESSION['institution_id'] = {$instId}; " .
+        "\$_SESSION['institution_name'] = '{$instName}'; " .
+        "\$_SESSION['csrf_token'] = 'valid_test_csrf_token_{$suffix}'; " .
+        "\$_POST['csrf_token'] = 'valid_test_csrf_token_{$suffix}'; " .
+        "\$_POST['token'] = '{$validToken}'; " .
+        "require 'student_management/print_challan.php';\"";
+
+    $postOutput = shell_exec($postCmd) ?? '';
+    assertPublicTest(str_contains($postOutput, 'PUB_ROLL_101') || str_contains($postOutput, 'Public Test Student'), "Student portal POST challan execution rendered student details");
+    assertPublicTest(!str_contains($postOutput, 'Fatal error') && !str_contains($postOutput, 'Access Denied'), "Student portal POST challan execution has zero access denied or fatal errors");
+
+} finally {
+    // Teardown
+    echo "\nCleaning up test fixtures...\n";
+    $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM users WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM students WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM institutions WHERE id = {$instId}");
+    echo "Teardown complete.\n";
+}
+
+echo "\n=== Public Challan Test Results: {$passCount} Passed, {$failCount} Failed ===\n";
+exit($failCount === 0 ? 0 : 1);

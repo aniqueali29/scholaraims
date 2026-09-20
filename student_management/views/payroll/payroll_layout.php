@@ -394,8 +394,7 @@
                         <div class="row g-2 mb-3 align-items-center">
                             <div class="col-md-7 col-12">
                                 <div class="input-group input-group-sm">
-                                    <span class="input-group-text bg-light border-end-0 text-muted"><i class="fas fa-search"></i></span>
-                                    <input type="text" class="form-control bg-light border-start-0 shadow-none" id="salaryProfileSearchInput" placeholder="Search by name, role, designation, mode..." autocomplete="off">
+                                    <input type="text" class="form-control bg-light shadow-none" id="salaryProfileSearchInput" placeholder="Search by name, role, designation, mode..." autocomplete="off">
                                     <button class="btn btn-outline-secondary border d-none" type="button" id="btnClearSalarySearch" title="Clear search"><i class="fas fa-times"></i></button>
                                 </div>
                             </div>

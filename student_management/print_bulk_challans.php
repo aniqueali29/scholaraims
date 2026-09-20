@@ -4,13 +4,14 @@
  * Thin controller managing authentication, authorization, token validation, FeeService delegation, and layout rendering.
  */
 
-require_once('../includes/session_config.php');
-require_once('../includes/security_headers.php');
-require_once('../includes/security.php');
-require_once('../connection/db_config.php');
-require_once('../includes/app_context.php');
-require_once('../includes/student_security_helpers.php');
-require_once('../includes/FeeService.php');
+require_once __DIR__ . '/../includes/session_config.php';
+require_once __DIR__ . '/../includes/security_headers.php';
+require_once __DIR__ . '/../includes/security.php';
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/app_context.php';
+require_once __DIR__ . '/../includes/student_security_helpers.php';
+require_once __DIR__ . '/../includes/FeeService.php';
+require_once __DIR__ . '/../includes/FeePrintService.php';
 
 if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'POST'], true)) {
     http_response_code(405);
@@ -29,26 +30,15 @@ $tokens = array_values(array_filter(array_map('trim', $postedTokens), function($
     return strlen($t) >= 32 && strlen($t) <= 64 && preg_match('/^[a-f0-9]{32,64}$/i', $t);
 }));
 
-if (empty($tokens)) die("Invalid tokens provided.");
+if (empty($tokens)) {
+    http_response_code(400);
+    die("Invalid tokens provided.");
+}
 
 $isPublicTokenView = $_SERVER['REQUEST_METHOD'] === 'GET' && !isLoggedIn();
 if ($isPublicTokenView) {
     $firstToken = $tokens[0];
-    $instStmt = $conn->prepare("
-        SELECT inst.*
-        FROM fee_invoices fi
-        JOIN institutions inst ON inst.id = fi.institution_id
-        WHERE fi.token = ? AND inst.approval_status IN ('approved', 'active')
-        LIMIT 1
-    ");
-    if (!$instStmt) {
-        http_response_code(500);
-        die("Unable to validate invoice institution.");
-    }
-    $instStmt->bind_param("s", $firstToken);
-    $instStmt->execute();
-    $institution = $instStmt->get_result()->fetch_assoc();
-    $instStmt->close();
+    $institution = FeePrintService::resolvePublicInvoiceInstitution($conn, $firstToken);
     if (!$institution) {
         http_response_code(404);
         die("Invoice not found or institution unavailable.");

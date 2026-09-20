@@ -106,7 +106,7 @@ if ($attemptResult['status'] === 'completed') {
 $attempt = $attemptResult['attempt'];
 $quiz = $attemptResult['quiz'];
 
-$raw_questions = $quizService->getQuizQuestions($quiz_id);
+$raw_questions = $quizService->getStudentExamQuestions($quiz_id);
 $saved_answers = $quizService->getSavedAttemptAnswers((int)$attempt['id']);
 
 $questions = $raw_questions;

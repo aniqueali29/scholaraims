@@ -160,10 +160,29 @@ class QuizService {
     }
 
     /**
-     * Fetch questions for a quiz
+     * Fetch questions for a quiz (Admin/Teacher view with answer key)
      */
     public function getQuizQuestions(int $quiz_id): array {
         $stmt = $this->conn->prepare("SELECT * FROM quiz_questions WHERE quiz_id = ? ORDER BY id ASC");
+        if (!$stmt) return [];
+        $stmt->bind_param("i", $quiz_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $questions = $res->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $questions;
+    }
+
+    /**
+     * Fetch questions for an active student exam attempt (strictly omits correct_option and explanation for defense-in-depth)
+     */
+    public function getStudentExamQuestions(int $quiz_id): array {
+        $stmt = $this->conn->prepare("
+            SELECT id, quiz_id, question_text, option_a, option_b, option_c, option_d, marks
+            FROM quiz_questions
+            WHERE quiz_id = ?
+            ORDER BY id ASC
+        ");
         if (!$stmt) return [];
         $stmt->bind_param("i", $quiz_id);
         $stmt->execute();

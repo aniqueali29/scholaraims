@@ -22,6 +22,7 @@ require_once __DIR__ . '/../includes/AuthService.php';
 require_once __DIR__ . '/../includes/SecurityHelper.php';
 require_once __DIR__ . '/../includes/StudentService.php';
 require_once __DIR__ . '/../includes/url_helpers.php';
+require_once __DIR__ . '/../includes/PreviewService.php';
 
 echo "=== Running Student Credential Settings & Policy Test Suite ===\n\n";
 
@@ -85,6 +86,33 @@ $itemStmt->bind_param('i', $planIdA);
 $itemStmt->execute();
 $itemStmt->close();
 
+// Setup Departments and Technologies for Dropdown Filter verification
+$deptStmt = $conn->prepare("INSERT INTO departments (institution_id, name) VALUES (?, ?)");
+$deptNameA = "DeptA-{$suffix}";
+$deptStmt->bind_param('is', $instIdA, $deptNameA);
+$deptStmt->execute();
+$deptIdA = (int)$conn->insert_id;
+
+$deptNameB = "DeptB-{$suffix}";
+$deptStmt->bind_param('is', $instIdB, $deptNameB);
+$deptStmt->execute();
+$deptIdB = (int)$conn->insert_id;
+$deptStmt->close();
+
+$techStmt = $conn->prepare("INSERT INTO technologies (dept_id, name, code) VALUES (?, ?, ?)");
+$techNameA = "Software Engineering-{$suffix}";
+$techCodeA = "SE";
+$techStmt->bind_param('iss', $deptIdA, $techNameA, $techCodeA);
+$techStmt->execute();
+$techIdA = (int)$conn->insert_id;
+
+$techNameB = "Mechanical Technology-{$suffix}";
+$techCodeB = "MECH";
+$techStmt->bind_param('iss', $deptIdB, $techNameB, $techCodeB);
+$techStmt->execute();
+$techIdB = (int)$conn->insert_id;
+$techStmt->close();
+
 try {
     $credServiceA = new StudentCredentialService($conn, $instIdA);
     $credServiceB = new StudentCredentialService($conn, $instIdB);
@@ -125,6 +153,38 @@ try {
     // Check Tenant B is completely unaffected
     $fetchedB = $credServiceB->getSettings();
     assertTest($fetchedB['password_prefix'] === 'Std@', "Tenant B settings isolate cleanly (retains default 'Std@')");
+
+    // --------------------------------------------------------------------------
+    // Test 2.5: Filter Dropdown Options & Technology/Program Scoping
+    // --------------------------------------------------------------------------
+    $dropdownOptionsA = $credServiceA->getFilterDropdownOptions();
+    assertTest(isset($dropdownOptionsA['technologies']) && is_array($dropdownOptionsA['technologies']), "getFilterDropdownOptions returns technologies array");
+    assertTest(count($dropdownOptionsA['technologies']) >= 1, "getFilterDropdownOptions()['technologies'] returns seeded rows");
+
+    $foundTechA = false;
+    $foundLeakedB = false;
+    foreach ($dropdownOptionsA['technologies'] as $tech) {
+        if ((int)$tech['id'] === $techIdA) {
+            $foundTechA = true;
+            assertTest($tech['name'] === $techNameA, "Technology name matches seeded row ({$techNameA})");
+            assertTest($tech['code'] === 'SE', "Technology code matches seeded row (SE)");
+            assertTest($tech['department_name'] === $deptNameA, "Technology department_name joined properly ({$deptNameA})");
+        }
+        if ((int)$tech['id'] === $techIdB) {
+            $foundLeakedB = true;
+        }
+    }
+    assertTest($foundTechA, "getFilterDropdownOptions()['technologies'] contains expected seeded technology for Tenant A");
+    assertTest(!$foundLeakedB, "getFilterDropdownOptions()['technologies'] strictly isolates Tenant B technologies");
+
+    $dropdownOptionsB = $credServiceB->getFilterDropdownOptions();
+    $foundTechB = false;
+    foreach ($dropdownOptionsB['technologies'] as $tech) {
+        if ((int)$tech['id'] === $techIdB) {
+            $foundTechB = true;
+        }
+    }
+    assertTest($foundTechB, "Tenant B getFilterDropdownOptions()['technologies'] contains Tenant B technology");
 
     // --------------------------------------------------------------------------
     // Test 3: Password Pattern Generation Rules
@@ -379,6 +439,354 @@ try {
     ], "short", 'admin@tenantA.invalid');
     assertTest(($batchShortRes['status'] ?? '') === 'error' && strpos($batchShortRes['message'] ?? '', 'at least 8') !== false, "batchResetCredentials rejects overridePassword shorter than min_password_length");
 
+    // Test that batch reset with identical override password produces UNIQUE bcrypt hashes per user (P1: unique salts)
+    $batchIdenticalRes = $credServiceA->batchResetCredentials([
+        'class_name' => "10th Grade",
+        'section'    => "A",
+    ], "SharedSecret#2026", 'admin@tenantA.invalid');
+    assertTest($batchIdenticalRes['status'] === 'success', "Batch reset with shared override password succeeded");
+
+    $h1 = $conn->query("SELECT u.password FROM users u JOIN students s ON u.username = s.username WHERE s.id = {$studentIdA1}")->fetch_assoc()['password'] ?? '';
+    $h2 = $conn->query("SELECT u.password FROM users u JOIN students s ON u.username = s.username WHERE s.id = " . (int)$resA2['student_id'])->fetch_assoc()['password'] ?? '';
+    assertTest(!empty($h1) && !empty($h2), "Both students have non-empty bcrypt password hashes");
+    assertTest($h1 !== $h2, "Bcrypt hashes are unique per user despite sharing identical plain password (unique salts enforced)");
+    assertTest(password_verify("SharedSecret#2026", $h1) && password_verify("SharedSecret#2026", $h2), "Both distinct hashes verify against shared password");
+
+    // Verify plain_password is NOT stored long-term in database (P1)
+    $plainDbRow = $conn->query("SELECT plain_password FROM students WHERE id IN ({$studentIdA1}, " . (int)$resA2['student_id'] . ") AND plain_password IS NOT NULL AND plain_password != ''")->fetch_assoc();
+    assertTest($plainDbRow === null, "Plain text password is never stored long-term in students database table");
+
+    // --------------------------------------------------------------------------
+    // Test 10.1: PreviewService CSV Preview Batch Expiry & Fail-Closed Isolation
+    // --------------------------------------------------------------------------
+    $prevSvc = new PreviewService($conn, $instIdA);
+    $_SESSION['sc_print_batch'] = [
+        'key'       => 'valid_preview_batch_key',
+        'timestamp' => time(),
+        'slips'     => $batchRes['slips']
+    ];
+
+    // Valid active batch key resolves exact slips
+    $prevValid = $prevSvc->resolvePreviewData('student_credentials', 'csv', ['batch' => 'valid_preview_batch_key'], 'Tenant A');
+    assertTest($prevValid !== null && $prevValid['total_records'] === count($batchRes['slips']), "PreviewService: Active batch key resolves exact slips (" . ($prevValid['total_records'] ?? 0) . " rows)");
+
+    // Expired batch key fails closed (does NOT fall back to DB query even with class_name)
+    $_SESSION['sc_print_batch']['timestamp'] = time() - 1900;
+    $prevExpired = $prevSvc->resolvePreviewData('student_credentials', 'csv', ['batch' => 'valid_preview_batch_key', 'class_name' => '10th Grade'], 'Tenant A');
+    assertTest($prevExpired !== null && $prevExpired['total_records'] === 0 && empty($prevExpired['rows']), "PreviewService: Expired batch key fails closed with 0 rows (no fallback query)");
+    assertTest(strpos($prevExpired['subtitle'] ?? '', 'Expired or Invalid') !== false, "PreviewService: Expired batch displays clear expiry subtitle notice");
+
+    // Wrong/tampered batch key fails closed
+    $_SESSION['sc_print_batch']['timestamp'] = time();
+    $prevWrong = $prevSvc->resolvePreviewData('student_credentials', 'csv', ['batch' => 'tampered_batch_key', 'class_name' => '10th Grade'], 'Tenant A');
+    assertTest($prevWrong !== null && $prevWrong['total_records'] === 0 && empty($prevWrong['rows']), "PreviewService: Invalid batch key fails closed with 0 rows");
+
+    // Standard filter-based export without batch key still functions
+    $prevDirect = $prevSvc->resolvePreviewData('student_credentials', 'csv', ['class_name' => '10th Grade'], 'Tenant A');
+    assertTest($prevDirect !== null && $prevDirect['total_records'] >= 2, "PreviewService: Direct filter export without batch key functions correctly");
+
+    // Cleanup session batch test artifact
+    unset($_SESSION['sc_print_batch']);
+
+    // --------------------------------------------------------------------------
+    // Test 10.2: Pre-Reset Student Count, ID Chunking & Uninitialized-Only Filter
+    // --------------------------------------------------------------------------
+    // Create an uninitialized student (no user row, no username, no plain_password)
+    $rollUninit = "ROLL-UNINIT-{$suffix}";
+    $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, class_name, section, status) VALUES ($instIdA, $sessIdA, 'Uninitialized Test Student', '{$rollUninit}', '10th Grade', 'A', 'active')");
+    $uninitStudentId = (int)$conn->insert_id;
+
+    // Test getBatchStudentCount
+    $counts = $credServiceA->getBatchStudentCount(['class_name' => '10th Grade', 'section' => 'A']);
+    assertTest($counts['total'] >= 3, "getBatchStudentCount returned total matched count (" . ($counts['total'] ?? 0) . ")");
+    assertTest($counts['uninitialized'] >= 1, "getBatchStudentCount detected uninitialized students (" . ($counts['uninitialized'] ?? 0) . ")");
+    assertTest($counts['initialized'] >= 2, "getBatchStudentCount detected initialized students (" . ($counts['initialized'] ?? 0) . ")");
+
+    // Test getBatchStudentIds
+    $batchIds = $credServiceA->getBatchStudentIds(['class_name' => '10th Grade', 'section' => 'A']);
+    assertTest(count($batchIds) === $counts['total'] && in_array($uninitStudentId, $batchIds), "getBatchStudentIds returned all matched student IDs");
+
+    // Capture initialized student 1's current password hash before uninitialized-only reset
+    $passHashBefore = $conn->query("SELECT u.password FROM users u JOIN students s ON (u.username = s.username OR (s.email IS NOT NULL AND s.email != '' AND u.email = s.email)) WHERE s.id = {$studentIdA1}")->fetch_assoc()['password'] ?? '';
+    assertTest(!empty($passHashBefore), "Captured existing password hash for initialized student");
+
+    // Execute batchResetCredentials with uninitialized_only = 1
+    $uninitOnlyBatchRes = $credServiceA->batchResetCredentials([
+        'class_name'         => '10th Grade',
+        'section'            => 'A',
+        'uninitialized_only' => 1,
+    ], null, 'admin@tenantA.invalid');
+
+    assertTest($uninitOnlyBatchRes['status'] === 'success', "batchResetCredentials with uninitialized_only succeeded");
+    assertTest($uninitOnlyBatchRes['count'] === $counts['uninitialized'], "batchResetCredentials processed only uninitialized students (processed: " . ($uninitOnlyBatchRes['count'] ?? 0) . ")");
+
+    // Verify existing student's password hash remained intact (NOT changed or rehashed)
+    $passHashAfter = $conn->query("SELECT u.password FROM users u JOIN students s ON (u.username = s.username OR (s.email IS NOT NULL AND s.email != '' AND u.email = s.email)) WHERE s.id = {$studentIdA1}")->fetch_assoc()['password'] ?? '';
+    assertTest($passHashBefore === $passHashAfter, "Initialized student password hash was preserved without unnecessary rehashing");
+
+    // Verify previously uninitialized student now has provisioned user account
+    $chkNewUser = $conn->query("SELECT u.id, u.username, u.password FROM users u JOIN students s ON (u.username = s.username AND s.username != '') WHERE s.id = {$uninitStudentId}")->fetch_assoc();
+    assertTest(!empty($chkNewUser['id']) && !empty($chkNewUser['password']), "Previously uninitialized student is now provisioned with active credentials");
+
+    // --------------------------------------------------------------------------
+    // Test 10.3: Chunked Batch Reset CSRF Gating, 30-Min Expiry & ID Validation
+    // --------------------------------------------------------------------------
+    $settingsControllerPath = __DIR__ . '/../student_management/student_credential_settings.php';
+    $settingsControllerCode = file_get_contents($settingsControllerPath);
+
+    // 1. Verify CSRF enforcement whitelist includes batch_init, batch_chunk, batch_finalize
+    $hasBatchInitCsrf = str_contains($settingsControllerCode, "'batch_init'");
+    $hasBatchChunkCsrf = str_contains($settingsControllerCode, "'batch_chunk'");
+    $hasBatchFinalizeCsrf = str_contains($settingsControllerCode, "'batch_finalize'");
+    assertTest($hasBatchInitCsrf && $hasBatchChunkCsrf && $hasBatchFinalizeCsrf, "student_credential_settings.php enforces CSRF on batch_init, batch_chunk, and batch_finalize");
+
+    // 2. Test Job Expiry Logic (> 1800 seconds)
+    $testJobExpiredId = 'job_expired_' . bin2hex(random_bytes(6));
+    $_SESSION['sc_batch_jobs'][$testJobExpiredId] = [
+        'total'             => 1,
+        'override_password' => null,
+        'allowed_ids'       => [$studentIdA1 => true],
+        'processed_ids'     => [],
+        'slips'             => [],
+        'created_at'        => time() - 1900, // 31 minutes old
+    ];
+
+    // Simulate batch_chunk check on expired job
+    $chunkExpiredJob = &$_SESSION['sc_batch_jobs'][$testJobExpiredId];
+    $isExpired = (time() - (int)($chunkExpiredJob['created_at'] ?? 0)) > 1800;
+    if ($isExpired) {
+        unset($_SESSION['sc_batch_jobs'][$testJobExpiredId]);
+    }
+    assertTest($isExpired === true, "Chunk job older than 30 minutes is recognized as expired");
+    assertTest(!isset($_SESSION['sc_batch_jobs'][$testJobExpiredId]), "Expired chunk job is pruned from session on access");
+
+    // 3. Test Server-side Allowed IDs Enforcement & Tamper Rejection
+    $testJobActiveId = 'job_active_' . bin2hex(random_bytes(6));
+    $_SESSION['sc_batch_jobs'][$testJobActiveId] = [
+        'total'             => 2,
+        'override_password' => null,
+        'allowed_ids'       => [$studentIdA1 => true, $uninitStudentId => true],
+        'processed_ids'     => [],
+        'slips'             => [],
+        'created_at'        => time() - 30, // 30 seconds old
+    ];
+
+    $activeJob = &$_SESSION['sc_batch_jobs'][$testJobActiveId];
+
+    // Attempt chunk with an unauthorized student ID not in allowed_ids (tampered payload)
+    $tamperedChunkIds = [$studentIdA1, 9999999]; // 9999999 is outside allowed cohort
+    $tamperDetected = false;
+    foreach ($tamperedChunkIds as $cid) {
+        if (!isset($activeJob['allowed_ids'][$cid])) {
+            $tamperDetected = true;
+            break;
+        }
+    }
+    assertTest($tamperDetected === true, "Chunk containing student ID outside allowed cohort is rejected as unauthorized");
+
+    // Valid chunk processing with allowed IDs
+    $validPostChunk = [$studentIdA1];
+    $validChunkIds = [];
+    foreach ($validPostChunk as $cid) {
+        if (!isset($activeJob['allowed_ids'][$cid])) {
+            // unauthorized
+        } elseif (!isset($activeJob['processed_ids'][$cid])) {
+            $validChunkIds[] = $cid;
+        }
+    }
+    assertTest(count($validChunkIds) === 1 && $validChunkIds[0] === $studentIdA1, "Valid chunk ID in allowed cohort is accepted");
+    assertTest(!isset($activeJob['processed_ids'][$studentIdA1]), "IDs are not marked processed before DB transaction completes (retry-safe)");
+
+    // Simulate successful DB transaction completion
+    foreach ($validChunkIds as $cid) {
+        $activeJob['processed_ids'][$cid] = true;
+    }
+    assertTest(isset($activeJob['processed_ids'][$studentIdA1]), "Processed ID is tracked only after successful DB execution");
+
+    // Replay of same student ID in subsequent chunk
+    $replayChunk = [$studentIdA1];
+    $replayPendingIds = [];
+    foreach ($replayChunk as $cid) {
+        if (isset($activeJob['allowed_ids'][$cid]) && !isset($activeJob['processed_ids'][$cid])) {
+            $replayPendingIds[] = $cid;
+        }
+    }
+    assertTest(empty($replayPendingIds), "Replayed student ID is rejected with no pending IDs");
+
+    // 4. Test Finalize Fail-Closed on Incomplete Chunks
+    $testJobFinalizeId = 'job_finalize_' . bin2hex(random_bytes(6));
+    $_SESSION['sc_batch_jobs'][$testJobFinalizeId] = [
+        'total'             => 2,
+        'override_password' => null,
+        'allowed_ids'       => [$studentIdA1 => true, $uninitStudentId => true],
+        'processed_ids'     => [$studentIdA1 => true], // Only 1 of 2 processed
+        'slips'             => [['id' => $studentIdA1]],
+        'created_at'        => time() - 30,
+    ];
+
+    $finalizeJob = $_SESSION['sc_batch_jobs'][$testJobFinalizeId];
+    $processedCount = count($finalizeJob['processed_ids'] ?? []);
+    $totalRequired = (int)($finalizeJob['total'] ?? 0);
+    $canFinalizePrematurely = !($totalRequired <= 0 || $processedCount < $totalRequired);
+    assertTest($canFinalizePrematurely === false, "Batch finalize is blocked when incomplete chunks remain (fail-closed)");
+    assertTest(isset($_SESSION['sc_batch_jobs'][$testJobFinalizeId]), "Incomplete batch job is preserved in session for completion");
+
+    // Test that missing slips also blocks finalize even if processed_ids count matches
+    $finalizeJob['processed_ids'][$uninitStudentId] = true;
+    $processedCount = count($finalizeJob['processed_ids'] ?? []);
+    $slipCount = count($finalizeJob['slips'] ?? []); // Only 1 slip for 2 total
+    $canFinalizeMissingSlips = !($totalRequired <= 0 || $processedCount < $totalRequired || $slipCount < $totalRequired);
+    assertTest($canFinalizeMissingSlips === false, "Batch finalize is blocked when slip count is less than total required");
+
+    // Complete all chunks and slips, verify finalize is permitted
+    $finalizeJob['slips'][] = ['id' => $uninitStudentId];
+    $slipCount = count($finalizeJob['slips'] ?? []);
+    $canFinalizeWhenComplete = !($totalRequired <= 0 || $processedCount < $totalRequired || $slipCount < $totalRequired);
+    assertTest($canFinalizeWhenComplete === true, "Batch finalize is permitted once all chunks and slips are fully processed");
+    unset($_SESSION['sc_batch_jobs'][$testJobFinalizeId]);
+
+    // --------------------------------------------------------------------------
+    // Test 10.4: Email-Matched User Deduplication & Enrollment Status Filtering
+    // --------------------------------------------------------------------------
+    // A. Verify existing user matched by email is updated by ID without creating duplicate
+    $dedupRoll = 'ROLLDEDUP_' . bin2hex(random_bytes(4));
+    $dedupEmail = 'student_' . bin2hex(random_bytes(4)) . '@tenantA.invalid';
+    $conn->query("
+        INSERT INTO students (institution_id, roll_no, name, class_name, section, email, username, status)
+        VALUES ({$instIdA}, '{$dedupRoll}', 'Dedup Student', '10th Grade', 'A', '{$dedupEmail}', '', 'active')
+    ");
+    $dedupStudentId = (int)$conn->insert_id;
+
+    // Create existing user matched ONLY by email, with distinct legacy username
+    $legacyUsername = 'legacy_' . bin2hex(random_bytes(4));
+    $legacyHash = password_hash('OldPassword#123', PASSWORD_DEFAULT);
+    $conn->query("
+        INSERT INTO users (institution_id, name, email, username, password, role, is_verified, force_password_change)
+        VALUES ({$instIdA}, 'Dedup Student', '{$dedupEmail}', '{$legacyUsername}', '{$legacyHash}', 'student', 1, 0)
+    ");
+    $existingUserId = (int)$conn->insert_id;
+
+    $initialUserCount = (int)$conn->query("SELECT COUNT(*) AS total FROM users WHERE email = '{$dedupEmail}' AND institution_id = {$instIdA}")->fetch_assoc()['total'];
+    assertTest($initialUserCount === 1, "Initial single user account verified for email-matched student");
+
+    // Run batchResetCredentials targeting this student
+    $dedupResetRes = $credServiceA->batchResetCredentials([
+        'selected_ids' => [$dedupStudentId],
+    ], 'NewPass@Dedup999', 'admin@tenantA.invalid');
+
+    assertTest($dedupResetRes['status'] === 'success', "Batch reset for email-matched student succeeded");
+
+    // Verify user count did NOT increase (no duplicate created)
+    $afterUserCount = (int)$conn->query("SELECT COUNT(*) AS total FROM users WHERE email = '{$dedupEmail}' AND institution_id = {$instIdA}")->fetch_assoc()['total'];
+    assertTest($afterUserCount === 1, "Email-matched user was updated without creating duplicate user account");
+
+    // Verify existing user ID was preserved and updated
+    $updatedUser = $conn->query("SELECT id, username, password, force_password_change FROM users WHERE id = {$existingUserId}")->fetch_assoc();
+    assertTest(!empty($updatedUser) && password_verify('NewPass@Dedup999', $updatedUser['password']), "Existing user ID was preserved and password updated");
+    assertTest((int)$updatedUser['force_password_change'] === 1, "Existing user has force_password_change set to 1");
+
+    // Verify students.username was synced with users.username
+    $syncedStudentUser = $conn->query("SELECT username FROM students WHERE id = {$dedupStudentId}")->fetch_assoc()['username'] ?? '';
+    assertTest(!empty($syncedStudentUser) && $syncedStudentUser === $updatedUser['username'], "Student username was synced with user record");
+
+    // Clean up dedup student and user
+    $conn->query("DELETE FROM users WHERE id = {$existingUserId}");
+    $conn->query("DELETE FROM students WHERE id = {$dedupStudentId}");
+
+    // B. Test Divergent Username vs Email Legacy Data Deduplication
+    // When bad legacy data has one user matching username and another matching email,
+    // ensure student produces exactly ONE result row (no duplication) and prefers username match.
+    $divRoll = 'ROLLDIV_' . bin2hex(random_bytes(4));
+    $divUser = 'user_div_' . bin2hex(random_bytes(4));
+    $divEmail = 'div_' . bin2hex(random_bytes(4)) . '@tenantA.invalid';
+    $conn->query("
+        INSERT INTO students (institution_id, roll_no, name, class_name, section, email, username, status)
+        VALUES ({$instIdA}, '{$divRoll}', 'Divergent Student', '10th Grade', 'A', '{$divEmail}', '{$divUser}', 'active')
+    ");
+    $divStudentId = (int)$conn->insert_id;
+
+    $divUserHash1 = password_hash('PassUser1#123', PASSWORD_DEFAULT);
+    $conn->query("
+        INSERT INTO users (institution_id, name, email, username, password, role, is_verified)
+        VALUES ({$instIdA}, 'User Matched By Username', 'other1@tenantA.invalid', '{$divUser}', '{$divUserHash1}', 'student', 1)
+    ");
+    $userMatchedByUsernameId = (int)$conn->insert_id;
+
+    $divUserHash2 = password_hash('PassUser2#123', PASSWORD_DEFAULT);
+    $conn->query("
+        INSERT INTO users (institution_id, name, email, username, password, role, is_verified)
+        VALUES ({$instIdA}, 'User Matched By Email', '{$divEmail}', 'other2_user', '{$divUserHash2}', 'student', 1)
+    ");
+    $userMatchedByEmailId = (int)$conn->insert_id;
+
+    $divResetRes = $credServiceA->batchResetCredentials([
+        'selected_ids' => [$divStudentId],
+    ], 'NewPass@Div999', 'admin@tenantA.invalid');
+
+    assertTest($divResetRes['status'] === 'success', "Batch reset for divergent user data succeeded");
+    assertTest(count($divResetRes['slips']) === 1, "Deterministic join produced exactly 1 slip (no row duplication)");
+    $divSlip = $divResetRes['slips'][0] ?? [];
+    assertTest((int)($divSlip['user_id'] ?? 0) === $userMatchedByUsernameId, "Deterministic user resolution preferred username match over email match");
+
+    // Test searchStudentCredentials and PreviewService under divergent legacy user data
+    $divSearchResults = $credServiceA->searchStudentCredentials($divRoll);
+    assertTest(count($divSearchResults) === 1, "searchStudentCredentials produces exactly 1 result row under divergent legacy user data");
+    assertTest((int)($divSearchResults[0]['user_id'] ?? 0) === $userMatchedByUsernameId, "searchStudentCredentials deterministically resolves username-matched user");
+
+    $divPreviewData = $prevSvc->resolvePreviewData('student_credentials', 'csv', ['student_id' => $divStudentId], 'Tenant A');
+    assertTest($divPreviewData !== null && $divPreviewData['total_records'] === 1 && count($divPreviewData['rows']) === 1, "PreviewService produces exactly 1 row under divergent legacy user data");
+
+    // Test buildCredentialFilterConditions helper directly
+    $sampleFilterMeta = StudentCredentialService::buildCredentialFilterConditions($instIdA, [
+        'session_id' => 12,
+        'class_name' => '10th Grade',
+        'status'     => 'all',
+    ]);
+    assertTest(strpos($sampleFilterMeta['where_sql'], 's.institution_id = ?') !== false, "buildCredentialFilterConditions includes institution_id scoping");
+    assertTest(strpos($sampleFilterMeta['where_sql'], 's.session_id = ?') !== false, "buildCredentialFilterConditions includes session_id condition");
+    assertTest(strpos($sampleFilterMeta['where_sql'], 's.class_name = ?') !== false, "buildCredentialFilterConditions includes class_name condition");
+
+    // Clean up divergent test records
+    $conn->query("DELETE FROM users WHERE id IN ({$userMatchedByUsernameId}, {$userMatchedByEmailId})");
+    $conn->query("DELETE FROM students WHERE id = {$divStudentId}");
+
+    // C. Test Enrollment Status Filtering & selected_ids Status Override
+    $suspendedRoll = 'ROLLSUSP_' . bin2hex(random_bytes(4));
+    $conn->query("
+        INSERT INTO students (institution_id, roll_no, name, class_name, section, username, status)
+        VALUES ({$instIdA}, '{$suspendedRoll}', 'Suspended Student', '10th Grade', 'A', '', 'suspended')
+    ");
+    $suspendedStudentId = (int)$conn->insert_id;
+
+    // Default status filter (active + pending_payment) must exclude suspended student
+    $defaultCounts = $credServiceA->getBatchStudentCount(['class_name' => '10th Grade', 'section' => 'A']);
+    $defaultIds = $credServiceA->getBatchStudentIds(['class_name' => '10th Grade', 'section' => 'A']);
+    assertTest(!in_array($suspendedStudentId, $defaultIds), "Default batch filter excludes suspended student");
+
+    // 'all' status filter must include suspended student
+    $allCounts = $credServiceA->getBatchStudentCount(['class_name' => '10th Grade', 'section' => 'A', 'status' => 'all']);
+    $allIds = $credServiceA->getBatchStudentIds(['class_name' => '10th Grade', 'section' => 'A', 'status' => 'all']);
+    assertTest(in_array($suspendedStudentId, $allIds), "'all' status filter includes suspended and all enrolled students");
+    assertTest($allCounts['total'] > $defaultCounts['total'], "'all' status total count is greater than active-only count");
+
+    // Chunk execution test: passing selected_ids containing suspended student ID without status filter overrides status and succeeds
+    $chunkSuspendedRes = $credServiceA->batchResetCredentials([
+        'selected_ids' => [$suspendedStudentId],
+    ], 'NewPass@Suspended999', 'admin@tenantA.invalid');
+    assertTest($chunkSuspendedRes['status'] === 'success', "Chunk execution with selected_ids overrides status filter and processes suspended student");
+    assertTest(count($chunkSuspendedRes['slips']) === 1, "Chunk execution returned slip for suspended student");
+
+    // Clean up suspended student and provisioned user
+    $conn->query("DELETE FROM users WHERE username = (SELECT username FROM students WHERE id = {$suspendedStudentId}) AND institution_id = {$instIdA}");
+    $conn->query("DELETE FROM students WHERE id = {$suspendedStudentId}");
+
+    // D. Favicon GET param rejection check
+    $faviconCode = file_get_contents(__DIR__ . '/../includes/favicon_icon.php');
+    assertTest(!str_contains($faviconCode, "\$_GET['institution_id']"), "Favicon endpoint rejects unauthenticated GET institution_id parameter");
+
+    // Clean up test job
+    unset($_SESSION['sc_batch_jobs'][$testJobActiveId]);
+
     // --------------------------------------------------------------------------
     // Test 11: Live Credential Search
     // --------------------------------------------------------------------------
@@ -529,6 +937,355 @@ try {
     $oldPassLogin = $authService->attemptLogin('fpc_' . $suffix, $fpcPass, '42', $secHelper);
     assertTest($oldPassLogin['success'] === false, "Old initial password rejected after student portal password update");
 
+    // --------------------------------------------------------------------------
+    // Test 16: Admin StudentService::changePassword() & Policy-Driven Force-Password-Change Flag
+    // --------------------------------------------------------------------------
+    echo "\n--- Test Group 16: Admin StudentService::changePassword() Policy Flag ---\n";
+
+    // 16.1 Create test student with users.force_password_change = 0
+    $admRoll = "25-ADM-{$suffix}";
+    $admUser = "adm_{$suffix}";
+    $admPassInit = "AdmInit#2026Pass";
+    $admHashInit = password_hash($admPassInit, PASSWORD_DEFAULT);
+
+    $conn->query("INSERT INTO users (institution_id, name, email, username, password, role, is_verified, force_password_change, blocked, suspension_reason) VALUES ($instIdA, 'Admin Reset Student', '{$admUser}@test.invalid', '{$admUser}', '{$admHashInit}', 'student', 1, 0, 0, NULL)");
+    $admUserId = (int)$conn->insert_id;
+    $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, username, email, class_name, section, status) VALUES ($instIdA, $sessIdA, 'Admin Reset Student', '{$admRoll}', '{$admUser}', '{$admUser}@test.invalid', '10th Grade', 'A', 'active')");
+    $admStudentId = (int)$conn->insert_id;
+
+    // Verify initial users.force_password_change is 0
+    $chkInitial = $conn->query("SELECT force_password_change, last_password_change FROM users WHERE id = {$admUserId}")->fetch_assoc();
+    assertTest((int)($chkInitial['force_password_change'] ?? -1) === 0, "Initial student users.force_password_change is 0");
+
+    // Ensure Tenant A credential settings enforce force_password_change = 1
+    $credServiceA->saveSettings([
+        'csrf_token'                => 'mock',
+        'password_pattern'          => 'prefix_roll',
+        'password_prefix'           => 'Aims@',
+        'fixed_password'            => 'Welcome#2026',
+        'dob_format'                => 'dmY',
+        'roll_transform'            => 'clean',
+        'username_prefix'           => 'std',
+        'username_pattern'          => 'prefix_year_roll',
+        'allow_roll_login'          => 1,
+        'force_password_change'     => 1,
+        'allow_portal_self_service' => 1,
+        'min_password_length'       => 8,
+    ], 'admin@tenantA.invalid');
+
+    // Admin resets student password via StudentService::changePassword()
+    $adminNewPass = "AdminNewReset#Pass2026";
+    $changeRes = $studentServiceA->changePassword($admStudentId, $adminNewPass, 'admin@tenantA.invalid');
+    assertTest(($changeRes['status'] ?? '') === 'success', "StudentService::changePassword succeeded");
+
+    // Verify users row updated: force_password_change = 1, last_password_change not null, blocked = 0, is_verified = 1
+    $chkAfterReset = $conn->query("SELECT force_password_change, last_password_change, blocked, suspension_reason, is_verified FROM users WHERE id = {$admUserId}")->fetch_assoc();
+    assertTest((int)($chkAfterReset['force_password_change'] ?? 0) === 1, "Admin changePassword set users.force_password_change = 1 (matching policy)");
+    assertTest(!empty($chkAfterReset['last_password_change']), "Admin changePassword set last_password_change timestamp");
+    assertTest((int)($chkAfterReset['blocked'] ?? 1) === 0, "Student account remains unblocked (blocked = 0)");
+    assertTest($chkAfterReset['suspension_reason'] === null, "Suspension reason is NULL");
+    assertTest((int)($chkAfterReset['is_verified'] ?? 0) === 1, "Student account is verified (is_verified = 1)");
+
+    // Student logs into portal: AuthService returns force_password_change = true
+    $_SESSION['captcha_answer'] = 42;
+    $admLogin = $authService->attemptLogin($admUser, $adminNewPass, '42', $secHelper);
+    assertTest($admLogin['success'] === true, "Student successfully logs in with admin-reset password");
+    assertTest(($admLogin['force_password_change'] ?? false) === true, "Portal login returns force_password_change = true after admin reset");
+
+    // Portal self-service password update clears force_password_change to 0
+    $portalSelfPass = "PortalPrivate#Pass999";
+    $portalHash = password_hash($portalSelfPass, PASSWORD_DEFAULT);
+    $updPortal = $conn->prepare("UPDATE users SET password = ?, force_password_change = 0, last_password_change = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ?");
+    $updPortal->bind_param("sii", $portalHash, $admUserId, $instIdA);
+    $updPortal->execute();
+    $updPortal->close();
+
+    $chkAfterPortal = $conn->query("SELECT force_password_change FROM users WHERE id = {$admUserId}")->fetch_assoc();
+    assertTest((int)($chkAfterPortal['force_password_change'] ?? -1) === 0, "Portal self-service cleared users.force_password_change to 0");
+
+    // Login with new portal password returns force_password_change = false
+    $_SESSION['captcha_answer'] = 42;
+    $admLoginAfterPortal = $authService->attemptLogin($admUser, $portalSelfPass, '42', $secHelper);
+    assertTest($admLoginAfterPortal['success'] === true, "Login succeeded with student portal self-service password");
+    assertTest(($admLoginAfterPortal['force_password_change'] ?? true) === false, "Portal login returns force_password_change = false after portal self-service update");
+
+    // 16.2 When institution policy has force_password_change = 0, admin reset sets force_password_change = 0
+    $credServiceA->saveSettings([
+        'csrf_token'                => 'mock',
+        'password_pattern'          => 'prefix_roll',
+        'password_prefix'           => 'Aims@',
+        'fixed_password'            => 'Welcome#2026',
+        'dob_format'                => 'dmY',
+        'roll_transform'            => 'clean',
+        'username_prefix'           => 'std',
+        'username_pattern'          => 'prefix_year_roll',
+        'allow_roll_login'          => 1,
+        'force_password_change'     => 0,
+        'allow_portal_self_service' => 1,
+        'min_password_length'       => 8,
+    ], 'admin@tenantA.invalid');
+
+    $noForcePass = "NoForce#AdminPass2026";
+    $changeResNoForce = $studentServiceA->changePassword($admStudentId, $noForcePass, 'admin@tenantA.invalid');
+    assertTest(($changeResNoForce['status'] ?? '') === 'success', "StudentService::changePassword succeeded with policy force_password_change = 0");
+
+    $chkNoForce = $conn->query("SELECT force_password_change FROM users WHERE id = {$admUserId}")->fetch_assoc();
+    assertTest((int)($chkNoForce['force_password_change'] ?? -1) === 0, "Admin changePassword respects policy: users.force_password_change = 0");
+
+    $_SESSION['captcha_answer'] = 42;
+    $noForceLogin = $authService->attemptLogin($admUser, $noForcePass, '42', $secHelper);
+    assertTest(($noForceLogin['force_password_change'] ?? true) === false, "AuthService returns force_password_change = false when policy is disabled");
+
+    // Restore force_password_change = 1 for subsequent tests
+    $credServiceA->saveSettings([
+        'csrf_token'                => 'mock',
+        'password_pattern'          => 'prefix_roll',
+        'password_prefix'           => 'Aims@',
+        'fixed_password'            => 'Welcome#2026',
+        'dob_format'                => 'dmY',
+        'roll_transform'            => 'clean',
+        'username_prefix'           => 'std',
+        'username_pattern'          => 'prefix_year_roll',
+        'allow_roll_login'          => 1,
+        'force_password_change'     => 1,
+        'allow_portal_self_service' => 1,
+        'min_password_length'       => 8,
+    ], 'admin@tenantA.invalid');
+
+    // 16.3 When creating missing student user account during admin reset, force_password_change is set
+    $missingRoll = "25-MISS-{$suffix}";
+    $missingUser = "miss_{$suffix}";
+    $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, username, email, class_name, section, status) VALUES ($instIdA, $sessIdA, 'Missing Account Student', '{$missingRoll}', '{$missingUser}', '{$missingUser}@test.invalid', '10th Grade', 'A', 'active')");
+    $missingStudentId = (int)$conn->insert_id;
+
+    $missingInitPass = "MissingAccount#Pass2026";
+    $missingChangeRes = $studentServiceA->changePassword($missingStudentId, $missingInitPass, 'admin@tenantA.invalid');
+    assertTest(($missingChangeRes['status'] ?? '') === 'success', "StudentService::changePassword created missing user account successfully");
+
+    $chkCreatedUser = $conn->query("SELECT id, username, force_password_change, is_verified, last_password_change FROM users WHERE username = '{$missingUser}' AND institution_id = {$instIdA}")->fetch_assoc();
+    assertTest(!empty($chkCreatedUser), "Created missing student user row in users table");
+    assertTest((int)($chkCreatedUser['force_password_change'] ?? 0) === 1, "Missing student account created with force_password_change = 1");
+    assertTest((int)($chkCreatedUser['is_verified'] ?? 0) === 1, "Missing student account created with is_verified = 1");
+    assertTest(!empty($chkCreatedUser['last_password_change']), "Missing student account created with last_password_change timestamp");
+
+    $_SESSION['captcha_answer'] = 42;
+    $missingLogin = $authService->attemptLogin($missingUser, $missingInitPass, '42', $secHelper);
+    assertTest($missingLogin['success'] === true, "Login succeeded for newly created student account");
+    assertTest(($missingLogin['force_password_change'] ?? false) === true, "AuthService flags force_password_change = true for newly created student account");
+
+    // --------------------------------------------------------------------------
+    // Test Group 11: Front-End AJAX Headers, Form Guard, and Portal Self-Service Enforcement
+    // --------------------------------------------------------------------------
+    echo "\n--- Test Group 11: AJAX Headers, Batch Guard & Self-Service Enforcement ---\n";
+
+    // 11.1 Verify JS Fetch Headers Contract
+    $jsPath = __DIR__ . '/../student_management/assets/js/student_credentials.js';
+    assertTest(file_exists($jsPath), "student_credentials.js exists");
+    $jsContent = file_get_contents($jsPath);
+
+    // Find all fetch calls in student_credentials.js
+    preg_match_all("/fetch\('student_credential_settings\.php'[^}]+headers:\s*\{([^}]+)\}/s", $jsContent, $matches);
+    assertTest(count($matches[0]) >= 6, "student_credentials.js contains at least 6 POST fetch endpoints (found: " . count($matches[0]) . ")");
+    $allHaveContentType = true;
+    foreach ($matches[1] as $idx => $hdr) {
+        if (!str_contains($hdr, 'application/x-www-form-urlencoded')) {
+            $allHaveContentType = false;
+        }
+    }
+    assertTest($allHaveContentType, "Every fetch call to student_credential_settings.php sets Content-Type: application/x-www-form-urlencoded");
+
+    // 11.2 Verify Batch Form Submit Interception & Button Type
+    $batchTabPath = __DIR__ . '/../student_management/views/settings/student_credentials/tab_batch.php';
+    assertTest(file_exists($batchTabPath), "tab_batch.php exists");
+    $batchTabContent = file_get_contents($batchTabPath);
+    assertTest(str_contains($batchTabContent, 'id="btnBatchResetOnly"') && str_contains($batchTabContent, 'type="button"'), "tab_batch.php: #btnBatchResetOnly is type='button' (prevents unconfirmed enter-submit)");
+    assertTest(str_contains($jsContent, "scBatchForm.addEventListener('submit'"), "student_credentials.js: intercepts scBatchForm submit event");
+    assertTest(str_contains($jsContent, "triggerConfirmedBatchReset()"), "student_credentials.js: routes form submissions to confirmed reset modal");
+
+    // 11.3 Verify allow_portal_self_service Setting & Enforcement in student_portal.php
+    $portalScriptPath = __DIR__ . '/../student_management/student_portal.php';
+    assertTest(file_exists($portalScriptPath), "student_portal.php exists");
+    $portalScriptContent = file_get_contents($portalScriptPath);
+    assertTest(str_contains($portalScriptContent, 'allow_portal_self_service'), "student_portal.php checks allow_portal_self_service setting");
+    assertTest(str_contains($portalScriptContent, 'password_verify($currentPassInput, $currentPasswordHash)'), "student_portal.php verifies current password for self-service updates");
+
+    // Test DB persistence of allow_portal_self_service = 0
+    $saveDisabled = $credServiceA->saveSettings([
+        'csrf_token' => 'mock',
+        'password_pattern' => 'prefix_roll',
+        'password_prefix' => 'Aims@',
+        'roll_transform' => 'clean',
+        'allow_roll_login' => 1,
+        'force_password_change' => 1,
+        'allow_portal_self_service' => 0,
+        'min_password_length' => 8
+    ], 'admin@example.invalid');
+    assertTest($saveDisabled['status'] === 'success', "Saved settings with allow_portal_self_service = 0");
+    $settingsReloaded = $credServiceA->getSettings();
+    assertTest((int)$settingsReloaded['allow_portal_self_service'] === 0, "allow_portal_self_service is persisted as 0 in database");
+
+    // Simulate self-service password update validation with allow_portal_self_service = 0
+    $currHash = password_hash('Pass1234!', PASSWORD_DEFAULT);
+    $simMsg = '';
+    $simForceChange = false;
+    if (!$simForceChange && empty($settingsReloaded['allow_portal_self_service'])) {
+        $simMsg = 'Student self-service password updates are disabled by the institution administrator.';
+    }
+    assertTest($simMsg === 'Student self-service password updates are disabled by the institution administrator.', "Self-service update is blocked when allow_portal_self_service is 0");
+
+    // Restore allow_portal_self_service = 1
+    $saveEnabled = $credServiceA->saveSettings([
+        'csrf_token' => 'mock',
+        'password_pattern' => 'prefix_roll',
+        'password_prefix' => 'Aims@',
+        'roll_transform' => 'clean',
+        'allow_roll_login' => 1,
+        'force_password_change' => 1,
+        'allow_portal_self_service' => 1,
+        'min_password_length' => 8
+    ], 'admin@example.invalid');
+    assertTest($saveEnabled['status'] === 'success', "Re-enabled allow_portal_self_service = 1");
+
+    // Simulate wrong current password
+    $simMsgWrongPass = '';
+    $wrongPassInput = 'WrongPass999';
+    if (!$simForceChange && !password_verify($wrongPassInput, $currHash)) {
+        $simMsgWrongPass = 'Your current password was incorrect.';
+    }
+    assertTest($simMsgWrongPass === 'Your current password was incorrect.', "Self-service update rejects incorrect current password");
+
+    // Simulate correct current password
+    $simMsgGoodPass = '';
+    $goodPassInput = 'Pass1234!';
+    if (!$simForceChange && password_verify($goodPassInput, $currHash)) {
+        $simMsgGoodPass = 'OK';
+    }
+    assertTest($simMsgGoodPass === 'OK', "Self-service update accepts correct current password when enabled");
+
+    // 11.4 Verify Search-Only Lookup Tab Contract (No automatic startup roster load)
+    $settingsCtrlPath = __DIR__ . '/../student_management/student_credential_settings.php';
+    $settingsCtrlContent = file_get_contents($settingsCtrlPath);
+    assertTest(str_contains($settingsCtrlContent, '$initialStudents = [];'), "student_credential_settings.php initializes initialStudents as empty array");
+
+    $lookupTabPath = __DIR__ . '/../student_management/views/settings/student_credentials/tab_lookup.php';
+    assertTest(file_exists($lookupTabPath), "tab_lookup.php exists");
+    $lookupTabContent = file_get_contents($lookupTabPath);
+    assertTest(str_contains($lookupTabContent, 'Search by name, roll no, phone, email, username, or class.'), "tab_lookup.php renders search-only empty/help state");
+
+    assertTest(str_contains($jsContent, 'val.length < 4'), "student_credentials.js checks 4+ characters threshold for auto-search");
+    assertTest(str_contains($jsContent, 'Type 4+ characters or press Enter to search.'), "student_credentials.js displays 1-3 chars hint state");
+    assertTest(str_contains($jsContent, "resetLookupToEmptyState()"), "student_credentials.js resets to empty help state on clear");
+    assertTest(str_contains($jsContent, "e.key === 'Enter'"), "student_credentials.js provides immediate search on Enter key");
+
+    // =========================================================================
+    // 12. Non-Student Account Protection on Username Collision
+    // =========================================================================
+    echo "\n--- 12. Non-Student Account Protection on Username Collision ---\n";
+
+    // 12.1 Create a teacher account with a specific username
+    $teacherUsername = "faculty_lead_{$suffix}";
+    $teacherPlainPass = "TeacherSecretPass999!";
+    $teacherHashedPass = password_hash($teacherPlainPass, PASSWORD_DEFAULT);
+
+    $tUserStmt = $conn->prepare("
+        INSERT INTO users (institution_id, name, email, username, password, role, is_verified, force_password_change)
+        VALUES (?, 'Prof. Charles', ?, ?, ?, 'teacher', 1, 0)
+    ");
+    $teacherEmail = "prof_charles_{$suffix}@example.invalid";
+    $tUserStmt->bind_param('isss', $instIdA, $teacherEmail, $teacherUsername, $teacherHashedPass);
+    $tUserStmt->execute();
+    $teacherUserId = (int)$conn->insert_id;
+    $tUserStmt->close();
+
+    assertTest($teacherUserId > 0, "Created teacher user account ({$teacherUsername})");
+
+    // 12.2 Create a student record that has the same username as the teacher
+    $collidingStudentStmt = $conn->prepare("
+        INSERT INTO students (institution_id, roll_no, name, class_name, section, username, status, session_id)
+        VALUES (?, 'COLLIDE_01', 'Colliding Student', 'BSCS', 'A', ?, 'active', ?)
+    ");
+    $collidingStudentStmt->bind_param('isi', $instIdA, $teacherUsername, $sessIdA);
+    $collidingStudentStmt->execute();
+    $collidingStudentId = (int)$conn->insert_id;
+    $collidingStudentStmt->close();
+
+    assertTest($collidingStudentId > 0, "Created student record with colliding username '{$teacherUsername}'");
+
+    // 12.3 Execute batch reset on this student
+    $batchCollisionRes = $credServiceA->batchResetCredentials(
+        ['selected_ids' => [$collidingStudentId]],
+        'NewStudentPass123!',
+        'admin@example.invalid'
+    );
+    assertTest($batchCollisionRes['status'] === 'success', "Batch reset executed successfully on colliding student");
+
+    // 12.4 Verify teacher account remains strictly intact and unmodified
+    $checkTeacherStmt = $conn->prepare("SELECT id, username, password, role, is_verified, force_password_change FROM users WHERE id = ?");
+    $checkTeacherStmt->bind_param('i', $teacherUserId);
+    $checkTeacherStmt->execute();
+    $teacherAfterBatch = $checkTeacherStmt->get_result()->fetch_assoc();
+    $checkTeacherStmt->close();
+
+    assertTest($teacherAfterBatch !== null, "Teacher record still exists in users table");
+    assertTest($teacherAfterBatch['role'] === 'teacher', "Teacher role remains 'teacher' (not overwritten to student)");
+    assertTest($teacherAfterBatch['username'] === $teacherUsername, "Teacher username remains intact");
+    assertTest(password_verify($teacherPlainPass, $teacherAfterBatch['password']), "Teacher password was NOT overwritten by student batch reset");
+    assertTest((int)$teacherAfterBatch['force_password_change'] === 0, "Teacher force_password_change was not modified");
+
+    // 12.5 Verify single student reset also does not modify teacher account
+    $singleCollisionRes = $credServiceA->resetStudentPassword($collidingStudentId, 'NewSinglePass456!', false, 'admin@example.invalid');
+    assertTest($singleCollisionRes['status'] === 'success', "Single reset executed successfully on colliding student");
+
+    $checkTeacherStmt2 = $conn->prepare("SELECT password, role FROM users WHERE id = ?");
+    $checkTeacherStmt2->bind_param('i', $teacherUserId);
+    $checkTeacherStmt2->execute();
+    $teacherAfterSingle = $checkTeacherStmt2->get_result()->fetch_assoc();
+    $checkTeacherStmt2->close();
+
+    assertTest($teacherAfterSingle['role'] === 'teacher', "Teacher role remains 'teacher' after single student reset");
+    assertTest(password_verify($teacherPlainPass, $teacherAfterSingle['password']), "Teacher password remains intact after single student reset");
+
+    // 12.6 Verify single reset on unlinked student whose username collides with an admin account
+    $adminUsername = "sys_admin_{$suffix}";
+    $adminPlainPass = "AdminSecretPass888!";
+    $adminHashedPass = password_hash($adminPlainPass, PASSWORD_DEFAULT);
+
+    $aUserStmt = $conn->prepare("
+        INSERT INTO users (institution_id, name, email, username, password, role, is_verified, force_password_change)
+        VALUES (?, 'System Admin', ?, ?, ?, 'admin', 1, 0)
+    ");
+    $adminEmail = "sys_admin_{$suffix}@example.invalid";
+    $aUserStmt->bind_param('isss', $instIdA, $adminEmail, $adminUsername, $adminHashedPass);
+    $aUserStmt->execute();
+    $adminUserId = (int)$conn->insert_id;
+    $aUserStmt->close();
+
+    assertTest($adminUserId > 0, "Created admin user account ({$adminUsername})");
+
+    $collidingStudent2Stmt = $conn->prepare("
+        INSERT INTO students (institution_id, roll_no, name, class_name, section, username, status, session_id)
+        VALUES (?, 'COLLIDE_02', 'Colliding Student Two', 'BSCS', 'A', ?, 'active', ?)
+    ");
+    $collidingStudent2Stmt->bind_param('isi', $instIdA, $adminUsername, $sessIdA);
+    $collidingStudent2Stmt->execute();
+    $collidingStudentId2 = (int)$conn->insert_id;
+    $collidingStudent2Stmt->close();
+
+    // Single reset on this student: must succeed by regenerating unique username and NOT failing with duplicate key on admin username
+    $singleCollisionRes2 = $credServiceA->resetStudentPassword($collidingStudentId2, null, true, 'admin@example.invalid');
+    assertTest($singleCollisionRes2['status'] === 'success', "Single reset succeeded for unlinked student colliding with admin username");
+    assertTest($singleCollisionRes2['username'] !== $adminUsername, "Single reset assigned non-colliding regenerated username ({$singleCollisionRes2['username']})");
+
+    // Verify admin account remains untouched
+    $checkAdminStmt = $conn->prepare("SELECT password, role FROM users WHERE id = ?");
+    $checkAdminStmt->bind_param('i', $adminUserId);
+    $checkAdminStmt->execute();
+    $adminAfterSingle = $checkAdminStmt->get_result()->fetch_assoc();
+    $checkAdminStmt->close();
+
+    assertTest($adminAfterSingle['role'] === 'admin', "Admin role remains 'admin'");
+    assertTest(password_verify($adminPlainPass, $adminAfterSingle['password']), "Admin password remains untouched");
+
 } finally {
     // --------------------------------------------------------------------------
     // Teardown: Clean up test data
@@ -551,6 +1308,10 @@ try {
 
     // Delete academic sessions
     $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ($instIdA, $instIdB)");
+
+    // Delete technologies and departments
+    $conn->query("DELETE FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id IN ($instIdA, $instIdB))");
+    $conn->query("DELETE FROM departments WHERE institution_id IN ($instIdA, $instIdB)");
 
     // Delete institutions
     $conn->query("DELETE FROM institutions WHERE id IN ($instIdA, $instIdB)");

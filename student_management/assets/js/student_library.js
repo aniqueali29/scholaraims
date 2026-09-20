@@ -57,40 +57,32 @@
         }
     }
 
-    if (window.studentLibraryHandlersBound) return;
-    window.studentLibraryHandlersBound = true;
+    if (typeof $ !== 'undefined') {
+        $(document).off('.studentLibrary');
 
-    document.addEventListener('click', function(e) {
-        const tabBtn = e.target.closest('.library-nav-tab[data-tab]');
-        if (tabBtn) {
-            switchLibraryTab(tabBtn.dataset.tab);
-            return;
-        }
+        $(document).on('click.studentLibrary', '.library-nav-tab[data-tab]', function() {
+            switchLibraryTab(this.dataset.tab);
+        });
 
-        const resBtn = e.target.closest('.js-reserve-btn[data-book-id]');
-        if (resBtn) {
-            const bookId = parseInt(resBtn.dataset.bookId, 10);
+        $(document).on('click.studentLibrary', '.js-reserve-btn[data-book-id]', function() {
+            const bookId = parseInt(this.dataset.bookId, 10);
             if (bookId) reserveBook(bookId);
-        }
-    });
+        });
 
-    document.addEventListener('submit', function(e) {
-        if (e.target?.matches('#studentLibFilter')) {
+        $(document).on('submit.studentLibrary', '#studentLibFilter', function(e) {
             e.preventDefault();
             applyStudentLibFilters();
-        }
-    });
+        });
 
-    document.addEventListener('keydown', function(e) {
-        if (e.target?.matches('#libSearch') && e.key === 'Enter') {
-            e.preventDefault();
-            applyStudentLibFilters();
-        }
-    });
+        $(document).on('keydown.studentLibrary', '#libSearch', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                applyStudentLibFilters();
+            }
+        });
 
-    document.addEventListener('change', function(e) {
-        if (e.target?.matches('#libCategory')) {
+        $(document).on('change.studentLibrary', '#libCategory', function() {
             applyStudentLibFilters();
-        }
-    });
+        });
+    }
 })();

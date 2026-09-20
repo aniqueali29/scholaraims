@@ -99,7 +99,7 @@
                             <label class="sc-form-label" for="sc_password_prefix">Password Prefix</label>
                             <input type="text" class="sc-input" id="sc_password_prefix" name="password_prefix"
                                    value="<?= htmlspecialchars($settings['password_prefix'], ENT_QUOTES, 'UTF-8'); ?>"
-                                   placeholder="e.g. Std@, Jpi#" maxlength="30">
+                                   placeholder="e.g. Std@, Pass#" maxlength="30">
                             <div class="sc-form-hint">Used in Prefix + Roll pattern</div>
                         </div>
 
@@ -170,7 +170,7 @@
                             <label class="sc-form-label" for="sc_username_prefix">Username Prefix</label>
                             <input type="text" class="sc-input" id="sc_username_prefix" name="username_prefix"
                                    value="<?= htmlspecialchars($settings['username_prefix'], ENT_QUOTES, 'UTF-8'); ?>"
-                                   placeholder="e.g. std, jpi, aims" maxlength="20">
+                                   placeholder="e.g. std, stu, aims" maxlength="20">
                             <div class="sc-form-hint">Lowercase alphanumeric prefix for portal usernames</div>
                         </div>
                     </div>
@@ -189,7 +189,7 @@
     <div class="col-lg-4">
         <div class="sc-preview-widget">
             <div class="sc-preview-header">
-                <h6 class="sc-preview-title">
+                <h6 class="sc-preview-title text-white">
                     <i class="ti ti-eye"></i> Live Policy Preview
                 </h6>
             </div>

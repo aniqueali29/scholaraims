@@ -92,10 +92,8 @@
     const csvRowCount = document.getElementById('csvVisibleRowCount');
 
     if (csvSearchInput && csvTable) {
-        csvSearchInput.addEventListener('keydown', function (event) {
-            if (event.key !== 'Enter') return;
-            event.preventDefault();
-            const query = this.value.toLowerCase().trim();
+        function filterCsvRows() {
+            const query = csvSearchInput.value.toLowerCase().trim();
             const rows = csvTable.querySelectorAll('tbody tr');
             let visibleCount = 0;
 
@@ -108,6 +106,20 @@
 
             if (csvRowCount) {
                 csvRowCount.textContent = `${visibleCount} records visible`;
+            }
+        }
+
+        let searchDebounceTimer = null;
+        csvSearchInput.addEventListener('input', function () {
+            clearTimeout(searchDebounceTimer);
+            searchDebounceTimer = setTimeout(filterCsvRows, 150);
+        });
+
+        csvSearchInput.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                clearTimeout(searchDebounceTimer);
+                filterCsvRows();
             }
         });
     }

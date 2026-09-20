@@ -57,6 +57,11 @@ try {
     exit(1);
 }
 
+if (!class_exists('ZipArchive')) {
+    echo "[SKIP] PHP extension 'zip' (ZipArchive) is not loaded in CLI environment.\n";
+    exit(0);
+}
+
 $tmpZip = tempnam(sys_get_temp_dir(), 'sa_backup_');
 file_put_contents($tmpZip, $zipBytes);
 

@@ -231,23 +231,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         case 'record_payment':
             $invoiceId = intval($_POST['invoice_id'] ?? 0);
             $amount = round(floatval($_POST['amount'] ?? 0), 2);
-            $balStmt = $conn->prepare("SELECT ROUND(total_amount - paid_amount, 2) AS balance FROM fee_invoices WHERE id = ? AND institution_id = ?");
-            if (!$balStmt) {
-                $response = ['status' => 'error', 'message' => 'Could not validate voucher balance.'];
-                break;
-            }
-            $balStmt->bind_param("ii", $invoiceId, $institution_id);
-            $balStmt->execute();
-            $balance = $balStmt->get_result()->fetch_assoc()['balance'] ?? null;
-            $balStmt->close();
-            if ($balance === null) {
-                $response = ['status' => 'error', 'message' => 'Invoice not found or access denied.'];
-                break;
-            }
-            if (abs($amount - round((float)$balance, 2)) > 0.005) {
-                $response = ['status' => 'error', 'message' => 'Payment amount must match the voucher balance exactly.'];
-                break;
-            }
             $response = $feeService->recordPayment(
                 $invoiceId,
                 $amount,

@@ -29,6 +29,11 @@ if (!$archive || !is_file($archive)) {
     exit(1);
 }
 
+if (!class_exists('ZipArchive')) {
+    echo "[SKIP] PHP extension 'zip' (ZipArchive) is not loaded in CLI environment.\n";
+    exit(0);
+}
+
 $tmpRoot = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'sa_restore_drill_' . bin2hex(random_bytes(5));
 $tmpZip = $tmpRoot . DIRECTORY_SEPARATOR . 'payload.zip';
 $extractDir = $tmpRoot . DIRECTORY_SEPARATOR . 'extract';

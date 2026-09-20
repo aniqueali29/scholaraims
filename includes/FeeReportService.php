@@ -37,7 +37,7 @@ class FeeReportService {
                 'category'       => 'collections',
                 'category_label' => 'Collections',
                 'title'          => 'Daily Cash Collection Register',
-                'subtitle'       => 'Real-time cashier shift collection audit with FoxPro-parity year breakdown and payment method tracking.',
+                'subtitle'       => 'Real-time cashier shift collection audit with academic year breakdown and payment method tracking.',
                 'icon'           => 'fas fa-cash-register',
                 'icon_color'     => 'success',
                 'legacy_tabs'    => ['daily_cash'],
@@ -3046,7 +3046,7 @@ class FeeReportService {
      * Priority:
      * 1. Configured active classes from `academic_classes` and `academic_class_sections`
      * 2. Active student classes from `students` scoped to institution & session
-     * 3. Safe FoxPro / DAE fallback ('1st Year', '2nd Year', '3rd Year') if no classes exist.
+     * 3. Standard academic year fallback ('1st Year', '2nd Year', '3rd Year') if no classes exist.
      *
      * @param mysqli $conn
      * @param int $institutionId
@@ -3104,7 +3104,7 @@ class FeeReportService {
             }
         }
 
-        // 3. Fallback: FoxPro / DAE 3-year baseline if still empty
+        // 3. Fallback: Standard 3-year academic baseline if still empty
         if (empty($rawClasses)) {
             $rawClasses = ['1st Year', '2nd Year', '3rd Year'];
         }
@@ -3128,5 +3128,52 @@ class FeeReportService {
         }
 
         return $options;
+    }
+
+    /**
+     * Retrieve academic sessions for report filter header
+     */
+    public static function getAcademicSessions(mysqli $conn, int $institutionId): array {
+        $sessions = [];
+        $stmt = $conn->prepare("SELECT id, name, session_name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC, id DESC");
+        if ($stmt) {
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $sessions[] = [
+                    'id'         => (int)$row['id'],
+                    'name'       => !empty($row['name']) ? $row['name'] : (!empty($row['session_name']) ? $row['session_name'] : 'Session #' . $row['id']),
+                    'is_active'  => (int)($row['is_active'] ?? 0),
+                    'start_date' => $row['start_date'] ?? null,
+                    'end_date'   => $row['end_date'] ?? null,
+                ];
+            }
+            $stmt->close();
+        }
+        return $sessions;
+    }
+
+    /**
+     * Retrieve available technologies/programs for fee report filters
+     */
+    public static function getAvailableTechnologies(mysqli $conn, int $institutionId): array {
+        $technologies = [];
+        $stmt = $conn->prepare("
+            SELECT t.id, t.name, t.dept_id
+            FROM technologies t
+            JOIN departments d ON t.dept_id = d.id AND d.institution_id = ?
+            ORDER BY t.name ASC
+        ");
+        if ($stmt) {
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $technologies[] = ['id' => (int)$row['id'], 'name' => $row['name']];
+            }
+            $stmt->close();
+        }
+        return $technologies;
     }
 }

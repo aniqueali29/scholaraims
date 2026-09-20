@@ -371,14 +371,11 @@ class StudentCredentialService {
         $limit = max(1, min($limit, 100));
 
         $sql = "
-            SELECT s.id, s.roll_no, s.name, s.class_name, s.section, s.username, s.status, s.email, s.phone, s.dob,
+            SELECT s.id, s.roll_no, s.name, s.class_name, s.section, s.username, s.status,
+                   COALESCE(NULLIF(s.email, ''), u.email) AS email, s.phone, s.dob,
                    u.id AS user_id, u.blocked, u.suspension_reason, u.force_password_change, u.last_password_change, u.created_at AS user_created_at
             FROM students s
-            LEFT JOIN users u ON (
-                u.institution_id = s.institution_id 
-                AND u.role = 'student'
-                AND (u.username = s.username OR (s.email IS NOT NULL AND s.email != '' AND u.email = s.email))
-            )
+            " . self::getUserJoinClause() . "
             WHERE s.institution_id = ?
         ";
 
@@ -387,8 +384,26 @@ class StudentCredentialService {
 
         if (!empty($cleanQuery)) {
             $like = '%' . $cleanQuery . '%';
-            $sql .= " AND (s.roll_no LIKE ? OR s.name LIKE ? OR s.username LIKE ? OR s.class_name LIKE ?)";
-            $types .= "ssss";
+            $cleanUnpunctuated = str_replace(['-', ' ', '_'], '', $cleanQuery);
+            $cleanLike = '%' . $cleanUnpunctuated . '%';
+
+            $sql .= " AND (
+                s.roll_no LIKE ?
+                OR REPLACE(REPLACE(REPLACE(s.roll_no, '-', ''), ' ', ''), '_', '') LIKE ?
+                OR s.name LIKE ?
+                OR s.username LIKE ?
+                OR s.class_name LIKE ?
+                OR s.section LIKE ?
+                OR s.email LIKE ?
+                OR u.email LIKE ?
+                OR s.phone LIKE ?
+            )";
+            $types .= "sssssssss";
+            $params[] = $like;
+            $params[] = $cleanLike;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
             $params[] = $like;
             $params[] = $like;
             $params[] = $like;
@@ -462,18 +477,32 @@ class StudentCredentialService {
 
         $this->conn->begin_transaction();
         try {
-            // Check if user account exists
+            if (empty($username)) {
+                $username = $this->generateUsername($student['roll_no'], $student['name'], $settings);
+                $syncS = $this->conn->prepare("UPDATE students SET username = ? WHERE id = ? AND institution_id = ?");
+                if (!$syncS) {
+                    throw new RuntimeException('Failed to prepare student username sync.');
+                }
+                $syncS->bind_param("sii", $username, $studentId, $this->institutionId);
+                if (!$syncS->execute()) {
+                    throw new RuntimeException('Failed to assign student username: ' . $syncS->error);
+                }
+                $syncS->close();
+            }
+
+            // Check if user account exists (prefer username match first, then email match)
             $u_find = $this->conn->prepare("
                 SELECT id FROM users 
                 WHERE institution_id = ? AND role = 'student'
                   AND ((username = ? AND ? != '') OR (email = ? AND ? != ''))
+                ORDER BY (CASE WHEN username = ? AND ? != '' THEN 0 ELSE 1 END) ASC
                 LIMIT 1
             ");
             if (!$u_find) {
                 throw new RuntimeException('Failed to prepare user lookup.');
             }
             $email = trim((string)($student['email'] ?? ''));
-            $u_find->bind_param("issss", $this->institutionId, $username, $username, $email, $email);
+            $u_find->bind_param("issssss", $this->institutionId, $username, $username, $email, $email, $username, $username);
             if (!$u_find->execute()) {
                 throw new RuntimeException('Failed to lookup student user account.');
             }
@@ -483,33 +512,44 @@ class StudentCredentialService {
             if ($existingUser) {
                 $u_upd = $this->conn->prepare("
                     UPDATE users
-                    SET password = ?, blocked = 0, suspension_reason = NULL,
+                    SET password = ?, username = ?, blocked = 0, suspension_reason = NULL, is_verified = 1,
                         force_password_change = ?, last_password_change = CURRENT_TIMESTAMP
-                    WHERE id = ? AND institution_id = ?
+                    WHERE id = ? AND institution_id = ? AND role = 'student'
                 ");
                 if (!$u_upd) {
                     throw new RuntimeException('Failed to prepare student user password update.');
                 }
                 $userId = (int)$existingUser['id'];
-                $u_upd->bind_param("siii", $hashed, $forceChange, $userId, $this->institutionId);
-                if (!$u_upd->execute() || $u_upd->affected_rows !== 1) {
-                    throw new RuntimeException('Failed to update student user password.');
+                $u_upd->bind_param("ssiii", $hashed, $username, $forceChange, $userId, $this->institutionId);
+                if (!$u_upd->execute()) {
+                    throw new RuntimeException('Failed to update student user password: ' . $u_upd->error);
                 }
                 $u_upd->close();
             } else {
-                // Re-create user account if missing
-                if (empty($username)) {
+                // If username is already held by a non-student account (staff/admin/teacher), regenerate a unique student username
+                $chkTaken = $this->conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+                if (!$chkTaken) {
+                    throw new RuntimeException('Failed to prepare username uniqueness check.');
+                }
+                $chkTaken->bind_param("s", $username);
+                $chkTaken->execute();
+                $isTaken = $chkTaken->get_result()->num_rows > 0;
+                $chkTaken->close();
+
+                if ($isTaken) {
                     $username = $this->generateUsername($student['roll_no'], $student['name'], $settings);
                     $syncS = $this->conn->prepare("UPDATE students SET username = ? WHERE id = ? AND institution_id = ?");
                     if (!$syncS) {
                         throw new RuntimeException('Failed to prepare student username sync.');
                     }
                     $syncS->bind_param("sii", $username, $studentId, $this->institutionId);
-                    if (!$syncS->execute() || $syncS->affected_rows !== 1) {
-                        throw new RuntimeException('Failed to assign student username.');
+                    if (!$syncS->execute()) {
+                        throw new RuntimeException('Failed to sync regenerated student username: ' . $syncS->error);
                     }
                     $syncS->close();
                 }
+
+                // Re-create user account if missing
                 $user_email = !empty($student['email']) ? $student['email'] : null;
                 $ins_u = $this->conn->prepare("
                     INSERT INTO users (institution_id, name, email, username, password, role, is_verified, force_password_change, last_password_change)
@@ -520,7 +560,7 @@ class StudentCredentialService {
                 }
                 $ins_u->bind_param("issssi", $this->institutionId, $student['name'], $user_email, $username, $hashed, $forceChange);
                 if (!$ins_u->execute()) {
-                    throw new RuntimeException('Failed to create student user account.');
+                    throw new RuntimeException('Failed to create student user account: ' . $ins_u->error);
                 }
                 $ins_u->close();
             }
@@ -549,6 +589,162 @@ class StudentCredentialService {
     }
 
     /**
+     * Get deterministic student-to-user LEFT JOIN SQL clause.
+     * Prevents duplicate student rows when legacy data has divergent username and email matches.
+     */
+    public static function getUserJoinClause(): string {
+        return "LEFT JOIN users u ON u.id = COALESCE(
+            (SELECT u1.id FROM users u1 WHERE u1.institution_id = s.institution_id AND u1.role = 'student' AND s.username IS NOT NULL AND s.username != '' AND u1.username = s.username LIMIT 1),
+            (SELECT u2.id FROM users u2 WHERE u2.institution_id = s.institution_id AND u2.role = 'student' AND s.email IS NOT NULL AND s.email != '' AND u2.email = s.email LIMIT 1)
+        )";
+    }
+
+    /**
+     * Build parameterized WHERE conditions, types, and bind parameters for student credential queries.
+     *
+     * @param int $institutionId
+     * @param array $filters Supported keys: student_id, session_id, technology_id, class_name, section, selected_ids, status, uninitialized_only
+     * @return array{where_sql: string, types: string, params: array}
+     */
+    public static function buildCredentialFilterConditions(int $institutionId, array $filters): array {
+        $conditions = ["s.institution_id = ?"];
+        $params = [$institutionId];
+        $types = "i";
+
+        if (!empty($filters['student_id'])) {
+            $conditions[] = "s.id = ?";
+            $params[] = (int)$filters['student_id'];
+            $types .= "i";
+        }
+        if (!empty($filters['session_id'])) {
+            $conditions[] = "s.session_id = ?";
+            $params[] = (int)$filters['session_id'];
+            $types .= "i";
+        }
+        if (!empty($filters['technology_id'])) {
+            $conditions[] = "s.technology_id = ?";
+            $params[] = (int)$filters['technology_id'];
+            $types .= "i";
+        }
+        if (!empty($filters['class_name'])) {
+            $conditions[] = "s.class_name = ?";
+            $params[] = trim((string)$filters['class_name']);
+            $types .= "s";
+        }
+        if (!empty($filters['section'])) {
+            $conditions[] = "s.section = ?";
+            $params[] = trim((string)$filters['section']);
+            $types .= "s";
+        }
+
+        // Selected specific IDs override all enrollment status filters (e.g. for chunked batch execution)
+        if (!empty($filters['selected_ids']) && is_array($filters['selected_ids'])) {
+            $cleanIds = array_filter(array_map('intval', $filters['selected_ids']), fn($id) => $id > 0);
+            if (!empty($cleanIds)) {
+                $conditions[] = "s.id IN (" . implode(',', $cleanIds) . ")";
+            }
+        } else {
+            if (!empty($filters['status'])) {
+                if (trim((string)$filters['status']) === 'all') {
+                    // Include all statuses
+                } else {
+                    $conditions[] = "s.status = ?";
+                    $params[] = trim((string)$filters['status']);
+                    $types .= "s";
+                }
+            } else {
+                $conditions[] = "s.status IN ('active', 'pending_payment')";
+            }
+        }
+
+        if (!empty($filters['uninitialized_only'])) {
+            $conditions[] = "(u.id IS NULL OR s.username IS NULL OR s.username = '' OR u.password IS NULL OR u.password = '')";
+        }
+
+        return [
+            'where_sql' => implode(" AND ", $conditions),
+            'types'     => $types,
+            'params'    => $params,
+        ];
+    }
+
+    /**
+     * Get pre-reset matched student counts (total, uninitialized, already initialized)
+     */
+    public function getBatchStudentCount(array $filters): array {
+        $filterMeta = self::buildCredentialFilterConditions($this->institutionId, $filters);
+        $userJoin = self::getUserJoinClause();
+
+        $sql = "
+            SELECT COUNT(*) AS total_count,
+                   SUM(CASE WHEN (u.id IS NULL OR s.username IS NULL OR s.username = '' OR u.password IS NULL OR u.password = '') THEN 1 ELSE 0 END) AS uninitialized_count
+            FROM students s
+            {$userJoin}
+            WHERE {$filterMeta['where_sql']}
+        ";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return ['total' => 0, 'uninitialized' => 0, 'initialized' => 0];
+        }
+
+        $stmt->bind_param($filterMeta['types'], ...$filterMeta['params']);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return ['total' => 0, 'uninitialized' => 0, 'initialized' => 0];
+        }
+
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        $total = (int)($res['total_count'] ?? 0);
+        $uninitialized = (int)($res['uninitialized_count'] ?? 0);
+        $initialized = max(0, $total - $uninitialized);
+
+        return [
+            'total'         => $total,
+            'uninitialized' => $uninitialized,
+            'initialized'   => $initialized,
+        ];
+    }
+
+    /**
+     * Get ordered list of matching student IDs for chunked execution
+     */
+    public function getBatchStudentIds(array $filters): array {
+        $filterMeta = self::buildCredentialFilterConditions($this->institutionId, $filters);
+        $userJoin = self::getUserJoinClause();
+
+        $sql = "
+            SELECT s.id
+            FROM students s
+            {$userJoin}
+            WHERE {$filterMeta['where_sql']}
+            ORDER BY s.class_name ASC, s.section ASC, s.roll_no ASC
+        ";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return [];
+        }
+
+        $stmt->bind_param($filterMeta['types'], ...$filterMeta['params']);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return [];
+        }
+
+        $res = $stmt->get_result();
+        $ids = [];
+        while ($row = $res->fetch_assoc()) {
+            $ids[] = (int)$row['id'];
+        }
+        $stmt->close();
+
+        return $ids;
+    }
+
+    /**
      * Batch reset student credentials by class/section/technology and export CSV + printable slips
      */
     public function batchResetCredentials(array $filters, ?string $overridePassword, string $userEmail): array {
@@ -563,55 +759,17 @@ class StudentCredentialService {
                 ];
             }
         }
-
-        $conditions = ["s.institution_id = ?"];
-        $types = "i";
-        $params = [$this->institutionId];
-
-        if (!empty($filters['session_id'])) {
-            $conditions[] = "s.session_id = ?";
-            $types .= "i";
-            $params[] = (int)$filters['session_id'];
-        }
-        if (!empty($filters['technology_id'])) {
-            $conditions[] = "s.technology_id = ?";
-            $types .= "i";
-            $params[] = (int)$filters['technology_id'];
-        }
-        if (!empty($filters['class_name'])) {
-            $conditions[] = "s.class_name = ?";
-            $types .= "s";
-            $params[] = trim($filters['class_name']);
-        }
-        if (!empty($filters['section'])) {
-            $conditions[] = "s.section = ?";
-            $types .= "s";
-            $params[] = trim($filters['section']);
-        }
-        if (!empty($filters['status'])) {
-            $conditions[] = "s.status = ?";
-            $types .= "s";
-            $params[] = trim($filters['status']);
-        } else {
-            $conditions[] = "s.status IN ('active', 'pending_payment')";
-        }
-
-        // Selected specific IDs override
-        if (!empty($filters['selected_ids']) && is_array($filters['selected_ids'])) {
-            $cleanIds = array_filter(array_map('intval', $filters['selected_ids']), fn($id) => $id > 0);
-            if (!empty($cleanIds)) {
-                $conditions = ["s.institution_id = ?", "s.id IN (" . implode(',', $cleanIds) . ")"];
-                $types = "i";
-                $params = [$this->institutionId];
-            }
-        }
+        $filterMeta = self::buildCredentialFilterConditions($this->institutionId, $filters);
+        $userJoin = self::getUserJoinClause();
 
         $sql = "
             SELECT s.id, s.roll_no, s.name, s.class_name, s.section, s.username, s.email, s.dob,
+                   u.id AS user_id,
                    inst.institution_name AS institution_name
             FROM students s
             JOIN institutions inst ON inst.id = s.institution_id
-            WHERE " . implode(" AND ", $conditions) . "
+            {$userJoin}
+            WHERE {$filterMeta['where_sql']}
             ORDER BY s.class_name ASC, s.section ASC, s.roll_no ASC
         ";
 
@@ -620,7 +778,7 @@ class StudentCredentialService {
             return ['status' => 'error', 'message' => 'Failed to prepare batch query: ' . $this->conn->error];
         }
 
-        $stmt->bind_param($types, ...$params);
+        $stmt->bind_param($filterMeta['types'], ...$filterMeta['params']);
         if (!$stmt->execute()) {
             $err = $stmt->error;
             $stmt->close();
@@ -644,12 +802,11 @@ class StudentCredentialService {
 
         $this->conn->begin_transaction();
         try {
-            $u_upd = $this->conn->prepare("
+            $u_upd_id = $this->conn->prepare("
                 UPDATE users
-                SET password = ?, blocked = 0, suspension_reason = NULL,
+                SET password = ?, username = ?, blocked = 0, suspension_reason = NULL, is_verified = 1,
                     force_password_change = ?, last_password_change = CURRENT_TIMESTAMP
-                WHERE institution_id = ? AND role = 'student'
-                  AND username = ?
+                WHERE id = ? AND institution_id = ? AND role = 'student'
             ");
 
             $sync_stmt = $this->conn->prepare("
@@ -661,51 +818,66 @@ class StudentCredentialService {
                 VALUES (?, ?, ?, ?, ?, 'student', 1, ?, CURRENT_TIMESTAMP)
             ");
 
-            if (!$u_upd || !$sync_stmt || !$ins_user) {
+            $chk_user = $this->conn->prepare("SELECT id, role FROM users WHERE username = ? AND institution_id = ? LIMIT 1");
+
+            if (!$u_upd_id || !$sync_stmt || !$ins_user || !$chk_user) {
                 throw new RuntimeException('Failed to prepare batch credential reset statements.');
             }
+
+            $batchCost = 10;
 
             foreach ($students as $stu) {
                 $plainPass = !empty($overridePassword) 
                     ? trim($overridePassword) 
                     : $this->generateDefaultPassword($stu, $settings);
 
-                $hashedPass = password_hash($plainPass, PASSWORD_DEFAULT);
+                // Run bcrypt per-user to ensure each student receives a cryptographically unique salt
+                $hashedPass = password_hash($plainPass, PASSWORD_DEFAULT, ['cost' => $batchCost]);
+
                 $username = trim((string)($stu['username'] ?? ''));
 
                 if (empty($username)) {
                     $username = $this->generateUsername($stu['roll_no'], $stu['name'], $settings);
-                    $sync_stmt->bind_param("sii", $username, $stu['id'], $this->institutionId);
-                    if (!$sync_stmt->execute() || $sync_stmt->affected_rows !== 1) {
-                        throw new RuntimeException('Failed to assign username for ' . $stu['roll_no'] . '.');
-                    }
+                }
+                $sync_stmt->bind_param("sii", $username, $stu['id'], $this->institutionId);
+                if (!$sync_stmt->execute()) {
+                    throw new RuntimeException('Failed to sync student username for ' . $stu['roll_no'] . ': ' . $sync_stmt->error);
                 }
 
-                // Update user password
-                $u_upd->bind_param("siis", $hashedPass, $forceChange, $this->institutionId, $username);
-                if (!$u_upd->execute()) {
-                    throw new RuntimeException('Failed to update password for ' . $stu['roll_no'] . '.');
-                }
+                $targetUserId = !empty($stu['user_id']) ? (int)$stu['user_id'] : 0;
 
-                if ($u_upd->affected_rows === 0) {
-                    // Check if account exists by username
-                    $chk = $this->conn->prepare("SELECT id FROM users WHERE username = ? AND institution_id = ? LIMIT 1");
-                    if (!$chk) {
-                        throw new RuntimeException('Failed to prepare user account existence check.');
+                if ($targetUserId > 0) {
+                    $u_upd_id->bind_param("ssiii", $hashedPass, $username, $forceChange, $targetUserId, $this->institutionId);
+                    if (!$u_upd_id->execute()) {
+                        throw new RuntimeException('Failed to update credentials for user ID ' . $targetUserId . ' (' . $stu['roll_no'] . '): ' . $u_upd_id->error);
                     }
-                    $chk->bind_param("si", $username, $this->institutionId);
-                    if (!$chk->execute()) {
+                } else {
+                    $chk_user->bind_param("si", $username, $this->institutionId);
+                    if (!$chk_user->execute()) {
                         throw new RuntimeException('Failed to verify user account existence for ' . $stu['roll_no'] . '.');
                     }
-                    $chkRow = $chk->get_result()->fetch_assoc();
-                    $chk->close();
+                    $chkRow = $chk_user->get_result()->fetch_assoc();
 
-                    if (!$chkRow) {
+                    if ($chkRow && ($chkRow['role'] ?? '') === 'student') {
+                        $targetUserId = (int)$chkRow['id'];
+                        $u_upd_id->bind_param("ssiii", $hashedPass, $username, $forceChange, $targetUserId, $this->institutionId);
+                        if (!$u_upd_id->execute()) {
+                            throw new RuntimeException('Failed to update credentials for existing student user ' . $username . ': ' . $u_upd_id->error);
+                        }
+                    } else {
+                        // Protect non-student accounts from overwrite upon username collision
+                        if ($chkRow && ($chkRow['role'] ?? '') !== 'student') {
+                            $username = $this->generateUsername($stu['roll_no'], $stu['name'], $settings);
+                            $sync_stmt->bind_param("sii", $username, $stu['id'], $this->institutionId);
+                            $sync_stmt->execute();
+                        }
+
                         $sEmail = !empty($stu['email']) ? $stu['email'] : null;
                         $ins_user->bind_param("issssi", $this->institutionId, $stu['name'], $sEmail, $username, $hashedPass, $forceChange);
                         if (!$ins_user->execute()) {
-                            throw new RuntimeException('Failed to create user account for ' . $stu['roll_no'] . '.');
+                            throw new RuntimeException('Failed to create user account for ' . $stu['roll_no'] . ': ' . $ins_user->error);
                         }
+                        $targetUserId = (int)$ins_user->insert_id;
                     }
                 }
 
@@ -721,28 +893,32 @@ class StudentCredentialService {
 
                 $slips[] = [
                     'id'               => $stu['id'],
+                    'user_id'          => $targetUserId,
                     'name'             => $stu['name'],
                     'roll_no'          => $stu['roll_no'],
                     'class_name'       => $stu['class_name'],
                     'section'          => $stu['section'],
                     'username'         => $username,
                     'password'         => $plainPass,
-                    'institution_name' => $stu['institution_name'] ?? 'ScholarAIMS Academy',
+                    'institution_name' => $stu['institution_name'] ?? 'ScholarAIMS',
                     'force_change'     => $forceChange,
                 ];
             }
 
-            if ($u_upd) $u_upd->close();
+            if ($u_upd_id) $u_upd_id->close();
             if ($sync_stmt) $sync_stmt->close();
             if ($ins_user) $ins_user->close();
+            if ($chk_user) $chk_user->close();
 
-            logAdminAction(
-                $this->conn,
-                $this->institutionId,
-                $userEmail,
-                "STUDENT_BATCH_CREDENTIAL_RESET",
-                "Batch reset credentials for " . count($students) . " students using pattern: " . $settings['password_pattern']
-            );
+            if (empty($filters['skip_audit_log'])) {
+                logAdminAction(
+                    $this->conn,
+                    $this->institutionId,
+                    $userEmail,
+                    "STUDENT_BATCH_CREDENTIAL_RESET",
+                    "Batch reset credentials for " . count($students) . " students using pattern: " . $settings['password_pattern']
+                );
+            }
 
             $this->conn->commit();
 
@@ -789,5 +965,161 @@ class StudentCredentialService {
             'generated_password' => $pass,
             'generated_username' => $user,
         ];
+    }
+
+    /**
+     * Fetch single student credential slip row
+     */
+    public function getStudentSlipData(int $studentId): ?array {
+        $sStmt = $this->conn->prepare("
+            SELECT s.id, s.name, s.roll_no, s.class_name, s.section, s.username, s.dob,
+                   u.force_password_change, u.password AS password_hash,
+                   inst.institution_name AS institution_name
+            FROM students s
+            JOIN institutions inst ON inst.id = s.institution_id
+            LEFT JOIN users u ON u.id = COALESCE(
+                (SELECT u1.id FROM users u1 WHERE u1.institution_id = s.institution_id AND u1.role = 'student' AND s.username IS NOT NULL AND s.username != '' AND u1.username = s.username LIMIT 1),
+                (SELECT u2.id FROM users u2 WHERE u2.institution_id = s.institution_id AND u2.role = 'student' AND s.email IS NOT NULL AND s.email != '' AND u2.email = s.email LIMIT 1)
+            )
+            WHERE s.id = ? AND s.institution_id = ?
+            LIMIT 1
+        ");
+        if (!$sStmt) {
+            return null;
+        }
+        $sStmt->bind_param("ii", $studentId, $this->institutionId);
+        $sStmt->execute();
+        $row = $sStmt->get_result()->fetch_assoc();
+        $sStmt->close();
+        return $row ?: null;
+    }
+
+    /**
+     * Fetch filter-based students for credential slips
+     */
+    public function getFilterSlipData(array $filters, int $limit = 500): array {
+        $filterMeta = self::buildCredentialFilterConditions($this->institutionId, $filters);
+        $userJoin = self::getUserJoinClause();
+
+        $sql = "
+            SELECT s.id, s.name, s.roll_no, s.class_name, s.section, s.username, s.dob,
+                   u.force_password_change, u.password AS password_hash,
+                   inst.institution_name AS institution_name
+            FROM students s
+            JOIN institutions inst ON inst.id = s.institution_id
+            {$userJoin}
+            WHERE {$filterMeta['where_sql']}
+            ORDER BY s.roll_no ASC
+            LIMIT ?
+        ";
+        $types = $filterMeta['types'] . "i";
+        $params = array_merge($filterMeta['params'], [$limit]);
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return [];
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $rows = [];
+        while ($row = $res->fetch_assoc()) {
+            $rows[] = $row;
+        }
+        $stmt->close();
+        return $rows;
+    }
+
+    /**
+     * Get filter dropdown options for credential management UI
+     */
+    public function getFilterDropdownOptions(): array {
+        $sessions = [];
+        $sessionsQuery = $this->conn->prepare("SELECT id, session_name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY id DESC");
+        if ($sessionsQuery) {
+            $sessionsQuery->bind_param("i", $this->institutionId);
+            $sessionsQuery->execute();
+            $sRes = $sessionsQuery->get_result();
+            while ($r = $sRes->fetch_assoc()) $sessions[] = $r;
+            $sessionsQuery->close();
+        }
+
+        $technologies = [];
+        $techQuery = $this->conn->prepare("
+            SELECT t.id, t.name, t.code, d.name AS department_name
+            FROM technologies t
+            JOIN departments d ON d.id = t.dept_id AND d.institution_id = ?
+            ORDER BY t.name ASC
+        ");
+        if ($techQuery) {
+            $techQuery->bind_param("i", $this->institutionId);
+            $techQuery->execute();
+            $tRes = $techQuery->get_result();
+            while ($r = $tRes->fetch_assoc()) $technologies[] = $r;
+            $techQuery->close();
+        }
+
+        $classList = [];
+        $classQuery = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' ORDER BY class_name ASC");
+        if ($classQuery) {
+            $classQuery->bind_param("i", $this->institutionId);
+            $classQuery->execute();
+            $cRes = $classQuery->get_result();
+            while ($r = $cRes->fetch_assoc()) $classList[] = $r['class_name'];
+            $classQuery->close();
+        }
+
+        $sectionList = [];
+        $secQuery = $this->conn->prepare("SELECT DISTINCT section FROM students WHERE institution_id = ? AND section != '' ORDER BY section ASC");
+        if ($secQuery) {
+            $secQuery->bind_param("i", $this->institutionId);
+            $secQuery->execute();
+            $secRes = $secQuery->get_result();
+            while ($r = $secRes->fetch_assoc()) $sectionList[] = $r['section'];
+            $secQuery->close();
+        }
+
+        return [
+            'sessions'     => $sessions,
+            'technologies' => $technologies,
+            'classList'    => $classList,
+            'sectionList'  => $sectionList,
+        ];
+    }
+
+    /**
+     * Get password status (force change status and password hash) for a user
+     */
+    public function getUserPasswordStatus(int $userId): ?array {
+        if ($userId <= 0) return null;
+        $stmt = $this->conn->prepare("SELECT force_password_change, password FROM users WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$stmt) return null;
+        $stmt->bind_param("ii", $userId, $this->institutionId);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return null;
+        }
+        $res = $stmt->get_result();
+        $row = $res->fetch_assoc();
+        $stmt->close();
+        if (!$row) return null;
+        return [
+            'force_password_change' => (int)($row['force_password_change'] ?? 0) === 1,
+            'password_hash'         => (string)($row['password'] ?? ''),
+        ];
+    }
+
+    /**
+     * Update user password for student portal self-service
+     */
+    public function updatePortalPassword(int $userId, string $newPassword): bool {
+        if ($userId <= 0 || $newPassword === '') return false;
+        $hashed = password_hash($newPassword, PASSWORD_DEFAULT);
+        $stmt = $this->conn->prepare("UPDATE users SET password = ?, force_password_change = 0, last_password_change = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ?");
+        if (!$stmt) return false;
+        $stmt->bind_param("sii", $hashed, $userId, $this->institutionId);
+        $success = $stmt->execute() && ($stmt->affected_rows === 1);
+        $stmt->close();
+        return $success;
     }
 }

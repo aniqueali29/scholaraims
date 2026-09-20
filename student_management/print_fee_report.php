@@ -14,6 +14,7 @@ require_once('../includes/security_headers.php');
 require_once('../includes/security.php');
 require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
+require_once('../includes/SessionService.php');
 require_once('../includes/FeeService.php');
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
@@ -28,15 +29,8 @@ if (isset($_GET['session_id'])) {
         $active_session_id = null;
     } elseif ((int)$reqSess > 0) {
         $candidate_sess_id = (int)$reqSess;
-        $stmtCheck = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND id = ? LIMIT 1");
-        if ($stmtCheck) {
-            $stmtCheck->bind_param("ii", $institution_id, $candidate_sess_id);
-            $stmtCheck->execute();
-            $resCheck = $stmtCheck->get_result();
-            if ($resCheck && $resCheck->fetch_assoc()) {
-                $active_session_id = $candidate_sess_id;
-            }
-            $stmtCheck->close();
+        if (SessionService::isValidSession($conn, $institution_id, $candidate_sess_id)) {
+            $active_session_id = $candidate_sess_id;
         }
     }
 }

@@ -168,7 +168,7 @@ function requestRoute(string $baseUrl, string $cookie, array $case): array
 function isBlocked(array $result, array $patterns): bool
 {
     if ($result['error'] !== '') return false;
-    if (in_array($result['status'], [301, 302, 303, 307, 308, 401, 403, 404, 405], true)) return true;
+    if (in_array($result['status'], [301, 302, 303, 307, 308, 400, 401, 403, 404, 405], true)) return true;
 
     $haystack = strtolower($result['headers'] . "\n" . substr($result['body'], 0, 1000));
     foreach ($patterns as $pattern) {

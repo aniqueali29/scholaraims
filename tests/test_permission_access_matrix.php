@@ -35,8 +35,8 @@ echo "--- Case 1: Module Catalog & Parity Verification ---\n";
 $roleCatalog = RoleService::getModuleCatalog();
 $staffCatalog = StaffService::FULL_MODULES_LIST;
 
-matrix_assert(count($roleCatalog) === 24, "RoleService contains exactly 24 module permissions (found: " . count($roleCatalog) . ")");
-matrix_assert(count($staffCatalog) === 24, "StaffService contains exactly 24 module permissions (found: " . count($staffCatalog) . ")");
+matrix_assert(count($roleCatalog) === 25, "RoleService contains exactly 25 module permissions (found: " . count($roleCatalog) . ")");
+matrix_assert(count($staffCatalog) === 25, "StaffService contains exactly 25 module permissions (found: " . count($staffCatalog) . ")");
 
 foreach ($roleCatalog as $key => $label) {
     matrix_assert(isset($staffCatalog[$key]), "StaffService includes permission key '$key'");

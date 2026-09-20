@@ -26,23 +26,7 @@ $institution_id  = $institution['id'];
 $raw_session_id  = $institution['active_session_id'] ?? null;
 
 // Retrieve all academic sessions for the institution
-$academic_sessions = [];
-$sess_stmt = $conn->prepare("SELECT id, name, session_name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC, id DESC");
-if ($sess_stmt) {
-    $sess_stmt->bind_param("i", $institution_id);
-    $sess_stmt->execute();
-    $s_res = $sess_stmt->get_result();
-    while ($s_row = $s_res->fetch_assoc()) {
-        $academic_sessions[] = [
-            'id'         => (int)$s_row['id'],
-            'name'       => !empty($s_row['name']) ? $s_row['name'] : (!empty($s_row['session_name']) ? $s_row['session_name'] : 'Session #' . $s_row['id']),
-            'is_active'  => (int)($s_row['is_active'] ?? 0),
-            'start_date' => $s_row['start_date'] ?? null,
-            'end_date'   => $s_row['end_date'] ?? null,
-        ];
-    }
-    $sess_stmt->close();
-}
+$academic_sessions = FeeReportService::getAcademicSessions($conn, $institution_id);
 
 // Resolve explicit report session selection with fallback to sidebar active session
 $requested_session = $_GET['session_id'] ?? $_POST['session_id'] ?? null;
@@ -105,7 +89,7 @@ $institution['active_session_name'] = $active_session_name;
 $institution['active_session'] = $active_session_name;
 $institution['session_name'] = $active_session_name;
 
-// Centralized academic class / year options from configured setup with FoxPro / DAE fallback
+// Centralized academic class / year options from configured setup with fallback
 $class_year_options = FeeReportService::getClassYearOptions($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null);
 
 $can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
@@ -128,22 +112,7 @@ $custom_end    = $_GET['end_date']   ?? '';
 $action        = trim($_GET['action'] ?? '');
 
 // Available technologies for report filter shells
-$available_technologies = [];
-$techStmt = $conn->prepare("
-    SELECT t.id, t.name, t.dept_id
-    FROM technologies t
-    JOIN departments d ON t.dept_id = d.id AND d.institution_id = ?
-    ORDER BY t.name ASC
-");
-if ($techStmt) {
-    $techStmt->bind_param("i", $institution_id);
-    $techStmt->execute();
-    $tRes = $techStmt->get_result();
-    while ($tr = $tRes->fetch_assoc()) {
-        $available_technologies[] = ['id' => (int)$tr['id'], 'name' => $tr['name']];
-    }
-    $techStmt->close();
-}
+$available_technologies = FeeReportService::getAvailableTechnologies($conn, $institution_id);
 
 $daily_filters = [
     'date'           => $_GET['daily_date'] ?? '',

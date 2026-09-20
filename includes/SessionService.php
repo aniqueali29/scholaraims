@@ -466,4 +466,19 @@ class SessionService {
         }
         return 0;
     }
+
+    /**
+     * Check if a session ID exists and belongs to the given institution.
+     */
+    public static function isValidSession(mysqli $conn, int $institutionId, int $sessionId): bool {
+        if ($sessionId <= 0 || $institutionId <= 0) return false;
+        $stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND id = ? LIMIT 1");
+        if (!$stmt) return false;
+        $stmt->bind_param("ii", $institutionId, $sessionId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $valid = ($res && $res->fetch_assoc() !== null);
+        $stmt->close();
+        return $valid;
+    }
 }

@@ -145,33 +145,35 @@
         // Initialize Pagination
         applyFilters(true);
 
-        if (statusFilterTabs) {
-            statusFilterTabs.querySelectorAll('.filter-tab-pill, .filter-pill').forEach(pill => {
-                pill.addEventListener('click', () => {
-                    statusFilterTabs.querySelectorAll('.filter-tab-pill, .filter-pill').forEach(p => p.classList.remove('active'));
-                    pill.classList.add('active');
-                    currentFilter = pill.getAttribute('data-filter') || 'all';
-                    applyFilters(true);
-                });
+        if (typeof $ !== 'undefined') {
+            $(document).off('.homeworkReview');
+
+            $(document).on('click.homeworkReview', '.filter-tab-pill, .filter-pill', function () {
+                const pill = this;
+                const container = pill.closest('#statusFilterTabs') || pill.parentElement;
+                if (container) {
+                    container.querySelectorAll('.filter-tab-pill, .filter-pill').forEach(p => p.classList.remove('active'));
+                }
+                pill.classList.add('active');
+                currentFilter = pill.getAttribute('data-filter') || 'all';
+                applyFilters(true);
             });
-        }
 
-        subSearchInput?.addEventListener('keydown', (e) => {
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            applyFilters(true);
-        });
-        window.filterSubmissions = () => applyFilters(true);
+            $(document).on('keydown.homeworkReview', '#submissionSearchInput', function (e) {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                applyFilters(true);
+            });
+            window.filterSubmissions = () => applyFilters(true);
 
-        pageSizeSelect?.addEventListener('change', function () {
-            pageSize = this.value;
-            applyFilters(true);
-        });
+            $(document).on('change.homeworkReview', '#reviewPageSize', function () {
+                pageSize = this.value;
+                applyFilters(true);
+            });
 
-        document.addEventListener('click', function (e) {
-            const pageBtn = e.target.closest('.js-page-btn');
-            if (pageBtn && !pageBtn.closest('.disabled')) {
-                const targetPage = parseInt(pageBtn.getAttribute('data-page'), 10);
+            $(document).on('click.homeworkReview', '.js-page-btn', function () {
+                if ($(this).closest('.disabled').length) return;
+                const targetPage = parseInt(this.getAttribute('data-page'), 10);
                 if (!isNaN(targetPage) && targetPage !== currentPage) {
                     currentPage = targetPage;
                     renderPagination();
@@ -180,14 +182,72 @@
                         tableCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                     }
                 }
-            }
-        });
+            });
 
-        // Bulk Selection Logic
-        const selectAllBtn = document.getElementById('selectAllSubmissions');
+            // Bulk Selection Logic
+            $(document).on('change.homeworkReview', '#selectAllSubmissions', function () {
+                const checked = this.checked;
+                document.querySelectorAll('.sub-checkbox').forEach(cb => {
+                    if (cb.closest('tr')?.style.display !== 'none') {
+                        cb.checked = checked;
+                    }
+                });
+                updateBulkStats();
+            });
+
+            $(document).on('change.homeworkReview', '.sub-checkbox', function () {
+                updateBulkStats();
+            });
+
+            // Delegated Actions
+            $(document).on('click.homeworkReview', '.js-load-homework', function () {
+                if (typeof loadModule === 'function') loadModule('homework.php');
+                else window.location.href = 'index.php?module=homework.php';
+            });
+
+            $(document).on('click.homeworkReview', '.js-open-session-modal', function () {
+                if (typeof openSessionModal === 'function') openSessionModal();
+            });
+
+            $(document).on('click.homeworkReview', '.js-export-homework', function () {
+                openHomeworkPreview(this.dataset.format || 'csv');
+            });
+
+            $(document).on('click.homeworkReview', '.js-open-review-modal', function () {
+                try {
+                    openReviewModal(JSON.parse(this.dataset.submission));
+                } catch (err) {
+                    console.error('Invalid submission JSON data:', err);
+                }
+            });
+
+            $(document).on('click.homeworkReview', '.js-open-bulk-grade', function () {
+                openBulkGradeModal();
+            });
+
+            $(document).on('click.homeworkReview', '.js-bulk-action', function () {
+                handleBulkAction(this.dataset.status);
+            });
+
+            $(document).on('click.homeworkReview', '.js-bulk-zero', function () {
+                handleBulkZero();
+            });
+
+            $(document).on('click.homeworkReview', '.js-clear-selection', function () {
+                clearSelection();
+            });
+
+            $(document).on('click.homeworkReview', '.js-save-bulk-grading', function () {
+                saveBulkGrading();
+            });
+
+            $(document).on('click.homeworkReview', '.js-save-grading', function () {
+                saveGrading(this);
+            });
+        }
+
         const bulkMenuBar = document.getElementById('bulkMenuBar');
         const selectedCountSpan = document.getElementById('selectedCount');
-        const subCheckboxes = document.querySelectorAll('.sub-checkbox');
 
         function updateBulkStats() {
             const checked = document.querySelectorAll('.sub-checkbox:checked').length;
@@ -198,23 +258,9 @@
             }
         }
 
-        if (selectAllBtn) {
-            selectAllBtn.addEventListener('change', function () {
-                subCheckboxes.forEach(cb => {
-                    if (cb.closest('tr')?.style.display !== 'none') {
-                        cb.checked = this.checked;
-                    }
-                });
-                updateBulkStats();
-            });
-        }
-
-        subCheckboxes.forEach(cb => {
-            cb.addEventListener('change', updateBulkStats);
-        });
-
         window.clearSelection = function () {
-            subCheckboxes.forEach(cb => { cb.checked = false; });
+            document.querySelectorAll('.sub-checkbox').forEach(cb => { cb.checked = false; });
+            const selectAllBtn = document.getElementById('selectAllSubmissions');
             if (selectAllBtn) selectAllBtn.checked = false;
             updateBulkStats();
         };
@@ -437,67 +483,6 @@
                 showToast(format === 'pdf' ? 'Opening PDF document preview in new tab...' : 'Opening CSV preview in new tab...', 'success');
             }
         };
-
-        // Event delegation
-        document.addEventListener('click', function (e) {
-            if (e.target.closest('.js-load-homework')) {
-                if (typeof loadModule === 'function') loadModule('homework.php');
-                else window.location.href = 'index.php?module=homework.php';
-                return;
-            }
-
-            if (e.target.closest('.js-open-session-modal')) {
-                if (typeof openSessionModal === 'function') openSessionModal();
-                return;
-            }
-
-            const exportBtn = e.target.closest('.js-export-homework');
-            if (exportBtn) {
-                openHomeworkPreview(exportBtn.dataset.format || 'csv');
-                return;
-            }
-
-            const reviewBtn = e.target.closest('.js-open-review-modal');
-            if (reviewBtn) {
-                try {
-                    openReviewModal(JSON.parse(reviewBtn.dataset.submission));
-                } catch (err) {
-                    console.error('Invalid submission JSON data:', err);
-                }
-                return;
-            }
-
-            if (e.target.closest('.js-open-bulk-grade')) {
-                openBulkGradeModal();
-                return;
-            }
-
-            const bulkActionBtn = e.target.closest('.js-bulk-action');
-            if (bulkActionBtn) {
-                handleBulkAction(bulkActionBtn.dataset.status);
-                return;
-            }
-
-            if (e.target.closest('.js-bulk-zero')) {
-                handleBulkZero();
-                return;
-            }
-
-            if (e.target.closest('.js-clear-selection')) {
-                clearSelection();
-                return;
-            }
-
-            if (e.target.closest('.js-save-bulk-grading')) {
-                saveBulkGrading();
-                return;
-            }
-
-            const saveBtn = e.target.closest('.js-save-grading');
-            if (saveBtn) {
-                saveGrading(saveBtn);
-            }
-        });
     }
 
 })();

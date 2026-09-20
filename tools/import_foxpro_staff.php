@@ -17,19 +17,21 @@ require_once __DIR__ . '/../includes/PayrollService.php';
 $options = getopt('', [
     'file:',
     'institution-id:',
+    'department-id::',
     'sample::',
     'dry-run',
     'execute'
 ]);
 
-$filePath = $options['file'] ?? 'C:/Users/Administrator/Desktop/jinnah/employee.dbf';
+$filePath = $options['file'] ?? 'data/legacy/employee.dbf';
 $institutionId = isset($options['institution-id']) ? (int)$options['institution-id'] : 1;
+$departmentId = isset($options['department-id']) ? (int)$options['department-id'] : 0;
 $sampleLimit = isset($options['sample']) ? (int)$options['sample'] : 10;
 $execute = isset($options['execute']) && !isset($options['dry-run']);
 
 if (!file_exists($filePath)) {
     echo "ERROR: DBF file not found: $filePath\n";
-    echo "Usage: php tools/import_foxpro_staff.php --file=\"path/to/employee.dbf\" --institution-id=1 [--execute]\n";
+    echo "Usage: php tools/import_foxpro_staff.php --file=\"path/to/employee.dbf\" --institution-id=1 [--department-id=X] [--execute]\n";
     exit(1);
 }
 
@@ -40,15 +42,22 @@ echo "       ScholarAIMS FoxPro Employee Master Import & Audit Tool           \n
 echo "========================================================================\n";
 echo "Source File:     $filePath\n";
 echo "Institution ID:  $institutionId\n";
+if ($departmentId > 0) {
+    echo "Department ID:   $departmentId\n";
+}
 echo "Execution Mode:  " . ($execute ? "EXECUTE (WRITING TO DATABASE)" : "DRY-RUN AUDIT (SAFE - ZERO DB WRITES)") . "\n";
 echo "Sample Display:  $sampleLimit records\n";
 echo "------------------------------------------------------------------------\n\n";
 
 try {
+    $execOptions = ['execute' => true];
+    if ($departmentId > 0) {
+        $execOptions['department_id'] = $departmentId;
+    }
     if (!$execute) {
-        $result = $payrollService->analyzeFoxProStaffImport($institutionId, $filePath);
+        $result = $payrollService->analyzeFoxProStaffImport($institutionId, $filePath, $execOptions);
     } else {
-        $result = $payrollService->executeFoxProStaffImport($institutionId, $filePath, ['execute' => true]);
+        $result = $payrollService->executeFoxProStaffImport($institutionId, $filePath, $execOptions);
     }
 
     echo "=== 1. SOURCE DBF AUDIT METRICS ===\n";

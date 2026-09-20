@@ -24,7 +24,7 @@ class PreviewService {
      * Resolve Preview Payload for Whitelisted Sources
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
-        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup'];
+        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -79,6 +79,8 @@ class PreviewService {
                 return $this->resolveStaffPayrollData($docType, $params, $institutionName);
             case 'finance_rollup':
                 return $this->resolveFinanceRollupData($docType, $params, $institutionName);
+            case 'student_credentials':
+                return $this->resolveStudentCredentialsData($docType, $params, $institutionName);
             default:
                 return null;
         }
@@ -1588,6 +1590,127 @@ class PreviewService {
             ],
             'pdf_columns' => $columns,
             'filters' => $params
+        ];
+    }
+
+    /**
+     * Resolve Student Credentials Roster Preview Payload (CSV & PDF)
+     */
+    private function resolveStudentCredentialsData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/StudentCredentialService.php');
+        $credService = new StudentCredentialService($this->conn, $this->institutionId);
+        $settings = $credService->getSettings();
+
+        // 1. Check if a recent batch was generated and stored in session (30-minute validity)
+        $slips = [];
+        $batchKey = trim((string)($params['batch'] ?? ''));
+        $batchExpired = false;
+        if ($batchKey !== '') {
+            $timestamp = (int)($_SESSION['sc_print_batch']['timestamp'] ?? 0);
+            if (!empty($_SESSION['sc_print_batch']['key'])
+                && hash_equals((string)$_SESSION['sc_print_batch']['key'], $batchKey)
+                && (time() - $timestamp) <= 1800
+            ) {
+                $slips = $_SESSION['sc_print_batch']['slips'] ?? [];
+            } else {
+                $batchExpired = true;
+            }
+        }
+
+        $rows = [];
+        if (!empty($slips)) {
+            foreach ($slips as $sl) {
+                $rows[] = [
+                    'roll_no'          => $sl['roll_no'] ?? '',
+                    'name'             => $sl['name'] ?? '',
+                    'class_name'       => $sl['class_name'] ?? '',
+                    'section'          => !empty($sl['section']) ? 'Sec ' . $sl['section'] : '-',
+                    'username'         => $sl['username'] ?? '',
+                    'initial_password' => $sl['password'] ?? '',
+                    'status'           => 'Active'
+                ];
+            }
+        } elseif ($batchKey === '') {
+            // Fail-closed: Only execute filter query when NO batch key was provided.
+            // If batch key was provided but is invalid or expired, return empty rows (no fallback export).
+            $filterMeta = StudentCredentialService::buildCredentialFilterConditions($this->institutionId, $params);
+            $userJoin = StudentCredentialService::getUserJoinClause();
+
+            $sql = "
+                SELECT s.id, s.roll_no, s.name, s.class_name, s.section, s.username, s.email, s.dob, s.status,
+                       u.password AS password_hash, u.password AS user_password_hash, u.force_password_change, u.blocked
+                FROM students s
+                {$userJoin}
+                WHERE {$filterMeta['where_sql']}
+                ORDER BY s.class_name ASC, s.section ASC, s.roll_no ASC
+            ";
+
+            $stmt = $this->conn->prepare($sql);
+            if ($stmt) {
+                $stmt->bind_param($filterMeta['types'], ...$filterMeta['params']);
+                if ($stmt->execute()) {
+                    $res = $stmt->get_result();
+                    while ($st = $res->fetch_assoc()) {
+                        $plain = $credService->resolvePrintablePassword($st, $settings);
+                        $statusText = 'Active';
+                        if (!empty($st['blocked'])) {
+                            $statusText = 'Suspended';
+                        } elseif (($st['status'] ?? '') === 'pending_payment') {
+                            $statusText = 'Pending Payment';
+                        }
+
+                        $rows[] = [
+                            'roll_no'          => $st['roll_no'] ?? '',
+                            'name'             => $st['name'] ?? '',
+                            'class_name'       => $st['class_name'] ?? '',
+                            'section'          => !empty($st['section']) ? 'Sec ' . $st['section'] : '-',
+                            'username'         => $st['username'] ?? '',
+                            'initial_password' => $plain,
+                            'status'           => $statusText,
+                        ];
+                    }
+                }
+                $stmt->close();
+            }
+        }
+
+        $columns = [
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'name', 'label' => 'Student Name'],
+            ['key' => 'class_name', 'label' => 'Class / Year'],
+            ['key' => 'section', 'label' => 'Section'],
+            ['key' => 'username', 'label' => 'Portal Username'],
+            ['key' => 'initial_password', 'label' => 'Initial Password'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+        ];
+
+        $subtitle = 'Student Credentials & Authentication Roster';
+        if ($batchExpired) {
+            $subtitle = 'Batch Link Expired or Invalid • Please return to Batch Reset to re-apply passwords';
+        } elseif (!empty($params['class_name'])) {
+            $subtitle .= ' • ' . htmlspecialchars($params['class_name'], ENT_QUOTES, 'UTF-8');
+            if (!empty($params['section'])) {
+                $subtitle .= ' (Sec ' . htmlspecialchars($params['section'], ENT_QUOTES, 'UTF-8') . ')';
+            }
+        }
+
+        return [
+            'source'           => 'student_credentials',
+            'doc_type'         => $docType,
+            'title'            => 'Student Credentials Roster',
+            'subtitle'         => $subtitle,
+            'institution_name' => $institutionName,
+            'filename'         => 'Student_Credentials_' . date('Y-m-d_His'),
+            'columns'          => $columns,
+            'rows'             => $rows,
+            'total_records'    => count($rows),
+            'summary_cards'    => [
+                ['label' => 'Total Students', 'value' => (string)count($rows)],
+                ['label' => 'Credential Format', 'value' => htmlspecialchars($settings['password_pattern'] ?? 'Default Pattern', ENT_QUOTES, 'UTF-8')],
+                ['label' => 'Generated At', 'value' => date('M d, Y H:i')],
+            ],
+            'pdf_columns'      => $columns,
+            'filters'          => $params
         ];
     }
 }

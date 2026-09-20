@@ -6,6 +6,8 @@
  * hard-coding one board's ratios or grace-mark rules.
  */
 
+require_once __DIR__ . '/FeeReportService.php';
+
 class ExamPolicyService {
     private mysqli $conn;
     private int $institutionId;

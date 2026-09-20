@@ -48,7 +48,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['set_password'])) {
     }
 }
 
-$displayLogo = AuthService::getAuthLogoPath($conn, $appBase);
-$displayBrandName = $tokenData['institution_name'] ?? AuthService::getAuthBrandName($conn);
+$instId = !empty($tokenData['institution_id']) ? (int)$tokenData['institution_id'] : null;
+$displayLogo = AuthService::getAuthLogoPath($conn, $appBase, $instId);
+$displayBrandName = $tokenData['institution_name'] ?? AuthService::getAuthBrandName($conn, $instId);
 
 require_once(__DIR__ . '/views/staff_set_password_layout.php');

@@ -33,7 +33,7 @@ if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equal
 }
 
 $institution_tz = !empty($institution['timezone']) ? $institution['timezone'] : 'UTC';
-date_default_timezone_set($institution_tz);
+syncInstitutionTimezone($conn, $institution_tz);
 
 $active_session_id = (int)($institution['active_session_id'] ?? getEffectiveSessionId($conn, $institution_id));
 $timetableService = new TimetableService($conn, $institution_id, $active_session_id);

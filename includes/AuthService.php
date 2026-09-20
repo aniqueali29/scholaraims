@@ -20,32 +20,99 @@ class AuthService {
     }
 
     /**
-     * Resolve institution logo path for auth pages
+     * Resolve institution logo path for auth pages.
+     * Guards against leaking tenant branding in multi-tenant installations by
+     * only displaying institutional branding when safely resolved (by ID, session,
+     * or dedicated single-tenant database).
      */
-    public static function getAuthLogoPath(mysqli $conn, string $relativePrefix = '../'): string {
+    public static function getAuthLogoPath(mysqli $conn, string $relativePrefix = '../', ?int $institutionId = null): string {
         $defaultLogo = 'student_management/assets/img/scholaraims_logo.png';
         $displayLogo = $relativePrefix . $defaultLogo;
-        $l_res = $conn->query("SELECT logo_path FROM institutions LIMIT 1");
-        if ($l_res && $l_row = $l_res->fetch_assoc()) {
-            if (!empty($l_row['logo_path'])) {
-                $logoPath = ltrim($l_row['logo_path'], '/');
-                $logoFile = SCHOLARAIMS_ROOT . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $logoPath);
-                if (file_exists($logoFile)) {
-                    $displayLogo = $relativePrefix . $logoPath;
+
+        $targetId = $institutionId;
+        if (($targetId === null || $targetId <= 0) && session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['institution_id'])) {
+            $targetId = (int)$_SESSION['institution_id'];
+        }
+
+        // If not explicitly identified, only resolve if this is a single-tenant database
+        if ($targetId === null || $targetId <= 0) {
+            $countRes = $conn->query("SELECT COUNT(*) AS total FROM institutions");
+            $total = 0;
+            if ($countRes && ($row = $countRes->fetch_assoc())) {
+                $total = (int)($row['total'] ?? 0);
+            }
+            if ($total === 1) {
+                $singleRes = $conn->query("SELECT id FROM institutions LIMIT 1");
+                if ($singleRes && ($sRow = $singleRes->fetch_assoc())) {
+                    $targetId = (int)($sRow['id'] ?? 0);
                 }
             }
         }
+
+        if ($targetId !== null && $targetId > 0) {
+            $stmt = $conn->prepare("SELECT logo_path FROM institutions WHERE id = ? LIMIT 1");
+            if ($stmt) {
+                $stmt->bind_param("i", $targetId);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($res && ($l_row = $res->fetch_assoc())) {
+                    if (!empty($l_row['logo_path'])) {
+                        $logoPath = ltrim($l_row['logo_path'], '/');
+                        $logoFile = SCHOLARAIMS_ROOT . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $logoPath);
+                        if (file_exists($logoFile)) {
+                            $displayLogo = $relativePrefix . $logoPath;
+                        }
+                    }
+                }
+                $stmt->close();
+            }
+        }
+
         return $displayLogo;
     }
 
-    public static function getAuthBrandName(mysqli $conn): string {
-        $result = $conn->query("SELECT institution_name FROM institutions LIMIT 1");
-        if ($result && $row = $result->fetch_assoc()) {
-            $name = trim((string)($row['institution_name'] ?? ''));
-            if ($name !== '') {
-                return $name;
+    /**
+     * Resolve institution brand name for auth pages.
+     * Prevents tenant name leakage on unauthenticated / multi-tenant pages.
+     */
+    public static function getAuthBrandName(mysqli $conn, ?int $institutionId = null): string {
+        $targetId = $institutionId;
+        if (($targetId === null || $targetId <= 0) && session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['institution_id'])) {
+            $targetId = (int)$_SESSION['institution_id'];
+        }
+
+        // If not explicitly identified, only resolve if this is a single-tenant database
+        if ($targetId === null || $targetId <= 0) {
+            $countRes = $conn->query("SELECT COUNT(*) AS total FROM institutions");
+            $total = 0;
+            if ($countRes && ($row = $countRes->fetch_assoc())) {
+                $total = (int)($row['total'] ?? 0);
+            }
+            if ($total === 1) {
+                $singleRes = $conn->query("SELECT id FROM institutions LIMIT 1");
+                if ($singleRes && ($sRow = $singleRes->fetch_assoc())) {
+                    $targetId = (int)($sRow['id'] ?? 0);
+                }
             }
         }
+
+        if ($targetId !== null && $targetId > 0) {
+            $stmt = $conn->prepare("SELECT institution_name FROM institutions WHERE id = ? LIMIT 1");
+            if ($stmt) {
+                $stmt->bind_param("i", $targetId);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($res && ($row = $res->fetch_assoc())) {
+                    $name = trim((string)($row['institution_name'] ?? ''));
+                    if ($name !== '') {
+                        $stmt->close();
+                        return $name;
+                    }
+                }
+                $stmt->close();
+            }
+        }
+
         return 'ScholarAIMS';
     }
 

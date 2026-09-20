@@ -6,13 +6,14 @@
  */
 
 ob_start();
-require_once('../includes/session_config.php');
-require_once('../includes/security_headers.php');
-require_once('../includes/security.php');
-require_once('../connection/db_config.php');
-require_once('../includes/app_context.php');
-require_once('../includes/student_security_helpers.php');
-require_once('../includes/FeeService.php');
+require_once __DIR__ . '/../includes/session_config.php';
+require_once __DIR__ . '/../includes/security_headers.php';
+require_once __DIR__ . '/../includes/security.php';
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/app_context.php';
+require_once __DIR__ . '/../includes/student_security_helpers.php';
+require_once __DIR__ . '/../includes/FeeService.php';
+require_once __DIR__ . '/../includes/FeePrintService.php';
 
 // 1. Resolve & Validate Secure Token
 $token = '';
@@ -37,21 +38,7 @@ if (empty($token) || strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', 
 $isPublicTokenView = $_SERVER['REQUEST_METHOD'] === 'GET' && !isLoggedIn();
 
 if ($isPublicTokenView) {
-    $instStmt = $conn->prepare("
-        SELECT inst.*
-        FROM fee_invoices fi
-        JOIN institutions inst ON inst.id = fi.institution_id
-        WHERE fi.token = ? AND inst.approval_status IN ('approved', 'active')
-        LIMIT 1
-    ");
-    if (!$instStmt) {
-        http_response_code(500);
-        die("Unable to validate invoice institution.");
-    }
-    $instStmt->bind_param("s", $token);
-    $instStmt->execute();
-    $institution = $instStmt->get_result()->fetch_assoc();
-    $instStmt->close();
+    $institution = FeePrintService::resolvePublicInvoiceInstitution($conn, $token);
     if (!$institution) {
         http_response_code(404);
         die("Invoice not found or institution unavailable.");
@@ -122,7 +109,7 @@ $portalBaseUrl   = getAppBaseUrl() . 'student_management/';
     <title>Bank Voucher - <?php echo (int)$data['invoice_id']; ?></title>
     <meta name="challan-invoice-id" content="<?php echo (int)$data['invoice_id']; ?>">
     <base href="<?php echo htmlspecialchars($portalBaseUrl); ?>">
-    <?php include '../includes/favicons.php'; ?>
+    <?php include __DIR__ . '/../includes/favicons.php'; ?>
     <link rel="stylesheet" href="assets/css/print_challan.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/print_challan.css'); ?>">
     <style nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
         @media print {

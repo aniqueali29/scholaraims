@@ -2689,7 +2689,7 @@ class AttendanceService {
         }
 
         require_once(__DIR__ . '/app_context.php');
-        $check = checkInstitutionApproval($conn);
+        $check = checkInstitutionApproval($conn, $institution_id);
         if (!$check['approved']) {
             return ['success' => false, 'error' => $check['message']];
         }
@@ -2759,7 +2759,11 @@ class AttendanceService {
                 throw new Exception("Database error saving attendance.");
             }
             $stmt->bind_param("iissiissi", $institution_id, $active_session_id, $class_name, $section, $student_id, $subject_id, $today, $now, $user_id);
-            $stmt->execute();
+            if (!$stmt->execute()) {
+                $err = $stmt->error;
+                $stmt->close();
+                throw new Exception("Database error saving attendance: " . $err);
+            }
             $stmt->close();
 
             $conn->commit();

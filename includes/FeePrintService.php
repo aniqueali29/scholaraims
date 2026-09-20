@@ -304,7 +304,7 @@ class FeePrintService {
             'amount_in_words' => $amount_in_words,
             'copies' => $copies,
             'items' => $invItems,
-            'line_item_padding' => max(5, (int)($data['challan_line_padding'] ?? 0))
+            'line_item_padding' => max(0, (int)($data['challan_line_padding'] ?? 0))
         ];
     }
 
@@ -488,5 +488,26 @@ class FeePrintService {
         }
 
         return $invoices;
+    }
+
+    /**
+     * Resolve public institution record by fee invoice token
+     */
+    public static function resolvePublicInvoiceInstitution(mysqli $conn, string $token): ?array {
+        $instStmt = $conn->prepare("
+            SELECT inst.*
+            FROM fee_invoices fi
+            JOIN institutions inst ON inst.id = fi.institution_id
+            WHERE fi.token = ? AND inst.approval_status IN ('approved', 'active')
+            LIMIT 1
+        ");
+        if (!$instStmt) {
+            return null;
+        }
+        $instStmt->bind_param("s", $token);
+        $instStmt->execute();
+        $institution = $instStmt->get_result()->fetch_assoc();
+        $instStmt->close();
+        return $institution ?: null;
     }
 }

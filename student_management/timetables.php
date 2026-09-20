@@ -13,7 +13,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 $institution = requireInstitutionApproval($conn);
 $institution_tz = !empty($institution['timezone']) ? $institution['timezone'] : 'UTC';
-date_default_timezone_set($institution_tz);
+syncInstitutionTimezone($conn, $institution_tz);
 
 $can_edit = checkPermission('timetable');
 if (!$can_edit) {

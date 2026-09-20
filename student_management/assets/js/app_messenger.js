@@ -3,6 +3,9 @@
  * Handles SMS/WhatsApp/Email modal, dynamic merge tags, student auto-complete, and queue triggering.
  */
 (function () {
+  // Teardown previous listeners for Messenger
+  $(document).off('.appMessenger');
+
   let smsIti = null;
   let intlTelInputPromise = null;
   let recipientSearchRequest = null;
@@ -221,7 +224,7 @@
   window.sendCustomSms = sendCustomSms;
 
   // Handle student search in SMS modal
-  $(document).on('keydown', '#smsStudentSearch', function (e) {
+  $(document).on('keydown.appMessenger', '#smsStudentSearch', function (e) {
     if (e.key !== 'Enter') return;
     e.preventDefault();
     const val = $(this).val().trim();
@@ -271,12 +274,12 @@
   });
 
   // Character counter
-  $(document).on('input', '#smsMessageContent', function () {
+  $(document).on('input.appMessenger', '#smsMessageContent', function () {
     $('#charCount').text($(this).val().length + ' characters');
   });
 
   // Modal delegation
-  $(document).on('click', '#composeSmsOverlay', function (e) {
+  $(document).on('click.appMessenger', '#composeSmsOverlay', function (e) {
     if (e.target === this) {
       closeComposeSmsModal();
       return;
@@ -299,11 +302,11 @@
     }
   });
 
-  $(document).on('change', '#smsMessagingMode', toggleMessengerFields);
-  $(document).on('click', '#sendSmsBtn', sendCustomSms);
+  $(document).on('change.appMessenger', '#smsMessagingMode', toggleMessengerFields);
+  $(document).on('click.appMessenger', '#sendSmsBtn', sendCustomSms);
 
   // Escape key handler
-  $(document).on('keydown', function (e) {
+  $(document).on('keydown.appMessenger', function (e) {
     if (e.key === 'Escape' && $('#composeSmsOverlay').is(':visible')) {
       closeComposeSmsModal();
     }

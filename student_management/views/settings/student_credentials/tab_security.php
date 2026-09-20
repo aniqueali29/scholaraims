@@ -77,16 +77,16 @@
                     <div class="mt-4 pt-3 border-top">
                         <div class="row align-items-center">
                             <div class="col-md-7">
-                                <label class="sc-form-label" for="min_password_length">Minimum Password Length</label>
-                                <div class="sc-form-hint">
+                                <label class="sc-form-label mb-1" for="min_password_length">Minimum Password Length</label>
+                                <div class="sc-form-hint mt-0">
                                     Enforces minimum length constraint when students update their password via self-service or first-login prompts.
                                 </div>
                             </div>
-                            <div class="col-md-5">
-                                <div class="input-group">
-                                    <input type="number" class="sc-input" id="min_password_length" name="min_password_length"
+                            <div class="col-md-5 d-flex justify-content-md-end mt-2 mt-md-0">
+                                <div class="input-group sc-input-group-compact">
+                                    <input type="number" class="form-control sc-input text-center fw-semibold" id="min_password_length" name="min_password_length"
                                            value="<?= (int)($settings['min_password_length'] ?? 6); ?>" min="4" max="32" required>
-                                    <span class="input-group-text bg-light text-secondary">Characters</span>
+                                    <span class="input-group-text">Characters</span>
                                 </div>
                             </div>
                         </div>

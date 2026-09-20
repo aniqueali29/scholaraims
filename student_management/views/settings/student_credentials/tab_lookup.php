@@ -16,22 +16,17 @@
         </div>
     </div>
     <div class="sc-card-body">
-        <!-- Live Search Input -->
-        <div class="row g-3 mb-4">
-            <div class="col-md-6">
-                <div class="input-group">
-                    <span class="input-group-text bg-light border-end-0">
-                        <i class="ti ti-search text-muted"></i>
-                    </span>
-                    <input type="text" class="sc-input border-start-0 ps-0" id="lookupSearchInput"
-                           placeholder="Type roll number, student name, username, or class...">
-                </div>
+        <!-- Live Search & Filter Bar -->
+        <div class="d-flex align-items-center gap-2 mb-4 flex-wrap">
+            <div class="sc-search-wrap">
+                <i class="ti ti-search sc-search-icon"></i>
+                <input type="text" class="form-control sc-search-input" id="lookupSearchInput"
+                       placeholder="Search by name, roll no, phone, email, username, or class..." autocomplete="off">
             </div>
-            <div class="col-md-3">
-                <button type="button" class="btn btn-outline-secondary w-100 rounded-pill" id="btnClearLookup">
-                    <i class="ti ti-backspace me-1"></i> Clear Filter
-                </button>
-            </div>
+            <button type="button" class="btn sc-clear-btn" id="btnClearLookup">
+                <i class="ti ti-backspace"></i>
+                <span>Clear Filter</span>
+            </button>
         </div>
 
         <!-- Student Credentials Table -->
@@ -51,8 +46,9 @@
                 <tbody id="lookupTableBody">
                     <?php if (empty($initialStudents)): ?>
                         <tr>
-                            <td colspan="7" class="text-center py-4 text-muted">
-                                No student records found.
+                            <td colspan="7" class="text-center py-5 text-muted">
+                                <i class="ti ti-search fs-2 opacity-50 d-block mb-2"></i>
+                                <span>Search by name, roll no, phone, email, username, or class.</span>
                             </td>
                         </tr>
                     <?php else: ?>
@@ -67,6 +63,11 @@
                                     <strong class="text-dark"><?= htmlspecialchars($stu['name'], ENT_QUOTES, 'UTF-8'); ?></strong>
                                     <?php if (!empty($stu['phone'])): ?>
                                         <div class="text-secondary small" style="font-size: 0.75rem;"><?= htmlspecialchars($stu['phone'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($stu['email'])): ?>
+                                        <div class="text-muted small text-truncate" style="font-size: 0.75rem; max-width: 240px;" title="<?= htmlspecialchars($stu['email'], ENT_QUOTES, 'UTF-8'); ?>">
+                                            <i class="ti ti-mail me-1"></i><?= htmlspecialchars($stu['email'], ENT_QUOTES, 'UTF-8'); ?>
+                                        </div>
                                     <?php endif; ?>
                                 </td>
                                 <td>
@@ -120,7 +121,7 @@
                                                 title="Set custom password">
                                             <i class="ti ti-edit"></i>
                                         </button>
-                                        <a href="student_credential_settings.php?action=print_slips&student_id=<?= (int)$stu['id']; ?>"
+                                        <a href="<?= htmlspecialchars(getAppBaseUrl()); ?>print-credential-slips?student_id=<?= (int)$stu['id']; ?>"
                                            target="_blank" class="btn btn-outline-secondary" title="Print admission credential slip">
                                             <i class="ti ti-printer"></i>
                                         </a>
@@ -159,7 +160,7 @@
                     <div class="mb-3">
                         <label class="sc-form-label" for="sr_custom_password">New Password</label>
                         <div class="input-group">
-                            <input type="text" class="sc-input" id="sr_custom_password" name="custom_password"
+                            <input type="text" class="form-control sc-input font-monospace" id="sr_custom_password" name="custom_password"
                                    placeholder="Enter new password (min <?= (int)$settings['min_password_length']; ?> chars)" required>
                             <button type="button" class="btn btn-outline-secondary" id="btnGenerateRandom">
                                 <i class="ti ti-wand"></i>

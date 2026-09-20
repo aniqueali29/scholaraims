@@ -46,7 +46,7 @@ if (($_GET['action'] ?? '') !== 'print_slips') {
 $credService = new StudentCredentialService($conn, $institution_id);
 
 // Handle Actions
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
     $action = $_POST['action'] ?? '';
 
     // 1. Preview Pattern (Live Sandbox)
@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     // CSRF verification for mutating operations
-    if (in_array($action, ['save_settings', 'single_reset', 'batch_reset'], true)) {
+    if (in_array($action, ['save_settings', 'single_reset', 'batch_reset', 'batch_init', 'batch_chunk', 'batch_finalize'], true)) {
         $token = $_POST['csrf_token'] ?? '';
         if (empty($token) || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
             while (ob_get_level()) ob_end_clean();
@@ -104,14 +104,274 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'timestamp'  => time(),
                 'is_custom'  => !empty($custom)
             ];
-            $res['print_url'] = 'student_credential_settings.php?action=print_slips&student_id=' . $sid;
+            $res['print_url'] = getAppBaseUrl() . 'print-credential-slips?student_id=' . $sid;
         }
 
         echo json_encode($res);
         exit;
     }
 
-    // 4. Batch Reset & Optional Direct CSV Export / Print Slips
+    // 4.1 Live Matched Cohort Count & Uninitialized Breakdown (Pre-reset AJAX)
+    if ($action === 'count_batch') {
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: application/json');
+        $counts = $credService->getBatchStudentCount($_POST);
+        echo json_encode([
+            'status'        => 'success',
+            'total'         => $counts['total'],
+            'uninitialized' => $counts['uninitialized'],
+            'initialized'   => $counts['initialized'],
+        ]);
+        exit;
+    }
+
+    // 4.2 Chunked Batch Reset: Init Phase
+    if ($action === 'batch_init') {
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: application/json');
+
+        $overridePass = trim((string)($_POST['override_password'] ?? ''));
+        if (!empty($overridePass)) {
+            $settings = $credService->getSettings();
+            $minLen = (int)($settings['min_password_length'] ?? 6);
+            if (mb_strlen($overridePass) < $minLen) {
+                echo json_encode([
+                    'status'  => 'error',
+                    'message' => "Override password must be at least {$minLen} characters."
+                ]);
+                exit;
+            }
+        }
+
+        $ids = $credService->getBatchStudentIds($_POST);
+        if (empty($ids)) {
+            echo json_encode([
+                'status'  => 'error',
+                'message' => 'No matching student records found for the selected filters.'
+            ]);
+            exit;
+        }
+
+        $maxBatchLimit = 2500;
+        if (count($ids) > $maxBatchLimit) {
+            echo json_encode([
+                'status'  => 'error',
+                'message' => 'Selected cohort (' . count($ids) . ' students) exceeds the maximum batch limit of ' . number_format($maxBatchLimit) . '. Please filter by class or section to process in smaller groups.'
+            ]);
+            exit;
+        }
+
+        $jobId = 'job_' . bin2hex(random_bytes(12));
+        if (!isset($_SESSION['sc_batch_jobs']) || !is_array($_SESSION['sc_batch_jobs'])) {
+            $_SESSION['sc_batch_jobs'] = [];
+        }
+
+        // Prune expired jobs (> 30 mins)
+        $now = time();
+        foreach ($_SESSION['sc_batch_jobs'] as $jid => $jdata) {
+            if (($now - (int)($jdata['created_at'] ?? 0)) > 1800) {
+                unset($_SESSION['sc_batch_jobs'][$jid]);
+            }
+        }
+
+        // Limit stored active jobs
+        if (count($_SESSION['sc_batch_jobs']) > 10) {
+            $_SESSION['sc_batch_jobs'] = array_slice($_SESSION['sc_batch_jobs'], -5, null, true);
+        }
+
+        $_SESSION['sc_batch_jobs'][$jobId] = [
+            'total'             => count($ids),
+            'override_password' => $overridePass,
+            'allowed_ids'       => array_fill_keys($ids, true),
+            'processed_ids'     => [],
+            'slips'             => [],
+            'created_at'        => time(),
+        ];
+
+        echo json_encode([
+            'status'      => 'success',
+            'job_id'      => $jobId,
+            'total'       => count($ids),
+            'student_ids' => $ids,
+            'chunk_size'  => 20
+        ]);
+        exit;
+    }
+
+    // 4.3 Chunked Batch Reset: Chunk Processing Phase
+    if ($action === 'batch_chunk') {
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: application/json');
+
+        $jobId = trim((string)($_POST['job_id'] ?? ''));
+        if (empty($jobId) || empty($_SESSION['sc_batch_jobs'][$jobId])) {
+            echo json_encode(['status' => 'error', 'message' => 'Batch job session expired or invalid. Please retry.']);
+            exit;
+        }
+
+        $job = &$_SESSION['sc_batch_jobs'][$jobId];
+
+        // Enforce 30-minute job expiration
+        if ((time() - (int)($job['created_at'] ?? 0)) > 1800) {
+            unset($_SESSION['sc_batch_jobs'][$jobId]);
+            echo json_encode(['status' => 'error', 'message' => 'Batch job session has expired. Please retry.']);
+            exit;
+        }
+
+        $rawIds = $_POST['chunk_ids'] ?? [];
+        if (!is_array($rawIds)) {
+            $rawIds = array_filter(explode(',', (string)$rawIds));
+        }
+        $chunkIds = array_filter(array_map('intval', $rawIds), fn($id) => $id > 0);
+
+        if (empty($chunkIds)) {
+            echo json_encode(['status' => 'error', 'message' => 'No student IDs provided for this chunk.']);
+            exit;
+        }
+
+        $maxChunkSize = 50;
+        if (count($chunkIds) > $maxChunkSize) {
+            echo json_encode(['status' => 'error', 'message' => "Chunk size exceeds server maximum limit of {$maxChunkSize} records."]);
+            exit;
+        }
+
+        // Validate chunk IDs strictly against server-side allowed cohort
+        $validChunkIds = [];
+        foreach ($chunkIds as $cid) {
+            if (!isset($job['allowed_ids'][$cid])) {
+                echo json_encode(['status' => 'error', 'message' => 'Unauthorized or invalid student ID in chunk.']);
+                exit;
+            }
+            if (!isset($job['processed_ids'][$cid])) {
+                $validChunkIds[] = $cid;
+            }
+        }
+
+        if (empty($validChunkIds)) {
+            echo json_encode(['status' => 'error', 'message' => 'No pending student IDs in this chunk.']);
+            exit;
+        }
+
+        $overridePass = $job['override_password'] ?? null;
+
+        $chunkFilters = [
+            'selected_ids'   => $validChunkIds,
+            'status'         => 'all',
+            'skip_audit_log' => true
+        ];
+
+        $chunkRes = $credService->batchResetCredentials($chunkFilters, $overridePass, $admin_email);
+        if (($chunkRes['status'] ?? '') !== 'success') {
+            echo json_encode(['status' => 'error', 'message' => $chunkRes['message'] ?? 'Chunk processing failed.']);
+            exit;
+        }
+
+        // Mark as processed only after database transaction succeeds
+        foreach ($validChunkIds as $cid) {
+            $job['processed_ids'][$cid] = true;
+        }
+
+        // Accumulate slips
+        if (!empty($chunkRes['slips']) && is_array($chunkRes['slips'])) {
+            foreach ($chunkRes['slips'] as $sl) {
+                $job['slips'][] = $sl;
+            }
+        }
+
+        echo json_encode([
+            'status'          => 'success',
+            'processed_count' => count($validChunkIds),
+            'total_processed' => count($job['processed_ids']),
+            'total'           => (int)($job['total'] ?? 0),
+        ]);
+        exit;
+    }
+
+    // 4.4 Chunked Batch Reset: Finalize Phase
+    if ($action === 'batch_finalize') {
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: application/json');
+
+        $jobId = trim((string)($_POST['job_id'] ?? ''));
+        if (empty($jobId) || empty($_SESSION['sc_batch_jobs'][$jobId])) {
+            echo json_encode(['status' => 'error', 'message' => 'Batch job session expired or invalid.']);
+            exit;
+        }
+
+        // Enforce 30-minute job expiration
+        if ((time() - (int)($_SESSION['sc_batch_jobs'][$jobId]['created_at'] ?? 0)) > 1800) {
+            unset($_SESSION['sc_batch_jobs'][$jobId]);
+            echo json_encode(['status' => 'error', 'message' => 'Batch job session has expired. Please retry.']);
+            exit;
+        }
+
+        $job = $_SESSION['sc_batch_jobs'][$jobId];
+        $processedCount = count($job['processed_ids'] ?? []);
+        $totalRequired = (int)($job['total'] ?? 0);
+        $slips = $job['slips'] ?? [];
+        $slipCount = count($slips);
+
+        if ($totalRequired <= 0 || $processedCount < $totalRequired || $slipCount < $totalRequired) {
+            echo json_encode([
+                'status'  => 'error',
+                'message' => "Cannot finalize batch: {$processedCount} students processed and {$slipCount} slips generated out of {$totalRequired} required."
+            ]);
+            exit;
+        }
+
+        unset($_SESSION['sc_batch_jobs'][$jobId]); // Clean up job container
+
+        $totalCount = count($slips);
+
+        // Audit Log for the completed batch
+        $settings = $credService->getSettings();
+        logAdminAction(
+            $conn,
+            $institution_id,
+            $admin_email,
+            "STUDENT_BATCH_CREDENTIAL_RESET",
+            "Batch reset credentials for " . $totalCount . " students using pattern: " . ($settings['password_pattern'] ?? 'pattern')
+        );
+
+        // Generate Print Batch Key
+        $batchKey = bin2hex(random_bytes(16));
+        if (!isset($_SESSION['sc_recent_resets']) || !is_array($_SESSION['sc_recent_resets'])) {
+            $_SESSION['sc_recent_resets'] = [];
+        }
+
+        $recentCount = 0;
+        foreach ($slips as $sl) {
+            if (!empty($sl['id'])) {
+                $_SESSION['sc_recent_resets'][(int)$sl['id']] = [
+                    'password'  => $sl['password'] ?? '',
+                    'username'  => $sl['username'] ?? '',
+                    'timestamp' => time()
+                ];
+                if (++$recentCount >= 50) break;
+            }
+        }
+
+        $_SESSION['sc_print_batch'] = [
+            'key'       => $batchKey,
+            'slips'     => $slips,
+            'timestamp' => time()
+        ];
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+
+        echo json_encode([
+            'status'    => 'success',
+            'message'   => 'Successfully reset credentials for ' . $totalCount . ' students.',
+            'count'     => $totalCount,
+            'print_key' => $batchKey,
+            'print_url' => getAppBaseUrl() . 'print-credential-slips?batch=' . $batchKey,
+        ]);
+        exit;
+    }
+
+    // 4.5 Monolithic Direct Batch Reset (Backwards-compatibility & direct tests)
     if ($action === 'batch_reset') {
         $overridePass = trim((string)($_POST['override_password'] ?? ''));
         $res = $credService->batchResetCredentials($_POST, $overridePass, $admin_email);
@@ -122,6 +382,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $batchKey = bin2hex(random_bytes(16));
             $slips = $res['slips'] ?? [];
+            $recentCount = 0;
             foreach ($slips as $sl) {
                 if (!empty($sl['id'])) {
                     $_SESSION['sc_recent_resets'][(int)$sl['id']] = [
@@ -129,6 +390,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'username'  => $sl['username'] ?? '',
                         'timestamp' => time()
                     ];
+                    if (++$recentCount >= 50) break;
                 }
             }
             $_SESSION['sc_print_batch'] = [
@@ -137,7 +399,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'timestamp' => time()
             ];
             $res['print_key'] = $batchKey;
-            $res['print_url'] = 'student_credential_settings.php?action=print_slips&batch=' . $batchKey;
+            $res['print_url'] = getAppBaseUrl() . 'print-credential-slips?batch=' . $batchKey;
         }
 
         if (!empty($_POST['download_csv']) && ($res['status'] ?? '') === 'success' && !empty($res['csv'])) {
@@ -148,6 +410,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             echo "\xEF\xBB\xBF"; // UTF-8 BOM
             echo $res['csv'];
             exit;
+        }
+
+        // Lightweight JSON payload: do not transfer entire redundant CSV string over JSON
+        if (isset($res['csv'])) {
+            unset($res['csv']);
+        }
+
+        // Release session lock early so subsequent AJAX lookups don't wait
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
         }
 
         while (ob_get_level()) ob_end_clean();
@@ -176,194 +448,89 @@ if (($_GET['action'] ?? '') === 'print_slips') {
     $now = time();
 
     // 1. Check Session Print Batch (From recent POST batch reset with exact generated passwords)
-    if (!empty($batchKey) && !empty($_SESSION['sc_print_batch']) && is_array($_SESSION['sc_print_batch'])) {
-        if (hash_equals((string)($_SESSION['sc_print_batch']['key'] ?? ''), $batchKey) && ($now - (int)($_SESSION['sc_print_batch']['timestamp'] ?? 0)) < 1800) {
+    $batchExpired = false;
+    if (!empty($batchKey)) {
+        if (!empty($_SESSION['sc_print_batch']) && is_array($_SESSION['sc_print_batch'])
+            && hash_equals((string)($_SESSION['sc_print_batch']['key'] ?? ''), $batchKey)
+            && ($now - (int)($_SESSION['sc_print_batch']['timestamp'] ?? 0)) < 1800
+        ) {
             $slips = $_SESSION['sc_print_batch']['slips'] ?? [];
+        } else {
+            $batchExpired = true;
         }
     }
 
     // 2. Single Student Slip
-    if (empty($slips) && $singleId > 0) {
-        $sStmt = $conn->prepare("
-            SELECT s.id, s.name, s.roll_no, s.class_name, s.section, s.username, s.dob,
-                   u.force_password_change, u.password AS password_hash,
-                   inst.institution_name AS institution_name
-            FROM students s
-            JOIN institutions inst ON inst.id = s.institution_id
-            LEFT JOIN users u ON u.institution_id = s.institution_id AND (u.username = s.username OR (s.email IS NOT NULL AND s.email != '' AND u.email = s.email))
-            WHERE s.id = ? AND s.institution_id = ?
-            LIMIT 1
-        ");
-        if ($sStmt) {
-            $sStmt->bind_param("ii", $singleId, $institution_id);
-            $sStmt->execute();
-            $row = $sStmt->get_result()->fetch_assoc();
-            $sStmt->close();
-            if ($row) {
-                $displayPassword = '';
-                // Check recent session reset first (exact password just generated)
-                $recentPassword = null;
-                if (isset($_SESSION['sc_recent_resets'][$singleId]) && ($now - (int)($_SESSION['sc_recent_resets'][$singleId]['timestamp'] ?? 0)) < 1800) {
-                    $recentPassword = (string)$_SESSION['sc_recent_resets'][$singleId]['password'];
-                }
-                $displayPassword = $credService->resolvePrintablePassword($row, $settings, $recentPassword);
-
-                $slips[] = [
-                    'id'               => $row['id'],
-                    'name'             => $row['name'],
-                    'roll_no'          => $row['roll_no'],
-                    'class_name'       => $row['class_name'],
-                    'section'          => $row['section'],
-                    'username'         => $row['username'],
-                    'password'         => $displayPassword,
-                    'institution_name' => $row['institution_name'] ?? ($institution['name'] ?? 'ScholarAIMS Academy'),
-                    'force_change'     => (int)($row['force_password_change'] ?? $settings['force_password_change']),
-                ];
+    if (empty($slips) && $singleId > 0 && empty($batchKey)) {
+        $row = $credService->getStudentSlipData($singleId);
+        if ($row) {
+            $displayPassword = '';
+            // Check recent session reset first (exact password just generated)
+            $recentPassword = null;
+            if (isset($_SESSION['sc_recent_resets'][$singleId]) && ($now - (int)($_SESSION['sc_recent_resets'][$singleId]['timestamp'] ?? 0)) < 1800) {
+                $recentPassword = (string)$_SESSION['sc_recent_resets'][$singleId]['password'];
             }
+            $displayPassword = $credService->resolvePrintablePassword($row, $settings, $recentPassword);
+
+            $slips[] = [
+                'id'               => $row['id'],
+                'name'             => $row['name'],
+                'roll_no'          => $row['roll_no'],
+                'class_name'       => $row['class_name'],
+                'section'          => $row['section'],
+                'username'         => $row['username'],
+                'password'         => $displayPassword,
+                'institution_name' => $row['institution_name'] ?? ($institution['institution_name'] ?? ($institution['name'] ?? 'ScholarAIMS Academy')),
+                'force_change'     => (int)($row['force_password_change'] ?? $settings['force_password_change']),
+            ];
         }
     }
 
     // 3. Filter-based Read-Only Batch Slips (Without mutating any student passwords)
     if (empty($slips) && empty($singleId) && empty($batchKey)) {
-        $where = ["s.institution_id = ?"];
-        $params = [$institution_id];
-        $types = "i";
-
-        if (!empty($_GET['session_id'])) {
-            $where[] = "s.session_id = ?";
-            $params[] = intval($_GET['session_id']);
-            $types .= "i";
-        }
-        if (!empty($_GET['technology_id'])) {
-            $where[] = "s.technology_id = ?";
-            $params[] = intval($_GET['technology_id']);
-            $types .= "i";
-        }
-        if (!empty($_GET['class_name'])) {
-            $where[] = "s.class_name = ?";
-            $params[] = trim($_GET['class_name']);
-            $types .= "s";
-        }
-        if (!empty($_GET['section'])) {
-            $where[] = "s.section = ?";
-            $params[] = trim($_GET['section']);
-            $types .= "s";
-        }
-        if (!empty($_GET['status'])) {
-            $where[] = "s.status = ?";
-            $params[] = trim($_GET['status']);
-            $types .= "s";
-        } else {
-            $where[] = "s.status IN ('active', 'pending_payment')";
-        }
-
-        $sql = "
-            SELECT s.id, s.name, s.roll_no, s.class_name, s.section, s.username, s.dob,
-                   u.force_password_change, u.password AS password_hash,
-                   inst.institution_name AS institution_name
-            FROM students s
-            JOIN institutions inst ON inst.id = s.institution_id
-            LEFT JOIN users u ON u.institution_id = s.institution_id AND (u.username = s.username OR (s.email IS NOT NULL AND s.email != '' AND u.email = s.email))
-            WHERE " . implode(" AND ", $where) . "
-            ORDER BY s.roll_no ASC
-            LIMIT 500
-        ";
-        $stmt = $conn->prepare($sql);
-        if ($stmt) {
-            $stmt->bind_param($types, ...$params);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $sid = (int)$row['id'];
-                $displayPassword = '';
-                $recentPassword = null;
-                if (isset($_SESSION['sc_recent_resets'][$sid]) && ($now - (int)($_SESSION['sc_recent_resets'][$sid]['timestamp'] ?? 0)) < 1800) {
-                    $recentPassword = (string)$_SESSION['sc_recent_resets'][$sid]['password'];
-                }
-                $displayPassword = $credService->resolvePrintablePassword($row, $settings, $recentPassword);
-
-                $slips[] = [
-                    'id'               => $row['id'],
-                    'name'             => $row['name'],
-                    'roll_no'          => $row['roll_no'],
-                    'class_name'       => $row['class_name'],
-                    'section'          => $row['section'],
-                    'username'         => $row['username'],
-                    'password'         => $displayPassword,
-                    'institution_name' => $row['institution_name'] ?? ($institution['name'] ?? 'ScholarAIMS Academy'),
-                    'force_change'     => (int)($row['force_password_change'] ?? $settings['force_password_change']),
-                ];
+        $filterRows = $credService->getFilterSlipData($_GET, 500);
+        foreach ($filterRows as $row) {
+            $sid = (int)$row['id'];
+            $displayPassword = '';
+            $recentPassword = null;
+            if (isset($_SESSION['sc_recent_resets'][$sid]) && ($now - (int)($_SESSION['sc_recent_resets'][$sid]['timestamp'] ?? 0)) < 1800) {
+                $recentPassword = (string)$_SESSION['sc_recent_resets'][$sid]['password'];
             }
-            $stmt->close();
+            $displayPassword = $credService->resolvePrintablePassword($row, $settings, $recentPassword);
+
+            $slips[] = [
+                'id'               => $row['id'],
+                'name'             => $row['name'],
+                'roll_no'          => $row['roll_no'],
+                'class_name'       => $row['class_name'],
+                'section'          => $row['section'],
+                'username'         => $row['username'],
+                'password'         => $displayPassword,
+                'institution_name' => $row['institution_name'] ?? ($institution['institution_name'] ?? ($institution['name'] ?? 'ScholarAIMS Academy')),
+                'force_change'     => (int)($row['force_password_change'] ?? $settings['force_password_change']),
+            ];
         }
     }
 
     require_once(__DIR__ . '/views/settings/student_credentials/print_slips.php');
+    if (ob_get_level() > 0) {
+        ob_end_flush();
+    }
     exit;
 }
 
 // Prepare Data for Presentation Layout
 $settings = $credService->getSettings();
 
-// Load sessions
-$sessions = [];
-$sessionsQuery = $conn->prepare("SELECT id, session_name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY id DESC");
-if ($sessionsQuery) {
-    $sessionsQuery->bind_param("i", $institution_id);
-    $sessionsQuery->execute();
-    $sessionsRes = $sessionsQuery->get_result();
-    while ($row = $sessionsRes->fetch_assoc()) {
-        $sessions[] = $row;
-    }
-    $sessionsQuery->close();
-}
+// Load filter dropdown options (sessions, technologies, classes, sections)
+$dropdownOptions = $credService->getFilterDropdownOptions();
+$sessions = $dropdownOptions['sessions'];
+$technologies = $dropdownOptions['technologies'];
+$classList = $dropdownOptions['classList'];
+$sectionList = $dropdownOptions['sectionList'];
 
-// Load technologies (scoped through departments)
-$technologies = [];
-$techQuery = $conn->prepare("
-    SELECT t.id, t.name, t.code 
-    FROM technologies t 
-    JOIN departments d ON d.id = t.dept_id 
-    WHERE d.institution_id = ? 
-    ORDER BY t.name ASC
-");
-if ($techQuery) {
-    $techQuery->bind_param("i", $institution_id);
-    $techQuery->execute();
-    $techRes = $techQuery->get_result();
-    while ($row = $techRes->fetch_assoc()) {
-        $technologies[] = $row;
-    }
-    $techQuery->close();
-}
-
-// Load distinct classes & sections
-$classList = [];
-$classQuery = $conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' ORDER BY class_name ASC");
-if ($classQuery) {
-    $classQuery->bind_param("i", $institution_id);
-    $classQuery->execute();
-    $cRes = $classQuery->get_result();
-    while ($row = $cRes->fetch_assoc()) {
-        $classList[] = $row['class_name'];
-    }
-    $classQuery->close();
-}
-
-$sectionList = [];
-$secQuery = $conn->prepare("SELECT DISTINCT section FROM students WHERE institution_id = ? AND section != '' ORDER BY section ASC");
-if ($secQuery) {
-    $secQuery->bind_param("i", $institution_id);
-    $secQuery->execute();
-    $sRes = $secQuery->get_result();
-    while ($row = $sRes->fetch_assoc()) {
-        $sectionList[] = $row['section'];
-    }
-    $secQuery->close();
-}
-
-// Initial student roster
-$initialStudents = $credService->searchStudentCredentials('', 15);
+// Initial student roster (Search-only tab: initialized to empty array to avoid unneeded startup DB query)
+$initialStudents = [];
 
 // Sample preview data
 $previewData = $credService->previewPattern($settings);

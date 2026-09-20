@@ -5,6 +5,14 @@
  */
 
 (function() {
+    // Teardown previous listeners & interval pollers for Dashboard Home
+    $(document).off('.dashboardHome');
+    $(window).off('.dashboardHome');
+    if (window.dashboardPoller) {
+        clearInterval(window.dashboardPoller);
+        window.dashboardPoller = null;
+    }
+
     // 1. Initialize Attendance Trend Chart
     function initAttendanceCharts() {
         if (typeof Chart === 'undefined') return;
@@ -254,97 +262,113 @@
     }
 
     // 3. Module Navigation Event Delegation
-    if (!window.dashboardHomeDelegatedEventsBound) {
-        window.dashboardHomeDelegatedEventsBound = true;
+    const openDashboardModule = function(target) {
+        if (!target) return;
+        if (typeof loadModule === 'function') loadModule(target);
+        else window.location.href = 'index.php?module=' + encodeURIComponent(target);
+    };
 
-        const openDashboardModule = function(target) {
-            if (!target) return;
-            if (typeof loadModule === 'function') loadModule(target);
-            else window.location.href = 'index.php?module=' + encodeURIComponent(target);
-        };
+    $(document).on('click.dashboardHome', '[data-dashboard-module]', function(e) {
+        e.preventDefault();
+        openDashboardModule($(this).data('dashboard-module'));
+    });
 
-        $(document).on('click', '[data-dashboard-module]', function(e) {
+    $(document).on('click.dashboardHome', '[data-dashboard-view-switch]', function(e) {
+        e.preventDefault();
+        var targetView = $(this).data('dashboard-view-switch');
+        if (!targetView) return;
+        openDashboardModule('dashboard_home.php?view=' + encodeURIComponent(targetView));
+    });
+
+    $(document).on('keydown.dashboardHome', '[data-dashboard-module]', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             openDashboardModule($(this).data('dashboard-module'));
-        });
-
-        $(document).on('click', '[data-dashboard-view-switch]', function(e) {
-            e.preventDefault();
-            var targetView = $(this).data('dashboard-view-switch');
-            if (!targetView) return;
-            openDashboardModule('dashboard_home.php?view=' + encodeURIComponent(targetView));
-        });
-
-        $(document).on('keydown', '[data-dashboard-module]', function(e) {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                openDashboardModule($(this).data('dashboard-module'));
-            }
-        });
-    }
+        }
+    });
 
     // 4. Setup Wizard Form
-    const wizardForm = document.getElementById('setupWizardForm');
-    if (wizardForm) {
-        document.querySelectorAll('[data-session-focus]').forEach(function(input) {
-            const container = document.getElementById(input.dataset.sessionFocus);
-            if (!container) return;
-            input.addEventListener('focus', function() {
-                container.classList.add('border-primary', 'shadow-sm');
-            });
-            input.addEventListener('blur', function() {
-                container.classList.remove('border-primary', 'shadow-sm');
-            });
-        });
+    $(document).on('focus.dashboardHome', '[data-session-focus]', function() {
+        const container = document.getElementById(this.dataset.sessionFocus);
+        if (container) container.classList.add('border-primary', 'shadow-sm');
+    });
 
-        wizardForm.addEventListener('submit', function(e) {
-            e.preventDefault();
-            const btn = this.querySelector('button[type="submit"]');
-            const originalText = btn.innerHTML;
+    $(document).on('blur.dashboardHome', '[data-session-focus]', function() {
+        const container = document.getElementById(this.dataset.sessionFocus);
+        if (container) container.classList.remove('border-primary', 'shadow-sm');
+    });
+
+    $(document).on('submit.dashboardHome', '#setupWizardForm', function(e) {
+        e.preventDefault();
+        const btn = this.querySelector('button[type="submit"]');
+        const originalText = btn ? btn.innerHTML : '';
+        if (btn) {
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Setting up...';
             btn.disabled = true;
-            
-            const formData = $(this).serialize();
-            
-            $.ajax({
-                url: 'setup_wizard_ajax.php',
-                type: 'POST',
-                data: formData,
-                dataType: 'json',
-                success: function(data) {
-                    if (data.success) {
+        }
+
+        const formData = $(this).serialize();
+
+        $.ajax({
+            url: 'setup_wizard_ajax.php',
+            type: 'POST',
+            data: formData,
+            dataType: 'json',
+            success: function(data) {
+                if (data.success) {
+                    if (btn) {
                         btn.innerHTML = '<i class="fas fa-check"></i> Success!';
                         $(btn).removeClass('btn-primary').addClass('btn-success');
-                        if (typeof showToast === 'function') showToast('Session setup complete!', 'success');
-                        setTimeout(() => {
-                            window.location.reload();
-                        }, 1000);
-                    } else {
-                        if (typeof showToast === 'function') {
-                            showToast(data.message || 'Setup failed. Please try again.', 'error');
-                        }
+                    }
+                    if (typeof showToast === 'function') showToast('Session setup complete!', 'success');
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1000);
+                } else {
+                    if (typeof showToast === 'function') {
+                        showToast(data.message || 'Setup failed. Please try again.', 'error');
+                    }
+                    if (btn) {
                         btn.innerHTML = originalText;
                         btn.disabled = false;
                     }
-                },
-                error: function(xhr) {
-                    let msg = 'An error occurred. Please try again.';
-                    if (xhr.status === 401) msg = 'Session expired. Please login again.';
-                    else if (xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
-                    
-                    if (typeof showToast === 'function') {
-                        showToast(msg, 'error');
-                    }
+                }
+            },
+            error: function(xhr) {
+                let msg = 'An error occurred. Please try again.';
+                if (xhr.status === 401) msg = 'Session expired. Please login again.';
+                else if (xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
+
+                if (typeof showToast === 'function') {
+                    showToast(msg, 'error');
+                }
+                if (btn) {
                     btn.innerHTML = originalText;
                     btn.disabled = false;
                 }
-            });
+            }
         });
-    }
+    });
 
-    // Auto-run on document ready or SPA re-entry
-    
-    // Smart Mobile Quick Actions Collapse Handler
+    // 5. Smart Mobile Quick Actions Collapse Delegation
+    $(document).on('click.dashboardHome', '.qa-toggle-btn', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrap = this.closest('.quick-actions-wrap');
+        if (!wrap) return;
+        const isExpanded = wrap.classList.toggle('qa-expanded');
+        const textSpan = this.querySelector('.qa-toggle-text');
+        const icon = this.querySelector('.qa-toggle-icon');
+        const items = wrap.querySelectorAll('.action-btn, .quick-action-btn');
+        if (isExpanded) {
+            if (textSpan) textSpan.textContent = 'Show Less';
+            if (icon) icon.className = 'fas fa-chevron-up ms-1 qa-toggle-icon';
+        } else {
+            if (textSpan) textSpan.textContent = `View All Actions (${items.length})`;
+            if (icon) icon.className = 'fas fa-chevron-down ms-1 qa-toggle-icon';
+        }
+    });
+
     function initQuickActionToggles() {
         document.querySelectorAll('.quick-actions-wrap').forEach(wrap => {
             const grid = wrap.querySelector('.actions-grid');
@@ -352,18 +376,15 @@
             const items = grid.querySelectorAll('.action-btn, .quick-action-btn');
             if (items.length <= 6) return;
 
-            // Remove existing toggle if already attached
             const existingToggle = wrap.querySelector('.qa-toggle-wrap');
             if (existingToggle) existingToggle.remove();
 
-            // Mark items beyond the 6th item as collapsible
             items.forEach((item, index) => {
                 if (index >= 6) {
                     item.classList.add('qa-collapsible-item');
                 }
             });
 
-            // Create pill toggle button
             const toggleWrap = document.createElement('div');
             toggleWrap.className = 'qa-toggle-wrap text-center mt-2';
             toggleWrap.innerHTML = `
@@ -372,23 +393,6 @@
                     <i class="fas fa-chevron-down ms-1 qa-toggle-icon" style="font-size: 0.68rem;"></i>
                 </button>
             `;
-
-            const btn = toggleWrap.querySelector('.qa-toggle-btn');
-            btn.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                const isExpanded = wrap.classList.toggle('qa-expanded');
-                const textSpan = toggleWrap.querySelector('.qa-toggle-text');
-                const icon = toggleWrap.querySelector('.qa-toggle-icon');
-                if (isExpanded) {
-                    textSpan.textContent = 'Show Less';
-                    icon.className = 'fas fa-chevron-up ms-1 qa-toggle-icon';
-                } else {
-                    textSpan.textContent = `View All Actions (${items.length})`;
-                    icon.className = 'fas fa-chevron-down ms-1 qa-toggle-icon';
-                }
-            });
-
             wrap.appendChild(toggleWrap);
         });
     }

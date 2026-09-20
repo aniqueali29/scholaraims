@@ -488,7 +488,7 @@
 
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-primary">New Plan Name (Cohort Specific)</label>
-                        <input type="text" name="new_name" id="cloneNewName" class="form-control" placeholder="e.g. D.A.E - Cohort 2026" required>
+                        <input type="text" name="new_name" id="cloneNewName" class="form-control" placeholder="e.g. Program Cohort 2026" required>
                         <div class="form-text small">Recommendation: Include the target year/session in the name.</div>
                     </div>
 

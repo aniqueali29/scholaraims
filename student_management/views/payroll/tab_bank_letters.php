@@ -26,7 +26,7 @@ foreach ($bank_letters as $bl) {
             <h5 class="fw-bold mb-1 text-dark d-flex align-items-center">
                 <i class="fas fa-file-contract me-2 text-primary"></i>Bank Advice Letters Register
             </h5>
-            <p class="text-muted small mb-0">Direct credit salary advice letters with cheque references &amp; staff schedules (FoxPro bank_letter.dbf parity)</p>
+            <p class="text-muted small mb-0">Direct credit salary advice letters with cheque references &amp; staff schedules</p>
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">

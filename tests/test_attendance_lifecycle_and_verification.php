@@ -5,6 +5,7 @@
  */
 
 require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/AttendanceService.php';
 
 function att_test_assert(bool $condition, string $message): void {
@@ -35,6 +36,8 @@ $subjB = 0;
 echo "=== Running Phase 4.4 Track 4.4.1 Attendance Engines & Verification Suite ===\n";
 
 try {
+    syncInstitutionTimezone($conn);
+
     // 1. Create Isolated Tenant A
     $nameA = 'Attendance Institute A ' . $suffix;
     $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");

@@ -18,20 +18,20 @@ if (PHP_SAPI !== 'cli' && !defined('APP_SHELL_LOADED')) {
         if (!str_ends_with($scriptName, '/index.php')) {
             $scriptBase = basename($scriptName);
             $standalonePrintables = [
-                'print_challan.php',
-                'print_timetable.php',
-                'print_student_dossier.php',
-                'id_card_print.php',
-                'preview.php',
                 'attendance_export.php',
                 'performance_export.php',
                 'library_report_export.php',
                 'export_payroll.php',
+                'print_salary.php',
+                'print_challan.php',
                 'print_bulk_challans.php',
-                'print_salary.php'
+                'print_timetable.php',
+                'print_student_dossier.php',
+                'id_card_print.php'
             ];
             $isAjaxOrWorker = str_contains(strtolower($scriptBase), 'ajax') || str_ends_with(strtolower($scriptBase), '_worker.php');
-            if (!in_array($scriptBase, $standalonePrintables, true) && !$isAjaxOrWorker) {
+            $isPrintSlips = ($scriptBase === 'student_credential_settings.php' && ($_GET['action'] ?? '') === 'print_slips');
+            if (!in_array($scriptBase, $standalonePrintables, true) && !$isPrintSlips && !$isAjaxOrWorker) {
                 enforceCleanAppRoute($scriptBase);
             }
         }
@@ -206,7 +206,7 @@ function syncInstitutionTimezone($conn = null, ?string $timezoneName = null): Da
  * @param mysqli $conn Database connection
  * @return array ['approved' => bool, 'institution' => array|null, 'message' => string]
  */
-function checkInstitutionApproval($conn) {
+function checkInstitutionApproval($conn, ?int $explicitInstitutionId = null) {
     if (!$conn || $conn->connect_error) {
         return [
             'approved' => false, 
@@ -220,9 +220,11 @@ function checkInstitutionApproval($conn) {
         // NOTE: The effective session ID is resolved LIVE on every request (after this block)
         // so the cache never stores a stale session context.
         $cache_ttl = 300;
-        $sessionInstitutionId = (session_status() !== PHP_SESSION_NONE) ? (int)($_SESSION['institution_id'] ?? 0) : 0;
+        $sessionInstitutionId = ($explicitInstitutionId !== null && $explicitInstitutionId > 0)
+            ? $explicitInstitutionId
+            : ((session_status() !== PHP_SESSION_NONE) ? (int)($_SESSION['institution_id'] ?? 0) : 0);
         if ($sessionInstitutionId > 0) {
-            if (session_status() !== PHP_SESSION_NONE &&
+            if ($explicitInstitutionId === null && session_status() !== PHP_SESSION_NONE &&
                 isset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']) &&
                 (time() - $_SESSION['institution_cache_time'] < $cache_ttl) &&
                 (int)($_SESSION['institution_cache']['id'] ?? 0) === $sessionInstitutionId &&
@@ -248,7 +250,7 @@ function checkInstitutionApproval($conn) {
                         'message'     => "Institutional registration is incomplete.",
                     ];
                 }
-                if (session_status() !== PHP_SESSION_NONE) {
+                if ($explicitInstitutionId === null && session_status() !== PHP_SESSION_NONE) {
                     $_SESSION['institution_cache']      = $institution;
                     $_SESSION['institution_cache_time'] = time();
                 }

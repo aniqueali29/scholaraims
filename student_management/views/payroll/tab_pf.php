@@ -41,7 +41,7 @@ if ($selectedRunId > 0) {
             <h5 class="fw-bold mb-1 text-dark d-flex align-items-center">
                 <i class="fas fa-piggy-bank me-2 text-success"></i>Provident Fund Management &amp; Contribution Schedules
             </h5>
-            <p class="text-muted small mb-0">Dual-matching employee &amp; employer contribution tracking (FoxPro pf_rate.dbf parity)</p>
+            <p class="text-muted small mb-0">Dual-matching employee &amp; employer contribution tracking</p>
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">

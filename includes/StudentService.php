@@ -26,7 +26,7 @@ class StudentService {
     /**
      * Centrally manages student account creation with uniqueness checks & retries
      */
-    public function createStudentUserAccount(string $studentName, ?string $studentEmail, string $hashedPassword, string $rollNo, bool $hasActiveTransaction = false, int $forceChange = 1): array {
+    public function createStudentUserAccount(string $studentName, ?string $studentEmail, string $hashedPassword, string $rollNo, bool $hasActiveTransaction = false, ?int $forceChange = null): array {
         if (!empty($studentEmail)) {
             $emailValidation = validateEmailSecure($studentEmail);
             if (!$emailValidation['valid']) {
@@ -46,6 +46,10 @@ class StudentService {
         require_once(__DIR__ . '/StudentCredentialService.php');
         $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
         $credSettings = $credSvc->getSettings();
+
+        if ($forceChange === null) {
+            $forceChange = !empty($credSettings['force_password_change']) ? 1 : 0;
+        }
 
         $pattern = $credSettings['username_pattern'] ?? 'prefix_year_roll';
         $prefix  = $credSettings['username_prefix'] ?? 'std';
@@ -691,14 +695,19 @@ class StudentService {
         $csvRows = [];
         $csvRows[] = ['Roll No', 'Student Name', 'Class', 'Section', 'Username', 'Temporary Password'];
 
+        require_once(__DIR__ . '/StudentCredentialService.php');
+        $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
+        $credSettings = $credSvc->getSettings();
+        $forceChange = !empty($credSettings['force_password_change']) ? 1 : 0;
+
         $this->conn->begin_transaction();
         try {
             while ($row = $res->fetch_assoc()) {
                 $raw_pass = !empty($customPassword) ? $customPassword : substr(bin2hex(random_bytes(8)), 0, 10);
                 $hashed = password_hash($raw_pass, PASSWORD_DEFAULT);
 
-                $u_upd = $this->conn->prepare("UPDATE users SET password = ? WHERE username = ? AND institution_id = ?");
-                $u_upd->bind_param("ssi", $hashed, $row['username'], $this->institutionId);
+                $u_upd = $this->conn->prepare("UPDATE users SET password = ?, blocked = 0, suspension_reason = NULL, is_verified = 1, force_password_change = ?, last_password_change = CURRENT_TIMESTAMP WHERE username = ? AND institution_id = ?");
+                $u_upd->bind_param("sisi", $hashed, $forceChange, $row['username'], $this->institutionId);
                 $u_upd->execute();
                 $u_upd->close();
 
@@ -857,6 +866,11 @@ class StudentService {
         $s_stmt->close();
         if (!$student) return ['status' => 'error', 'message' => 'Student record not found'];
 
+        require_once(__DIR__ . '/StudentCredentialService.php');
+        $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
+        $credSettings = $credSvc->getSettings();
+        $forceChange = !empty($credSettings['force_password_change']) ? 1 : 0;
+
         $hashed = password_hash($newPassword, PASSWORD_DEFAULT);
         $this->conn->begin_transaction();
         try {
@@ -864,9 +878,8 @@ class StudentService {
             $studentRollNo = trim((string)($student['roll_no'] ?? ''));
             $studentEmail = trim((string)($student['email'] ?? ''));
 
-            $u_stmt = $this->conn->prepare("
-                UPDATE users
-                SET password = ?, name = ?, blocked = 0, suspension_reason = NULL, is_verified = 1
+            $u_find = $this->conn->prepare("
+                SELECT id FROM users
                 WHERE institution_id = ?
                   AND role = 'student'
                   AND (
@@ -875,26 +888,48 @@ class StudentService {
                     OR (email = ? AND ? <> '')
                   )
             ");
-            if (!$u_stmt) {
-                throw new Exception('Unable to prepare portal account update.');
+            if (!$u_find) {
+                throw new Exception('Unable to prepare portal account lookup.');
             }
-            $u_stmt->bind_param("ssissssss", $hashed, $student['name'], $this->institutionId, $studentUsername, $studentUsername, $studentRollNo, $studentRollNo, $studentEmail, $studentEmail);
-            $u_stmt->execute();
-            $updatedAccounts = $u_stmt->affected_rows;
-            $u_stmt->close();
+            $u_find->bind_param("issssss", $this->institutionId, $studentUsername, $studentUsername, $studentRollNo, $studentRollNo, $studentEmail, $studentEmail);
+            $u_find->execute();
+            $existingUsers = $u_find->get_result()->fetch_all(MYSQLI_ASSOC);
+            $u_find->close();
 
-            if ($updatedAccounts <= 0) {
+            if (!empty($existingUsers)) {
+                $u_stmt = $this->conn->prepare("
+                    UPDATE users
+                    SET password = ?, name = ?, blocked = 0, suspension_reason = NULL, is_verified = 1,
+                        force_password_change = ?, last_password_change = CURRENT_TIMESTAMP
+                    WHERE institution_id = ?
+                      AND role = 'student'
+                      AND (
+                        (username = ? AND ? <> '')
+                        OR (username = ? AND ? <> '')
+                        OR (email = ? AND ? <> '')
+                      )
+                ");
+                if (!$u_stmt) {
+                    throw new Exception('Unable to prepare portal account update.');
+                }
+                $u_stmt->bind_param("ssiissssss", $hashed, $student['name'], $forceChange, $this->institutionId, $studentUsername, $studentUsername, $studentRollNo, $studentRollNo, $studentEmail, $studentEmail);
+                $u_stmt->execute();
+                $u_stmt->close();
+            } else {
                 if ($studentUsername !== '') {
-                    $portalEmail = null;
-                    $ins_stmt = $this->conn->prepare("INSERT INTO users (name, email, institution_id, password, username, role, is_verified) VALUES (?, ?, ?, ?, ?, 'student', 1)");
+                    $portalEmail = !empty($studentEmail) ? $studentEmail : null;
+                    $ins_stmt = $this->conn->prepare("
+                        INSERT INTO users (name, email, institution_id, password, username, role, is_verified, force_password_change, last_password_change)
+                        VALUES (?, ?, ?, ?, ?, 'student', 1, ?, CURRENT_TIMESTAMP)
+                    ");
                     if (!$ins_stmt) {
                         throw new Exception('Unable to prepare portal account creation.');
                     }
-                    $ins_stmt->bind_param("ssiss", $student['name'], $portalEmail, $this->institutionId, $hashed, $studentUsername);
+                    $ins_stmt->bind_param("ssissi", $student['name'], $portalEmail, $this->institutionId, $hashed, $studentUsername, $forceChange);
                     $ins_stmt->execute();
                     $ins_stmt->close();
                 } else {
-                    $created = $this->createStudentUserAccount($student['name'], null, $hashed, $studentRollNo, true);
+                    $created = $this->createStudentUserAccount($student['name'], null, $hashed, $studentRollNo, true, $forceChange);
                     if (isset($created['error'])) {
                         throw new Exception('Portal account creation failed: ' . ($created['message'] ?? 'Error'));
                     }
@@ -1801,9 +1836,6 @@ class StudentService {
             $p_res = $p_stmt->get_result();
             $seenPlanIds = [];
             while ($r = $p_res->fetch_assoc()) {
-                if (strtolower((string)($r['plan_type'] ?? '')) === 'scholarship') {
-                    continue;
-                }
                 $planId = (int)$r['id'];
                 if (isset($seenPlanIds[$planId])) {
                     continue; // Strict guarantee: 1 dropdown option per fee plan ID
