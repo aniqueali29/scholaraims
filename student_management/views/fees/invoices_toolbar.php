@@ -8,7 +8,7 @@ if (!defined('CSP_NONCE')) exit;
 <div class="invoice-filter-toolbar w-100">
     <div class="position-relative flex-grow-1 d-flex align-items-center toolbar-search-container">
         <span class="position-absolute start-0 top-50 translate-middle-y ms-3 text-muted"><i class="fas fa-search"></i></span>
-        <input type="text" id="invoiceSearch" class="form-control rounded-pill ps-5 py-2 border-0 shadow-sm search-input-clearable" placeholder="ID, Consumer #..." value="<?php echo htmlspecialchars($q_inv); ?>" data-tour="inv-search">
+        <input type="text" id="invoiceSearch" class="form-control rounded-pill ps-5 py-2 border-0 shadow-sm search-input-clearable" placeholder="ID, Voucher #..." value="<?php echo htmlspecialchars($q_inv); ?>" data-tour="inv-search">
         <button type="button" class="btn-search-clear <?php echo empty($q_inv) ? '' : 'is-visible'; ?>" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="d-block pe-none"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
     </div>
     <select id="filterSession" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-session-select" data-tour="inv-filter-session">

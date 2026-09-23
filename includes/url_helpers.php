@@ -87,6 +87,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'finance_dashboard'         => 'finance-dashboard',
             'expense_management'        => 'expense-management',
             'fee_invoices'              => 'invoices',
+            'admission_form_vouchers'   => 'admission-form-vouchers',
             'fee_reports'               => 'fee-reports',
             'finance_settings'          => 'finance-settings',
             'finance_help'              => 'finance-help',
@@ -111,6 +112,7 @@ if (!function_exists('getCleanModuleRoute')) {
             // Printables / Standalone URLs
             'student_portal'            => 'portal',
             'print_challan'             => 'print-challan',
+            'print_admission_form_voucher' => 'print-admission-form-voucher',
             'print_bulk_challans'       => 'print-bulk-challans',
             'id_card_print'             => 'print-id-cards',
             'print_timetable'           => 'print-timetable',

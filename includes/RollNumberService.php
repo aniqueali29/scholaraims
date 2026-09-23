@@ -383,7 +383,8 @@ class RollNumberService {
         $padding = max(1, intval($config['seq_padding'] ?? 1));
         $startingSeq = max(1, intval($config['starting_seq'] ?? 1));
 
-        $maxAttempts = 15;
+        $maxAttempts = 1;
+        $maxScanDistance = 5000;
         $attempt = 0;
         $assignedSeq = 0;
         $generatedRoll = '';
@@ -413,8 +414,8 @@ class RollNumberService {
                 $currentSeq = $seqRow ? intval($seqRow['current_seq']) : 0;
             }
 
-            $scanSeq = $startingSeq;
-            $scanLimit = max($startingSeq, $currentSeq + $maxAttempts);
+            $scanSeq = max($startingSeq, $currentSeq + 1);
+            $scanLimit = $scanSeq + $maxScanDistance;
             while ($scanSeq <= $scanLimit) {
                 $seqStr = (string)$scanSeq;
                 $tokens['SEQ']      = $padding > 1 ? str_pad($seqStr, $padding, '0', STR_PAD_LEFT) : $seqStr;
@@ -440,7 +441,7 @@ class RollNumberService {
         if (empty($generatedRoll)) {
             return [
                 'success' => false,
-                'message' => 'Unable to generate a unique roll number for the configured pattern after 15 attempts.'
+                'message' => 'Unable to generate a unique roll number for the configured pattern. Please check roll number settings or existing imported rolls.'
             ];
         }
 

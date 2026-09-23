@@ -28,11 +28,15 @@
         <?php endforeach; ?>
     </div>
     <?php foreach ($invoices as $data): ?>
+    <?php $isPaidInvoice = strtolower((string)($data['status'] ?? '')) === 'paid' || (float)($data['paid_amount'] ?? 0) >= (float)($data['total_amount'] ?? 0); ?>
     <div class="page-container bulk-invoice-page">
         <?php foreach ($copies as $copy_name): 
             $safe_id = 'fb_' . str_replace([' ', '/'], '_', $copy_name);
         ?>
         <div class="voucher-column">
+            <?php if ($isPaidInvoice): ?>
+                <div class="paid-stamp">PAID</div>
+            <?php endif; ?>
             <div class="header">
                 <div class="copy-label"><?= strtoupper($copy_name) ?></div>
                 <div class="inst-logo-section">

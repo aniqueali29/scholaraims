@@ -222,46 +222,108 @@ class AttendanceService {
         $students = [];
         if (empty($class_name)) return $students;
 
-        $query = "SELECT s.*, 
-                  a.status as attendance_status,
-                  a.marked_by,
-                  a.remarks,
-                  a.check_in_time
-                  FROM students s 
-                  LEFT JOIN attendance a ON (
-                      a.student_id = s.id 
-                      AND a.date = ? 
-                      AND a.subject_id = ? 
-                      AND a.institution_id = ?
-                  )
-                  WHERE s.status = 'active' AND s.institution_id = ?";
-                  
-        $params = [$date, $subject_id, $this->institution_id, $this->institution_id];
-        $types = 'siii';
-        
-        if ($this->session_id != -1) {
-            $query .= " AND s.session_id = ?";
-            $params[] = $this->session_id;
-            $types .= 'i';
-        }
+        require_once __DIR__ . '/LifecycleFeature.php';
+        $hasLifecycle = LifecycleFeature::isAvailable($this->conn);
 
-        $query .= " AND s.class_name = ?";
-        $params[] = $class_name;
-        $types .= 's';
+        if ($hasLifecycle) {
+            $query = "SELECT s.*, 
+                      COALESCE(sa.roll_number, s.roll_no) AS roll_no,
+                      COALESCE(sa.technology_id, s.technology_id) AS technology_id,
+                      COALESCE(sa.shift, s.shift) AS shift,
+                      COALESCE(sa.class_name, s.class_name) AS class_name,
+                      COALESCE(sa.section, s.section) AS section,
+                      a.status as attendance_status,
+                      a.marked_by,
+                      a.remarks,
+                      a.check_in_time
+                      FROM students s 
+                      LEFT JOIN student_admissions sa ON (
+                          sa.student_id = s.id 
+                          AND sa.institution_id = s.institution_id 
+                          AND sa.status = 'active'
+                      )
+                      LEFT JOIN attendance a ON (
+                          a.student_id = s.id 
+                          AND a.date = ? 
+                          AND a.subject_id = ? 
+                          AND a.institution_id = ?
+                      )
+                      WHERE s.institution_id = ?
+                        AND (
+                            sa.id IS NOT NULL 
+                            OR (NOT EXISTS (SELECT 1 FROM student_admissions sa_check WHERE sa_check.student_id = s.id) AND s.status = 'active')
+                        )";
+                      
+            $params = [$date, $subject_id, $this->institution_id, $this->institution_id];
+            $types = 'siii';
+            
+            if ($this->session_id != -1) {
+                $query .= " AND COALESCE(sa.academic_session_id, s.session_id) = ?";
+                $params[] = $this->session_id;
+                $types .= 'i';
+            }
 
-        if (!empty($section)) {
-            $query .= " AND s.section = ?";
-            $params[] = $section;
+            $query .= " AND COALESCE(sa.class_name, s.class_name) = ?";
+            $params[] = $class_name;
             $types .= 's';
-        }
-        
-        if ($tech_id > 0) {
-            $query .= " AND s.technology_id = ?";
-            $params[] = $tech_id;
-            $types .= 'i';
-        }
 
-        $query .= " ORDER BY s.class_name, s.section, s.roll_no";
+            if (!empty($section)) {
+                $query .= " AND COALESCE(sa.section, s.section) = ?";
+                $params[] = $section;
+                $types .= 's';
+            }
+            
+            if ($tech_id > 0) {
+                $query .= " AND COALESCE(sa.technology_id, s.technology_id) = ?";
+                $params[] = $tech_id;
+                $types .= 'i';
+            }
+
+            $query .= " ORDER BY COALESCE(sa.class_name, s.class_name), COALESCE(sa.section, s.section), COALESCE(sa.roll_number, s.roll_no)";
+        } else {
+            // Legacy schema fallback
+            $query = "SELECT s.*, 
+                      s.roll_no, s.technology_id, s.shift, s.class_name, s.section,
+                      a.status as attendance_status,
+                      a.marked_by,
+                      a.remarks,
+                      a.check_in_time
+                      FROM students s 
+                      LEFT JOIN attendance a ON (
+                          a.student_id = s.id 
+                          AND a.date = ? 
+                          AND a.subject_id = ? 
+                          AND a.institution_id = ?
+                      )
+                      WHERE s.institution_id = ? AND s.status = 'active'";
+                      
+            $params = [$date, $subject_id, $this->institution_id, $this->institution_id];
+            $types = 'siii';
+            
+            if ($this->session_id != -1) {
+                $query .= " AND s.session_id = ?";
+                $params[] = $this->session_id;
+                $types .= 'i';
+            }
+
+            $query .= " AND s.class_name = ?";
+            $params[] = $class_name;
+            $types .= 's';
+
+            if (!empty($section)) {
+                $query .= " AND s.section = ?";
+                $params[] = $section;
+                $types .= 's';
+            }
+            
+            if ($tech_id > 0) {
+                $query .= " AND s.technology_id = ?";
+                $params[] = $tech_id;
+                $types .= 'i';
+            }
+
+            $query .= " ORDER BY s.class_name, s.section, s.roll_no";
+        }
 
         $stmt = $this->conn->prepare($query);
         if ($stmt) {
@@ -280,46 +342,103 @@ class AttendanceService {
      * Compute summary statistics (total, present, absent, late, excused, remaining)
      */
     public function getAttendanceStats(string $date, int $subject_id, string $class_name = '', string $section = '', int $tech_id = 0): array {
-        $stats_query = "SELECT 
-            COUNT(DISTINCT s.id) as total_count,
-            SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
-            SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
-            SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as late,
-            SUM(CASE WHEN a.status = 'excused' THEN 1 ELSE 0 END) as excused
-            FROM students s
-            LEFT JOIN attendance a ON (
-                a.student_id = s.id 
-                AND a.date = ? 
-                AND a.subject_id = ? 
-                AND a.institution_id = ?
-            )
-            WHERE s.status = 'active' AND s.institution_id = ?";
+        require_once __DIR__ . '/LifecycleFeature.php';
+        $hasLifecycle = LifecycleFeature::isAvailable($this->conn);
 
-        $st_params = [$date, $subject_id, $this->institution_id, $this->institution_id];
-        $st_types = "siii";
+        if ($hasLifecycle) {
+            $stats_query = "SELECT 
+                COUNT(DISTINCT s.id) as total_count,
+                SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
+                SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
+                SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as late,
+                SUM(CASE WHEN a.status = 'excused' THEN 1 ELSE 0 END) as excused
+                FROM students s
+                LEFT JOIN student_admissions sa ON (
+                    sa.student_id = s.id 
+                    AND sa.institution_id = s.institution_id 
+                    AND sa.status = 'active'
+                )
+                LEFT JOIN attendance a ON (
+                    a.student_id = s.id 
+                    AND a.date = ? 
+                    AND a.subject_id = ? 
+                    AND a.institution_id = ?
+                )
+                WHERE s.institution_id = ?
+                  AND (
+                      sa.id IS NOT NULL 
+                      OR (NOT EXISTS (SELECT 1 FROM student_admissions sa_check WHERE sa_check.student_id = s.id) AND s.status = 'active')
+                  )";
 
-        if ($tech_id > 0) {
-            $stats_query .= " AND s.technology_id = ?";
-            $st_params[] = $tech_id;
-            $st_types .= "i";
-        }
+            $st_params = [$date, $subject_id, $this->institution_id, $this->institution_id];
+            $st_types = "siii";
 
-        if (!empty($class_name)) {
-            $stats_query .= " AND s.class_name = ?";
-            $st_params[] = $class_name;
-            $st_types .= "s";
-        }
+            if ($tech_id > 0) {
+                $stats_query .= " AND COALESCE(sa.technology_id, s.technology_id) = ?";
+                $st_params[] = $tech_id;
+                $st_types .= "i";
+            }
 
-        if (!empty($section)) {
-            $stats_query .= " AND s.section = ?";
-            $st_params[] = $section;
-            $st_types .= "s";
-        }
+            if (!empty($class_name)) {
+                $stats_query .= " AND COALESCE(sa.class_name, s.class_name) = ?";
+                $st_params[] = $class_name;
+                $st_types .= "s";
+            }
 
-        if ($this->session_id != -1) {
-            $stats_query .= " AND s.session_id = ?";
-            $st_params[] = $this->session_id;
-            $st_types .= "i";
+            if (!empty($section)) {
+                $stats_query .= " AND COALESCE(sa.section, s.section) = ?";
+                $st_params[] = $section;
+                $st_types .= "s";
+            }
+
+            if ($this->session_id != -1) {
+                $stats_query .= " AND COALESCE(sa.academic_session_id, s.session_id) = ?";
+                $st_params[] = $this->session_id;
+                $st_types .= "i";
+            }
+        } else {
+            // Legacy schema fallback
+            $stats_query = "SELECT 
+                COUNT(DISTINCT s.id) as total_count,
+                SUM(CASE WHEN a.status = 'present' THEN 1 ELSE 0 END) as present,
+                SUM(CASE WHEN a.status = 'absent' THEN 1 ELSE 0 END) as absent,
+                SUM(CASE WHEN a.status = 'late' THEN 1 ELSE 0 END) as late,
+                SUM(CASE WHEN a.status = 'excused' THEN 1 ELSE 0 END) as excused
+                FROM students s
+                LEFT JOIN attendance a ON (
+                    a.student_id = s.id 
+                    AND a.date = ? 
+                    AND a.subject_id = ? 
+                    AND a.institution_id = ?
+                )
+                WHERE s.institution_id = ? AND s.status = 'active'";
+
+            $st_params = [$date, $subject_id, $this->institution_id, $this->institution_id];
+            $st_types = "siii";
+
+            if ($tech_id > 0) {
+                $stats_query .= " AND s.technology_id = ?";
+                $st_params[] = $tech_id;
+                $st_types .= "i";
+            }
+
+            if (!empty($class_name)) {
+                $stats_query .= " AND s.class_name = ?";
+                $st_params[] = $class_name;
+                $st_types .= "s";
+            }
+
+            if (!empty($section)) {
+                $stats_query .= " AND s.section = ?";
+                $st_params[] = $section;
+                $st_types .= "s";
+            }
+
+            if ($this->session_id != -1) {
+                $stats_query .= " AND s.session_id = ?";
+                $st_params[] = $this->session_id;
+                $st_types .= "i";
+            }
         }
 
         $stmt = $this->conn->prepare($stats_query);

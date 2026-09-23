@@ -921,7 +921,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     box-shadow: 0 0 10px rgba(37, 99, 235, 0.1);
 }
 
-.student-card.selected {
+.student-card.selected,
+.student-card:has(.student-checkbox:checked) {
     border-color: #2563eb !important;
     background-color: #f0f7ff !important;
     box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1), 0 12px 16px -4px rgba(16, 24, 40, 0.08) !important;
@@ -1175,7 +1176,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
 .fee-plan-total-summary {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
     gap: 10px;
     margin-top: 12px;
     padding: 12px;

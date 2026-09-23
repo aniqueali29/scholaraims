@@ -308,6 +308,7 @@ class FeeService {
     private function allocateInvoiceDiscountToItems(int $invoiceId, float $discountAmount): void {
         $this->concessionService->allocateInvoiceDiscountToItems($invoiceId, $discountAmount);
     }
+
     // =========================================================================
     // SECTION 4: Fee Plans & Packaging (FeePlanService)
     // =========================================================================

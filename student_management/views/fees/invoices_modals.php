@@ -89,10 +89,10 @@ if (!defined('CSP_NONCE')) exit;
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <p class="text-secondary small mb-4">Enter the Voucher ID (e.g. #210) or Consumer Number to record a payment.</p>
+                <p class="text-secondary small mb-4">Enter the Voucher ID or Voucher # to record a payment.</p>
                 <form method="POST" data-ajax-self="true" data-fee-submit="find-invoice-by-ref">
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Voucher ID / Consumer #</label>
+                        <label class="form-label fw-bold">Voucher ID / Voucher #</label>
                         <input type="text" id="voucherRefInput" class="form-control form-control-lg rounded-pill px-4" placeholder="Enter here..." required>
                     </div>
                     <button type="submit" class="btn btn-success w-100 rounded-pill py-2 fw-bold" id="findVoucherBtn">Find &amp; Collect</button>

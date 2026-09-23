@@ -429,7 +429,7 @@
             },
             {
                 element: '[data-tour="invoices-search"], [data-tour="inv-search"], #invoiceSearch',
-                title: 'Student & Consumer Search',
+                title: 'Student & Voucher Search',
                 purpose: 'Real-time search input filtering by Student Name, Roll Number, or Challan Barcode.',
                 usage: 'Type any 3 characters or scan a barcode with your scanner to instantly find an invoice.',
                 avoid: 'Remember to clear the search input when you want to view the full class roster again.'

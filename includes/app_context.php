@@ -24,6 +24,7 @@ if (PHP_SAPI !== 'cli' && !defined('APP_SHELL_LOADED')) {
                 'export_payroll.php',
                 'print_salary.php',
                 'print_challan.php',
+                'print_admission_form_voucher.php',
                 'print_bulk_challans.php',
                 'print_timetable.php',
                 'print_student_dossier.php',
@@ -474,7 +475,13 @@ function checkPermission($module) {
     // 0. GLOBAL MODULE ENABLEMENT CHECK
     // If we have an institution in session or can fetch it, check if module is globally enabled
     // Note: Some modules/actions are core or sub-permissions and shouldn't be blocked if not in the global modules list
-    $core_modules = ['students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management', 'institution_profile', 'audit_logs', 'edit_past_attendance', 'module_management', 'student_credentials'];
+    $core_modules = [
+        'students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management',
+        'institution_profile', 'audit_logs', 'edit_past_attendance', 'module_management',
+        'student_credentials', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
+        'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
+        'transfer_student', 'issue_refund', 'reinstate_admission'
+    ];
     if (!in_array($module, $core_modules)) {
         $inst = $GLOBALS['institution'] ?? null;
         if (!$inst && isset($_SESSION['institution_id']) && ($conn instanceof mysqli && !$conn->connect_error)) {

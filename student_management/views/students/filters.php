@@ -7,7 +7,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 ?>
 
 <div class="sa-module-page students-page-wrap">
-    
+
     <?php ob_start(); ?>
         <a href="students/create" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm js-btn-load-module" data-module="student_create.php" style="min-width: 130px;">
             <i class="fas fa-user-plus me-2"></i>Add Student
@@ -53,7 +53,7 @@ require_once __DIR__ . '/../layout/page_header.php';
     <div class="student-filter-bar mb-4">
         <input type="hidden" name="action" value="bulk_delete">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-        
+
         <div class="student-filter-bar-inner">
             <!-- Select All Checkbox -->
             <div class="select-all-wrap">
@@ -93,6 +93,30 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <option value="all" <?php echo $status_filter === 'all' ? 'selected' : ''; ?>>All Students</option>
                 </select>
 
+                <select id="sessionFilter" class="filter-select" aria-label="Filter by session">
+                    <option value="all" <?php echo (int)($session_filter ?? 0) === -1 ? 'selected' : ''; ?>>All Sessions</option>
+                    <?php foreach ($sessions as $session): ?>
+                        <?php
+                            $sessionId = (int)($session['id'] ?? 0);
+                            $sessionName = $session['session_name'] ?? $session['name'] ?? '';
+                        ?>
+                        <option value="<?php echo $sessionId; ?>" <?php echo (int)($session_filter ?? 0) === $sessionId ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($sessionName, ENT_QUOTES, 'UTF-8'); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+
+                <select id="concessionFilter" class="filter-select" aria-label="Filter by concession type">
+                    <option value="all" <?php echo ($concession_filter ?? 'all') === 'all' ? 'selected' : ''; ?>>All Concessions</option>
+                    <option value="any" <?php echo ($concession_filter ?? '') === 'any' ? 'selected' : ''; ?>>Concessions Only (Any)</option>
+                    <option value="Half" <?php echo ($concession_filter ?? '') === 'Half' ? 'selected' : ''; ?>>Half Freeship</option>
+                    <option value="Quarter" <?php echo ($concession_filter ?? '') === 'Quarter' ? 'selected' : ''; ?>>Quarter Freeship</option>
+                    <option value="Full" <?php echo ($concession_filter ?? '') === 'Full' ? 'selected' : ''; ?>>Full Freeship</option>
+                    <option value="Re-Adm" <?php echo ($concession_filter ?? '') === 'Re-Adm' ? 'selected' : ''; ?>>Re-Admission</option>
+                    <option value="Custom/Legacy" <?php echo ($concession_filter ?? '') === 'Custom/Legacy' ? 'selected' : ''; ?>>Custom / Legacy</option>
+                    <option value="None" <?php echo ($concession_filter ?? '') === 'None' ? 'selected' : ''; ?>>No Concession</option>
+                </select>
+
                 <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
                 <select id="techFilter" class="filter-select" aria-label="Filter by technology">
                     <option value="">All Techs</option>
@@ -111,6 +135,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <option value="24" <?php echo $students_limit === 24 ? 'selected' : ''; ?>>24 / page</option>
                     <option value="48" <?php echo $students_limit === 48 ? 'selected' : ''; ?>>48 / page</option>
                     <option value="96" <?php echo $students_limit === 96 ? 'selected' : ''; ?>>96 / page</option>
+                    <option value="all" <?php echo $students_limit === 'all' ? 'selected' : ''; ?>>All</option>
                 </select>
             </div>
 

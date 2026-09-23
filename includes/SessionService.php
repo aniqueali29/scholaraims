@@ -29,7 +29,13 @@ class SessionService {
 
         $sessions = [];
         $stmt = $conn->prepare(
-            "SELECT id, name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC"
+            "SELECT id, name, is_active, start_date, end_date
+             FROM academic_sessions
+             WHERE institution_id = ?
+             ORDER BY
+                COALESCE(NULLIF(start_date, '0000-00-00'), STR_TO_DATE(CONCAT(SUBSTRING(COALESCE(NULLIF(name, ''), session_name), 1, 4), '-01-01'), '%Y-%m-%d')) ASC,
+                COALESCE(NULLIF(name, ''), session_name) ASC,
+                id ASC"
         );
         if ($stmt) {
             $stmt->bind_param("i", $institutionId);

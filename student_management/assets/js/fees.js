@@ -1053,9 +1053,6 @@
         if (title) title.innerHTML = '<i class="fas fa-layer-group me-2 text-primary"></i>Create Fee Package';
         if (defaultPlanType && document.getElementById('planType')) {
             document.getElementById('planType').value = defaultPlanType;
-            if (defaultPlanType === 'scholarship' && title) {
-                title.innerHTML = '<i class="fas fa-star me-2 text-warning"></i>Create Scholarship Package';
-            }
         }
         _planItemIdx = 0;
         window.recalcPlanTotal();
@@ -1215,7 +1212,7 @@
                     const oc = bootstrap.Offcanvas.getInstance(offcanvasEl);
                     if (oc) oc.hide();
                 }
-                if (typeof loadModule === 'function') loadModule('fees.php?tab=structures&subview=concessions');
+                if (typeof loadModule === 'function') loadModule('fees.php?tab=structures&subview=scholarships');
                 else window.location.reload();
             } else {
                 if (typeof showToast === 'function') showToast(d.message || 'Error saving concession policy', 'danger');
@@ -1237,8 +1234,8 @@
         if (form) form.reset();
 
         if (policy && policy.id) {
-            if (titleEl) titleEl.textContent = 'Edit Concession Policy';
-            if (submitText) submitText.textContent = 'Update Policy';
+            if (titleEl) titleEl.textContent = 'Edit Scholarship';
+            if (submitText) submitText.textContent = 'Update Scholarship';
             const idInput = document.getElementById('concessionPolicyId');
             const nameInput = document.getElementById('concessionPolicyName');
             const planSelect = document.getElementById('concessionPolicyPlanId');
@@ -1255,8 +1252,8 @@
             if (reasonInput) reasonInput.value = policy.reason || '';
             if (activeCheck) activeCheck.checked = (parseInt(policy.is_active, 10) === 1);
         } else {
-            if (titleEl) titleEl.textContent = 'Add Concession Policy';
-            if (submitText) submitText.textContent = 'Save Policy';
+            if (titleEl) titleEl.textContent = 'Add Scholarship';
+            if (submitText) submitText.textContent = 'Save Scholarship';
             const idInput = document.getElementById('concessionPolicyId');
             if (idInput) idInput.value = '';
             const activeCheck = document.getElementById('concessionPolicyActive');
@@ -1384,11 +1381,11 @@
                 primaryBtn.innerHTML = '<i class="fas fa-layer-group"></i><span id="structuresPrimaryBtnText">Create Fee Package</span>';
                 if (plansToggle) plansToggle.classList.remove('d-none');
             } else if (subview === 'scholarships') {
-                primaryBtn.dataset.feesAction = 'open-plan-modal';
-                primaryBtn.dataset.defaultPlanType = 'scholarship';
+                primaryBtn.dataset.feesAction = 'open-concession-modal';
+                delete primaryBtn.dataset.defaultPlanType;
                 primaryBtn.removeAttribute('data-tour');
                 primaryBtn.className = 'btn btn-warning rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 fw-bold';
-                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span id="structuresPrimaryBtnText">Create Scholarship Package</span>';
+                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span id="structuresPrimaryBtnText">Add Scholarship</span>';
                 if (plansToggle) plansToggle.classList.add('d-none');
             } else if (subview === 'concessions') {
                 primaryBtn.dataset.feesAction = 'open-concession-modal';

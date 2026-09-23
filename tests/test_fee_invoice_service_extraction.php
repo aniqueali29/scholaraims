@@ -774,9 +774,9 @@ try {
 
     $groupedOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $rollA2, 'f_status' => 'all', 'f_sess' => 'all'], 1, 5);
     $groupedRows = $groupedOverview['invoices'] ?? [];
-    invoice_test_assert((int)($groupedOverview['total_records'] ?? 0) === 1, 'getInvoicesOverview counts an installment schedule as 1 visible parent row');
-    invoice_test_assert(count($groupedRows) === 1 && !empty($groupedRows[0]['is_installment_group']), 'getInvoicesOverview returns one installment parent row for the schedule');
-    invoice_test_assert(count($groupedRows[0]['installment_children'] ?? []) === 3, 'Installment parent row contains all 3 child invoices for expand/print');
+    invoice_test_assert((int)($groupedOverview['total_records'] ?? 0) === 1, 'getInvoicesOverview counts one student as 1 visible parent row');
+    invoice_test_assert(count($groupedRows) === 1 && !empty($groupedRows[0]['is_student_group']), 'getInvoicesOverview returns one student parent row for the schedule');
+    invoice_test_assert(count($groupedRows[0]['invoice_children'] ?? []) === 3, 'Student parent row contains all 3 child invoices for expand/print');
 
     // Test deterministic integer cent splitting on splitMoney
     $parts7 = FeeInvoiceServiceTestProxy::testSplitMoney(100.00, 3);

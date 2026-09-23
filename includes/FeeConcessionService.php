@@ -70,7 +70,7 @@ class FeeConcessionService {
             return ['status' => 'error', 'message' => 'Invalid concession value.'];
         }
 
-        $planStmt = $this->conn->prepare("SELECT id FROM fee_plans WHERE id = ? AND institution_id = ? LIMIT 1");
+        $planStmt = $this->conn->prepare("SELECT id FROM fee_plans WHERE id = ? AND institution_id = ? AND is_active = 1 AND plan_type <> 'scholarship' LIMIT 1");
         $planStmt->bind_param("ii", $feePlanId, $this->institutionId);
         $planStmt->execute();
         $planExists = $planStmt->get_result()->num_rows > 0;

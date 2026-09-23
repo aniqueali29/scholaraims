@@ -150,7 +150,7 @@ class StudentFeePlanService {
                 if ($academicPackagePlan !== null) {
                     return [
                         'valid' => false,
-                        'message' => 'Select only one tuition/scholarship recurring package per student. Use the scholarship package instead of regular tuition, not both.'
+                        'message' => 'Select only one recurring tuition/scholarship package per student. Use the concession field for scholarships.'
                     ];
                 }
                 $academicPackagePlan = $pid;
@@ -227,7 +227,7 @@ class StudentFeePlanService {
             $type = strtolower($a['plan_type'] ?? '');
 
             // Heuristic scoring:
-            // Installment tuition/scholarship plan: Score 100
+            // Installment tuition plan: Score 100
             // Annual plan: Score 70
             // Custom plan_type: Score 50
             // One-time admission plan: Score 20
@@ -256,7 +256,7 @@ class StudentFeePlanService {
 
     private function resolveStudentAcademicYearNo(int $studentId): ?int {
         $stmt = $this->conn->prepare("
-            SELECT ac.academic_year_no
+            SELECT ac.academic_year_no, s.class_name
             FROM students s
             LEFT JOIN academic_classes ac
               ON ac.institution_id = s.institution_id
@@ -273,7 +273,83 @@ class StudentFeePlanService {
         $row = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        return !empty($row['academic_year_no']) ? (int)$row['academic_year_no'] : null;
+        if (!empty($row['academic_year_no'])) {
+            return (int)$row['academic_year_no'];
+        }
+
+        $className = strtolower((string)($row['class_name'] ?? ''));
+        if (str_contains($className, '3') || str_contains($className, 'third')) return 3;
+        if (str_contains($className, '2') || str_contains($className, 'second')) return 2;
+        if (str_contains($className, '1') || str_contains($className, 'first')) return 1;
+        return null;
+    }
+
+    private function resolveStudentConcessionType(int $studentId): string {
+        $stmt = $this->conn->prepare("
+            SELECT concession_type
+            FROM student_admissions
+            WHERE student_id = ? AND institution_id = ? AND status = 'active'
+            ORDER BY id DESC
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return 'None';
+        }
+
+        $stmt->bind_param("ii", $studentId, $this->institutionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        $type = trim((string)($row['concession_type'] ?? 'None'));
+        return $type !== '' ? $type : 'None';
+    }
+
+    private function resolveLegacyFirstYearConcessionTarget(int $studentId, array $assignments, ?int $academicYearNo): ?array {
+        if ((int)$academicYearNo !== 1 || count($assignments) !== 2) {
+            return null;
+        }
+
+        $hasAdmission = false;
+        $hasTuition = false;
+        $gross = 0.0;
+        $admissionAmount = 0.0;
+
+        foreach ($assignments as $assignment) {
+            $planType = strtolower((string)($assignment['plan_type'] ?? ''));
+            $planName = strtolower((string)($assignment['plan_name'] ?? ''));
+            $amount = (float)($assignment['total_amount'] ?? 0);
+            $gross += $amount;
+
+            if ($planType === 'admission' || str_contains($planName, 'admission')) {
+                $hasAdmission = true;
+                $admissionAmount += $amount;
+            }
+            if ($planType === 'tuition' || str_contains($planName, 'tuition')) {
+                $hasTuition = true;
+            }
+        }
+
+        if (!$hasAdmission || !$hasTuition || $gross < 59000 || $gross > 61000) {
+            return null;
+        }
+
+        $concession = $this->resolveStudentConcessionType($studentId);
+        $targetByConcession = [
+            'None'    => 60000.0,
+            'Quarter' => 50000.0,
+            'Half'    => 40000.0,
+            'Full'    => 30000.0,
+        ];
+        if (!array_key_exists($concession, $targetByConcession)) {
+            return null;
+        }
+
+        $targetTotal = $targetByConcession[$concession];
+        return [
+            'total_amount' => $targetTotal,
+            'tuition_amount' => max(0.0, round($targetTotal - $admissionAmount, 2)),
+        ];
     }
 
     /**
@@ -334,6 +410,7 @@ class StudentFeePlanService {
             $createdInvoiceIds = [];
             $savedAssignments = 0;
             $academicYearNo = $this->resolveStudentAcademicYearNo($studentId);
+            $legacyConcessionTarget = $this->resolveLegacyFirstYearConcessionTarget($studentId, $assignments, $academicYearNo);
 
             foreach ($assignments as $a) {
                 $planId = (int)$a['fee_plan_id'];
@@ -364,13 +441,26 @@ class StudentFeePlanService {
 
                 // Create Invoices - fail closed if invoice creation returns error
                 $planAmount = 0.0; // Automatically resolved from fee_plans by createInvoice
+                $invoicePlanId = $planId;
+                $invoiceTitle = $planTitle;
+                $planType = strtolower((string)($a['plan_type'] ?? ''));
+                $planName = strtolower((string)($a['plan_name'] ?? ''));
+                if ($legacyConcessionTarget !== null && ($planType === 'tuition' || str_contains($planName, 'tuition'))) {
+                    $planAmount = (float)$legacyConcessionTarget['tuition_amount'];
+                    $invoicePlanId = null;
+                    $invoiceTitle = '1st Year - Tuition Fee';
+                } elseif ($legacyConcessionTarget !== null && ($planType === 'admission' || str_contains($planName, 'admission'))) {
+                    $invoicePlanId = null;
+                    $invoiceTitle = '1st Year - Admission Fee';
+                    $planAmount = (float)($a['total_amount'] ?? 0);
+                }
 
                 $invRes = $invoiceService->createInvoice(
                     $studentId,
-                    $planTitle,
+                    $invoiceTitle,
                     $planAmount,
                     $firstDue,
-                    $planId,
+                    $invoicePlanId,
                     0,
                     $userEmail,
                     $institution,

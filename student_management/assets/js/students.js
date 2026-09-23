@@ -4,6 +4,10 @@
  */
 
 (function() {
+    const supportsCheckedCardSelector = typeof CSS !== 'undefined'
+        && CSS.supports
+        && CSS.supports('selector(.student-card:has(.student-checkbox:checked))');
+
     // Utility: HTML Escaping
     window.escapeHTML = (str) => {
         if (!str) return "";
@@ -34,6 +38,7 @@
         window.filterTechByDept(data.department, 'editStudentForm');
         document.getElementById('edit_technology_id').value = data.technology;
         document.getElementById('edit_fee_plan_id').value = data.plan;
+        if (document.getElementById('edit_concession_type')) document.getElementById('edit_concession_type').value = data.concession || 'None';
         document.getElementById('edit_created_at').value = data.created_at || '';
         document.getElementById('edit_updated_at').value = data.updated_at || '';
 
@@ -77,9 +82,12 @@
         const emptyNotice = document.getElementById('editFeePlansEmptyNotice');
         const hiddenPrimary = document.getElementById('edit_fee_plan_id');
         const payableSummary = document.getElementById('editFeePlansPayableSummary');
+        const grossAmountEl = document.getElementById('editFeePlansGrossAmount');
+        const concessionAmountEl = document.getElementById('editFeePlansConcessionAmount');
         const totalAmountEl = document.getElementById('editFeePlansTotalAmount');
         const firstInvoiceAmountEl = document.getElementById('editFeePlansFirstInvoiceAmount');
         const installmentSummaryEl = document.getElementById('editFeePlansInstallmentSummary');
+        const concessionSelect = document.getElementById('edit_concession_type');
         const currencySymbol = window.INST_CURRENCY_SYMBOL || 'Rs.';
         if (!container) return;
 
@@ -101,7 +109,11 @@
         function updatePayableSummary() {
             if (!payableSummary) return;
             const rows = container.querySelectorAll('.edit-fee-plan-row');
-            let totalPayable = 0;
+            const concessionRate = getConcessionRate(concessionSelect?.value);
+            const selectedPlans = [];
+            let grossPayable = 0;
+            let concessionTotal = 0;
+            let netPayable = 0;
             let firstInvoiceTotal = 0;
             let installmentMonthlyTotal = 0;
             let maxInstallments = 0;
@@ -113,27 +125,76 @@
                 const amount = selectedOpt?.value ? Number(selectedOpt.dataset.amount || 0) : 0;
                 if (!amount) return;
 
-                totalPayable += amount;
+                const planType = (selectedOpt?.dataset?.type || '').toLowerCase();
+                const planText = (selectedOpt?.text || '').toLowerCase();
+                selectedPlans.push({ amount, mode, planType, planText });
+                const isAdmission = planType.includes('admission') || planText.includes('admission');
+                const discountable = !isAdmission && (mode !== 'one_time' || planType.includes('tuition') || planText.includes('tuition'));
+                const concessionAmount = discountable ? amount * concessionRate : 0;
+                const netAmount = Math.max(0, amount - concessionAmount);
+
+                grossPayable += amount;
+                concessionTotal += concessionAmount;
+                netPayable += netAmount;
                 if (mode === 'installments') {
                     const countInput = row.querySelector('.installment-count-input');
                     const count = Math.min(14, Math.max(2, Number(countInput?.value || 8)));
                     maxInstallments = Math.max(maxInstallments, count);
-                    installmentMonthlyTotal += amount / count;
-                    firstInvoiceTotal += amount / count;
+                    installmentMonthlyTotal += netAmount / count;
+                    firstInvoiceTotal += netAmount / count;
                 } else {
-                    firstInvoiceTotal += amount;
+                    firstInvoiceTotal += netAmount;
                 }
             });
 
-            const hasAmount = totalPayable > 0;
+            const legacyTarget = getLegacyConcessionTarget(selectedPlans, concessionSelect?.value);
+            if (legacyTarget) {
+                grossPayable = legacyTarget.gross;
+                concessionTotal = legacyTarget.concession;
+                netPayable = legacyTarget.net;
+                if (installmentMonthlyTotal <= 0) {
+                    firstInvoiceTotal = legacyTarget.net;
+                }
+            }
+
+            const hasAmount = grossPayable > 0;
             payableSummary.classList.toggle('d-none', !hasAmount);
-            if (totalAmountEl) totalAmountEl.textContent = formatMoney(totalPayable);
+            if (grossAmountEl) grossAmountEl.textContent = formatMoney(grossPayable);
+            if (concessionAmountEl) concessionAmountEl.textContent = concessionTotal > 0 ? '-' + formatMoney(concessionTotal) : formatMoney(0);
+            if (totalAmountEl) totalAmountEl.textContent = formatMoney(netPayable);
             if (firstInvoiceAmountEl) firstInvoiceAmountEl.textContent = formatMoney(firstInvoiceTotal);
             if (installmentSummaryEl) {
                 installmentSummaryEl.textContent = installmentMonthlyTotal > 0
                     ? formatMoney(installmentMonthlyTotal) + ' x ' + maxInstallments
                     : 'None';
             }
+        }
+
+        function getConcessionRate(type) {
+            if (type === 'Half') return 0.5;
+            if (type === 'Quarter') return 0.25;
+            if (type === 'Full') return 1;
+            return 0;
+        }
+
+        function getLegacyConcessionTarget(plans, type) {
+            const hasAdmission = plans.some(plan => plan.planType.includes('admission') || plan.planText.includes('admission'));
+            const hasTuition = plans.some(plan => plan.planType.includes('tuition') || plan.planText.includes('tuition'));
+            const rawGross = plans.reduce((sum, plan) => sum + plan.amount, 0);
+            if (!hasAdmission || !hasTuition || rawGross < 59000 || rawGross > 61000) return null;
+
+            const targets = { Quarter: 50000, Half: 40000, Full: 30000 };
+            const gross = 60000;
+            const net = targets[type] || gross;
+            return {
+                gross,
+                net,
+                concession: Math.max(0, gross - net)
+            };
+        }
+
+        if (concessionSelect) {
+            concessionSelect.onchange = updatePayableSummary;
         }
 
         function syncPrimary() {
@@ -411,7 +472,7 @@
                     academicPackageConflict.classList.add('is-invalid');
                     if (academicPackageSelect) academicPackageSelect.classList.add('is-invalid');
                     if (typeof showToast === 'function') {
-                        showToast('Select only one tuition/scholarship package. Use the scholarship package instead of regular tuition, not both.', 'error');
+                        showToast('Select only one tuition package. Use the concession field for scholarships.', 'error');
                     }
                 }
             });
@@ -482,6 +543,8 @@
 
     // Bulk Selection Logic
     window.updateCardSelectionState = function(item) {
+        if (supportsCheckedCardSelector) return;
+
         const card = item.querySelector('.student-card');
         const checkbox = item.querySelector('.student-checkbox');
         if (card && checkbox) {
@@ -493,9 +556,11 @@
         }
     };
 
-    window.updateBulkBtn = function() {
+    window.updateBulkBtn = function(knownCheckedCount, knownTotalCount) {
         const studentCheckboxes = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
-        const checkedCount = Array.from(studentCheckboxes).filter(cb => cb.checked).length;
+        const checkedCount = Number.isInteger(knownCheckedCount)
+            ? knownCheckedCount
+            : Array.from(studentCheckboxes).filter(cb => cb.checked).length;
         
         const toolbar = document.getElementById('bulkFloatingToolbar');
         
@@ -523,7 +588,7 @@
         }
         
         // Sync Select All Checkboxes state
-        const allCount = studentCheckboxes.length;
+        const allCount = Number.isInteger(knownTotalCount) ? knownTotalCount : studentCheckboxes.length;
         const isAll = allCount > 0 && checkedCount === allCount;
         const isIndeterminate = checkedCount > 0 && checkedCount < allCount;
         
@@ -539,10 +604,12 @@
         const checkboxes = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
         checkboxes.forEach(cb => {
             cb.checked = checked;
-            const item = cb.closest('.student-item');
-            if (item) window.updateCardSelectionState(item);
+            if (!supportsCheckedCardSelector) {
+                const item = cb.closest('.student-item');
+                if (item) window.updateCardSelectionState(item);
+            }
         });
-        window.updateBulkBtn();
+        window.updateBulkBtn(checked ? checkboxes.length : 0, checkboxes.length);
     }
 
     // Export to PDF/CSV
@@ -568,8 +635,11 @@
         addInput('class', params.get('class') || document.getElementById('filterClass')?.value || '');
         addInput('section', params.get('section') || document.getElementById('filterSection')?.value || '');
         addInput('status', params.get('status') || document.getElementById('filterStatus')?.value || 'active');
+        addInput('session', params.get('session') || document.getElementById('sessionFilter')?.value || '');
         addInput('technology', params.get('technology') || document.getElementById('filterTech')?.value || '');
+        addInput('concession', params.get('concession') || document.getElementById('concessionFilter')?.value || 'all');
         addInput('search_roll', params.get('search_roll') || document.getElementById('searchRoll')?.value || '');
+        addInput('limit', 'all');
 
         document.body.appendChild(form);
         form.submit();
@@ -602,6 +672,8 @@
         const classVal = document.getElementById('classFilter')?.value || '';
         const sectionVal = document.getElementById('sectionFilter')?.value || '';
         const statusVal = document.getElementById('statusFilter')?.value || 'active';
+        const sessionVal = document.getElementById('sessionFilter')?.value || '';
+        const concessionVal = document.getElementById('concessionFilter')?.value || 'all';
         const techFilterEl = document.getElementById('techFilter');
         const techVal = techFilterEl ? techFilterEl.value : (window.USER_TECH_ID || '');
         const searchVal = document.getElementById('liveSearch')?.value.trim() || '';
@@ -612,10 +684,12 @@
         if (classVal) params.append('class', classVal);
         if (sectionVal) params.append('section', sectionVal);
         if (statusVal) params.append('status', statusVal);
+        if (sessionVal) params.append('session', sessionVal);
         if (techVal) params.append('technology', techVal);
+        if (concessionVal && concessionVal !== 'all') params.append('concession', concessionVal);
         if (searchVal) params.append('search_roll', searchVal);
         if (limitVal) params.append('limit', limitVal);
-        if (page > 1) params.append('page', page);
+        if (page > 1 && limitVal !== 'all') params.append('page', page);
         
         url += params.toString();
         
@@ -1238,9 +1312,9 @@
 
     // Advanced CSV Import Logic
     window.downloadStudentTemplate = function() {
-        const header = "Roll No,Name,Father Name,Father CNIC,Father Profession,Religion,Admission/Form No,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Program Group,Enrollment Date,Fee Package 1,Billing Mode 1,Installments 1,First Due Date 1,Fee Package 2,Billing Mode 2,Installments 2,First Due Date 2";
-        const row1 = "101,John Doe,Mark Doe,42101-0000000-0,Engineer,Islam,FORM-101,Male,2005-01-01,\"Main St, City\",42101-2222222-2,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Program Group,2024-03-15,ADM,one_time,,2024-03-15,REG,installments,8,2024-03-15";
-        const row2 = "102,Jane Smith,David Smith,42101-1111111-1,Teacher,Islam,FORM-102,Female,2006-05-15,\"Park Ave, City\",42101-3333333-3,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Program Group,2024-03-16,REG,annual,,2024-03-16,,,,";
+        const header = "Roll No,Name,Father Name,Father CNIC,Father Profession,Religion,Admission/Form No,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Program Group,Concession / Scholarship,Enrollment Date,Fee Package 1,Billing Mode 1,Installments 1,First Due Date 1,Fee Package 2,Billing Mode 2,Installments 2,First Due Date 2";
+        const row1 = "101,John Doe,Mark Doe,42101-0000000-0,Engineer,Islam,FORM-101,Male,2005-01-01,\"Main St, City\",42101-2222222-2,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Program Group,None,2024-03-15,ADM,one_time,,2024-03-15,REG,installments,8,2024-03-15";
+        const row2 = "102,Jane Smith,David Smith,42101-1111111-1,Teacher,Islam,FORM-102,Female,2006-05-15,\"Park Ave, City\",42101-3333333-3,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Program Group,Half,2024-03-16,REG,annual,,2024-03-16,,,,";
         const csvContent = header + "\n" + row1 + "\n" + row2;
 
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -1707,14 +1781,15 @@
     });
 
         document.addEventListener('change', function(e) {
+            if (e.target && (e.target.id === 'selectAll' || e.target.id === 'selectAllMobile')) {
+                toggleAll(e.target.checked);
+                return;
+            }
+
             if (e.target && e.target.classList && e.target.classList.contains('student-checkbox')) {
-                if (e.target.id === 'selectAll' || e.target.id === 'selectAllMobile') {
-                    toggleAll(e.target.checked);
-                } else {
-                    const item = e.target.closest('.student-item');
-                    if (item) window.updateCardSelectionState(item);
-                    window.updateBulkBtn();
-                }
+                const item = e.target.closest('.student-item');
+                if (item) window.updateCardSelectionState(item);
+                window.updateBulkBtn();
                 return;
             }
 
@@ -1737,7 +1812,7 @@
         if (e.target && e.target.id === 'sa_type') {
             window.toggleSuspendReason();
         }
-        if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'techFilter', 'studentLimitFilter'].includes(e.target.id)) {
+        if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'studentLimitFilter'].includes(e.target.id)) {
             window.filterStudents(1);
         }
         if (e.target && e.target.id === 'add_image_input') {

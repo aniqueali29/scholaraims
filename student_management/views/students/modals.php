@@ -33,3 +33,9 @@ require __DIR__ . '/modals/bulk_confirm_modal.php';
 
 // 10. Newly Created Student Credentials Modal
 require __DIR__ . '/modals/new_credentials_modal.php';
+
+// 11. Admission Lifecycle & Multi-Admission Timeline Modal
+require_once __DIR__ . '/../../../includes/LifecycleFeature.php';
+if (isset($conn) && $conn instanceof mysqli && LifecycleFeature::isAvailable($conn)) {
+    require __DIR__ . '/modals/admission_lifecycle_modal.php';
+}

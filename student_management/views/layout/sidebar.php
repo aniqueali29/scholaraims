@@ -348,6 +348,12 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                         <span class="hide-menu">Invoices</span>
                       </a>
                     </li>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="admission_form_vouchers.php" data-module="admission_form_vouchers.php">
+                        <span><i class="ti ti-file-dollar"></i></span>
+                        <span class="hide-menu">Form Vouchers</span>
+                      </a>
+                    </li>
                   <?php endif; ?>
                   <?php if ($can_see_fee_reports): ?>
                     <li class="sidebar-item has-submenu fee-reports-sidebar-group">

@@ -243,7 +243,8 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             </div>
                             <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1">Admission / Form No</label>
-                                <input type="text" class="form-control rounded-pill" name="admission_form_no" placeholder="Form No" value="<?= htmlspecialchars($formData['admission_form_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="text" class="form-control rounded-pill" name="admission_form_no" id="create_admission_form_no" placeholder="Paid Form Voucher No" value="<?= htmlspecialchars($formData['admission_form_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <div class="form-text small" id="admissionVoucherHint">Use a paid Form Voucher number from Finance before registering the student.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1">Class / Grade</label>
@@ -288,6 +289,20 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <input type="hidden" name="department_id" value="<?= htmlspecialchars((string)($_SESSION['department_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="technology_id" value="<?= (int)$user_tech_id ?>">
                             <?php endif; ?>
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <label class="form-label small text-muted fw-bold mb-1" for="create_concession_type">
+                                    <i class="fas fa-tag me-1 text-warning"></i>Concession / Scholarship
+                                </label>
+                                <select class="form-select rounded-pill" name="concession_type" id="create_concession_type">
+                                    <option value="None" <?= (($formData['concession_type'] ?? 'None') === 'None' ? 'selected' : '') ?>>None (Full Fee)</option>
+                                    <option value="Half" <?= (($formData['concession_type'] ?? '') === 'Half' ? 'selected' : '') ?>>Half Freeship (50% off tuition)</option>
+                                    <option value="Quarter" <?= (($formData['concession_type'] ?? '') === 'Quarter' ? 'selected' : '') ?>>Quarter Freeship (25% off tuition)</option>
+                                    <option value="Full" <?= (($formData['concession_type'] ?? '') === 'Full' ? 'selected' : '') ?>>Full Freeship (100% tuition waiver)</option>
+                                    <option value="Re-Adm" <?= (($formData['concession_type'] ?? '') === 'Re-Adm' ? 'selected' : '') ?>>Re-Admission (Re-Adm)</option>
+                                    <option value="Custom/Legacy" <?= (($formData['concession_type'] ?? '') === 'Custom/Legacy' ? 'selected' : '') ?>>Custom / Legacy Reduction</option>
+                                </select>
+                                <div class="form-text small ps-2">Scholarship status from FoxPro/institutional records.</div>
+                            </div>
                             <div class="col-12 col-md-12">
                                 <div class="fee-plans-builder-card mb-2">
                                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom border-light-subtle">
@@ -297,7 +312,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                             </div>
                                             <div>
                                                 <label class="form-label small text-dark fw-bold mb-0" style="font-size: 0.925rem;">Assigned Fee Packages</label>
-                                                <div class="text-muted" style="font-size: 0.775rem;">Use admission package plus one tuition or scholarship package. Scholarship replaces regular tuition.</div>
+                                                <div class="text-muted" style="font-size: 0.775rem;">Use admission package plus one tuition package. Apply scholarship/concession from the concession field above.</div>
                                             </div>
                                         </div>
                                         <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5" id="btnAddFeePlanRow">
@@ -313,7 +328,15 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                     </div>
                                     <div id="feePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
                                         <div>
-                                            <span class="fee-plan-summary-label">Total Payable</span>
+                                            <span class="fee-plan-summary-label">Regular Total</span>
+                                            <strong id="feePlansGrossAmount">Rs. 0</strong>
+                                        </div>
+                                        <div>
+                                            <span class="fee-plan-summary-label">Concession</span>
+                                            <strong id="feePlansConcessionAmount">Rs. 0</strong>
+                                        </div>
+                                        <div>
+                                            <span class="fee-plan-summary-label">Net Payable</span>
                                             <strong id="feePlansTotalAmount">Rs. 0</strong>
                                         </div>
                                         <div>

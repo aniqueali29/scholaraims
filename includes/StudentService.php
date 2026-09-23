@@ -32,7 +32,7 @@ class StudentService {
             if (!$emailValidation['valid']) {
                 return ['error' => 'EMAIL_INVALID', 'message' => $emailValidation['error']];
             }
-            
+
             $e_chk = $this->conn->prepare("SELECT id FROM users WHERE email = ?");
             $e_chk->bind_param("s", $studentEmail);
             $e_chk->execute();
@@ -42,7 +42,7 @@ class StudentService {
             }
             $e_chk->close();
         }
-        
+
         require_once(__DIR__ . '/StudentCredentialService.php');
         $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
         $credSettings = $credSvc->getSettings();
@@ -69,20 +69,20 @@ class StudentService {
 
         $attempt = 0;
         $maxRetries = 15;
-        
+
         do {
             $attempt++;
             $gen_username = ($attempt === 1) ? $base_username : $base_username . ($attempt - 1);
             $user_email = !empty($studentEmail) ? $studentEmail : NULL;
-            
+
             if (!$hasActiveTransaction) {
                 $this->conn->begin_transaction();
             }
-            
+
             try {
                 $ins_u = $this->conn->prepare("INSERT INTO users (name, email, institution_id, password, username, role, is_verified, force_password_change, last_password_change) VALUES (?, ?, ?, ?, ?, 'student', 1, ?, CURRENT_TIMESTAMP)");
                 $ins_u->bind_param("ssissi", $studentName, $user_email, $this->institutionId, $hashedPassword, $gen_username, $forceChange);
-                
+
                 if ($ins_u->execute()) {
                     $ins_u->close();
                     if (!$hasActiveTransaction) {
@@ -90,14 +90,14 @@ class StudentService {
                     }
                     return ['success' => true, 'username' => $gen_username];
                 }
-                
+
                 $ins_u->close();
                 if (!$hasActiveTransaction) {
                     safeRollback($this->conn);
                 }
             } catch (mysqli_sql_exception $e) {
                 if (!$hasActiveTransaction) safeRollback($this->conn);
-                if ($e->getCode() === 1062) { 
+                if ($e->getCode() === 1062) {
                      if (stripos($e->getMessage(), 'email') !== false) {
                         return ['error' => 'EMAIL_EXISTS', 'message' => 'Email is already registered'];
                      }
@@ -109,7 +109,7 @@ class StudentService {
                 if (!$hasActiveTransaction) safeRollback($this->conn);
                 error_log("User account creation unexpected error: " . $e->getMessage());
             }
-            
+
             usleep(random_int(1000, 5000) * $attempt);
         } while ($attempt < $maxRetries);
 
@@ -122,11 +122,11 @@ class StudentService {
     public function syncUserAccountInfo(?string $username, string $rollNo, array $data): bool {
         $username = (string)($username ?? '');
         if (empty($username) && empty($rollNo)) return false;
-        
+
         $update_fields = [];
         $types = "";
         $params = [];
-        
+
         if (isset($data['name'])) {
             $update_fields[] = "name = ?";
             $types .= "s";
@@ -152,15 +152,15 @@ class StudentService {
             $types .= "s";
             $params[] = $data['suspension_reason'];
         }
-        
+
         if (empty($update_fields)) return true;
-        
+
         $sql = "UPDATE users SET " . implode(', ', $update_fields) . " WHERE (username = ? OR (username = ? AND username != '')) AND institution_id = ?";
         $types .= "ssi";
         $params[] = $username;
         $params[] = $rollNo;
         $params[] = $this->institutionId;
-        
+
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) return false;
         $stmt->bind_param($types, ...$params);
@@ -193,11 +193,11 @@ class StudentService {
         $address = trim($postData['address'] ?? '');
         $cnic = substr(trim($postData['cnic'] ?? ''), 0, 20);
         $technology_id = !empty($postData['technology_id']) ? intval($postData['technology_id']) : null;
-        
+
         if ($isRestrictedRole && $userTechId > 0) {
             $technology_id = $userTechId;
         }
-        
+
         $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
         $rawAssignments = $postData['fee_plan_assignments'] ?? null;
         $legacyPlanId = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
@@ -220,6 +220,15 @@ class StudentService {
         }
         if (!preg_match('/^[a-z0-9_-]{1,50}$/', $admission_type)) {
             $admission_type = 'regular';
+        }
+
+        $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'];
+        $concession_type = trim((string)($postData['concession_type'] ?? 'None'));
+        if ($concession_type === 'Re - Adm') {
+            $concession_type = 'Re-Adm';
+        }
+        if (!in_array($concession_type, $validConcessions, true)) {
+            $concession_type = 'None';
         }
 
         if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
@@ -260,9 +269,18 @@ class StudentService {
         if (!empty($roll_no) && (strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no))) {
             return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only, max 20 chars).'];
         }
-        
+
         $this->conn->begin_transaction();
         try {
+            $admissionVoucher = null;
+            if ($admission_form_no !== '') {
+                $voucherCheck = $this->validateAdmissionFormVoucher($admission_form_no, null, true);
+                if (($voucherCheck['status'] ?? '') !== 'success') {
+                    throw new Exception($voucherCheck['message'] ?? 'Admission form voucher is not valid.');
+                }
+                $admissionVoucher = $voucherCheck['voucher'];
+            }
+
             if (!empty($postData['roll_auto']) || (!isset($postData['roll_no']) && empty($roll_no))) {
                 $rollService = new RollNumberService($this->conn, $this->institutionId);
                 $rollGen = $rollService->generateRollNumber([
@@ -310,31 +328,31 @@ class StudentService {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
             $stmt = $this->conn->prepare($sql);
             $stmt->bind_param("iisssssssssssssssssiissssss",
-                $this->institutionId, 
-                $this->activeSessionId, 
-                $student_name, 
-                $father_name, 
+                $this->institutionId,
+                $this->activeSessionId,
+                $student_name,
+                $father_name,
                 $father_cnic,
                 $father_profession,
                 $religion,
                 $admission_form_no,
-                $student_email, 
-                $phone, 
-                $parent_phone, 
-                $class_name, 
-                $section, 
-                $roll_no, 
+                $student_email,
+                $phone,
+                $parent_phone,
+                $class_name,
+                $section,
+                $roll_no,
                 $old_roll_no,
-                $gender, 
-                $dob, 
-                $address, 
-                $cnic, 
-                $technology_id, 
-                $fee_plan_id, 
-                $enrollment_date, 
+                $gender,
+                $dob,
+                $address,
+                $cnic,
+                $technology_id,
+                $fee_plan_id,
+                $enrollment_date,
                 $admission_type,
                 $shift,
-                $student_image, 
+                $student_image,
                 $initialStatus,
                 $gen_username
             );
@@ -345,12 +363,117 @@ class StudentService {
             $student_id = (int)$this->conn->insert_id;
             $stmt->close();
 
+            if ($admissionVoucher) {
+                $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id);
+            }
+
             if ($initialStatus === 'pending_payment') {
                 $blockReason = 'Admission pending first fee payment.';
                 $blockUser = $this->conn->prepare("UPDATE users SET blocked = 1, suspension_reason = ? WHERE username = ? AND institution_id = ?");
                 $blockUser->bind_param("ssi", $blockReason, $gen_username, $this->institutionId);
                 $blockUser->execute();
                 $blockUser->close();
+            }
+
+            // Normalized Admission Lifecycle Row Insertion (Safely guarded)
+            require_once(__DIR__ . '/LifecycleFeature.php');
+            if (LifecycleFeature::isAvailable($this->conn) && $this->activeSessionId !== null && $this->activeSessionId > 0) {
+                $dept_id = !empty($postData['department_id']) ? intval($postData['department_id']) : 0;
+                if ($dept_id <= 0 && !empty($technology_id)) {
+                    $dLookup = $this->conn->prepare("SELECT dept_id FROM technologies WHERE id = ? AND institution_id = ? LIMIT 1");
+                    if ($dLookup) {
+                        $dLookup->bind_param("ii", $technology_id, $this->institutionId);
+                        $dLookup->execute();
+                        $dept_id = (int)($dLookup->get_result()->fetch_assoc()['dept_id'] ?? 0);
+                        $dLookup->close();
+                    }
+                }
+                if ($dept_id <= 0) {
+                    $firstDept = $this->conn->query("SELECT id FROM departments WHERE institution_id = {$this->institutionId} ORDER BY id ASC LIMIT 1");
+                    if ($firstDept && ($fdRow = $firstDept->fetch_assoc())) {
+                        $dept_id = (int)$fdRow['id'];
+                    }
+                }
+
+                $academic_class_id = null;
+                $acStmt = $this->conn->prepare("SELECT id FROM academic_classes WHERE institution_id = ? AND class_name = ? LIMIT 1");
+                if ($acStmt) {
+                    $acStmt->bind_param("is", $this->institutionId, $class_name);
+                    $acStmt->execute();
+                    $acRes = $acStmt->get_result()->fetch_assoc();
+                    if ($acRes) {
+                        $academic_class_id = (int)$acRes['id'];
+                    }
+                    $acStmt->close();
+                }
+
+                $admKey = 'direct:' . $student_id;
+                $admRemarks = 'Direct student registration';
+                $saStmt = $this->conn->prepare("
+                    INSERT INTO student_admissions (
+                        institution_id, student_id, roll_number, admission_form_no,
+                        academic_session_id, department_id, technology_id, academic_class_id,
+                        class_name, section, admission_type, shift, status,
+                        admission_date, concession_type, legacy_source, legacy_import_key,
+                        remarks
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 'direct_registration', ?, ?)
+                ");
+                if (!$saStmt) {
+                    throw new Exception('Unable to prepare student admission record: ' . $this->conn->error);
+                }
+                $saStmt->bind_param(
+                    "iissiiiissssssss",
+                    $this->institutionId,
+                    $student_id,
+                    $roll_no,
+                    $admission_form_no,
+                    $this->activeSessionId,
+                    $dept_id,
+                    $technology_id,
+                    $academic_class_id,
+                    $class_name,
+                    $section,
+                    $admission_type,
+                    $shift,
+                    $enrollment_date,
+                    $concession_type,
+                    $admKey,
+                    $admRemarks
+                );
+                if (!$saStmt->execute()) {
+                    throw new Exception('Unable to create student admission record: ' . $saStmt->error);
+                }
+                $newAdmissionId = (int)$this->conn->insert_id;
+                $saStmt->close();
+
+                // Status history record
+                $shStmt = $this->conn->prepare("
+                    INSERT INTO student_admission_status_history (
+                        institution_id, student_id, admission_id, action_type,
+                        status_before, status_after, effective_date, reason, remarks,
+                        new_roll_number, new_session_id, new_department_id, new_technology_id,
+                        new_shift, new_admission_type, legacy_source
+                    ) VALUES (?, ?, ?, 'enroll', 'new', 'active', ?, 'Direct Student Registration', ?, ?, ?, ?, ?, ?, ?, 'direct_registration')
+                ");
+                if ($shStmt) {
+                    $histRemarks = "Concession: {$concession_type}";
+                    $shStmt->bind_param(
+                        "iiisssiiiss",
+                        $this->institutionId,
+                        $student_id,
+                        $newAdmissionId,
+                        $enrollment_date,
+                        $histRemarks,
+                        $roll_no,
+                        $this->activeSessionId,
+                        $dept_id,
+                        $technology_id,
+                        $shift,
+                        $admission_type
+                    );
+                    $shStmt->execute();
+                    $shStmt->close();
+                }
             }
 
             // Generate fee plan assignments and invoices inside transaction (fail-closed)
@@ -430,7 +553,7 @@ class StudentService {
         $address = trim($postData['address'] ?? '');
         $cnic = substr(trim($postData['cnic'] ?? ''), 0, 20);
         $technology_id = !empty($postData['technology_id']) ? intval($postData['technology_id']) : null;
-        
+
         if ($isRestrictedRole && $userTechId > 0) {
             $technology_id = $userTechId;
         }
@@ -491,17 +614,38 @@ class StudentService {
 
         $this->conn->begin_transaction();
         try {
+            $currFormNo = substr(trim((string)($this->getStudentAdmissionFormNo($student_id) ?? '')), 0, 50);
+            $admissionVoucher = null;
+            if ($admission_form_no !== '') {
+                $voucherCheck = $this->validateAdmissionFormVoucher($admission_form_no, $student_id, true);
+                if (($voucherCheck['status'] ?? '') !== 'success') {
+                    throw new Exception($voucherCheck['message'] ?? 'Admission form voucher is not valid.');
+                }
+                $admissionVoucher = $voucherCheck['voucher'];
+            }
+
             $sql = "UPDATE students SET name=?, father_name=?, father_cnic=?, father_profession=?, religion=?, admission_form_no=?, email=?, phone=?, parent_phone=?, class_name=?, section=?, roll_no=?, gender=?, dob=?, address=?, cnic=?, technology_id=?, fee_plan_id=?, student_image=? WHERE id=? AND institution_id=?";
             $stmt = $this->conn->prepare($sql);
-            $stmt->bind_param("ssssssssssssssssiisii", 
+            $stmt->bind_param("ssssssssssssssssiisii",
                 $student_name, $father_name, $father_cnic, $father_profession, $religion, $admission_form_no,
-                $student_email, $phone, $parent_phone, $class_name, $section, $roll_no, $gender, $dob, $address, $cnic, 
+                $student_email, $phone, $parent_phone, $class_name, $section, $roll_no, $gender, $dob, $address, $cnic,
                 $technology_id, $fee_plan_id, $student_image, $student_id, $this->institutionId
             );
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error);
             }
             $stmt->close();
+
+            if ($currFormNo !== $admission_form_no) {
+                if ($currFormNo !== '') {
+                    $this->unlinkAdmissionFormVoucher($currFormNo, $student_id);
+                }
+                if ($admissionVoucher) {
+                    $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id);
+                }
+            } elseif ($admissionVoucher && empty($admissionVoucher['student_id'])) {
+                $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id);
+            }
 
             if (!$this->syncUserAccountInfo($username, $roll_no, ['name' => $student_name, 'email' => $student_email !== '' ? $student_email : null])) {
                 throw new Exception('Unable to synchronize the student login account.');
@@ -520,6 +664,44 @@ class StudentService {
                 }
             }
 
+            require_once(__DIR__ . '/LifecycleFeature.php');
+            if (LifecycleFeature::isAvailable($this->conn)) {
+                $updAdmForm = $this->conn->prepare("
+                    UPDATE student_admissions
+                    SET admission_form_no = ?, updated_at = NOW()
+                    WHERE student_id = ? AND institution_id = ? AND status = 'active'
+                    ORDER BY id DESC LIMIT 1
+                ");
+                if ($updAdmForm) {
+                    $updAdmForm->bind_param("sii", $admission_form_no, $student_id, $this->institutionId);
+                    $updAdmForm->execute();
+                    $updAdmForm->close();
+                }
+            }
+
+            // Update concession_type on active admission if lifecycle schema is present
+            if (LifecycleFeature::isAvailable($this->conn) && isset($postData['concession_type'])) {
+                $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'];
+                $updConcession = trim((string)$postData['concession_type']);
+                if ($updConcession === 'Re - Adm') {
+                    $updConcession = 'Re-Adm';
+                }
+                if (!in_array($updConcession, $validConcessions, true)) {
+                    $updConcession = 'None';
+                }
+                $updAdmConc = $this->conn->prepare("
+                    UPDATE student_admissions
+                    SET concession_type = ?, updated_at = NOW()
+                    WHERE student_id = ? AND institution_id = ? AND status = 'active'
+                    ORDER BY id DESC LIMIT 1
+                ");
+                if ($updAdmConc) {
+                    $updAdmConc->bind_param("sii", $updConcession, $student_id, $this->institutionId);
+                    $updAdmConc->execute();
+                    $updAdmConc->close();
+                }
+            }
+
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_UPDATE", "Updated student ID $student_id: $student_name ($roll_no)");
             $this->conn->commit();
 
@@ -528,6 +710,104 @@ class StudentService {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Update failed: ' . $e->getMessage()];
         }
+    }
+
+    private function validateAdmissionFormVoucher(string $voucherNo, ?int $currentStudentId = null, bool $requirePaid = true): array {
+        $voucherNo = substr(trim($voucherNo), 0, 50);
+        if ($voucherNo === '') {
+            return ['status' => 'success', 'voucher' => null];
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT id, voucher_no, status, student_id, candidate_name, amount, paid_amount
+            FROM admission_form_vouchers
+            WHERE institution_id = ? AND voucher_no = ?
+            LIMIT 1
+            FOR UPDATE
+        ");
+        if (!$stmt) {
+            throw new RuntimeException('Unable to validate admission form voucher: ' . $this->conn->error);
+        }
+        $stmt->bind_param("is", $this->institutionId, $voucherNo);
+        $stmt->execute();
+        $voucher = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$voucher) {
+            return ['status' => 'error', 'message' => "Admission/Form No {$voucherNo} was not found in Form Vouchers."];
+        }
+
+        $status = strtolower((string)($voucher['status'] ?? ''));
+        if ($status === 'cancelled') {
+            return ['status' => 'error', 'message' => "Admission/Form No {$voucherNo} is cancelled."];
+        }
+        if ($requirePaid && $status !== 'paid') {
+            return ['status' => 'error', 'message' => "Admission/Form No {$voucherNo} is not paid yet."];
+        }
+
+        $linkedStudentId = (int)($voucher['student_id'] ?? 0);
+        if ($linkedStudentId > 0 && $linkedStudentId !== (int)$currentStudentId) {
+            return ['status' => 'error', 'message' => "Admission/Form No {$voucherNo} is already linked to another student."];
+        }
+
+        return ['status' => 'success', 'voucher' => $voucher];
+    }
+
+    private function linkAdmissionFormVoucher(int $voucherId, int $studentId): void {
+        $stmt = $this->conn->prepare("
+            UPDATE admission_form_vouchers
+            SET student_id = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND institution_id = ? AND (student_id IS NULL OR student_id = ?)
+        ");
+        if (!$stmt) {
+            throw new RuntimeException('Unable to link admission form voucher: ' . $this->conn->error);
+        }
+        $stmt->bind_param("iiii", $studentId, $voucherId, $this->institutionId, $studentId);
+        if (!$stmt->execute()) {
+            $err = $stmt->error;
+            $stmt->close();
+            throw new RuntimeException('Unable to link admission form voucher: ' . $err);
+        }
+        if ($stmt->affected_rows < 1) {
+            $stmt->close();
+            throw new RuntimeException('Admission form voucher is already linked to another student.');
+        }
+        $stmt->close();
+    }
+
+    private function unlinkAdmissionFormVoucher(string $voucherNo, int $studentId): void {
+        $voucherNo = substr(trim($voucherNo), 0, 50);
+        if ($voucherNo === '') {
+            return;
+        }
+
+        $stmt = $this->conn->prepare("
+            UPDATE admission_form_vouchers
+            SET student_id = NULL, updated_at = CURRENT_TIMESTAMP
+            WHERE institution_id = ? AND voucher_no = ? AND student_id = ?
+        ");
+        if (!$stmt) {
+            throw new RuntimeException('Unable to unlink admission form voucher: ' . $this->conn->error);
+        }
+        $stmt->bind_param("isi", $this->institutionId, $voucherNo, $studentId);
+        if (!$stmt->execute()) {
+            $err = $stmt->error;
+            $stmt->close();
+            throw new RuntimeException('Unable to unlink admission form voucher: ' . $err);
+        }
+        $stmt->close();
+    }
+
+    private function getStudentAdmissionFormNo(int $studentId): ?string {
+        $stmt = $this->conn->prepare("SELECT admission_form_no FROM students WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$stmt) {
+            throw new RuntimeException('Unable to read current admission form no: ' . $this->conn->error);
+        }
+        $stmt->bind_param("ii", $studentId, $this->institutionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ? (string)($row['admission_form_no'] ?? '') : null;
     }
 
     /**
@@ -560,6 +840,18 @@ class StudentService {
      */
     public function deleteStudent(int $studentId, string $userEmail): array {
         if ($studentId <= 0) return ['status' => 'error', 'message' => 'Invalid student ID'];
+
+        require_once __DIR__ . '/LifecycleFeature.php';
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            $admCheck = $this->conn->prepare("SELECT COUNT(*) FROM student_admissions WHERE student_id = ? AND institution_id = ?");
+            $admCheck->bind_param("ii", $studentId, $this->institutionId);
+            $admCheck->execute();
+            $admCount = (int)$admCheck->get_result()->fetch_row()[0];
+            $admCheck->close();
+            if ($admCount > 0) {
+                return ['status' => 'error', 'message' => 'Physical deletion blocked: Student has historical admission/lifecycle records. Use Admission Lifecycle cancellation or status archival instead.'];
+            }
+        }
 
         $this->conn->begin_transaction();
         try {
@@ -620,8 +912,8 @@ class StudentService {
             if ($statusVal === 'pending_payment' && trim($reason) === '') {
                 $reason = 'Admission pending first fee payment.';
             }
-            $u_sql = "UPDATE users u JOIN students s ON u.username = s.username 
-                      SET u.blocked = ?, u.suspension_reason = ? 
+            $u_sql = "UPDATE users u JOIN students s ON u.username = s.username
+                      SET u.blocked = ?, u.suspension_reason = ?
                       WHERE s.id IN ($placeholders) AND s.institution_id = ?";
             $u_stmt = $this->conn->prepare($u_sql);
             $u_params = array_merge([$isBlocked, $reason], $cleanIds, [$this->institutionId]);
@@ -647,6 +939,20 @@ class StudentService {
 
         $placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
         $types = str_repeat('i', count($cleanIds));
+        $u_params = array_merge($cleanIds, [$this->institutionId]);
+
+        require_once __DIR__ . '/LifecycleFeature.php';
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            $checkSql = "SELECT COUNT(*) FROM student_admissions WHERE student_id IN ($placeholders) AND institution_id = ?";
+            $checkStmt = $this->conn->prepare($checkSql);
+            $checkStmt->bind_param($types . 'i', ...$u_params);
+            $checkStmt->execute();
+            $admCount = (int)$checkStmt->get_result()->fetch_row()[0];
+            $checkStmt->close();
+            if ($admCount > 0) {
+                return ['status' => 'error', 'message' => "Physical deletion blocked: $admCount historical admission/lifecycle record(s) exist for the selected student(s). Use Admission Lifecycle cancellation or status archival instead."];
+            }
+        }
 
         $this->conn->begin_transaction();
         try {
@@ -1016,7 +1322,8 @@ class StudentService {
             'roll' => -1, 'name' => -1, 'father' => -1, 'phone' => -1, 'parent_phone' => -1,
             'class' => -1, 'section' => -1, 'email' => -1, 'technology' => -1, 'department' => -1,
             'gender' => -1, 'dob' => -1, 'address' => -1, 'cnic' => -1, 'enrollment' => -1,
-            'father_cnic' => -1, 'father_profession' => -1, 'religion' => -1, 'admission_form_no' => -1
+            'father_cnic' => -1, 'father_profession' => -1, 'religion' => -1, 'admission_form_no' => -1,
+            'concession' => -1
         ];
         $feePlanColumns = [];
         $billingModeColumns = [];
@@ -1057,6 +1364,7 @@ class StudentService {
                 elseif (strpos($col, 'father') !== false && (strpos($col, 'profession') !== false || strpos($col, 'occupation') !== false)) $col_map['father_profession'] = $idx;
                 elseif (strpos($col, 'admission') !== false && (strpos($col, 'form') !== false || strpos($col, 'no') !== false || strpos($col, 'number') !== false)) $col_map['admission_form_no'] = $idx;
                 elseif (strpos($col, 'form no') !== false || strpos($col, 'form number') !== false || strpos($col, 'application') !== false) $col_map['admission_form_no'] = $idx;
+                elseif (strpos($col, 'concession') !== false || strpos($col, 'scholarship') !== false || strpos($col, 'freeship') !== false) $col_map['concession'] = $idx;
                 elseif (strpos($col, 'religion') !== false) $col_map['religion'] = $idx;
                 elseif (strpos($col, 'father') !== false) $col_map['father'] = $idx;
                 elseif (strpos($col, 'name') !== false && strpos($col, 'father') === false) $col_map['name'] = $idx;
@@ -1067,8 +1375,8 @@ class StudentService {
                 elseif (strpos($col, 'class') !== false) $col_map['class'] = $idx;
                 elseif (strpos($col, 'section') !== false) $col_map['section'] = $idx;
                 elseif (strpos($col, 'email') !== false) $col_map['email'] = $idx;
-                elseif (strpos($col, 'tech') !== false || strpos($col, 'program') !== false) $col_map['technology'] = $idx;
-                elseif (strpos($col, 'dept') !== false || strpos($col, 'department') !== false) $col_map['department'] = $idx;
+                elseif (strpos($col, 'program group') !== false || strpos($col, 'department') !== false || strpos($col, 'dept') !== false) $col_map['department'] = $idx;
+                elseif (strpos($col, 'tech') !== false || (strpos($col, 'program') !== false && strpos($col, 'group') === false)) $col_map['technology'] = $idx;
                 elseif (strpos($col, 'gender') !== false) $col_map['gender'] = $idx;
                 elseif (strpos($col, 'dob') !== false || strpos($col, 'birth') !== false) $col_map['dob'] = $idx;
                 elseif (strpos($col, 'address') !== false) $col_map['address'] = $idx;
@@ -1082,7 +1390,7 @@ class StudentService {
         }
 
         $feePlanMap = [];
-        $planStmt = $this->conn->prepare("SELECT id, name, short_code, plan_type, total_amount FROM fee_plans WHERE institution_id = ? AND is_active = 1");
+        $planStmt = $this->conn->prepare("SELECT id, name, short_code, plan_type, total_amount FROM fee_plans WHERE institution_id = ? AND is_active = 1 AND plan_type <> 'scholarship'");
         if ($planStmt) {
             $planStmt->bind_param('i', $this->institutionId);
             $planStmt->execute();
@@ -1139,6 +1447,8 @@ class StudentService {
         }
         $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
         $institutionData = $this->getInstitutionData();
+        require_once(__DIR__ . '/LifecycleFeature.php');
+        $hasLifecycle = LifecycleFeature::isAvailable($this->conn) && $this->activeSessionId !== null && $this->activeSessionId > 0;
 
         $imported = 0;
         $errors = 0;
@@ -1167,6 +1477,7 @@ class StudentService {
             $cls = $cell($data, $col_map['class'], 50);
             $sec = $cell($data, $col_map['section'], 50);
             $email = $cell($data, $col_map['email'], 255);
+            $concession_type = self::normalizeAdmissionConcession($cell($data, $col_map['concession'], 80));
 
             $tech_name = ($col_map['technology'] != -1 && isset($data[$col_map['technology']])) ? strtolower(trim($data[$col_map['technology']])) : '';
             $tech_id = $tech_map[$tech_name] ?? null;
@@ -1270,6 +1581,106 @@ class StudentService {
 
                 if ($stmt->execute()) {
                     $studentId = (int)$this->conn->insert_id;
+                    if ($hasLifecycle) {
+                        $resolvedDeptId = (int)($dept_id ?? 0);
+                        if ($resolvedDeptId <= 0 && !empty($tech_id)) {
+                            $dLookup = $this->conn->prepare("SELECT dept_id FROM technologies WHERE id = ? AND institution_id = ? LIMIT 1");
+                            if ($dLookup) {
+                                $dLookup->bind_param("ii", $tech_id, $this->institutionId);
+                                $dLookup->execute();
+                                $resolvedDeptId = (int)($dLookup->get_result()->fetch_assoc()['dept_id'] ?? 0);
+                                $dLookup->close();
+                            }
+                        }
+                        if ($resolvedDeptId <= 0) {
+                            $firstDept = $this->conn->query("SELECT id FROM departments WHERE institution_id = {$this->institutionId} ORDER BY id ASC LIMIT 1");
+                            if ($firstDept && ($fdRow = $firstDept->fetch_assoc())) {
+                                $resolvedDeptId = (int)$fdRow['id'];
+                            }
+                        }
+
+                        $academic_class_id = null;
+                        $acStmt = $this->conn->prepare("SELECT id FROM academic_classes WHERE institution_id = ? AND class_name = ? LIMIT 1");
+                        if ($acStmt) {
+                            $acStmt->bind_param("is", $this->institutionId, $cls);
+                            $acStmt->execute();
+                            $acRes = $acStmt->get_result()->fetch_assoc();
+                            if ($acRes) {
+                                $academic_class_id = (int)$acRes['id'];
+                            }
+                            $acStmt->close();
+                        }
+
+                        $admissionType = 'regular';
+                        $shift = 'Morning';
+                        $admKey = 'csv_import:' . $studentId;
+                        $admRemarks = 'CSV student import';
+                        $saStmt = $this->conn->prepare("
+                            INSERT INTO student_admissions (
+                                institution_id, student_id, roll_number, admission_form_no,
+                                academic_session_id, department_id, technology_id, academic_class_id,
+                                class_name, section, admission_type, shift, status,
+                                admission_date, concession_type, legacy_source, legacy_import_key,
+                                remarks
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 'csv_import', ?, ?)
+                        ");
+                        if (!$saStmt) {
+                            throw new Exception('Unable to prepare imported admission record: ' . $this->conn->error);
+                        }
+                        $saStmt->bind_param(
+                            "iissiiiissssssss",
+                            $this->institutionId,
+                            $studentId,
+                            $roll,
+                            $admission_form_no,
+                            $this->activeSessionId,
+                            $resolvedDeptId,
+                            $tech_id,
+                            $academic_class_id,
+                            $cls,
+                            $sec,
+                            $admissionType,
+                            $shift,
+                            $en_date,
+                            $concession_type,
+                            $admKey,
+                            $admRemarks
+                        );
+                        if (!$saStmt->execute()) {
+                            throw new Exception('Unable to create imported admission record: ' . $saStmt->error);
+                        }
+                        $newAdmissionId = (int)$this->conn->insert_id;
+                        $saStmt->close();
+
+                        $shStmt = $this->conn->prepare("
+                            INSERT INTO student_admission_status_history (
+                                institution_id, student_id, admission_id, action_type,
+                                status_before, status_after, effective_date, reason, remarks,
+                                new_roll_number, new_session_id, new_department_id, new_technology_id,
+                                new_shift, new_admission_type, legacy_source
+                            ) VALUES (?, ?, ?, 'enroll', 'new', 'active', ?, 'CSV Student Import', ?, ?, ?, ?, ?, ?, ?, 'csv_import')
+                        ");
+                        if ($shStmt) {
+                            $histRemarks = "Concession: {$concession_type}";
+                            $shStmt->bind_param(
+                                "iiisssiiiss",
+                                $this->institutionId,
+                                $studentId,
+                                $newAdmissionId,
+                                $en_date,
+                                $histRemarks,
+                                $roll,
+                                $this->activeSessionId,
+                                $resolvedDeptId,
+                                $tech_id,
+                                $shift,
+                                $admissionType
+                            );
+                            $shStmt->execute();
+                            $shStmt->close();
+                        }
+                    }
+
                     if (!empty($sanitizedAssignments) && $studentId > 0) {
                         $blockReason = 'Admission pending first fee payment.';
                         $blockUser = $this->conn->prepare("UPDATE users SET blocked = 1, suspension_reason = ? WHERE username = ? AND institution_id = ?");
@@ -1342,15 +1753,15 @@ class StudentService {
               FROM assessment_events e
               JOIN subjects subj ON e.subject_id = subj.id AND subj.institution_id = e.institution_id
               WHERE e.id = ? AND e.institution_id = ? AND e.status = 'Active'";
-        
+
         if ($is_restricted_role && !empty($user_tech_ids)) {
             $ids = implode(',', array_map('intval', $user_tech_ids));
             $q .= " AND subj.technology_id IN ($ids)";
         }
-        
+
         $evtStmt = $this->conn->prepare($q);
         if (!$evtStmt) return ['status' => 'error', 'message' => 'Failed to prepare event query.'];
-        
+
         $evtStmt->bind_param("ii", $eventId, $this->institutionId);
         $evtStmt->execute();
         $evtRes = $evtStmt->get_result();
@@ -1385,7 +1796,7 @@ class StudentService {
             }
             return ['status' => 'error', 'message' => 'Failed to prepare performance queries.'];
         }
-        
+
         $insertedCount = 0;
         $updatedCount = 0;
 
@@ -1409,7 +1820,7 @@ class StudentService {
                 $chk_stmt->bind_param("iii", $eventId, $sid, $this->institutionId);
                 $chk_stmt->execute();
                 $exists = $chk_stmt->get_result()->num_rows > 0;
-                
+
                 if ($exists) {
                     $upd_stmt->bind_param("ddiii", $marks, $percentage, $eventId, $sid, $this->institutionId);
                     if ($upd_stmt->execute()) {
@@ -1441,16 +1852,16 @@ class StudentService {
      * Get Promotion History (JSON Fetch)
      */
     public function getPromotionHistory(bool $isRestrictedRole, ?int $userTechId): array {
-        $sql = "SELECT h.*, s.name as student_name, s.roll_no 
+        $sql = "SELECT h.*, s.name as student_name, s.roll_no
                 FROM student_promotion_history h
                 JOIN students s ON h.student_id = s.id
                 WHERE h.institution_id = ?";
-        
+
         if ($isRestrictedRole && $userTechId > 0) {
             $sql .= " AND s.technology_id = ?";
         }
         $sql .= " ORDER BY h.promotion_date DESC LIMIT 100";
-        
+
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) return [];
 
@@ -1476,7 +1887,7 @@ class StudentService {
             $sql .= " AND technology_id = ?";
         }
         $sql .= " ORDER BY roll_no";
-        
+
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) return [];
 
@@ -1500,11 +1911,13 @@ class StudentService {
         $class_filter = $filters['class'] ?? '';
         $section_filter = $filters['section'] ?? '';
         $status_filter = $filters['status'] ?? 'active';
+        $session_filter = ($filters['session'] ?? null) === 'all' ? -1 : (!empty($filters['session']) ? (int)$filters['session'] : null);
         $technology_filter = !empty($filters['technology']) ? intval($filters['technology']) : '';
         $search_roll = trim($filters['search_roll'] ?? '');
         $page = max(1, intval($filters['page'] ?? 1));
-        $limit = intval($filters['limit'] ?? 24);
-        if (!in_array($limit, [12, 24, 48, 96], true)) $limit = 24;
+        $showAll = (($filters['limit'] ?? 24) === 'all');
+        $limit = $showAll ? 1 : intval($filters['limit'] ?? 24);
+        if (!$showAll && !in_array($limit, [12, 24, 48, 96], true)) $limit = 24;
         $offset = ($page - 1) * $limit;
 
         $use_multi_tech = false;
@@ -1515,50 +1928,126 @@ class StudentService {
             }
         }
 
-        $where = " FROM students WHERE institution_id = ?";
-        $params = [$this->institutionId];
-        $types = 'i';
+        require_once __DIR__ . '/LifecycleFeature.php';
+        $hasLifecycle = LifecycleFeature::isAvailable($this->conn);
+        $querySessionId = $session_filter ?: $this->activeSessionId;
+        $sessionScopedLifecycle = $hasLifecycle && $querySessionId !== null && $querySessionId > 0;
 
-        if ($this->activeSessionId !== null && $this->activeSessionId != -1) {
-            $where .= " AND session_id = ?";
-            $params[] = $this->activeSessionId;
+        $selectedSessionIsActive = false;
+        if ($sessionScopedLifecycle) {
+            $sessStmt = $this->conn->prepare("SELECT is_active FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+            if ($sessStmt) {
+                $sessId = (int)$querySessionId;
+                $sessStmt->bind_param("ii", $sessId, $this->institutionId);
+                $sessStmt->execute();
+                $selectedSessionIsActive = !empty($sessStmt->get_result()->fetch_assoc()['is_active']);
+                $sessStmt->close();
+            }
+        }
+
+        if ($sessionScopedLifecycle) {
+            $where = " FROM students
+                       JOIN student_admissions sa_scope
+                         ON sa_scope.student_id = students.id
+                        AND sa_scope.institution_id = students.institution_id
+                        AND sa_scope.academic_session_id = ?
+                       WHERE students.institution_id = ?";
+            $params = [(int)$querySessionId, $this->institutionId];
+            $types = 'ii';
+        } else {
+            $where = " FROM students WHERE students.institution_id = ?";
+            $params = [$this->institutionId];
+            $types = 'i';
+        }
+
+        if (!$sessionScopedLifecycle && $querySessionId !== null && $querySessionId != -1) {
+            $where .= " AND students.session_id = ?";
+            $params[] = $querySessionId;
             $types .= 'i';
         }
 
         if ($status_filter !== 'all') {
-            $where .= " AND status = ?";
-            $params[] = $status_filter;
-            $types .= 's';
+            if ($sessionScopedLifecycle && $status_filter === 'active') {
+                if ($selectedSessionIsActive) {
+                    $where .= " AND sa_scope.status = 'active'";
+                }
+            } elseif ($sessionScopedLifecycle && $status_filter === 'pending_payment') {
+                $where .= " AND (students.status = ? OR sa_scope.status = ?)";
+                array_push($params, $status_filter, $status_filter);
+                $types .= 'ss';
+            } else {
+                $where .= " AND students.status = ?";
+                $params[] = $status_filter;
+                $types .= 's';
+            }
         }
 
         if (!empty($class_filter)) {
-            $where .= " AND class_name = ?";
+            $where .= $sessionScopedLifecycle ? " AND sa_scope.class_name = ?" : " AND students.class_name = ?";
             $params[] = $class_filter;
             $types .= 's';
         }
 
         if (!empty($section_filter)) {
-            $where .= " AND section = ?";
+            $where .= $sessionScopedLifecycle ? " AND sa_scope.section = ?" : " AND students.section = ?";
             $params[] = $section_filter;
             $types .= 's';
         }
 
+        // Concession filter (uses student_admissions.concession_type when lifecycle schema available)
+        $concession_filter = trim($filters['concession'] ?? '');
+        if ($concession_filter !== '' && $concession_filter !== 'all') {
+            $validConcessionFilterValues = ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'];
+            if ($concession_filter === 'any') {
+                // Any student with a non-None concession
+                if ($sessionScopedLifecycle) {
+                    $where .= " AND sa_scope.concession_type NOT IN ('None', '')";
+                } elseif ($hasLifecycle) {
+                    $where .= " AND EXISTS (SELECT 1 FROM student_admissions sa_c WHERE sa_c.student_id = students.id AND sa_c.institution_id = students.institution_id AND sa_c.concession_type NOT IN ('None', '') ORDER BY sa_c.id DESC LIMIT 1)";
+                }
+            } elseif (in_array($concession_filter, $validConcessionFilterValues, true)) {
+                if ($sessionScopedLifecycle) {
+                    $where .= " AND sa_scope.concession_type = ?";
+                    $params[] = $concession_filter;
+                    $types .= 's';
+                } elseif ($hasLifecycle) {
+                    $where .= " AND EXISTS (SELECT 1 FROM student_admissions sa_c WHERE sa_c.student_id = students.id AND sa_c.institution_id = students.institution_id AND sa_c.concession_type = ? ORDER BY sa_c.id DESC LIMIT 1)";
+                    $params[] = $concession_filter;
+                    $types .= 's';
+                }
+            }
+        }
+
         if ($use_multi_tech) {
             $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
-            $where .= " AND technology_id IN ($tech_ph)";
+            $where .= " AND students.technology_id IN ($tech_ph)";
             $params = array_merge($params, $userTechIds);
             $types .= str_repeat('i', count($userTechIds));
         } elseif (!empty($technology_filter)) {
-            $where .= " AND technology_id = ?";
+            $where .= " AND students.technology_id = ?";
             $params[] = $technology_filter;
             $types .= 'i';
         }
 
         if (!empty($search_roll)) {
-            $where .= " AND (roll_no LIKE ? OR name LIKE ? OR username LIKE ?)";
-            $search_like = '%' . $search_roll . '%';
-            array_push($params, $search_like, $search_like, $search_like);
-            $types .= 'sss';
+            if ($hasLifecycle) {
+                $admissionRollSearch = $sessionScopedLifecycle ? " OR sa_scope.roll_number LIKE ?" : "";
+                $where .= " AND (students.roll_no LIKE ? OR students.old_roll_no LIKE ? OR students.name LIKE ? OR students.username LIKE ?{$admissionRollSearch} OR EXISTS (SELECT 1 FROM student_admission_roll_history rh WHERE rh.student_id = students.id AND rh.institution_id = ? AND (rh.old_roll_number LIKE ? OR rh.new_roll_number LIKE ?)))";
+                $search_like = '%' . $search_roll . '%';
+                array_push($params, $search_like, $search_like, $search_like, $search_like);
+                $types .= 'ssss';
+                if ($sessionScopedLifecycle) {
+                    $params[] = $search_like;
+                    $types .= 's';
+                }
+                array_push($params, $this->institutionId, $search_like, $search_like);
+                $types .= 'iss';
+            } else {
+                $where .= " AND (students.roll_no LIKE ? OR students.old_roll_no LIKE ? OR students.name LIKE ? OR students.username LIKE ?)";
+                $search_like = '%' . $search_roll . '%';
+                array_push($params, $search_like, $search_like, $search_like, $search_like);
+                $types .= 'ssss';
+            }
         }
 
         // Count Total
@@ -1569,14 +2058,53 @@ class StudentService {
         $total = intval($count_stmt->get_result()->fetch_assoc()['total'] ?? 0);
         $count_stmt->close();
 
-        $totalPages = max(1, intval(ceil($total / $limit)));
-        if ($page > $totalPages) {
-            $page = $totalPages;
-            $offset = ($page - 1) * $limit;
+        if ($showAll) {
+            $limit = max(1, $total);
+            $page = 1;
+            $offset = 0;
+            $totalPages = 1;
+        } else {
+            $totalPages = max(1, intval(ceil($total / $limit)));
+            if ($page > $totalPages) {
+                $page = $totalPages;
+                $offset = ($page - 1) * $limit;
+            }
         }
 
-        // Fetch Records
-        $query = "SELECT *" . $where . " ORDER BY class_name, section, roll_no LIMIT ? OFFSET ?";
+        // Fetch Records (Admission Domain Data when available, otherwise clean legacy students query)
+        if ($sessionScopedLifecycle) {
+            $query = "SELECT students.*,
+                             sa_scope.id AS admission_id,
+                             sa_scope.status AS admission_status,
+                             sa_scope.roll_number AS admission_roll,
+                             sa_scope.class_name AS session_class_name,
+                             sa_scope.section AS session_section,
+                             sa_scope.admission_type AS admission_type_name,
+                             sa_scope.shift AS admission_shift,
+                             sa_scope.concession_type AS concession_type,
+                             sa_scope.freeze_date,
+                             sa_scope.cancellation_date
+                      " . $where . " ORDER BY sa_scope.class_name, sa_scope.section, LENGTH(sa_scope.roll_number), sa_scope.roll_number LIMIT ? OFFSET ?";
+        } elseif ($hasLifecycle) {
+            $query = "SELECT students.*,
+                             sa.id AS admission_id,
+                             sa.status AS admission_status,
+                             sa.roll_number AS admission_roll,
+                             sa.admission_type AS admission_type_name,
+                             sa.shift AS admission_shift,
+                             sa.concession_type AS concession_type,
+                             sa.freeze_date,
+                             sa.cancellation_date
+                      FROM students
+                      LEFT JOIN student_admissions sa ON sa.id = (
+                          SELECT sa2.id FROM student_admissions sa2
+                          WHERE sa2.student_id = students.id AND sa2.institution_id = students.institution_id
+                          ORDER BY (sa2.academic_session_id = students.session_id) DESC, (sa2.status = 'active') DESC, sa2.id DESC
+                          LIMIT 1
+                      ) " . strstr($where, 'WHERE') . " ORDER BY students.class_name, students.section, LENGTH(students.roll_no), students.roll_no LIMIT ? OFFSET ?";
+        } else {
+            $query = "SELECT students.* " . $where . " ORDER BY students.class_name, students.section, LENGTH(students.roll_no), students.roll_no LIMIT ? OFFSET ?";
+        }
         $page_params = array_merge($params, [$limit, $offset]);
         $page_types = $types . 'ii';
         $stmt = $this->conn->prepare($query);
@@ -1678,13 +2206,36 @@ class StudentService {
         return $token;
     }
 
+    private static function normalizeAdmissionConcession(string $value): string {
+        $raw = strtolower(trim($value));
+        if ($raw === '' || $raw === 'none' || $raw === 'full fee' || $raw === 'regular') {
+            return 'None';
+        }
+        if ($raw === 'hf' || str_contains($raw, 'half')) {
+            return 'Half';
+        }
+        if ($raw === 'qf' || str_contains($raw, 'quarter')) {
+            return 'Quarter';
+        }
+        if ($raw === 'ff' || str_contains($raw, 'full free') || str_contains($raw, '100')) {
+            return 'Full';
+        }
+        if (str_contains($raw, 're-adm') || str_contains($raw, 're adm') || str_contains($raw, 'readmission') || str_contains($raw, 're-admission')) {
+            return 'Re-Adm';
+        }
+        if (str_contains($raw, 'custom') || str_contains($raw, 'legacy')) {
+            return 'Custom/Legacy';
+        }
+        return 'None';
+    }
+
     /**
      * Get Filter Dropdown Lists (Classes, Sections, Technologies, Sessions, Subjects)
      */
     public function getFilterOptions(array $userTechIds, bool $isRestrictedRole): array {
         static $staticCache = [];
         $cacheKey = "fo_v2_" . $this->institutionId . "_" . $this->activeSessionId . "_" . ($isRestrictedRole ? '1' : '0') . "_" . implode(',', $userTechIds);
-        
+
         if (isset($staticCache[$cacheKey])) {
             return $staticCache[$cacheKey];
         }
@@ -1725,6 +2276,34 @@ class StudentService {
             while ($r = $c_res->fetch_assoc()) $classes[] = $r['class_name'];
             $c_stmt->close();
         }
+        require_once __DIR__ . '/LifecycleFeature.php';
+        if (LifecycleFeature::isAvailable($this->conn) && $this->activeSessionId !== null && $this->activeSessionId > 0) {
+            $admClassSql = "
+                SELECT DISTINCT sa.class_name
+                FROM student_admissions sa
+                JOIN students s ON s.id = sa.student_id AND s.institution_id = sa.institution_id
+                WHERE sa.institution_id = ? AND sa.academic_session_id = ?
+                  AND sa.class_name != '' AND sa.class_name IS NOT NULL
+            ";
+            $admClassParams = [$this->institutionId, (int)$this->activeSessionId];
+            $admClassTypes = "ii";
+            if ($isRestrictedRole && !empty($userTechIds)) {
+                $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
+                $admClassSql .= " AND s.technology_id IN ($tech_ph)";
+                $admClassParams = array_merge($admClassParams, $userTechIds);
+                $admClassTypes .= str_repeat('i', count($userTechIds));
+            }
+            $admClassStmt = $this->conn->prepare($admClassSql);
+            if ($admClassStmt) {
+                $admClassStmt->bind_param($admClassTypes, ...$admClassParams);
+                $admClassStmt->execute();
+                $admClassRes = $admClassStmt->get_result();
+                while ($r = $admClassRes->fetch_assoc()) $classes[] = $r['class_name'];
+                $admClassStmt->close();
+            }
+            $classes = array_values(array_unique(array_filter($classes, fn($v) => trim((string)$v) !== '')));
+            sort($classes, SORT_NATURAL | SORT_FLAG_CASE);
+        }
 
         // Sections
         $sections = [];
@@ -1754,6 +2333,33 @@ class StudentService {
             $s_res = $s_stmt->get_result();
             while ($r = $s_res->fetch_assoc()) $sections[] = $r['section'];
             $s_stmt->close();
+        }
+        if (LifecycleFeature::isAvailable($this->conn) && $this->activeSessionId !== null && $this->activeSessionId > 0) {
+            $admSectionSql = "
+                SELECT DISTINCT sa.section
+                FROM student_admissions sa
+                JOIN students s ON s.id = sa.student_id AND s.institution_id = sa.institution_id
+                WHERE sa.institution_id = ? AND sa.academic_session_id = ?
+                  AND sa.section != '' AND sa.section IS NOT NULL
+            ";
+            $admSectionParams = [$this->institutionId, (int)$this->activeSessionId];
+            $admSectionTypes = "ii";
+            if ($isRestrictedRole && !empty($userTechIds)) {
+                $tech_ph = implode(',', array_fill(0, count($userTechIds), '?'));
+                $admSectionSql .= " AND s.technology_id IN ($tech_ph)";
+                $admSectionParams = array_merge($admSectionParams, $userTechIds);
+                $admSectionTypes .= str_repeat('i', count($userTechIds));
+            }
+            $admSectionStmt = $this->conn->prepare($admSectionSql);
+            if ($admSectionStmt) {
+                $admSectionStmt->bind_param($admSectionTypes, ...$admSectionParams);
+                $admSectionStmt->execute();
+                $admSectionRes = $admSectionStmt->get_result();
+                while ($r = $admSectionRes->fetch_assoc()) $sections[] = $r['section'];
+                $admSectionStmt->close();
+            }
+            $sections = array_values(array_unique(array_filter($sections, fn($v) => trim((string)$v) !== '')));
+            sort($sections, SORT_NATURAL | SORT_FLAG_CASE);
         }
 
         $class_sections = [];
@@ -1798,10 +2404,10 @@ class StudentService {
 
         // Technologies & Departments
         $all_technologies = [];
-        $t_stmt = $this->conn->prepare("SELECT t.id, t.name as tech_name, d.id as dept_id, d.name as dept_name 
-                                  FROM technologies t 
-                                  JOIN departments d ON t.dept_id = d.id 
-                                  WHERE d.institution_id = ? 
+        $t_stmt = $this->conn->prepare("SELECT t.id, t.name as tech_name, d.id as dept_id, d.name as dept_name
+                                  FROM technologies t
+                                  JOIN departments d ON t.dept_id = d.id
+                                  WHERE d.institution_id = ?
                                   ORDER BY d.name, t.name");
         if ($t_stmt) {
             $t_stmt->bind_param("i", $this->institutionId);
@@ -1828,6 +2434,8 @@ class StudentService {
             SELECT fp.id, fp.name, fp.short_code, fp.plan_type, fp.total_amount
             FROM fee_plans fp
             WHERE fp.institution_id = ?
+              AND fp.is_active = 1
+              AND fp.plan_type <> 'scholarship'
             ORDER BY fp.name ASC
         ");
         if ($p_stmt) {
@@ -1933,8 +2541,8 @@ class StudentService {
         }
 
         // 1. Fetch Student Profile with Institution Scoping
-        $stmt = $this->conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name 
-                                       FROM students s 
+        $stmt = $this->conn->prepare("SELECT s.*, d.name as dept_name, t.name as tech_name, asess.name as session_name
+                                       FROM students s
                                        LEFT JOIN departments d ON s.department_id = d.id AND d.institution_id = s.institution_id
                                        LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
                                        LEFT JOIN academic_sessions asess ON s.session_id = asess.id AND asess.institution_id = s.institution_id
@@ -1952,13 +2560,13 @@ class StudentService {
         }
 
         // 2. Attendance Statistics
-        $attStmt = $this->conn->prepare("SELECT 
+        $attStmt = $this->conn->prepare("SELECT
             COUNT(*) as total_days,
             SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as present,
             SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) as absent,
             SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) as late,
             SUM(CASE WHEN status = 'excused' THEN 1 ELSE 0 END) as excused
-            FROM attendance 
+            FROM attendance
             WHERE student_id = ?");
         $attStmt->bind_param("i", $studentId);
         $attStmt->execute();
@@ -1985,7 +2593,7 @@ class StudentService {
         // 4. Performance Statistics & Subject-Wise Performance
         $student_session = (int)($student['session_id'] ?? 1);
         $gradingMetrics = GradingEngine::computeAcademicMetrics($this->conn, $studentId, $this->institutionId, $student_session);
-        
+
         $perf_stats = [
             'total_exams' => 0, // Fallback
             'avg_percentage' => $gradingMetrics['academic_average'],
@@ -1997,7 +2605,7 @@ class StudentService {
         $subject_perf = [];
         $subjectMetrics = GradingEngine::computeBulkSubjectMetrics($this->conn, [$studentId], $this->institutionId, $student_session);
         $studentSubjMetrics = $subjectMetrics[$studentId] ?? [];
-        
+
         if (!empty($studentSubjMetrics)) {
             $subjIds = array_keys($studentSubjMetrics);
             $idList = implode(',', array_map('intval', $subjIds));
@@ -2006,13 +2614,13 @@ class StudentService {
             if ($s_res) {
                 while ($row = $s_res->fetch_assoc()) $subjectNames[$row['id']] = $row['subject_name'];
             }
-            
+
             foreach ($studentSubjMetrics as $sub_id => $metrics) {
                 if ($metrics['subject_academic_average'] === null) continue;
-                
+
                 $max_pct = null;
                 $min_pct = null;
-                
+
                 foreach ($metrics['category_breakdown'] as $cat) {
                     foreach ($cat['events'] as $ev) {
                         $pct = ($ev['max'] > 0) ? ($ev['obtained'] / $ev['max']) * 100 : 0;
@@ -2020,7 +2628,7 @@ class StudentService {
                         if ($min_pct === null || $pct < $min_pct) $min_pct = $pct;
                     }
                 }
-                
+
                 $subject_perf[] = [
                     'subject_name' => $subjectNames[$sub_id] ?? 'Unknown',
                     'avg_percentage' => $metrics['subject_academic_average'], // Legacy compatibility alias
@@ -2033,11 +2641,11 @@ class StudentService {
                     'min_percentage' => $min_pct ?? 0
                 ];
             }
-            
+
             usort($subject_perf, function($a, $b) {
                 return $b['avg_percentage'] <=> $a['avg_percentage'];
             });
-            
+
             // Re-evaluate global min/max from subject metrics if available
             if (count($subject_perf) > 0) {
                 $perf_stats['max_percentage'] = max(array_column($subject_perf, 'max_percentage'));
@@ -2047,7 +2655,7 @@ class StudentService {
 
         // 6. Recent Performance Records (Last 10 Exams)
         $recent_performance = [];
-        $recPerfStmt = $this->conn->prepare("SELECT p.*, s.subject_name 
+        $recPerfStmt = $this->conn->prepare("SELECT p.*, s.subject_name
                                              FROM performance p
                                              JOIN subjects s ON p.subject_id = s.id AND s.institution_id = p.institution_id
                                              WHERE p.student_id = ? AND p.institution_id = ?
@@ -2065,9 +2673,9 @@ class StudentService {
         $homework_list = [];
         $cls = $student['class_name'] ?? '';
         if (!empty($cls)) {
-            $hwStmt = $this->conn->prepare("SELECT h.*, s.subject_name FROM homework h 
+            $hwStmt = $this->conn->prepare("SELECT h.*, s.subject_name FROM homework h
                                             LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
-                                            WHERE h.institution_id = ? AND h.class_name = ? 
+                                            WHERE h.institution_id = ? AND h.class_name = ?
                                             ORDER BY h.due_date DESC LIMIT 5");
             if ($hwStmt) {
                 $hwStmt->bind_param("is", $this->institutionId, $cls);
@@ -2082,8 +2690,8 @@ class StudentService {
 
         // 8. Announcements
         $announcements = [];
-        $annStmt = $this->conn->prepare("SELECT * FROM announcements 
-                                         WHERE institution_id = ? AND (audience = 'all' OR audience = 'students') 
+        $annStmt = $this->conn->prepare("SELECT * FROM announcements
+                                         WHERE institution_id = ? AND (audience = 'all' OR audience = 'students')
                                          ORDER BY created_at DESC LIMIT 3");
         if ($annStmt) {
             $annStmt->bind_param("i", $this->institutionId);
@@ -2093,6 +2701,13 @@ class StudentService {
                 $announcements[] = $row;
             }
             $annStmt->close();
+        }
+        // 9. Admissions History & Lifecycle Timeline (when lifecycle schema installed)
+        $admissions_history = [];
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            require_once __DIR__ . '/StudentAdmissionService.php';
+            $admSvc = new StudentAdmissionService($this->conn, $this->institutionId, $this->activeSessionId);
+            $admissions_history = $admSvc->getAdmissionsForStudent($studentId);
         }
 
         return [
@@ -2105,7 +2720,8 @@ class StudentService {
             'subject_perf' => $subject_perf,
             'recent_performance' => $recent_performance,
             'homework_list' => $homework_list,
-            'announcements' => $announcements
+            'announcements' => $announcements,
+            'admissions_history' => $admissions_history
         ];
     }
 }

@@ -1429,7 +1429,7 @@ window.FinanceModule = window.FinanceModule || {};
         const escapedGroupId = escapeSelectorValue(groupId);
         const rows = document.querySelectorAll(`.invoice-installment-child[data-parent-group="${escapedGroupId}"]`);
         if (rows.length === 0) {
-            if (typeof showToast === 'function') showToast('No installment rows found for this invoice.', 'warning');
+            if (typeof showToast === 'function') showToast('No voucher rows found for this invoice.', 'warning');
             return;
         }
 
@@ -1441,7 +1441,7 @@ window.FinanceModule = window.FinanceModule || {};
 
         if (button) {
             button.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-            button.setAttribute('title', willOpen ? 'Hide installments' : 'Show installments');
+            button.setAttribute('title', willOpen ? 'Hide vouchers' : 'Show vouchers');
             const icon = button.querySelector('i');
             if (icon) {
                 icon.classList.toggle('fa-chevron-down', !willOpen);

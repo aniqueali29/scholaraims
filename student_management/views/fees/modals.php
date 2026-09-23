@@ -235,7 +235,6 @@
                                 <option value="admission">🚪 Admission</option>
                                 <option value="tuition">🎓 Tuition</option>
                                 <option value="monthly">📅 Monthly</option>
-                                <option value="scholarship">⭐ Scholarship Package</option>
                                 <option value="supplementary">📄 Supplementary Exam</option>
                                 <option value="custom">🏷️ Custom</option>
                             </select>
@@ -313,6 +312,68 @@
                 </div>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- 4B. CONCESSION / SCHOLARSHIP POLICY OFFCANVAS -->
+<div class="offcanvas offcanvas-end" tabindex="-1" id="concessionPolicyOffcanvas" aria-labelledby="concessionOffcanvasTitle">
+    <div class="offcanvas-header border-bottom">
+        <h5 class="offcanvas-title fw-bold" id="concessionOffcanvasTitle">Add Scholarship</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+        <form id="concessionPolicyForm" method="POST" data-ajax-self="true" data-fees-submit="save-concession-policy">
+            <input type="hidden" name="action" value="save_concession_policy">
+            <input type="hidden" name="policy_id" id="concessionPolicyId" value="">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+
+            <div class="mb-3">
+                <label class="form-label fw-bold small text-secondary" for="concessionPolicyName">Scholarship Name <span class="text-danger">*</span></label>
+                <input type="text" class="form-control rounded-3" name="name" id="concessionPolicyName" maxlength="150" required placeholder="e.g. Merit Scholarship 25%">
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-bold small text-secondary" for="concessionPolicyPlanId">Apply On Package <span class="text-danger">*</span></label>
+                <select class="form-select rounded-3" name="fee_plan_id" id="concessionPolicyPlanId" required>
+                    <option value="">Select fee package...</option>
+                    <?php foreach ($fee_plans as $plan): ?>
+                        <?php if (strtolower((string)($plan['plan_type'] ?? '')) === 'scholarship') continue; ?>
+                        <option value="<?php echo (int)$plan['id']; ?>">
+                            <?php echo htmlspecialchars(($plan['short_code'] ?? '') !== '' ? '[' . $plan['short_code'] . '] ' . $plan['name'] : $plan['name'], ENT_QUOTES, 'UTF-8'); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <div class="form-text">Scholarship reduces this selected regular package; it is not a separate fee package.</div>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-5">
+                    <label class="form-label fw-bold small text-secondary" for="concessionPolicyType">Type</label>
+                    <select class="form-select rounded-3" name="discount_type" id="concessionPolicyType">
+                        <option value="percent">Percent</option>
+                        <option value="fixed">Fixed Amount</option>
+                    </select>
+                </div>
+                <div class="col-7">
+                    <label class="form-label fw-bold small text-secondary" for="concessionPolicyValue">Value <span class="text-danger">*</span></label>
+                    <input type="number" class="form-control rounded-3" name="discount_value" id="concessionPolicyValue" min="0.01" step="0.01" required placeholder="25">
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-bold small text-secondary" for="concessionPolicyReason">Reason / Criteria <span class="text-danger">*</span></label>
+                <textarea class="form-control rounded-3" name="reason" id="concessionPolicyReason" rows="3" maxlength="255" required placeholder="Eligibility or approval criteria"></textarea>
+            </div>
+
+            <div class="form-check form-switch mb-4">
+                <input class="form-check-input" type="checkbox" role="switch" name="is_active" id="concessionPolicyActive" value="1" checked>
+                <label class="form-check-label fw-semibold" for="concessionPolicyActive">Active</label>
+            </div>
+
+            <button type="submit" class="btn btn-warning rounded-pill w-100 fw-bold">
+                <i class="fas fa-save me-2"></i><span id="concessionSubmitBtnText">Save Scholarship</span>
+            </button>
+        </form>
     </div>
 </div>
 
@@ -449,10 +510,10 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <p class="text-secondary small mb-4">Enter the Voucher ID (e.g. #210) or Consumer Number to record a payment.</p>
+                <p class="text-secondary small mb-4">Enter the Voucher ID or Voucher # to record a payment.</p>
                 <form method="POST" data-ajax-self="true" data-fees-submit="find-invoice-by-ref">
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Voucher ID / Consumer #</label>
+                        <label class="form-label fw-bold">Voucher ID / Voucher #</label>
                         <input type="text" id="voucherRefInput" class="form-control form-control-lg rounded-pill px-4" placeholder="Enter here..." required>
                     </div>
                     <button type="submit" class="btn btn-success w-100 rounded-pill py-2 fw-bold" id="findVoucherBtn">

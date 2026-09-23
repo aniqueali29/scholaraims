@@ -95,6 +95,17 @@ if (!defined('CSP_NONCE')) exit;
                             <option value="other">Other</option>
                         </select>
                     </div>
+                    <div class="enroll-input-group">
+                        <label class="enroll-label"><i class="fas fa-tag me-1 text-warning"></i>Concession / Scholarship</label>
+                        <select name="concession_type" id="ef_concession_type" class="enroll-input">
+                            <option value="None">None (Full Fee)</option>
+                            <option value="Half">Half Freeship (50% off)</option>
+                            <option value="Quarter">Quarter Freeship (25% off)</option>
+                            <option value="Full">Full Freeship (100% waiver)</option>
+                            <option value="Re-Adm">Re-Admission (Re-Adm)</option>
+                            <option value="Custom/Legacy">Custom / Legacy</option>
+                        </select>
+                    </div>
                 </div>
 
                 <div id="dynamicFieldsContainer" class="enroll-form-grid mt-4 enroll-dynamic-container">

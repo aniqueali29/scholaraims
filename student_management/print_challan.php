@@ -17,6 +17,7 @@ require_once __DIR__ . '/../includes/FeePrintService.php';
 
 // 1. Resolve & Validate Secure Token
 $token = '';
+$invoiceId = 0;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         http_response_code(403);
@@ -25,17 +26,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token = trim($_POST['token'] ?? '');
 } elseif ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $token = trim($_GET['token'] ?? '');
+    $invoiceId = (int)($_GET['invoice_id'] ?? 0);
 } else {
     http_response_code(405);
     die("Invalid request method.");
 }
 
-if (empty($token) || strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
+if ($token !== '' && (strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', $token))) {
+    http_response_code(400);
+    die("Invalid or Missing Secure Token");
+}
+if ($token === '' && $invoiceId <= 0) {
     http_response_code(400);
     die("Invalid or Missing Secure Token");
 }
 
-$isPublicTokenView = $_SERVER['REQUEST_METHOD'] === 'GET' && !isLoggedIn();
+$isPublicTokenView = $_SERVER['REQUEST_METHOD'] === 'GET' && $token !== '' && !isLoggedIn();
 
 if ($isPublicTokenView) {
     $institution = FeePrintService::resolvePublicInvoiceInstitution($conn, $token);
@@ -83,6 +89,24 @@ $student_id = null;
 if ($isStudentRole) {
     $student_id = getStudentIdForSession($conn) ?? (int)($_SESSION['student_id'] ?? 0);
 }
+
+if ($token === '' && $invoiceId > 0) {
+    if ($isStudentRole) {
+        $tokenStmt = $conn->prepare("SELECT token FROM fee_invoices WHERE id = ? AND institution_id = ? AND student_id = ?");
+        $tokenStmt->bind_param("iii", $invoiceId, $institution_id, $student_id);
+    } else {
+        $tokenStmt = $conn->prepare("SELECT token FROM fee_invoices WHERE id = ? AND institution_id = ?");
+        $tokenStmt->bind_param("ii", $invoiceId, $institution_id);
+    }
+    $tokenStmt->execute();
+    $token = (string)($tokenStmt->get_result()->fetch_assoc()['token'] ?? '');
+    $tokenStmt->close();
+    if ($token === '' || strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
+        http_response_code(404);
+        die("Invoice not found or access denied.");
+    }
+}
+
 $challanData = $feeService->getPrintChallanData($token, $student_id, $isStudentRole, $institution);
 
 if (!$challanData) {
@@ -101,6 +125,7 @@ $items           = $challanData['items'] ?? [];
 $line_item_padding = (int)($challanData['line_item_padding'] ?? 5);
 
 $portalBaseUrl   = getAppBaseUrl() . 'student_management/';
+$printChallanJsVersion = (int)@filemtime(__DIR__ . '/assets/js/print_challan.js');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -122,6 +147,6 @@ $portalBaseUrl   = getAppBaseUrl() . 'student_management/';
 </head>
 <body class="single-challan-print">
     <?php include(__DIR__ . '/views/fees/print_challan_template.php'); ?>
-    <script src="assets/js/print_challan.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>"></script>
+    <script src="assets/js/print_challan.js?v=<?php echo $printChallanJsVersion; ?>" nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>"></script>
 </body>
 </html>

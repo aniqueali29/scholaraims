@@ -17,9 +17,12 @@
     const rollNoInput = document.getElementById('create_roll_no');
     const oldRollNoInput = document.getElementById('create_old_roll_no');
     const rollNumberHint = document.getElementById('rollNumberHint');
+    const admissionFormNoInput = document.getElementById('create_admission_form_no');
+    const admissionVoucherHint = document.getElementById('admissionVoucherHint');
     const imgInput = document.getElementById('create_image_input');
     const imgPreview = document.getElementById('create_img_preview');
     let rollPreviewTimer = null;
+    let voucherCheckTimer = null;
 
     function selectFirstRealOption(select) {
         if (!select || select.value) return;
@@ -159,6 +162,7 @@
 
         const fd = new FormData();
         fd.append('action', 'preview_roll_number');
+        fd.append('csrf_token', form?.querySelector('input[name="csrf_token"]')?.value || window.currentCsrfToken || '');
         fd.append('class_name', className);
         fd.append('section', section);
         fd.append('technology_id', technologyId);
@@ -193,6 +197,65 @@
             if (oldRollNoInput) oldRollNoInput.value = '';
             setRollHint('Unable to generate roll number. Please try again.', true);
         });
+    }
+
+    function setVoucherHint(message, state) {
+        if (!admissionVoucherHint) return;
+        admissionVoucherHint.textContent = message;
+        admissionVoucherHint.classList.remove('text-muted', 'text-success', 'text-danger', 'text-warning');
+        if (state === 'paid') {
+            admissionVoucherHint.classList.add('text-success');
+        } else if (state === 'unpaid' || state === 'used' || state === 'not_found' || state === 'cancelled' || state === 'error') {
+            admissionVoucherHint.classList.add('text-danger');
+        } else if (state === 'checking') {
+            admissionVoucherHint.classList.add('text-warning');
+        } else {
+            admissionVoucherHint.classList.add('text-muted');
+        }
+    }
+
+    function checkAdmissionVoucher() {
+        if (!admissionFormNoInput || !form) return;
+        const voucherNo = admissionFormNoInput.value.trim();
+        admissionFormNoInput.classList.remove('is-valid', 'is-invalid');
+        if (!voucherNo) {
+            setVoucherHint('Use a paid Form Voucher number from Finance before registering the student.', 'empty');
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('action', 'check_admission_form_voucher');
+        fd.append('csrf_token', form.querySelector('input[name="csrf_token"]')?.value || window.currentCsrfToken || '');
+        fd.append('admission_form_no', voucherNo);
+
+        setVoucherHint('Checking voucher...', 'checking');
+
+        fetch(form.getAttribute('action') || 'student_create.php', {
+            method: 'POST',
+            body: fd,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            const state = data.status || 'error';
+            setVoucherHint(data.message || 'Unable to check voucher.', state);
+            admissionFormNoInput.classList.toggle('is-valid', state === 'paid');
+            admissionFormNoInput.classList.toggle('is-invalid', ['unpaid', 'used', 'not_found', 'cancelled', 'error'].includes(state));
+        })
+        .catch(() => {
+            setVoucherHint('Unable to check voucher. Please try again.', 'error');
+            admissionFormNoInput.classList.add('is-invalid');
+        });
+    }
+
+    if (admissionFormNoInput) {
+        admissionFormNoInput.addEventListener('input', function () {
+            clearTimeout(voucherCheckTimer);
+            voucherCheckTimer = setTimeout(checkAdmissionVoucher, 350);
+        });
+        if (admissionFormNoInput.value.trim()) {
+            setTimeout(checkAdmissionVoucher, 250);
+        }
     }
 
     // 2. Profile Photo Live Preview + "Choose Image" button
@@ -330,9 +393,9 @@
             if (academicPackageConflict) {
                 academicPackageConflict.classList.add('is-invalid');
                 if (academicPackageSelect) academicPackageSelect.classList.add('is-invalid');
-                showFeedback('Select only one tuition/scholarship package. Use the scholarship package instead of regular tuition, not both.', true);
+                showFeedback('Select only one tuition package. Use the concession field for scholarships.', true);
                 if (typeof showToast === 'function') {
-                    showToast('Select only one tuition/scholarship package.', 'error');
+                    showToast('Select only one tuition package.', 'error');
                 }
                 return;
             }
@@ -406,9 +469,12 @@
     const btnAddFeePlanRow = document.getElementById('btnAddFeePlanRow');
     const primaryPlanHidden = document.getElementById('create_fee_plan_id');
     const payableSummary = document.getElementById('feePlansPayableSummary');
+    const grossAmountEl = document.getElementById('feePlansGrossAmount');
+    const concessionAmountEl = document.getElementById('feePlansConcessionAmount');
     const totalAmountEl = document.getElementById('feePlansTotalAmount');
     const firstInvoiceAmountEl = document.getElementById('feePlansFirstInvoiceAmount');
     const installmentSummaryEl = document.getElementById('feePlansInstallmentSummary');
+    const concessionSelect = document.getElementById('create_concession_type');
     const currencySymbol = window.INST_CURRENCY_SYMBOL || 'Rs.';
 
     function formatMoney(amount) {
@@ -427,7 +493,11 @@
     function updatePayableSummary() {
         if (!feePlansContainer || !payableSummary) return;
         const rows = feePlansContainer.querySelectorAll('.fee-plan-row');
-        let totalPayable = 0;
+        const concessionRate = getConcessionRate(concessionSelect?.value);
+        const selectedPlans = [];
+        let grossPayable = 0;
+        let concessionTotal = 0;
+        let netPayable = 0;
         let firstInvoiceTotal = 0;
         let installmentMonthlyTotal = 0;
         let maxInstallments = 0;
@@ -439,27 +509,76 @@
             const amount = selectedOpt?.value ? Number(selectedOpt.dataset.amount || 0) : 0;
             if (!amount) return;
 
-            totalPayable += amount;
+            const planType = (selectedOpt?.dataset?.type || '').toLowerCase();
+            const planText = (selectedOpt?.text || '').toLowerCase();
+            selectedPlans.push({ amount, mode, planType, planText });
+            const isAdmission = planType.includes('admission') || planText.includes('admission');
+            const discountable = !isAdmission && (mode !== 'one_time' || planType.includes('tuition') || planText.includes('tuition'));
+            const concessionAmount = discountable ? amount * concessionRate : 0;
+            const netAmount = Math.max(0, amount - concessionAmount);
+
+            grossPayable += amount;
+            concessionTotal += concessionAmount;
+            netPayable += netAmount;
             if (mode === 'installments') {
                 const countInput = row.querySelector('.installment-count-input');
                 const count = Math.min(14, Math.max(2, Number(countInput?.value || 8)));
                 maxInstallments = Math.max(maxInstallments, count);
-                installmentMonthlyTotal += amount / count;
-                firstInvoiceTotal += amount / count;
+                installmentMonthlyTotal += netAmount / count;
+                firstInvoiceTotal += netAmount / count;
             } else {
-                firstInvoiceTotal += amount;
+                firstInvoiceTotal += netAmount;
             }
         });
 
-        const hasAmount = totalPayable > 0;
+        const legacyTarget = getLegacyConcessionTarget(selectedPlans, concessionSelect?.value);
+        if (legacyTarget) {
+            grossPayable = legacyTarget.gross;
+            concessionTotal = legacyTarget.concession;
+            netPayable = legacyTarget.net;
+            if (installmentMonthlyTotal <= 0) {
+                firstInvoiceTotal = legacyTarget.net;
+            }
+        }
+
+        const hasAmount = grossPayable > 0;
         payableSummary.classList.toggle('d-none', !hasAmount);
-        if (totalAmountEl) totalAmountEl.textContent = formatMoney(totalPayable);
+        if (grossAmountEl) grossAmountEl.textContent = formatMoney(grossPayable);
+        if (concessionAmountEl) concessionAmountEl.textContent = concessionTotal > 0 ? '-' + formatMoney(concessionTotal) : formatMoney(0);
+        if (totalAmountEl) totalAmountEl.textContent = formatMoney(netPayable);
         if (firstInvoiceAmountEl) firstInvoiceAmountEl.textContent = formatMoney(firstInvoiceTotal);
         if (installmentSummaryEl) {
             installmentSummaryEl.textContent = installmentMonthlyTotal > 0
                 ? formatMoney(installmentMonthlyTotal) + ' x ' + maxInstallments
                 : 'None';
         }
+    }
+
+    function getConcessionRate(type) {
+        if (type === 'Half') return 0.5;
+        if (type === 'Quarter') return 0.25;
+        if (type === 'Full') return 1;
+        return 0;
+    }
+
+    function getLegacyConcessionTarget(plans, type) {
+        const hasAdmission = plans.some(plan => plan.planType.includes('admission') || plan.planText.includes('admission'));
+        const hasTuition = plans.some(plan => plan.planType.includes('tuition') || plan.planText.includes('tuition'));
+        const rawGross = plans.reduce((sum, plan) => sum + plan.amount, 0);
+        if (!hasAdmission || !hasTuition || rawGross < 59000 || rawGross > 61000) return null;
+
+        const targets = { Quarter: 50000, Half: 40000, Full: 30000 };
+        const gross = 60000;
+        const net = targets[type] || gross;
+        return {
+            gross,
+            net,
+            concession: Math.max(0, gross - net)
+        };
+    }
+
+    if (concessionSelect) {
+        concessionSelect.addEventListener('change', updatePayableSummary);
     }
 
     function buildFeePlanOptionsHtml(selectedId) {

@@ -17,7 +17,7 @@
                     <input type="hidden" name="action" value="update_student">
                     <input type="hidden" name="student_id" id="edit_student_id">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-                    
+
                     <div class="row g-3">
                         <div class="col-12 mb-2">
                             <div class="student-photo-upload-box d-flex align-items-center gap-3 p-2 rounded-3 border bg-light">
@@ -97,7 +97,8 @@
                         </div>
                         <div class="col-md-4">
                             <label class="form-label-pro">Admission / Form No</label>
-                            <input type="text" class="form-control-pro" name="admission_form_no" id="edit_admission_form_no">
+                            <input type="text" class="form-control-pro" name="admission_form_no" id="edit_admission_form_no" placeholder="Paid Form Voucher No">
+                            <div class="form-text small">Must match a paid Form Voucher if provided.</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label-pro">Email Address</label>
@@ -122,7 +123,7 @@
                             </select>
                         </div>
 
-                        <div class="col-md-6<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
+                        <div class="col-md-8<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
                             <label class="form-label-pro">Technology / Program</label>
                             <select class="form-select rounded-3" name="technology_id" id="edit_technology_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
                                 <option value="">-- Select Technology --</option>
@@ -136,6 +137,18 @@
                             <input type="hidden" name="technology_id" id="edit_technology_id_hidden">
                         <?php endif; ?>
                         <div class="col-12">
+                            <label class="form-label-pro">Residential Address</label>
+                            <input type="text" class="form-control-pro" name="address" id="edit_address">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-pro">Created At</label>
+                            <input type="text" class="form-control-pro" id="edit_created_at" readonly disabled>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label-pro">Last Updated</label>
+                            <input type="text" class="form-control-pro" id="edit_updated_at" readonly disabled>
+                        </div>
+                        <div class="col-12">
                             <div class="fee-plans-builder-card mb-3">
                                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom border-light-subtle">
                                     <div class="d-flex align-items-center gap-2">
@@ -144,25 +157,54 @@
                                         </div>
                                         <div>
                                             <label class="form-label small text-dark fw-bold mb-0" style="font-size: 0.925rem;">Assigned Fee Packages</label>
-                                            <div class="text-muted" style="font-size: 0.775rem;">Use admission package plus one tuition or scholarship package. Scholarship replaces regular tuition.</div>
+                                            <div class="text-muted" style="font-size: 0.775rem;">Use admission package plus one tuition package. Apply scholarship/concession from the concession field above.</div>
                                         </div>
                                     </div>
                                     <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5" id="btnEditAddFeePlanRow">
                                         <span>Add Package</span>
                                     </button>
                                 </div>
-                                
+
+                                <div class="row g-2 align-items-end mb-3">
+                                    <div class="col-md-5">
+                                        <label class="form-label small text-dark fw-bold mb-1" for="edit_concession_type">
+                                            <i class="fas fa-tag me-1 text-warning"></i>Concession / Scholarship Policy
+                                        </label>
+                                        <select class="form-select rounded-3" name="concession_type" id="edit_concession_type">
+                                            <option value="None">None (Full Fee)</option>
+                                            <option value="Half">Half Freeship (50% off tuition)</option>
+                                            <option value="Quarter">Quarter Freeship (25% off tuition)</option>
+                                            <option value="Full">Full Freeship (100% tuition waiver)</option>
+                                            <option value="Re-Adm">Re-Admission (Re-Adm)</option>
+                                            <option value="Custom/Legacy">Custom / Legacy Reduction</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-7">
+                                        <div class="small text-muted rounded-3 border bg-white px-3 py-2">
+                                            This policy belongs to the assigned package setup and helps explain why tuition differs from the regular package.
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div id="editFeePlansRowsContainer" class="d-flex flex-column gap-2 mt-2">
                                     <!-- Dynamic rows will be inserted here -->
                                 </div>
                                 <div id="editFeePlansEmptyNotice" class="fee-plan-empty-box">
                                     <i class="fas fa-tags fa-2x text-muted mb-2 d-block opacity-50"></i>
                                     <div class="fw-semibold text-dark mb-1">No fee packages assigned yet</div>
-                                    <div class="small text-muted">Click <strong>"Add Package"</strong> above to assign admission and one tuition or scholarship package.</div>
+                                    <div class="small text-muted">Click <strong>"Add Package"</strong> above to assign admission and one tuition package.</div>
                                 </div>
                                 <div id="editFeePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
                                     <div>
-                                        <span class="fee-plan-summary-label">Total Payable</span>
+                                        <span class="fee-plan-summary-label">Regular Total</span>
+                                        <strong id="editFeePlansGrossAmount">Rs. 0</strong>
+                                    </div>
+                                    <div>
+                                        <span class="fee-plan-summary-label">Concession</span>
+                                        <strong id="editFeePlansConcessionAmount">Rs. 0</strong>
+                                    </div>
+                                    <div>
+                                        <span class="fee-plan-summary-label">Net Payable</span>
                                         <strong id="editFeePlansTotalAmount">Rs. 0</strong>
                                     </div>
                                     <div>
@@ -176,18 +218,6 @@
                                 </div>
                                 <input type="hidden" name="fee_plan_id" id="edit_fee_plan_id">
                             </div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-pro">Residential Address</label>
-                            <input type="text" class="form-control-pro" name="address" id="edit_address">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-pro">Created At</label>
-                            <input type="text" class="form-control-pro" id="edit_created_at" readonly disabled>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label-pro">Last Updated</label>
-                            <input type="text" class="form-control-pro" id="edit_updated_at" readonly disabled>
                         </div>
 
                     </div>

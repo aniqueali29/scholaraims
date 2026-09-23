@@ -221,20 +221,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 $class_filter = trim($_GET['class'] ?? '');
 $section_filter = trim($_GET['section'] ?? '');
 $status_filter = trim($_GET['status'] ?? 'active');
+$session_filter = ($_GET['session'] ?? '') === 'all'
+    ? -1
+    : (!empty($_GET['session']) ? (int)$_GET['session'] : $active_session_id);
 $technology_filter = !empty($_GET['technology']) ? (int)$_GET['technology'] : '';
 $search_roll = trim($_GET['search_roll'] ?? '');
+$concession_filter = trim($_GET['concession'] ?? 'all');
 $students_page = max(1, (int)($_GET['page'] ?? 1));
-$students_limit = (int)($_GET['limit'] ?? 24);
-if (!in_array($students_limit, [12, 24, 48, 96], true)) $students_limit = 24;
+$students_limit_raw = $_GET['limit'] ?? 24;
+$students_limit = $students_limit_raw === 'all' ? 'all' : (int)$students_limit_raw;
+if ($students_limit !== 'all' && !in_array($students_limit, [12, 24, 48, 96], true)) $students_limit = 24;
 
 $filterData = $studentService->getStudentsPaginated([
-    'class' => $class_filter,
-    'section' => $section_filter,
-    'status' => $status_filter,
+    'class'      => $class_filter,
+    'section'    => $section_filter,
+    'status'     => $status_filter,
+    'session'    => $session_filter,
     'technology' => $technology_filter,
-    'search_roll' => $search_roll,
-    'page' => $students_page,
-    'limit' => $students_limit
+    'search_roll'=> $search_roll,
+    'concession' => $concession_filter,
+    'page'       => $students_page,
+    'limit'      => $students_limit
 ], $user_tech_ids, $is_restricted_role);
 
 $students = $filterData['students'];

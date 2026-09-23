@@ -120,7 +120,7 @@ class FeeInvoiceService {
     public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null, ?int $academicYearNo = null): array {
         if ($studentId <= 0) return ['status' => 'error', 'message' => 'Please select a valid student'];
 
-        $verify_stmt = $this->conn->prepare("SELECT id, roll_no, admission_type, class_name FROM students WHERE id = ? AND institution_id = ?");
+        $verify_stmt = $this->conn->prepare("SELECT id, roll_no, session_id, admission_type, class_name FROM students WHERE id = ? AND institution_id = ?");
         $verify_stmt->bind_param("ii", $studentId, $this->institutionId);
         $verify_stmt->execute();
         $studentRow = $verify_stmt->get_result()->fetch_assoc();
@@ -129,6 +129,26 @@ class FeeInvoiceService {
             return ['status' => 'error', 'message' => 'Invalid student selected'];
         }
         $verify_stmt->close();
+
+        // Admission Lifecycle Status Guard (only when lifecycle schema is installed)
+        require_once __DIR__ . '/LifecycleFeature.php';
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            require_once __DIR__ . '/StudentAdmissionService.php';
+            $admSvc = new StudentAdmissionService($this->conn, $this->institutionId);
+            $targetSessId = !empty($studentRow['session_id']) ? (int)$studentRow['session_id'] : $this->activeSessionId;
+            $admRow = $admSvc->getCurrentAdmissionForContext($studentId, $targetSessId);
+            if ($admRow) {
+                $admStatus = strtolower($admRow['status']);
+                if (in_array($admStatus, ['cancelled', 'dropped_out', 'completed', 'transferred', 'inactive'], true)) {
+                    return ['status' => 'error', 'message' => "Invoice creation blocked: Student admission is '$admStatus'."];
+                }
+                if ($admStatus === 'frozen') {
+                    if (str_contains(strtolower($admRow['remarks'] ?? ''), 'continue_billing') === false) {
+                        return ['status' => 'error', 'message' => "Invoice creation blocked: Student admission is currently frozen (billing paused)."];
+                    }
+                }
+            }
+        }
         $studentRollNo = (string)($studentRow['roll_no'] ?? '');
         $is_direct_entry = (($studentRow['admission_type'] ?? '') === 'direct_2nd_year');
         if ($academicYearNo === null && !empty($studentRow['class_name'])) {
@@ -388,7 +408,7 @@ class FeeInvoiceService {
 
         // 2. Fee Plans
         $fee_plans = [];
-        $plans_stmt = $this->conn->prepare("SELECT id, name, plan_type FROM fee_plans WHERE institution_id = ? ORDER BY name ASC");
+        $plans_stmt = $this->conn->prepare("SELECT id, name, plan_type FROM fee_plans WHERE institution_id = ? AND is_active = 1 AND plan_type <> 'scholarship' ORDER BY name ASC");
         $plans_stmt->bind_param("i", $inst_id);
         $plans_stmt->execute();
         $p_res = $plans_stmt->get_result();
@@ -493,9 +513,10 @@ class FeeInvoiceService {
         $f_status = $filters['f_status'] ?? 'all';
         if (!empty($f_status) && $f_status !== 'all') {
             if ($f_status === 'installments') {
-                $where_clauses[] = "i.title LIKE ?";
-                $params[] = "% (Inst %";
-                $types .= "s";
+                $where_clauses[] = "(
+                    COALESCE(i.installment_group_id, 0) > 0
+                    OR COALESCE(i.installment_count, 0) > 1
+                )";
             } else {
                 $valid_statuses = ['paid', 'unpaid', 'partial', 'overdue'];
                 if (in_array($f_status, $valid_statuses)) {
@@ -508,17 +529,16 @@ class FeeInvoiceService {
 
         $where_sql = " WHERE " . implode(" AND ", $where_clauses);
 
-        // Count total - installment schedules count as one visible row.
+        // Count total - invoice overview is grouped by student.
         $count_joins = " JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id";
         if ($f_tech || $f_dept) {
             $count_joins .= " LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)";
         }
-        $group_key = "COALESCE(NULLIF(i.installment_group_id, 0), i.id)";
         $count_query = "SELECT COUNT(*) FROM (
-                            SELECT $group_key AS invoice_group_key
+                            SELECT i.student_id
                             FROM fee_invoices i" . $count_joins . $where_sql . "
-                            GROUP BY invoice_group_key
-                        ) grouped_invoice_rows";
+                            GROUP BY i.student_id
+                        ) grouped_student_rows";
         $count_stmt = $this->conn->prepare($count_query);
         $count_stmt->bind_param($types, ...$params);
         $count_stmt->execute();
@@ -528,7 +548,7 @@ class FeeInvoiceService {
 
         // Invoices data
         $invoices = [];
-        $page_query = "SELECT MAX(i.id) AS representative_id
+        $page_query = "SELECT i.student_id, MAX(i.id) AS representative_id
                   FROM fee_invoices i
                   JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                   LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (
@@ -536,7 +556,7 @@ class FeeInvoiceService {
                   )
                   LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
                   " . $where_sql . "
-                  GROUP BY $group_key
+                  GROUP BY i.student_id
                   ORDER BY representative_id DESC LIMIT ? OFFSET ?";
 
         $params_paginated = array_merge($params, [$limit, $offset]);
@@ -545,28 +565,29 @@ class FeeInvoiceService {
         $page_stmt->bind_param($types_paginated, ...$params_paginated);
         $page_stmt->execute();
         $page_res = $page_stmt->get_result();
-        $representativeIds = [];
+        $studentIds = [];
         while ($r = $page_res->fetch_assoc()) {
-            $representativeIds[] = (int)$r['representative_id'];
+            $studentIds[] = (int)$r['student_id'];
         }
         $page_stmt->close();
 
-        if (!empty($representativeIds)) {
-            $idPlaceholders = implode(',', array_fill(0, count($representativeIds), '?'));
-            $idTypes = str_repeat('i', count($representativeIds)) . 'i';
-            $idParams = array_merge($representativeIds, [$this->institutionId]);
-            $query = "SELECT i.*, s.name as student_name, s.class_name, s.roll_no, s.section, t.name as tech_name, d.name as dept_name
+        if (!empty($studentIds)) {
+            $studentPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
+            $query = "SELECT i.*, s.name as student_name, s.class_name, s.roll_no, s.section,
+                         COALESCE(NULLIF(st_sess.session_name, ''), st_sess.name) AS student_session_name,
+                         t.name as tech_name, d.name as dept_name
                   FROM fee_invoices i
                   JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
+                  LEFT JOIN academic_sessions st_sess ON st_sess.id = s.session_id AND st_sess.institution_id = s.institution_id
                   LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (
                       SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
                   )
                   LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
-                  WHERE i.id IN ($idPlaceholders) AND i.institution_id = ?
-                  ORDER BY FIELD(i.id, $idPlaceholders)";
+                  " . $where_sql . " AND i.student_id IN ($studentPlaceholders)
+                  ORDER BY FIELD(i.student_id, $studentPlaceholders), i.id DESC";
 
-            $fieldParams = array_merge($idParams, $representativeIds);
-            $fieldTypes = $idTypes . str_repeat('i', count($representativeIds));
+            $fieldParams = array_merge($params, $studentIds, $studentIds);
+            $fieldTypes = $types . str_repeat('i', count($studentIds) * 2);
             $inv_stmt = $this->conn->prepare($query);
             $inv_stmt->bind_param($fieldTypes, ...$fieldParams);
             $inv_stmt->execute();
@@ -575,125 +596,96 @@ class FeeInvoiceService {
             $inv_stmt->close();
         }
 
-        // 7. Group Installment Invoices into Parent + Expandable Children
-        $groupIds = [];
+        // 7. Group invoice rows by student into one expandable row.
+        $studentRows = [];
         foreach ($invoices as $inv) {
-            if (!empty($inv['installment_group_id'])) {
-                $groupIds[(int)$inv['installment_group_id']] = true;
-            }
-        }
-
-        $groupChildrenMap = [];
-        if (!empty($groupIds)) {
-            $gIds = array_keys($groupIds);
-            $placeholders = implode(',', array_fill(0, count($gIds), '?'));
-            $childTypes = str_repeat('i', count($gIds)) . 'i';
-            $childParams = array_merge($gIds, [$inst_id]);
-            $childQuery = "SELECT i.*, s.name as student_name, s.class_name, s.roll_no, s.section, t.name as tech_name, d.name as dept_name
-                           FROM fee_invoices i
-                           JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
-                           LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (
-                               SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id
-                           )
-                           LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
-                           WHERE i.installment_group_id IN ($placeholders) AND i.institution_id = ?
-                           ORDER BY i.installment_no ASC, i.id ASC";
-            $childStmt = $this->conn->prepare($childQuery);
-            if ($childStmt) {
-                $childStmt->bind_param($childTypes, ...$childParams);
-                $childStmt->execute();
-                $cRes = $childStmt->get_result();
-                while ($cr = $cRes->fetch_assoc()) {
-                    $groupChildrenMap[(int)$cr['installment_group_id']][] = $cr;
-                }
-                $childStmt->close();
-            }
+            $studentRows[(int)$inv['student_id']][] = $inv;
         }
 
         $groupedInvoices = [];
-        $processedGroups = [];
-        foreach ($invoices as $inv) {
-            $groupId = !empty($inv['installment_group_id']) ? (int)$inv['installment_group_id'] : 0;
-            if ($groupId > 0) {
-                if (isset($processedGroups[$groupId])) {
-                    continue;
+        foreach ($studentRows as $studentId => $rows) {
+            $tuitionInstallmentIndexes = [];
+            foreach ($rows as $idx => $row) {
+                $isPackageBalance = strcasecmp(trim((string)($row['title'] ?? '')), 'Outstanding Package Balance') === 0;
+                $isTuitionPart = stripos((string)($row['title'] ?? ''), 'Tuition Fee') !== false;
+                if (!$isPackageBalance && $isTuitionPart && preg_match('/^[0-9]{2}-[A-Z0-9-]+_([0-9]+)$/', (string)($row['consumer_number'] ?? ''), $m)) {
+                    $tuitionInstallmentIndexes[] = $idx;
                 }
-                $processedGroups[$groupId] = true;
-
-                $children = $groupChildrenMap[$groupId] ?? [$inv];
-
-                $totalCount = count($children);
-                if (!empty($children[0]['installment_count']) && (int)$children[0]['installment_count'] > $totalCount) {
-                    $totalCount = (int)$children[0]['installment_count'];
-                }
-
-                $paidCount = 0;
-                $totalAmount = 0.0;
-                $paidAmount = 0.0;
-                $nextDue = null;
-
-                foreach ($children as $c) {
-                    $cTotal = floatval($c['total_amount'] ?? 0);
-                    $cPaid = floatval($c['paid_amount'] ?? 0);
-                    $isPaid = ($c['status'] ?? '') === 'paid' || ($cPaid >= $cTotal && $cTotal > 0);
-
-                    $totalAmount += $cTotal;
-                    $paidAmount += $cPaid;
-
-                    if ($isPaid) {
-                        $paidCount++;
-                    } else {
-                        if (!empty($c['due_date'])) {
-                            if ($nextDue === null || strtotime($c['due_date']) < strtotime($nextDue)) {
-                                $nextDue = $c['due_date'];
-                            }
-                        }
+            }
+            usort($tuitionInstallmentIndexes, function($a, $b) use ($rows) {
+                return ((int)$rows[$a]['id'] <=> (int)$rows[$b]['id']);
+            });
+            $rollInstallmentCount = count($tuitionInstallmentIndexes);
+            foreach ($tuitionInstallmentIndexes as $seq => $idx) {
+                $rows[$idx]['installment_no'] = $seq + 1;
+                $rows[$idx]['installment_count'] = $rollInstallmentCount;
+            }
+            $isInstallmentSchedule = $rollInstallmentCount > 1 && $f_status === 'installments';
+            if ($isInstallmentSchedule) {
+                usort($rows, function($a, $b) {
+                    return ((int)($a['installment_no'] ?? 0) <=> (int)($b['installment_no'] ?? 0)) ?: ((int)$a['id'] <=> (int)$b['id']);
+                });
+                foreach ($rows as $idx => $row) {
+                    if (!empty($row['installment_no'])) {
+                        $rows[$idx]['installment_count'] = $rollInstallmentCount;
                     }
                 }
-
-                $dueCount = max(0, $totalCount - $paidCount);
-
-                if ($nextDue === null && !empty($children)) {
-                    $nextDue = $children[count($children) - 1]['due_date'] ?? ($children[0]['due_date'] ?? date('Y-m-d'));
-                }
-
-                $baseTitle = trim(preg_replace('/\s*\(Inst\s+\d+\/\d+\)\s*$/i', '', (string)($children[0]['title'] ?? '')));
-                if ($baseTitle === '') {
-                    $baseTitle = $children[0]['title'] ?? 'Fee Package (Installments)';
-                }
-
-                $groupStatus = ($paidCount === $totalCount && $totalCount > 0) ? 'paid' : 'installments';
-
-                $parentRow = [
-                    'id'                      => $groupId,
-                    'is_installment_group'    => true,
-                    'installment_group_id'    => $groupId,
-                    'installment_children'    => $children,
-                    'installment_total_count' => $totalCount,
-                    'installment_paid_count'  => $paidCount,
-                    'installment_due_count'   => $dueCount,
-                    'consumer_number'         => $children[0]['consumer_number'] ?? '',
-                    'student_id'              => (int)($children[0]['student_id'] ?? 0),
-                    'student_name'            => $children[0]['student_name'] ?? '',
-                    'class_name'              => $children[0]['class_name'] ?? '',
-                    'roll_no'                 => $children[0]['roll_no'] ?? '',
-                    'section'                 => $children[0]['section'] ?? '',
-                    'tech_name'               => $children[0]['tech_name'] ?? '',
-                    'dept_name'               => $children[0]['dept_name'] ?? '',
-                    'title'                   => $baseTitle,
-                    'due_date'                => $nextDue,
-                    'total_amount'            => round($totalAmount, 2),
-                    'paid_amount'             => round($paidAmount, 2),
-                    'status'                  => $groupStatus,
-                    'token'                   => $children[0]['token'] ?? '',
-                    'session_id'              => $children[0]['session_id'] ?? $active_sess_id,
-                    'fee_plan_id'             => $children[0]['fee_plan_id'] ?? null,
-                ];
-
-                $groupedInvoices[] = $parentRow;
-            } else {
-                $groupedInvoices[] = $inv;
             }
+
+            $totalAmount = 0.0;
+            $paidAmount = 0.0;
+            $unpaidCount = 0;
+            $paidCount = 0;
+            $nextDue = null;
+
+            foreach ($rows as $row) {
+                $rowTotal = (float)($row['total_amount'] ?? 0);
+                $rowPaid = (float)($row['paid_amount'] ?? 0);
+                $totalAmount += $rowTotal;
+                $paidAmount += $rowPaid;
+
+                $isPaid = ($row['status'] ?? '') === 'paid' || ($rowTotal > 0 && $rowPaid >= $rowTotal);
+                if ($isPaid) {
+                    $paidCount++;
+                } else {
+                    $unpaidCount++;
+                    if (!empty($row['due_date']) && ($nextDue === null || strtotime($row['due_date']) < strtotime($nextDue))) {
+                        $nextDue = $row['due_date'];
+                    }
+                }
+            }
+
+            $first = $rows[0];
+            $groupedInvoices[] = [
+                'id'                   => (int)($first['id'] ?? 0),
+                'is_student_group'     => true,
+                'student_group_id'     => 'student_' . $studentId,
+                'invoice_children'     => $rows,
+                'invoice_count'        => count($rows),
+                'installment_display_count' => $rollInstallmentCount,
+                'paid_invoice_count'   => $paidCount,
+                'unpaid_invoice_count' => $unpaidCount,
+                'is_installment_schedule' => $isInstallmentSchedule,
+                'consumer_number'      => $isInstallmentSchedule ? ($rollInstallmentCount . ' installments') : (count($rows) . ' vouchers'),
+                'student_id'           => $studentId,
+                'student_name'         => $first['student_name'] ?? '',
+                'class_name'           => $first['class_name'] ?? '',
+                'roll_no'              => $first['roll_no'] ?? '',
+                'student_session_name' => $first['student_session_name'] ?? '',
+                'section'              => $first['section'] ?? '',
+                'tech_name'            => $first['tech_name'] ?? '',
+                'dept_name'            => $first['dept_name'] ?? '',
+                'title'                => $isInstallmentSchedule
+                    ? ($rollInstallmentCount . ' installment' . ($rollInstallmentCount === 1 ? '' : 's') . ($unpaidCount > 0 ? ' + ' . $unpaidCount . ' due' : ''))
+                    : (count($rows) . ' invoice' . (count($rows) === 1 ? '' : 's')),
+                'due_date'             => $nextDue ?? ($first['due_date'] ?? date('Y-m-d')),
+                'total_amount'         => round($totalAmount, 2),
+                'paid_amount'          => round($paidAmount, 2),
+                'status'               => $paidAmount <= 0 ? 'unpaid' : ($paidAmount >= $totalAmount ? 'paid' : 'partial'),
+                'token'                => $first['token'] ?? '',
+                'session_id'           => $first['session_id'] ?? $active_sess_id,
+                'fee_plan_id'          => $first['fee_plan_id'] ?? null,
+            ];
         }
 
         return [
@@ -721,7 +713,14 @@ class FeeInvoiceService {
         if ($deptId) {
             $query .= " JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)";
         }
+        require_once __DIR__ . '/LifecycleFeature.php';
         $query .= " WHERE s.institution_id = ? AND (s.session_id = ? OR ? IS NULL) AND LOWER(s.status) = 'active'";
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            $query .= " AND (
+                            NOT EXISTS (SELECT 1 FROM student_admissions sa_chk WHERE sa_chk.student_id = s.id)
+                            OR EXISTS (SELECT 1 FROM student_admissions sa_act WHERE sa_act.student_id = s.id AND (sa_act.academic_session_id = s.session_id OR s.session_id IS NULL) AND sa_act.status = 'active')
+                        )";
+        }
         $params = [$this->institutionId, $this->activeSessionId, $this->activeSessionId];
         $types = "iii";
 
@@ -900,7 +899,15 @@ class FeeInvoiceService {
             $query .= " JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id) ";
         }
 
-        $query .= " WHERE s.institution_id = ? AND (s.session_id = ? OR ? IS NULL) AND LOWER(s.status) = 'active' AND i.id IS NULL";
+        require_once __DIR__ . '/LifecycleFeature.php';
+        $query .= " WHERE s.institution_id = ? AND (s.session_id = ? OR ? IS NULL) AND LOWER(s.status) = 'active'";
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            $query .= " AND (
+                            NOT EXISTS (SELECT 1 FROM student_admissions sa_chk WHERE sa_chk.student_id = s.id)
+                            OR EXISTS (SELECT 1 FROM student_admissions sa_act WHERE sa_act.student_id = s.id AND (sa_act.academic_session_id = s.session_id OR s.session_id IS NULL) AND sa_act.status = 'active')
+                        )";
+        }
+        $query .= " AND i.id IS NULL";
         $params[] = $this->institutionId;
         $params[] = $this->activeSessionId;
         $params[] = $this->activeSessionId;
@@ -1863,7 +1870,10 @@ class FeeInvoiceService {
         }
 
         if ($f_status === 'installments') {
-            $where_clauses[] = "i.title LIKE '%(Inst%'";
+            $where_clauses[] = "(
+                COALESCE(i.installment_group_id, 0) > 0
+                OR COALESCE(i.installment_count, 0) > 1
+            )";
         } elseif (!empty($f_status) && $f_status !== 'all') {
             $where_clauses[] = "i.status = ?";
             $params[] = $f_status;
@@ -1970,7 +1980,10 @@ class FeeInvoiceService {
         }
 
         if ($f_status === 'installments') {
-            $where_clauses[] = "i.title LIKE '%(Inst%'";
+            $where_clauses[] = "(
+                COALESCE(i.installment_group_id, 0) > 0
+                OR COALESCE(i.installment_count, 0) > 1
+            )";
         } elseif (!empty($f_status) && $f_status !== 'all') {
             $where_clauses[] = "i.status = ?";
             $params[] = $f_status;

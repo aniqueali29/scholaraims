@@ -993,7 +993,9 @@ class AdmissionsService {
             'suggested_roll'    => $suggested_roll,
             'active_session_id' => $activeSessionId ?: ($this->activeSessionId ?? 0),
             'tech_matched_key'  => $matched_key,
-            'dept_matched_key'  => $dept_matched_key
+            'dept_matched_key'  => $dept_matched_key,
+            'concession_options'=> ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'],
+            'default_concession'=> 'None'
         ];
     }
 
@@ -1024,6 +1026,15 @@ class AdmissionsService {
         $address        = trim($data['address'] ?? '');
         $cnic           = trim($data['cnic'] ?? '');
         $student_image  = $data['student_image'] ?? 'placeholder.png';
+
+        $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'];
+        $concession_type = trim((string)($data['concession_type'] ?? 'None'));
+        if ($concession_type === 'Re - Adm') {
+            $concession_type = 'Re-Adm';
+        }
+        if (!in_array($concession_type, $validConcessions, true)) {
+            $concession_type = 'None';
+        }
 
         if (empty($name)) {
             return ['success' => false, 'message' => 'Full name is required.'];
@@ -1190,6 +1201,94 @@ class AdmissionsService {
                 throw new Exception('Unable to finalize the application enrollment.');
             }
             $appr_stmt->close();
+
+            // 4. Create normalized student_admissions lifecycle row if lifecycle schema is available
+            require_once(__DIR__ . '/LifecycleFeature.php');
+            if (LifecycleFeature::isAvailable($this->conn)) {
+                $academic_class_id = null;
+                $acStmt = $this->conn->prepare("SELECT id FROM academic_classes WHERE institution_id = ? AND class_name = ? LIMIT 1");
+                if ($acStmt) {
+                    $acStmt->bind_param("is", $this->institutionId, $class_name);
+                    $acStmt->execute();
+                    $acRes = $acStmt->get_result()->fetch_assoc();
+                    if ($acRes) {
+                        $academic_class_id = (int)$acRes['id'];
+                    }
+                    $acStmt->close();
+                }
+
+                $enrollDate = date('Y-m-d');
+                $admKey = 'registration:' . $sub_id;
+                $admRemarks = "Enrolled via Online Registration #{$sub_id}";
+                $saStmt = $this->conn->prepare("
+                    INSERT INTO student_admissions (
+                        institution_id, student_id, roll_number, admission_form_no,
+                        academic_session_id, department_id, technology_id, academic_class_id,
+                        class_name, section, admission_type, shift, status,
+                        admission_date, concession_type, legacy_source, legacy_import_key,
+                        remarks, created_by_user_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 'online_admissions', ?, ?, ?)
+                ");
+                if (!$saStmt) {
+                    throw new Exception('Unable to prepare the student admission lifecycle record: ' . $this->conn->error);
+                }
+                $saFormNo = (string)$sub_id;
+                $saStmt->bind_param(
+                    "iissiiiissssssssi",
+                    $this->institutionId,
+                    $student_id,
+                    $roll_no,
+                    $saFormNo,
+                    $sess_id,
+                    $dept_id,
+                    $tech_id,
+                    $academic_class_id,
+                    $class_name,
+                    $section,
+                    $admission_type,
+                    $shift,
+                    $enrollDate,
+                    $concession_type,
+                    $admKey,
+                    $admRemarks,
+                    $user_id
+                );
+                if (!$saStmt->execute()) {
+                    throw new Exception('Unable to create the student admission lifecycle record: ' . $saStmt->error);
+                }
+                $newAdmissionId = (int)$this->conn->insert_id;
+                $saStmt->close();
+
+                // Log status history
+                $shStmt = $this->conn->prepare("
+                    INSERT INTO student_admission_status_history (
+                        institution_id, student_id, admission_id, action_type,
+                        status_before, status_after, effective_date, reason, remarks,
+                        new_roll_number, new_session_id, new_department_id, new_technology_id,
+                        new_shift, new_admission_type, legacy_source, changed_by_user_id
+                    ) VALUES (?, ?, ?, 'enroll', 'new', 'active', ?, 'Initial Online Enrollment', ?, ?, ?, ?, ?, ?, ?, 'online_admissions', ?)
+                ");
+                if ($shStmt) {
+                    $histRemarks = "Concession: {$concession_type} | Online Registration #{$sub_id}";
+                    $shStmt->bind_param(
+                        "iiisssiiissi",
+                        $this->institutionId,
+                        $student_id,
+                        $newAdmissionId,
+                        $enrollDate,
+                        $histRemarks,
+                        $roll_no,
+                        $sess_id,
+                        $dept_id,
+                        $tech_id,
+                        $shift,
+                        $admission_type,
+                        $user_id
+                    );
+                    $shStmt->execute();
+                    $shStmt->close();
+                }
+            }
 
             $this->recordActivity($sub_id, 'enrolled', "Student record created with roll number: $roll_no.", $userEmail);
 

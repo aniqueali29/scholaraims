@@ -17,6 +17,7 @@ require_once('../includes/AttachmentService.php');
 require_once('../includes/StudentService.php');
 require_once('../includes/DepartmentService.php');
 require_once('../includes/RollNumberService.php');
+require_once('../includes/AdmissionFormVoucherService.php');
 
 // Require Login
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
@@ -98,13 +99,40 @@ $auto_download_csv = null;
 $import_details = [];
 $formData = [];
 
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && !empty($_GET['admission_form_no'])) {
+    $formData['admission_form_no'] = substr(trim((string)$_GET['admission_form_no']), 0, 50);
+}
+
 // -------------------------------------------------------------
 // FORM ACTION HANDLERS (POST)
 // -------------------------------------------------------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (($_POST['action'] ?? '') === 'check_admission_form_voucher') {
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: application/json');
+
+        $token = $_POST['csrf_token'] ?? '';
+        if (empty($token) || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Security token mismatch. Please reload the page.']);
+            exit;
+        }
+
+        $voucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
+        echo json_encode($voucherService->checkVoucherNo((string)($_POST['admission_form_no'] ?? '')));
+        exit;
+    }
+
     if (($_POST['action'] ?? '') === 'preview_roll_number') {
         while (ob_get_level()) ob_end_clean();
         header('Content-Type: application/json');
+
+        $token = $_POST['csrf_token'] ?? '';
+        if (empty($token) || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Security token mismatch. Please reload the page.']);
+            exit;
+        }
 
         $res = $rollNumberService->generateRollNumber([
             'technology_id'  => intval($_POST['technology_id'] ?? 0),

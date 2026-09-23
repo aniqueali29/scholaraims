@@ -8,11 +8,15 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 }
 ?>
 <div class="page-container">
+    <?php $isPaidInvoice = strtolower((string)($data['status'] ?? '')) === 'paid' || (float)($data['paid_amount'] ?? 0) >= (float)($data['total_amount'] ?? 0); ?>
     <?php foreach ($copies as $copy_name):
         $safe_id = 'fb_' . str_replace([' ', '/'], '_', $copy_name);
         $display_name = strtoupper($copy_name);
     ?>
     <div class="voucher-column">
+        <?php if ($isPaidInvoice): ?>
+            <div class="paid-stamp">PAID</div>
+        <?php endif; ?>
         <div class="header">
             <div class="copy-label"><?php echo $display_name; ?></div>
 

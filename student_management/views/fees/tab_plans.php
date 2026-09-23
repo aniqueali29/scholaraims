@@ -16,11 +16,78 @@ $active_subview = $active_subview ?? 'plans';
 $scholarship_plans = array_values(array_filter($fee_plans ?? [], static function ($plan) {
     return strtolower((string)($plan['plan_type'] ?? '')) === 'scholarship';
 }));
+$findScholarshipPlan = static function (array $plans, string $code, string $needle): array {
+    foreach ($plans as $plan) {
+        $shortCode = strtoupper(trim((string)($plan['short_code'] ?? '')));
+        $name = strtolower((string)($plan['name'] ?? ''));
+        if ($shortCode === strtoupper($code) || str_contains($name, strtolower($needle))) {
+            return $plan;
+        }
+    }
+    return [];
+};
+$concession_usage_counts = $concession_usage_counts ?? [];
+$concession_policies = $concession_policies ?? [];
+$scholarship_policy_rows = [
+    [
+        'type' => 'Quarter',
+        'short_code' => 'QF',
+        'name' => ($findScholarshipPlan($scholarship_plans, 'QF', 'Quarter Freeship')['name'] ?? 'Quarter Freeship'),
+        'description' => '25% tuition concession from the admission form',
+        'regular_total' => 60000,
+        'concession' => 10000,
+        'payable' => 50000,
+        'students' => (int)($concession_usage_counts['Quarter'] ?? 0),
+    ],
+    [
+        'type' => 'Half',
+        'short_code' => 'HF',
+        'name' => ($findScholarshipPlan($scholarship_plans, 'HF', 'Half Freeship')['name'] ?? 'Half Freeship'),
+        'description' => '50% tuition concession from the admission form',
+        'regular_total' => 60000,
+        'concession' => 20000,
+        'payable' => 40000,
+        'students' => (int)($concession_usage_counts['Half'] ?? 0),
+    ],
+    [
+        'type' => 'Full',
+        'short_code' => 'FF',
+        'name' => ($findScholarshipPlan($scholarship_plans, 'FF', 'Full Freeship')['name'] ?? 'Full Freeship'),
+        'description' => '100% tuition waiver; admission and fixed charges remain payable',
+        'regular_total' => 60000,
+        'concession' => 30000,
+        'payable' => 30000,
+        'students' => (int)($concession_usage_counts['Full'] ?? 0),
+    ],
+];
 $fee_plans = array_values(array_filter($fee_plans ?? [], static function ($plan) {
     return strtolower((string)($plan['plan_type'] ?? '')) !== 'scholarship';
 }));
+$feePlanTotalsById = [];
+foreach ($fee_plans as $plan) {
+    $feePlanTotalsById[(int)($plan['id'] ?? 0)] = (float)($plan['total_amount'] ?? 0);
+}
+foreach ($concession_policies as $policy) {
+    $planTotal = $feePlanTotalsById[(int)($policy['fee_plan_id'] ?? 0)] ?? 0.0;
+    $discountValue = (float)($policy['discount_value'] ?? 0);
+    $discount = ($policy['discount_type'] ?? '') === 'percent'
+        ? round($planTotal * ($discountValue / 100), 2)
+        : round($discountValue, 2);
+    $discount = max(0.0, min($discount, max(0.0, $planTotal)));
+    $scholarship_policy_rows[] = [
+        'type' => 'Custom',
+        'short_code' => '',
+        'name' => (string)($policy['name'] ?? 'Custom Scholarship'),
+        'description' => trim((string)($policy['reason'] ?? 'Custom scholarship policy')),
+        'regular_total' => $planTotal,
+        'concession' => $discount,
+        'payable' => max(0.0, $planTotal - $discount),
+        'students' => 0,
+        'is_active' => (int)($policy['is_active'] ?? 0) === 1,
+    ];
+}
 $total_plans = count($fee_plans ?? []);
-$total_scholarships = count($scholarship_plans);
+$total_scholarships = count($scholarship_policy_rows);
 $total_structures = count($structures ?? []);
 ?>
 <div class="tab-pane fade <?php echo ($active_tab == 'structures') ? 'show active' : ''; ?>" id="structures">
@@ -46,7 +113,7 @@ $total_structures = count($structures ?? []);
                     type="button"
                     role="tab">
                     <i class="fas fa-star"></i>
-                    <span>Scholarship Packages</span>
+                    <span>Concession Policies</span>
                     <span class="badge rounded-pill bg-white text-secondary border count-pill"><?php echo $total_scholarships; ?></span>
                 </button>
             </li>
@@ -115,10 +182,10 @@ $total_structures = count($structures ?? []);
         const plansToggle = document.getElementById('feePlansLayoutToggle');
         if (primaryBtn) {
             if (subview === 'scholarships') {
-                primaryBtn.dataset.feesAction = 'open-plan-modal';
-                primaryBtn.dataset.defaultPlanType = 'scholarship';
+                primaryBtn.dataset.feesAction = 'open-concession-modal';
+                delete primaryBtn.dataset.defaultPlanType;
                 primaryBtn.className = 'btn btn-warning rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap fw-bold';
-                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span>Create Scholarship Package</span>';
+                primaryBtn.innerHTML = '<i class="fas fa-star"></i><span>Add Scholarship</span>';
                 plansToggle?.classList.add('d-none');
             } else if (subview === 'catalog') {
                 primaryBtn.dataset.feesAction = 'open-structure-modal';
@@ -538,79 +605,58 @@ $total_structures = count($structures ?? []);
     <!-- SUB-VIEW 2: SCHOLARSHIPS & CONCESSIONS             -->
     <!-- ═══════════════════════════════════════════════════ -->
     <div class="fees-subview-panel <?php echo $active_subview === 'scholarships' ? 'active' : 'd-none'; ?>" id="subview-scholarships">
-        <?php if (!empty($scholarship_plans)): ?>
+        <?php if (!empty($scholarship_policy_rows)): ?>
             <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
                 <div class="table-responsive">
                     <table class="table table-hover align-middle mb-0 fees-dense-table">
                         <thead class="bg-light border-bottom">
                             <tr>
-                                <th class="ps-3 py-2.5 text-secondary text-uppercase small fw-bold">Scholarship Package</th>
-                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Payable Package</th>
-                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Fee Heads</th>
-                                <th class="py-2.5 text-secondary text-uppercase small fw-bold d-none d-xl-table-cell text-nowrap">Usage</th>
+                                <th class="ps-3 py-2.5 text-secondary text-uppercase small fw-bold">Concession Policy</th>
+                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Regular Total</th>
+                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Concession</th>
+                                <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Net Payable</th>
+                                <th class="py-2.5 text-secondary text-uppercase small fw-bold d-none d-xl-table-cell text-nowrap">Students</th>
                                 <th class="py-2.5 text-secondary text-uppercase small fw-bold text-nowrap">Status</th>
-                                <th class="pe-3 py-2.5 text-end text-secondary text-uppercase small fw-bold text-nowrap">Actions</th>
                             </tr>
                         </thead>
                         <tbody id="scholarshipsTableBody">
-                            <?php foreach ($scholarship_plans as $plan):
-                                $items = $plan['items'] ?? [];
-                                $total = array_sum(array_column($items, 'amount'));
-                                $headsCount = count($items);
-                                $shortCode = trim((string)($plan['short_code'] ?? ''));
-                                $invCount = (int)($plan['invoice_count'] ?? 0);
-                                $stdCount = (int)($plan['student_count'] ?? 0);
-                                $status = !empty($plan['is_active']) ? 'active' : 'inactive';
+                            <?php foreach ($scholarship_policy_rows as $policy):
+                                $shortCode = trim((string)($policy['short_code'] ?? ''));
+                                $isPolicyActive = (bool)($policy['is_active'] ?? true);
+                                $status = $isPolicyActive ? 'active' : 'inactive';
                             ?>
                             <tr class="fees-scholarship-row"
                                 data-status="<?php echo $status; ?>"
-                                data-search-text="<?php echo strtolower(htmlspecialchars($shortCode . ' ' . $plan['name'] . ' scholarship concession freeship ' . ($plan['session_name'] ?? '') . ' ' . ($plan['dept_name'] ?? '') . ' ' . ($plan['tech_name'] ?? ''), ENT_QUOTES, 'UTF-8')); ?>">
+                                data-search-text="<?php echo strtolower(htmlspecialchars($shortCode . ' ' . $policy['name'] . ' scholarship concession freeship ' . $policy['type'], ENT_QUOTES, 'UTF-8')); ?>">
                                 <td class="ps-3 py-2.5">
-                                    <div class="fw-bold text-dark text-truncate" title="<?php echo htmlspecialchars($plan['name']); ?>">
+                                    <div class="fw-bold text-dark text-truncate" title="<?php echo htmlspecialchars($policy['name']); ?>">
                                         <?php if ($shortCode !== ''): ?>
                                             <span class="fees-plan-short-code me-1">[<?php echo htmlspecialchars($shortCode, ENT_QUOTES, 'UTF-8'); ?>]</span>
                                         <?php endif; ?>
-                                        <?php echo htmlspecialchars($plan['name']); ?>
+                                        <?php echo htmlspecialchars($policy['name']); ?>
                                     </div>
                                     <div class="small text-muted mt-0.5">
-                                        <i class="fas fa-star text-warning me-1"></i>Discounted payable package; assign instead of regular tuition
+                                        <i class="fas fa-star text-warning me-1"></i><?php echo htmlspecialchars($policy['description']); ?>
                                     </div>
                                 </td>
                                 <td class="py-2.5 text-nowrap">
-                                    <div class="fw-bold text-dark fees-plan-amount"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($total, 2); ?></div>
+                                    <div class="fw-bold text-dark fees-plan-amount"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format((float)$policy['regular_total'], 2); ?></div>
                                 </td>
                                 <td class="py-2.5 text-nowrap">
-                                    <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small fw-medium">
-                                        <i class="fas fa-list-check text-primary me-1"></i><?php echo $headsCount; ?> <?php echo $headsCount === 1 ? 'Head' : 'Heads'; ?>
-                                    </span>
+                                    <div class="fw-bold text-danger">-<?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format((float)$policy['concession'], 2); ?></div>
+                                </td>
+                                <td class="py-2.5 text-nowrap">
+                                    <div class="fw-bold text-success"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format((float)$policy['payable'], 2); ?></div>
                                 </td>
                                 <td class="py-2.5 d-none d-xl-table-cell text-nowrap">
-                                    <?php if ($invCount > 0): ?>
-                                        <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small fw-medium" title="<?php echo $invCount; ?> invoices created (<?php echo $stdCount; ?> students)">
-                                            <i class="fas fa-file-invoice me-1 text-primary"></i><?php echo $invCount; ?> <?php echo $invCount === 1 ? 'inv' : 'invs'; ?>
-                                        </span>
-                                    <?php else: ?>
-                                        <span class="text-muted small opacity-75">0 inv</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="py-2.5 text-nowrap">
-                                    <span class="badge rounded-pill <?php echo !empty($plan['is_active']) ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-muted border'; ?>" style="font-size:0.75rem;">
-                                        <i class="fas <?php echo !empty($plan['is_active']) ? 'fa-check-circle' : 'fa-pause-circle'; ?> me-1"></i>
-                                        <?php echo !empty($plan['is_active']) ? 'Active' : 'Inactive'; ?>
+                                    <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1 small fw-medium">
+                                        <i class="fas fa-user-graduate me-1 text-primary"></i><?php echo (int)$policy['students']; ?>
                                     </span>
                                 </td>
-                                <td class="pe-3 py-2.5 text-end text-nowrap">
-                                    <div class="d-inline-flex gap-1">
-                                        <button type="button" class="btn btn-sm btn-light rounded-circle btn-plan-action" data-fees-action="open-clone-modal" data-id="<?php echo (int)$plan['id']; ?>" data-name="<?php echo htmlspecialchars($plan['name'], ENT_QUOTES, 'UTF-8'); ?>" title="Clone Scholarship">
-                                            <i class="fas fa-copy icon-plan-action-blue"></i>
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-light rounded-circle btn-plan-action" data-fees-action="open-plan-modal" data-id="<?php echo (int)$plan['id']; ?>" title="Edit Scholarship">
-                                            <i class="fas fa-pen icon-plan-action-blue"></i>
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-light rounded-circle btn-plan-action" data-fees-action="delete-plan" data-id="<?php echo (int)$plan['id']; ?>" title="Delete Scholarship">
-                                            <i class="fas fa-trash icon-plan-action-red"></i>
-                                        </button>
-                                    </div>
+                                <td class="py-2.5 text-nowrap">
+                                    <span class="badge rounded-pill <?php echo $isPolicyActive ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-light text-muted border'; ?>" style="font-size:0.75rem;">
+                                        <i class="fas <?php echo $isPolicyActive ? 'fa-check-circle' : 'fa-pause-circle'; ?> me-1"></i><?php echo $isPolicyActive ? 'Active' : 'Inactive'; ?>
+                                    </span>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
@@ -621,11 +667,8 @@ $total_structures = count($structures ?? []);
         <?php else: ?>
             <div class="text-center py-5 fees-empty-state-wrap rounded-4 border bg-white p-4">
                 <div class="mb-3"><i class="fas fa-star text-muted opacity-50 fees-empty-icon" style="font-size: 2.5rem;"></i></div>
-                <h5 class="fw-bold text-dark mb-1">No Scholarship Packages Yet</h5>
-                <p class="text-secondary small mx-auto mb-3" style="max-width:440px;">Create discounted tuition packages here. Assign one to eligible students instead of the regular tuition package.</p>
-                <button type="button" class="btn btn-warning rounded-pill px-4 py-2 fw-bold" data-fees-action="open-plan-modal" data-default-plan-type="scholarship">
-                    <i class="fas fa-plus me-1.5"></i>Create Scholarship Package
-                </button>
+                <h5 class="fw-bold text-dark mb-1">No Concession Policies Yet</h5>
+                <p class="text-secondary small mx-auto mb-0" style="max-width:440px;">Student concessions are selected on the admission form and applied to the assigned regular fee packages.</p>
             </div>
         <?php endif; ?>
     </div>

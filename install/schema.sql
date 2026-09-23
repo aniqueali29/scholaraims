@@ -1710,6 +1710,41 @@ CREATE TABLE `admission_activity` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `admission_form_vouchers`
+--
+
+CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
+  `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `session_id` int(11) DEFAULT NULL,
+  `technology_id` int(11) DEFAULT NULL,
+  `student_id` int(11) DEFAULT NULL,
+  `voucher_no` varchar(50) DEFAULT NULL,
+  `token` varchar(64) NOT NULL,
+  `candidate_name` varchar(150) NOT NULL,
+  `father_name` varchar(150) DEFAULT NULL,
+  `phone` varchar(40) DEFAULT NULL,
+  `amount` decimal(12,2) NOT NULL DEFAULT 1000.00,
+  `paid_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `status` enum('unpaid','paid','cancelled') NOT NULL DEFAULT 'unpaid',
+  `issue_date` date NOT NULL,
+  `due_date` date NOT NULL,
+  `paid_at` datetime DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `created_by` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_admission_form_voucher_inst_no` (`institution_id`,`voucher_no`),
+  UNIQUE KEY `uniq_admission_form_voucher_token` (`token`),
+  KEY `idx_admission_form_voucher_status` (`institution_id`,`status`,`created_at`),
+  KEY `idx_admission_form_voucher_session` (`institution_id`,`session_id`),
+  KEY `idx_admission_form_voucher_student` (`institution_id`,`student_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `roles`
 --
 
@@ -2929,7 +2964,8 @@ ALTER TABLE `fee_payments`
   ADD PRIMARY KEY (`id`),
   ADD KEY `institution_id` (`institution_id`),
   ADD KEY `invoice_id` (`invoice_id`),
-  ADD KEY `idx_fee_pay_inst_date` (`institution_id`,`payment_date`);
+  ADD KEY `idx_fee_pay_inst_date` (`institution_id`,`payment_date`),
+  ADD UNIQUE KEY `uq_inst_txref` (`institution_id`,`transaction_ref`);
 
 
 --
@@ -3448,6 +3484,7 @@ ALTER TABLE `roll_number_sequences`
 ALTER TABLE `students`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `unique_roll_per_sess` (`institution_id`,`session_id`,`roll_no`),
+  ADD UNIQUE KEY `uq_inst_student` (`institution_id`,`id`),
   ADD KEY `idx_roll_no` (`roll_no`),
   ADD KEY `idx_class` (`class_name`,`section`),
   ADD KEY `idx_student_institution` (`institution_id`),
@@ -4381,6 +4418,15 @@ ALTER TABLE `admission_activity`
   ADD CONSTRAINT `fk_admission_activity_submission` FOREIGN KEY (`submission_id`) REFERENCES `reg_submissions` (`id`) ON DELETE CASCADE;
 
 --
+-- Constraints for table `admission_form_vouchers`
+--
+ALTER TABLE `admission_form_vouchers`
+  ADD CONSTRAINT `fk_afv_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_afv_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_afv_technology` FOREIGN KEY (`technology_id`) REFERENCES `technologies` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_afv_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE SET NULL;
+
+--
 -- Constraints for table `timetables`
 --
 ALTER TABLE `timetables`
@@ -4393,6 +4439,286 @@ SET FOREIGN_KEY_CHECKS = 1;
 --
 ALTER TABLE `staff_loan_recoveries`
   ADD CONSTRAINT `fk_staff_loan_recoveries_account` FOREIGN KEY (`loan_account_id`) REFERENCES `staff_loan_accounts` (`id`) ON DELETE CASCADE;
+
+-- --------------------------------------------------------
+-- Table structure for table `student_admissions`
+-- --------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `student_admissions` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `student_id` INT NOT NULL,
+  `roll_number` VARCHAR(50) NOT NULL,
+  `admission_form_no` VARCHAR(50) NULL,
+  `academic_session_id` INT NOT NULL,
+  `department_id` INT NOT NULL,
+  `technology_id` INT NULL,
+  `academic_class_id` INT NULL,
+  `class_name` VARCHAR(50) NOT NULL,
+  `section_id` INT NULL,
+  `section` VARCHAR(50) NULL,
+  `admission_type` VARCHAR(50) NOT NULL DEFAULT 'regular',
+  `shift` VARCHAR(20) NOT NULL DEFAULT 'Morning',
+  `status` VARCHAR(50) NOT NULL DEFAULT 'active',
+  `admission_date` DATE NOT NULL,
+  `concession_type` VARCHAR(50) NULL DEFAULT 'None',
+  `freeze_date` DATE NULL,
+  `expected_resume_date` DATE NULL,
+  `resume_date` DATE NULL,
+  `cancellation_date` DATE NULL,
+  `cancellation_reason` TEXT NULL,
+  `previous_admission_id` INT NULL,
+  `legacy_source` VARCHAR(100) NULL,
+  `legacy_record_no` INT NULL,
+  `legacy_import_key` VARCHAR(120) NOT NULL,
+  `remarks` TEXT NULL,
+  `created_by_user_id` INT NULL,
+  `updated_by_user_id` INT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `active_roll_unique` VARCHAR(120) GENERATED ALWAYS AS (
+      IF(`status` = 'active', CONCAT(`institution_id`, '-', `academic_session_id`, '-', `roll_number`), NULL)
+  ) STORED,
+  INDEX `idx_inst_roll` (`institution_id`, `roll_number`),
+  INDEX `idx_inst_session_roll` (`institution_id`, `academic_session_id`, `roll_number`),
+  UNIQUE KEY `uq_active_roll` (`active_roll_unique`),
+  UNIQUE KEY `uq_inst_import_key` (`institution_id`, `legacy_import_key`),
+  INDEX `idx_student` (`student_id`),
+  INDEX `idx_session` (`academic_session_id`),
+  INDEX `idx_status` (`status`),
+  INDEX `idx_tech` (`technology_id`),
+  INDEX `idx_prev_adm` (`previous_admission_id`),
+  CONSTRAINT `fk_sa_inst_student` FOREIGN KEY (`institution_id`, `student_id`) REFERENCES `students` (`institution_id`, `id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_sa_session` FOREIGN KEY (`academic_session_id`) REFERENCES `academic_sessions` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+-- Table structure for table `student_admission_status_history`
+-- --------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `student_admission_status_history` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `student_id` INT NOT NULL,
+  `admission_id` INT NOT NULL,
+  `action_type` VARCHAR(50) NOT NULL,
+  `status_before` VARCHAR(50) NOT NULL,
+  `status_after` VARCHAR(50) NOT NULL,
+  `effective_date` DATE NOT NULL,
+  `reason` VARCHAR(255) NULL,
+  `remarks` TEXT NULL,
+  `old_roll_number` VARCHAR(50) NULL,
+  `new_roll_number` VARCHAR(50) NULL,
+  `old_session_id` INT NULL,
+  `new_session_id` INT NULL,
+  `old_department_id` INT NULL,
+  `new_department_id` INT NULL,
+  `old_technology_id` INT NULL,
+  `new_technology_id` INT NULL,
+  `old_shift` VARCHAR(20) NULL,
+  `new_shift` VARCHAR(20) NULL,
+  `old_admission_type` VARCHAR(50) NULL,
+  `new_admission_type` VARCHAR(50) NULL,
+  `changed_by_user_id` INT NULL,
+  `legacy_source` VARCHAR(100) NULL,
+  `legacy_record_no` INT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_inst_adm` (`institution_id`, `admission_id`),
+  INDEX `idx_student` (`student_id`),
+  INDEX `idx_action` (`action_type`),
+  INDEX `idx_effective_date` (`effective_date`),
+  CONSTRAINT `fk_sash_inst_student` FOREIGN KEY (`institution_id`, `student_id`) REFERENCES `students` (`institution_id`, `id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_sash_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+-- Table structure for table `student_admission_roll_history`
+-- --------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `student_admission_roll_history` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `student_id` INT NOT NULL,
+  `admission_id` INT NOT NULL,
+  `old_roll_number` VARCHAR(50) NOT NULL,
+  `new_roll_number` VARCHAR(50) NOT NULL,
+  `change_type` VARCHAR(50) NOT NULL,
+  `effective_date` DATE NOT NULL,
+  `reason` VARCHAR(255) NULL,
+  `remarks` TEXT NULL,
+  `legacy_source` VARCHAR(100) NULL,
+  `legacy_record_no` INT NULL,
+  `changed_by_user_id` INT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_inst_new_roll` (`institution_id`, `new_roll_number`),
+  INDEX `idx_inst_old_roll` (`institution_id`, `old_roll_number`),
+  INDEX `idx_admission` (`admission_id`),
+  INDEX `idx_student` (`student_id`),
+  CONSTRAINT `fk_sarh_inst_student` FOREIGN KEY (`institution_id`, `student_id`) REFERENCES `students` (`institution_id`, `id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_sarh_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+-- Table structure for table `student_admission_refunds`
+-- --------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `student_admission_refunds` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `student_id` INT NOT NULL,
+  `admission_id` INT NOT NULL,
+  `payment_id` INT NULL,
+  `invoice_id` INT NULL,
+  `amount` DECIMAL(10,2) NOT NULL,
+  `refund_date` DATE NOT NULL,
+  `refund_method` VARCHAR(50) NOT NULL DEFAULT 'cheque',
+  `reference_no` VARCHAR(100) NULL,
+  `reason` TEXT NULL,
+  `legacy_source` VARCHAR(50) NULL,
+  `legacy_record_no` INT NULL,
+  `legacy_field` VARCHAR(50) NULL,
+  `legacy_original_amount` DECIMAL(10,2) NULL,
+  `legacy_import_key` VARCHAR(120) NOT NULL,
+  `approved_by_user_id` INT NULL,
+  `created_by_user_id` INT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX `idx_inst_admission` (`institution_id`, `admission_id`),
+  UNIQUE KEY `uq_refund_import_key` (`institution_id`, `legacy_import_key`),
+  INDEX `idx_student` (`student_id`),
+  INDEX `idx_refund_date` (`refund_date`),
+  CONSTRAINT `fk_sar_inst_student` FOREIGN KEY (`institution_id`, `student_id`) REFERENCES `students` (`institution_id`, `id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_sar_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `fee_orphan_counter_receipts`
+--
+
+CREATE TABLE IF NOT EXISTS `fee_orphan_counter_receipts` (
+  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `source_file` VARCHAR(60) NOT NULL,
+  `dbf_sno` INT DEFAULT NULL,
+  `voucher_no` VARCHAR(60) DEFAULT NULL,
+  `roll_no` VARCHAR(60) DEFAULT NULL,
+  `payer_name` VARCHAR(150) NOT NULL,
+  `father_name` VARCHAR(150) DEFAULT NULL,
+  `technology` VARCHAR(50) DEFAULT NULL,
+  `shift` VARCHAR(20) DEFAULT NULL,
+  `class` VARCHAR(50) DEFAULT NULL,
+  `term` VARCHAR(50) DEFAULT NULL,
+  `fee_category` VARCHAR(150) NOT NULL,
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `payment_date` DATE DEFAULT NULL,
+  `payment_method` VARCHAR(30) NOT NULL DEFAULT 'Cash',
+  `daybook_voucher_id` INT UNSIGNED DEFAULT NULL,
+  `legacy_import_key` VARCHAR(120) NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uniq_orphan_key` (`institution_id`, `legacy_import_key`),
+  KEY `idx_orphan_inst_file` (`institution_id`, `source_file`),
+  KEY `idx_orphan_roll` (`institution_id`, `roll_no`),
+  KEY `idx_orphan_date` (`institution_id`, `payment_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `legacy_exam_roster`
+--
+
+CREATE TABLE IF NOT EXISTS `legacy_exam_roster` (
+  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `source_file` VARCHAR(60) NOT NULL,
+  `student_id` INT DEFAULT NULL,
+  `roll_no` VARCHAR(60) NOT NULL,
+  `candidate_name` VARCHAR(150) NOT NULL,
+  `receipt_no` VARCHAR(60) DEFAULT NULL,
+  `sbte_roll_no` VARCHAR(60) DEFAULT NULL,
+  `registration_no` VARCHAR(60) DEFAULT NULL,
+  `reg_date` DATE DEFAULT NULL,
+  `exam_fee` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `exam_date` DATE DEFAULT NULL,
+  `result_date` DATE DEFAULT NULL,
+  `marks_obtained` DECIMAL(8,2) DEFAULT NULL,
+  `status` VARCHAR(30) DEFAULT 'enrolled',
+  `legacy_import_key` VARCHAR(120) NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uniq_exam_roster_key` (`institution_id`, `legacy_import_key`),
+  KEY `idx_exam_student` (`institution_id`, `student_id`),
+  KEY `idx_exam_roll` (`institution_id`, `roll_no`),
+  KEY `idx_exam_file` (`institution_id`, `source_file`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `legacy_vouchers_v102`
+--
+
+CREATE TABLE IF NOT EXISTS `legacy_vouchers_v102` (
+  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `source_file` VARCHAR(60) NOT NULL DEFAULT 'VOUCHER102.dbf',
+  `sno` INT DEFAULT NULL,
+  `vno` VARCHAR(60) DEFAULT NULL,
+  `voucher_year` INT DEFAULT NULL,
+  `challan_no` VARCHAR(60) DEFAULT NULL,
+  `amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `amount1` DECIMAL(12,2) DEFAULT NULL,
+  `amount2` DECIMAL(12,2) DEFAULT NULL,
+  `amount3` DECIMAL(12,2) DEFAULT NULL,
+  `amount4` DECIMAL(12,2) DEFAULT NULL,
+  `amount5` DECIMAL(12,2) DEFAULT NULL,
+  `amount6` DECIMAL(12,2) DEFAULT NULL,
+  `description` VARCHAR(255) DEFAULT NULL,
+  `description1` VARCHAR(255) DEFAULT NULL,
+  `print_status` VARCHAR(50) DEFAULT NULL,
+  `legacy_import_key` VARCHAR(120) NOT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uniq_v102_key` (`institution_id`, `legacy_import_key`),
+  KEY `idx_v102_inst_vno` (`institution_id`, `vno`),
+  KEY `idx_v102_inst_cno` (`institution_id`, `challan_no`),
+  KEY `idx_v102_inst_year` (`institution_id`, `voucher_year`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `legacy_staff_tax_leaves`
+--
+
+CREATE TABLE IF NOT EXISTS `legacy_staff_tax_leaves` (
+  `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `source_file` VARCHAR(60) NOT NULL DEFAULT 'tax_leaves.DBF',
+  `staff_id` INT UNSIGNED DEFAULT NULL,
+  `supcode` VARCHAR(30) DEFAULT NULL,
+  `employee_code` VARCHAR(50) DEFAULT NULL,
+  `staff_name` VARCHAR(150) NOT NULL,
+  `payroll_month` VARCHAR(30) NOT NULL,
+  `payroll_year` INT NOT NULL,
+  `department` VARCHAR(100) DEFAULT NULL,
+  `designation` VARCHAR(100) DEFAULT NULL,
+  `total_salary` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  `net_salary` DECIMAL(14,2) NOT NULL DEFAULT 0.00,
+  `loan_advance` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `total_loan` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `loan_balance` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  `casual_leaves` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  `medical_leaves` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  `earned_leaves` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  `legacy_import_key` VARCHAR(120) NOT NULL,
+  `raw_data` TEXT DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uniq_tax_leaves_key` (`institution_id`, `legacy_import_key`),
+  KEY `idx_tax_leaves_staff` (`institution_id`, `staff_id`),
+  KEY `idx_tax_leaves_ym` (`institution_id`, `payroll_year`, `payroll_month`),
+  KEY `idx_tax_leaves_supcode` (`institution_id`, `supcode`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 COMMIT;
 

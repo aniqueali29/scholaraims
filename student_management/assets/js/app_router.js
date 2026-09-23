@@ -40,6 +40,8 @@
     'finance_dashboard.php': 'finance-dashboard',
     'expense_management': 'expense-management',
     'fee_invoices': 'invoices',
+    'admission_form_vouchers': 'admission-form-vouchers',
+    'admission_form_vouchers.php': 'admission-form-vouchers',
     'fee_reports': 'fee-reports',
     'finance_settings': 'finance-settings',
     'finance_settings.php': 'finance-settings',
@@ -69,7 +71,9 @@
     'print_bulk_challans': 'print-bulk-challans',
     'print_bulk_challans.php': 'print-bulk-challans',
     'print_challan': 'print-challan',
-    'print_challan.php': 'print-challan'
+    'print_challan.php': 'print-challan',
+    'print_admission_form_voucher': 'print-admission-form-voucher',
+    'print_admission_form_voucher.php': 'print-admission-form-voucher'
   };
   if (window.SAUrls) {
     window.SAUrls.moduleShortNames = MODULE_SHORT_NAMES;

@@ -122,6 +122,8 @@ if (empty($_SESSION['csrf_token'])) {
 }
 
 // CSP nonce must be fresh per response. AJAX modules now use external assets.
-define('CSP_NONCE', bin2hex(random_bytes(16)));
+if (!defined('CSP_NONCE')) {
+    define('CSP_NONCE', bin2hex(random_bytes(16)));
+}
 
 

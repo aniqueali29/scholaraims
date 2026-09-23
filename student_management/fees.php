@@ -194,15 +194,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'save_concession_policy':
-            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee packages to define payable packages.'];
+            $response = $feeService->saveConcessionPolicy(
+                intval($_POST['fee_plan_id'] ?? 0),
+                trim($_POST['name'] ?? ''),
+                trim($_POST['discount_type'] ?? 'percent'),
+                floatval($_POST['discount_value'] ?? 0),
+                trim($_POST['reason'] ?? ''),
+                !empty($_POST['is_active']),
+                !empty($_POST['policy_id']) ? intval($_POST['policy_id']) : null
+            );
             break;
 
         case 'toggle_concession_policy':
-            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee packages to define payable packages.'];
+            $response = $feeService->toggleConcessionPolicy(intval($_POST['policy_id'] ?? 0));
             break;
 
         case 'delete_concession_policy':
-            $response = ['status' => 'error', 'message' => 'Concession policies are archived. Use fee packages to define payable packages.'];
+            $response = $feeService->deleteConcessionPolicy(intval($_POST['policy_id'] ?? 0));
             break;
 
         // --- Invoicing & Payments ---
@@ -382,8 +390,25 @@ $sessions           = $dashboardData['sessions'];
 $departments        = $dashboardData['departments'];
 $class_list         = $dashboardData['class_list'];
 $stats              = $dashboardData['stats'];
-$concession_policies = [];
+$concession_policies = $feeService->getConcessionPolicies(false);
 $fee_heads           = $feeService->getFeeHeads(null, true);
+$concession_usage_counts = ['Half' => 0, 'Quarter' => 0, 'Full' => 0, 'Re-Adm' => 0, 'Custom/Legacy' => 0];
+$concStmt = $conn->prepare("
+    SELECT concession_type, COUNT(*) AS total
+    FROM student_admissions
+    WHERE institution_id = ?
+      AND concession_type IN ('Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy')
+    GROUP BY concession_type
+");
+if ($concStmt) {
+    $concStmt->bind_param('i', $institution_id);
+    $concStmt->execute();
+    $concRes = $concStmt->get_result();
+    while ($row = $concRes->fetch_assoc()) {
+        $concession_usage_counts[$row['concession_type']] = (int)$row['total'];
+    }
+    $concStmt->close();
+}
 
 if (!$isAjax): ?>
 <!DOCTYPE html>

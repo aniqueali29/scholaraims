@@ -22,59 +22,104 @@
 <?php else: ?>
     <div class="row g-3" id="studentsGrid">
         <?php foreach ($students as $student): ?>
-            <div class="col-md-6 col-lg-4 student-item" data-name="<?php echo strtolower($student['name']); ?>" data-roll="<?php echo strtolower($student['roll_no']); ?>">
+            <?php
+                $displayRoll = $student['admission_roll'] ?? $student['roll_no'] ?? '';
+                $displayClass = $student['session_class_name'] ?? $student['class_name'] ?? '-';
+                $displaySection = $student['session_section'] ?? $student['section'] ?? '-';
+            ?>
+            <div class="col-md-6 col-lg-4 student-item" data-name="<?php echo strtolower($student['name']); ?>" data-roll="<?php echo strtolower($displayRoll); ?>">
                 <div class="student-card">
                     <div class="form-check card-checkbox">
                         <input class="form-check-input student-checkbox" type="checkbox" name="selected_students[]" value="<?php echo $student['id']; ?>">
                     </div>
-                    
+
                     <div class="d-flex align-items-start">
                         <div class="student-avatar-wrap flex-shrink-0 me-3 position-relative">
-                            <?php 
+                            <?php
                                 $imageFile = basename((string)($student['student_image'] ?? ''));
-                                $img_p = ($imageFile !== '' && !in_array($imageFile, ['placeholder.png', 'student_default.png'], true) && class_exists('AttachmentService') && AttachmentService::resolveFilePath($imageFile)) 
-                                    ? (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '../') . "attachment/" . rawurlencode($imageFile) 
+                                $img_p = ($imageFile !== '' && !in_array($imageFile, ['placeholder.png', 'student_default.png'], true) && class_exists('AttachmentService') && AttachmentService::resolveFilePath($imageFile))
+                                    ? (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '../') . "attachment/" . rawurlencode($imageFile)
                                     : "assets/img/student_default.png";
                             ?>
                             <img src="<?php echo htmlspecialchars($img_p, ENT_QUOTES, 'UTF-8'); ?>" class="student-avatar-img shadow-sm" alt="Student" loading="lazy" decoding="async">
                         </div>
                         <div class="flex-grow-1 overflow-hidden">
-                            
+
                             <h6 class="student-name text-truncate" title="<?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>">
                                 <?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>
                             </h6>
-                            
+
                             <!-- Badges Row -->
                             <div class="d-flex align-items-center gap-2 mb-3">
                                 <span class="badge-pro badge-pro-blue">
-                                    <?php echo htmlspecialchars($student['roll_no']); ?>
+                                    <?php echo htmlspecialchars($displayRoll); ?>
                                 </span>
-                                 <?php if (($student['status'] ?? 'active') === 'pending_payment'): ?>
+                                 <?php
+                                     $admStatus = strtolower($student['admission_status'] ?? $student['status'] ?? 'active');
+                                 ?>
+                                 <?php if ($admStatus === 'frozen'): ?>
+                                     <span class="badge-pro" style="background:#e0f2fe;color:#0284c7;border:1px solid #7dd3fc;"><i class="fas fa-snowflake me-1"></i>FROZEN</span>
+                                 <?php elseif ($admStatus === 'cancelled'): ?>
+                                     <span class="badge-pro badge-pro-red"><i class="fas fa-times-circle me-1"></i>CANCELLED</span>
+                                 <?php elseif ($admStatus === 'dropped_out'): ?>
+                                     <span class="badge-pro badge-pro-gold"><i class="fas fa-user-minus me-1"></i>DROPPED OUT</span>
+                                 <?php elseif ($admStatus === 'completed'): ?>
+                                     <span class="badge-pro" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;"><i class="fas fa-user-graduate me-1"></i>COMPLETED</span>
+                                 <?php elseif ($admStatus === 'transferred'): ?>
+                                     <span class="badge-pro" style="background:#e0e7ff;color:#4338ca;border:1px solid #a5b4fc;"><i class="fas fa-exchange-alt me-1"></i>TRANSFERRED</span>
+                                 <?php elseif ($admStatus === 're_admitted'): ?>
+                                     <span class="badge-pro" style="background:#ccfbf1;color:#0f766e;border:1px solid #5eead4;"><i class="fas fa-redo me-1"></i>RE-ADMITTED</span>
+                                 <?php elseif (($student['status'] ?? 'active') === 'pending_payment'): ?>
                                      <span class="badge-pro badge-pro-gold">PENDING PAYMENT</span>
                                  <?php elseif (($student['status'] ?? 'active') === 'suspended'): ?>
                                      <span class="badge-pro badge-pro-red">SUSPENDED</span>
-                                 <?php elseif (($student['status'] ?? 'active') === 'graduated'): ?>
-                                     <span class="badge-pro badge-pro-gold">GRADUATED</span>
                                  <?php else: ?>
                                      <span class="badge-pro badge-pro-green">ACTIVE</span>
                                  <?php endif; ?>
                             </div>
 
+                            <?php
+                                $concessionType = $student['concession_type'] ?? 'None';
+                                $concessionBadges = [
+                                    'Half'         => ['label' => 'HF - Half Freeship',    'style' => 'background:#fef9c3;color:#854d0e;border:1px solid #fde047;'],
+                                    'Quarter'      => ['label' => 'QF - Quarter Freeship', 'style' => 'background:#fffbeb;color:#b45309;border:1px solid #fcd34d;'],
+                                    'Full'         => ['label' => 'FF - Full Freeship',    'style' => 'background:#dcfce7;color:#166534;border:1px solid #86efac;'],
+                                    'Re-Adm'       => ['label' => 'Re-Adm',               'style' => 'background:#e0e7ff;color:#4338ca;border:1px solid #a5b4fc;'],
+                                    'Custom/Legacy'=> ['label' => 'Custom',               'style' => 'background:#f3f4f6;color:#374151;border:1px solid #d1d5db;'],
+                                ];
+                                if (!empty($concessionBadges[$concessionType])):
+                                    $cb = $concessionBadges[$concessionType];
+                            ?>
+                            <div class="mb-2">
+                                <span class="badge-pro" style="<?= htmlspecialchars($cb['style'], ENT_QUOTES, 'UTF-8') ?>"><i class="fas fa-tag me-1"></i><?= htmlspecialchars($cb['label'], ENT_QUOTES, 'UTF-8') ?></span>
+                            </div>
+                            <?php endif; ?>
+
                             <!-- Unified Info Pill -->
                             <div class="d-flex gap-2 mb-3">
                                 <div class="info-pill">
                                  <div class="meta-text" title="Username">
-                                    <i class="fas fa-user-circle"></i> 
+                                    <i class="fas fa-user-circle"></i>
                                     <?php echo htmlspecialchars($student['username'] ?? '-'); ?>
                                  </div>
                                     <i class="fas fa-graduation-cap"></i>
-                                    <?php echo htmlspecialchars($student['class_name'] ?? '-'); ?> 
-                                    <span class="text-muted mx-1">&bull;</span> 
-                                    Sec <?php echo htmlspecialchars($student['section'] ?? '-'); ?>
+                                    <?php echo htmlspecialchars($displayClass); ?>
+                                    <span class="text-muted mx-1">&bull;</span>
+                                    Sec <?php echo htmlspecialchars($displaySection); ?>
                                 </div>
                             </div>
 
                              <div class="d-flex gap-1 justify-content-end">
+                                 <?php if (!empty($student['admission_id'])): ?>
+                                 <button type="button" class="card-action-btn js-btn-lifecycle text-primary"
+                                     data-student-id="<?php echo htmlspecialchars($student['id']); ?>"
+                                     data-student-name="<?php echo htmlspecialchars($student['name'], ENT_QUOTES); ?>"
+                                     data-admission-id="<?php echo htmlspecialchars($student['admission_id'] ?? ''); ?>"
+                                     data-admission-status="<?php echo htmlspecialchars($admStatus); ?>"
+                                     title="Admission Lifecycle Actions">
+                                     <i class="fas fa-history"></i>
+                                 </button>
+                                 <?php endif; ?>
                                  <button type="button" class="card-action-btn js-btn-edit-student"
                                      data-id="<?php echo htmlspecialchars($student['id']); ?>"
                                      data-roll="<?php echo htmlspecialchars($student['roll_no']); ?>"
@@ -97,6 +142,7 @@
                                      data-department="<?php echo htmlspecialchars($student['department_id'] ?? ''); ?>"
                                      data-image="<?php echo htmlspecialchars($student['student_image'] ?? 'placeholder.png'); ?>"
                                      data-plan="<?php echo htmlspecialchars($student['fee_plan_id'] ?? ''); ?>"
+                                     data-concession="<?php echo htmlspecialchars($student['concession_type'] ?? 'None', ENT_QUOTES, 'UTF-8'); ?>"
                                      data-created_at="<?php echo htmlspecialchars($student['created_at'] ?? ''); ?>"
                                      data-updated_at="<?php echo htmlspecialchars($student['updated_at'] ?? ''); ?>"
                                      title="Edit">

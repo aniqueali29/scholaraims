@@ -5661,7 +5661,10 @@ class PayrollService {
             return $analysis;
         }
 
-        $this->conn->begin_transaction();
+        $manageTx = !empty($options['manage_transaction']) || !isset($options['manage_transaction']);
+        if ($manageTx) {
+            $this->conn->begin_transaction();
+        }
         try {
             $matchedUpdated = 0;
             $newCreated = 0;
@@ -5968,7 +5971,9 @@ class PayrollService {
             }
             $insertUserStmt->close();
 
-            $this->conn->commit();
+            if ($manageTx) {
+                $this->conn->commit();
+            }
 
             $analysis['mode'] = 'execute';
             $analysis['executed'] = true;
@@ -5980,7 +5985,9 @@ class PayrollService {
             return $analysis;
 
         } catch (Throwable $e) {
-            $this->conn->rollback();
+            if ($manageTx) {
+                $this->conn->rollback();
+            }
             throw $e;
         }
     }

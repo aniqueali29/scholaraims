@@ -266,10 +266,10 @@ $planRegTuitionId = $ensurePlan(
         ['label' => 'Identity Card Fee', 'amount' => 300.00],
         ['label' => 'Library Membership Charges', 'amount' => 1000.00],
         ['label' => 'Co-Curricular Activities Charges', 'amount' => 1500.00],
-        ['label' => 'Convocation Ceremony Charges', 'amount' => 1000.00],
+        ['label' => 'Convocation Ceremony Charges', 'amount' => 3000.00],
         ['label' => 'Maintenance Charges', 'amount' => 1700.00],
         ['label' => 'Study Visit', 'amount' => 500.00],
-        ['label' => 'Project', 'amount' => 2500.00],
+        ['label' => 'Project', 'amount' => 500.00],
     ]
 );
 
@@ -277,19 +277,18 @@ $planAdmPackageId = $ensurePlan(
     'Regular Admissions 2026 Admission Fee Package',
     'STAFF',
     'admission',
-    20600.00,
-    'One-time admission fee for DAE 2026-2027. Form & Prospectus Rs.1,000 charged separately.',
+    20000.00,
+    'One-time admission fee for DAE 2026-2027 from FoxPro fee.dbf SUB_TOTAL1.',
     [
         ['label' => 'Admission Fee', 'amount' => 6500.00],
-        ['label' => 'Development Charges', 'amount' => 4000.00],
+        ['label' => 'Development Charges', 'amount' => 400.00],
         ['label' => 'Provisional Certificate Fee', 'amount' => 300.00],
         ['label' => 'SBTE Registration Form & Card', 'amount' => 300.00],
-        ['label' => 'Lab Charges', 'amount' => 1000.00],
-        ['label' => 'Sports Activity', 'amount' => 1000.00],
+        ['label' => 'Lab Charges', 'amount' => 3000.00],
+        ['label' => 'Sports Activity', 'amount' => 3000.00],
         ['label' => 'Orientation Charges', 'amount' => 2000.00],
         ['label' => 'Security Charges', 'amount' => 1500.00],
         ['label' => 'Miscellaneous Charges', 'amount' => 3000.00],
-        ['label' => 'Form & Prospectus Fee', 'amount' => 1000.00],
     ]
 );
 

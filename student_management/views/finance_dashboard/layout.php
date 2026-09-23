@@ -427,6 +427,14 @@ $headerActions = ob_get_clean();
                 </div>
             </a>
 
+            <a href="admission_form_vouchers.php" class="fd-launch-tile" data-module="admission_form_vouchers.php">
+                <div class="fd-launch-icon"><i class="ti ti-file-dollar"></i></div>
+                <div>
+                    <div class="fd-launch-label">Form Vouchers</div>
+                    <div class="fd-launch-desc">Pre-admission form fee</div>
+                </div>
+            </a>
+
             <a href="fee_reports.php" class="fd-launch-tile" data-module="fee_reports.php">
                 <div class="fd-launch-icon"><i class="ti ti-report-money"></i></div>
                 <div>

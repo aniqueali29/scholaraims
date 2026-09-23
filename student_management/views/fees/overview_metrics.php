@@ -18,9 +18,9 @@ if ($activeSubview === 'scholarships') {
     $primaryAction = [
         'class' => 'btn-warning fw-bold',
         'icon' => 'fas fa-star',
-        'label' => 'Create Scholarship Package',
-        'action' => 'open-plan-modal',
-        'defaultPlanType' => 'scholarship',
+        'label' => 'Add Scholarship',
+        'action' => 'open-concession-modal',
+        'defaultPlanType' => '',
     ];
 } elseif ($activeSubview === 'catalog') {
     $primaryAction = [
@@ -37,7 +37,7 @@ if ($activeSubview === 'scholarships') {
     <i class="fas fa-file-invoice"></i>
     <span>Go to Invoices</span>
 </button>
-<button type="button" id="structuresPrimaryBtn" class="btn <?= htmlspecialchars($primaryAction['class'], ENT_QUOTES, 'UTF-8') ?> rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap" data-fees-action="<?= htmlspecialchars($primaryAction['action'], ENT_QUOTES, 'UTF-8') ?>"<?= $primaryAction['defaultPlanType'] !== '' ? ' data-default-plan-type="' . htmlspecialchars($primaryAction['defaultPlanType'], ENT_QUOTES, 'UTF-8') . '"' : '' ?><?= $activeSubview === 'plans' ? ' data-tour="fees-btn-create-plan"' : '' ?>>
+<button type="button" id="structuresPrimaryBtn" class="btn <?= htmlspecialchars($primaryAction['class'], ENT_QUOTES, 'UTF-8') ?> rounded-pill shadow-sm px-4 py-2 d-inline-flex align-items-center gap-2 text-nowrap"<?= $primaryAction['action'] !== '' ? ' data-fees-action="' . htmlspecialchars($primaryAction['action'], ENT_QUOTES, 'UTF-8') . '"' : '' ?><?= $primaryAction['defaultPlanType'] !== '' ? ' data-default-plan-type="' . htmlspecialchars($primaryAction['defaultPlanType'], ENT_QUOTES, 'UTF-8') . '"' : '' ?><?= $activeSubview === 'plans' ? ' data-tour="fees-btn-create-plan"' : '' ?>>
     <i class="<?= htmlspecialchars($primaryAction['icon'], ENT_QUOTES, 'UTF-8') ?>"></i>
     <span><?= htmlspecialchars($primaryAction['label'], ENT_QUOTES, 'UTF-8') ?></span>
 </button>
@@ -47,7 +47,7 @@ $feesHeaderActions = ob_get_clean();
 renderPageHeader([
     'icon' => 'fas fa-coins',
     'title' => 'Fee Management',
-    'subtitle' => 'Configure payable fee packages, scholarship tuition packages, and one-off invoice templates.',
+    'subtitle' => 'Configure payable fee packages, admission concession policies, and one-off invoice templates.',
     'actions' => $feesHeaderActions,
 ]);
 ?>

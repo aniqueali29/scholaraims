@@ -125,8 +125,18 @@ class ExamResultService {
                 AND s.session_id = ? 
                 AND s.status = 'active'";
         
-        $params = [$subjectId, $sessionId, $this->institutionId, $this->institutionId, $sessionId];
-        $types = 'iiiii';
+        require_once __DIR__ . '/LifecycleFeature.php';
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            $q .= " AND (
+                        NOT EXISTS (SELECT 1 FROM student_admissions sa_chk WHERE sa_chk.student_id = s.id)
+                        OR EXISTS (SELECT 1 FROM student_admissions sa_act WHERE sa_act.student_id = s.id AND sa_act.academic_session_id = ? AND sa_act.status = 'active')
+                    )";
+            $params = [$subjectId, $sessionId, $this->institutionId, $this->institutionId, $sessionId, $sessionId];
+            $types = 'iiiiii';
+        } else {
+            $params = [$subjectId, $sessionId, $this->institutionId, $this->institutionId, $sessionId];
+            $types = 'iiiii';
+        }
 
         if ($className !== '') {
             $q .= " AND s.class_name = ?";

@@ -986,7 +986,17 @@ class PreviewService {
         require_once(__DIR__ . '/DepartmentService.php');
 
         $inst_tz = new DateTimeZone('Asia/Karachi'); // StudentService fallback
-        $studentService = new StudentService($this->conn, $this->institutionId, $params['session_id'] ?? null, $inst_tz);
+        $sessionFilter = $params['session'] ?? $params['session_id'] ?? null;
+        $serviceSessionId = $this->activeSessionId;
+        if ($sessionFilter !== null) {
+            $sessionFilterValue = trim((string)$sessionFilter);
+            if ($sessionFilterValue === 'all' || $sessionFilterValue === '-1') {
+                $serviceSessionId = null;
+            } elseif ((int)$sessionFilterValue > 0) {
+                $serviceSessionId = (int)$sessionFilterValue;
+            }
+        }
+        $studentService = new StudentService($this->conn, $this->institutionId, $serviceSessionId, $inst_tz);
 
         $user_role = strtolower($_SESSION['role'] ?? '');
         $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
@@ -996,10 +1006,12 @@ class PreviewService {
             'class' => $params['class'] ?? '',
             'section' => $params['section'] ?? '',
             'status' => $params['status'] ?? 'active',
+            'session' => $sessionFilter,
             'technology' => !empty($params['technology']) ? (int)$params['technology'] : '',
+            'concession' => $params['concession'] ?? 'all',
             'search_roll' => $params['search_roll'] ?? '',
             'page' => 1,
-            'limit' => 2000
+            'limit' => 'all'
         ], $user_tech_ids, $is_restricted_role);
 
         $rows = $filterData['students'] ?? [];

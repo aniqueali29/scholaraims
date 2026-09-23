@@ -1,0 +1,336 @@
+<?php
+/**
+ * AdmissionFormVoucherService
+ *
+ * Pre-admission form fee vouchers. These are intentionally separate from
+ * student fee invoices because the student record may not exist yet.
+ */
+
+require_once __DIR__ . '/FeePrintService.php';
+require_once __DIR__ . '/url_helpers.php';
+
+class AdmissionFormVoucherService {
+    private mysqli $conn;
+    private int $institutionId;
+    private ?int $activeSessionId;
+    private DateTimeZone $instTz;
+
+    public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, ?DateTimeZone $instTz = null) {
+        $this->conn = $conn;
+        $this->institutionId = $institutionId;
+        $this->activeSessionId = $activeSessionId;
+        $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
+    }
+
+    public function list(array $filters = []): array {
+        $where = ['v.institution_id = ?'];
+        $types = 'i';
+        $params = [$this->institutionId];
+
+        $status = trim((string)($filters['status'] ?? 'all'));
+        if ($status !== '' && $status !== 'all' && in_array($status, ['unpaid', 'paid', 'cancelled'], true)) {
+            $where[] = 'v.status = ?';
+            $types .= 's';
+            $params[] = $status;
+        }
+
+        $sessionId = (int)($filters['session_id'] ?? 0);
+        if ($sessionId > 0) {
+            $where[] = 'v.session_id = ?';
+            $types .= 'i';
+            $params[] = $sessionId;
+        }
+
+        $q = trim((string)($filters['q'] ?? ''));
+        if ($q !== '') {
+            $like = '%' . $q . '%';
+            $where[] = '(v.voucher_no LIKE ? OR v.candidate_name LIKE ? OR v.father_name LIKE ? OR v.phone LIKE ?)';
+            $types .= 'ssss';
+            array_push($params, $like, $like, $like, $like);
+        }
+
+        $sql = "SELECT v.*, s.session_name, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS technology_name,
+                       st.name AS linked_student_name, st.roll_no AS linked_roll_no
+                FROM admission_form_vouchers v
+                LEFT JOIN academic_sessions s ON s.id = v.session_id AND s.institution_id = v.institution_id
+                LEFT JOIN technologies t ON t.id = v.technology_id
+                LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
+                LEFT JOIN students st ON st.id = v.student_id AND st.institution_id = v.institution_id
+                WHERE " . implode(' AND ', $where) . "
+                ORDER BY v.id DESC
+                LIMIT 300";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return [];
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    public function getFilterOptions(): array {
+        $sessions = [];
+        $stmt = $this->conn->prepare("SELECT id, session_name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY id DESC");
+        if ($stmt) {
+            $stmt->bind_param("i", $this->institutionId);
+            $stmt->execute();
+            $sessions = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+        }
+
+        $technologies = [];
+        $stmt = $this->conn->prepare("SELECT t.id, t.name FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ? ORDER BY t.name ASC");
+        if ($stmt) {
+            $stmt->bind_param("i", $this->institutionId);
+            $stmt->execute();
+            $technologies = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+        }
+
+        return ['sessions' => $sessions, 'technologies' => $technologies];
+    }
+
+    public function create(array $data, string $createdBy): array {
+        $candidateName = substr(trim((string)($data['candidate_name'] ?? '')), 0, 150);
+        if ($candidateName === '') {
+            return ['status' => 'error', 'message' => 'Candidate name is required.'];
+        }
+
+        $fatherName = substr(trim((string)($data['father_name'] ?? '')), 0, 150);
+        $phone = substr(trim((string)($data['phone'] ?? '')), 0, 40);
+        $notes = substr(trim((string)($data['notes'] ?? '')), 0, 255);
+        $amount = round((float)($data['amount'] ?? 1000), 2);
+        if ($amount <= 0) {
+            $amount = 1000.00;
+        }
+
+        $sessionId = (int)($data['session_id'] ?? 0);
+        if ($sessionId <= 0) {
+            $sessionId = $this->activeSessionId ?: null;
+        }
+        $technologyId = (int)($data['technology_id'] ?? 0);
+        $technologyId = $technologyId > 0 ? $technologyId : null;
+
+        if ($sessionId !== null && !$this->belongsToInstitution('academic_sessions', $sessionId)) {
+            return ['status' => 'error', 'message' => 'Invalid academic session.'];
+        }
+        if ($technologyId !== null && !$this->technologyBelongsToInstitution($technologyId)) {
+            return ['status' => 'error', 'message' => 'Invalid technology/program.'];
+        }
+
+        $issueDate = $this->safeDate($data['issue_date'] ?? '', (new DateTime('now', $this->instTz))->format('Y-m-d'));
+        $dueDate = $this->safeDate($data['due_date'] ?? '', $issueDate);
+        $token = bin2hex(random_bytes(24));
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("INSERT INTO admission_form_vouchers
+                (institution_id, session_id, technology_id, voucher_no, token, candidate_name, father_name, phone, amount, paid_amount, status, issue_date, due_date, notes, created_by)
+                VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 0, 'unpaid', ?, ?, ?, ?)");
+            if (!$stmt) {
+                throw new RuntimeException($this->conn->error);
+            }
+            $stmt->bind_param(
+                "iiissssdssss",
+                $this->institutionId,
+                $sessionId,
+                $technologyId,
+                $token,
+                $candidateName,
+                $fatherName,
+                $phone,
+                $amount,
+                $issueDate,
+                $dueDate,
+                $notes,
+                $createdBy
+            );
+            if (!$stmt->execute()) {
+                throw new RuntimeException($stmt->error);
+            }
+            $id = (int)$stmt->insert_id;
+            $stmt->close();
+
+            $voucherNo = 'FORM-' . date('y', strtotime($issueDate)) . '-' . str_pad((string)$id, 5, '0', STR_PAD_LEFT);
+            $upd = $this->conn->prepare("UPDATE admission_form_vouchers SET voucher_no = ? WHERE id = ? AND institution_id = ?");
+            if (!$upd) {
+                throw new RuntimeException($this->conn->error);
+            }
+            $upd->bind_param("sii", $voucherNo, $id, $this->institutionId);
+            if (!$upd->execute()) {
+                throw new RuntimeException($upd->error);
+            }
+            $upd->close();
+
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => 'Admission form voucher created.', 'id' => $id, 'voucher_no' => $voucherNo, 'token' => $token];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Admission form voucher create failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to create admission form voucher.'];
+        }
+    }
+
+    public function markPaid(int $id, string $userEmail): array {
+        if ($id <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid voucher.'];
+        }
+
+        $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
+            SET status = 'paid', paid_amount = amount, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND institution_id = ? AND status != 'cancelled'");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Unable to update voucher.'];
+        }
+        $stmt->bind_param("ii", $id, $this->institutionId);
+        $stmt->execute();
+        $ok = $stmt->affected_rows > 0;
+        $stmt->close();
+
+        return $ok
+            ? ['status' => 'success', 'message' => 'Voucher marked as paid.']
+            : ['status' => 'error', 'message' => 'Voucher not found.'];
+    }
+
+    public function checkVoucherNo(string $voucherNo): array {
+        $voucherNo = substr(trim($voucherNo), 0, 50);
+        if ($voucherNo === '') {
+            return ['status' => 'empty', 'message' => 'Enter a Form Voucher number.'];
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT v.id, v.voucher_no, v.status, v.student_id, v.candidate_name, v.amount, v.paid_amount,
+                   st.name AS linked_student_name, st.roll_no AS linked_roll_no
+            FROM admission_form_vouchers v
+            LEFT JOIN students st ON st.id = v.student_id AND st.institution_id = v.institution_id
+            WHERE v.institution_id = ? AND v.voucher_no = ?
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Unable to check voucher.'];
+        }
+        $stmt->bind_param("is", $this->institutionId, $voucherNo);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$row) {
+            return ['status' => 'not_found', 'message' => 'Form Voucher not found.'];
+        }
+
+        $status = strtolower((string)($row['status'] ?? ''));
+        if (!empty($row['student_id'])) {
+            $label = trim((string)($row['linked_student_name'] ?? '') . ' ' . (string)($row['linked_roll_no'] ?? ''));
+            return ['status' => 'used', 'message' => 'Already used' . ($label !== '' ? ': ' . $label : '.')];
+        }
+        if ($status === 'paid') {
+            return ['status' => 'paid', 'message' => 'Paid and ready for admission.'];
+        }
+        if ($status === 'cancelled') {
+            return ['status' => 'cancelled', 'message' => 'This voucher is cancelled.'];
+        }
+
+        return ['status' => 'unpaid', 'message' => 'Voucher exists but is not paid yet.'];
+    }
+
+    public function getPrintableByToken(string $token): ?array {
+        $token = trim($token);
+        if ($token === '' || strlen($token) < 32 || strlen($token) > 64 || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
+            return null;
+        }
+
+        $sql = "SELECT v.id AS invoice_id, v.session_id, v.candidate_name AS student_name, v.father_name,
+                       '' AS roll_no, 'Admission Form Fee' AS title, v.amount AS total_amount,
+                       v.paid_amount, v.status, v.due_date, v.issue_date, v.voucher_no AS consumer_number,
+                       v.voucher_no, NULL AS challan_sequence_no, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS class_name,
+                       inst.institution_name AS inst_name, inst.logo_path, inst.voucher_logo_url,
+                       inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions,
+                       inst.challan_copy_labels, inst.challan_line_padding, inst.challan_serial_pattern,
+                       sess.session_name
+                FROM admission_form_vouchers v
+                LEFT JOIN technologies t ON t.id = v.technology_id
+                LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
+                LEFT JOIN academic_sessions sess ON sess.id = v.session_id AND sess.institution_id = v.institution_id
+                JOIN institutions inst ON inst.id = v.institution_id
+                WHERE v.token = ? AND v.institution_id = ?
+                LIMIT 1";
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param("si", $token, $this->institutionId);
+        $stmt->execute();
+        $data = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$data) {
+            return null;
+        }
+
+        $logoSrc = !empty($data['voucher_logo_url']) ? $data['voucher_logo_url'] : ($data['logo_path'] ?? '');
+        if (!empty($logoSrc) && strpos($logoSrc, 'http') === false) {
+            $logoSrc = rtrim(getAppBaseUrl(), '/') . '/' . ltrim($logoSrc, '/');
+        }
+
+        return [
+            'data' => $data,
+            'bank_name' => !empty($data['bank_name']) ? $data['bank_name'] : 'Any Scheduled Bank',
+            'acc_title' => !empty($data['account_title']) ? $data['account_title'] : ($data['inst_name'] ?? ''),
+            'acc_num' => !empty($data['account_number']) ? $data['account_number'] : '-------------------',
+            'logo_src' => $logoSrc,
+            'amount_in_words' => FeePrintService::numberToWords((float)$data['total_amount'], defined('INST_CURRENCY_NAME') ? INST_CURRENCY_NAME : 'Rupees'),
+            'copies' => FeePrintService::parseChallanCopies($data['challan_copy_labels'] ?? ''),
+            'items' => [
+                ['fee_head_title' => 'Admission Form Fee', 'amount' => (float)$data['total_amount']]
+            ],
+            'line_item_padding' => max(1, (int)($data['challan_line_padding'] ?? 1))
+        ];
+    }
+
+    public static function resolvePublicInstitution(mysqli $conn, string $token): ?array {
+        $stmt = $conn->prepare("SELECT inst.* FROM admission_form_vouchers v JOIN institutions inst ON inst.id = v.institution_id WHERE v.token = ? LIMIT 1");
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param("s", $token);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ?: null;
+    }
+
+    private function belongsToInstitution(string $table, int $id): bool {
+        $stmt = $this->conn->prepare("SELECT id FROM {$table} WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param("ii", $id, $this->institutionId);
+        $stmt->execute();
+        $ok = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        return $ok;
+    }
+
+    private function technologyBelongsToInstitution(int $id): bool {
+        $stmt = $this->conn->prepare("SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? LIMIT 1");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param("ii", $id, $this->institutionId);
+        $stmt->execute();
+        $ok = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        return $ok;
+    }
+
+    private function safeDate(string $date, string $fallback): string {
+        $date = trim($date);
+        if ($date === '') {
+            return $fallback;
+        }
+        $dt = DateTime::createFromFormat('Y-m-d', $date, $this->instTz);
+        return $dt ? $dt->format('Y-m-d') : $fallback;
+    }
+}

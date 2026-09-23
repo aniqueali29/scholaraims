@@ -21,6 +21,12 @@ storage/backups/*
 !storage/backups/.htaccess
 !storage/backups/.gitkeep
 
+# Root-level backup dumps and generated reports (large files, not for VCS)
+backups/
+reports/
+tools/reports/
+storage/exports/
+
 # Private registration uploads
 storage/registration_uploads/*
 !storage/registration_uploads/.gitkeep
@@ -60,3 +66,6 @@ tests/e2e/debug.log
 # Runtime locks and generated license-server packages
 storage/locks/
 license_server/*.zip
+
+backups/scholaraims_before_test_cleanup_20260922_093200.sql
+backups/scholaraims_post_foxpro_import_20260922_091000.sql
