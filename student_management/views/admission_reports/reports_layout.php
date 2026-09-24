@@ -39,7 +39,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             line-height: 1.2;
         }
         .sa-kpi-value {
-            font-size: 1.35rem;
+            font-size: 1.15rem;
             line-height: 1.15;
         }
     </style>
@@ -68,7 +68,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             line-height: 1.2;
         }
         .sa-kpi-value {
-            font-size: 1.35rem;
+            font-size: 1.15rem;
             line-height: 1.15;
         }
     </style>
