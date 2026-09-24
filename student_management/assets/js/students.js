@@ -16,27 +16,22 @@
 
     let studentLocationData = {
         "Sindh": {
-            "Karachi Central": ["Nazimabad", "North Nazimabad", "Liaquatabad", "Federal B Area", "North Karachi", "New Karachi"],
-            "Karachi East": ["Gulshan-e-Iqbal", "Gulistan-e-Jauhar", "PECHS", "Bahadurabad", "University Road"],
-            "Karachi South": ["Saddar", "Lyari", "Clifton", "Defence", "Garden"],
-            "Karachi West": ["Orangi", "Baldia", "SITE Area", "Manghopir", "Mominabad"],
-            "Korangi": ["Korangi", "Landhi", "Shah Faisal Colony", "Model Colony"],
-            "Malir": ["Malir", "Saudabad", "Gadap", "Quaidabad"],
-            "Keamari": ["Keamari", "Manora", "Mauripur", "Hawksbay"],
-            "Hyderabad": ["Latifabad", "Qasimabad", "City", "Auto Bhan"],
-            "Sukkur": ["Sukkur City", "Rohri", "Pano Aqil"],
-            "Larkana": ["Larkana City", "Ratodero", "Dokri"],
-            "Shaheed Benazirabad": ["Nawabshah", "Sakrand", "Daur"],
-            "Mirpur Khas": ["Mirpur Khas City", "Digri", "Kot Ghulam Muhammad"]
+            "Karachi Central": ["Liaquatabad", "North Nazimabad", "Nazimabad", "Gulberg", "New Karachi"],
+            "Karachi East": ["Gulshan-e-Iqbal", "Gulzar-e-Hijri", "Ferozabad", "Jamshed Quarters"],
+            "Karachi South": ["Saddar", "Aram Bagh", "Civil Lines", "Lyari", "Garden"],
+            "Karachi West": ["Manghopir", "Orangi Town", "Mominabad"],
+            "Korangi": ["Korangi", "Landhi", "Model Colony", "Shah Faisal Town"],
+            "Malir": ["Airport", "Bin Qasim", "Ibrahim Hyderi", "Murad Memon", "Gadap", "Shah Mureed"],
+            "Keamari": ["Baldia", "Harbour", "Mauripur"],
+            "Hyderabad": ["Hyderabad City", "Hyderabad Latifabad", "Hyderabad Qasimabad", "Hyderabad Rural"],
+            "Dadu": ["Dadu", "Johi", "Khairpur Nathan Shah", "Mehar"],
+            "Sukkur": ["Sukkur City", "New Sukkur", "Rohri", "Pano Aqil", "Salehpat"],
+            "Larkana": ["Larkana", "Ratodero", "Dokri", "Bakrani"]
         },
         "Punjab": {
-            "Lahore": ["Model Town", "Gulberg", "Johar Town", "Township", "Raiwind"],
-            "Rawalpindi": ["Saddar", "Satellite Town", "Chaklala", "Bahria Town"],
-            "Faisalabad": ["Madina Town", "D Ground", "People Colony", "Jaranwala"],
-            "Multan": ["Cantt", "Gulgasht", "Shah Rukn-e-Alam", "Bosan Road"],
-            "Gujranwala": ["Model Town", "Satellite Town", "Wapda Town"],
-            "Sialkot": ["Cantt", "Model Town", "Daska"],
-            "Bahawalpur": ["Model Town", "Satellite Town", "Yazman"]
+            "Lahore": ["Lahore City", "Shalimar", "Model Town", "Raiwind", "Cantonment"],
+            "Faisalabad": ["Faisalabad City", "Faisalabad Sadar", "Chak Jhumra", "Jaranwala", "Sammundri", "Tandlianwala"],
+            "Rawalpindi": ["Rawalpindi", "Gujar Khan", "Kahuta", "Kotli Sattian", "Taxila", "Kallar Syedan"]
         },
         "Balochistan": {
             "Quetta": ["Cantt", "Satellite Town", "Sariab Road", "Hazara Town"],

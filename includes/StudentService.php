@@ -199,22 +199,17 @@ class StudentService {
             $technology_id = $userTechId;
         }
 
-        $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+        $studentSessionId = $this->activeSessionId;
+        $postedSessionId = !empty($postData['session_id']) ? (int)$postData['session_id'] : 0;
+        if ($postedSessionId > 0 && $this->sessionBelongsToInstitution($postedSessionId)) {
+            $studentSessionId = $postedSessionId;
+        }
+
         $rawAssignments = $postData['fee_plan_assignments'] ?? null;
         $legacyPlanId = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
-        $assignments = $feePlanService->normalizeAssignments($rawAssignments, $legacyPlanId);
-
-        // Strictly validate all selected fee plans belong to this institution (cross-tenant fail-closed)
-        $valPlans = $feePlanService->validateAssignments($assignments);
-        if (!$valPlans['valid']) {
-            return ['status' => 'error', 'message' => $valPlans['message']];
-        }
-        $sanitizedAssignments = $valPlans['assignments'];
-        $fee_plan_id = $feePlanService->pickPrimaryPlanId($sanitizedAssignments);
         $emailGeneratedInvoices = !empty($postData['email_generated_invoices']);
         $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
         $student_image = 'student_default.png';
-        $initialStatus = !empty($sanitizedAssignments) ? 'pending_payment' : 'active';
 
         if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
             $shift = 'Morning';
@@ -242,10 +237,30 @@ class StudentService {
             $student_name = trim((string)($admissionVoucher['candidate_name'] ?? $student_name));
             $father_name = substr(trim((string)($admissionVoucher['father_name'] ?? $father_name)), 0, 255);
             $phone = substr(trim((string)($admissionVoucher['phone'] ?? $phone)), 0, 20);
-            if (!empty($admissionVoucher['technology_id'])) {
+            if (empty($technology_id) && !empty($admissionVoucher['technology_id'])) {
                 $technology_id = (int)$admissionVoucher['technology_id'];
             }
+            $voucherSessionId = !empty($admissionVoucher['session_id']) ? (int)$admissionVoucher['session_id'] : 0;
+            if ($voucherSessionId > 0 && $this->sessionBelongsToInstitution($voucherSessionId)) {
+                $studentSessionId = $voucherSessionId;
+            }
         }
+
+        if (!empty($technology_id) && !$this->technologyBelongsToInstitution((int)$technology_id)) {
+            return ['status' => 'error', 'message' => 'Selected technology/program is not valid for this institution.'];
+        }
+
+        $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $studentSessionId, $this->instTz);
+        $assignments = $feePlanService->normalizeAssignments($rawAssignments, $legacyPlanId);
+
+        // Strictly validate all selected fee plans belong to this institution (cross-tenant fail-closed)
+        $valPlans = $feePlanService->validateAssignments($assignments);
+        if (!$valPlans['valid']) {
+            return ['status' => 'error', 'message' => $valPlans['message']];
+        }
+        $sanitizedAssignments = $valPlans['assignments'];
+        $fee_plan_id = $feePlanService->pickPrimaryPlanId($sanitizedAssignments);
+        $initialStatus = !empty($sanitizedAssignments) ? 'pending_payment' : 'active';
 
         if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
             return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
@@ -297,7 +312,7 @@ class StudentService {
                     'technology_id'  => $technology_id ?? 0,
                     'class_name'     => $class_name,
                     'section'        => $section,
-                    'session_id'     => $this->activeSessionId,
+                    'session_id'     => $studentSessionId,
                     'shift'          => $shift,
                     'admission_type' => $admission_type,
                 ], null, true);
@@ -339,7 +354,7 @@ class StudentService {
             $stmt = $this->conn->prepare($sql);
             $stmt->bind_param("iisssssssssssssssssiissssss",
                 $this->institutionId,
-                $this->activeSessionId,
+                $studentSessionId,
                 $student_name,
                 $father_name,
                 $father_cnic,
@@ -378,7 +393,7 @@ class StudentService {
             }
 
             if ($admissionVoucher) {
-                $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id);
+                $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id, $technology_id, $studentSessionId);
             }
 
             if ($initialStatus === 'pending_payment') {
@@ -391,10 +406,16 @@ class StudentService {
 
             // Normalized Admission Lifecycle Row Insertion (Safely guarded)
             require_once(__DIR__ . '/LifecycleFeature.php');
-            if (LifecycleFeature::isAvailable($this->conn) && $this->activeSessionId !== null && $this->activeSessionId > 0) {
+            if (LifecycleFeature::isAvailable($this->conn) && $studentSessionId !== null && $studentSessionId > 0) {
                 $dept_id = !empty($postData['department_id']) ? intval($postData['department_id']) : 0;
                 if ($dept_id <= 0 && !empty($technology_id)) {
-                    $dLookup = $this->conn->prepare("SELECT dept_id FROM technologies WHERE id = ? AND institution_id = ? LIMIT 1");
+                    $dLookup = $this->conn->prepare("
+                        SELECT t.dept_id
+                        FROM technologies t
+                        INNER JOIN departments d ON d.id = t.dept_id
+                        WHERE t.id = ? AND d.institution_id = ?
+                        LIMIT 1
+                    ");
                     if ($dLookup) {
                         $dLookup->bind_param("ii", $technology_id, $this->institutionId);
                         $dLookup->execute();
@@ -441,7 +462,7 @@ class StudentService {
                     $student_id,
                     $roll_no,
                     $admission_form_no,
-                    $this->activeSessionId,
+                    $studentSessionId,
                     $dept_id,
                     $technology_id,
                     $academic_class_id,
@@ -479,7 +500,7 @@ class StudentService {
                         $enrollment_date,
                         $histRemarks,
                         $roll_no,
-                        $this->activeSessionId,
+                        $studentSessionId,
                         $dept_id,
                         $technology_id,
                         $shift,
@@ -499,7 +520,7 @@ class StudentService {
                     $sanitizedAssignments,
                     $userEmail,
                     $institutionData,
-                    $this->activeSessionId,
+                    $studentSessionId,
                     $enrollment_date,
                     true // hasActiveTransaction = true
                 );
@@ -659,10 +680,10 @@ class StudentService {
                     $this->unlinkAdmissionFormVoucher($currFormNo, $student_id);
                 }
                 if ($admissionVoucher) {
-                    $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id);
+                    $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id, $technology_id, null);
                 }
             } elseif ($admissionVoucher && empty($admissionVoucher['student_id'])) {
-                $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id);
+                $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id, $technology_id, null);
             }
 
             if (!$this->syncUserAccountInfo($username, $roll_no, ['name' => $student_name, 'email' => $student_email !== '' ? $student_email : null])) {
@@ -822,6 +843,42 @@ class StudentService {
         $stmt->close();
     }
 
+    private function sessionBelongsToInstitution(int $sessionId): bool {
+        if ($sessionId <= 0) {
+            return false;
+        }
+        $stmt = $this->conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param("ii", $sessionId, $this->institutionId);
+        $stmt->execute();
+        $exists = (bool)$stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $exists;
+    }
+
+    private function technologyBelongsToInstitution(int $technologyId): bool {
+        if ($technologyId <= 0) {
+            return false;
+        }
+        $stmt = $this->conn->prepare("
+            SELECT t.id
+            FROM technologies t
+            INNER JOIN departments d ON d.id = t.dept_id
+            WHERE t.id = ? AND d.institution_id = ?
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return false;
+        }
+        $stmt->bind_param("ii", $technologyId, $this->institutionId);
+        $stmt->execute();
+        $exists = (bool)$stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $exists;
+    }
+
     private function validateAdmissionFormVoucher(string $voucherNo, ?int $currentStudentId = null, bool $requirePaid = true): array {
         $voucherNo = substr(trim($voucherNo), 0, 50);
         if ($voucherNo === '') {
@@ -829,7 +886,7 @@ class StudentService {
         }
 
         $stmt = $this->conn->prepare("
-            SELECT id, voucher_no, status, student_id, candidate_name, father_name, phone, technology_id, amount, paid_amount
+            SELECT id, voucher_no, status, student_id, candidate_name, father_name, phone, technology_id, session_id, amount, paid_amount
             FROM admission_form_vouchers
             WHERE institution_id = ? AND voucher_no = ?
             LIMIT 1
@@ -863,16 +920,35 @@ class StudentService {
         return ['status' => 'success', 'voucher' => $voucher];
     }
 
-    private function linkAdmissionFormVoucher(int $voucherId, int $studentId): void {
+    private function linkAdmissionFormVoucher(int $voucherId, int $studentId, ?int $technologyId = null, ?int $sessionId = null): void {
+        $setParts = ['student_id = ?'];
+        $types = 'i';
+        $params = [$studentId];
+        if ($technologyId !== null) {
+            $setParts[] = 'technology_id = ?';
+            $types .= 'i';
+            $params[] = $technologyId;
+        }
+        if ($sessionId !== null) {
+            $setParts[] = 'session_id = ?';
+            $types .= 'i';
+            $params[] = $sessionId;
+        }
+        $setParts[] = 'updated_at = CURRENT_TIMESTAMP';
+        $types .= 'iii';
+        $params[] = $voucherId;
+        $params[] = $this->institutionId;
+        $params[] = $studentId;
+
         $stmt = $this->conn->prepare("
             UPDATE admission_form_vouchers
-            SET student_id = ?, updated_at = CURRENT_TIMESTAMP
+            SET " . implode(', ', $setParts) . "
             WHERE id = ? AND institution_id = ? AND (student_id IS NULL OR student_id = ?)
         ");
         if (!$stmt) {
             throw new RuntimeException('Unable to link admission form voucher: ' . $this->conn->error);
         }
-        $stmt->bind_param("iiii", $studentId, $voucherId, $this->institutionId, $studentId);
+        $stmt->bind_param($types, ...$params);
         if (!$stmt->execute()) {
             $err = $stmt->error;
             $stmt->close();
@@ -880,6 +956,16 @@ class StudentService {
         }
         if ($stmt->affected_rows < 1) {
             $stmt->close();
+            $check = $this->conn->prepare("SELECT student_id FROM admission_form_vouchers WHERE id = ? AND institution_id = ? LIMIT 1");
+            if ($check) {
+                $check->bind_param("ii", $voucherId, $this->institutionId);
+                $check->execute();
+                $linkedId = (int)($check->get_result()->fetch_assoc()['student_id'] ?? 0);
+                $check->close();
+                if ($linkedId === $studentId) {
+                    return;
+                }
+            }
             throw new RuntimeException('Admission form voucher is already linked to another student.');
         }
         $stmt->close();

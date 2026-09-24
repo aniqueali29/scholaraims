@@ -48,14 +48,14 @@ if ($date_from > $date_to) {
 }
 $status_filter = trim((string)($_GET['status'] ?? 'all'));
 $technology_filter = (int)($_GET['technology_id'] ?? 0);
-$shift_filter = trim((string)($_GET['shift'] ?? 'all'));
-$validStatuses = ['all', 'active', 'pending_payment', 'inactive', 'suspended', 'graduated'];
+$range_filter = trim((string)($_GET['range'] ?? ''));
+$validStatuses = ['all', 'pending_admission', 'admitted', 'unpaid', 'cancelled'];
 if (!in_array($status_filter, $validStatuses, true)) {
     $status_filter = 'all';
 }
-$validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
-if (!in_array($shift_filter, $validShifts, true)) {
-    $shift_filter = 'all';
+$validRanges = ['today', 'week', 'month'];
+if (!in_array($range_filter, $validRanges, true)) {
+    $range_filter = '';
 }
 
 $previous_from = (new DateTime($date_from, $inst_tz))->modify('-1 year')->format('Y-m-d');
@@ -84,6 +84,13 @@ if ($stmt) {
     $technologies = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmt->close();
 }
+$selectedProgramName = 'All Programs';
+foreach ($technologies as $technology) {
+    if ((int)$technology['id'] === $technology_filter) {
+        $selectedProgramName = (string)$technology['name'];
+        break;
+    }
+}
 
 $fetchOne = function(string $sql, string $types, array $params) use ($conn): array {
     $stmt = $conn->prepare($sql);
@@ -98,6 +105,7 @@ $fetchOne = function(string $sql, string $types, array $params) use ($conn): arr
     $stmt->close();
     return $row;
 };
+
 $fetchAll = function(string $sql, string $types, array $params) use ($conn): array {
     $stmt = $conn->prepare($sql);
     if (!$stmt) {
@@ -111,270 +119,214 @@ $fetchAll = function(string $sql, string $types, array $params) use ($conn): arr
     $stmt->close();
     return $rows;
 };
+
 $fmtInt = static fn($value): string => number_format((int)$value);
 $fmtMoney = static fn($value): string => number_format((float)$value, 2);
 $e = static fn($value): string => htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
-$pretty = static fn($value): string => ucwords(str_replace('_', ' ', (string)$value));
-$statusBadge = static function($status): string {
-    return match ((string)$status) {
-        'active', 'paid' => 'text-bg-success',
-        'pending_payment', 'pending' => 'text-bg-warning',
-        'inactive', 'cancelled', 'suspended' => 'text-bg-secondary',
-        'graduated' => 'text-bg-primary',
+
+$statusLabel = static function(string $stage): string {
+    return match ($stage) {
+        'pending_admission' => 'Form Sold - Pending Admission',
+        'admitted' => 'Admitted',
+        'unpaid' => 'Unpaid / Ghosted',
+        'cancelled' => 'Cancelled',
+        default => 'All Status',
+    };
+};
+
+$statusBadge = static function(string $stage): string {
+    return match ($stage) {
+        'pending_admission' => 'text-bg-warning',
+        'admitted' => 'text-bg-success',
+        'unpaid' => 'text-bg-secondary',
+        'cancelled' => 'text-bg-light text-muted border',
         default => 'text-bg-light text-dark',
     };
 };
 
-$studentDateExpr = "(CASE WHEN s.enrollment_date IS NULL OR s.enrollment_date = '0000-00-00' THEN DATE(s.created_at) ELSE s.enrollment_date END)";
-$studentWhere = ["s.institution_id = ?", "{$studentDateExpr} BETWEEN ? AND ?"];
-$studentTypes = 'iss';
-$studentParams = [$institution_id, $date_from, $date_to];
+// Base filter for admission form vouchers (scoped by institution, dates, session, technology)
+$baseVoucherWhere = ['v.institution_id = ?', 'v.issue_date BETWEEN ? AND ?'];
+$baseVoucherTypes = 'iss';
+$baseVoucherParams = [$institution_id, $date_from, $date_to];
+
 if ($session_filter > 0) {
-    $studentWhere[] = 's.session_id = ?';
-    $studentTypes .= 'i';
-    $studentParams[] = $session_filter;
-}
-if ($status_filter !== 'all') {
-    $studentWhere[] = 's.status = ?';
-    $studentTypes .= 's';
-    $studentParams[] = $status_filter;
+    $baseVoucherWhere[] = 'v.session_id = ?';
+    $baseVoucherTypes .= 'i';
+    $baseVoucherParams[] = $session_filter;
 }
 if ($technology_filter > 0) {
-    $studentWhere[] = 's.technology_id = ?';
-    $studentTypes .= 'i';
-    $studentParams[] = $technology_filter;
+    $baseVoucherWhere[] = 'v.technology_id = ?';
+    $baseVoucherTypes .= 'i';
+    $baseVoucherParams[] = $technology_filter;
 }
-if ($shift_filter !== 'all') {
-    $studentWhere[] = 's.shift = ?';
-    $studentTypes .= 's';
-    $studentParams[] = $shift_filter;
-}
-$studentWhereSql = implode(' AND ', $studentWhere);
 
-$voucherWhere = ['v.institution_id = ?', 'v.issue_date BETWEEN ? AND ?'];
-$voucherTypes = 'iss';
-$voucherParams = [$institution_id, $date_from, $date_to];
-if ($session_filter > 0) {
-    $voucherWhere[] = 'v.session_id = ?';
-    $voucherTypes .= 'i';
-    $voucherParams[] = $session_filter;
-}
-$voucherWhereSql = implode(' AND ', $voucherWhere);
-
-$admissionTotals = $fetchOne(
-    "SELECT COUNT(*) AS total_admissions,
-            SUM(CASE WHEN s.status = 'active' THEN 1 ELSE 0 END) AS active_admissions,
-            SUM(CASE WHEN s.status = 'pending_payment' THEN 1 ELSE 0 END) AS pending_admissions
-     FROM students s
-     WHERE {$studentWhereSql}",
-    $studentTypes,
-    $studentParams
-);
-
-$periodAdmissionCount = function(string $from, string $to) use ($fetchOne, $institution_id, $studentDateExpr, $session_filter, $status_filter, $technology_filter, $shift_filter): int {
-    $where = ["s.institution_id = ?", "{$studentDateExpr} BETWEEN ? AND ?"];
-    $types = 'iss';
-    $params = [$institution_id, $from, $to];
-    if ($session_filter > 0) {
-        $where[] = 's.session_id = ?';
-        $types .= 'i';
-        $params[] = $session_filter;
-    }
-    if ($status_filter !== 'all') {
-        $where[] = 's.status = ?';
-        $types .= 's';
-        $params[] = $status_filter;
-    }
-    if ($technology_filter > 0) {
-        $where[] = 's.technology_id = ?';
-        $types .= 'i';
-        $params[] = $technology_filter;
-    }
-    if ($shift_filter !== 'all') {
-        $where[] = 's.shift = ?';
-        $types .= 's';
-        $params[] = $shift_filter;
-    }
-    return (int)($fetchOne(
-        'SELECT COUNT(*) AS total FROM students s WHERE ' . implode(' AND ', $where),
-        $types,
-        $params
-    )['total'] ?? 0);
+// Status condition (Fixes P1: exclude cancelled from unpaid; Fixes P2: apply status filter to entire page)
+$statusCondition = match ($status_filter) {
+    'pending_admission' => "v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0)",
+    'admitted' => "v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0",
+    'unpaid' => "v.status = 'unpaid'",
+    'cancelled' => "v.status = 'cancelled'",
+    default => ''
 };
 
-$todayAdmissions = $periodAdmissionCount($today, $today);
-$weekAdmissions = $periodAdmissionCount($week_from, $today);
-$monthAdmissions = $periodAdmissionCount($month_from, $today);
-
-$previousAdmissions = $periodAdmissionCount($previous_from, $previous_to);
-
-$voucherTotals = $fetchOne(
-    "SELECT COUNT(*) AS total_vouchers,
-            SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS paid_vouchers,
-            SUM(CASE WHEN v.status = 'paid' AND v.student_id IS NOT NULL THEN 1 ELSE 0 END) AS converted_vouchers,
-            COALESCE(SUM(CASE WHEN v.status = 'paid' THEN v.paid_amount ELSE 0 END), 0) AS paid_amount
-     FROM admission_form_vouchers v
-     WHERE {$voucherWhereSql}",
-    $voucherTypes,
-    $voucherParams
-);
-
-$dailyAdmissions = $fetchAll(
-    "SELECT {$studentDateExpr} AS admission_date, COUNT(*) AS total
-     FROM students s
-     WHERE {$studentWhereSql}
-     GROUP BY admission_date
-     ORDER BY admission_date DESC
-     LIMIT 31",
-    $studentTypes,
-    $studentParams
-);
-
-$programAdmissions = $fetchAll(
-    "SELECT CASE WHEN d.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name, COUNT(*) AS total
-     FROM students s
-     LEFT JOIN technologies t ON t.id = s.technology_id
-     LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = s.institution_id
-     WHERE {$studentWhereSql}
-     GROUP BY program_name
-     ORDER BY total DESC, program_name ASC
-     LIMIT 20",
-    $studentTypes,
-    $studentParams
-);
-
-$sectionAdmissions = $fetchAll(
-    "SELECT COALESCE(NULLIF(s.class_name, ''), 'No Class') AS class_name,
-            COALESCE(NULLIF(s.section, ''), 'No Section') AS section_name,
-            COUNT(*) AS total
-     FROM students s
-     WHERE {$studentWhereSql}
-     GROUP BY class_name, section_name
-     ORDER BY total DESC, class_name ASC, section_name ASC
-     LIMIT 20",
-    $studentTypes,
-    $studentParams
-);
-
-$voucherStatusRows = $fetchAll(
-    "SELECT v.status, COUNT(*) AS total, COALESCE(SUM(v.paid_amount), 0) AS paid_amount
-     FROM admission_form_vouchers v
-     WHERE {$voucherWhereSql}
-     GROUP BY v.status
-     ORDER BY total DESC",
-    $voucherTypes,
-    $voucherParams
-);
-
-$statusAdmissions = $fetchAll(
-    "SELECT s.status, COUNT(*) AS total
-     FROM students s
-     WHERE {$studentWhereSql}
-     GROUP BY s.status
-     ORDER BY total DESC",
-    $studentTypes,
-    $studentParams
-);
-
-$genderAdmissions = $fetchAll(
-    "SELECT COALESCE(NULLIF(s.gender, ''), 'N/A') AS gender, COUNT(*) AS total
-     FROM students s
-     WHERE {$studentWhereSql}
-     GROUP BY gender
-     ORDER BY total DESC",
-    $studentTypes,
-    $studentParams
-);
-
-$typeAdmissions = $fetchAll(
-    "SELECT COALESCE(NULLIF(s.admission_type, ''), 'regular') AS admission_type, COUNT(*) AS total
-     FROM students s
-     WHERE {$studentWhereSql}
-     GROUP BY admission_type
-     ORDER BY total DESC",
-    $studentTypes,
-    $studentParams
-);
-
-$shiftAdmissions = $fetchAll(
-    "SELECT COALESCE(NULLIF(s.shift, ''), 'N/A') AS shift_name, COUNT(*) AS total
-     FROM students s
-     WHERE {$studentWhereSql}
-     GROUP BY shift_name
-     ORDER BY total DESC",
-    $studentTypes,
-    $studentParams
-);
-
-$trendWhere = ["s.institution_id = ?", "{$studentDateExpr} BETWEEN ? AND ?"];
-$trendTypes = 'iss';
-$trendParams = [$institution_id, (new DateTime($date_to, $inst_tz))->modify('-11 months')->format('Y-m-01'), $date_to];
-if ($session_filter > 0) {
-    $trendWhere[] = 's.session_id = ?';
-    $trendTypes .= 'i';
-    $trendParams[] = $session_filter;
+$reportWhere = $baseVoucherWhere;
+$reportTypes = $baseVoucherTypes;
+$reportParams = $baseVoucherParams;
+if ($statusCondition !== '') {
+    $reportWhere[] = $statusCondition;
 }
+$reportWhereSql = implode(' AND ', $reportWhere);
+
+// 1. Conversion Funnel KPIs (Scoped consistently with active filters)
+$funnelRaw = $fetchOne(
+    "SELECT 
+        COUNT(*) AS total_vouchers,
+        SUM(CASE WHEN v.status != 'cancelled' THEN 1 ELSE 0 END) AS active_forms_issued,
+        SUM(CASE WHEN v.status = 'unpaid' THEN 1 ELSE 0 END) AS unpaid_ghosted,
+        SUM(CASE WHEN v.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_vouchers,
+        SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS forms_sold,
+        SUM(CASE WHEN v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0) THEN 1 ELSE 0 END) AS pending_followup,
+        SUM(CASE WHEN v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0 THEN 1 ELSE 0 END) AS admissions_confirmed,
+        COALESCE(SUM(CASE WHEN v.status = 'paid' THEN v.paid_amount ELSE 0 END), 0) AS form_revenue,
+        COALESCE(SUM(CASE WHEN v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0) THEN v.paid_amount ELSE 0 END), 0) AS pending_revenue,
+        COALESCE(SUM(CASE WHEN v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0 THEN v.paid_amount ELSE 0 END), 0) AS admitted_revenue
+     FROM admission_form_vouchers v
+     WHERE {$reportWhereSql}",
+    $reportTypes,
+    $reportParams
+);
+
+$totalVouchers = (int)($funnelRaw['total_vouchers'] ?? 0);
+$activeFormsIssued = (int)($funnelRaw['active_forms_issued'] ?? 0);
+$formsSold = (int)($funnelRaw['forms_sold'] ?? 0);
+$unpaidGhosted = (int)($funnelRaw['unpaid_ghosted'] ?? 0);
+$cancelledVouchers = (int)($funnelRaw['cancelled_vouchers'] ?? 0);
+$pendingFollowup = (int)($funnelRaw['pending_followup'] ?? 0);
+$admissionsConfirmed = (int)($funnelRaw['admissions_confirmed'] ?? 0);
+$formRevenue = (float)($funnelRaw['form_revenue'] ?? 0.0);
+$pendingRevenue = (float)($funnelRaw['pending_revenue'] ?? 0.0);
+$admittedRevenue = (float)($funnelRaw['admitted_revenue'] ?? 0.0);
+$conversionRate = $formsSold > 0 ? round(($admissionsConfirmed / $formsSold) * 100, 1) : 0.0;
+$overallConversionRate = $conversionRate;
+
+// If a status filter is selected, retain overall funnel conversion rate so the KPI card remains meaningful
 if ($status_filter !== 'all') {
-    $trendWhere[] = 's.status = ?';
-    $trendTypes .= 's';
-    $trendParams[] = $status_filter;
+    $baseWhereSql = implode(' AND ', $baseVoucherWhere);
+    $overallRaw = $fetchOne(
+        "SELECT 
+            SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS forms_sold,
+            SUM(CASE WHEN v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0 THEN 1 ELSE 0 END) AS admissions_confirmed
+         FROM admission_form_vouchers v
+         WHERE {$baseWhereSql}",
+        $baseVoucherTypes,
+        $baseVoucherParams
+    );
+    $baseSold = (int)($overallRaw['forms_sold'] ?? 0);
+    $baseConfirmed = (int)($overallRaw['admissions_confirmed'] ?? 0);
+    $overallConversionRate = $baseSold > 0 ? round(($baseConfirmed / $baseSold) * 100, 1) : 0.0;
 }
-if ($technology_filter > 0) {
-    $trendWhere[] = 's.technology_id = ?';
-    $trendTypes .= 'i';
-    $trendParams[] = $technology_filter;
-}
-if ($shift_filter !== 'all') {
-    $trendWhere[] = 's.shift = ?';
-    $trendTypes .= 's';
-    $trendParams[] = $shift_filter;
-}
-$monthlyTrend = $fetchAll(
-    "SELECT DATE_FORMAT({$studentDateExpr}, '%Y-%m') AS month_key, COUNT(*) AS total
-     FROM students s
-     WHERE " . implode(' AND ', $trendWhere) . "
-     GROUP BY month_key
-     ORDER BY month_key DESC
-     LIMIT 12",
-    $trendTypes,
-    $trendParams
+
+// When 'all' is selected, forms issued represents active non-cancelled vouchers; when filtered, it represents the filtered set
+$displayFormsIssued = $status_filter === 'all' ? $activeFormsIssued : $totalVouchers;
+
+$funnelKPIs = [
+    'forms_issued' => $displayFormsIssued,
+    'total_vouchers' => $totalVouchers,
+    'forms_sold' => $formsSold,
+    'unpaid_ghosted' => $unpaidGhosted,
+    'cancelled_vouchers' => $cancelledVouchers,
+    'pending_followup' => $pendingFollowup,
+    'admissions_confirmed' => $admissionsConfirmed,
+    'form_revenue' => $formRevenue,
+    'pending_revenue' => $pendingRevenue,
+    'admitted_revenue' => $admittedRevenue,
+    'conversion_rate' => $overallConversionRate,
+    'subset_conversion_rate' => $conversionRate,
+];
+
+// 2. Program-wise Form Sales vs Admissions (Tenant-guarded via departments)
+$programFunnel = $fetchAll(
+    "SELECT 
+        CASE WHEN td.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name,
+        COUNT(*) AS forms_issued,
+        SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS forms_sold,
+        SUM(CASE WHEN v.status = 'unpaid' THEN 1 ELSE 0 END) AS unpaid_ghosted,
+        SUM(CASE WHEN v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0) THEN 1 ELSE 0 END) AS pending_admission,
+        SUM(CASE WHEN v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0 THEN 1 ELSE 0 END) AS admissions_confirmed,
+        COALESCE(SUM(CASE WHEN v.status = 'paid' THEN v.paid_amount ELSE 0 END), 0) AS program_revenue
+     FROM admission_form_vouchers v
+     LEFT JOIN technologies t ON t.id = v.technology_id
+     LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
+     WHERE {$reportWhereSql}
+     GROUP BY (CASE WHEN td.id IS NULL THEN 0 ELSE v.technology_id END), program_name
+     ORDER BY forms_sold DESC, forms_issued DESC, program_name ASC",
+    $reportTypes,
+    $reportParams
 );
 
-$recentAdmissions = $fetchAll(
-    "SELECT s.name, s.roll_no, s.status, s.class_name, s.section, {$studentDateExpr} AS admission_date,
-            CASE WHEN d.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name
-     FROM students s
-     LEFT JOIN technologies t ON t.id = s.technology_id
-     LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = s.institution_id
-     WHERE {$studentWhereSql}
-     ORDER BY admission_date DESC, s.id DESC
-     LIMIT 12",
-    $studentTypes,
-    $studentParams
+// 3. Actionable Leads / Recent Vouchers (Tenant-guarded via departments, sorted by follow-up priority)
+$actionableLeads = $fetchAll(
+    "SELECT 
+        v.id,
+        v.voucher_no,
+        v.candidate_name,
+        v.father_name,
+        v.phone,
+        v.amount,
+        v.paid_amount,
+        v.status AS raw_status,
+        v.student_id,
+        v.issue_date,
+        v.due_date,
+        v.paid_at,
+        CASE WHEN td.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name,
+        s.roll_no AS linked_roll_no,
+        CASE 
+            WHEN v.status = 'cancelled' THEN 'cancelled'
+            WHEN v.status = 'unpaid' THEN 'unpaid'
+            WHEN v.student_id IS NULL OR v.student_id = 0 THEN 'pending_admission'
+            ELSE 'admitted'
+        END AS funnel_status
+     FROM admission_form_vouchers v
+     LEFT JOIN technologies t ON t.id = v.technology_id
+     LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
+     LEFT JOIN students s ON s.id = v.student_id AND s.institution_id = v.institution_id
+     WHERE {$reportWhereSql}
+     ORDER BY 
+        CASE 
+            WHEN v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0) THEN 1
+            WHEN v.status = 'unpaid' THEN 2
+            WHEN v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0 THEN 3
+            ELSE 4
+        END ASC,
+        v.issue_date DESC,
+        v.id DESC
+     LIMIT 150",
+    $reportTypes,
+    $reportParams
 );
 
-$admissionFeeSummary = $fetchOne(
-    "SELECT COUNT(fi.id) AS invoice_count,
-            COALESCE(SUM(fi.total_amount), 0) AS invoiced_amount,
-            COALESCE(SUM(fi.paid_amount), 0) AS paid_amount,
-            COALESCE(SUM(GREATEST(fi.total_amount - fi.paid_amount, 0)), 0) AS pending_amount
-     FROM fee_invoices fi
-     JOIN students s ON s.id = fi.student_id AND s.institution_id = fi.institution_id
-     WHERE {$studentWhereSql}
-       AND fi.institution_id = ?
-       AND LOWER(fi.title) LIKE '%admission%'",
-    $studentTypes . 'i',
-    array_merge($studentParams, [$institution_id])
-);
+$formatReportDate = static function(string $date): string {
+    $ts = strtotime($date);
+    return $ts ? date('d M Y', $ts) : $date;
+};
+$dateRangeLabel = $date_from === $date_to
+    ? $formatReportDate($date_from)
+    : $formatReportDate($date_from) . ' to ' . $formatReportDate($date_to);
 
-$totalAdmissions = (int)($admissionTotals['total_admissions'] ?? 0);
-$paidVouchers = (int)($voucherTotals['paid_vouchers'] ?? 0);
-$convertedVouchers = (int)($voucherTotals['converted_vouchers'] ?? 0);
-$conversionRate = $paidVouchers > 0 ? round(($convertedVouchers / $paidVouchers) * 100, 1) : 0;
-$difference = $totalAdmissions - $previousAdmissions;
-$avgDailyAdmissions = round($totalAdmissions / $daysInRange, 1);
-$currentMonthDay = max(1, (int)(new DateTime($today, $inst_tz))->format('j'));
-$monthProjection = (int)round(($monthAdmissions / $currentMonthDay) * $monthDays);
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    header('Location: preview?' . http_build_query([
+        'source' => 'admission_reports',
+        'doc_type' => 'csv',
+        'date_from' => $date_from,
+        'date_to' => $date_to,
+        'session_id' => $session_filter,
+        'technology_id' => $technology_filter,
+        'status' => $status_filter,
+        'range' => $range_filter,
+    ]));
+    exit;
+}
 
 if (!defined('CSP_NONCE')) {
     define('CSP_NONCE', $_SESSION['csp_nonce'] ?? '');

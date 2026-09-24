@@ -1276,42 +1276,10 @@ class PreviewService {
         $sessionId = (int)($params['session_id'] ?? ($this->activeSessionId ?: 0));
         $technologyId = (int)($params['technology_id'] ?? 0);
         $status = trim((string)($params['status'] ?? 'all'));
-        $shift = trim((string)($params['shift'] ?? 'all'));
-        $validStatuses = ['all', 'active', 'pending_payment', 'inactive', 'suspended', 'graduated'];
+        $validStatuses = ['all', 'pending_admission', 'admitted', 'unpaid', 'cancelled'];
         if (!in_array($status, $validStatuses, true)) {
             $status = 'all';
         }
-        $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
-        if (!in_array($shift, $validShifts, true)) {
-            $shift = 'all';
-        }
-
-        $studentDateExpr = "(CASE WHEN s.enrollment_date IS NULL OR s.enrollment_date = '0000-00-00' THEN DATE(s.created_at) ELSE s.enrollment_date END)";
-        $studentWhere = ["s.institution_id = ?", "{$studentDateExpr} BETWEEN ? AND ?"];
-        $studentTypes = 'iss';
-        $studentParams = [$this->institutionId, $dateFrom, $dateTo];
-
-        if ($sessionId > 0) {
-            $studentWhere[] = 's.session_id = ?';
-            $studentTypes .= 'i';
-            $studentParams[] = $sessionId;
-        }
-        if ($status !== 'all') {
-            $studentWhere[] = 's.status = ?';
-            $studentTypes .= 's';
-            $studentParams[] = $status;
-        }
-        if ($technologyId > 0) {
-            $studentWhere[] = 's.technology_id = ?';
-            $studentTypes .= 'i';
-            $studentParams[] = $technologyId;
-        }
-        if ($shift !== 'all') {
-            $studentWhere[] = 's.shift = ?';
-            $studentTypes .= 's';
-            $studentParams[] = $shift;
-        }
-        $studentWhereSql = implode(' AND ', $studentWhere);
 
         $fetchOne = function(string $sql, string $types, array $binds): array {
             $stmt = $this->conn->prepare($sql);
@@ -1327,15 +1295,43 @@ class PreviewService {
             return $row;
         };
 
-        $totals = $fetchOne(
-            "SELECT COUNT(*) AS total,
-                    SUM(CASE WHEN s.status = 'active' THEN 1 ELSE 0 END) AS active_total,
-                    SUM(CASE WHEN s.status = 'pending_payment' THEN 1 ELSE 0 END) AS pending_total
-             FROM students s
-             WHERE {$studentWhereSql}",
-            $studentTypes,
-            $studentParams
-        );
+        $fetchAll = function(string $sql, string $types, array $binds): array {
+            $stmt = $this->conn->prepare($sql);
+            if (!$stmt) {
+                return [];
+            }
+            if ($types !== '') {
+                $stmt->bind_param($types, ...$binds);
+            }
+            $stmt->execute();
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            return $rows;
+        };
+
+        $statusLabel = static function(string $stage): string {
+            return match ($stage) {
+                'pending_admission' => 'Form Sold - Pending Admission',
+                'admitted' => 'Admitted',
+                'unpaid' => 'Unpaid / Ghosted',
+                'cancelled' => 'Cancelled',
+                default => 'All Status',
+            };
+        };
+
+        $selectedProgramName = 'All Programs';
+        if ($technologyId > 0) {
+            $programRow = $fetchOne(
+                "SELECT t.name
+                 FROM technologies t
+                 JOIN departments d ON d.id = t.dept_id AND d.institution_id = ?
+                 WHERE t.id = ?
+                 LIMIT 1",
+                'ii',
+                [$this->institutionId, $technologyId]
+            );
+            $selectedProgramName = (string)($programRow['name'] ?? 'Selected Program');
+        }
 
         $voucherWhere = ['v.institution_id = ?', 'v.issue_date BETWEEN ? AND ?'];
         $voucherTypes = 'iss';
@@ -1350,124 +1346,135 @@ class PreviewService {
             $voucherTypes .= 'i';
             $voucherParams[] = $technologyId;
         }
+        $statusCondition = match ($status) {
+            'pending_admission' => "v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0)",
+            'admitted' => "v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0",
+            'unpaid' => "v.status = 'unpaid'",
+            'cancelled' => "v.status = 'cancelled'",
+            default => ''
+        };
+        if ($statusCondition !== '') {
+            $voucherWhere[] = $statusCondition;
+        }
+        $voucherWhereSql = implode(' AND ', $voucherWhere);
+
         $voucherTotals = $fetchOne(
             "SELECT COUNT(*) AS total_vouchers,
+                    SUM(CASE WHEN v.status != 'cancelled' THEN 1 ELSE 0 END) AS active_forms_issued,
                     SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS paid_vouchers,
-                    SUM(CASE WHEN v.status = 'paid' AND v.student_id IS NOT NULL THEN 1 ELSE 0 END) AS converted_vouchers,
+                    SUM(CASE WHEN v.status = 'unpaid' THEN 1 ELSE 0 END) AS unpaid_ghosted,
+                    SUM(CASE WHEN v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0) THEN 1 ELSE 0 END) AS pending_followup,
+                    SUM(CASE WHEN v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0 THEN 1 ELSE 0 END) AS converted_vouchers,
                     COALESCE(SUM(CASE WHEN v.status = 'paid' THEN v.paid_amount ELSE 0 END), 0) AS paid_amount
              FROM admission_form_vouchers v
-             WHERE " . implode(' AND ', $voucherWhere),
+             WHERE {$voucherWhereSql}",
             $voucherTypes,
             $voucherParams
         );
 
-        $feeSummary = $fetchOne(
-            "SELECT COUNT(fi.id) AS invoice_count,
-                    COALESCE(SUM(fi.total_amount), 0) AS invoiced_amount,
-                    COALESCE(SUM(fi.paid_amount), 0) AS paid_amount,
-                    COALESCE(SUM(GREATEST(fi.total_amount - fi.paid_amount, 0)), 0) AS pending_amount
-             FROM fee_invoices fi
-             JOIN students s ON s.id = fi.student_id AND s.institution_id = fi.institution_id
-             WHERE {$studentWhereSql}
-               AND fi.institution_id = ?
-               AND LOWER(fi.title) LIKE '%admission%'",
-            $studentTypes . 'i',
-            array_merge($studentParams, [$this->institutionId])
+        $voucherRows = $fetchAll(
+            "SELECT
+                    v.issue_date,
+                    v.voucher_no,
+                    v.candidate_name,
+                    v.father_name,
+                    v.phone,
+                    CASE WHEN td.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name,
+                    v.status AS raw_status,
+                    v.student_id,
+                    v.amount,
+                    v.paid_amount,
+                    s.roll_no AS linked_roll_no,
+                    CASE
+                        WHEN v.status = 'cancelled' THEN 'Cancelled'
+                        WHEN v.status = 'unpaid' THEN 'Unpaid / Ghosted'
+                        WHEN v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0) THEN 'Form Sold - Pending Admission'
+                        ELSE 'Admitted'
+                    END AS funnel_status
+             FROM admission_form_vouchers v
+             LEFT JOIN technologies t ON t.id = v.technology_id
+             LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
+             LEFT JOIN students s ON s.id = v.student_id AND s.institution_id = v.institution_id
+             WHERE {$voucherWhereSql}
+             ORDER BY v.issue_date DESC, v.id DESC
+             LIMIT 2000",
+            $voucherTypes,
+            $voucherParams
         );
 
-        $limit = $docType === 'pdf' ? 2000 : 50000;
+        $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
         $rows = [];
-        $stmt = $this->conn->prepare(
-            "SELECT {$studentDateExpr} AS admission_date,
-                    s.admission_form_no,
-                    s.roll_no,
-                    s.name,
-                    s.father_name,
-                    s.phone,
-                    s.class_name,
-                    s.section,
-                    s.gender,
-                    s.status,
-                    s.admission_type,
-                    s.shift,
-                    sess.session_name,
-                    CASE WHEN d.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name
-             FROM students s
-             LEFT JOIN academic_sessions sess ON sess.id = s.session_id AND sess.institution_id = s.institution_id
-             LEFT JOIN technologies t ON t.id = s.technology_id
-             LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = s.institution_id
-             WHERE {$studentWhereSql}
-             ORDER BY admission_date DESC, s.id DESC
-             LIMIT {$limit}"
-        );
-        if ($stmt) {
-            $stmt->bind_param($studentTypes, ...$studentParams);
-            $stmt->execute();
-            $result = $stmt->get_result();
-            while ($row = $result->fetch_assoc()) {
-                $rows[] = [
-                    'admission_date' => $row['admission_date'] ?? '',
-                    'form_no' => $row['admission_form_no'] ?: 'N/A',
-                    'roll_no' => $row['roll_no'] ?: 'Pending',
-                    'student_name' => $row['name'] ?? '',
-                    'father_name' => $row['father_name'] ?? '',
-                    'phone' => $row['phone'] ?? '',
-                    'program_name' => $row['program_name'] ?? 'Not Selected',
-                    'class_section' => trim((string)($row['class_name'] ?? '') . ' ' . (!empty($row['section']) ? 'Sec ' . $row['section'] : '')),
-                    'session_name' => $row['session_name'] ?? '',
-                    'gender' => $row['gender'] ?: 'N/A',
-                    'admission_type' => ucwords(str_replace('_', ' ', (string)($row['admission_type'] ?: 'regular'))),
-                    'shift' => $row['shift'] ?: 'N/A',
-                    'status' => $row['status'] ?? '',
-                ];
-            }
-            $stmt->close();
+        foreach ($voucherRows as $row) {
+            $rows[] = [
+                'issue_date' => $row['issue_date'] ?? '',
+                'voucher_no' => $row['voucher_no'] ?? '',
+                'candidate_name' => $row['candidate_name'] ?? '',
+                'father_name' => $row['father_name'] ?? '',
+                'phone' => $row['phone'] ?? '',
+                'program_name' => $row['program_name'] ?? 'Not Selected',
+                'status' => $row['funnel_status'] ?? '',
+                'amount' => (float)($row['amount'] ?? 0),
+                'paid_amount' => (float)($row['paid_amount'] ?? 0),
+                'linked_roll_no' => $row['linked_roll_no'] ?? '',
+            ];
         }
 
         $columns = [
-            ['key' => 'admission_date', 'label' => 'Admission Date', 'type' => 'date'],
-            ['key' => 'form_no', 'label' => 'Form No'],
-            ['key' => 'roll_no', 'label' => 'Roll No'],
-            ['key' => 'student_name', 'label' => 'Student Name'],
+            ['key' => 'issue_date', 'label' => 'Date', 'type' => 'date'],
+            ['key' => 'voucher_no', 'label' => 'Voucher No'],
+            ['key' => 'candidate_name', 'label' => 'Candidate'],
             ['key' => 'father_name', 'label' => 'Father Name'],
-            ['key' => 'program_name', 'label' => 'Program'],
-            ['key' => 'class_section', 'label' => 'Class / Section'],
-            ['key' => 'session_name', 'label' => 'Session'],
-            ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
             ['key' => 'phone', 'label' => 'Phone'],
-            ['key' => 'gender', 'label' => 'Gender'],
-            ['key' => 'admission_type', 'label' => 'Admission Type'],
-            ['key' => 'shift', 'label' => 'Shift'],
+            ['key' => 'program_name', 'label' => 'Program'],
+            ['key' => 'status', 'label' => 'Status'],
+            ['key' => 'amount', 'label' => 'Form Fee', 'type' => 'currency'],
+            ['key' => 'paid_amount', 'label' => 'Paid', 'type' => 'currency'],
+            ['key' => 'linked_roll_no', 'label' => 'Roll No'],
+        ];
+        $pdfColumns = [
+            ['key' => 'issue_date', 'label' => 'Date', 'type' => 'date'],
+            ['key' => 'voucher_no', 'label' => 'Voucher No'],
+            ['key' => 'candidate_name', 'label' => 'Candidate'],
+            ['key' => 'phone', 'label' => 'Phone'],
+            ['key' => 'program_name', 'label' => 'Program'],
+            ['key' => 'status', 'label' => 'Status'],
+            ['key' => 'paid_amount', 'label' => 'Paid', 'type' => 'currency'],
         ];
 
-        $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
         $paidVouchers = (int)($voucherTotals['paid_vouchers'] ?? 0);
         $convertedVouchers = (int)($voucherTotals['converted_vouchers'] ?? 0);
         $conversionRate = $paidVouchers > 0 ? round(($convertedVouchers / $paidVouchers) * 100, 1) : 0;
+        $formsIssued = $status === 'all'
+            ? (int)($voucherTotals['active_forms_issued'] ?? 0)
+            : (int)($voucherTotals['total_vouchers'] ?? 0);
+        $fileSlug = strtolower((string)preg_replace('/[^a-zA-Z0-9]+/', '_', $selectedProgramName . '_' . $statusLabel($status)));
+        $fileSlug = trim($fileSlug, '_') ?: 'all_programs';
 
         return [
             'source' => 'admission_reports',
             'doc_type' => $docType,
-            'title' => 'Admission Reports',
-            'subtitle' => date('d M Y', strtotime($dateFrom)) . ' to ' . date('d M Y', strtotime($dateTo)),
+            'title' => 'Admission Form Sales Report',
+            'subtitle' => date('d M Y', strtotime($dateFrom)) . ' to ' . date('d M Y', strtotime($dateTo)) . ' · ' . $selectedProgramName . ' · ' . $statusLabel($status),
             'institution_name' => $institutionName,
-            'filename' => 'admission_reports_' . date('Y-m-d_His'),
+            'filename' => 'admission_reports_' . $dateFrom . '_to_' . $dateTo . '_' . $fileSlug,
             'columns' => $columns,
             'rows' => $rows,
-            'total_records' => (int)($totals['total'] ?? count($rows)),
+            'total_records' => count($rows),
             'summary_cards' => [
-                ['label' => 'Confirmed Admissions', 'value' => number_format((int)($totals['total'] ?? 0))],
-                ['label' => 'Active / Pending', 'value' => number_format((int)($totals['active_total'] ?? 0)) . ' / ' . number_format((int)($totals['pending_total'] ?? 0))],
-                ['label' => 'Voucher Funnel', 'value' => $conversionRate . '%'],
-                ['label' => 'Fee Collected', 'value' => $currency . ' ' . number_format((float)($feeSummary['paid_amount'] ?? 0), 2), 'class' => 'text-positive'],
+                ['label' => 'Forms Issued', 'value' => number_format($formsIssued)],
+                ['label' => 'Forms Sold', 'value' => number_format($paidVouchers)],
+                ['label' => 'Admissions Confirmed', 'value' => number_format($convertedVouchers)],
+                ['label' => 'Form Revenue', 'value' => $currency . ' ' . number_format((float)($voucherTotals['paid_amount'] ?? 0), 2), 'class' => 'text-positive'],
+                ['label' => 'Pending Follow-up', 'value' => number_format((int)($voucherTotals['pending_followup'] ?? 0))],
+                ['label' => 'Conversion Rate', 'value' => $conversionRate . '%'],
             ],
             'metrics' => [
-                'total_admissions' => (int)($totals['total'] ?? 0),
+                'forms_issued' => $formsIssued,
+                'forms_sold' => $paidVouchers,
+                'admissions_confirmed' => $convertedVouchers,
                 'voucher_paid_amount' => (float)($voucherTotals['paid_amount'] ?? 0),
-                'admission_fee_invoiced' => (float)($feeSummary['invoiced_amount'] ?? 0),
-                'admission_fee_pending' => (float)($feeSummary['pending_amount'] ?? 0),
             ],
-            'pdf_columns' => array_slice($columns, 0, 9),
+            'pdf_columns' => $pdfColumns,
             'filters' => $params
         ];
     }

@@ -19,6 +19,7 @@
     const oldRollNoInput = document.getElementById('create_old_roll_no');
     const rollNumberHint = document.getElementById('rollNumberHint');
     const admissionFormNoInput = document.getElementById('create_admission_form_no');
+    const sessionInput = document.getElementById('create_session_id');
     const admissionVoucherHint = document.getElementById('admissionVoucherHint');
     const imgInput = document.getElementById('create_image_input');
     const imgPreview = document.getElementById('create_img_preview');
@@ -168,6 +169,7 @@
         fd.append('class_name', className);
         fd.append('section', section);
         fd.append('technology_id', technologyId);
+        fd.append('session_id', sessionInput ? (sessionInput.value || '') : '');
         fd.append('shift', shift);
         fd.append('admission_type', 'regular');
 
@@ -251,6 +253,7 @@
         setVoucherField('[name="name"]', voucher.candidate_name || '');
         setVoucherField('[name="father_name"]', voucher.father_name || '');
         setVoucherField('[name="phone"]', voucher.phone || '');
+        setVoucherField('[name="session_id"]', voucher.session_id || '');
 
         const voucherTechId = (voucher.technology_id || '').toString();
         if (voucherTechId && techSelect) {

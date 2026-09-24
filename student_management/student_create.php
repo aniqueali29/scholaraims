@@ -134,11 +134,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
+        $previewSessionId = $active_session_id;
+        $postedPreviewSessionId = (int)($_POST['session_id'] ?? 0);
+        if ($postedPreviewSessionId > 0) {
+            $sessionStmt = $conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+            if ($sessionStmt) {
+                $sessionStmt->bind_param("ii", $postedPreviewSessionId, $institution_id);
+                $sessionStmt->execute();
+                if ($sessionStmt->get_result()->fetch_assoc()) {
+                    $previewSessionId = $postedPreviewSessionId;
+                }
+                $sessionStmt->close();
+            }
+        }
+
         $res = $rollNumberService->generateRollNumber([
             'technology_id'  => intval($_POST['technology_id'] ?? 0),
             'class_name'     => trim($_POST['class_name'] ?? ''),
             'section'        => trim($_POST['section'] ?? ''),
-            'session_id'     => $active_session_id,
+            'session_id'     => $previewSessionId,
             'shift'          => trim($_POST['shift'] ?? 'Morning'),
             'admission_type' => trim($_POST['admission_type'] ?? 'regular'),
         ], null, false);

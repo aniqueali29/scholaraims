@@ -95,6 +95,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
     <form id="createStudentForm" data-ajax-self method="POST" action="student_create.php" enctype="multipart/form-data" novalidate>
         <input type="hidden" name="action" value="add_student">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
+        <input type="hidden" name="session_id" id="create_session_id" value="<?= (int)($formData['session_id'] ?? $active_session_id) ?>">
 
         <div class="row g-3">
             <!-- Single Column: Personal, Father, Academic, and Actions -->
