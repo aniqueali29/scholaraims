@@ -164,6 +164,21 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 </select>
                             </div>
                             <div class="col-12 col-md-6">
+                                <label class="form-label small text-muted fw-bold mb-1">Nationality</label>
+                                <input type="text" class="form-control rounded-pill" name="nationality" placeholder="e.g. Pakistani" value="<?= htmlspecialchars($formData['nationality'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <label class="form-label small text-muted fw-bold mb-1">Place of Birth</label>
+                                <input type="text" class="form-control rounded-pill" name="place_of_birth" placeholder="City / town" value="<?= htmlspecialchars($formData['place_of_birth'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small text-muted fw-bold mb-1">Domicile Location</label>
+                                <input type="text" class="form-control rounded-pill js-location-picker" data-location-group="domicile" placeholder="Click to select province, district/city, and area/town" value="<?= htmlspecialchars(implode(' / ', array_filter([$formData['domicile_province'] ?? '', $formData['domicile_district'] ?? '', $formData['domicile_town'] ?? ''])), ENT_QUOTES, 'UTF-8') ?>" readonly>
+                                <input type="hidden" name="domicile_province" value="<?= htmlspecialchars($formData['domicile_province'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="domicile_district" value="<?= htmlspecialchars($formData['domicile_district'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="domicile_town" value="<?= htmlspecialchars($formData['domicile_town'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6">
                                 <label class="form-label small text-muted fw-bold mb-1">Student Email Address</label>
                                 <input type="email" class="form-control rounded-pill" name="email" id="create_email" placeholder="student@example.com" value="<?= htmlspecialchars($formData['email'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <div class="invalid-feedback small ps-2">Please enter a valid email address.</div>
@@ -175,6 +190,17 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             <div class="col-12">
                                 <label class="form-label small text-muted fw-bold mb-1">Residential Address</label>
                                 <textarea class="form-control rounded-4" name="address" rows="2" placeholder="Street address, neighborhood, city..."><?= htmlspecialchars($formData['address'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small text-muted fw-bold mb-1">Residential Location</label>
+                                <input type="text" class="form-control rounded-pill js-location-picker" data-location-group="residential" placeholder="Click to select province, city, and area" value="<?= htmlspecialchars(implode(' / ', array_filter([$formData['residential_province'] ?? '', $formData['residential_city'] ?? '', $formData['residential_area'] ?? ''])), ENT_QUOTES, 'UTF-8') ?>" readonly>
+                                <input type="hidden" name="residential_province" value="<?= htmlspecialchars($formData['residential_province'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="residential_city" value="<?= htmlspecialchars($formData['residential_city'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="residential_area" value="<?= htmlspecialchars($formData['residential_area'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small text-muted fw-bold mb-1">Permanent Address</label>
+                                <textarea class="form-control rounded-4" name="permanent_address" rows="2" placeholder="Permanent home address..."><?= htmlspecialchars($formData['permanent_address'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
                             </div>
                         </div>
                     </div>
@@ -214,7 +240,59 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                     </div>
                 </div>
 
-                <!-- Section 3: Academic Assignment -->
+                <!-- Section 3: Previous Academic Record -->
+                <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden">
+                    <div class="card-header bg-white border-bottom border-light-subtle py-2 px-3 d-flex align-items-center gap-2">
+                        <div class="avatar-icon-sm bg-info bg-opacity-10 text-info rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                            <i class="fas fa-certificate"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark">Previous Academic Record</h6>
+                            <span class="text-muted small">SSC / TSC record from the physical admission form</span>
+                        </div>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Exam Passed</label>
+                                <input type="text" class="form-control rounded-pill" name="ssc_exam_passed" placeholder="SSC / TSC" value="<?= htmlspecialchars($formData['ssc_exam_passed'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Board</label>
+                                <select class="form-select rounded-pill" name="ssc_board">
+                                    <option value="">Select...</option>
+                                    <?php foreach (['Matric', 'Intermediate'] as $boardOption): ?>
+                                        <option value="<?= htmlspecialchars($boardOption, ENT_QUOTES, 'UTF-8') ?>" <?= (($formData['ssc_board'] ?? '') === $boardOption ? 'selected' : '') ?>>
+                                            <?= htmlspecialchars($boardOption, ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Roll / Seat No</label>
+                                <input type="text" class="form-control rounded-pill" name="ssc_roll_no" placeholder="Roll or seat no" value="<?= htmlspecialchars($formData['ssc_roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Passing Year</label>
+                                <input type="text" class="form-control rounded-pill" name="ssc_passing_year" placeholder="e.g. 2026" value="<?= htmlspecialchars($formData['ssc_passing_year'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Marks Obtained</label>
+                                <input type="text" class="form-control rounded-pill" name="ssc_marks_obtained" placeholder="Obtained" value="<?= htmlspecialchars($formData['ssc_marks_obtained'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Total Marks</label>
+                                <input type="text" class="form-control rounded-pill" name="ssc_total_marks" placeholder="Total" value="<?= htmlspecialchars($formData['ssc_total_marks'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Grade / Division / %</label>
+                                <input type="text" class="form-control rounded-pill" name="ssc_grade" placeholder="Grade, division, or percentage" value="<?= htmlspecialchars($formData['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 4: Academic Assignment -->
                 <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden">
                     <div class="card-header bg-white border-bottom border-light-subtle py-2 px-3 d-flex align-items-center gap-2">
                         <div class="avatar-icon-sm bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
@@ -228,40 +306,9 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                     <div class="card-body p-3">
                         <div class="row g-3">
                             <div class="col-12 col-md-6 col-xl-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Registration / Roll No <span class="text-danger">*</span></label>
-                                <input type="text" class="form-control rounded-pill" name="roll_no" id="create_roll_no" required readonly placeholder="Auto generated from Roll Number Settings" value="<?= htmlspecialchars($formData['roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                <input type="hidden" name="old_roll_no" id="create_old_roll_no" value="<?= htmlspecialchars($formData['old_roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                <input type="hidden" name="roll_auto" value="1">
-                                <input type="hidden" name="shift" value="<?= htmlspecialchars($formData['shift'] ?? 'Morning', ENT_QUOTES, 'UTF-8') ?>">
-                                <input type="hidden" name="admission_type" value="<?= htmlspecialchars($formData['admission_type'] ?? 'regular', ENT_QUOTES, 'UTF-8') ?>">
-                                <div class="form-text small ps-2" id="rollNumberHint">Select class, section, and program to generate the next roll number.</div>
-                                <div class="invalid-feedback small ps-2">Roll number could not be generated.</div>
-                            </div>
-                            <div class="col-12 col-md-6 col-xl-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Enrollment Date</label>
-                                <input type="date" class="form-control rounded-pill" name="enrollment_date" value="<?= htmlspecialchars($formData['enrollment_date'] ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>">
-                            </div>
-                            <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1">Admission / Form No</label>
                                 <input type="text" class="form-control rounded-pill" name="admission_form_no" id="create_admission_form_no" placeholder="Paid Form Voucher No" value="<?= htmlspecialchars($formData['admission_form_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                <div class="form-text small" id="admissionVoucherHint">Use a paid Form Voucher number from Finance before registering the student.</div>
-                            </div>
-                            <div class="col-12 col-md-6 col-xl-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Class / Grade</label>
-                                <select class="form-select rounded-pill" name="class_name" id="create_class_name">
-                                    <option value="">-- Select Class --</option>
-                                    <?php foreach ($classes as $c): ?>
-                                        <option value="<?= htmlspecialchars($c, ENT_QUOTES, 'UTF-8') ?>" <?= (($formData['class_name'] ?? '') === $c ? 'selected' : '') ?>>
-                                            <?= htmlspecialchars($c, ENT_QUOTES, 'UTF-8') ?>
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                            <div class="col-12 col-md-6 col-xl-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Section</label>
-                                <select class="form-select rounded-pill" name="section" id="create_section" data-selected-section="<?= htmlspecialchars($formData['section'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                    <option value="">-- Select Section --</option>
-                                </select>
+                                <div class="form-text small" id="admissionVoucherHint">Enter paid form voucher no to fetch saved candidate details.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-4<?= ($is_restricted_role ? ' d-none' : '') ?>">
                                 <label class="form-label small text-muted fw-bold mb-1">Program Group</label>
@@ -289,6 +336,46 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <input type="hidden" name="department_id" value="<?= htmlspecialchars((string)($_SESSION['department_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="technology_id" value="<?= (int)$user_tech_id ?>">
                             <?php endif; ?>
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <label class="form-label small text-muted fw-bold mb-1">Class / Grade</label>
+                                <select class="form-select rounded-pill" name="class_name" id="create_class_name">
+                                    <option value="">-- Select Class --</option>
+                                    <?php foreach ($classes as $c): ?>
+                                        <option value="<?= htmlspecialchars($c, ENT_QUOTES, 'UTF-8') ?>" <?= (($formData['class_name'] ?? '') === $c ? 'selected' : '') ?>>
+                                            <?= htmlspecialchars($c, ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <label class="form-label small text-muted fw-bold mb-1">Section</label>
+                                <select class="form-select rounded-pill" name="section" id="create_section" data-selected-section="<?= htmlspecialchars($formData['section'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                    <option value="">-- Select Section --</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <label class="form-label small text-muted fw-bold mb-1">Shift</label>
+                                <select class="form-select rounded-pill" name="shift" id="create_shift">
+                                    <?php foreach (['Morning', 'Evening', 'Weekend'] as $shiftOption): ?>
+                                        <option value="<?= htmlspecialchars($shiftOption, ENT_QUOTES, 'UTF-8') ?>" <?= (($formData['shift'] ?? 'Morning') === $shiftOption ? 'selected' : '') ?>>
+                                            <?= htmlspecialchars($shiftOption, ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <label class="form-label small text-muted fw-bold mb-1">Registration / Roll No <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control rounded-pill" name="roll_no" id="create_roll_no" required readonly placeholder="Auto generated from Roll Number Settings" value="<?= htmlspecialchars($formData['roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="old_roll_no" id="create_old_roll_no" value="<?= htmlspecialchars($formData['old_roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="roll_auto" value="1">
+                                <input type="hidden" name="admission_type" value="<?= htmlspecialchars($formData['admission_type'] ?? 'regular', ENT_QUOTES, 'UTF-8') ?>">
+                                <div class="form-text small ps-2" id="rollNumberHint">Select class, section, technology, and shift to generate the next roll number.</div>
+                                <div class="invalid-feedback small ps-2">Roll number could not be generated.</div>
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <label class="form-label small text-muted fw-bold mb-1">Enrollment Date</label>
+                                <input type="date" class="form-control rounded-pill" name="enrollment_date" value="<?= htmlspecialchars($formData['enrollment_date'] ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>">
+                            </div>
                             <div class="col-12 col-md-6 col-xl-4">
                                 <label class="form-label small text-muted fw-bold mb-1" for="create_concession_type">
                                     <i class="fas fa-tag me-1 text-warning"></i>Concession / Scholarship
@@ -368,7 +455,46 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                     </div>
                 </div>
 
-                <!-- Section 4: Submit Actions -->
+                <!-- Section 5: Documents Checklist -->
+                <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden">
+                    <div class="card-header bg-white border-bottom border-light-subtle py-2 px-3 d-flex align-items-center gap-2">
+                        <div class="avatar-icon-sm bg-warning bg-opacity-10 text-warning rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
+                            <i class="fas fa-clipboard-check"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold mb-0 text-dark">Documents Submitted</h6>
+                            <span class="text-muted small">Optional checklist for the physical admission file</span>
+                        </div>
+                    </div>
+                    <div class="card-body p-3">
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <div class="row g-2 align-items-stretch">
+                                    <?php
+                                    $docChecks = [
+                                        'docs_provisional_certificate' => 'Provisional certificate',
+                                        'docs_marks_sheet' => 'Marks sheet',
+                                        'docs_photographs' => 'Photographs',
+                                        'docs_cnic_bform' => 'Student CNIC / Form-B / birth certificate / parent CNIC',
+                                        'docs_migration_certificate' => 'Migration certificate',
+                                    ];
+                                    foreach ($docChecks as $field => $label):
+                                        $docColClass = ($field === 'docs_cnic_bform') ? 'col-12 col-lg-6' : 'col-12 col-md-6 col-lg-3';
+                                    ?>
+                                        <div class="<?= $docColClass ?>">
+                                            <div class="form-check rounded-3 border bg-light bg-opacity-50 px-3 py-2 h-100 d-flex align-items-center gap-2">
+                                                <input class="form-check-input flex-shrink-0 mt-0 ms-0" type="checkbox" name="<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>" value="1" id="create_<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>" <?= !empty($formData[$field]) ? 'checked' : '' ?>>
+                                                <label class="form-check-label small lh-sm" for="create_<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></label>
+                                            </div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 6: Submit Actions -->
                 <div class="d-flex justify-content-end mb-3">
                     <button type="submit" id="btnSubmitStudent" class="btn btn-primary rounded-pill py-2.5 px-5 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2">
                         <i class="fas fa-save"></i>

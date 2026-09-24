@@ -14,6 +14,309 @@
         return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
     };
 
+    let studentLocationData = {
+        "Sindh": {
+            "Karachi Central": ["Nazimabad", "North Nazimabad", "Liaquatabad", "Federal B Area", "North Karachi", "New Karachi"],
+            "Karachi East": ["Gulshan-e-Iqbal", "Gulistan-e-Jauhar", "PECHS", "Bahadurabad", "University Road"],
+            "Karachi South": ["Saddar", "Lyari", "Clifton", "Defence", "Garden"],
+            "Karachi West": ["Orangi", "Baldia", "SITE Area", "Manghopir", "Mominabad"],
+            "Korangi": ["Korangi", "Landhi", "Shah Faisal Colony", "Model Colony"],
+            "Malir": ["Malir", "Saudabad", "Gadap", "Quaidabad"],
+            "Keamari": ["Keamari", "Manora", "Mauripur", "Hawksbay"],
+            "Hyderabad": ["Latifabad", "Qasimabad", "City", "Auto Bhan"],
+            "Sukkur": ["Sukkur City", "Rohri", "Pano Aqil"],
+            "Larkana": ["Larkana City", "Ratodero", "Dokri"],
+            "Shaheed Benazirabad": ["Nawabshah", "Sakrand", "Daur"],
+            "Mirpur Khas": ["Mirpur Khas City", "Digri", "Kot Ghulam Muhammad"]
+        },
+        "Punjab": {
+            "Lahore": ["Model Town", "Gulberg", "Johar Town", "Township", "Raiwind"],
+            "Rawalpindi": ["Saddar", "Satellite Town", "Chaklala", "Bahria Town"],
+            "Faisalabad": ["Madina Town", "D Ground", "People Colony", "Jaranwala"],
+            "Multan": ["Cantt", "Gulgasht", "Shah Rukn-e-Alam", "Bosan Road"],
+            "Gujranwala": ["Model Town", "Satellite Town", "Wapda Town"],
+            "Sialkot": ["Cantt", "Model Town", "Daska"],
+            "Bahawalpur": ["Model Town", "Satellite Town", "Yazman"]
+        },
+        "Balochistan": {
+            "Quetta": ["Cantt", "Satellite Town", "Sariab Road", "Hazara Town"],
+            "Gwadar": ["Gwadar City", "Pasni", "Ormara"],
+            "Khuzdar": ["Khuzdar City", "Wadh", "Zehri"]
+        },
+        "Khyber Pakhtunkhwa": {
+            "Peshawar": ["University Town", "Hayatabad", "Cantt", "Saddar"],
+            "Mardan": ["Mardan City", "Takht-i-Bahi"],
+            "Abbottabad": ["Abbottabad City", "Havelian"],
+            "Swat": ["Mingora", "Kabal", "Matta"]
+        },
+        "Islamabad Capital Territory": {
+            "Islamabad": ["G-6", "G-7", "G-8", "G-9", "G-10", "F-6", "F-7", "F-8", "F-10", "I-8", "I-9", "I-10"]
+        },
+        "Gilgit-Baltistan": {
+            "Gilgit": ["Gilgit City", "Danyore"],
+            "Skardu": ["Skardu City", "Shigar"],
+            "Hunza": ["Aliabad", "Karimabad"]
+        },
+        "Azad Jammu and Kashmir": {
+            "Muzaffarabad": ["Muzaffarabad City", "Patika"],
+            "Mirpur": ["Mirpur City", "Dadyal"],
+            "Kotli": ["Kotli City", "Sehnsa"]
+        }
+    };
+    let studentLocationDataLoaded = false;
+
+    function loadStudentLocationData() {
+        if (studentLocationDataLoaded || !document.querySelector('.js-location-picker')) {
+            return Promise.resolve(studentLocationData);
+        }
+        studentLocationDataLoaded = true;
+        const dataUrl = typeof window.getAjaxTargetUrl === 'function'
+            ? window.getAjaxTargetUrl('student_locations.php?action=data')
+            : 'student_locations.php?action=data';
+        return fetch(dataUrl, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        })
+            .then(res => res.ok ? res.json() : null)
+            .then(data => {
+                if (data && data.status === 'success' && data.locations && Object.keys(data.locations).length) {
+                    studentLocationData = data.locations;
+                }
+                return studentLocationData;
+            })
+            .catch(() => studentLocationData);
+    }
+
+    function initStudentLocationPicker() {
+        const fields = document.querySelectorAll('.js-location-picker:not([data-location-ready="1"])');
+        if (!fields.length) return;
+        ensureStudentLocationModal();
+        fields.forEach(input => {
+            input.dataset.locationReady = '1';
+            input.addEventListener('click', () => openStudentLocationPicker(input.dataset.locationGroup || 'domicile'));
+            const wrap = document.createElement('div');
+            wrap.className = 'location-picker-wrap';
+            input.parentNode.insertBefore(wrap, input);
+            wrap.appendChild(input);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'location-picker-btn';
+            btn.innerHTML = '<i class="fas fa-map-marker-alt"></i>';
+            btn.title = 'Select location';
+            btn.addEventListener('click', () => openStudentLocationPicker(input.dataset.locationGroup || 'domicile'));
+            wrap.appendChild(btn);
+        });
+    }
+
+    function ensureStudentLocationModal() {
+        if (document.getElementById('studentLocationPickerModal')) return;
+        document.body.insertAdjacentHTML('beforeend', `
+            <div class="modal fade" id="studentLocationPickerModal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-xl">
+                    <div class="modal-content location-picker-modal">
+                        <div class="modal-header">
+                            <div>
+                                <h5 class="modal-title mb-1">Select Student Location</h5>
+                                <div class="text-muted small">Step 1: Province / State, Step 2: District / City, Step 3: Area / Town.</div>
+                            </div>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="location-picker-current mb-3" id="studentLocationCurrent"></div>
+                            <div class="row g-3">
+                                <div class="col-12 col-lg-4">
+                                    <div class="location-picker-panel">
+                                        <div class="location-picker-panel-title">Province / State</div>
+                                        <div id="studentLocationProvinces" class="location-picker-options"></div>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-lg-4">
+                                    <div class="location-picker-panel">
+                                        <div class="location-picker-panel-title">District / City</div>
+                                        <div id="studentLocationDistricts" class="location-picker-options"></div>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-lg-4">
+                                    <div class="location-picker-panel">
+                                        <div class="location-picker-panel-title">Area / Town</div>
+                                        <div id="studentLocationAreas" class="location-picker-options"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="location-picker-manual mt-3">
+                                <div class="location-picker-panel-title border-0 bg-transparent px-0 pt-0">Manual entry if missing from list</div>
+                                <div class="row g-2">
+                                    <div class="col-12 col-md-4">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualProvince" placeholder="Province / State">
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualDistrict" placeholder="District / City">
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualArea" placeholder="Area / Town">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer justify-content-between">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill" id="studentLocationClear">Clear</button>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                                <button type="button" class="btn btn-primary rounded-pill px-4" id="studentLocationApply">Apply Location</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `);
+    }
+
+    let activeLocationGroup = 'domicile';
+    let selectedLocation = { province: '', district: '', area: '' };
+
+    function getLocationInputs(group) {
+        const map = group === 'residential'
+            ? { province: 'residential_province', district: 'residential_city', area: 'residential_area' }
+            : { province: 'domicile_province', district: 'domicile_district', area: 'domicile_town' };
+        return {
+            province: document.querySelector(`[name="${map.province}"]`),
+            district: document.querySelector(`[name="${map.district}"]`),
+            area: document.querySelector(`[name="${map.area}"]`),
+            display: document.querySelector(`.js-location-picker[data-location-group="${group}"]`)
+        };
+    }
+
+    function formatStudentLocation(location) {
+        return [location.province, location.district, location.area].filter(Boolean).join(' / ');
+    }
+
+    function updateLocationDisplay(group) {
+        const inputs = getLocationInputs(group);
+        if (!inputs.display) return;
+        inputs.display.value = formatStudentLocation({
+            province: inputs.province?.value || '',
+            district: inputs.district?.value || '',
+            area: inputs.area?.value || ''
+        });
+    }
+
+    function openStudentLocationPicker(group) {
+        activeLocationGroup = group || 'domicile';
+        const inputs = getLocationInputs(activeLocationGroup);
+        selectedLocation = {
+            province: inputs.province?.value || '',
+            district: inputs.district?.value || '',
+            area: inputs.area?.value || ''
+        };
+        renderStudentLocationPicker();
+        syncStudentLocationManualInputs();
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('studentLocationPickerModal')).show();
+        loadStudentLocationData().then(renderStudentLocationPicker);
+    }
+
+    function optionButton(label, type, active) {
+        return `<button type="button" class="location-picker-option${active ? ' active' : ''}" data-location-type="${type}" data-location-value="${window.escapeHTML(label)}">${window.escapeHTML(label)}</button>`;
+    }
+
+    function renderStudentLocationPicker() {
+        const provincesEl = document.getElementById('studentLocationProvinces');
+        const districtsEl = document.getElementById('studentLocationDistricts');
+        const areasEl = document.getElementById('studentLocationAreas');
+        const currentEl = document.getElementById('studentLocationCurrent');
+        if (!provincesEl || !districtsEl || !areasEl || !currentEl) return;
+
+        const provinceNames = Object.keys(studentLocationData);
+        const districtNames = selectedLocation.province ? Object.keys(studentLocationData[selectedLocation.province] || {}) : [];
+        const areaNames = selectedLocation.province && selectedLocation.district
+            ? (studentLocationData[selectedLocation.province]?.[selectedLocation.district] || [])
+            : [];
+
+        provincesEl.innerHTML = provinceNames.map(name => optionButton(name, 'province', name === selectedLocation.province)).join('');
+        districtsEl.innerHTML = districtNames.length
+            ? districtNames.map(name => optionButton(name, 'district', name === selectedLocation.district)).join('')
+            : '<div class="location-picker-empty">Select province first.</div>';
+        areasEl.innerHTML = areaNames.length
+            ? areaNames.map(name => optionButton(name, 'area', name === selectedLocation.area)).join('')
+            : '<div class="location-picker-empty">Select district / city first.</div>';
+
+        currentEl.innerHTML = `
+            <span>${activeLocationGroup === 'residential' ? 'Residential' : 'Domicile'}</span>
+            <strong>${window.escapeHTML([selectedLocation.province, selectedLocation.district, selectedLocation.area].filter(Boolean).join(' / ') || 'Nothing selected')}</strong>
+        `;
+        syncStudentLocationManualInputs(false);
+    }
+
+    function syncStudentLocationManualInputs(overwriteFocused = true) {
+        const fields = {
+            province: document.getElementById('studentLocationManualProvince'),
+            district: document.getElementById('studentLocationManualDistrict'),
+            area: document.getElementById('studentLocationManualArea')
+        };
+        Object.keys(fields).forEach(key => {
+            const field = fields[key];
+            if (!field || (!overwriteFocused && document.activeElement === field)) return;
+            field.value = selectedLocation[key] || '';
+        });
+    }
+
+    function readStudentLocationManualInputs() {
+        selectedLocation = {
+            province: (document.getElementById('studentLocationManualProvince')?.value || '').trim(),
+            district: (document.getElementById('studentLocationManualDistrict')?.value || '').trim(),
+            area: (document.getElementById('studentLocationManualArea')?.value || '').trim()
+        };
+    }
+
+    document.addEventListener('click', function(event) {
+        const option = event.target.closest('.location-picker-option');
+        if (option) {
+            const type = option.dataset.locationType;
+            const value = option.dataset.locationValue || '';
+            if (type === 'province') {
+                selectedLocation = { province: value, district: '', area: '' };
+            } else if (type === 'district') {
+                selectedLocation.district = value;
+                selectedLocation.area = '';
+            } else if (type === 'area') {
+                selectedLocation.area = value;
+            }
+            renderStudentLocationPicker();
+            syncStudentLocationManualInputs();
+            return;
+        }
+
+        if (event.target.closest('#studentLocationApply')) {
+            readStudentLocationManualInputs();
+            const inputs = getLocationInputs(activeLocationGroup);
+            if (inputs.province) {
+                inputs.province.value = selectedLocation.province;
+                inputs.province.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (inputs.district) {
+                inputs.district.value = selectedLocation.district;
+                inputs.district.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (inputs.area) {
+                inputs.area.value = selectedLocation.area;
+                inputs.area.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            updateLocationDisplay(activeLocationGroup);
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('studentLocationPickerModal')).hide();
+            return;
+        }
+
+        if (event.target.closest('#studentLocationClear')) {
+            selectedLocation = { province: '', district: '', area: '' };
+            renderStudentLocationPicker();
+            syncStudentLocationManualInputs();
+        }
+    });
+
+    initStudentLocationPicker();
+    document.addEventListener('DOMContentLoaded', function () {
+        initStudentLocationPicker();
+        loadStudentLocationData();
+    });
+
     // Edit Modal Logic
     window.editStudent = function(btn) {
         const data = btn.dataset;
@@ -29,11 +332,23 @@
         document.getElementById('edit_gender').value = data.gender;
         document.getElementById('edit_dob').value = data.dob;
         document.getElementById('edit_address').value = data.address;
+        if (document.getElementById('edit_nationality')) document.getElementById('edit_nationality').value = data.nationality || '';
+        if (document.getElementById('edit_place_of_birth')) document.getElementById('edit_place_of_birth').value = data.place_of_birth || '';
+        if (document.getElementById('edit_permanent_address')) document.getElementById('edit_permanent_address').value = data.permanent_address || '';
+        if (document.getElementById('edit_domicile_province')) document.getElementById('edit_domicile_province').value = data.domicile_province || '';
+        if (document.getElementById('edit_domicile_district')) document.getElementById('edit_domicile_district').value = data.domicile_district || '';
+        if (document.getElementById('edit_domicile_town')) document.getElementById('edit_domicile_town').value = data.domicile_town || '';
+        if (document.getElementById('edit_residential_province')) document.getElementById('edit_residential_province').value = data.residential_province || '';
+        if (document.getElementById('edit_residential_city')) document.getElementById('edit_residential_city').value = data.residential_city || '';
+        if (document.getElementById('edit_residential_area')) document.getElementById('edit_residential_area').value = data.residential_area || '';
+        updateLocationDisplay('domicile');
+        updateLocationDisplay('residential');
         document.getElementById('edit_cnic').value = data.cnic;
         document.getElementById('edit_religion').value = data.religion || '';
         document.getElementById('edit_admission_form_no').value = data.admission_form_no || '';
         document.getElementById('edit_class_name').value = data.class;
         document.getElementById('edit_section').value = data.section;
+        if (document.getElementById('edit_shift')) document.getElementById('edit_shift').value = data.shift || 'Morning';
         document.getElementById('edit_department_id').value = data.department;
         window.filterTechByDept(data.department, 'editStudentForm');
         document.getElementById('edit_technology_id').value = data.technology;

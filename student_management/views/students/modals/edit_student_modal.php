@@ -67,6 +67,14 @@
                             <input type="text" class="form-control-pro" name="section" id="edit_section" placeholder="e.g. A">
                         </div>
                         <div class="col-md-4">
+                            <label class="form-label-pro">Shift</label>
+                            <select class="form-select rounded-3" name="shift" id="edit_shift">
+                                <option value="Morning">Morning</option>
+                                <option value="Evening">Evening</option>
+                                <option value="Weekend">Weekend</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label-pro">Gender</label>
                             <select class="form-select rounded-3" name="gender" id="edit_gender">
                                 <option value="">Select...</option>
@@ -79,6 +87,14 @@
                         <div class="col-md-4">
                             <label class="form-label-pro">Date of Birth</label>
                             <input type="date" class="form-control-pro" name="dob" id="edit_dob">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Nationality</label>
+                            <input type="text" class="form-control-pro" name="nationality" id="edit_nationality" placeholder="e.g. Pakistani">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label-pro">Place of Birth</label>
+                            <input type="text" class="form-control-pro" name="place_of_birth" id="edit_place_of_birth" placeholder="City / town">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label-pro">CNIC / ID Card</label>
@@ -139,6 +155,24 @@
                         <div class="col-12">
                             <label class="form-label-pro">Residential Address</label>
                             <input type="text" class="form-control-pro" name="address" id="edit_address">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-pro">Domicile Location</label>
+                            <input type="text" class="form-control-pro js-location-picker" data-location-group="domicile" id="edit_domicile_location_display" placeholder="Click to select province, district/city, and area/town" readonly>
+                            <input type="hidden" name="domicile_province" id="edit_domicile_province">
+                            <input type="hidden" name="domicile_district" id="edit_domicile_district">
+                            <input type="hidden" name="domicile_town" id="edit_domicile_town">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-pro">Residential Location</label>
+                            <input type="text" class="form-control-pro js-location-picker" data-location-group="residential" id="edit_residential_location_display" placeholder="Click to select province, city, and area" readonly>
+                            <input type="hidden" name="residential_province" id="edit_residential_province">
+                            <input type="hidden" name="residential_city" id="edit_residential_city">
+                            <input type="hidden" name="residential_area" id="edit_residential_area">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label-pro">Permanent Address</label>
+                            <input type="text" class="form-control-pro" name="permanent_address" id="edit_permanent_address">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label-pro">Created At</label>

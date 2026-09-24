@@ -14,6 +14,7 @@
     const techSelect = document.getElementById('create_technology_id');
     const classSelect = document.getElementById('create_class_name');
     const sectionSelect = document.getElementById('create_section');
+    const shiftSelect = document.getElementById('create_shift');
     const rollNoInput = document.getElementById('create_roll_no');
     const oldRollNoInput = document.getElementById('create_old_roll_no');
     const rollNumberHint = document.getElementById('rollNumberHint');
@@ -77,7 +78,6 @@
             techSelect.value = "";
         }
 
-        selectFirstRealOption(techSelect);
         scheduleRollPreview();
     }
 
@@ -93,8 +93,6 @@
     selectFirstRealOption(deptSelect);
     if (deptSelect && deptSelect.value) {
         filterTechByDept(deptSelect.value);
-    } else {
-        selectFirstRealOption(techSelect);
     }
 
     function refreshSectionsForClass() {
@@ -132,6 +130,9 @@
     if (techSelect) {
         techSelect.addEventListener('change', scheduleRollPreview);
     }
+    if (shiftSelect) {
+        shiftSelect.addEventListener('change', scheduleRollPreview);
+    }
 
     function scheduleRollPreview() {
         if (!rollNoInput) return;
@@ -152,11 +153,12 @@
         const className = classSelect ? classSelect.value : '';
         const section = sectionSelect ? sectionSelect.value : '';
         const technologyId = (techSelect && techSelect.value) ? techSelect.value : (window.USER_TECH_ID || '');
+        const shift = shiftSelect ? (shiftSelect.value || 'Morning') : 'Morning';
 
         if (!className || !section || !technologyId) {
             rollNoInput.value = '';
             if (oldRollNoInput) oldRollNoInput.value = '';
-            setRollHint('Select class, section, and program to generate the next roll number.', false);
+            setRollHint('Select class, section, technology, and shift to generate the next roll number.', false);
             return;
         }
 
@@ -166,7 +168,7 @@
         fd.append('class_name', className);
         fd.append('section', section);
         fd.append('technology_id', technologyId);
-        fd.append('shift', 'Morning');
+        fd.append('shift', shift);
         fd.append('admission_type', 'regular');
 
         setRollHint('Generating next roll number...', false);
@@ -214,6 +216,62 @@
         }
     }
 
+    function setVoucherField(selector, value) {
+        const el = document.querySelector(selector);
+        if (!el || !value) return;
+        el.value = value;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function lockVoucherField(selector) {
+        const el = document.querySelector(selector);
+        if (!el) return;
+        el.classList.add('bg-light');
+        el.dataset.voucherLocked = '1';
+        if (el.tagName === 'SELECT') {
+            el.disabled = true;
+            let mirror = form.querySelector(`input[type="hidden"][data-voucher-lock-mirror="${el.name}"]`);
+            if (!mirror) {
+                mirror = document.createElement('input');
+                mirror.type = 'hidden';
+                mirror.name = el.name;
+                mirror.dataset.voucherLockMirror = el.name;
+                form.appendChild(mirror);
+            }
+            mirror.value = el.value;
+            return;
+        }
+        el.readOnly = true;
+    }
+
+    function applyAdmissionVoucherData(voucher) {
+        if (!voucher) return;
+
+        setVoucherField('[name="name"]', voucher.candidate_name || '');
+        setVoucherField('[name="father_name"]', voucher.father_name || '');
+        setVoucherField('[name="phone"]', voucher.phone || '');
+
+        const voucherTechId = (voucher.technology_id || '').toString();
+        if (voucherTechId && techSelect) {
+            const techOption = Array.from(techSelect.options).find(opt => opt.value === voucherTechId);
+            if (techOption) {
+                const deptId = techOption.getAttribute('data-dept') || '';
+                if (deptSelect && deptId) {
+                    deptSelect.value = deptId;
+                    filterTechByDept(deptId);
+                }
+                techSelect.value = voucherTechId;
+                techSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+
+        lockVoucherField('[name="admission_form_no"]');
+        lockVoucherField('[name="name"]');
+        lockVoucherField('[name="father_name"]');
+        lockVoucherField('[name="phone"]');
+    }
+
     function checkAdmissionVoucher() {
         if (!admissionFormNoInput || !form) return;
         const voucherNo = admissionFormNoInput.value.trim();
@@ -241,6 +299,9 @@
             setVoucherHint(data.message || 'Unable to check voucher.', state);
             admissionFormNoInput.classList.toggle('is-valid', state === 'paid');
             admissionFormNoInput.classList.toggle('is-invalid', ['unpaid', 'used', 'not_found', 'cancelled', 'error'].includes(state));
+            if (state === 'paid') {
+                applyAdmissionVoucherData(data.voucher || null);
+            }
         })
         .catch(() => {
             setVoucherHint('Unable to check voucher. Please try again.', 'error');

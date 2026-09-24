@@ -15,6 +15,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 require_once('../includes/app_context.php');
 require_once('../includes/FeeService.php');
+require_once('../includes/AdmissionFormVoucherService.php');
 
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
@@ -44,6 +45,7 @@ try {
 
 // Delegate Data Assembly to FeeService
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
+$admissionFormVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
 $sms_settings = $feeService->getFinanceSettings();
 
 $is_email_enabled = !((isset($_ENV['SMTP_ENABLED']) && $_ENV['SMTP_ENABLED'] === 'false') || (isset($_ENV['SMTP_FINANCE']) && $_ENV['SMTP_FINANCE'] === 'false'));
@@ -91,6 +93,19 @@ $q_inv             = $overview['q_inv'];
 $f_sess            = $overview['f_sess'];
 $f_status          = $overview['f_status'];
 $filter_dt         = $overview['filter_dt'];
+$admissionVoucherStatus = in_array($f_status, ['paid', 'unpaid'], true) ? $f_status : 'all';
+$admissionVoucherSession = trim((string)($q_inv ?? '')) !== ''
+    ? ''
+    : ((($_GET['f_sess'] ?? '') === 'all') ? '' : ($_GET['f_sess'] ?? ''));
+$admission_form_vouchers = in_array($f_status, ['all', '', 'paid', 'unpaid'], true)
+    ? $admissionFormVoucherService->list([
+        'q' => $_GET['q_inv'] ?? '',
+        'status' => $admissionVoucherStatus,
+        'session_id' => $admissionVoucherSession,
+    ])
+    : [];
+$admission_voucher_options = $admissionFormVoucherService->getFilterOptions();
+$admission_voucher_today = (new DateTime('now', $inst_tz))->format('Y-m-d');
 $feeInvoicesJsFile = __DIR__ . '/assets/js/fee_invoices.js';
 $feeInvoicesJsVersion = getAssetVersion() . '_' . (file_exists($feeInvoicesJsFile) ? filemtime($feeInvoicesJsFile) : '1');
 

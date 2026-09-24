@@ -88,6 +88,8 @@ if (!function_exists('getCleanModuleRoute')) {
             'expense_management'        => 'expense-management',
             'fee_invoices'              => 'invoices',
             'admission_form_vouchers'   => 'admission-form-vouchers',
+            'admission_reports'         => 'admission-reports',
+            'student_locations'         => 'admission-locations',
             'fee_reports'               => 'fee-reports',
             'finance_settings'          => 'finance-settings',
             'finance_help'              => 'finance-help',

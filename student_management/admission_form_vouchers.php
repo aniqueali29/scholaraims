@@ -252,8 +252,8 @@ if (empty($_GET['ajax'])):
                                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                                         <input type="hidden" name="action" value="mark_paid">
                                         <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
-                                        <button class="btn btn-sm btn-outline-success rounded-circle" type="submit" title="Mark paid">
-                                            <i class="fas fa-check"></i>
+                                        <button class="btn btn-sm btn-success rounded-pill px-3" type="submit" title="Collect form fee">
+                                            <i class="fas fa-cash-register me-1"></i> Collect
                                         </button>
                                     </form>
                                 <?php endif; ?>

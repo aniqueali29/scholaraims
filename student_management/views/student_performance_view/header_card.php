@@ -71,12 +71,29 @@ if (!empty($student_tok)) {
                             </div>
                         </div>
                         <div class="d-flex flex-wrap justify-content-center justify-content-md-end gap-2 flex-shrink-0 pt-1">
-                            <a href="<?php echo htmlspecialchars($print_dossier_url); ?>" target="_blank" class="btn btn-primary btn-sm rounded-pill px-3 py-2 shadow-sm border-0 fw-semibold text-nowrap" id="btnPrintDossierHeader" title="Print Official Academic Dossier / Report Card">
-                                <i class="fas fa-print me-1"></i> Print Dossier
-                            </a>
-                            <button type="button" class="btn btn-success btn-sm rounded-pill px-3 py-2 shadow-sm border-0 fw-semibold text-nowrap" id="btnExportPerfData" data-student-id="<?php echo (int)$student_id; ?>">
-                                <i class="fas fa-file-excel me-1"></i> Export Data
-                            </button>
+                            <div class="dropdown">
+                                <button class="btn btn-primary btn-sm rounded-pill px-3 py-2 shadow-sm border-0 fw-semibold text-nowrap dropdown-toggle" type="button" id="btnExportStudentFile" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <i class="fas fa-file-export me-1"></i> Export
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="btnExportStudentFile">
+                                    <li>
+                                        <a href="<?php echo htmlspecialchars($print_dossier_url); ?>" target="_blank" class="dropdown-item">
+                                            <i class="fas fa-file-pdf me-2 text-danger"></i> PDF
+                                        </a>
+                                    </li>
+                                    <li>
+                                        <form method="POST" action="preview" target="scholaraims_student_record_preview" class="m-0">
+                                            <input type="hidden" name="source" value="student_record">
+                                            <input type="hidden" name="doc_type" value="csv">
+                                            <input type="hidden" name="student_id" value="<?php echo (int)$student_id; ?>">
+                                            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                                            <button type="submit" class="dropdown-item">
+                                                <i class="fas fa-file-csv me-2 text-success"></i> CSV
+                                            </button>
+                                        </form>
+                                    </li>
+                                </ul>
+                            </div>
                             <a href="<?php echo htmlspecialchars($back_url); ?>" class="btn btn-light btn-sm rounded-pill px-3 py-2 shadow-sm border-0 fw-bold text-dark text-nowrap js-btn-load-module" data-module="<?php echo htmlspecialchars($back_module); ?>">
                                 <i class="fas fa-arrow-left me-1"></i> <?php echo htmlspecialchars($back_label); ?>
                             </a>

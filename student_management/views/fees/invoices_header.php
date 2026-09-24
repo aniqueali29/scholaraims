@@ -22,6 +22,9 @@ if (!defined('CSP_NONCE')) exit;
         <button class="btn btn-primary rounded-pill shadow-sm px-3 px-md-4 text-nowrap d-inline-flex align-items-center gap-2 invoice-btn-create" data-fee-action="show-create-invoice-modal" data-tour="inv-btn-create">
             <i class="fas fa-plus"></i><span>Create Invoice</span>
         </button>
+        <button class="btn btn-outline-primary rounded-pill shadow-sm px-3 px-md-4 text-nowrap d-inline-flex align-items-center gap-2" data-fee-action="show-admission-voucher-modal">
+            <i class="fas fa-file-signature"></i><span>Form Voucher</span>
+        </button>
         <button class="btn btn-outline-primary rounded-pill shadow-sm px-3 px-md-4 text-nowrap d-inline-flex align-items-center gap-2 invoice-btn-bulk" data-fee-action="show-bulk-modal" data-tour="inv-btn-bulk">
             <i class="fas fa-magic"></i><span>Bulk Tool Kits</span>
         </button>

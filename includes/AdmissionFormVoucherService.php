@@ -195,6 +195,57 @@ class AdmissionFormVoucherService {
             : ['status' => 'error', 'message' => 'Voucher not found.'];
     }
 
+    public function findByRef(string $ref): array {
+        $ref = substr(trim($ref), 0, 50);
+        if ($ref === '') {
+            return ['status' => 'error', 'message' => 'Enter an Admission Form Voucher #.'];
+        }
+
+        $searchId = (int)str_replace('#', '', $ref);
+        $stmt = $this->conn->prepare("
+            SELECT v.*, s.session_name, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS technology_name,
+                   st.name AS linked_student_name, st.roll_no AS linked_roll_no
+            FROM admission_form_vouchers v
+            LEFT JOIN academic_sessions s ON s.id = v.session_id AND s.institution_id = v.institution_id
+            LEFT JOIN technologies t ON t.id = v.technology_id
+            LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
+            LEFT JOIN students st ON st.id = v.student_id AND st.institution_id = v.institution_id
+            WHERE v.institution_id = ? AND (v.id = ? OR v.voucher_no = ?)
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Unable to search admission form voucher.'];
+        }
+        $stmt->bind_param("iis", $this->institutionId, $searchId, $ref);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$row) {
+            return ['status' => 'error', 'message' => 'Admission Form Voucher not found.'];
+        }
+
+        return ['status' => 'success', 'voucher' => $row];
+    }
+
+    public function collectByRef(string $ref, string $userEmail): array {
+        $found = $this->findByRef($ref);
+        if (($found['status'] ?? '') !== 'success') {
+            return $found;
+        }
+
+        $voucher = $found['voucher'];
+        $status = strtolower((string)($voucher['status'] ?? ''));
+        if ($status === 'paid') {
+            return ['status' => 'error', 'message' => 'Admission Form Voucher is already paid.'];
+        }
+        if ($status === 'cancelled') {
+            return ['status' => 'error', 'message' => 'Admission Form Voucher is cancelled.'];
+        }
+
+        return $this->markPaid((int)$voucher['id'], $userEmail);
+    }
+
     public function checkVoucherNo(string $voucherNo): array {
         $voucherNo = substr(trim($voucherNo), 0, 50);
         if ($voucherNo === '') {
@@ -202,7 +253,8 @@ class AdmissionFormVoucherService {
         }
 
         $stmt = $this->conn->prepare("
-            SELECT v.id, v.voucher_no, v.status, v.student_id, v.candidate_name, v.amount, v.paid_amount,
+            SELECT v.id, v.voucher_no, v.status, v.student_id, v.session_id, v.technology_id,
+                   v.candidate_name, v.father_name, v.phone, v.amount, v.paid_amount,
                    st.name AS linked_student_name, st.roll_no AS linked_roll_no
             FROM admission_form_vouchers v
             LEFT JOIN students st ON st.id = v.student_id AND st.institution_id = v.institution_id
@@ -227,7 +279,20 @@ class AdmissionFormVoucherService {
             return ['status' => 'used', 'message' => 'Already used' . ($label !== '' ? ': ' . $label : '.')];
         }
         if ($status === 'paid') {
-            return ['status' => 'paid', 'message' => 'Paid and ready for admission.'];
+            return [
+                'status' => 'paid',
+                'message' => 'Paid and ready for admission.',
+                'voucher' => [
+                    'voucher_no' => (string)$row['voucher_no'],
+                    'candidate_name' => (string)($row['candidate_name'] ?? ''),
+                    'father_name' => (string)($row['father_name'] ?? ''),
+                    'phone' => (string)($row['phone'] ?? ''),
+                    'session_id' => (int)($row['session_id'] ?? 0),
+                    'technology_id' => (int)($row['technology_id'] ?? 0),
+                    'amount' => (float)($row['amount'] ?? 0),
+                    'paid_amount' => (float)($row['paid_amount'] ?? 0),
+                ],
+            ];
         }
         if ($status === 'cancelled') {
             return ['status' => 'cancelled', 'message' => 'This voucher is cancelled.'];

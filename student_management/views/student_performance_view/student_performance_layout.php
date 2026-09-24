@@ -34,6 +34,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <!-- Header Demographic Dossier Card -->
     <?php include __DIR__ . '/header_card.php'; ?>
 
+    <!-- Student Admission & Physical Record Details -->
+    <?php include __DIR__ . '/student_record_details.php'; ?>
+
     <!-- 4 Overview KPI Cards -->
     <?php include __DIR__ . '/kpis.php'; ?>
 

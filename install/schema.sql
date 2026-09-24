@@ -2375,9 +2375,30 @@ CREATE TABLE `students` (
   `father_cnic` varchar(20) DEFAULT NULL,
   `father_profession` varchar(100) DEFAULT NULL,
   `religion` varchar(50) DEFAULT NULL,
+  `nationality` varchar(50) DEFAULT NULL,
   `gender` enum('Male','Female','Other') DEFAULT NULL,
   `dob` date DEFAULT NULL,
+  `place_of_birth` varchar(100) DEFAULT NULL,
   `address` text DEFAULT NULL,
+  `permanent_address` text DEFAULT NULL,
+  `domicile_province` varchar(100) DEFAULT NULL,
+  `domicile_district` varchar(100) DEFAULT NULL,
+  `domicile_town` varchar(100) DEFAULT NULL,
+  `residential_province` varchar(100) DEFAULT NULL,
+  `residential_city` varchar(100) DEFAULT NULL,
+  `residential_area` varchar(150) DEFAULT NULL,
+  `ssc_exam_passed` varchar(50) DEFAULT NULL,
+  `ssc_board` varchar(100) DEFAULT NULL,
+  `ssc_roll_no` varchar(50) DEFAULT NULL,
+  `ssc_passing_year` varchar(10) DEFAULT NULL,
+  `ssc_marks_obtained` varchar(20) DEFAULT NULL,
+  `ssc_total_marks` varchar(20) DEFAULT NULL,
+  `ssc_grade` varchar(50) DEFAULT NULL,
+  `docs_provisional_certificate` tinyint(1) NOT NULL DEFAULT 0,
+  `docs_marks_sheet` tinyint(1) NOT NULL DEFAULT 0,
+  `docs_photographs` tinyint(1) NOT NULL DEFAULT 0,
+  `docs_cnic_bform` tinyint(1) NOT NULL DEFAULT 0,
+  `docs_migration_certificate` tinyint(1) NOT NULL DEFAULT 0,
   `cnic` varchar(20) DEFAULT NULL,
   `email` varchar(100) DEFAULT NULL,
   `student_image` varchar(255) DEFAULT 'placeholder.png',
@@ -2397,6 +2418,27 @@ CREATE TABLE `students` (
   `parent_phone` varchar(20) DEFAULT NULL,
   `fee_plan_id` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `student_location_options`
+--
+
+CREATE TABLE `student_location_options` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `province` varchar(100) NOT NULL,
+  `district` varchar(100) NOT NULL,
+  `area` varchar(150) NOT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NULL DEFAULT NULL ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_student_location_option` (`institution_id`,`province`,`district`,`area`),
+  KEY `idx_student_location_institution_active` (`institution_id`,`is_active`),
+  CONSTRAINT `fk_student_location_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 

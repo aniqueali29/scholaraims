@@ -98,6 +98,91 @@ if (!defined('CSP_NONCE')) exit;
                     <button type="submit" class="btn btn-success w-100 rounded-pill py-2 fw-bold" id="findVoucherBtn">Find &amp; Collect</button>
                     <div id="voucherLookupMsg" class="mt-3 text-center small fw-bold"></div>
                 </form>
+                <div id="admissionVoucherCollectBox" class="d-none mt-4 p-3 rounded-4 border bg-light">
+                    <div class="small text-muted fw-bold text-uppercase mb-1">Admission Form Voucher</div>
+                    <div class="fw-bold text-dark" id="admissionVoucherCandidate">—</div>
+                    <div class="small text-muted mb-3" id="admissionVoucherMeta">—</div>
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="small text-muted">Amount</span>
+                        <span class="fw-bold text-dark" id="admissionVoucherAmount"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</span>
+                    </div>
+                    <button type="button" class="btn btn-success w-100 rounded-pill fw-bold" id="collectAdmissionVoucherBtn" data-fee-action="collect-admission-voucher">
+                        <i class="fas fa-check-circle me-1"></i> Collect Form Fee
+                    </button>
+                    <div class="small text-muted text-center mt-2">This records payment on the Admission Form Voucher, not a student fee invoice.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Create Admission Form Voucher Modal -->
+<div class="modal fade" id="createAdmissionVoucherModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold"><i class="fas fa-file-signature me-2 text-primary"></i>Create Admission Voucher</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <form id="createAdmissionVoucherForm" method="POST" data-ajax-self="true" data-fee-submit="submit-admission-voucher">
+                    <input type="hidden" name="action" value="create_admission_form_voucher">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="hidden" name="issue_date" value="<?php echo htmlspecialchars($admission_voucher_today ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>">
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Candidate Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control rounded-pill px-4" name="candidate_name" maxlength="150" required>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Father Name</label>
+                            <input type="text" class="form-control rounded-pill px-4" name="father_name" maxlength="150">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Phone</label>
+                            <input type="text" class="form-control rounded-pill px-4" name="phone" maxlength="40">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Session</label>
+                            <select class="form-select rounded-pill px-4" name="session_id">
+                                <?php foreach (($admission_voucher_options['sessions'] ?? []) as $session): ?>
+                                    <option value="<?php echo (int)$session['id']; ?>" <?php echo !empty($session['is_active']) ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars((string)$session['session_name'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Technology</label>
+                            <select class="form-select rounded-pill px-4" name="technology_id">
+                                <option value="">Optional</option>
+                                <?php foreach (($admission_voucher_options['technologies'] ?? []) as $technology): ?>
+                                    <option value="<?php echo (int)$technology['id']; ?>"><?php echo htmlspecialchars((string)$technology['name'], ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Amount</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-white"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?></span>
+                                <input type="number" step="0.01" min="1" class="form-control" name="amount" value="1000" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold">Due Date</label>
+                            <input type="date" class="form-control" name="due_date" value="<?php echo htmlspecialchars($admission_voucher_today ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-bold">Notes</label>
+                            <input type="text" class="form-control rounded-pill px-4" name="notes" maxlength="255" placeholder="Optional">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fw-bold mt-4">
+                        <i class="fas fa-save me-1"></i> Create Voucher
+                    </button>
+                </form>
             </div>
         </div>
     </div>

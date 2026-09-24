@@ -274,7 +274,14 @@ class PerformanceService {
      */
     public static function getStudentPerformanceDossier(mysqli $conn, int $student_id, int $institution_id): ?array {
         // 1. Student demographic profile
-        $stmt = $conn->prepare("SELECT * FROM students WHERE id = ? AND institution_id = ?");
+        $stmt = $conn->prepare("
+            SELECT s.*, t.name AS technology_name, d.name AS department_name, sess.session_name
+            FROM students s
+            LEFT JOIN technologies t ON s.technology_id = t.id
+            LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
+            LEFT JOIN academic_sessions sess ON s.session_id = sess.id AND sess.institution_id = s.institution_id
+            WHERE s.id = ? AND s.institution_id = ?
+        ");
         if (!$stmt) return null;
         $stmt->bind_param("ii", $student_id, $institution_id);
         $stmt->execute();

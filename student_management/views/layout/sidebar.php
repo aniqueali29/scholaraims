@@ -51,6 +51,13 @@ $can_see_registration_records = isModuleEnabled('registration', $institution) &&
 $can_see_registration_form = isModuleEnabled('registration', $institution) && checkPermission('registration_form');
 $show_online_admissions = ($can_see_registration_records || $can_see_registration_form);
 
+// 6a. Admission Operations
+$can_see_admission_students = $can_add_students;
+$can_see_admission_vouchers = $has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true));
+$can_see_admission_reports = $can_see_admission_students || $can_see_admission_vouchers || $can_see_registration_records || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
+$can_see_admission_locations = $can_see_admission_students || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true);
+$show_admission = ($can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_reports || $can_see_admission_locations);
+
 // 7. Exams & IDs
 $can_see_roll_numbers = (checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true));
 $can_see_admit_cards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder');
@@ -156,14 +163,6 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="students.php" data-module="students.php">
                         <span><i class="ti ti-users"></i></span>
                         <span class="hide-menu">Students</span>
-                      </a>
-                    </li>
-                  <?php endif; ?>
-                  <?php if ($can_add_students): ?>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="students/create" data-module="student_create.php">
-                        <span><i class="ti ti-user-plus"></i></span>
-                        <span class="hide-menu">Add Student</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -300,9 +299,56 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
             <?php endif; ?>
 
             <!-- Category: Campus Management -->
-            <?php if ($show_finance || $show_online_admissions || $show_identity || $show_library || $show_communication): ?>
+            <?php if ($show_admission || $show_finance || $show_online_admissions || $show_identity || $show_library || $show_communication): ?>
               <li class="nav-small-cap">
                 <span class="hide-menu">Campus Management</span>
+              </li>
+            <?php endif; ?>
+
+            <!-- Admission -->
+            <?php if ($show_admission): ?>
+              <li class="sidebar-item has-submenu">
+                <a class="sidebar-link has-arrow" href="javascript:void(0)" aria-expanded="false" data-group="admission">
+                  <span class="sidebar-icon">
+                    <i class="ti ti-user-check"></i>
+                  </span>
+                  <span class="hide-menu">Admission</span>
+                  <i class="ti ti-chevron-right submenu-arrow"></i>
+                </a>
+                <ul aria-expanded="false" class="collapse first-level" id="submenu-admission">
+                  <?php if ($can_see_admission_students): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="students/create" data-module="student_create.php">
+                        <span><i class="ti ti-user-plus"></i></span>
+                        <span class="hide-menu">Add Student</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_admission_vouchers): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="admission_form_vouchers.php" data-module="admission_form_vouchers.php">
+                        <span><i class="ti ti-file-invoice"></i></span>
+                        <span class="hide-menu">Form Vouchers</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_admission_reports): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="admission_reports.php" data-module="admission_reports.php">
+                        <span><i class="ti ti-report-analytics"></i></span>
+                        <span class="hide-menu">Reports</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_admission_locations): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="admission-locations" data-module="student_locations.php">
+                        <span><i class="ti ti-map-pin"></i></span>
+                        <span class="hide-menu">Locations</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                </ul>
               </li>
             <?php endif; ?>
 
@@ -346,12 +392,6 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="fee_invoices.php" data-module="fee_invoices.php">
                         <span><i class="ti ti-file-invoice"></i></span>
                         <span class="hide-menu">Invoices</span>
-                      </a>
-                    </li>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="admission_form_vouchers.php" data-module="admission_form_vouchers.php">
-                        <span><i class="ti ti-file-dollar"></i></span>
-                        <span class="hide-menu">Form Vouchers</span>
                       </a>
                     </li>
                   <?php endif; ?>

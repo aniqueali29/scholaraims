@@ -188,6 +188,7 @@ class StudentService {
         $parent_phone = substr(trim($postData['parent_phone'] ?? ''), 0, 20);
         $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
         $section = trim($postData['section'] ?? '');
+        $shift = trim($postData['shift'] ?? 'Morning');
         $gender = trim($postData['gender'] ?? '');
         $dob = !empty($postData['dob']) ? $postData['dob'] : null;
         $address = trim($postData['address'] ?? '');
@@ -231,6 +232,21 @@ class StudentService {
             $concession_type = 'None';
         }
 
+        $admissionVoucher = null;
+        if ($admission_form_no !== '') {
+            $voucherCheck = $this->validateAdmissionFormVoucher($admission_form_no, null, true);
+            if (($voucherCheck['status'] ?? '') !== 'success') {
+                return ['status' => 'error', 'message' => $voucherCheck['message'] ?? 'Admission form voucher is not valid.'];
+            }
+            $admissionVoucher = $voucherCheck['voucher'];
+            $student_name = trim((string)($admissionVoucher['candidate_name'] ?? $student_name));
+            $father_name = substr(trim((string)($admissionVoucher['father_name'] ?? $father_name)), 0, 255);
+            $phone = substr(trim((string)($admissionVoucher['phone'] ?? $phone)), 0, 20);
+            if (!empty($admissionVoucher['technology_id'])) {
+                $technology_id = (int)$admissionVoucher['technology_id'];
+            }
+        }
+
         if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
             return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
         }
@@ -241,6 +257,9 @@ class StudentService {
             $gender = null;
         } elseif (!in_array($gender, ['Male', 'Female', 'Other'], true)) {
             return ['status' => 'error', 'message' => 'Invalid gender selected.'];
+        }
+        if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
+            $shift = 'Morning';
         }
 
         // Image Upload
@@ -272,15 +291,6 @@ class StudentService {
 
         $this->conn->begin_transaction();
         try {
-            $admissionVoucher = null;
-            if ($admission_form_no !== '') {
-                $voucherCheck = $this->validateAdmissionFormVoucher($admission_form_no, null, true);
-                if (($voucherCheck['status'] ?? '') !== 'success') {
-                    throw new Exception($voucherCheck['message'] ?? 'Admission form voucher is not valid.');
-                }
-                $admissionVoucher = $voucherCheck['voucher'];
-            }
-
             if (!empty($postData['roll_auto']) || (!isset($postData['roll_no']) && empty($roll_no))) {
                 $rollService = new RollNumberService($this->conn, $this->institutionId);
                 $rollGen = $rollService->generateRollNumber([
@@ -362,6 +372,10 @@ class StudentService {
             }
             $student_id = (int)$this->conn->insert_id;
             $stmt->close();
+
+            if ($this->hasAdmissionFormFieldInput($postData)) {
+                $this->saveAdmissionFormFields($student_id, $this->normalizeAdmissionFormFields($postData));
+            }
 
             if ($admissionVoucher) {
                 $this->linkAdmissionFormVoucher((int)$admissionVoucher['id'], $student_id);
@@ -624,17 +638,21 @@ class StudentService {
                 $admissionVoucher = $voucherCheck['voucher'];
             }
 
-            $sql = "UPDATE students SET name=?, father_name=?, father_cnic=?, father_profession=?, religion=?, admission_form_no=?, email=?, phone=?, parent_phone=?, class_name=?, section=?, roll_no=?, gender=?, dob=?, address=?, cnic=?, technology_id=?, fee_plan_id=?, student_image=? WHERE id=? AND institution_id=?";
+            $sql = "UPDATE students SET name=?, father_name=?, father_cnic=?, father_profession=?, religion=?, admission_form_no=?, email=?, phone=?, parent_phone=?, class_name=?, section=?, roll_no=?, gender=?, dob=?, address=?, cnic=?, technology_id=?, shift=?, fee_plan_id=?, student_image=? WHERE id=? AND institution_id=?";
             $stmt = $this->conn->prepare($sql);
-            $stmt->bind_param("ssssssssssssssssiisii",
+            $stmt->bind_param("ssssssssssssssssisisii",
                 $student_name, $father_name, $father_cnic, $father_profession, $religion, $admission_form_no,
                 $student_email, $phone, $parent_phone, $class_name, $section, $roll_no, $gender, $dob, $address, $cnic,
-                $technology_id, $fee_plan_id, $student_image, $student_id, $this->institutionId
+                $technology_id, $shift, $fee_plan_id, $student_image, $student_id, $this->institutionId
             );
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error);
             }
             $stmt->close();
+
+            if ($this->hasAdmissionFormFieldInput($postData)) {
+                $this->saveAdmissionFormFields($student_id, $this->normalizeAdmissionFormFields($postData));
+            }
 
             if ($currFormNo !== $admission_form_no) {
                 if ($currFormNo !== '') {
@@ -712,6 +730,98 @@ class StudentService {
         }
     }
 
+    private function normalizeAdmissionFormFields(array $postData): array {
+        return [
+            'nationality' => substr(trim((string)($postData['nationality'] ?? '')), 0, 50),
+            'place_of_birth' => substr(trim((string)($postData['place_of_birth'] ?? '')), 0, 100),
+            'permanent_address' => trim((string)($postData['permanent_address'] ?? '')),
+            'domicile_province' => substr(trim((string)($postData['domicile_province'] ?? '')), 0, 100),
+            'domicile_district' => substr(trim((string)($postData['domicile_district'] ?? '')), 0, 100),
+            'domicile_town' => substr(trim((string)($postData['domicile_town'] ?? '')), 0, 100),
+            'residential_province' => substr(trim((string)($postData['residential_province'] ?? '')), 0, 100),
+            'residential_city' => substr(trim((string)($postData['residential_city'] ?? '')), 0, 100),
+            'residential_area' => substr(trim((string)($postData['residential_area'] ?? '')), 0, 150),
+            'ssc_exam_passed' => substr(trim((string)($postData['ssc_exam_passed'] ?? '')), 0, 50),
+            'ssc_board' => substr(trim((string)($postData['ssc_board'] ?? '')), 0, 100),
+            'ssc_roll_no' => substr(trim((string)($postData['ssc_roll_no'] ?? '')), 0, 50),
+            'ssc_passing_year' => substr(trim((string)($postData['ssc_passing_year'] ?? '')), 0, 10),
+            'ssc_marks_obtained' => substr(trim((string)($postData['ssc_marks_obtained'] ?? '')), 0, 20),
+            'ssc_total_marks' => substr(trim((string)($postData['ssc_total_marks'] ?? '')), 0, 20),
+            'ssc_grade' => substr(trim((string)($postData['ssc_grade'] ?? '')), 0, 50),
+            'docs_provisional_certificate' => !empty($postData['docs_provisional_certificate']) ? 1 : 0,
+            'docs_marks_sheet' => !empty($postData['docs_marks_sheet']) ? 1 : 0,
+            'docs_photographs' => !empty($postData['docs_photographs']) ? 1 : 0,
+            'docs_cnic_bform' => !empty($postData['docs_cnic_bform']) ? 1 : 0,
+            'docs_migration_certificate' => !empty($postData['docs_migration_certificate']) ? 1 : 0,
+        ];
+    }
+
+    private function hasAdmissionFormFieldInput(array $postData): bool {
+        foreach ([
+            'nationality', 'place_of_birth', 'permanent_address',
+            'domicile_province', 'domicile_district', 'domicile_town',
+            'residential_province', 'residential_city', 'residential_area',
+            'ssc_exam_passed', 'ssc_board', 'ssc_roll_no', 'ssc_passing_year',
+            'ssc_marks_obtained', 'ssc_total_marks', 'ssc_grade',
+            'docs_provisional_certificate', 'docs_marks_sheet', 'docs_photographs',
+            'docs_cnic_bform', 'docs_migration_certificate',
+        ] as $field) {
+            if (array_key_exists($field, $postData)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function saveAdmissionFormFields(int $studentId, array $fields): void {
+        $stmt = $this->conn->prepare("
+            UPDATE students SET
+                nationality = ?, place_of_birth = ?, permanent_address = ?,
+                domicile_province = ?, domicile_district = ?, domicile_town = ?,
+                residential_province = ?, residential_city = ?, residential_area = ?,
+                ssc_exam_passed = ?, ssc_board = ?, ssc_roll_no = ?, ssc_passing_year = ?,
+                ssc_marks_obtained = ?, ssc_total_marks = ?, ssc_grade = ?,
+                docs_provisional_certificate = ?, docs_marks_sheet = ?, docs_photographs = ?,
+                docs_cnic_bform = ?, docs_migration_certificate = ?
+            WHERE id = ? AND institution_id = ?
+        ");
+        if (!$stmt) {
+            throw new RuntimeException('Unable to prepare admission form fields: ' . $this->conn->error);
+        }
+        $stmt->bind_param(
+            "ssssssssssssssssiiiiiii",
+            $fields['nationality'],
+            $fields['place_of_birth'],
+            $fields['permanent_address'],
+            $fields['domicile_province'],
+            $fields['domicile_district'],
+            $fields['domicile_town'],
+            $fields['residential_province'],
+            $fields['residential_city'],
+            $fields['residential_area'],
+            $fields['ssc_exam_passed'],
+            $fields['ssc_board'],
+            $fields['ssc_roll_no'],
+            $fields['ssc_passing_year'],
+            $fields['ssc_marks_obtained'],
+            $fields['ssc_total_marks'],
+            $fields['ssc_grade'],
+            $fields['docs_provisional_certificate'],
+            $fields['docs_marks_sheet'],
+            $fields['docs_photographs'],
+            $fields['docs_cnic_bform'],
+            $fields['docs_migration_certificate'],
+            $studentId,
+            $this->institutionId
+        );
+        if (!$stmt->execute()) {
+            $err = $stmt->error;
+            $stmt->close();
+            throw new RuntimeException('Unable to save admission form fields: ' . $err);
+        }
+        $stmt->close();
+    }
+
     private function validateAdmissionFormVoucher(string $voucherNo, ?int $currentStudentId = null, bool $requirePaid = true): array {
         $voucherNo = substr(trim($voucherNo), 0, 50);
         if ($voucherNo === '') {
@@ -719,7 +829,7 @@ class StudentService {
         }
 
         $stmt = $this->conn->prepare("
-            SELECT id, voucher_no, status, student_id, candidate_name, amount, paid_amount
+            SELECT id, voucher_no, status, student_id, candidate_name, father_name, phone, technology_id, amount, paid_amount
             FROM admission_form_vouchers
             WHERE institution_id = ? AND voucher_no = ?
             LIMIT 1

@@ -160,18 +160,16 @@
         });
     }
 
-    function exportIndividualCSV(studentId) {
+    function exportStudentRecordCSV(studentId) {
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
-        form.target = 'scholaraims_performance_preview';
+        form.target = 'scholaraims_student_record_preview';
 
         const fields = {
-            source: 'performance',
+            source: 'student_record',
             doc_type: 'csv',
             student_id: studentId,
-            start_date: '2000-01-01',
-            end_date: page.dataset.exportEndDate || '',
             csrf_token: page.dataset.csrfToken || ''
         };
 
@@ -188,7 +186,7 @@
         document.body.removeChild(form);
 
         if (typeof showToast === 'function') {
-            showToast('Individual performance data exported.', 'success');
+            showToast('Student record CSV opened in preview.', 'success');
         }
     }
 
@@ -228,9 +226,9 @@
     if (!window.studentPerformanceViewHandlersBound) {
         window.studentPerformanceViewHandlersBound = true;
         document.addEventListener('click', function(e) {
-            const exportBtn = e.target.closest('#btnExportPerfData[data-student-id]');
+            const exportBtn = e.target.closest('.js-export-student-record-csv[data-student-id]');
             if (exportBtn) {
-                exportIndividualCSV(exportBtn.dataset.studentId);
+                exportStudentRecordCSV(exportBtn.dataset.studentId);
                 return;
             }
 

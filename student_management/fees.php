@@ -11,6 +11,7 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 require_once __DIR__ . '/../includes/FeeService.php';
+require_once __DIR__ . '/../includes/AdmissionFormVoucherService.php';
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -29,6 +30,7 @@ try {
 
 // Instantiate Service Layer
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
+$admissionFormVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
 
 // Global Attendance / Finance Settings
 $sms_settings = $feeService->getFinanceSettings();
@@ -255,6 +257,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         case 'find_invoice_by_ref':
             $response = $feeService->findInvoiceByRef(trim($_POST['ref'] ?? ''));
+            if (($response['status'] ?? '') !== 'success') {
+                $afvResponse = $admissionFormVoucherService->findByRef(trim($_POST['ref'] ?? ''));
+                if (($afvResponse['status'] ?? '') === 'success') {
+                    $voucher = $afvResponse['voucher'];
+                    $response = [
+                        'status' => 'success',
+                        'type' => 'admission_form_voucher',
+                        'admission_voucher' => [
+                            'id' => (int)$voucher['id'],
+                            'voucher_no' => (string)$voucher['voucher_no'],
+                            'candidate_name' => (string)$voucher['candidate_name'],
+                            'father_name' => (string)($voucher['father_name'] ?? ''),
+                            'phone' => (string)($voucher['phone'] ?? ''),
+                            'session_name' => (string)($voucher['session_name'] ?? ''),
+                            'technology_name' => (string)($voucher['technology_name'] ?? ''),
+                            'amount' => (float)$voucher['amount'],
+                            'paid_amount' => (float)$voucher['paid_amount'],
+                            'status_text' => (string)$voucher['status'],
+                            'student_id' => (int)($voucher['student_id'] ?? 0),
+                        ],
+                    ];
+                }
+            }
+            break;
+
+        case 'collect_admission_form_voucher':
+            $response = $admissionFormVoucherService->collectByRef(trim($_POST['ref'] ?? ''), $userEmail);
+            break;
+
+        case 'create_admission_form_voucher':
+            $response = $admissionFormVoucherService->create($_POST, $userEmail);
             break;
 
         case 'search_students':

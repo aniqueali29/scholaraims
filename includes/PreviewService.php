@@ -24,7 +24,7 @@ class PreviewService {
      * Resolve Preview Payload for Whitelisted Sources
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
-        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials'];
+        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admission_reports', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -55,6 +55,8 @@ class PreviewService {
                 return $this->resolveReceivableAgingData($docType, $params, $institutionName);
             case 'performance':
                 return $this->resolvePerformanceData($docType, $params, $institutionName);
+            case 'student_record':
+                return $this->resolveStudentRecordData($docType, $params, $institutionName);
             case 'attendance_records':
                 return $this->resolveAttendanceRecordsData($docType, $params, $institutionName);
             case 'global_attendance':
@@ -67,6 +69,8 @@ class PreviewService {
                 return $this->resolveQuizResultsData($docType, $params, $institutionName);
             case 'students_directory':
                 return $this->resolveStudentsDirectoryData($docType, $params, $institutionName);
+            case 'admission_reports':
+                return $this->resolveAdmissionReportsData($docType, $params, $institutionName);
             case 'admissions':
                 return $this->resolveAdmissionsData($docType, $params, $institutionName);
             case 'library_books':
@@ -760,6 +764,135 @@ class PreviewService {
     }
 
     /**
+     * Resolve Student Record Preview Payload
+     */
+    private function resolveStudentRecordData(string $docType, array $params, string $institutionName): ?array {
+        $studentId = (int)($params['student_id'] ?? $params['id'] ?? 0);
+        if ($studentId <= 0) {
+            return null;
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT s.*, t.name AS technology_name, d.name AS department_name, sess.session_name
+            FROM students s
+            LEFT JOIN technologies t ON s.technology_id = t.id
+            LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
+            LEFT JOIN academic_sessions sess ON s.session_id = sess.id AND sess.institution_id = s.institution_id
+            WHERE s.id = ? AND s.institution_id = ?
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param("ii", $studentId, $this->institutionId);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$student) {
+            return null;
+        }
+
+        $clean = static function($value): string {
+            $value = trim((string)($value ?? ''));
+            return $value !== '' ? $value : 'N/A';
+        };
+        $date = static function($value) use ($clean): string {
+            $value = trim((string)($value ?? ''));
+            if ($value === '' || $value === '0000-00-00' || str_starts_with($value, '0000-')) {
+                return 'N/A';
+            }
+            $ts = strtotime($value);
+            return $ts ? date('d M Y', $ts) : $clean($value);
+        };
+        $yesNo = static fn($value): string => !empty($value) ? 'Yes' : 'No';
+
+        $rows = [];
+        $add = static function(string $section, string $field, $value) use (&$rows, $clean): void {
+            $rows[] = [
+                'section' => $section,
+                'field' => $field,
+                'value' => $clean($value),
+            ];
+        };
+
+        $add('Personal & Contact Record', 'Student Name', $student['name'] ?? '');
+        $add('Personal & Contact Record', 'Father / Guardian Name', $student['father_name'] ?? '');
+        $add('Personal & Contact Record', 'Father CNIC', $student['father_cnic'] ?? '');
+        $add('Personal & Contact Record', 'Father Profession', $student['father_profession'] ?? '');
+        $add('Personal & Contact Record', 'Gender', $student['gender'] ?? '');
+        $add('Personal & Contact Record', 'Date of Birth', $date($student['dob'] ?? ''));
+        $add('Personal & Contact Record', 'CNIC / B-Form', $student['cnic'] ?? '');
+        $add('Personal & Contact Record', 'Religion', $student['religion'] ?? '');
+        $add('Personal & Contact Record', 'Nationality', $student['nationality'] ?? '');
+        $add('Personal & Contact Record', 'Place of Birth', $student['place_of_birth'] ?? '');
+        $add('Personal & Contact Record', 'Domicile Province / State', $student['domicile_province'] ?? '');
+        $add('Personal & Contact Record', 'Domicile District', $student['domicile_district'] ?? '');
+        $add('Personal & Contact Record', 'Domicile City / Town', $student['domicile_town'] ?? '');
+        $add('Personal & Contact Record', 'Student Phone', $student['phone'] ?? '');
+        $add('Personal & Contact Record', 'Father / Guardian Phone', $student['parent_phone'] ?? '');
+        $add('Personal & Contact Record', 'Email Address', $student['email'] ?? '');
+        $add('Personal & Contact Record', 'Residential Province / State', $student['residential_province'] ?? '');
+        $add('Personal & Contact Record', 'Residential City / Town', $student['residential_city'] ?? '');
+        $add('Personal & Contact Record', 'Residential Area', $student['residential_area'] ?? '');
+        $add('Personal & Contact Record', 'Residential Address', $student['address'] ?? '');
+        $add('Personal & Contact Record', 'Permanent Address', $student['permanent_address'] ?? '');
+
+        $add('Admission & Program Record', 'Admission / Form No', $student['admission_form_no'] ?? '');
+        $add('Admission & Program Record', 'Roll No', $student['roll_no'] ?? '');
+        $add('Admission & Program Record', 'Session', $student['session_name'] ?? '');
+        $add('Admission & Program Record', 'Enrollment Date', $date($student['enrollment_date'] ?? ''));
+        $add('Admission & Program Record', 'Class / Grade', $student['class_name'] ?? '');
+        $add('Admission & Program Record', 'Section', $student['section'] ?? '');
+        $add('Admission & Program Record', 'Program Group', $student['department_name'] ?? '');
+        $add('Admission & Program Record', 'Technology / Program', $student['technology_name'] ?? '');
+        $add('Admission & Program Record', 'Admission Type', $student['admission_type'] ?? '');
+        $add('Admission & Program Record', 'Shift', $student['shift'] ?? '');
+        $add('Admission & Program Record', 'Concession / Scholarship', $student['concession_type'] ?? 'None');
+        $add('Admission & Program Record', 'Status', $student['status'] ?? '');
+
+        $add('Previous Academic Record', 'Exam Passed', $student['ssc_exam_passed'] ?? '');
+        $add('Previous Academic Record', 'Board', $student['ssc_board'] ?? '');
+        $add('Previous Academic Record', 'Roll / Seat No', $student['ssc_roll_no'] ?? '');
+        $add('Previous Academic Record', 'Passing Year', $student['ssc_passing_year'] ?? '');
+        $add('Previous Academic Record', 'Marks Obtained', $student['ssc_marks_obtained'] ?? '');
+        $add('Previous Academic Record', 'Total Marks', $student['ssc_total_marks'] ?? '');
+        $add('Previous Academic Record', 'Grade / Division / %', $student['ssc_grade'] ?? '');
+
+        $add('Documents Submitted', 'Provisional Certificate', $yesNo($student['docs_provisional_certificate'] ?? 0));
+        $add('Documents Submitted', 'Marks Sheet', $yesNo($student['docs_marks_sheet'] ?? 0));
+        $add('Documents Submitted', 'Photographs', $yesNo($student['docs_photographs'] ?? 0));
+        $add('Documents Submitted', 'CNIC / Form-B', $yesNo($student['docs_cnic_bform'] ?? 0));
+        $add('Documents Submitted', 'Migration Certificate', $yesNo($student['docs_migration_certificate'] ?? 0));
+
+        $columns = [
+            ['key' => 'section', 'label' => 'Section'],
+            ['key' => 'field', 'label' => 'Field'],
+            ['key' => 'value', 'label' => 'Value'],
+        ];
+
+        $fileKey = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string)($student['roll_no'] ?: $student['username'] ?: $studentId));
+        return [
+            'source' => 'student_record',
+            'doc_type' => $docType,
+            'title' => 'Student Record',
+            'subtitle' => $clean($student['name'] ?? '') . ' • ' . $clean($student['roll_no'] ?? ''),
+            'institution_name' => $institutionName,
+            'filename' => 'student_record_' . $fileKey . '_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'metrics' => [],
+            'summary_cards' => [
+                ['label' => 'Student', 'value' => $clean($student['name'] ?? '')],
+                ['label' => 'Roll No', 'value' => $clean($student['roll_no'] ?? '')],
+                ['label' => 'Session', 'value' => $clean($student['session_name'] ?? '')],
+            ],
+            'pdf_columns' => $columns,
+            'filters' => $params
+        ];
+    }
+
+    /**
      * Resolve Attendance Records Preview Payload
      */
     private function resolveAttendanceRecordsData(string $docType, array $params, string $institutionName): array {
@@ -1122,6 +1255,219 @@ class PreviewService {
                 ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
                 ['key' => 'date_taken', 'label' => 'Date Taken']
             ],
+            'filters' => $params
+        ];
+    }
+
+    private function resolveAdmissionReportsData(string $docType, array $params, string $institutionName): array {
+        $today = new DateTime('now', $this->timezone);
+        $safeDate = function($value, string $fallback): string {
+            $value = trim((string)$value);
+            $dt = DateTime::createFromFormat('Y-m-d', $value, $this->timezone);
+            return $dt ? $dt->format('Y-m-d') : $fallback;
+        };
+
+        $dateTo = $safeDate($params['date_to'] ?? '', $today->format('Y-m-d'));
+        $dateFrom = $safeDate($params['date_from'] ?? '', (new DateTime($dateTo, $this->timezone))->modify('first day of this month')->format('Y-m-d'));
+        if ($dateFrom > $dateTo) {
+            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+        }
+
+        $sessionId = (int)($params['session_id'] ?? ($this->activeSessionId ?: 0));
+        $technologyId = (int)($params['technology_id'] ?? 0);
+        $status = trim((string)($params['status'] ?? 'all'));
+        $shift = trim((string)($params['shift'] ?? 'all'));
+        $validStatuses = ['all', 'active', 'pending_payment', 'inactive', 'suspended', 'graduated'];
+        if (!in_array($status, $validStatuses, true)) {
+            $status = 'all';
+        }
+        $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
+        if (!in_array($shift, $validShifts, true)) {
+            $shift = 'all';
+        }
+
+        $studentDateExpr = "(CASE WHEN s.enrollment_date IS NULL OR s.enrollment_date = '0000-00-00' THEN DATE(s.created_at) ELSE s.enrollment_date END)";
+        $studentWhere = ["s.institution_id = ?", "{$studentDateExpr} BETWEEN ? AND ?"];
+        $studentTypes = 'iss';
+        $studentParams = [$this->institutionId, $dateFrom, $dateTo];
+
+        if ($sessionId > 0) {
+            $studentWhere[] = 's.session_id = ?';
+            $studentTypes .= 'i';
+            $studentParams[] = $sessionId;
+        }
+        if ($status !== 'all') {
+            $studentWhere[] = 's.status = ?';
+            $studentTypes .= 's';
+            $studentParams[] = $status;
+        }
+        if ($technologyId > 0) {
+            $studentWhere[] = 's.technology_id = ?';
+            $studentTypes .= 'i';
+            $studentParams[] = $technologyId;
+        }
+        if ($shift !== 'all') {
+            $studentWhere[] = 's.shift = ?';
+            $studentTypes .= 's';
+            $studentParams[] = $shift;
+        }
+        $studentWhereSql = implode(' AND ', $studentWhere);
+
+        $fetchOne = function(string $sql, string $types, array $binds): array {
+            $stmt = $this->conn->prepare($sql);
+            if (!$stmt) {
+                return [];
+            }
+            if ($types !== '') {
+                $stmt->bind_param($types, ...$binds);
+            }
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc() ?: [];
+            $stmt->close();
+            return $row;
+        };
+
+        $totals = $fetchOne(
+            "SELECT COUNT(*) AS total,
+                    SUM(CASE WHEN s.status = 'active' THEN 1 ELSE 0 END) AS active_total,
+                    SUM(CASE WHEN s.status = 'pending_payment' THEN 1 ELSE 0 END) AS pending_total
+             FROM students s
+             WHERE {$studentWhereSql}",
+            $studentTypes,
+            $studentParams
+        );
+
+        $voucherWhere = ['v.institution_id = ?', 'v.issue_date BETWEEN ? AND ?'];
+        $voucherTypes = 'iss';
+        $voucherParams = [$this->institutionId, $dateFrom, $dateTo];
+        if ($sessionId > 0) {
+            $voucherWhere[] = 'v.session_id = ?';
+            $voucherTypes .= 'i';
+            $voucherParams[] = $sessionId;
+        }
+        if ($technologyId > 0) {
+            $voucherWhere[] = 'v.technology_id = ?';
+            $voucherTypes .= 'i';
+            $voucherParams[] = $technologyId;
+        }
+        $voucherTotals = $fetchOne(
+            "SELECT COUNT(*) AS total_vouchers,
+                    SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS paid_vouchers,
+                    SUM(CASE WHEN v.status = 'paid' AND v.student_id IS NOT NULL THEN 1 ELSE 0 END) AS converted_vouchers,
+                    COALESCE(SUM(CASE WHEN v.status = 'paid' THEN v.paid_amount ELSE 0 END), 0) AS paid_amount
+             FROM admission_form_vouchers v
+             WHERE " . implode(' AND ', $voucherWhere),
+            $voucherTypes,
+            $voucherParams
+        );
+
+        $feeSummary = $fetchOne(
+            "SELECT COUNT(fi.id) AS invoice_count,
+                    COALESCE(SUM(fi.total_amount), 0) AS invoiced_amount,
+                    COALESCE(SUM(fi.paid_amount), 0) AS paid_amount,
+                    COALESCE(SUM(GREATEST(fi.total_amount - fi.paid_amount, 0)), 0) AS pending_amount
+             FROM fee_invoices fi
+             JOIN students s ON s.id = fi.student_id AND s.institution_id = fi.institution_id
+             WHERE {$studentWhereSql}
+               AND fi.institution_id = ?
+               AND LOWER(fi.title) LIKE '%admission%'",
+            $studentTypes . 'i',
+            array_merge($studentParams, [$this->institutionId])
+        );
+
+        $limit = $docType === 'pdf' ? 2000 : 50000;
+        $rows = [];
+        $stmt = $this->conn->prepare(
+            "SELECT {$studentDateExpr} AS admission_date,
+                    s.admission_form_no,
+                    s.roll_no,
+                    s.name,
+                    s.father_name,
+                    s.phone,
+                    s.class_name,
+                    s.section,
+                    s.gender,
+                    s.status,
+                    s.admission_type,
+                    s.shift,
+                    sess.session_name,
+                    CASE WHEN d.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name
+             FROM students s
+             LEFT JOIN academic_sessions sess ON sess.id = s.session_id AND sess.institution_id = s.institution_id
+             LEFT JOIN technologies t ON t.id = s.technology_id
+             LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = s.institution_id
+             WHERE {$studentWhereSql}
+             ORDER BY admission_date DESC, s.id DESC
+             LIMIT {$limit}"
+        );
+        if ($stmt) {
+            $stmt->bind_param($studentTypes, ...$studentParams);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            while ($row = $result->fetch_assoc()) {
+                $rows[] = [
+                    'admission_date' => $row['admission_date'] ?? '',
+                    'form_no' => $row['admission_form_no'] ?: 'N/A',
+                    'roll_no' => $row['roll_no'] ?: 'Pending',
+                    'student_name' => $row['name'] ?? '',
+                    'father_name' => $row['father_name'] ?? '',
+                    'phone' => $row['phone'] ?? '',
+                    'program_name' => $row['program_name'] ?? 'Not Selected',
+                    'class_section' => trim((string)($row['class_name'] ?? '') . ' ' . (!empty($row['section']) ? 'Sec ' . $row['section'] : '')),
+                    'session_name' => $row['session_name'] ?? '',
+                    'gender' => $row['gender'] ?: 'N/A',
+                    'admission_type' => ucwords(str_replace('_', ' ', (string)($row['admission_type'] ?: 'regular'))),
+                    'shift' => $row['shift'] ?: 'N/A',
+                    'status' => $row['status'] ?? '',
+                ];
+            }
+            $stmt->close();
+        }
+
+        $columns = [
+            ['key' => 'admission_date', 'label' => 'Admission Date', 'type' => 'date'],
+            ['key' => 'form_no', 'label' => 'Form No'],
+            ['key' => 'roll_no', 'label' => 'Roll No'],
+            ['key' => 'student_name', 'label' => 'Student Name'],
+            ['key' => 'father_name', 'label' => 'Father Name'],
+            ['key' => 'program_name', 'label' => 'Program'],
+            ['key' => 'class_section', 'label' => 'Class / Section'],
+            ['key' => 'session_name', 'label' => 'Session'],
+            ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+            ['key' => 'phone', 'label' => 'Phone'],
+            ['key' => 'gender', 'label' => 'Gender'],
+            ['key' => 'admission_type', 'label' => 'Admission Type'],
+            ['key' => 'shift', 'label' => 'Shift'],
+        ];
+
+        $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
+        $paidVouchers = (int)($voucherTotals['paid_vouchers'] ?? 0);
+        $convertedVouchers = (int)($voucherTotals['converted_vouchers'] ?? 0);
+        $conversionRate = $paidVouchers > 0 ? round(($convertedVouchers / $paidVouchers) * 100, 1) : 0;
+
+        return [
+            'source' => 'admission_reports',
+            'doc_type' => $docType,
+            'title' => 'Admission Reports',
+            'subtitle' => date('d M Y', strtotime($dateFrom)) . ' to ' . date('d M Y', strtotime($dateTo)),
+            'institution_name' => $institutionName,
+            'filename' => 'admission_reports_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => (int)($totals['total'] ?? count($rows)),
+            'summary_cards' => [
+                ['label' => 'Confirmed Admissions', 'value' => number_format((int)($totals['total'] ?? 0))],
+                ['label' => 'Active / Pending', 'value' => number_format((int)($totals['active_total'] ?? 0)) . ' / ' . number_format((int)($totals['pending_total'] ?? 0))],
+                ['label' => 'Voucher Funnel', 'value' => $conversionRate . '%'],
+                ['label' => 'Fee Collected', 'value' => $currency . ' ' . number_format((float)($feeSummary['paid_amount'] ?? 0), 2), 'class' => 'text-positive'],
+            ],
+            'metrics' => [
+                'total_admissions' => (int)($totals['total'] ?? 0),
+                'voucher_paid_amount' => (float)($voucherTotals['paid_amount'] ?? 0),
+                'admission_fee_invoiced' => (float)($feeSummary['invoiced_amount'] ?? 0),
+                'admission_fee_pending' => (float)($feeSummary['pending_amount'] ?? 0),
+            ],
+            'pdf_columns' => array_slice($columns, 0, 9),
             'filters' => $params
         ];
     }

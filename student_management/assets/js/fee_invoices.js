@@ -128,6 +128,7 @@ window.FinanceModule = window.FinanceModule || {};
     fm.payModal = fm.payModal || null;
     fm.bulkModal = fm.bulkModal || null;
     fm.createInvModal = fm.createInvModal || null;
+    fm.createAdmissionVoucherModal = fm.createAdmissionVoucherModal || null;
     fm.vRefModal = fm.vRefModal || null;
 
     function getModal(id) {
@@ -282,6 +283,47 @@ window.FinanceModule = window.FinanceModule || {};
         if (modal) { fm.createInvModal = modal; modal.show(); }
     };
 
+    window.showAdmissionVoucherModal = function() {
+        var modal = getModal('createAdmissionVoucherModal');
+        if (modal) { fm.createAdmissionVoucherModal = modal; modal.show(); }
+    };
+
+    window.submitAdmissionVoucher = function(e) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const form = e.target;
+        const btn = form.querySelector('button[type="submit"]');
+        if (!btn) return;
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Creating...';
+
+        const fd = new FormData(form);
+        fd.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.status === 'success') {
+                if (fm.createAdmissionVoucherModal) fm.createAdmissionVoucherModal.hide();
+                form.reset();
+                if (typeof showToast === 'function') showToast(d.message || 'Admission form voucher created.', 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            } else {
+                btn.disabled = false;
+                btn.innerHTML = originalText;
+                if (typeof showToast === 'function') showToast(d.message || 'Unable to create admission form voucher.', 'danger');
+            }
+        })
+        .catch(err => {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+            console.error(err);
+            if (typeof showToast === 'function') showToast('System Error: Failed to create admission form voucher.', 'danger');
+        });
+    };
+
     window.submitCreateInvoice = function(e) {
         if (e) {
             e.preventDefault();
@@ -345,8 +387,70 @@ window.FinanceModule = window.FinanceModule || {};
             fm.vRefModal = modal;
             document.getElementById('voucherRefInput').value = '';
             document.getElementById('voucherLookupMsg').innerText = '';
+            const afvBox = document.getElementById('admissionVoucherCollectBox');
+            if (afvBox) afvBox.classList.add('d-none');
             modal.show();
         }
+    };
+
+    window.showAdmissionVoucherCollect = function(voucher) {
+        const box = document.getElementById('admissionVoucherCollectBox');
+        if (!box || !voucher) return;
+        const candidate = document.getElementById('admissionVoucherCandidate');
+        const meta = document.getElementById('admissionVoucherMeta');
+        const amount = document.getElementById('admissionVoucherAmount');
+        const btn = document.getElementById('collectAdmissionVoucherBtn');
+        if (candidate) candidate.textContent = voucher.candidate_name || 'Candidate';
+        if (meta) {
+            meta.textContent = [
+                voucher.voucher_no || '',
+                voucher.father_name ? 'Father: ' + voucher.father_name : '',
+                voucher.session_name || '',
+                voucher.technology_name || ''
+            ].filter(Boolean).join(' | ');
+        }
+        if (amount) amount.textContent = window.INST_CURRENCY_SYMBOL + ' ' + parseFloat(voucher.amount || 0).toFixed(2);
+        if (btn) {
+            btn.dataset.ref = voucher.voucher_no || '';
+            btn.disabled = (voucher.status_text || '').toLowerCase() === 'paid';
+            btn.innerHTML = btn.disabled
+                ? '<i class="fas fa-check-circle me-1"></i> Already Paid'
+                : '<i class="fas fa-check-circle me-1"></i> Collect Form Fee';
+        }
+        box.classList.remove('d-none');
+    };
+
+    window.collectAdmissionVoucher = function(button) {
+        const ref = button && button.dataset ? (button.dataset.ref || '') : '';
+        if (!ref) return;
+        const originalText = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Collecting...';
+
+        const fd = new FormData();
+        fd.append('action', 'collect_admission_form_voucher');
+        fd.append('ref', ref);
+        fd.append('csrf_token', window.currentCsrfToken);
+
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.status === 'success') {
+                if (typeof showToast === 'function') showToast(d.message || 'Admission form fee collected.', 'success');
+                if (fm.vRefModal) fm.vRefModal.hide();
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            } else {
+                button.disabled = false;
+                button.innerHTML = originalText;
+                if (typeof showToast === 'function') showToast(d.message || 'Unable to collect admission form fee.', 'danger');
+            }
+        })
+        .catch(err => {
+            button.disabled = false;
+            button.innerHTML = originalText;
+            console.error(err);
+            if (typeof showToast === 'function') showToast('System Error: Failed to collect admission form fee.', 'danger');
+        });
     };
 
     window.findInvoiceByRef = function(e, retried) {
@@ -370,8 +474,12 @@ window.FinanceModule = window.FinanceModule || {};
             }
             btn.disabled = false; btn.innerText = 'Find & Collect';
             if (d.status === 'success') {
-                if (fm.vRefModal) fm.vRefModal.hide();
-                setTimeout(() => openPaymentModal(d.invoice), 350);
+                if (d.type === 'admission_form_voucher') {
+                    window.showAdmissionVoucherCollect(d.admission_voucher);
+                } else {
+                    if (fm.vRefModal) fm.vRefModal.hide();
+                    setTimeout(() => openPaymentModal(d.invoice), 350);
+                }
             } else {
                 msg.className = 'text-danger'; msg.textContent = d.message;
             }
@@ -1461,6 +1569,17 @@ window.FinanceModule = window.FinanceModule || {};
     if (window.FinanceInvoiceSearchKeyHandler) document.removeEventListener('keydown', window.FinanceInvoiceSearchKeyHandler);
 
     window.FinanceInvoiceClickHandler = function(e) {
+        const clearSearch = e.target.closest('.btn-search-clear');
+        if (clearSearch) {
+            const input = clearSearch.parentElement?.querySelector('#invoiceSearch');
+            if (input) {
+                input.value = '';
+                clearSearch.classList.remove('is-visible');
+                input.focus();
+            }
+            return;
+        }
+
         const trigger = e.target.closest('[data-fee-action]');
         if (!trigger) {
             if (!e.target.closest('.sa-export-dropdown')) closeExportMenus();
@@ -1476,8 +1595,10 @@ window.FinanceModule = window.FinanceModule || {};
                 e.stopPropagation();
                 return toggleExportMenu(trigger);
             case 'open-voucher-ref': return window.openVoucherRefModal();
+            case 'collect-admission-voucher': return window.collectAdmissionVoucher(trigger);
             case 'show-bulk-modal': return window.showBulkModal();
             case 'show-create-invoice-modal': return window.showCreateInvoiceModal();
+            case 'show-admission-voucher-modal': return window.showAdmissionVoucherModal();
             case 'open-scanner-modal': return window.openScannerModal();
             case 'start-scanner-scan': return window.startScannerScan();
             case 'export-csv':
@@ -1522,6 +1643,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'submit-payment': return window.submitPayment(e);
             case 'find-invoice-by-ref': return window.findInvoiceByRef(e);
             case 'submit-bulk-gen': return window.submitBulkGen(e);
+            case 'submit-admission-voucher': return window.submitAdmissionVoucher(e);
             case 'submit-create-invoice': return window.submitCreateInvoice(e);
             case 'submit-split': return window.submitSplit(e);
             case 'submit-discount': return window.submitDiscount(e);
@@ -1554,7 +1676,9 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.FinanceInvoiceInputHandler = function(e) {
         if (e.target && e.target.id === 'invoiceSearch') {
-            return window.searchInvoices(e);
+            e.target.closest('.search-input-clearable')?.classList.toggle('has-value', !!e.target.value);
+            e.target.parentElement?.querySelector('.btn-search-clear')?.classList.toggle('is-visible', !!e.target.value);
+            return;
         }
         if (e.target && e.target.id === 'stdSearchInput') {
             return window.filterStudents(e.target);

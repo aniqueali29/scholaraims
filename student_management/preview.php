@@ -84,12 +84,14 @@ $allowedSources = [
     'receivable_aging' => ['permission' => 'finance'],
     'finance_rollup' => ['permission' => 'finance'],
     'performance' => ['permission' => 'performance'],
+    'student_record' => ['permission' => 'performance'],
     'attendance_records' => ['permission' => 'attendance'],
     'global_attendance' => ['permission' => 'attendance'],
     'global_session_details' => ['permission' => 'attendance'],
     'homework_submissions' => ['permission' => 'homework'],
     'quiz_results' => ['permission' => 'quizzes'],
     'students_directory' => ['permission' => 'students'],
+    'admission_reports' => ['permission' => 'students'],
     'admissions' => ['permission' => 'admissions'],
     'library_books' => ['permission' => 'library'],
     'library_transactions' => ['permission' => 'library'],
@@ -113,6 +115,12 @@ if (in_array($source, $financeSources, true)) {
     $hasPreviewPermission = in_array($userRole, $allowedPayrollRoles, true) && (checkPermission('finance') || checkPermission('staff_management'));
 } elseif ($source === 'student_credentials') {
     $hasPreviewPermission = checkPermission('student_credentials') || in_array($userRole, ['admin', 'institution_admin', 'super_admin'], true);
+} elseif ($source === 'admission_reports') {
+    $hasPreviewPermission = checkPermission('students')
+        || checkPermission('registration_records')
+        || checkPermission('fee_invoices')
+        || checkPermission('finance')
+        || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
 } else {
     $hasPreviewPermission = checkPermission($allowedSources[$source]['permission']);
 }

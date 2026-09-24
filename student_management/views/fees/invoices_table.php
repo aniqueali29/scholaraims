@@ -131,6 +131,85 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
             </tr>
     <?php
 };
+$renderAdmissionVoucherRow = function(array $row) {
+    $status = strtolower((string)($row['status'] ?? 'unpaid'));
+    $statusClass = $status === 'paid' ? 'st-paid' : ($status === 'cancelled' ? 'st-cancelled' : 'st-unpaid');
+    $dueTs = strtotime((string)($row['due_date'] ?? ''));
+    $isLinked = !empty($row['student_id']);
+    ?>
+            <tr class="invoice-row" data-admission-voucher-id="<?php echo (int)$row['id']; ?>">
+                <td class="text-center invoice-cell-select" data-label="Select">
+                    <i class="fas fa-file-signature text-primary"></i>
+                </td>
+                <td class="text-center text-muted smaller invoice-cell-ref" data-label="Ref">
+                    <span class="invoice-ref-badge">F-<?php echo (int)$row['id']; ?></span>
+                </td>
+                <td class="text-center invoice-cell-consumer" data-label="Voucher">
+                    <span class="badge bg-light text-dark border font-monospace badge-consumer"><?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?></span>
+                </td>
+                <td class="invoice-student-cell invoice-cell-student" data-label="Student">
+                    <div class="fw-bold text-dark text-truncate invoice-student-name" title="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>
+                    </div>
+                    <div class="small text-muted invoice-student-meta">
+                        <?php if ($isLinked && !empty($row['linked_roll_no'])): ?>
+                            <span class="badge bg-light text-dark border font-monospace"><?php echo htmlspecialchars((string)$row['linked_roll_no'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php else: ?>
+                            <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25">Pending Verification</span>
+                        <?php endif; ?>
+                        <?php if (!empty($row['session_name'])): ?>
+                            <span class="invoice-meta-dot">&bull;</span> <span><?php echo htmlspecialchars((string)$row['session_name'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="small text-muted invoice-student-meta">
+                        <?php if (!empty($row['father_name'])): ?>
+                            <span>Father: <?php echo htmlspecialchars((string)$row['father_name'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php endif; ?>
+                        <?php if (!empty($row['technology_name'])): ?>
+                            <span class="invoice-meta-dot">&bull;</span> <span class="text-primary fw-bold"><?php echo htmlspecialchars((string)$row['technology_name'], ENT_QUOTES, 'UTF-8'); ?></span>
+                        <?php endif; ?>
+                    </div>
+                </td>
+                <td class="invoice-title-cell invoice-cell-title" data-label="Title">
+                    <div class="invoice-title-text"><i class="fas fa-file-signature invoice-title-icon me-1 text-primary"></i><span>Admission Form Fee</span></div>
+                    <?php if ($isLinked && !empty($row['linked_student_name'])): ?>
+                        <div class="small text-muted">Linked: <?php echo htmlspecialchars((string)$row['linked_student_name'], ENT_QUOTES, 'UTF-8'); ?></div>
+                    <?php endif; ?>
+                </td>
+                <td class="small text-nowrap invoice-cell-due" data-label="Due Date">
+                    <span class="invoice-field-label">Due Date</span>
+                    <span class="invoice-field-value"><?php echo $dueTs ? date('M d, Y', $dueTs) : '<span class="text-danger">Not Set</span>'; ?></span>
+                </td>
+                <td class="fw-bold invoice-cell-amount" data-label="Amount">
+                    <span class="invoice-field-label">Total Amount</span>
+                    <span class="invoice-field-value invoice-val-amount"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format((float)$row['amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
+                </td>
+                <td class="text-success small fw-bold invoice-cell-paid" data-label="Paid">
+                    <span class="invoice-field-label">Paid Amount</span>
+                    <span class="invoice-field-value invoice-val-paid"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo htmlspecialchars(number_format((float)$row['paid_amount'], 2), ENT_QUOTES, 'UTF-8'); ?></span>
+                </td>
+                <td class="text-center invoice-cell-status" data-label="Status">
+                    <span class="inv-status <?php echo $statusClass; ?>"><?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?></span>
+                </td>
+                <td class="text-center text-nowrap invoice-cell-action" data-label="Action">
+                    <div class="d-flex justify-content-center align-items-center gap-1 invoice-action-buttons">
+                        <?php if ($status === 'unpaid'): ?>
+                            <button type="button" class="btn btn-sm btn-white text-success border rounded-circle shadow-sm btn-action-sm invoice-btn-pay" data-fee-action="collect-admission-voucher" data-ref="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" title="Collect Form Fee">
+                                <i class="fas fa-hand-holding-usd"></i><span class="invoice-btn-label">Collect</span>
+                            </button>
+                        <?php elseif ($status === 'paid' && !$isLinked): ?>
+                            <a class="btn btn-sm btn-white text-primary border rounded-circle shadow-sm btn-action-sm" href="<?php echo htmlspecialchars('student_create.php?admission_form_no=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars('student_create.php?admission_form_no=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" title="Use for Admission">
+                                <i class="fas fa-user-plus"></i><span class="invoice-btn-label">Use</span>
+                            </a>
+                        <?php endif; ?>
+                        <a class="btn btn-sm btn-white text-dark border rounded-circle shadow-sm btn-action-sm invoice-btn-print" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$row['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Print Challan">
+                            <i class="fas fa-print"></i><span class="invoice-btn-label">Challan</span>
+                        </a>
+                    </div>
+                </td>
+            </tr>
+    <?php
+};
 $renderGroupTotalsRow = function(array $inv, $groupId) {
     $total = (float)($inv['total_amount'] ?? 0);
     $paid = (float)($inv['paid_amount'] ?? 0);
@@ -342,7 +421,10 @@ $renderGroupTotalsRow = function(array $inv, $groupId) {
                     <?php $renderInvoiceRow($inv); ?>
                 <?php endif; ?>
             <?php endforeach; ?>
-            <?php if (empty($invoices)): ?>
+            <?php foreach (($admission_form_vouchers ?? []) as $admissionVoucher): ?>
+                <?php $renderAdmissionVoucherRow($admissionVoucher); ?>
+            <?php endforeach; ?>
+            <?php if (empty($invoices) && empty($admission_form_vouchers)): ?>
             <tr class="invoice-empty-row"><td colspan="10" class="text-center py-5 text-muted"><i class="fas fa-file-invoice fa-2x mb-3 d-block opacity-25"></i>No invoices found.</td></tr>
 <?php endif; ?>
         </tbody>
