@@ -38,6 +38,10 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             font-size: 0.72rem;
             line-height: 1.2;
         }
+        .sa-kpi-value {
+            font-size: 1.35rem;
+            line-height: 1.15;
+        }
     </style>
 </head>
 <body class="bg-light">
@@ -62,6 +66,10 @@ defined('APP_SECURE') or define('APP_SECURE', true);
         .sa-kpi-subtext {
             font-size: 0.72rem;
             line-height: 1.2;
+        }
+        .sa-kpi-value {
+            font-size: 1.35rem;
+            line-height: 1.15;
         }
     </style>
 <?php endif; ?>
@@ -186,7 +194,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3">
                     <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Forms Issued</div>
-                    <div class="fs-4 fw-bold text-dark my-1"><?php echo $fmtInt($funnelKPIs['forms_issued']); ?></div>
+                    <div class="sa-kpi-value fw-bold text-dark my-1"><?php echo $fmtInt($funnelKPIs['forms_issued']); ?></div>
                     <div class="text-muted text-truncate sa-kpi-subtext">
                         <?php if ($status_filter === 'all'): ?>
                             Unpaid: <?php echo $fmtInt($funnelKPIs['unpaid_ghosted']); ?><?php echo $funnelKPIs['cancelled_vouchers'] > 0 ? ' · Cancelled: ' . $fmtInt($funnelKPIs['cancelled_vouchers']) : ''; ?>
@@ -203,7 +211,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3">
                     <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Forms Sold</div>
-                    <div class="fs-4 fw-bold text-dark my-1"><?php echo $fmtInt($funnelKPIs['forms_sold']); ?></div>
+                    <div class="sa-kpi-value fw-bold text-dark my-1"><?php echo $fmtInt($funnelKPIs['forms_sold']); ?></div>
                     <div class="text-muted text-truncate sa-kpi-subtext">Paid vouchers</div>
                 </div>
             </div>
@@ -214,7 +222,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3">
                     <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Form Revenue</div>
-                    <div class="fs-4 fw-bold text-success my-1"><?php echo $e($currency); ?> <?php echo $fmtMoney($funnelKPIs['form_revenue']); ?></div>
+                    <div class="sa-kpi-value fw-bold text-success my-1"><?php echo $e($currency); ?> <?php echo $fmtMoney($funnelKPIs['form_revenue']); ?></div>
                     <div class="text-muted text-truncate sa-kpi-subtext">From form sales</div>
                 </div>
             </div>
@@ -225,7 +233,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3">
                     <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Admissions Confirmed</div>
-                    <div class="fs-4 fw-bold text-primary my-1"><?php echo $fmtInt($funnelKPIs['admissions_confirmed']); ?></div>
+                    <div class="sa-kpi-value fw-bold text-primary my-1"><?php echo $fmtInt($funnelKPIs['admissions_confirmed']); ?></div>
                     <div class="text-muted text-truncate sa-kpi-subtext">Enrolled students</div>
                 </div>
             </div>
@@ -236,7 +244,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3">
                     <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Conversion Rate</div>
-                    <div class="fs-4 fw-bold text-dark my-1"><?php echo $funnelKPIs['conversion_rate']; ?>%</div>
+                    <div class="sa-kpi-value fw-bold text-dark my-1"><?php echo $funnelKPIs['conversion_rate']; ?>%</div>
                     <div class="text-muted text-truncate sa-kpi-subtext"><?php echo $status_filter === 'all' ? 'Admitted from sold forms' : 'Overall period rate'; ?></div>
                 </div>
             </div>
@@ -247,7 +255,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3">
                     <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Pending Follow-up</div>
-                    <div class="fs-4 fw-bold text-warning my-1"><?php echo $fmtInt($funnelKPIs['pending_followup']); ?></div>
+                    <div class="sa-kpi-value fw-bold text-warning my-1"><?php echo $fmtInt($funnelKPIs['pending_followup']); ?></div>
                     <div class="text-muted text-truncate sa-kpi-subtext">Paid, not admitted</div>
                 </div>
             </div>
