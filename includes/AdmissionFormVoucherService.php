@@ -8,6 +8,7 @@
 
 require_once __DIR__ . '/FeePrintService.php';
 require_once __DIR__ . '/url_helpers.php';
+require_once __DIR__ . '/audit_helpers.php';
 
 class AdmissionFormVoucherService {
     private mysqli $conn;
@@ -22,7 +23,7 @@ class AdmissionFormVoucherService {
         $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
     }
 
-    public function list(array $filters = []): array {
+    private function buildListWhere(array $filters, string &$types, array &$params): array {
         $where = ['v.institution_id = ?'];
         $types = 'i';
         $params = [$this->institutionId];
@@ -41,6 +42,27 @@ class AdmissionFormVoucherService {
             $params[] = $sessionId;
         }
 
+        $technologyId = (int)($filters['technology_id'] ?? 0);
+        if ($technologyId > 0) {
+            $where[] = 'v.technology_id = ?';
+            $types .= 'i';
+            $params[] = $technologyId;
+        }
+
+        $dateFrom = $this->safeDate((string)($filters['date_from'] ?? ''), '');
+        if ($dateFrom !== '') {
+            $where[] = 'v.issue_date >= ?';
+            $types .= 's';
+            $params[] = $dateFrom;
+        }
+
+        $dateTo = $this->safeDate((string)($filters['date_to'] ?? ''), '');
+        if ($dateTo !== '') {
+            $where[] = 'v.issue_date <= ?';
+            $types .= 's';
+            $params[] = $dateTo;
+        }
+
         $q = trim((string)($filters['q'] ?? ''));
         if ($q !== '') {
             $like = '%' . $q . '%';
@@ -49,8 +71,41 @@ class AdmissionFormVoucherService {
             array_push($params, $like, $like, $like, $like);
         }
 
+        return $where;
+    }
+
+    public function count(array $filters = []): int {
+        $types = '';
+        $params = [];
+        $where = $this->buildListWhere($filters, $types, $params);
+
+        $sql = "SELECT COUNT(*) AS total
+                FROM admission_form_vouchers v
+                LEFT JOIN technologies t ON t.id = v.technology_id
+                LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
+                WHERE " . implode(' AND ', $where);
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return 0;
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $total = (int)($stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $stmt->close();
+        return $total;
+    }
+
+    public function list(array $filters = [], int $page = 1, int $limit = 300): array {
+        $types = '';
+        $params = [];
+        $where = $this->buildListWhere($filters, $types, $params);
+
+        $page = max(1, $page);
+        $limit = max(5, min(300, $limit));
+        $offset = ($page - 1) * $limit;
+
         $sql = "SELECT v.*, s.session_name, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS technology_name,
-                       st.name AS linked_student_name, st.roll_no AS linked_roll_no
+                        st.name AS linked_student_name, st.roll_no AS linked_roll_no
                 FROM admission_form_vouchers v
                 LEFT JOIN academic_sessions s ON s.id = v.session_id AND s.institution_id = v.institution_id
                 LEFT JOIN technologies t ON t.id = v.technology_id
@@ -58,12 +113,15 @@ class AdmissionFormVoucherService {
                 LEFT JOIN students st ON st.id = v.student_id AND st.institution_id = v.institution_id
                 WHERE " . implode(' AND ', $where) . "
                 ORDER BY v.id DESC
-                LIMIT 300";
+                LIMIT ? OFFSET ?";
 
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
             return [];
         }
+        $types .= 'ii';
+        $params[] = $limit;
+        $params[] = $offset;
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -104,7 +162,10 @@ class AdmissionFormVoucherService {
         $notes = substr(trim((string)($data['notes'] ?? '')), 0, 255);
         $amount = round((float)($data['amount'] ?? 1000), 2);
         if ($amount <= 0) {
-            $amount = 1000.00;
+            return ['status' => 'error', 'message' => 'Voucher amount must be greater than zero.'];
+        }
+        if ($amount > 100000) {
+            return ['status' => 'error', 'message' => 'Voucher amount is too high. Please check the amount.'];
         }
 
         $sessionId = (int)($data['session_id'] ?? 0);
@@ -113,6 +174,9 @@ class AdmissionFormVoucherService {
         }
         $technologyId = (int)($data['technology_id'] ?? 0);
         $technologyId = $technologyId > 0 ? $technologyId : null;
+        if ($technologyId === null) {
+            return ['status' => 'error', 'message' => 'Technology / Program is required for admission form vouchers.'];
+        }
 
         if ($sessionId !== null && !$this->belongsToInstitution('academic_sessions', $sessionId)) {
             return ['status' => 'error', 'message' => 'Invalid academic session.'];
@@ -166,6 +230,7 @@ class AdmissionFormVoucherService {
             $upd->close();
 
             $this->conn->commit();
+            logAdminAction($this->conn, $this->institutionId, $createdBy, 'ADMISSION_FORM_VOUCHER_CREATE', "Created admission form voucher {$voucherNo} for {$candidateName} (Amount: {$amount})");
             return ['status' => 'success', 'message' => 'Admission form voucher created.', 'id' => $id, 'voucher_no' => $voucherNo, 'token' => $token];
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -181,7 +246,7 @@ class AdmissionFormVoucherService {
 
         $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
             SET status = 'paid', paid_amount = amount, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND institution_id = ? AND status != 'cancelled'");
+            WHERE id = ? AND institution_id = ? AND status = 'unpaid'");
         if (!$stmt) {
             return ['status' => 'error', 'message' => 'Unable to update voucher.'];
         }
@@ -190,9 +255,36 @@ class AdmissionFormVoucherService {
         $ok = $stmt->affected_rows > 0;
         $stmt->close();
 
-        return $ok
-            ? ['status' => 'success', 'message' => 'Voucher marked as paid.']
-            : ['status' => 'error', 'message' => 'Voucher not found.'];
+        if ($ok) {
+            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid.");
+            return ['status' => 'success', 'message' => 'Voucher marked as paid.'];
+        }
+
+        return ['status' => 'error', 'message' => 'Voucher not found or already processed.'];
+    }
+
+    public function cancel(int $id, string $userEmail): array {
+        if ($id <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid voucher.'];
+        }
+
+        $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
+            SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Unable to cancel voucher.'];
+        }
+        $stmt->bind_param("ii", $id, $this->institutionId);
+        $stmt->execute();
+        $ok = $stmt->affected_rows > 0;
+        $stmt->close();
+
+        if ($ok) {
+            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_CANCEL', "Cancelled unpaid admission form voucher ID {$id}.");
+            return ['status' => 'success', 'message' => 'Voucher cancelled.'];
+        }
+
+        return ['status' => 'error', 'message' => 'Only unused unpaid vouchers can be cancelled.'];
     }
 
     public function findByRef(string $ref): array {

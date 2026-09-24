@@ -17,6 +17,7 @@
     window.currentCsrfToken = '<?php echo $_SESSION['csrf_token']; ?>';
   </script>
   <script src="assets/js/app_router.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/admission_form_vouchers.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <!-- Local Driver.js & Interactive Finance Guided Tour -->
   <script src="assets/vendors/driverjs/driver.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script src="assets/js/finance_tour.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>

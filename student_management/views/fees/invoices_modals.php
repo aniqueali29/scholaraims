@@ -154,9 +154,9 @@ if (!defined('CSP_NONCE')) exit;
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Technology</label>
-                            <select class="form-select rounded-pill px-4" name="technology_id">
-                                <option value="">Optional</option>
+                            <label class="form-label fw-bold">Technology <span class="text-danger">*</span></label>
+                            <select class="form-select rounded-pill px-4" name="technology_id" required>
+                                <option value="">Select technology/program</option>
                                 <?php foreach (($admission_voucher_options['technologies'] ?? []) as $technology): ?>
                                     <option value="<?php echo (int)$technology['id']; ?>"><?php echo htmlspecialchars((string)$technology['name'], ENT_QUOTES, 'UTF-8'); ?></option>
                                 <?php endforeach; ?>
@@ -166,7 +166,7 @@ if (!defined('CSP_NONCE')) exit;
                             <label class="form-label fw-bold">Amount</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?></span>
-                                <input type="number" step="0.01" min="1" class="form-control" name="amount" value="1000" required>
+                                <input type="number" step="0.01" min="1" max="100000" class="form-control" name="amount" value="1000" required>
                             </div>
                         </div>
                         <div class="col-md-6">
