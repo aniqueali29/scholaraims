@@ -6,6 +6,7 @@
 
 require_once(__DIR__ . '/FeeService.php');
 require_once(__DIR__ . '/HomeworkService.php');
+require_once(__DIR__ . '/AdmissionFormVoucherService.php');
 
 class PreviewService {
     private mysqli $conn;
@@ -24,7 +25,7 @@ class PreviewService {
      * Resolve Preview Payload for Whitelisted Sources
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
-        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admission_reports', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials'];
+        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admission_form_vouchers', 'admission_reports', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -69,6 +70,8 @@ class PreviewService {
                 return $this->resolveQuizResultsData($docType, $params, $institutionName);
             case 'students_directory':
                 return $this->resolveStudentsDirectoryData($docType, $params, $institutionName);
+            case 'admission_form_vouchers':
+                return $this->resolveAdmissionFormVouchersData($docType, $params, $institutionName);
             case 'admission_reports':
                 return $this->resolveAdmissionReportsData($docType, $params, $institutionName);
             case 'admissions':
@@ -831,9 +834,6 @@ class PreviewService {
         $add('Personal & Contact Record', 'Student Phone', $student['phone'] ?? '');
         $add('Personal & Contact Record', 'Father / Guardian Phone', $student['parent_phone'] ?? '');
         $add('Personal & Contact Record', 'Email Address', $student['email'] ?? '');
-        $add('Personal & Contact Record', 'Residential Province / State', $student['residential_province'] ?? '');
-        $add('Personal & Contact Record', 'Residential City / Town', $student['residential_city'] ?? '');
-        $add('Personal & Contact Record', 'Residential Area', $student['residential_area'] ?? '');
         $add('Personal & Contact Record', 'Residential Address', $student['address'] ?? '');
         $add('Personal & Contact Record', 'Permanent Address', $student['permanent_address'] ?? '');
 
@@ -1254,6 +1254,98 @@ class PreviewService {
                 ['key' => 'accuracy', 'label' => 'Accuracy'],
                 ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
                 ['key' => 'date_taken', 'label' => 'Date Taken']
+            ],
+            'filters' => $params
+        ];
+    }
+
+    private function resolveAdmissionFormVouchersData(string $docType, array $params, string $institutionName): array {
+        $service = new AdmissionFormVoucherService($this->conn, $this->institutionId, $this->activeSessionId, $this->timezone);
+        $filters = [
+            'q' => $params['q'] ?? '',
+            'status' => $params['status'] ?? 'all',
+            'session_id' => $params['session_id'] ?? '',
+            'technology_id' => $params['technology_id'] ?? '',
+            'date_from' => $params['date_from'] ?? '',
+            'date_to' => $params['date_to'] ?? '',
+        ];
+        $safe = static function($value): string {
+            $value = (string)$value;
+            return preg_match('/^[=\+\-\@\t\r]/', $value) ? "'" . $value : $value;
+        };
+
+        $rows = $service->list($filters, 1, 2000);
+        $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
+        $totalAmount = 0.0;
+        $paidAmount = 0.0;
+        $exportRows = [];
+
+        foreach ($rows as $row) {
+            $amount = (float)($row['amount'] ?? 0);
+            $paid = (float)($row['paid_amount'] ?? 0);
+            $totalAmount += $amount;
+            $paidAmount += $paid;
+            $exportRows[] = [
+                'voucher_no' => $safe($row['voucher_no'] ?? ''),
+                'issue_date' => $row['issue_date'] ?? '',
+                'due_date' => $row['due_date'] ?? '',
+                'candidate_name' => $safe($row['candidate_name'] ?? ''),
+                'father_name' => $safe($row['father_name'] ?? ''),
+                'phone' => $safe($row['phone'] ?? ''),
+                'session_name' => $safe($row['session_name'] ?? 'No session'),
+                'technology_name' => $safe($row['technology_name'] ?? 'Program not selected'),
+                'linked_roll_no' => $safe($row['linked_roll_no'] ?? ''),
+                'amount' => $amount,
+                'paid_amount' => $paid,
+                'status' => strtoupper((string)($row['status'] ?? '')),
+            ];
+        }
+
+        $columns = [
+            ['key' => 'voucher_no', 'label' => 'Voucher No'],
+            ['key' => 'issue_date', 'label' => 'Issue Date', 'type' => 'date'],
+            ['key' => 'due_date', 'label' => 'Due Date', 'type' => 'date'],
+            ['key' => 'candidate_name', 'label' => 'Candidate'],
+            ['key' => 'father_name', 'label' => 'Father Name'],
+            ['key' => 'phone', 'label' => 'Phone'],
+            ['key' => 'session_name', 'label' => 'Session'],
+            ['key' => 'technology_name', 'label' => 'Program'],
+            ['key' => 'linked_roll_no', 'label' => 'Roll No'],
+            ['key' => 'amount', 'label' => 'Amount', 'type' => 'currency'],
+            ['key' => 'paid_amount', 'label' => 'Paid', 'type' => 'currency'],
+            ['key' => 'status', 'label' => 'Status'],
+        ];
+        $period = trim((string)($filters['date_from'] ?? '')) || trim((string)($filters['date_to'] ?? ''))
+            ? trim((string)($filters['date_from'] ?: 'Start')) . ' to ' . trim((string)($filters['date_to'] ?: 'Today'))
+            : 'All dates';
+
+        return [
+            'source' => 'admission_form_vouchers',
+            'doc_type' => $docType,
+            'title' => 'Admission Form Vouchers',
+            'subtitle' => $period,
+            'institution_name' => $institutionName,
+            'filename' => 'admission_form_vouchers_' . date('Y-m-d_His'),
+            'columns' => $columns,
+            'rows' => $exportRows,
+            'total_records' => count($exportRows),
+            'summary_cards' => [
+                ['label' => 'Vouchers', 'value' => number_format(count($exportRows))],
+                ['label' => 'Total Amount', 'value' => $currency . ' ' . number_format($totalAmount, 2)],
+                ['label' => 'Paid Amount', 'value' => $currency . ' ' . number_format($paidAmount, 2), 'class' => 'text-positive'],
+            ],
+            'metrics' => [
+                'total_amount' => $totalAmount,
+                'paid_amount' => $paidAmount,
+            ],
+            'pdf_columns' => [
+                ['key' => 'voucher_no', 'label' => 'Voucher'],
+                ['key' => 'issue_date', 'label' => 'Issue', 'type' => 'date'],
+                ['key' => 'candidate_name', 'label' => 'Candidate'],
+                ['key' => 'phone', 'label' => 'Phone'],
+                ['key' => 'technology_name', 'label' => 'Program'],
+                ['key' => 'paid_amount', 'label' => 'Paid', 'type' => 'currency'],
+                ['key' => 'status', 'label' => 'Status'],
             ],
             'filters' => $params
         ];

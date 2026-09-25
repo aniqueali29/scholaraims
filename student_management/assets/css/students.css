@@ -1305,8 +1305,34 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
 .location-picker-wrap .js-location-picker {
     cursor: pointer;
-    padding-right: 46px;
+    padding-right: 74px;
     background-color: #fff;
+}
+
+.location-picker-clear-btn {
+    position: absolute;
+    right: 42px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 50%;
+    background: #f1f5f9;
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 11px;
+    transition: all 0.15s ease;
+    z-index: 2;
+}
+
+.location-picker-clear-btn:hover,
+.location-picker-clear-btn:focus {
+    background: #fee2e2;
+    color: #dc2626;
 }
 
 .location-picker-btn {
@@ -1324,6 +1350,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     align-items: center;
     justify-content: center;
     cursor: pointer;
+    z-index: 2;
 }
 
 .location-picker-btn:hover,
@@ -1438,4 +1465,14 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     .location-picker-panel {
         min-height: auto;
     }
+}
+
+.student-create-sticky-bar {
+    position: sticky;
+    bottom: 12px;
+    z-index: 1020;
+    background: rgba(255, 255, 255, 0.95) !important;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.08);
 }

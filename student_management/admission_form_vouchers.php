@@ -86,6 +86,16 @@ $buildPageUrl = function (int $targetPage) use ($filters, $limit): string {
     ], static fn($v) => $v !== '' && $v !== null);
     return 'admission_form_vouchers.php?' . http_build_query($query);
 };
+$exportParams = [
+    'source' => 'admission_form_vouchers',
+    'q' => trim((string)($filters['q'] ?? '')),
+    'session_id' => trim((string)($filters['session_id'] ?? '')),
+    'technology_id' => trim((string)($filters['technology_id'] ?? '')),
+    'status' => trim((string)($filters['status'] ?? 'all')),
+    'date_from' => trim((string)($filters['date_from'] ?? '')),
+    'date_to' => trim((string)($filters['date_to'] ?? '')),
+];
+$exportParams = array_filter($exportParams, static fn($v) => $v !== '' && $v !== null);
 
 if (!defined('CSP_NONCE')) {
     define('CSP_NONCE', $_SESSION['csp_nonce'] ?? '');
@@ -117,11 +127,30 @@ if (empty($_GET['ajax'])):
             </h4>
             <div class="text-muted small">Issue, collect, and convert admission form fee vouchers before the student profile exists.</div>
         </div>
-        <?php if ($can_view_invoices): ?>
-            <a href="fee_invoices.php" data-module="fee_invoices.php" class="btn btn-outline-primary rounded-pill px-4 mt-3 mt-md-0">
-                <i class="fas fa-file-invoice me-1"></i> Go to Invoices
-            </a>
-        <?php endif; ?>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mt-md-0">
+            <div class="dropdown">
+                <button class="btn btn-outline-success rounded-pill px-4 dropdown-toggle" type="button" id="btnVoucherExport" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="fas fa-file-export me-1"></i> Export
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="btnVoucherExport">
+                    <li>
+                        <a href="preview?<?php echo htmlspecialchars(http_build_query($exportParams + ['doc_type' => 'pdf']), ENT_QUOTES, 'UTF-8'); ?>" target="scholaraims_voucher_preview" class="dropdown-item">
+                            <i class="fas fa-file-pdf me-2 text-danger"></i> PDF Preview
+                        </a>
+                    </li>
+                    <li>
+                        <a href="preview?<?php echo htmlspecialchars(http_build_query($exportParams + ['doc_type' => 'csv']), ENT_QUOTES, 'UTF-8'); ?>" target="scholaraims_voucher_preview" class="dropdown-item">
+                            <i class="fas fa-file-csv me-2 text-success"></i> CSV Preview
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            <?php if ($can_view_invoices): ?>
+                <a href="fee_invoices.php" data-module="fee_invoices.php" class="btn btn-outline-primary rounded-pill px-4">
+                    <i class="fas fa-file-invoice me-1"></i> Go to Invoices
+                </a>
+            <?php endif; ?>
+        </div>
     </div>
 
     <?php if ($notice): ?>
@@ -195,7 +224,9 @@ if (empty($_GET['ajax'])):
             <form method="get" action="admission_form_vouchers.php" class="row g-3 align-items-end">
                 <div class="col-md-2">
                     <label class="form-label small fw-bold text-muted">Search</label>
-                    <input type="text" name="q" value="<?php echo htmlspecialchars((string)$filters['q'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control rounded-pill" placeholder="Voucher, name, father, phone">
+                    <div class="position-relative">
+                        <input type="text" name="q" value="<?php echo htmlspecialchars((string)$filters['q'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control rounded-pill search-input-clearable" placeholder="Voucher, name, father, phone">
+                    </div>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold text-muted">Session</label>

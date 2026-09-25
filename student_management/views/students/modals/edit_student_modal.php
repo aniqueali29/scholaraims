@@ -164,13 +164,6 @@
                             <input type="hidden" name="domicile_town" id="edit_domicile_town">
                         </div>
                         <div class="col-12">
-                            <label class="form-label-pro">Residential Location</label>
-                            <input type="text" class="form-control-pro js-location-picker" data-location-group="residential" id="edit_residential_location_display" placeholder="Click to select province, city, and area" readonly>
-                            <input type="hidden" name="residential_province" id="edit_residential_province">
-                            <input type="hidden" name="residential_city" id="edit_residential_city">
-                            <input type="hidden" name="residential_area" id="edit_residential_area">
-                        </div>
-                        <div class="col-12">
                             <label class="form-label-pro">Permanent Address</label>
                             <input type="text" class="form-control-pro" name="permanent_address" id="edit_permanent_address">
                         </div>

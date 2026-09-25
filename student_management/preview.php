@@ -91,6 +91,7 @@ $allowedSources = [
     'homework_submissions' => ['permission' => 'homework'],
     'quiz_results' => ['permission' => 'quizzes'],
     'students_directory' => ['permission' => 'students'],
+    'admission_form_vouchers' => ['permission' => 'fee_invoices'],
     'admission_reports' => ['permission' => 'students'],
     'admissions' => ['permission' => 'admissions'],
     'library_books' => ['permission' => 'library'],
@@ -119,6 +120,10 @@ if (in_array($source, $financeSources, true)) {
     $hasPreviewPermission = checkPermission('students')
         || checkPermission('registration_records')
         || checkPermission('fee_invoices')
+        || checkPermission('finance')
+        || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
+} elseif ($source === 'admission_form_vouchers') {
+    $hasPreviewPermission = checkPermission('fee_invoices')
         || checkPermission('finance')
         || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
 } else {

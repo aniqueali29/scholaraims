@@ -109,6 +109,13 @@ try {
     // 2. Add Student Valid Registration
     // --------------------------------------------------------------------------
     $rollNoA1 = "ROLL-A1-{$suffix}";
+    $formNoA1 = "FORM-{$suffix}";
+    $voucherTokenA1 = bin2hex(random_bytes(16));
+    $voucherStmt = $conn->prepare("INSERT INTO admission_form_vouchers (institution_id, session_id, voucher_no, token, candidate_name, father_name, phone, amount, paid_amount, status, issue_date, due_date, paid_at, created_by) VALUES (?, ?, ?, ?, 'Alice Anderson', 'Robert Anderson', '+923001234567', 1000.00, 1000.00, 'paid', CURDATE(), CURDATE(), NOW(), ?)");
+    $voucherStmt->bind_param('iisss', $instIdA, $sessIdA, $formNoA1, $voucherTokenA1, $emailA);
+    $voucherStmt->execute();
+    $voucherStmt->close();
+
     $resA1 = $serviceA->addStudent([
         'roll_no' => $rollNoA1,
         'name' => 'Alice Anderson',
@@ -116,7 +123,7 @@ try {
         'father_cnic' => '42101-1234567-1',
         'father_profession' => 'Engineer',
         'religion' => 'Islam',
-        'admission_form_no' => "FORM-{$suffix}",
+        'admission_form_no' => $formNoA1,
         'gender' => 'Female',
         'dob' => '2005-04-12',
         'cnic' => '12345-6789012-3',
@@ -143,7 +150,7 @@ try {
     assertTest(($rowA1['father_cnic'] ?? '') === '42101-1234567-1', "Father CNIC persisted");
     assertTest(($rowA1['father_profession'] ?? '') === 'Engineer', "Father profession persisted");
     assertTest(($rowA1['religion'] ?? '') === 'Islam', "Religion persisted");
-    assertTest(($rowA1['admission_form_no'] ?? '') === "FORM-{$suffix}", "Admission/Form No persisted");
+    assertTest(($rowA1['admission_form_no'] ?? '') === $formNoA1, "Admission/Form No persisted");
     assertTest(($rowA1['fee_plan_id'] ?? 0) == $planIdA, "Assigned fee plan correctly persisted");
     assertTest(($rowA1['status'] ?? '') === 'pending_payment', "Student with generated invoice starts as Pending Payment");
     assertTest(!empty($rowA1['username']), "Username provisioned for student: " . ($rowA1['username'] ?? ''));

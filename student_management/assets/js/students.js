@@ -81,6 +81,30 @@
             .catch(() => studentLocationData);
     }
 
+    function clearStudentLocation(group) {
+        const inputs = getLocationInputs(group);
+        if (inputs.province) {
+            inputs.province.value = '';
+            inputs.province.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (inputs.district) {
+            inputs.district.value = '';
+            inputs.district.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (inputs.area) {
+            inputs.area.value = '';
+            inputs.area.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (inputs.display) {
+            inputs.display.value = '';
+            inputs.display.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const clearBtn = inputs.display?.parentElement?.querySelector('.location-picker-clear-btn');
+        if (clearBtn) {
+            clearBtn.classList.add('d-none');
+        }
+    }
+
     function initStudentLocationPicker() {
         const fields = document.querySelectorAll('.js-location-picker:not([data-location-ready="1"])');
         if (!fields.length) return;
@@ -92,13 +116,34 @@
             wrap.className = 'location-picker-wrap';
             input.parentNode.insertBefore(wrap, input);
             wrap.appendChild(input);
+
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'location-picker-clear-btn' + (input.value.trim() ? '' : ' d-none');
+            clearBtn.innerHTML = '<i class="fas fa-times"></i>';
+            clearBtn.title = 'Clear location';
+            clearBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                clearStudentLocation(input.dataset.locationGroup || 'domicile');
+            });
+            wrap.appendChild(clearBtn);
+
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'location-picker-btn';
             btn.innerHTML = '<i class="fas fa-map-marker-alt"></i>';
             btn.title = 'Select location';
-            btn.addEventListener('click', () => openStudentLocationPicker(input.dataset.locationGroup || 'domicile'));
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openStudentLocationPicker(input.dataset.locationGroup || 'domicile');
+            });
             wrap.appendChild(btn);
+
+            input.addEventListener('input', () => {
+                clearBtn.classList.toggle('d-none', !input.value.trim());
+            });
         });
     }
 
@@ -169,14 +214,21 @@
     let selectedLocation = { province: '', district: '', area: '' };
 
     function getLocationInputs(group) {
-        const map = group === 'residential'
-            ? { province: 'residential_province', district: 'residential_city', area: 'residential_area' }
-            : { province: 'domicile_province', district: 'domicile_district', area: 'domicile_town' };
+        const grp = group || 'domicile';
+        const maps = {
+            domicile: { province: 'domicile_province', district: 'domicile_district', area: 'domicile_town' },
+            residential: { province: 'residential_province', district: 'residential_city', area: 'residential_area' }
+        };
+        const map = maps[grp] || {
+            province: `${grp}_province`,
+            district: `${grp}_district`,
+            area: `${grp}_town`
+        };
         return {
             province: document.querySelector(`[name="${map.province}"]`),
             district: document.querySelector(`[name="${map.district}"]`),
             area: document.querySelector(`[name="${map.area}"]`),
-            display: document.querySelector(`.js-location-picker[data-location-group="${group}"]`)
+            display: document.querySelector(`.js-location-picker[data-location-group="${grp}"]`)
         };
     }
 
@@ -187,11 +239,17 @@
     function updateLocationDisplay(group) {
         const inputs = getLocationInputs(group);
         if (!inputs.display) return;
-        inputs.display.value = formatStudentLocation({
+        const val = formatStudentLocation({
             province: inputs.province?.value || '',
             district: inputs.district?.value || '',
             area: inputs.area?.value || ''
         });
+        inputs.display.value = val;
+        inputs.display.dispatchEvent(new Event('change', { bubbles: true }));
+        const clearBtn = inputs.display.parentElement?.querySelector('.location-picker-clear-btn');
+        if (clearBtn) {
+            clearBtn.classList.toggle('d-none', !val);
+        }
     }
 
     function openStudentLocationPicker(group) {
@@ -333,11 +391,7 @@
         if (document.getElementById('edit_domicile_province')) document.getElementById('edit_domicile_province').value = data.domicile_province || '';
         if (document.getElementById('edit_domicile_district')) document.getElementById('edit_domicile_district').value = data.domicile_district || '';
         if (document.getElementById('edit_domicile_town')) document.getElementById('edit_domicile_town').value = data.domicile_town || '';
-        if (document.getElementById('edit_residential_province')) document.getElementById('edit_residential_province').value = data.residential_province || '';
-        if (document.getElementById('edit_residential_city')) document.getElementById('edit_residential_city').value = data.residential_city || '';
-        if (document.getElementById('edit_residential_area')) document.getElementById('edit_residential_area').value = data.residential_area || '';
         updateLocationDisplay('domicile');
-        updateLocationDisplay('residential');
         document.getElementById('edit_cnic').value = data.cnic;
         document.getElementById('edit_religion').value = data.religion || '';
         document.getElementById('edit_admission_form_no').value = data.admission_form_no || '';
@@ -2185,5 +2239,4 @@
     }
 
 })();
-
 

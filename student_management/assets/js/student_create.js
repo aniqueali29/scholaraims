@@ -91,7 +91,6 @@
         }
     }
 
-    selectFirstRealOption(deptSelect);
     if (deptSelect && deptSelect.value) {
         filterTechByDept(deptSelect.value);
     }
@@ -115,17 +114,18 @@
         if (sections.includes(selectedSection)) {
             sectionSelect.value = selectedSection;
         } else {
-            selectFirstRealOption(sectionSelect);
+            sectionSelect.value = '';
         }
         sectionSelect.dataset.selectedSection = '';
         scheduleRollPreview();
     }
 
     if (classSelect && sectionSelect) {
-        selectFirstRealOption(classSelect);
         classSelect.addEventListener('change', refreshSectionsForClass);
         sectionSelect.addEventListener('change', scheduleRollPreview);
-        refreshSectionsForClass();
+        if (classSelect.value) {
+            refreshSectionsForClass();
+        }
     }
 
     if (techSelect) {
@@ -151,15 +151,15 @@
     function previewRollNumber() {
         if (!rollNoInput) return;
 
-        const className = classSelect ? classSelect.value : '';
-        const section = sectionSelect ? sectionSelect.value : '';
-        const technologyId = (techSelect && techSelect.value) ? techSelect.value : (window.USER_TECH_ID || '');
-        const shift = shiftSelect ? (shiftSelect.value || 'Morning') : 'Morning';
+        const className = classSelect ? classSelect.value.trim() : '';
+        const section = sectionSelect ? sectionSelect.value.trim() : '';
+        const technologyId = (techSelect && techSelect.value) ? techSelect.value.trim() : (window.USER_TECH_ID || '');
+        const shift = shiftSelect ? shiftSelect.value.trim() : '';
 
-        if (!className || !section || !technologyId) {
+        if (!className || !section || !technologyId || !shift) {
             rollNoInput.value = '';
             if (oldRollNoInput) oldRollNoInput.value = '';
-            setRollHint('Select class, section, technology, and shift to generate the next roll number.', false);
+            setRollHint('Select technology, class, section, and shift to generate the next roll number.', false);
             return;
         }
 
@@ -220,10 +220,59 @@
 
     function setVoucherField(selector, value) {
         const el = document.querySelector(selector);
-        if (!el || !value) return;
-        el.value = value;
+        if (!el) return;
+        el.value = (value !== null && value !== undefined) ? value : '';
+        if (el.classList.contains('phone-input') && window.intlTelInputGlobals) {
+            const iti = window.intlTelInputGlobals.getInstance(el);
+            if (iti) {
+                iti.setNumber(el.value || '');
+            }
+        }
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    function unlockVoucherField(selector) {
+        const el = document.querySelector(selector);
+        if (!el) return;
+        el.classList.remove('bg-light');
+        delete el.dataset.voucherLocked;
+        if (el.tagName === 'SELECT') {
+            if (!window.USER_TECH_ID) {
+                el.disabled = false;
+            }
+            const mirror = form?.querySelector(`input[type="hidden"][data-voucher-lock-mirror="${el.name}"]`);
+            if (mirror) mirror.remove();
+        } else {
+            el.readOnly = false;
+        }
+    }
+
+    function clearVoucherState() {
+        if (admissionFormNoInput) {
+            admissionFormNoInput.value = '';
+            admissionFormNoInput.classList.remove('is-valid', 'is-invalid');
+        }
+        unlockVoucherField('[name="admission_form_no"]');
+        unlockVoucherField('[name="name"]');
+        unlockVoucherField('[name="father_name"]');
+        unlockVoucherField('[name="phone"]');
+
+        setVoucherField('[name="name"]', '');
+        setVoucherField('[name="father_name"]', '');
+        setVoucherField('[name="phone"]', '');
+
+        if (techSelect && !window.USER_TECH_ID) {
+            techSelect.disabled = false;
+        }
+
+        const btnClear = document.getElementById('btnClearVoucher');
+        if (btnClear) btnClear.classList.add('d-none');
+
+        setVoucherHint('Enter paid form voucher no to fetch saved candidate details.', 'empty');
+        if (admissionFormNoInput) {
+            admissionFormNoInput.focus();
+        }
     }
 
     function lockVoucherField(selector) {
@@ -269,10 +318,18 @@
             }
         }
 
+        // Technology remains editable after voucher autofill (unless restricted role)
+        if (techSelect && !window.USER_TECH_ID) {
+            techSelect.disabled = false;
+        }
+
         lockVoucherField('[name="admission_form_no"]');
         lockVoucherField('[name="name"]');
         lockVoucherField('[name="father_name"]');
         lockVoucherField('[name="phone"]');
+
+        const btnClear = document.getElementById('btnClearVoucher');
+        if (btnClear) btnClear.classList.remove('d-none');
     }
 
     function checkAdmissionVoucher() {
@@ -320,6 +377,14 @@
         if (admissionFormNoInput.value.trim()) {
             setTimeout(checkAdmissionVoucher, 250);
         }
+    }
+
+    const btnClearVoucher = document.getElementById('btnClearVoucher');
+    if (btnClearVoucher) {
+        btnClearVoucher.addEventListener('click', function(e) {
+            e.preventDefault();
+            clearVoucherState();
+        });
     }
 
     // 2. Profile Photo Live Preview + "Choose Image" button
@@ -376,33 +441,148 @@
 
             const nameInput = document.getElementById('create_name');
             const emailInput = document.getElementById('create_email');
+            const cnicInput = document.getElementById('create_cnic');
+            const fatherCnicInput = document.getElementById('create_father_cnic');
+            const dobInput = document.getElementById('create_dob');
+            const passingYearInput = document.getElementById('create_ssc_passing_year');
+            const marksObtainedInput = document.getElementById('create_ssc_marks_obtained');
+            const totalMarksInput = document.getElementById('create_ssc_total_marks');
 
             let isValid = true;
 
             // Reset validation classes
-            [rollNoInput, nameInput, emailInput].forEach(el => {
+            [
+                rollNoInput, nameInput, emailInput, techSelect, classSelect, sectionSelect,
+                shiftSelect, cnicInput, fatherCnicInput, dobInput, passingYearInput,
+                marksObtainedInput, totalMarksInput
+            ].forEach(el => {
                 if (el) el.classList.remove('is-invalid');
             });
 
-            // Validate Roll Number
+            // 1. Validate Admission Placement (Required)
+            const techVal = (techSelect && techSelect.value) ? techSelect.value.trim() : (window.USER_TECH_ID || '');
+            const classVal = classSelect ? classSelect.value.trim() : '';
+            const sectionVal = sectionSelect ? sectionSelect.value.trim() : '';
+            const shiftVal = shiftSelect ? shiftSelect.value.trim() : '';
+
+            if (!techVal && techSelect && !techSelect.disabled) {
+                techSelect.classList.add('is-invalid');
+                isValid = false;
+            }
+            if (!classVal && classSelect) {
+                classSelect.classList.add('is-invalid');
+                isValid = false;
+            }
+            if (!sectionVal && sectionSelect) {
+                sectionSelect.classList.add('is-invalid');
+                isValid = false;
+            }
+            if (!shiftVal && shiftSelect) {
+                shiftSelect.classList.add('is-invalid');
+                isValid = false;
+            }
+            if (!techVal || !classVal || !sectionVal || !shiftVal) {
+                showFeedback('Please select all required placement fields: Technology, Class, Section, and Shift.', true);
+                if (typeof showToast === 'function') {
+                    showToast('Please select all required placement fields.', 'error');
+                }
+                return;
+            }
+
+            // 2. Validate Roll Number (Frontend / Backend aligned max 20 chars)
             const rollVal = rollNoInput ? rollNoInput.value.trim() : '';
-            if (!rollVal || !/^[a-zA-Z0-9\s\-]+$/.test(rollVal) || rollVal.length > 64) {
+            if (!rollVal) {
                 if (rollNoInput) rollNoInput.classList.add('is-invalid');
+                showFeedback('Roll Number is required. Complete placement fields to generate it.', true);
+                isValid = false;
+            } else if (!/^[a-zA-Z0-9\s\-]+$/.test(rollVal) || rollVal.length > 20) {
+                if (rollNoInput) rollNoInput.classList.add('is-invalid');
+                showFeedback('Roll Number must be alphanumeric and cannot exceed 20 characters.', true);
                 isValid = false;
             }
 
-            // Validate Student Full Name
+            // 3. Validate Student Full Name
             const nameVal = nameInput ? nameInput.value.trim() : '';
             if (!nameVal || !/^[a-zA-Z\s\.\'\-]+$/.test(nameVal) || nameVal.length > 100) {
                 if (nameInput) nameInput.classList.add('is-invalid');
                 isValid = false;
             }
 
-            // Validate Email (if provided)
+            // 4. Validate Email (if provided)
             const emailVal = emailInput ? emailInput.value.trim() : '';
             if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
                 if (emailInput) emailInput.classList.add('is-invalid');
                 isValid = false;
+            }
+
+            // 5. Validate Pakistani CNIC / B-Form (if provided)
+            const cnicRegex = /^\d{5}-?\d{7}-?\d{1}$/;
+            const cnicVal = cnicInput ? cnicInput.value.trim() : '';
+            if (cnicVal && !cnicRegex.test(cnicVal)) {
+                if (cnicInput) cnicInput.classList.add('is-invalid');
+                showFeedback('Student CNIC / B-Form must be in format 00000-0000000-0 (13 digits).', true);
+                isValid = false;
+            }
+
+            const fatherCnicVal = fatherCnicInput ? fatherCnicInput.value.trim() : '';
+            if (fatherCnicVal && !cnicRegex.test(fatherCnicVal)) {
+                if (fatherCnicInput) fatherCnicInput.classList.add('is-invalid');
+                showFeedback('Father CNIC must be in format 00000-0000000-0 (13 digits).', true);
+                isValid = false;
+            }
+
+            // 6. Validate Date of Birth (realistic date, not in future)
+            const dobVal = dobInput ? dobInput.value.trim() : '';
+            if (dobVal) {
+                const dobDate = new Date(dobVal);
+                const today = new Date();
+                const dobYear = dobDate.getFullYear();
+                if (isNaN(dobDate.getTime()) || dobDate > today || dobYear < 1920 || dobYear > (today.getFullYear() - 2)) {
+                    if (dobInput) dobInput.classList.add('is-invalid');
+                    showFeedback('Please provide a valid, realistic Date of Birth.', true);
+                    isValid = false;
+                }
+            }
+
+            // 7. Validate Passing Year (4-digit reasonable year)
+            const passingYearVal = passingYearInput ? passingYearInput.value.trim() : '';
+            if (passingYearVal) {
+                const currentYear = new Date().getFullYear();
+                const pYear = Number(passingYearVal);
+                if (!/^\d{4}$/.test(passingYearVal) || pYear < 1950 || pYear > currentYear + 1) {
+                    if (passingYearInput) passingYearInput.classList.add('is-invalid');
+                    showFeedback('Passing year must be a 4-digit valid year (e.g. 2024).', true);
+                    isValid = false;
+                }
+            }
+
+            // 8. Validate Marks (numeric, obtained <= total)
+            const obtVal = marksObtainedInput ? marksObtainedInput.value.trim() : '';
+            const totVal = totalMarksInput ? totalMarksInput.value.trim() : '';
+            let obtNum = null;
+            let totNum = null;
+            if (obtVal) {
+                obtNum = Number(obtVal);
+                if (isNaN(obtNum) || obtNum < 0) {
+                    if (marksObtainedInput) marksObtainedInput.classList.add('is-invalid');
+                    showFeedback('Marks obtained must be a positive number.', true);
+                    isValid = false;
+                }
+            }
+            if (totVal) {
+                totNum = Number(totVal);
+                if (isNaN(totNum) || totNum <= 0) {
+                    if (totalMarksInput) totalMarksInput.classList.add('is-invalid');
+                    showFeedback('Total marks must be a positive number.', true);
+                    isValid = false;
+                }
+            }
+            if (obtNum !== null && totNum !== null && !isNaN(obtNum) && !isNaN(totNum)) {
+                if (obtNum > totNum) {
+                    if (marksObtainedInput) marksObtainedInput.classList.add('is-invalid');
+                    showFeedback('Marks obtained cannot exceed total marks.', true);
+                    isValid = false;
+                }
             }
 
             // Check for duplicate fee plans in assignments
@@ -464,6 +644,64 @@
                 return;
             }
 
+            // Fee package guard: Ensure required packages are configured
+            const availablePlans = window.allFeePlansData || [];
+            if (availablePlans.length > 0) {
+                const assignedPlans = [];
+                feeSelects.forEach(sel => {
+                    if (sel.value) {
+                        const opt = sel.options[sel.selectedIndex];
+                        assignedPlans.push({
+                            id: sel.value,
+                            type: (opt?.dataset?.type || '').toLowerCase(),
+                            text: (opt?.text || '').toLowerCase()
+                        });
+                    }
+                });
+
+                if (assignedPlans.length === 0) {
+                    showFeedback('Fee package assignment is required. Please assign at least one fee package.', true);
+                    if (typeof showToast === 'function') {
+                        showToast('Fee package assignment is required.', 'error');
+                    }
+                    return;
+                }
+
+                const instHasAdmission = availablePlans.some(p => (p.plan_type || '').toLowerCase() === 'admission' || (p.name || '').toLowerCase().includes('admission'));
+                const instHasTuition = availablePlans.some(p => {
+                    const t = (p.plan_type || '').toLowerCase();
+                    const n = (p.name || '').toLowerCase();
+                    return t === 'tuition' || t === 'regular' || t === 'monthly' || n.includes('tuition');
+                });
+
+                if (instHasAdmission && instHasTuition) {
+                    const hasAdm = assignedPlans.some(p => p.type === 'admission' || p.text.includes('admission'));
+                    const hasTui = assignedPlans.some(p => p.type === 'tuition' || p.type === 'regular' || p.type === 'monthly' || p.text.includes('tuition'));
+
+                    if (!hasAdm && !hasTui) {
+                        showFeedback('Admission requires at least one admission fee package and one tuition fee package.', true);
+                        if (typeof showToast === 'function') {
+                            showToast('Admission and tuition packages are required.', 'error');
+                        }
+                        return;
+                    }
+                    if (!hasAdm) {
+                        showFeedback('Admission package is required. Please assign an admission fee package.', true);
+                        if (typeof showToast === 'function') {
+                            showToast('Admission package is required.', 'error');
+                        }
+                        return;
+                    }
+                    if (!hasTui) {
+                        showFeedback('Tuition package is required. Please assign a tuition fee package.', true);
+                        if (typeof showToast === 'function') {
+                            showToast('Tuition package is required.', 'error');
+                        }
+                        return;
+                    }
+                }
+            }
+
             if (!isValid) {
                 showFeedback('Please correct the highlighted fields before saving.', true);
                 return;
@@ -475,6 +713,21 @@
             submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Registering...';
 
             const formData = new FormData(form);
+
+            // Phone normalization: Send full international E.164 number (e.g. +923001234567)
+            const phoneInputs = form.querySelectorAll('.phone-input');
+            phoneInputs.forEach(input => {
+                if (window.intlTelInputGlobals) {
+                    const iti = window.intlTelInputGlobals.getInstance(input);
+                    if (iti) {
+                        const fullNum = iti.getNumber();
+                        if (fullNum && fullNum.trim()) {
+                            formData.set(input.name, fullNum.trim());
+                        }
+                    }
+                }
+            });
+
             if (!formData.has('csrf_token') && window.currentCsrfToken) {
                 formData.append('csrf_token', window.currentCsrfToken);
             }

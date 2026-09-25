@@ -101,7 +101,7 @@ class AdmissionFormVoucherService {
         $where = $this->buildListWhere($filters, $types, $params);
 
         $page = max(1, $page);
-        $limit = max(5, min(300, $limit));
+        $limit = max(5, min(2000, $limit));
         $offset = ($page - 1) * $limit;
 
         $sql = "SELECT v.*, s.session_name, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS technology_name,

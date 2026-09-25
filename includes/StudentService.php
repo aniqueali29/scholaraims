@@ -172,6 +172,49 @@ class StudentService {
     /**
      * Add New Student
      */
+    /**
+     * Normalizes phone numbers to standard E.164 format (+923001234567)
+     */
+    public static function normalizePhoneNumber(string $phone): string {
+        $phone = trim($phone);
+        if ($phone === '') {
+            return '';
+        }
+        $hasPlus = str_starts_with($phone, '+');
+        $digits = preg_replace('/[^\d]/', '', $phone);
+        if ($digits === '') {
+            return '';
+        }
+
+        // Already international E.164 with plus: +923001234567 or other country code (10-15 digits)
+        if ($hasPlus && strlen($digits) >= 10 && strlen($digits) <= 15) {
+            return '+' . $digits;
+        }
+
+        // International with 00 prefix (e.g. 00923001234567)
+        if (str_starts_with($digits, '00') && strlen($digits) >= 12 && strlen($digits) <= 16) {
+            return '+' . substr($digits, 2);
+        }
+
+        // Pakistani mobile: 03001234567 -> +923001234567
+        if (str_starts_with($digits, '03') && strlen($digits) === 11) {
+            return '+92' . substr($digits, 1);
+        }
+
+        // Pakistani mobile with country code without plus: 923001234567 -> +923001234567
+        if (str_starts_with($digits, '923') && strlen($digits) === 12) {
+            return '+' . $digits;
+        }
+
+        // Pakistani mobile missing leading 0 or 92: 3001234567 -> +923001234567
+        if (str_starts_with($digits, '3') && strlen($digits) === 10) {
+            return '+92' . $digits;
+        }
+
+        // Return sanitized digits for non-standard or local numbers without prepending invalid '+'
+        return $digits;
+    }
+
     public function addStudent(array $postData, array $fileData, ?int $userTechId, bool $isRestrictedRole, string $userEmail): array {
         $roll_no = trim($postData['roll_no'] ?? '');
         $old_roll_no = trim($postData['old_roll_no'] ?? '');
@@ -184,8 +227,8 @@ class StudentService {
         $religion = substr(trim($postData['religion'] ?? ''), 0, 50);
         $admission_form_no = substr(trim($postData['admission_form_no'] ?? ''), 0, 50);
         $student_email = trim($postData['email'] ?? '');
-        $phone = substr(trim($postData['phone'] ?? ''), 0, 20);
-        $parent_phone = substr(trim($postData['parent_phone'] ?? ''), 0, 20);
+        $phone = self::normalizePhoneNumber((string)($postData['phone'] ?? ''));
+        $parent_phone = self::normalizePhoneNumber((string)($postData['parent_phone'] ?? ''));
         $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
         $section = trim($postData['section'] ?? '');
         $shift = trim($postData['shift'] ?? 'Morning');
@@ -236,7 +279,10 @@ class StudentService {
             $admissionVoucher = $voucherCheck['voucher'];
             $student_name = trim((string)($admissionVoucher['candidate_name'] ?? $student_name));
             $father_name = substr(trim((string)($admissionVoucher['father_name'] ?? $father_name)), 0, 255);
-            $phone = substr(trim((string)($admissionVoucher['phone'] ?? $phone)), 0, 20);
+            $voucherPhone = trim((string)($admissionVoucher['phone'] ?? ''));
+            if ($voucherPhone !== '') {
+                $phone = self::normalizePhoneNumber($voucherPhone);
+            }
             if (empty($technology_id) && !empty($admissionVoucher['technology_id'])) {
                 $technology_id = (int)$admissionVoucher['technology_id'];
             }
@@ -246,8 +292,8 @@ class StudentService {
             }
         }
 
-        if (!empty($technology_id) && !$this->technologyBelongsToInstitution((int)$technology_id)) {
-            return ['status' => 'error', 'message' => 'Selected technology/program is not valid for this institution.'];
+        if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
+            return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
         }
 
         $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $studentSessionId, $this->instTz);
@@ -259,11 +305,135 @@ class StudentService {
             return ['status' => 'error', 'message' => $valPlans['message']];
         }
         $sanitizedAssignments = $valPlans['assignments'];
+
+        // Fee Package Guard: Validate required packages if institution has fee packages configured
+        $actStmt = $this->conn->prepare("SELECT plan_type, LOWER(name) AS lower_name FROM fee_plans WHERE institution_id = ? AND is_active = 1 AND plan_type <> 'scholarship'");
+        $hasInstPlans = false;
+        $instHasAdmission = false;
+        $instHasTuition = false;
+        if ($actStmt) {
+            $actStmt->bind_param("i", $this->institutionId);
+            $actStmt->execute();
+            $actRes = $actStmt->get_result();
+            while ($pRow = $actRes->fetch_assoc()) {
+                $hasInstPlans = true;
+                $pt = strtolower((string)$pRow['plan_type']);
+                $pn = (string)$pRow['lower_name'];
+                if ($pt === 'admission' || str_contains($pn, 'admission')) {
+                    $instHasAdmission = true;
+                }
+                if ($pt === 'tuition' || str_contains($pn, 'tuition') || $pt === 'monthly' || $pt === 'regular') {
+                    $instHasTuition = true;
+                }
+            }
+            $actStmt->close();
+        }
+
+        $requirePlacement = !empty($postData['require_placement']);
+
+        if ($hasInstPlans) {
+            if ($requirePlacement && empty($sanitizedAssignments)) {
+                return ['status' => 'error', 'message' => 'Fee package assignment is required for student admission.'];
+            }
+
+            if ($requirePlacement && !empty($sanitizedAssignments) && $instHasAdmission && $instHasTuition) {
+                $assignedHasAdmission = false;
+                $assignedHasTuition = false;
+                foreach ($sanitizedAssignments as $assign) {
+                    $assignedType = strtolower((string)($assign['plan_type'] ?? ''));
+                    $assignedName = strtolower((string)($assign['plan_name'] ?? ''));
+                    if ($assignedType === 'admission' || str_contains($assignedName, 'admission')) {
+                        $assignedHasAdmission = true;
+                    }
+                    if ($assignedType === 'tuition' || str_contains($assignedName, 'tuition') || $assignedType === 'monthly' || $assignedType === 'regular') {
+                        $assignedHasTuition = true;
+                    }
+                }
+
+                if (!$assignedHasAdmission && !$assignedHasTuition) {
+                    return ['status' => 'error', 'message' => 'Admission requires at least one admission fee package and one tuition fee package.'];
+                }
+                if (!$assignedHasAdmission) {
+                    return ['status' => 'error', 'message' => 'Admission package is required. Please assign an admission fee package.'];
+                }
+                if (!$assignedHasTuition) {
+                    return ['status' => 'error', 'message' => 'Tuition package is required. Please assign a tuition fee package.'];
+                }
+            }
+        }
+
+        // Admission Placement Validation (Required for admission form)
+        if ($requirePlacement) {
+            if (empty($class_name)) {
+                return ['status' => 'error', 'message' => 'Please select a Class / Grade.'];
+            }
+            if (empty($section)) {
+                return ['status' => 'error', 'message' => 'Please select a Section.'];
+            }
+            if (empty($shift) || !in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
+                return ['status' => 'error', 'message' => 'Please select a valid Shift (Morning, Evening, or Weekend).'];
+            }
+            if (empty($technology_id) || $technology_id <= 0) {
+                return ['status' => 'error', 'message' => 'Please select a Technology / Program.'];
+            }
+            if (!$this->technologyBelongsToInstitution((int)$technology_id)) {
+                return ['status' => 'error', 'message' => 'Selected technology/program is not valid for this institution.'];
+            }
+        } elseif (!empty($technology_id) && !$this->technologyBelongsToInstitution((int)$technology_id)) {
+            return ['status' => 'error', 'message' => 'Selected technology/program is not valid for this institution.'];
+        }
+
         $fee_plan_id = $feePlanService->pickPrimaryPlanId($sanitizedAssignments);
         $initialStatus = !empty($sanitizedAssignments) ? 'pending_payment' : 'active';
 
-        if (empty($student_name) || mb_strlen($student_name) > 100 || !preg_match('/^[a-zA-Z\s\.\'\-]+$/', $student_name)) {
-            return ['status' => 'error', 'message' => 'Valid Student Name required (letters, spaces, dots, hyphens only).'];
+
+
+        // Pakistani CNIC / B-Form validation
+        if ($cnic !== '' && !preg_match('/^\d{5}-?\d{7}-?\d{1}$/', $cnic)) {
+            return ['status' => 'error', 'message' => 'Student CNIC / B-Form must be in format 00000-0000000-0 (13 digits).'];
+        }
+        if ($father_cnic !== '' && !preg_match('/^\d{5}-?\d{7}-?\d{1}$/', $father_cnic)) {
+            return ['status' => 'error', 'message' => 'Father CNIC must be in format 00000-0000000-0 (13 digits).'];
+        }
+
+        // Date of Birth validation
+        if (!empty($dob)) {
+            $dObj = DateTime::createFromFormat('Y-m-d', $dob);
+            if (!$dObj || $dObj->format('Y-m-d') !== $dob) {
+                return ['status' => 'error', 'message' => 'Invalid Date of Birth format.'];
+            }
+            $dobYear = (int)$dObj->format('Y');
+            $currentYear = (int)date('Y');
+            if ($dob > date('Y-m-d') || $dobYear < 1920 || $dobYear > ($currentYear - 2)) {
+                return ['status' => 'error', 'message' => 'Please provide a valid, realistic Date of Birth.'];
+            }
+        }
+
+        // Previous Academic / SSC validation
+        $sscPassingYear = trim((string)($postData['ssc_passing_year'] ?? ''));
+        if ($sscPassingYear !== '') {
+            $currentYear = (int)date('Y');
+            if (!preg_match('/^\d{4}$/', $sscPassingYear) || (int)$sscPassingYear < 1950 || (int)$sscPassingYear > ($currentYear + 1)) {
+                return ['status' => 'error', 'message' => 'Passing year must be a 4-digit valid year (e.g. 2024).'];
+            }
+        }
+
+        $sscMarksObt = trim((string)($postData['ssc_marks_obtained'] ?? ''));
+        $sscMarksTot = trim((string)($postData['ssc_total_marks'] ?? ''));
+        if ($sscMarksObt !== '') {
+            if (!is_numeric($sscMarksObt) || (float)$sscMarksObt < 0) {
+                return ['status' => 'error', 'message' => 'Marks obtained must be a positive number.'];
+            }
+        }
+        if ($sscMarksTot !== '') {
+            if (!is_numeric($sscMarksTot) || (float)$sscMarksTot <= 0) {
+                return ['status' => 'error', 'message' => 'Total marks must be a positive number.'];
+            }
+        }
+        if ($sscMarksObt !== '' && $sscMarksTot !== '') {
+            if ((float)$sscMarksObt > (float)$sscMarksTot) {
+                return ['status' => 'error', 'message' => 'Marks obtained cannot exceed total marks.'];
+            }
         }
         if (strlen($student_email) > 100 || strlen($section) > 10) {
             return ['status' => 'error', 'message' => 'Student email or section exceeds the allowed length.'];
@@ -579,8 +749,8 @@ class StudentService {
         $religion = substr(trim($postData['religion'] ?? ''), 0, 50);
         $admission_form_no = substr(trim($postData['admission_form_no'] ?? ''), 0, 50);
         $student_email = trim($postData['email'] ?? '');
-        $phone = substr(trim($postData['phone'] ?? ''), 0, 20);
-        $parent_phone = substr(trim($postData['parent_phone'] ?? ''), 0, 20);
+        $phone = self::normalizePhoneNumber((string)($postData['phone'] ?? ''));
+        $parent_phone = self::normalizePhoneNumber((string)($postData['parent_phone'] ?? ''));
         $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
         $section = trim($postData['section'] ?? '');
         $gender = trim($postData['gender'] ?? '');
@@ -759,9 +929,6 @@ class StudentService {
             'domicile_province' => substr(trim((string)($postData['domicile_province'] ?? '')), 0, 100),
             'domicile_district' => substr(trim((string)($postData['domicile_district'] ?? '')), 0, 100),
             'domicile_town' => substr(trim((string)($postData['domicile_town'] ?? '')), 0, 100),
-            'residential_province' => substr(trim((string)($postData['residential_province'] ?? '')), 0, 100),
-            'residential_city' => substr(trim((string)($postData['residential_city'] ?? '')), 0, 100),
-            'residential_area' => substr(trim((string)($postData['residential_area'] ?? '')), 0, 150),
             'ssc_exam_passed' => substr(trim((string)($postData['ssc_exam_passed'] ?? '')), 0, 50),
             'ssc_board' => substr(trim((string)($postData['ssc_board'] ?? '')), 0, 100),
             'ssc_roll_no' => substr(trim((string)($postData['ssc_roll_no'] ?? '')), 0, 50),
@@ -781,7 +948,6 @@ class StudentService {
         foreach ([
             'nationality', 'place_of_birth', 'permanent_address',
             'domicile_province', 'domicile_district', 'domicile_town',
-            'residential_province', 'residential_city', 'residential_area',
             'ssc_exam_passed', 'ssc_board', 'ssc_roll_no', 'ssc_passing_year',
             'ssc_marks_obtained', 'ssc_total_marks', 'ssc_grade',
             'docs_provisional_certificate', 'docs_marks_sheet', 'docs_photographs',
@@ -799,7 +965,6 @@ class StudentService {
             UPDATE students SET
                 nationality = ?, place_of_birth = ?, permanent_address = ?,
                 domicile_province = ?, domicile_district = ?, domicile_town = ?,
-                residential_province = ?, residential_city = ?, residential_area = ?,
                 ssc_exam_passed = ?, ssc_board = ?, ssc_roll_no = ?, ssc_passing_year = ?,
                 ssc_marks_obtained = ?, ssc_total_marks = ?, ssc_grade = ?,
                 docs_provisional_certificate = ?, docs_marks_sheet = ?, docs_photographs = ?,
@@ -810,16 +975,13 @@ class StudentService {
             throw new RuntimeException('Unable to prepare admission form fields: ' . $this->conn->error);
         }
         $stmt->bind_param(
-            "ssssssssssssssssiiiiiii",
+            "sssssssssssssiiiiiii",
             $fields['nationality'],
             $fields['place_of_birth'],
             $fields['permanent_address'],
             $fields['domicile_province'],
             $fields['domicile_district'],
             $fields['domicile_town'],
-            $fields['residential_province'],
-            $fields['residential_city'],
-            $fields['residential_area'],
             $fields['ssc_exam_passed'],
             $fields['ssc_board'],
             $fields['ssc_roll_no'],
