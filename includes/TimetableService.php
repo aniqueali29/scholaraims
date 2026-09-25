@@ -150,25 +150,33 @@ class TimetableService {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
             $classes_sql = "
                 SELECT DISTINCT class_name FROM (
+                    SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+                    UNION
+                    SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+                    UNION
                     SELECT class_name FROM students WHERE institution_id = ? AND status = 'active' AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0) AND class_name != '' AND class_name IS NOT NULL
                     UNION
                     SELECT class_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0) AND class_name != '' AND class_name IS NOT NULL
                 ) AS combined_classes
                 ORDER BY class_name
             ";
-            $params = [$this->institution_id, ...$user_tech_ids, $this->institution_id, ...$user_tech_ids];
-            $types = "i" . str_repeat("i", count($user_tech_ids)) . "i" . str_repeat("i", count($user_tech_ids));
+            $params = [$this->institution_id, $this->institution_id, $this->institution_id, ...$user_tech_ids, $this->institution_id, ...$user_tech_ids];
+            $types = "iii" . str_repeat("i", count($user_tech_ids)) . "i" . str_repeat("i", count($user_tech_ids));
         } else {
             $classes_sql = "
                 SELECT DISTINCT class_name FROM (
+                    SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+                    UNION
+                    SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+                    UNION
                     SELECT class_name FROM students WHERE institution_id = ? AND status = 'active' AND class_name != '' AND class_name IS NOT NULL
                     UNION
                     SELECT class_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 AND class_name != '' AND class_name IS NOT NULL
                 ) AS combined_classes
                 ORDER BY class_name
             ";
-            $params = [$this->institution_id, $this->institution_id];
-            $types = "ii";
+            $params = [$this->institution_id, $this->institution_id, $this->institution_id, $this->institution_id];
+            $types = "iiii";
         }
 
         $c_stmt = $this->conn->prepare($classes_sql);
@@ -257,20 +265,36 @@ class TimetableService {
     /**
      * Get distinct sections for a class from students and subjects.
      */
-    public function getSectionsForClass(string $class_name, bool $is_restricted_role = false, array $user_tech_ids = []): array {
+    public function getSectionsForClass(string $class_name, bool $is_restricted_role = false, array $user_tech_ids = [], int $selected_technology = 0, ?int $session_id = null): array {
         $secs = [];
         if (empty($class_name)) return $secs;
-        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids)) return $secs;
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, $selected_technology)) return $secs;
 
-        $student_sql = "SELECT section FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND class_name = ? AND section IS NOT NULL AND section != ''";
+        $session_id = $session_id ?? $this->active_session_id;
+        if ($session_id !== -1 && !$this->getAcademicSession($session_id)) return $secs;
+
+        $student_sql = "SELECT section FROM students WHERE institution_id = ?";
+        $params = [$this->institution_id];
+        $types = 'i';
+        if ($session_id !== -1) {
+            $student_sql .= " AND session_id = ?";
+            $params[] = $session_id;
+            $types .= 'i';
+        }
+        $student_sql .= " AND class_name = ? AND section IS NOT NULL AND section != ''";
         $subject_sql = "SELECT section FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0 AND section IS NOT NULL AND section != ''";
-        $params = [$this->institution_id, $this->active_session_id, $this->active_session_id, $class_name];
-        $types = 'iiis';
+        $params[] = $class_name;
+        $types .= 's';
         if ($is_restricted_role) {
             $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
             $student_sql .= " AND (technology_id IN ($tech_ph) OR technology_id IS NULL OR technology_id = 0)";
             array_push($params, ...$user_tech_ids);
             $types .= str_repeat('i', count($user_tech_ids));
+        }
+        if ($selected_technology > 0) {
+            $student_sql .= " AND technology_id = ?";
+            $params[] = $selected_technology;
+            $types .= 'i';
         }
         array_push($params, $this->institution_id, $class_name);
         $types .= 'is';
@@ -280,6 +304,11 @@ class TimetableService {
             array_push($params, ...$user_tech_ids);
             $types .= str_repeat('i', count($user_tech_ids));
         }
+        if ($selected_technology > 0) {
+            $subject_sql .= " AND technology_id = ?";
+            $params[] = $selected_technology;
+            $types .= 'i';
+        }
         $union_stmt = $this->conn->prepare("SELECT DISTINCT section FROM ($student_sql UNION $subject_sql) AS combined_sections");
         $union_stmt->bind_param($types, ...$params);
         $union_stmt->execute();
@@ -288,8 +317,43 @@ class TimetableService {
             $secs[] = $sr['section'];
         }
         $union_stmt->close();
+
+        $configured_stmt = $this->conn->prepare("SELECT section FROM academic_class_sections WHERE institution_id = ? AND class_name = ? AND is_active = 1 AND section != '' ORDER BY section");
+        $configured_stmt->bind_param('is', $this->institution_id, $class_name);
+        $configured_stmt->execute();
+        $configured_res = $configured_stmt->get_result();
+        while ($configured = $configured_res->fetch_assoc()) {
+            $secs[] = $configured['section'];
+        }
+        $configured_stmt->close();
+        $secs = array_values(array_unique($secs));
         natsort($secs);
         return array_values($secs);
+    }
+
+    /**
+     * List this institution's academic sessions for session-aware timetable operations.
+     */
+    public function getAcademicSessions(): array {
+        $stmt = $this->conn->prepare("SELECT id, name, session_name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, start_date DESC, id DESC");
+        $stmt->bind_param('i', $this->institution_id);
+        $stmt->execute();
+        $sessions = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $sessions;
+    }
+
+    /**
+     * Resolve a session only when it belongs to this institution.
+     */
+    private function getAcademicSession(int $session_id): ?array {
+        if ($session_id <= 0) return null;
+        $stmt = $this->conn->prepare("SELECT id, name, session_name, is_active FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+        $stmt->bind_param('ii', $session_id, $this->institution_id);
+        $stmt->execute();
+        $session = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+        return $session;
     }
 
     /**
@@ -943,6 +1007,8 @@ class TimetableService {
         $from_section = $data['from_section'] ?? '';
         $to_class = $data['to_class'] ?? '';
         $to_section = $data['to_section'] ?? '';
+        $from_session_id = (int)($data['from_session_id'] ?? $this->active_session_id);
+        $to_session_id = (int)($data['to_session_id'] ?? $this->active_session_id);
         $replace = isset($data['replace_existing']) && $data['replace_existing'] == '1';
 
         if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids)) {
@@ -952,23 +1018,33 @@ class TimetableService {
             return ['status' => 'error', 'message' => 'Only administrators can replace an entire target timetable.'];
         }
 
-        if ($from_class === $to_class && $from_section === $to_section) {
-            return ['status' => 'error', 'message' => 'Source and Target (Class & Section) cannot be exactly the same.'];
+        if ($from_class === '' || $to_class === '') {
+            return ['status' => 'error', 'message' => 'Source and target classes are required.'];
+        }
+
+        $from_session = $this->getAcademicSession($from_session_id);
+        $to_session = $this->getAcademicSession($to_session_id);
+        if (!$from_session || !$to_session) {
+            return ['status' => 'error', 'message' => 'Invalid source or target academic session.'];
+        }
+
+        if ($from_session_id === $to_session_id && $from_class === $to_class && $from_section === $to_section) {
+            return ['status' => 'error', 'message' => 'Source and target session, class, and section cannot all be the same.'];
         }
 
         // Fetch source slots
         $src_sql = "SELECT t.*, s.subject_name, s.technology_id AS subject_technology_id
                     FROM timetables t
                     LEFT JOIN subjects s ON t.subject_id = s.id AND s.institution_id = t.institution_id
-                    WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1) AND t.class_name = ?";
+                    WHERE t.institution_id = ? AND t.session_id = ? AND t.class_name = ?";
 
         if ($from_section !== '') {
             $src_sql .= " AND t.section = ?";
             $src_stmt = $this->conn->prepare($src_sql);
-            $src_stmt->bind_param("iiiss", $this->institution_id, $this->active_session_id, $this->active_session_id, $from_class, $from_section);
+            $src_stmt->bind_param("iiss", $this->institution_id, $from_session_id, $from_class, $from_section);
         } else {
             $src_stmt = $this->conn->prepare($src_sql);
-            $src_stmt->bind_param("iiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $from_class);
+            $src_stmt->bind_param("iis", $this->institution_id, $from_session_id, $from_class);
         }
         $src_stmt->execute();
         $source_slots = $src_stmt->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -983,7 +1059,7 @@ class TimetableService {
             }
         }
 
-        $lock_name = "timetable_lock_" . $this->institution_id . "_" . md5($to_class);
+        $lock_name = "timetable_lock_" . $this->institution_id . "_" . md5($to_session_id . '|' . $to_class . '|' . $to_section);
         $lock_acquired = false;
         $this->conn->begin_transaction();
 
@@ -995,19 +1071,20 @@ class TimetableService {
             $lock_stmt->close();
 
             if ($lock_res != 1) {
+                $this->conn->rollback();
                 return ['status' => 'error', 'message' => 'System is busy processing this class. Please wait.'];
             }
             $lock_acquired = true;
 
             if ($replace) {
-                $del_sql = "DELETE FROM timetables WHERE institution_id=? AND (session_id = ? OR ? = -1) AND class_name=?";
+                $del_sql = "DELETE FROM timetables WHERE institution_id=? AND session_id=? AND class_name=?";
                 if ($to_section !== '') {
                     $del_sql .= " AND section=?";
                     $del = $this->conn->prepare($del_sql);
-                    $del->bind_param("iiiss", $this->institution_id, $this->active_session_id, $this->active_session_id, $to_class, $to_section);
+                    $del->bind_param("iiss", $this->institution_id, $to_session_id, $to_class, $to_section);
                 } else {
                     $del = $this->conn->prepare($del_sql);
-                    $del->bind_param("iiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $to_class);
+                    $del->bind_param("iis", $this->institution_id, $to_session_id, $to_class);
                 }
                 $del->execute();
                 $del->close();
@@ -1035,16 +1112,17 @@ class TimetableService {
             $copied_count = 0;
             $skipped_subject = 0;
             $skipped_conflict = 0;
+            $skipped_invalid = 0;
 
             $check_conflict_stmt_sec = $this->conn->prepare("SELECT id FROM timetables
-                WHERE institution_id=? AND (session_id = ? OR ? = -1) AND day_of_week=?
+                WHERE institution_id=? AND session_id=? AND day_of_week=?
                 AND ((class_name=? AND (section=? OR section IS NULL OR section = '') AND start_time < ? AND end_time > ?)
                   OR (staff_id = ? AND staff_id > 0 AND start_time < ? AND end_time > ?)
                   OR (room_number = ? AND room_number != '' AND start_time < ? AND end_time > ?)
                 ) LIMIT 1");
 
             $check_conflict_stmt_all = $this->conn->prepare("SELECT id FROM timetables
-                WHERE institution_id=? AND (session_id = ? OR ? = -1) AND day_of_week=?
+                WHERE institution_id=? AND session_id=? AND day_of_week=?
                 AND ((class_name=? AND start_time < ? AND end_time > ?)
                   OR (staff_id = ? AND staff_id > 0 AND start_time < ? AND end_time > ?)
                   OR (room_number = ? AND room_number != '' AND start_time < ? AND end_time > ?)
@@ -1082,17 +1160,22 @@ class TimetableService {
                 $s_end = $slot['end_time'];
                 $s_day = $slot['day_of_week'];
 
+                if ($s_start >= $s_end) {
+                    $skipped_invalid++;
+                    continue;
+                }
+
                 if ($to_section !== '') {
-                    $check_conflict_stmt_sec->bind_param("iiisssssisssss",
-                        $this->institution_id, $this->active_session_id, $this->active_session_id, $s_day,
+                    $check_conflict_stmt_sec->bind_param("iisssssisssss",
+                        $this->institution_id, $to_session_id, $s_day,
                         $to_class, $to_section, $s_end, $s_start,
                         $s_staff, $s_end, $s_start,
                         $s_room, $s_end, $s_start
                     );
                     $check_stmt = $check_conflict_stmt_sec;
                 } else {
-                    $check_conflict_stmt_all->bind_param("iiissssisssss",
-                        $this->institution_id, $this->active_session_id, $this->active_session_id, $s_day,
+                    $check_conflict_stmt_all->bind_param("iissssisssss",
+                        $this->institution_id, $to_session_id, $s_day,
                         $to_class, $s_end, $s_start,
                         $s_staff, $s_end, $s_start,
                         $s_room, $s_end, $s_start
@@ -1107,7 +1190,7 @@ class TimetableService {
                 }
 
                 $ins_stmt->bind_param("iissiiisissss",
-                    $this->institution_id, $this->active_session_id, $to_class, $to_section, $new_subject_id, $new_tech_id, $slot['is_break'], $slot['break_label'], $s_staff, $slot['day_of_week'], $slot['start_time'], $slot['end_time'], $s_room
+                    $this->institution_id, $to_session_id, $to_class, $to_section, $new_subject_id, $new_tech_id, $slot['is_break'], $slot['break_label'], $s_staff, $slot['day_of_week'], $slot['start_time'], $slot['end_time'], $s_room
                 );
                 if ($ins_stmt->execute()) {
                     $copied_count++;
@@ -1121,7 +1204,9 @@ class TimetableService {
             $this->conn->commit();
 
             if (function_exists('logAdminAction')) {
-                logAdminAction($this->conn, $this->institution_id, $user_email, "TIMETABLE_COPY", "Copied timetable from $from_class ($from_section) to $to_class ($to_section). Slots copied: $copied_count");
+                $from_session_name = $from_session['session_name'] ?: $from_session['name'];
+                $to_session_name = $to_session['session_name'] ?: $to_session['name'];
+                logAdminAction($this->conn, $this->institution_id, $user_email, "TIMETABLE_COPY", "Copied timetable from $from_session_name / $from_class ($from_section) to $to_session_name / $to_class ($to_section). Slots copied: $copied_count");
             }
             $msg = "Successfully copied all $copied_count slots.";
             $st = 'success';
@@ -1129,6 +1214,7 @@ class TimetableService {
             if ($copied_count < $total_source || $skipped_subject > 0) {
                 $reasons = [];
                 if ($skipped_conflict > 0) $reasons[] = "$skipped_conflict skipped due to scheduling conflicts";
+                if ($skipped_invalid > 0) $reasons[] = "$skipped_invalid skipped due to invalid time ranges";
                 if ($skipped_subject > 0) $reasons[] = "$skipped_subject copied as 'Need Setup' placeholders due to unmapped subjects in target class";
 
                 if ($copied_count == 0) {
@@ -1324,6 +1410,17 @@ class TimetableService {
             $sec_stmt->close();
         }
 
+        $configured_sections = $this->conn->prepare("SELECT DISTINCT section FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND section != '' ORDER BY section");
+        $configured_sections->bind_param('i', $this->institution_id);
+        $configured_sections->execute();
+        foreach ($configured_sections->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $all_sections[] = $row['section'];
+        }
+        $configured_sections->close();
+        $all_sections = array_values(array_unique($all_sections));
+        natsort($all_sections);
+        $all_sections = array_values($all_sections);
+
         // Get unique classes from students
         $classes = [];
         if ($is_restricted_role) {
@@ -1366,6 +1463,18 @@ class TimetableService {
             }
             $s_all_stmt->close();
         }
+
+        $configured_classes = $this->conn->prepare("
+            SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != ''
+            UNION
+            SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != ''
+        ");
+        $configured_classes->bind_param('ii', $this->institution_id, $this->institution_id);
+        $configured_classes->execute();
+        foreach ($configured_classes->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+            $s_classes[] = $row['class_name'];
+        }
+        $configured_classes->close();
 
         $all_classes = array_unique(array_merge($classes, $s_classes));
         natsort($all_classes);
@@ -2255,6 +2364,43 @@ class TimetableService {
             return ['status' => 'error', 'message' => 'Class and section are required.'];
         }
 
+        $this->conn->begin_transaction();
+
+        $existingSectionStmt = $this->conn->prepare("
+            SELECT 1 FROM (
+                SELECT section
+                FROM academic_class_sections
+                WHERE institution_id = ? AND class_name = ? AND is_active = 1 AND section != ''
+                UNION ALL
+                SELECT section
+                FROM students
+                WHERE institution_id = ? AND class_name = ? AND status = 'active'
+                  AND section != '' AND section IS NOT NULL
+                UNION ALL
+                SELECT section
+                FROM timetables
+                WHERE institution_id = ? AND class_name = ?
+                  AND section != '' AND section IS NOT NULL
+            ) existing_sections
+            LIMIT 1
+        ");
+        if (!$existingSectionStmt) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Class setup could not be prepared.'];
+        }
+        $existingSectionStmt->bind_param(
+            "isisis",
+            $this->institution_id,
+            $class_name,
+            $this->institution_id,
+            $class_name,
+            $this->institution_id,
+            $class_name
+        );
+        $existingSectionStmt->execute();
+        $hasExistingSection = $existingSectionStmt->get_result()->num_rows > 0;
+        $existingSectionStmt->close();
+
         $stmt = $this->conn->prepare("
             INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active)
             VALUES (?, ?, ?, ?, 1)
@@ -2265,11 +2411,13 @@ class TimetableService {
                 updated_at = CURRENT_TIMESTAMP
         ");
         if (!$stmt) {
+            $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Class setup could not be prepared.'];
         }
         $stmt->bind_param("isii", $this->institution_id, $class_name, $academic_year_no, $academic_year_no);
         if (!$stmt->execute()) {
             $stmt->close();
+            $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Class setup could not be saved.'];
         }
         $stmt->close();
@@ -2280,6 +2428,7 @@ class TimetableService {
             ON DUPLICATE KEY UPDATE is_active = 1, updated_at = CURRENT_TIMESTAMP
         ");
         if (!$stmt) {
+            $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Class setup could not be prepared.'];
         }
 
@@ -2288,10 +2437,39 @@ class TimetableService {
         $stmt->close();
 
         if (!$ok) {
+            $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Class setup could not be saved.'];
         }
 
-        return ['status' => 'success', 'message' => "Class '$class_name' with section '$section' is ready for student enrollment."];
+        $assignedStudents = 0;
+        if (!$hasExistingSection) {
+            $assignStmt = $this->conn->prepare("
+                UPDATE students
+                SET section = ?
+                WHERE institution_id = ? AND class_name = ? AND status = 'active'
+                  AND (section IS NULL OR TRIM(section) = '')
+            ");
+            if (!$assignStmt) {
+                $this->conn->rollback();
+                return ['status' => 'error', 'message' => 'Existing students could not be assigned to the first section.'];
+            }
+            $assignStmt->bind_param("sis", $section, $this->institution_id, $class_name);
+            if (!$assignStmt->execute()) {
+                $assignStmt->close();
+                $this->conn->rollback();
+                return ['status' => 'error', 'message' => 'Existing students could not be assigned to the first section.'];
+            }
+            $assignedStudents = $assignStmt->affected_rows;
+            $assignStmt->close();
+        }
+
+        $this->conn->commit();
+
+        $message = "Class '$class_name' with section '$section' is ready for student enrollment.";
+        if ($assignedStudents > 0) {
+            $message .= " $assignedStudents existing student(s) were assigned to this first section.";
+        }
+        return ['status' => 'success', 'message' => $message, 'assigned_students' => $assignedStudents];
     }
 
     /**
@@ -2384,11 +2562,11 @@ class TimetableService {
     }
 
     private function countActiveStudentsForClass(string $class_name): int {
-        $stmt = $this->conn->prepare("SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status = 'active' AND class_name = ?");
+        $stmt = $this->conn->prepare("SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND status = 'active' AND class_name = ?");
         if (!$stmt) {
             return 0;
         }
-        $stmt->bind_param("iiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name);
+        $stmt->bind_param("is", $this->institution_id, $class_name);
         $stmt->execute();
         $count = (int)($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
         $stmt->close();
@@ -2396,11 +2574,11 @@ class TimetableService {
     }
 
     private function countActiveStudentsForClassSection(string $class_name, string $section): int {
-        $stmt = $this->conn->prepare("SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status = 'active' AND class_name = ? AND section = ?");
+        $stmt = $this->conn->prepare("SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND status = 'active' AND class_name = ? AND section = ?");
         if (!$stmt) {
             return 0;
         }
-        $stmt->bind_param("iiiss", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $section);
+        $stmt->bind_param("iss", $this->institution_id, $class_name, $section);
         $stmt->execute();
         $count = (int)($stmt->get_result()->fetch_assoc()['cnt'] ?? 0);
         $stmt->close();
@@ -2854,6 +3032,7 @@ class TimetableService {
         $staff              = $filterOptions['staff'];
         $is_restricted_role = $filterOptions['is_restricted_role'];
         $user_tech_ids      = $filterOptions['user_tech_ids'];
+        $academic_sessions  = $this->getAcademicSessions();
 
         $view_mode = $params['view'] ?? 'class'; // 'class', 'teacher', 'availability'
         $selected_class = $params['class'] ?? ($classes[0] ?? '');
@@ -2870,8 +3049,8 @@ class TimetableService {
 
         $sections = [];
         if ($view_mode === 'class' && !empty($selected_class)) {
-            $sections = $this->getSectionsForClass($selected_class, $is_restricted_role, $user_tech_ids);
-            if (empty($selected_section) && !empty($sections)) {
+            $sections = $this->getSectionsForClass($selected_class, $is_restricted_role, $user_tech_ids, $selected_technology);
+            if (!empty($sections) && !in_array($selected_section, $sections, true)) {
                 $selected_section = $sections[0];
             }
         }
@@ -2895,6 +3074,8 @@ class TimetableService {
             'technologies'        => $technologies,
             'subjects'            => $subjects,
             'staff'               => $staff,
+            'academic_sessions'   => $academic_sessions,
+            'active_session_id'   => $this->active_session_id,
             'is_restricted_role'  => $is_restricted_role,
             'user_tech_ids'       => $user_tech_ids,
             'view_mode'           => $view_mode,

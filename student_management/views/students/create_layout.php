@@ -95,7 +95,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
     <form id="createStudentForm" data-ajax-self method="POST" action="student_create.php" enctype="multipart/form-data" novalidate>
         <input type="hidden" name="action" value="add_student">
         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8') ?>">
-        <input type="hidden" name="session_id" id="create_session_id" value="<?= (int)($formData['session_id'] ?? $active_session_id) ?>">
+        <!-- Academic session is selected explicitly in Academic Placement below -->
         <input type="hidden" name="require_placement" value="1">
 
         <div class="row g-3">
@@ -316,6 +316,16 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <input type="text" class="form-control rounded-pill" name="admission_form_no" id="create_admission_form_no" placeholder="Paid Form Voucher No" value="<?= htmlspecialchars($formData['admission_form_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <div class="form-text small" id="admissionVoucherHint">Enter paid form voucher no to fetch saved candidate details.</div>
                             </div>
+                            <div class="col-12 col-md-6 col-xl-4">
+                                <label class="form-label small text-muted fw-bold mb-1">Academic Session <span class="text-danger">*</span></label>
+                                <select class="form-select rounded-pill" name="session_id" id="create_session_id" required>
+                                    <?php foreach ($sessions as $s): ?>
+                                        <option value="<?= (int)$s['id'] ?>" <?= ((int)($formData['session_id'] ?? $active_session_id) === (int)$s['id'] ? 'selected' : '') ?>>
+                                            <?= htmlspecialchars($s['name'], ENT_QUOTES, 'UTF-8') ?><?= (!empty($s['is_active']) ? ' (Active)' : '') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
                             <div class="col-12 col-md-6 col-xl-4<?= ($is_restricted_role ? ' d-none' : '') ?>">
                                 <label class="form-label small text-muted fw-bold mb-1">Program Group</label>
                                 <select class="form-select rounded-pill" name="department_id" id="create_department_id" <?= ($is_restricted_role ? 'disabled' : '') ?>>
@@ -338,6 +348,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                     <?php endforeach; ?>
                                 </select>
                                 <div class="invalid-feedback small ps-2">Technology / Program is required.</div>
+                                <div id="techCapacityFeedback" class="mt-2 small px-2.5 py-1.5 rounded-3" style="display: none;"></div>
                             </div>
                             <?php if ($is_restricted_role): ?>
                                 <input type="hidden" name="department_id" value="<?= htmlspecialchars((string)($_SESSION['department_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
@@ -400,6 +411,29 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                     <option value="Custom/Legacy" <?= (($formData['concession_type'] ?? '') === 'Custom/Legacy' ? 'selected' : '') ?>>Custom / Legacy Reduction</option>
                                 </select>
                                 <div class="form-text small ps-2">Scholarship status from FoxPro/institutional records.</div>
+                            </div>
+                            <div class="col-12" id="techCapacityOverrideSection" style="display: none;">
+                                <div class="p-3 border border-warning rounded-4 bg-warning bg-opacity-10">
+                                    <div class="d-flex align-items-center gap-2 mb-2 text-warning-emphasis fw-bold small">
+                                        <i class="fas fa-shield-alt text-warning"></i>
+                                        <span>Administrative Capacity Override</span>
+                                    </div>
+                                    <div class="form-check mb-2">
+                                        <input class="form-check-input" type="checkbox" name="override_quota" id="create_override_quota" value="1">
+                                        <label class="form-check-label small fw-semibold" for="create_override_quota">
+                                            Authorize admission beyond program seat capacity
+                                        </label>
+                                    </div>
+                                    <div id="overrideReasonGroup" style="display: none;">
+                                        <label class="form-label small text-muted fw-bold mb-1" for="create_override_reason">
+                                            Override Reason <span class="text-danger">*</span>
+                                        </label>
+                                        <input type="text" class="form-control form-control-sm rounded-pill" name="override_quota_reason" id="create_override_reason" placeholder="e.g. Authorized by Principal / Executive Council Exception">
+                                        <div class="form-text text-muted small" style="font-size: 0.74rem;">
+                                            This override will be permanently logged in the audit trail with your administrative credentials.
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
                             <div class="col-12 col-md-12">
                                 <div class="fee-plans-builder-card mb-2">

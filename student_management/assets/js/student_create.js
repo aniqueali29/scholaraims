@@ -25,6 +25,13 @@
     const imgPreview = document.getElementById('create_img_preview');
     let rollPreviewTimer = null;
     let voucherCheckTimer = null;
+    const capacityFeedback = document.getElementById('techCapacityFeedback');
+    const overrideSection = document.getElementById('techCapacityOverrideSection');
+    const overrideCheckbox = document.getElementById('create_override_quota');
+    const overrideReasonGroup = document.getElementById('overrideReasonGroup');
+    const overrideReasonInput = document.getElementById('create_override_reason');
+    let capacityCheckTimer = null;
+    let currentCapacityState = { isFull: false, canOverride: false, canRegister: true };
 
     function selectFirstRealOption(select) {
         if (!select || select.value) return;
@@ -201,6 +208,104 @@
             if (oldRollNoInput) oldRollNoInput.value = '';
             setRollHint('Unable to generate roll number. Please try again.', true);
         });
+    }
+
+    function scheduleCapacityCheck() {
+        clearTimeout(capacityCheckTimer);
+        capacityCheckTimer = setTimeout(checkProgramCapacity, 150);
+    }
+
+    function checkProgramCapacity() {
+        const technologyId = (techSelect && techSelect.value) ? techSelect.value.trim() : (window.USER_TECH_ID || '');
+        const sessionId = sessionInput ? (sessionInput.value || '') : '';
+
+        if (!capacityFeedback) return;
+
+        if (!technologyId) {
+            capacityFeedback.style.display = 'none';
+            if (overrideSection) overrideSection.style.display = 'none';
+            currentCapacityState = { isFull: false, canOverride: false, canRegister: true };
+            updateSubmitButtonState();
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('action', 'check_program_capacity');
+        fd.append('csrf_token', form?.querySelector('input[name="csrf_token"]')?.value || window.currentCsrfToken || '');
+        fd.append('technology_id', technologyId);
+        fd.append('session_id', sessionId);
+
+        const postUrl = form ? (form.getAttribute('action') || 'student_create.php') : 'student_create.php';
+
+        fetch(postUrl, {
+            method: 'POST',
+            body: fd,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success' && data.capacity) {
+                const cap = data.capacity;
+                const canOverride = !!data.can_override;
+                currentCapacityState = {
+                    isFull: !!cap.is_full,
+                    canOverride: canOverride,
+                    canRegister: !!cap.can_register
+                };
+
+                capacityFeedback.style.display = 'block';
+
+                if (cap.is_unlimited) {
+                    capacityFeedback.className = 'mt-2 small px-2.5 py-1.5 rounded-3 bg-light text-muted border';
+                    capacityFeedback.innerHTML = `<i class="fas fa-infinity me-1 text-primary"></i> <strong class="text-dark">${cap.occupancy}</strong> active students · <span>Unlimited capacity</span>`;
+                    if (overrideSection) overrideSection.style.display = 'none';
+                } else if (cap.is_full) {
+                    capacityFeedback.className = 'mt-2 small px-2.5 py-1.5 rounded-3 bg-danger bg-opacity-10 text-danger border border-danger-subtle';
+                    capacityFeedback.innerHTML = `<i class="fas fa-ban me-1 text-danger"></i> <strong class="text-danger">Program is at Full Capacity (${cap.occupancy} / ${cap.seat_capacity} seats filled).</strong>${canOverride ? '<div class="mt-1 text-muted small">You may authorize admission using the Administrative Quota Override below.</div>' : '<div class="mt-1 text-muted small">Standard student registration is blocked.</div>'}`;
+                    if (overrideSection) {
+                        overrideSection.style.display = canOverride ? 'block' : 'none';
+                    }
+                } else {
+                    if (overrideSection) overrideSection.style.display = 'none';
+                    if (cap.is_near_full) {
+                        capacityFeedback.className = 'mt-2 small px-2.5 py-1.5 rounded-3 bg-warning bg-opacity-10 text-warning-emphasis border border-warning-subtle';
+                        capacityFeedback.innerHTML = `<i class="fas fa-exclamation-triangle me-1 text-warning"></i> <strong>${cap.occupancy} / ${cap.seat_capacity} seats filled</strong> · <span class="fw-bold">${cap.available_seats} remaining (Near Full)</span>`;
+                    } else {
+                        capacityFeedback.className = 'mt-2 small px-2.5 py-1.5 rounded-3 bg-success bg-opacity-10 text-success border border-success-subtle';
+                        capacityFeedback.innerHTML = `<i class="fas fa-check-circle me-1 text-success"></i> <strong>${cap.occupancy} / ${cap.seat_capacity} seats filled</strong> · <span class="fw-bold">${cap.available_seats} available</span>`;
+                    }
+                }
+                updateSubmitButtonState();
+            } else {
+                capacityFeedback.style.display = 'none';
+                if (overrideSection) overrideSection.style.display = 'none';
+                currentCapacityState = { isFull: false, canOverride: false, canRegister: true };
+                updateSubmitButtonState();
+            }
+        })
+        .catch(() => {
+            capacityFeedback.style.display = 'none';
+            if (overrideSection) overrideSection.style.display = 'none';
+            currentCapacityState = { isFull: false, canOverride: false, canRegister: true };
+            updateSubmitButtonState();
+        });
+    }
+
+    function updateSubmitButtonState() {
+        if (!submitBtn) return;
+        if (currentCapacityState.isFull) {
+            if (currentCapacityState.canOverride) {
+                const isOverridden = overrideCheckbox && overrideCheckbox.checked;
+                const reasonFilled = overrideReasonInput && overrideReasonInput.value.trim().length > 0;
+                submitBtn.disabled = !(isOverridden && reasonFilled);
+            } else {
+                submitBtn.disabled = true;
+            }
+        } else {
+            submitBtn.disabled = false;
+        }
     }
 
     function setVoucherHint(message, state) {
@@ -1101,5 +1206,59 @@
         updateFeePlansEmptyState();
         updatePayableSummary();
     }
+
+    // Event bindings for capacity enforcement & override
+    if (overrideCheckbox) {
+        overrideCheckbox.addEventListener('change', function () {
+            if (overrideReasonGroup) {
+                overrideReasonGroup.style.display = this.checked ? 'block' : 'none';
+            }
+            if (this.checked && overrideReasonInput) {
+                overrideReasonInput.focus();
+            }
+            updateSubmitButtonState();
+        });
+    }
+
+    if (overrideReasonInput) {
+        overrideReasonInput.addEventListener('input', updateSubmitButtonState);
+    }
+
+    if (techSelect) {
+        techSelect.addEventListener('change', scheduleCapacityCheck);
+    }
+
+    if (sessionInput) {
+        sessionInput.addEventListener('change', function () {
+            scheduleRollPreview();
+            scheduleCapacityCheck();
+        });
+    }
+
+    if (form) {
+        form.addEventListener('submit', function (e) {
+            if (currentCapacityState.isFull) {
+                if (!currentCapacityState.canOverride) {
+                    e.preventDefault();
+                    showFeedback('Cannot register student: This program has reached maximum seat capacity.', true);
+                    return;
+                }
+                if (!overrideCheckbox || !overrideCheckbox.checked) {
+                    e.preventDefault();
+                    showFeedback('Program seat capacity is full. Please check the Administrative Quota Override box and provide a reason to proceed.', true);
+                    return;
+                }
+                if (!overrideReasonInput || !overrideReasonInput.value.trim()) {
+                    e.preventDefault();
+                    showFeedback('An administrative override reason is required to admit students beyond seat capacity.', true);
+                    if (overrideReasonInput) overrideReasonInput.focus();
+                    return;
+                }
+            }
+        });
+    }
+
+    // Initial capacity check if technology is pre-selected
+    scheduleCapacityCheck();
 
 })();

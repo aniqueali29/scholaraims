@@ -760,6 +760,13 @@
                 const dynamicContainer = document.getElementById('dynamicFieldsContainer');
                 if (dynamicContainer) dynamicContainer.innerHTML = extraHtml;
 
+                const quotaOverride = document.getElementById('ef_override_quota');
+                const quotaOverrideReason = document.getElementById('ef_override_quota_reason');
+                const quotaOverrideWrap = document.getElementById('enrollSeatQuotaOverrideWrap');
+                if (quotaOverride) quotaOverride.checked = false;
+                if (quotaOverrideReason) quotaOverrideReason.value = '';
+                if (quotaOverrideWrap) hideElement(quotaOverrideWrap);
+
                 function updateEnrollQuotaNotice() {
                     const noticeEl = document.getElementById('enrollSeatQuotaNotice');
                     const textEl = document.getElementById('enrollSeatQuotaText');
@@ -809,6 +816,13 @@
     window.submitEnrollment = async function() {
         const btn = document.getElementById('btnSubmitEnroll');
         if (!btn) return;
+        const overrideCheckbox = document.getElementById('ef_override_quota');
+        const overrideReason = document.getElementById('ef_override_quota_reason');
+        if (overrideCheckbox?.checked && !overrideReason?.value.trim()) {
+            showToastMsg('Enter a reason for overriding the program seat capacity.', 'error');
+            overrideReason?.focus();
+            return;
+        }
         const original = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing Enrollment...';

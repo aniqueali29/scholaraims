@@ -97,7 +97,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 
                     <div class="class-modal-note mb-4">
                         <i class="fas fa-check-circle"></i>
-                        <span>After saving, this class and section will appear in the Add Student dropdowns.</span>
+                        <span>After saving, this class and section will be available in every academic session.</span>
                     </div>
 
                     <div class="mb-3">

@@ -7,6 +7,12 @@ function class_overview_assert(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
 }
 
+$departmentsJs = file_get_contents(__DIR__ . '/../student_management/assets/js/departments.js');
+class_overview_assert(
+    $departmentsJs !== false && str_contains($departmentsJs, "form[data-ajax-self][data-action][data-modal-id]"),
+    'Department submit handler is not isolated from class-management forms.'
+);
+
 $institutionIds = [];
 $studentIds = [];
 $exitCode = 0;
@@ -45,6 +51,33 @@ try {
     $emptyOverview = (new TimetableService($conn, $institutionIds['empty'], -1))->getClassManagementOverview();
     class_overview_assert(empty($emptyOverview['classes']) && empty($emptyOverview['sections']), 'Empty institution received foreign class or section data.');
     class_overview_assert((int)$emptyOverview['total_students'] === 0, 'Empty institution received foreign students.');
+
+    $firstSectionClass = 'E2E_TEST First Section ' . $suffix;
+    for ($i = 1; $i <= 2; $i++) {
+        $roll = 'E2E_FIRST_' . $suffix . '_' . $i;
+        $studentName = 'E2E_TEST Unsectioned Student ' . $i;
+        $stmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, '', 'active')");
+        $stmt->bind_param('isss', $institutionIds['empty'], $roll, $studentName, $firstSectionClass);
+        class_overview_assert($stmt->execute(), 'Could not create unsectioned student fixture.');
+        $studentIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+    }
+
+    $firstSectionService = new TimetableService($conn, $institutionIds['empty'], -1);
+    $firstSectionResult = $firstSectionService->createClassSection($firstSectionClass, 'A', 1);
+    class_overview_assert(($firstSectionResult['status'] ?? '') === 'success', 'First section setup failed.');
+    class_overview_assert((int)($firstSectionResult['assigned_students'] ?? 0) === 2, 'Existing students were not assigned to the first section.');
+
+    $secondSectionResult = $firstSectionService->createClassSection($firstSectionClass, 'B', 1);
+    class_overview_assert(($secondSectionResult['status'] ?? '') === 'success', 'Second section setup failed.');
+    class_overview_assert((int)($secondSectionResult['assigned_students'] ?? -1) === 0, 'Adding a later section moved existing students unexpectedly.');
+
+    $stmt = $conn->prepare('SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND class_name = ? AND section = ?');
+    $firstSectionName = 'A';
+    $stmt->bind_param('iss', $institutionIds['empty'], $firstSectionClass, $firstSectionName);
+    $stmt->execute();
+    class_overview_assert((int)($stmt->get_result()->fetch_assoc()['cnt'] ?? 0) === 2, 'Students did not remain in the first section after adding another section.');
+    $stmt->close();
 
     $mergeName = 'E2E_TEST Class Rename Merge ' . $suffix;
     $mergeEmail = 'e2e-class-rename-' . strtolower($suffix) . '@example.invalid';

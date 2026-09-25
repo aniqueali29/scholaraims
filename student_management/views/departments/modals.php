@@ -115,6 +115,14 @@
                         </select>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label-sm" for="addTechSeatCapacity">Seat Capacity</label>
+                        <div class="input-group input-group-sm mb-3 seat-capacity-group">
+                            <input type="number" name="seat_capacity" id="addTechSeatCapacity" class="form-control-clean" min="0" value="0" placeholder="0">
+                            <span class="input-group-text bg-light text-muted small seat-capacity-unit">seats</span>
+                        </div>
+                        <div class="form-text text-muted mb-3" style="font-size: 0.76rem; margin-top: -8px;">
+                            <i class="fas fa-info-circle me-1 text-primary"></i>Enter <strong>0</strong> for unlimited capacity. Non-zero enforces a maximum capacity across direct enrollments and reserved applications per session.
+                        </div>
                         <label class="form-label-sm">Description</label>
                         <textarea name="description" class="form-control-clean" rows="2" placeholder="Optional..."></textarea>
                     </div>
@@ -155,6 +163,14 @@
                         </select>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label-sm" for="editTechSeatCapacity">Seat Capacity</label>
+                        <div class="input-group input-group-sm mb-3 seat-capacity-group">
+                            <input type="number" name="seat_capacity" id="editTechSeatCapacity" class="form-control-clean" min="0" value="0" placeholder="0">
+                            <span class="input-group-text bg-light text-muted small seat-capacity-unit">seats</span>
+                        </div>
+                        <div class="form-text text-muted mb-3" style="font-size: 0.76rem; margin-top: -8px;">
+                            <i class="fas fa-info-circle me-1 text-primary"></i>Enter <strong>0</strong> for unlimited capacity. Non-zero enforces a maximum capacity across direct enrollments and reserved applications per session.
+                        </div>
                         <label class="form-label-sm">Description</label>
                         <textarea name="description" id="editTechDesc" class="form-control-clean" rows="2"></textarea>
                     </div>

@@ -132,6 +132,13 @@ $assigned_teacher_filter = $user_role === 'teacher'
     ? $user_id
     : ($assigned_teacher_param === 'unassigned' ? -1 : max(0, (int)$assigned_teacher_param));
 
+$filter_sections = $class_filter !== ''
+    ? $timetableService->getSectionsForClass($class_filter, $is_restricted_role, $user_tech_ids, $technology_filter)
+    : $all_sections;
+if ($section_filter !== '' && !in_array($section_filter, $filter_sections, true)) {
+    $section_filter = '';
+}
+
 $subjects = $timetableService->getSubjectsList([
     'class'      => $class_filter,
     'section'    => $section_filter,

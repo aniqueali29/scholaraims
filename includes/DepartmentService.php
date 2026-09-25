@@ -55,12 +55,14 @@ class DepartmentService {
 
             $ts = $conn->prepare("SELECT t.id, t.name, t.coordinator_id, t.description, t.seat_capacity,
                 (SELECT name FROM users WHERE id=t.coordinator_id AND institution_id=? AND role NOT IN ('institution_admin', 'super_admin') LIMIT 1) as coord_name,
-                (SELECT COUNT(id) FROM students WHERE technology_id=t.id AND (? = -1 OR session_id = ?)) as student_count,
+                (SELECT COUNT(id) FROM students WHERE technology_id=t.id AND (? = -1 OR session_id = ?) AND status <> 'graduated' AND institution_id=?) as student_count,
+                (SELECT COUNT(r.id) FROM reg_submissions r JOIN academic_sessions sess ON r.session_id = sess.id WHERE r.technology_id = t.id AND sess.institution_id = ? AND r.status = 'approved' AND r.student_id IS NULL AND r.archived_at IS NULL AND (? = -1 OR r.session_id = ?)) as reserved_count,
                 (SELECT COUNT(DISTINCT u.id)
                  FROM users u
                  WHERE u.institution_id = ?
                    AND u.role IN ('teacher', 'hod', 'coordinator', 'staff', 'admin', 'principal')
                    AND u.role NOT IN ('institution_admin', 'super_admin')
+                   AND (u.staff_status = 'active' OR u.staff_status IS NULL)
                    AND (u.blocked = 0 OR u.blocked IS NULL)
                    AND (
                        EXISTS (SELECT 1 FROM user_technologies ut WHERE ut.user_id = u.id AND ut.technology_id = t.id)
@@ -70,13 +72,31 @@ class DepartmentService {
                    )
                 ) as staff_count
                 FROM technologies t WHERE t.dept_id=? ORDER BY t.name ASC");
-            $ts->bind_param("iiiii", $institution_id, $active_sess_id, $active_sess_id, $institution_id, $dept_row['id']);
+            $ts->bind_param("iiiiiiiii", $institution_id, $active_sess_id, $active_sess_id, $institution_id, $institution_id, $active_sess_id, $active_sess_id, $institution_id, $dept_row['id']);
             $ts->execute();
             $tr = $ts->get_result();
             while ($t = $tr->fetch_assoc()) {
+                $cap = (int)($t['seat_capacity'] ?? 0);
+                $enrolled = (int)($t['student_count'] ?? 0);
+                $reserved = (int)($t['reserved_count'] ?? 0);
+                $occupancy = $enrolled + $reserved;
+                $avail = $cap > 0 ? max(0, $cap - $occupancy) : null;
+                $isFull = ($cap > 0 && $occupancy >= $cap);
+                $occPct = ($cap > 0) ? round(($occupancy / $cap) * 100, 1) : 0.0;
+                $isNear = ($cap > 0 && !$isFull && ($occPct >= 80.0 || $avail <= 5));
+
+                $t['enrolled_count'] = $enrolled;
+                $t['reserved_count'] = $reserved;
+                $t['occupancy'] = $occupancy;
+                $t['available_seats'] = $avail;
+                $t['is_unlimited'] = ($cap === 0);
+                $t['is_full'] = $isFull;
+                $t['is_near_full'] = $isNear;
+                $t['occupancy_pct'] = $occPct;
+
                 $dept_row['technologies'][] = $t;
                 $total_techs++;
-                $total_students += (int)$t['student_count'];
+                $total_students += $enrolled;
             }
             $ts->close();
 
@@ -86,6 +106,7 @@ class DepartmentService {
                 WHERE u.institution_id = ?
                   AND u.role IN ('teacher', 'hod', 'coordinator', 'staff', 'admin', 'principal')
                   AND u.role NOT IN ('institution_admin', 'super_admin')
+                  AND (u.staff_status = 'active' OR u.staff_status IS NULL)
                   AND (
                       u.department_id = ?
                       OR EXISTS (
@@ -288,19 +309,30 @@ class DepartmentService {
     /**
      * Edit a technology program.
      */
-    public static function editTechnology(mysqli $conn, int $institution_id, int $tech_id, string $name, ?int $coordinator_id, string $description, string $user_email, int $seat_capacity = 0): array {
+    public static function editTechnology(mysqli $conn, int $institution_id, int $tech_id, string $name, ?int $coordinator_id, string $description, string $user_email, ?int $seat_capacity = null): array {
         if (empty($name) || $tech_id <= 0) {
             return ['status' => 'error', 'message' => 'Technology name is required.'];
         }
 
-        $seat_capacity = max(0, $seat_capacity);
-        $stmt = $conn->prepare("
-            UPDATE technologies t
-            JOIN departments d ON t.dept_id = d.id
-            SET t.name=?, t.coordinator_id=?, t.description=?, t.seat_capacity=?
-            WHERE t.id=? AND d.institution_id=?
-        ");
-        $stmt->bind_param("sisiii", $name, $coordinator_id, $description, $seat_capacity, $tech_id, $institution_id);
+        if ($seat_capacity !== null) {
+            $seat_capacity = max(0, $seat_capacity);
+            $stmt = $conn->prepare("
+                UPDATE technologies t
+                JOIN departments d ON t.dept_id = d.id
+                SET t.name=?, t.coordinator_id=?, t.description=?, t.seat_capacity=?
+                WHERE t.id=? AND d.institution_id=?
+            ");
+            $stmt->bind_param("sisiii", $name, $coordinator_id, $description, $seat_capacity, $tech_id, $institution_id);
+        } else {
+            // Never reset an existing capacity merely because a field is absent
+            $stmt = $conn->prepare("
+                UPDATE technologies t
+                JOIN departments d ON t.dept_id = d.id
+                SET t.name=?, t.coordinator_id=?, t.description=?
+                WHERE t.id=? AND d.institution_id=?
+            ");
+            $stmt->bind_param("sisii", $name, $coordinator_id, $description, $tech_id, $institution_id);
+        }
         if ($stmt->execute()) {
             $get_ctx = $conn->prepare("SELECT d.name as dept_name FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE t.id = ? AND d.institution_id = ?");
             $get_ctx->bind_param("ii", $tech_id, $institution_id);
@@ -524,6 +556,7 @@ class DepartmentService {
                     JOIN departments d ON d.id = ? AND d.institution_id = u.institution_id
                     WHERE u.institution_id = ?
                       AND u.role NOT IN ('institution_admin', 'super_admin', 'student', 'parent')
+                      AND (u.staff_status = 'active' OR u.staff_status IS NULL)
                       AND (
                           u.department_id = ?
                           OR EXISTS (
@@ -564,6 +597,7 @@ class DepartmentService {
                     LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id
                     WHERE u.institution_id = ?
                       AND u.role NOT IN ('institution_admin', 'super_admin', 'student', 'parent')
+                      AND (u.staff_status = 'active' OR u.staff_status IS NULL)
                     ORDER BY u.name ASC";
             $stmt = $conn->prepare($sql);
             if (!$stmt) return [];

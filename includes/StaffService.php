@@ -43,7 +43,8 @@ class StaffService {
         'module_management'    => 'Module Configuration',
         'audit_logs'           => 'Audit Logs',
         'sms_monitoring'       => 'SMS Monitoring Console',
-        'student_credentials'  => 'Student Credentials & Passwords'
+        'student_credentials'  => 'Student Credentials & Passwords',
+        'override_seat_capacity' => 'Override Program Seat Capacity (Action)'
     ];
 
     public const BASE_ROLES = [

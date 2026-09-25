@@ -52,11 +52,12 @@ $can_see_registration_form = isModuleEnabled('registration', $institution) && ch
 $show_online_admissions = ($can_see_registration_records || $can_see_registration_form);
 
 // 6a. Admission Operations
+$can_see_admission_directory = $can_see_students;
 $can_see_admission_students = $can_add_students;
 $can_see_admission_vouchers = $has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true));
 $can_see_admission_reports = $can_see_admission_students || $can_see_admission_vouchers || $can_see_registration_records || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
 $can_see_admission_locations = $can_see_admission_students || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true);
-$show_admission = ($can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_reports || $can_see_admission_locations);
+$show_admission = ($can_see_admission_directory || $can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_reports || $can_see_admission_locations);
 
 // 7. Exams & IDs
 $can_see_roll_numbers = (checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true));
@@ -316,6 +317,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                   <i class="ti ti-chevron-right submenu-arrow"></i>
                 </a>
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-admission">
+                  <?php if ($can_see_admission_directory): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="students.php" data-module="students.php">
+                        <span><i class="ti ti-users"></i></span>
+                        <span class="hide-menu">Students</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
                   <?php if ($can_see_admission_students): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="students/create" data-module="student_create.php">

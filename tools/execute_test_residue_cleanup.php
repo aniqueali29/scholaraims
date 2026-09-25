@@ -87,6 +87,16 @@ $cleanupPlan = [
         'where' => "(`institution_id` != 1 OR (`institution_id` = 1 AND (`reason` LIKE '%DEV_TEST%' OR `reason` LIKE '%E2E%'))) AND (`legacy_source` IS NULL OR `legacy_source` = '')",
         'description' => 'Status change history for test students'
     ],
+    [
+        'table' => 'student_admission_status_history',
+        'where' => "`institution_id` NOT IN (SELECT id FROM institutions) AND `legacy_source` IN ('direct_registration', 'csv_import')",
+        'description' => 'Orphaned lifecycle history from deleted test institutions'
+    ],
+    [
+        'table' => 'student_admissions',
+        'where' => "`institution_id` NOT IN (SELECT id FROM institutions) AND `legacy_source` IN ('direct_registration', 'csv_import')",
+        'description' => 'Orphaned admissions from deleted test institutions'
+    ],
 
     // 4. Test Finance & Accounting
     [
@@ -292,7 +302,7 @@ $cleanupPlan = [
     ],
     [
         'table' => 'academic_sessions',
-        'where' => "`institution_id` != 1 OR (`institution_id` = 1 AND (`name` LIKE 'DEV_TEST%' OR `session_name` LIKE 'DEV_TEST%'))",
+        'where' => "`institution_id` != 1 OR (`institution_id` = 1 AND (`name` LIKE 'DEV_TEST%' OR `session_name` LIKE 'DEV_TEST%' OR `name` LIKE 'E2E%' OR `session_name` LIKE 'E2E%'))",
         'description' => 'Academic sessions created for test institutions'
     ],
     [

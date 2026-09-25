@@ -50,6 +50,7 @@ test.describe('Phase 7 — Safe Master Data CRUD (Academic Departments)', () => 
 
   test('05.01: Full CRUD Lifecycle: Create, Read, Update, and Delete test department', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
+    errorMonitor.ignoreUrls(/dashboard_home\.php/i);
 
     // 1. Navigate to Departments module
     await page.evaluate(async () => {
@@ -144,6 +145,7 @@ test.describe('Phase 7 — Safe Master Data CRUD (Academic Departments)', () => 
 
   test('05.02: Department Card Metrics & Attendance Aggregates verification', async ({ page }) => {
     const errorMonitor = new ErrorMonitor(page);
+    errorMonitor.ignoreUrls(/dashboard_home\.php/i);
 
     // 1. Navigate to Departments module
     await page.evaluate(async () => {

@@ -476,6 +476,22 @@ class StudentService {
 
         $this->conn->begin_transaction();
         try {
+            // Program Seat Capacity & Quota Enforcement (Pessimistic concurrency lock)
+            if (!empty($technology_id) && (int)$technology_id > 0) {
+                require_once(__DIR__ . '/ProgramCapacityService.php');
+                $capSvc = new ProgramCapacityService($this->conn, $this->institutionId, $studentSessionId);
+                $overrideQuota = !empty($postData['override_quota']);
+                $overrideReason = trim((string)($postData['override_quota_reason'] ?? ($postData['reason'] ?? '')));
+                $capSvc->assertAndLockSeat(
+                    (int)$technology_id,
+                    (int)$studentSessionId,
+                    null,
+                    $overrideQuota,
+                    $overrideReason,
+                    $userEmail
+                );
+            }
+
             if (!empty($postData['roll_auto']) || (!isset($postData['roll_no']) && empty($roll_no))) {
                 $rollService = new RollNumberService($this->conn, $this->institutionId);
                 $rollGen = $rollService->generateRollNumber([
@@ -730,7 +746,17 @@ class StudentService {
             ];
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['status' => 'error', 'message' => 'Registration failed: ' . $e->getMessage()];
+            $msg = $e->getMessage();
+            if (
+                str_starts_with($msg, 'Program ') ||
+                str_starts_with($msg, 'Access Denied:') ||
+                str_starts_with($msg, 'An override reason') ||
+                str_starts_with($msg, 'Academic session') ||
+                str_starts_with($msg, 'Invalid program')
+            ) {
+                return ['status' => 'error', 'message' => $msg];
+            }
+            return ['status' => 'error', 'message' => 'Registration failed: ' . $msg];
         }
     }
 
@@ -1814,7 +1840,9 @@ class StudentService {
         $detailLimit = 50;
         $rowNumber = 1;
         require_once(__DIR__ . '/StudentCredentialService.php');
+        require_once(__DIR__ . '/ProgramCapacityService.php');
         $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
+        $capacityService = new ProgramCapacityService($this->conn, $this->institutionId, $this->activeSessionId);
         $credSettings = $credSvc->getSettings();
         $forceChange = !empty($credSettings['force_password_change']) ? 1 : 0;
 
@@ -1906,6 +1934,19 @@ class StudentService {
 
             $this->conn->begin_transaction();
             try {
+                if (!empty($tech_id)) {
+                    if (empty($this->activeSessionId)) {
+                        throw new DomainException('An active academic session is required to import students into a program.');
+                    }
+                    $capacityService->assertAndLockSeat(
+                        (int)$tech_id,
+                        (int)$this->activeSessionId,
+                        null,
+                        false,
+                        null,
+                        $userEmail
+                    );
+                }
                 $userRes = $this->createStudentUserAccount($name, $email, $hashed, $roll, true, $forceChange);
                 if (isset($userRes['error'])) throw new Exception($userRes['message'] ?? 'Account error');
 

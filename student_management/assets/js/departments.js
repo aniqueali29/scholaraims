@@ -32,6 +32,8 @@
         const form = document.getElementById('addTechModalForm');
 
         if (form) form.reset();
+        const capInput = document.getElementById('addTechSeatCapacity');
+        if (capInput) capInput.value = '0';
         if (deptInput) deptInput.value = deptId;
         if (deptDisplay) deptDisplay.textContent = deptName;
 
@@ -58,16 +60,18 @@
         }
     }
 
-    function openEditTech(id, name, coordId, desc) {
+    function openEditTech(id, name, coordId, desc, seatCapacity) {
         const idInput = document.getElementById('editTechId');
         const nameInput = document.getElementById('editTechName');
         const coordInput = document.getElementById('editTechCoord');
         const descInput = document.getElementById('editTechDesc');
+        const capInput = document.getElementById('editTechSeatCapacity');
 
         if (idInput) idInput.value = id;
         if (nameInput) nameInput.value = name;
         if (coordInput) coordInput.value = coordId || '';
         if (descInput) descInput.value = desc || '';
+        if (capInput) capInput.value = (seatCapacity !== undefined && seatCapacity !== null) ? seatCapacity : '0';
 
         const modalEl = document.getElementById('editTechModal');
         if (modalEl && typeof bootstrap !== 'undefined') {
@@ -262,7 +266,7 @@
                                 <div class="text-muted small" style="font-size:0.75rem;">${email}</div>
                             </td>
                             <td>
-                                <span class="badge bg-light text-slate-700 border rounded-pill px-2.5 py-1 small fw-bold">
+                                <span class="roster-tag">
                                     ${role}
                                 </span>
                             </td>
@@ -333,7 +337,7 @@
             const editTech = e.target.closest('.js-open-edit-tech');
             if (editTech) {
                 e.preventDefault();
-                openEditTech(editTech.dataset.techId, editTech.dataset.techName, editTech.dataset.coordinatorId, editTech.dataset.description);
+                openEditTech(editTech.dataset.techId, editTech.dataset.techName, editTech.dataset.coordinatorId, editTech.dataset.description, editTech.dataset.seatCapacity);
                 return;
             }
 
@@ -345,7 +349,7 @@
         });
 
         document.addEventListener('submit', function(e) {
-            const form = e.target.closest('form[data-ajax-self]');
+            const form = e.target.closest('form[data-ajax-self][data-action][data-modal-id]');
             if (!form) return;
             submitForm(e, form, form.dataset.action, form.dataset.modalId);
         });

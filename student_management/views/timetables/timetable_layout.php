@@ -53,7 +53,7 @@ include(__DIR__ . '/modals.php');
         institutionId: <?php echo $institution_id; ?>
     };
 </script>
-<script src="assets/js/timetables.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+<script src="assets/js/timetables.js?v=<?php echo file_exists('assets/js/timetables.js') ? filemtime('assets/js/timetables.js') : getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

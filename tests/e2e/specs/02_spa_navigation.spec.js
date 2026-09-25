@@ -89,4 +89,13 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
       errorMonitor.assertNoErrors(`Module: ${mod.name} (${mod.file})`);
     });
   }
+
+  test('02.SPA: Clean module route survives a browser reload', async ({ page }) => {
+    await page.goto('departments', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#module-content .sa-module-page')).toBeVisible({ timeout: 15000 });
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#module-content .sa-module-page')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#module-content')).not.toBeEmpty();
+  });
 });

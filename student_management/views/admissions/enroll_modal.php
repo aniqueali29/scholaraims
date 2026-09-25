@@ -73,6 +73,7 @@ if (!defined('CSP_NONCE')) exit;
                                     Override seat quota limit
                                 </label>
                             </div>
+                            <input type="text" name="override_quota_reason" id="ef_override_quota_reason" class="enroll-input mt-2" maxlength="255" placeholder="Required override reason">
                         </div>
                     </div>
                     <div class="enroll-input-group">

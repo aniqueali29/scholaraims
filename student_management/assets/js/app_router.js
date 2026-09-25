@@ -105,6 +105,29 @@
 
   const TRANSIENT_QUERY_KEYS = new Set(['activated', 'sync_license', 'sync']);
 
+  const FEE_REPORT_SLUGS = {
+    'daily-cash': 'daily-cash',
+    'daily_cash': 'daily-cash',
+    'payments': 'payments',
+    'collections': 'payments',
+    'challan-register': 'challan-register',
+    'challans': 'challan-register',
+    'defaulters': 'defaulters',
+    'installment-balances': 'installment-balances',
+    'installments': 'installment-balances',
+    'fee-heads': 'fee-heads',
+    'other-fees': 'other-fees',
+    'other_fees': 'other-fees',
+    'concessions': 'concessions',
+    'student-ledger': 'student-ledger',
+    'ledger': 'student-ledger',
+    'admit-card-clearance': 'admit-card-clearance',
+    'clearance': 'admit-card-clearance',
+    'reconciliation': 'reconciliation',
+    'overview': 'overview',
+    'rollup': 'overview'
+  };
+
   function isTransientQueryKey(key) {
     return TRANSIENT_QUERY_KEYS.has(key);
   }
@@ -136,29 +159,6 @@
         return 'fee_invoices.php';
       }
     }
-
-    const FEE_REPORT_SLUGS = {
-      'daily-cash': 'daily-cash',
-      'daily_cash': 'daily-cash',
-      'payments': 'payments',
-      'collections': 'payments',
-      'challan-register': 'challan-register',
-      'challans': 'challan-register',
-      'defaulters': 'defaulters',
-      'installment-balances': 'installment-balances',
-      'installments': 'installment-balances',
-      'fee-heads': 'fee-heads',
-      'other-fees': 'other-fees',
-      'other_fees': 'other-fees',
-      'concessions': 'concessions',
-      'student-ledger': 'student-ledger',
-      'ledger': 'student-ledger',
-      'admit-card-clearance': 'admit-card-clearance',
-      'clearance': 'admit-card-clearance',
-      'reconciliation': 'reconciliation',
-      'overview': 'overview',
-      'rollup': 'overview'
-    };
 
     if (file.startsWith('fee-reports/') || file.startsWith('fee_reports/')) {
       let slug = file.replace(/^fee[-_]reports\//, '');

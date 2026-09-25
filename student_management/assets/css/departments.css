@@ -386,6 +386,24 @@ body.modal-open {
     outline: none;
 }
 
+.seat-capacity-group {
+    flex-wrap: nowrap;
+}
+
+.seat-capacity-group > .form-control-clean {
+    flex: 1 1 auto;
+    width: 1%;
+    min-width: 0;
+    border-radius: var(--sa-input-radius) 0 0 var(--sa-input-radius) !important;
+}
+
+.seat-capacity-group > .seat-capacity-unit {
+    min-height: var(--sa-input-height);
+    border: 1px solid var(--sa-control-border);
+    border-left: 0;
+    border-radius: 0 var(--sa-input-radius) var(--sa-input-radius) 0 !important;
+}
+
 .btn-modal-primary {
     background: var(--sa-primary);
     color: #fff;
@@ -615,6 +633,24 @@ body.modal-open {
 .tech-pill:hover {
     background: #fff;
     border-color: #e2e8f0;
+}
+
+.tech-pill.is-near-full {
+    border-color: #fde68a !important;
+    background: #fffbeb !important;
+}
+.tech-pill.is-near-full:hover {
+    border-color: #f59e0b !important;
+    background: #fef3c7 !important;
+}
+
+.tech-pill.is-full {
+    border-color: #fecaca !important;
+    background: #fef2f2 !important;
+}
+.tech-pill.is-full:hover {
+    border-color: #ef4444 !important;
+    background: #fee2e2 !important;
 }
 
 @media (max-width: 576px) {

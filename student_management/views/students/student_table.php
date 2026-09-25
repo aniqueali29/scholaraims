@@ -20,7 +20,15 @@
         <?php endif; ?>
     </div>
 <?php else: ?>
-    <div class="row g-3" id="studentsGrid">
+    <div class="student-results-wrap" id="studentResultsWrap">
+        <div class="students-list-header" id="studentsListHeader" aria-hidden="true">
+            <span class="list-head-student">Student</span>
+            <span>Roll No. / Status</span>
+            <span>Account / Class</span>
+            <span>Concession</span>
+            <span class="text-end">Actions</span>
+        </div>
+    <div class="row g-3" id="studentsGrid" data-layout="card">
         <?php foreach ($students as $student): ?>
             <?php
                 $displayRoll = $student['admission_roll'] ?? $student['roll_no'] ?? '';
@@ -33,7 +41,7 @@
                         <input class="form-check-input student-checkbox" type="checkbox" name="selected_students[]" value="<?php echo $student['id']; ?>">
                     </div>
 
-                    <div class="d-flex align-items-start">
+                    <div class="d-flex align-items-start student-card-main">
                         <div class="student-avatar-wrap flex-shrink-0 me-3 position-relative">
                             <?php
                                 $imageFile = basename((string)($student['student_image'] ?? ''));
@@ -43,14 +51,14 @@
                             ?>
                             <img src="<?php echo htmlspecialchars($img_p, ENT_QUOTES, 'UTF-8'); ?>" class="student-avatar-img shadow-sm" alt="Student" loading="lazy" decoding="async">
                         </div>
-                        <div class="flex-grow-1 overflow-hidden">
+                        <div class="flex-grow-1 overflow-hidden student-details">
 
                             <h6 class="student-name text-truncate" title="<?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>">
                                 <?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>
                             </h6>
 
                             <!-- Badges Row -->
-                            <div class="d-flex align-items-center gap-2 mb-3">
+                            <div class="d-flex align-items-center gap-2 mb-3 student-badges">
                                 <span class="badge-pro badge-pro-blue">
                                     <?php echo htmlspecialchars($displayRoll); ?>
                                 </span>
@@ -78,6 +86,7 @@
                                  <?php endif; ?>
                             </div>
 
+                            <div class="student-concession">
                             <?php
                                 $concessionType = $student['concession_type'] ?? 'None';
                                 $concessionBadges = [
@@ -94,9 +103,10 @@
                                 <span class="badge-pro" style="<?= htmlspecialchars($cb['style'], ENT_QUOTES, 'UTF-8') ?>"><i class="fas fa-tag me-1"></i><?= htmlspecialchars($cb['label'], ENT_QUOTES, 'UTF-8') ?></span>
                             </div>
                             <?php endif; ?>
+                            </div>
 
                             <!-- Unified Info Pill -->
-                            <div class="d-flex gap-2 mb-3">
+                            <div class="d-flex gap-2 mb-3 student-info">
                                 <div class="info-pill">
                                  <div class="meta-text" title="Username">
                                     <i class="fas fa-user-circle"></i>
@@ -109,7 +119,7 @@
                                 </div>
                             </div>
 
-                             <div class="d-flex gap-1 justify-content-end">
+                             <div class="d-flex gap-1 justify-content-end student-actions">
                                  <?php if (!empty($student['admission_id'])): ?>
                                  <button type="button" class="card-action-btn js-btn-lifecycle text-primary"
                                      data-student-id="<?php echo htmlspecialchars($student['id']); ?>"
@@ -171,6 +181,7 @@
                 </div>
             </div>
         <?php endforeach; ?>
+    </div>
     </div>
 <?php endif; ?>
 

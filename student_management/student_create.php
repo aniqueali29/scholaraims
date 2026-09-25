@@ -163,6 +163,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    if (($_POST['action'] ?? '') === 'check_program_capacity') {
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: application/json');
+
+        $token = $_POST['csrf_token'] ?? '';
+        if (empty($token) || !hash_equals($_SESSION['csrf_token'] ?? '', $token)) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Security token mismatch. Please reload the page.']);
+            exit;
+        }
+
+        $techId = (int)($_POST['technology_id'] ?? 0);
+        $sessId = (int)($_POST['session_id'] ?? $active_session_id);
+
+        require_once __DIR__ . '/../includes/ProgramCapacityService.php';
+        $capSvc = new ProgramCapacityService($conn, $institution_id, $active_session_id);
+
+        try {
+            $capInfo = $capSvc->getProgramCapacity($techId, $sessId);
+            $canOverride = $capSvc->canUserOverride($email);
+            echo json_encode([
+                'status'       => 'success',
+                'capacity'     => $capInfo,
+                'can_override' => $canOverride
+            ]);
+        } catch (Throwable $e) {
+            echo json_encode([
+                'status'  => 'error',
+                'message' => $e->getMessage()
+            ]);
+        }
+        exit;
+    }
+
     $token = $_POST['csrf_token'] ?? '';
     if (empty($token) || !hash_equals($_SESSION['csrf_token'], $token)) {
         if ($isAjax) {

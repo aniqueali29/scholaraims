@@ -36,15 +36,10 @@
                             <i class="fas fa-chalkboard-teacher text-primary"></i>
                             <span><?php echo (int)($dept['faculty_count'] ?? 0); ?> Faculty</span>
                         </button>
-                        <?php $att_rate = floatval($dept['attendance_rate'] ?? 0); ?>
-                        <span class="dept-meta-pill">
-                            <i class="fas fa-user-check"></i>
-                            <span><?php echo number_format($att_rate, 1); ?>% Attendance</span>
-                        </span>
                     </div>
                     <div class="d-flex align-items-center gap-2 mt-1">
                         <i class="fas fa-user-shield text-muted" style="font-size: 0.8rem;"></i>
-                        <span class="text-muted small fw-600">HOD: <?php echo htmlspecialchars($dept['hod_name'] ?? 'None'); ?></span>
+                        <span class="text-muted small fw-600">HEAD: <?php echo htmlspecialchars($dept['hod_name'] ?? 'None'); ?></span>
                         <?php if (!empty($dept['description'])): ?>
                             <span class="text-muted small ms-2 d-none d-md-inline">• <?php echo htmlspecialchars($dept['description']); ?></span>
                         <?php endif; ?>
@@ -88,13 +83,25 @@
             <?php else: ?>
                 <div class="tech-grid-responsive">
                     <?php foreach ($dept['technologies'] as $tech): ?>
-                    <div class="tech-pill">
+                    <?php $pillClass = 'tech-pill' . (!empty($tech['is_full']) ? ' is-full' : (!empty($tech['is_near_full']) ? ' is-near-full' : '')); ?>
+                    <div class="<?php echo $pillClass; ?>">
                         <div class="min-w-0 flex-grow-1">
                             <div class="fw-800 text-dark text-truncate" style="font-size: 0.88rem;"><?php echo htmlspecialchars($tech['name']); ?></div>
-                            <div class="text-muted d-flex align-items-center gap-2 mt-1 text-nowrap" style="font-size: 0.73rem; color: #64748b;">
+                            <div class="text-muted d-flex align-items-center gap-2 mt-2 text-nowrap" style="font-size: 0.73rem; color: #64748b;">
                                 <span class="d-inline-flex align-items-center" style="color: #64748b;">
                                     <i class="fas fa-user-graduate me-1" style="font-size: 0.68rem; color: #94a3b8;"></i>
-                                    <span class="fw-600"><?php echo $tech['student_count']; ?> Students</span>
+                                    <span class="fw-600 tech-capacity-badge">
+                                        <?php if (!empty($tech['seat_capacity'])): ?>
+                                            <span><?php echo (int)($tech['occupancy'] ?? 0); ?> / <?php echo (int)$tech['seat_capacity']; ?> seats · <?php echo (int)($tech['available_seats'] ?? 0); ?> available</span>
+                                            <?php if (!empty($tech['is_full'])): ?>
+                                                <span class="badge bg-danger text-white rounded-pill ms-1 px-1.5 py-0.5" style="font-size: 0.62rem;">FULL</span>
+                                            <?php elseif (!empty($tech['is_near_full'])): ?>
+                                                <span class="badge bg-warning text-dark rounded-pill ms-1 px-1.5 py-0.5" style="font-size: 0.62rem;">NEAR FULL</span>
+                                            <?php endif; ?>
+                                        <?php else: ?>
+                                            <span><?php echo (int)($tech['student_count'] ?? 0); ?> students · Unlimited</span>
+                                        <?php endif; ?>
+                                    </span>
                                 </span>
                                 <span style="font-size: 0.65rem; color: #cbd5e1;">•</span>
                                 <span class="d-inline-flex align-items-center" style="color: #64748b;">
@@ -103,8 +110,8 @@
                                 </span>
                             </div>
                         </div>
-                        <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-2">
-                            <button type="button" class="btn-action-dim edit-btn js-open-edit-tech" title="Edit Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-coordinator-id="<?php echo htmlspecialchars((string)($tech['coordinator_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($tech['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="d-flex align-items-center align-self-start gap-1 flex-shrink-0 ms-2">
+                            <button type="button" class="btn-action-dim edit-btn js-open-edit-tech" title="Edit Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-coordinator-id="<?php echo htmlspecialchars((string)($tech['coordinator_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($tech['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-seat-capacity="<?php echo (int)($tech['seat_capacity'] ?? 0); ?>">
                                 <i class="fas fa-pencil-alt" style="font-size: 0.75rem;"></i>
                             </button>
                             <button type="button" class="btn-action-dim delete-btn js-delete-tech" title="Delete Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-student-count="<?php echo $tech['student_count']; ?>">

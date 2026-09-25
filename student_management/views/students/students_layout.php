@@ -11,6 +11,8 @@ $studentsCssFile = __DIR__ . '/../../assets/css/students.css';
 $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ? filemtime($studentsCssFile) : '1');
 $pageHeaderCssFile = __DIR__ . '/../../assets/css/page_header.css';
 $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFile) ? filemtime($pageHeaderCssFile) : '1');
+$studentsJsFile = __DIR__ . '/../../assets/js/students.js';
+$studentsJsVersion = getAssetVersion() . '_' . (file_exists($studentsJsFile) ? filemtime($studentsJsFile) : '1');
 ?>
 <?php if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -90,7 +92,7 @@ include(__DIR__ . '/modals.php');
     })();
     <?php endif; ?>
 </script>
-<script src="assets/js/students.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+<script src="assets/js/students.js?v=<?php echo $studentsJsVersion; ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

@@ -14,6 +14,7 @@ $institutionIds = [];
 $sessionId = 0;
 $subjectIds = [];
 $staffIds = [];
+$technologyIds = [];
 $exitCode = 0;
 
 try {
@@ -36,6 +37,37 @@ try {
     $sessionStmt->close();
 
     $className = 'E2E Class ' . $suffix;
+
+    $departmentName = 'E2E_TEST Department ' . $suffix;
+    $departmentStmt = $conn->prepare('INSERT INTO departments (institution_id, name) VALUES (?, ?)');
+    $departmentStmt->bind_param('is', $firstInstitutionId, $departmentName);
+    timetable_assert($departmentStmt->execute(), 'Could not create timetable test department.');
+    $departmentId = (int)$departmentStmt->insert_id;
+    $departmentStmt->close();
+
+    foreach (['Program A', 'Program B'] as $technologyName) {
+        $technologyStmt = $conn->prepare('INSERT INTO technologies (dept_id, name) VALUES (?, ?)');
+        $technologyStmt->bind_param('is', $departmentId, $technologyName);
+        timetable_assert($technologyStmt->execute(), 'Could not create timetable test technology.');
+        $technologyIds[] = (int)$technologyStmt->insert_id;
+        $technologyStmt->close();
+    }
+
+    $studentRoll = 'E2E-' . $suffix;
+    $studentName = 'E2E Student ' . $suffix;
+    $sectionA = 'A';
+    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'active')");
+    $studentStmt->bind_param('iiissss', $firstInstitutionId, $sessionId, $technologyIds[0], $studentRoll, $studentName, $className, $sectionA);
+    timetable_assert($studentStmt->execute(), 'Could not create section-scoping student fixture.');
+    $studentStmt->close();
+
+    $programBSubject = 'E2E Program B Subject ' . $suffix;
+    $sectionB = 'B';
+    $programBSubjectStmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id) VALUES (?, ?, ?, ?, ?)');
+    $programBSubjectStmt->bind_param('isssi', $firstInstitutionId, $programBSubject, $className, $sectionB, $technologyIds[1]);
+    timetable_assert($programBSubjectStmt->execute(), 'Could not create section-scoping subject fixture.');
+    $programBSubjectId = (int)$programBSubjectStmt->insert_id;
+    $programBSubjectStmt->close();
     foreach ([$firstInstitutionId, $secondInstitutionId] as $index => $institutionId) {
         $subjectName = 'E2E Subject ' . $institutionId;
         $subjectStmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name) VALUES (?, ?, ?)');
@@ -54,8 +86,11 @@ try {
         $staffIds[] = (int)$staffStmt->insert_id;
         $staffStmt->close();
     }
+    $subjectIds[] = $programBSubjectId;
 
     $service = new TimetableService($conn, $firstInstitutionId, $sessionId);
+    timetable_assert($service->getSectionsForClass($className, false, [], $technologyIds[0]) === ['A'], 'Program A timetable leaked Program B section choices.');
+    timetable_assert($service->getSectionsForClass($className, false, [], $technologyIds[1]) === ['B'], 'Program B timetable omitted its subject section.');
     $teacherOptions = array_map('intval', array_column($service->getFilterOptions()['staff'], 'id'));
     timetable_assert(in_array($staffIds[0], $teacherOptions, true), 'Teacher role was omitted from timetable teacher options.');
     $base = [
@@ -128,6 +163,11 @@ try {
         $deleteTimetables->bind_param($types, ...$institutionIds);
         $deleteTimetables->execute();
         $deleteTimetables->close();
+
+        $deleteStudents = $conn->prepare("DELETE FROM students WHERE institution_id IN ($placeholders)");
+        $deleteStudents->bind_param($types, ...$institutionIds);
+        $deleteStudents->execute();
+        $deleteStudents->close();
     }
     foreach ($staffIds as $staffId) {
         $stmt = $conn->prepare('DELETE FROM users WHERE id = ?');

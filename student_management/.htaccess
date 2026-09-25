@@ -1,5 +1,8 @@
 RewriteEngine On
 
+# Retired migration endpoint must never fall through to the application shell.
+RewriteRule ^create_library_schema\.php$ - [F,L,NC]
+
 # Allow direct access to physical files and directories (css, js, images, api, uploads, etc.)
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d

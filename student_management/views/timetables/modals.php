@@ -194,12 +194,36 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body-clean">
-                <p class="small text-muted mb-4">Copy <b><?php echo htmlspecialchars($selected_class); ?><?php echo !empty($selected_section) ? ' (Section ' . htmlspecialchars($selected_section) . ')' : ''; ?></b> schedule to:</p>
+                <p class="small text-muted mb-4">Copy <b><?php echo htmlspecialchars($selected_class); ?><?php echo !empty($selected_section) ? ' (Section ' . htmlspecialchars($selected_section) . ')' : ''; ?></b> schedule between academic sessions:</p>
                 <form id="copyForm">
                     <input type="hidden" name="action" value="copy_timetable">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="from_class" value="<?php echo htmlspecialchars($selected_class); ?>">
                     <input type="hidden" name="from_section" value="<?php echo htmlspecialchars($selected_section); ?>">
+
+                    <div class="mb-3">
+                        <label class="form-label-sm">Source Session</label>
+                        <select name="from_session_id" id="fromSessionInp" class="form-select-clean" required>
+                            <?php foreach ($academic_sessions as $session): ?>
+                                <?php $session_label = $session['session_name'] ?: $session['name']; ?>
+                                <option value="<?php echo (int)$session['id']; ?>" <?php echo (int)$session['id'] === (int)$active_session_id ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($session_label); ?><?php echo !empty($session['is_active']) ? ' (Active)' : ''; ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-sm">Target Session</label>
+                        <select name="to_session_id" id="toSessionInp" class="form-select-clean js-update-target-sections" required>
+                            <?php foreach ($academic_sessions as $session): ?>
+                                <?php $session_label = $session['session_name'] ?: $session['name']; ?>
+                                <option value="<?php echo (int)$session['id']; ?>" <?php echo (int)$session['id'] === (int)$active_session_id ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($session_label); ?><?php echo !empty($session['is_active']) ? ' (Active)' : ''; ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                     
                     <div class="mb-3">
                         <label class="form-label-sm">Target Class</label>
@@ -222,7 +246,7 @@
                     </div>
                     <div class="form-check mb-4">
                         <input class="form-check-input" type="checkbox" name="replace_existing" value="1" id="replaceCheck" checked>
-                        <label class="form-check-label small fw-semibold" for="replaceCheck">Replace existing entries in target class</label>
+                        <label class="form-check-label small fw-semibold" for="replaceCheck">Replace existing entries in target session and class</label>
                     </div>
                     <button type="button" class="btn-modal-primary w-100 js-submit-copy">Confirm Copy</button>
                     <button type="button" class="btn-modal-cancel w-100 mt-2" data-bs-dismiss="modal">Cancel</button>

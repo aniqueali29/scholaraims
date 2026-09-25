@@ -22,6 +22,7 @@ $emailB = 'dev_tt_b_' . strtolower($suffix) . '@example.invalid';
 $tenantA = 0;
 $tenantB = 0;
 $sessA = 0;
+$sessA2 = 0;
 $sessB = 0;
 $adminUserA = 0;
 $teacherA1 = 0;
@@ -57,6 +58,13 @@ try {
     $stmt->bind_param('iss', $tenantA, $sessNameA, $sessNameA);
     $stmt->execute();
     $sessA = (int)$conn->insert_id;
+    $stmt->close();
+
+    $sessNameA2 = 'Session A Previous ' . $suffix;
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+    $stmt->bind_param('iss', $tenantA, $sessNameA2, $sessNameA2);
+    $stmt->execute();
+    $sessA2 = (int)$conn->insert_id;
     $stmt->close();
 
     $sessNameB = 'Session B ' . $suffix;
@@ -422,7 +430,36 @@ try {
     ]);
     tt_test_assert(in_array($copyConfRes['status'] ?? '', ['success', 'warning'], true), "Copy with conflicts should return success or warning.");
     tt_test_assert(strpos($copyConfRes['message'] ?? '', 'skipped due to scheduling conflicts') !== false, "Expected conflict skip notice in copy message.");
-    echo "  [PASS] Timetable copied cleanly to target class with mapped subjects, and conflicts correctly detected & skipped\n";
+
+    // 5.3 Copy the same class and section into a different academic session.
+    $copySessionRes = $serviceA->copyTimetable($emailA, [
+        'from_session_id'  => $sessA,
+        'from_class'       => $class12,
+        'from_section'     => $sectionA,
+        'to_session_id'    => $sessA2,
+        'to_class'         => $class12,
+        'to_section'       => $sectionA,
+        'replace_existing' => '1'
+    ]);
+    tt_test_assert(($copySessionRes['status'] ?? '') === 'success', "Cross-session copy failed: " . ($copySessionRes['message'] ?? ''));
+
+    $crossSessionStmt = $conn->prepare("SELECT COUNT(*) AS total FROM timetables WHERE institution_id = ? AND session_id = ? AND class_name = ? AND section = ?");
+    $crossSessionStmt->bind_param('iiss', $tenantA, $sessA2, $class12, $sectionA);
+    $crossSessionStmt->execute();
+    $crossSessionCount = (int)$crossSessionStmt->get_result()->fetch_assoc()['total'];
+    $crossSessionStmt->close();
+    tt_test_assert($crossSessionCount === 1, "Cross-session copy did not write the slot into the selected target session.");
+
+    $foreignSessionCopy = $serviceA->copyTimetable($emailA, [
+        'from_session_id' => $sessA,
+        'from_class'      => $class12,
+        'from_section'    => $sectionA,
+        'to_session_id'   => $sessB,
+        'to_class'        => $class12,
+        'to_section'      => $sectionA
+    ]);
+    tt_test_assert(($foreignSessionCopy['status'] ?? '') === 'error', "Cross-tenant target session was accepted.");
+    echo "  [PASS] Timetable copied across classes and sessions, conflicts were skipped, and foreign sessions were rejected\n";
 
     // -----------------------------------------------------------------
     // CASE 6: Duplicate Slot (Unassigned Draft)

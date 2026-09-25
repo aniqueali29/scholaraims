@@ -9,7 +9,8 @@ require_once __DIR__ . '/../includes/DepartmentService.php';
 
 $institutionId = 1;
 $activeSessionId = 1;
-$adminEmail = 'admin@scholaraims.test';
+$runId = time() . mt_rand(100, 999);
+$adminEmail = "dev_test_admissions_admin_{$runId}@test.invalid";
 
 echo "=== Starting Admissions Funnel & Seat Quota Test Suite ===\n";
 
@@ -28,6 +29,16 @@ $createdStudentIds = [];
 $createdUserIds = [];
 
 try {
+    // Authorization must come from a real tenant-scoped user, never an email prefix.
+    $adminPassword = password_hash('DEV_TEST_Only_123!', PASSWORD_DEFAULT);
+    $adminName = 'DEV_TEST Admissions Admin';
+    $adminRole = 'admin';
+    $adminStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role, is_verified) VALUES (?, ?, ?, ?, ?, 1)");
+    $adminStmt->bind_param('issss', $institutionId, $adminName, $adminEmail, $adminPassword, $adminRole);
+    assert($adminStmt->execute(), 'Failed to create admissions admin fixture');
+    $createdUserIds[] = (int)$conn->insert_id;
+    $adminStmt->close();
+
     // 1. Create isolated test session
     $sessCode = 'DEV_TEST_SESS_' . time();
     $conn->query("INSERT INTO academic_sessions (institution_id, name, start_date, end_date, is_active) VALUES ($institutionId, '$sessCode', '2026-01-01', '2026-12-31', 1)");
@@ -79,7 +90,6 @@ try {
     echo "[PASS] Initial quota check verified (2 seats available, 0 allocated)\n";
 
     // 4. Create 3 test admission applications
-    $runId = mt_rand(10000, 99999);
     for ($i = 1; $i <= 3; $i++) {
         $subRef = "REF_{$runId}_{$i}";
         $okSub = $conn->query("INSERT INTO reg_submissions (session_id, reference_id, status, document_status, technology_id, created_at) 
@@ -164,7 +174,7 @@ try {
     echo "[PASS] Seat quota cap strictly enforced: Applicant 3 blocked without override\n";
 
     // Attempt to approve Applicant 3 with overrideQuota = true (MUST SUCCEED)
-    $appr3Override = $admissionsService->updateStatus($createdSubIds[2], 'approved', null, $adminEmail, null, true);
+    $appr3Override = $admissionsService->updateStatus($createdSubIds[2], 'approved', 'DEV_TEST authorized quota exception', $adminEmail, null, true);
     assert($appr3Override['success'] === true, "Approval with quota override should succeed: " . ($appr3Override['message'] ?? ''));
     echo "[PASS] Quota override allowed authorized approval beyond capacity\n";
 

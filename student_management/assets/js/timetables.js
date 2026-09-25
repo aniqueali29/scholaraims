@@ -349,9 +349,12 @@
         getSlotModal()?.show();
     }
 
-    function updateTargetSections(className) {
+    function updateTargetSections() {
         var secInp = document.getElementById('toSectionInp');
         if (!secInp) return;
+        var form = document.getElementById('copyForm');
+        var className = form?.querySelector('[name="to_class"]')?.value || '';
+        var sessionId = form?.querySelector('[name="to_session_id"]')?.value || '';
         secInp.innerHTML = '<option value="">Loading...</option>';
         
         if (!className) {
@@ -369,7 +372,8 @@
                 .replace(/'/g, '&#039;');
         };
 
-        fetch('timetables.php?ajax=1&action=get_sections&class_name=' + encodeURIComponent(className))
+        const technologyId = window.TIMETABLE_CONFIG?.selectedTechnology || 0;
+        fetch('timetables.php?ajax=1&action=get_sections&class_name=' + encodeURIComponent(className) + '&technology_id=' + encodeURIComponent(technologyId) + '&session_id=' + encodeURIComponent(sessionId))
         .then(r => r.json())
         .then(d => {
             var html = '';
@@ -694,7 +698,7 @@
 
         const sectionTarget = e.target.closest('.js-update-target-sections');
         if (sectionTarget) {
-            updateTargetSections(sectionTarget.value);
+            updateTargetSections();
         }
     }, { signal: timetableEventController.signal });
 

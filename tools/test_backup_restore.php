@@ -141,6 +141,10 @@ if ($allMatched) {
 }
 
 // Write report artifact
+$reportDir = __DIR__ . '/reports';
+if (!is_dir($reportDir) && !mkdir($reportDir, 0755, true) && !is_dir($reportDir)) {
+    throw new RuntimeException('Unable to create tools/reports directory.');
+}
 $reportData = [
     'timestamp' => date('Y-m-d H:i:s'),
     'backup_file' => $backupFile,
@@ -153,6 +157,6 @@ $reportData = [
     'all_matched' => $allMatched,
     'table_counts' => $countsReport
 ];
-file_put_contents(__DIR__ . '/reports/backup_restore_verification.json', json_encode($reportData, JSON_PRETTY_PRINT));
+file_put_contents($reportDir . '/backup_restore_verification.json', json_encode($reportData, JSON_PRETTY_PRINT));
 
 echo "Saved audit report to tools/reports/backup_restore_verification.json\n";

@@ -480,7 +480,7 @@ function checkPermission($module) {
         'institution_profile', 'audit_logs', 'edit_past_attendance', 'module_management',
         'student_credentials', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
         'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
-        'transfer_student', 'issue_refund', 'reinstate_admission'
+        'transfer_student', 'issue_refund', 'reinstate_admission', 'override_seat_capacity'
     ];
     if (!in_array($module, $core_modules)) {
         $inst = $GLOBALS['institution'] ?? null;

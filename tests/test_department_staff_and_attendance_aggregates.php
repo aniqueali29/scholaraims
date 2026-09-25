@@ -265,6 +265,17 @@ try {
     // -------------------------------------------------------------------------
     echo "--- Case 3: getDepartmentsData Overview Verification ---" . PHP_EOL;
 
+    // Assigned inactive staff must not inflate department or program card counts.
+    $conn->query("INSERT INTO users (institution_id, name, email, password, role, designation, staff_status, blocked, department_id)
+                  VALUES ($instAId, '{$prefix}Inactive Teacher', '{$prefix}inactive@test.com', 'dummy_hash', 'teacher', 'Former Lecturer', 'inactive', 0, $deptId)");
+    $inactiveTeacherId = (int)$conn->insert_id;
+    $conn->query("INSERT INTO user_technologies (user_id, technology_id) VALUES ($inactiveTeacherId, $techBscsId)");
+
+    $activeRoster = DepartmentService::getDepartmentStaffRoster($conn, $instAId, $deptId);
+    if (in_array($inactiveTeacherId, array_map('intval', array_column($activeRoster, 'id')), true)) {
+        failTest("Inactive staff member was included in the faculty roster");
+    }
+
     $overview = DepartmentService::getDepartmentsData($conn, $instAId, ['active_session_id' => $sessAId]);
     $foundDept = null;
     foreach ($overview['departments'] as $d) {
@@ -297,7 +308,7 @@ try {
         failTest("Expected BSCS technology staff_count 1, found: " . json_encode($bscsTech));
     }
 
-    passTest("getDepartmentsData incorporates live faculty_count (3), technology staff_count, and attendance_rate (80.0%) seamlessly");
+    passTest("getDepartmentsData counts active faculty only and preserves attendance_rate (80.0%)");
 
     // -------------------------------------------------------------------------
     // Case 4: Multi-Tenant Boundary Protection (Fail-Closed)

@@ -41,7 +41,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                 </select>
                 <select class="form-select js-filter-subjects" id="sectionFilter" aria-label="Filter by section">
                     <option value="">All Sections</option>
-                    <?php foreach ($all_sections as $s): ?>
+                    <?php foreach ($filter_sections as $s): ?>
                         <option value="<?php echo htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $section_filter === $s ? 'selected' : ''; ?>> 
                             Section <?php echo htmlspecialchars($s); ?>
                         </option>

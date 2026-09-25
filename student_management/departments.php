@@ -98,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $name           = trim($_POST['tech_name'] ?? '');
                 $coordinator_id = !empty($_POST['coordinator_id']) ? (int)$_POST['coordinator_id'] : null;
                 $description    = trim($_POST['description'] ?? '');
-                $seat_capacity  = max(0, (int)($_POST['seat_capacity'] ?? 0));
+                $seat_capacity  = (isset($_POST['seat_capacity']) && $_POST['seat_capacity'] !== '') ? max(0, (int)$_POST['seat_capacity']) : null;
                 $resp = DepartmentService::editTechnology($conn, $institution_id, $id, $name, $coordinator_id, $description, $user_email, $seat_capacity);
                 break;
             case 'delete_technology':

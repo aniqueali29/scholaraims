@@ -45,8 +45,10 @@ $action = $_POST['action'] ?? $_GET['action'] ?? '';
 // 1. AJAX ENDPOINT DISPATCHER
 if ($action === 'get_sections') {
     $class_name = $_GET['class_name'] ?? $_POST['class_name'] ?? '';
+    $technology_id = (int)($_GET['technology_id'] ?? $_POST['technology_id'] ?? 0);
+    $session_id = (int)($_GET['session_id'] ?? $_POST['session_id'] ?? $active_session_id);
     $scope = $timetableService->getFilterOptions((int)$_SESSION['user_id'], $_SESSION['role'] ?? '');
-    $sections = $timetableService->getSectionsForClass($class_name, $scope['is_restricted_role'], $scope['user_tech_ids']);
+    $sections = $timetableService->getSectionsForClass($class_name, $scope['is_restricted_role'], $scope['user_tech_ids'], $technology_id, $session_id);
     timetableJsonResponse('success', '', ['sections' => $sections]);
 }
 

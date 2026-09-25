@@ -76,13 +76,16 @@ try {
     student_assert(($syncRow['student_name'] ?? '') === $updatedName && ($syncRow['user_name'] ?? '') === $updatedName, 'Student and login account updates diverged.');
 
     $delete = $service->deleteStudent($studentId, 'E2E_TEST_automation@example.invalid');
-    student_assert(($delete['status'] ?? '') === 'success', 'Student deletion failed.');
-    $studentId = 0;
+    student_assert(
+        ($delete['status'] ?? '') === 'error'
+        && str_contains((string)($delete['message'] ?? ''), 'Physical deletion blocked'),
+        'Student lifecycle history did not protect the student from physical deletion.'
+    );
 
     $deleted = $conn->prepare('SELECT COUNT(*) AS total FROM students WHERE institution_id = ? AND roll_no = ?');
     $deleted->bind_param('is', $institutionId, $rollNo);
     $deleted->execute();
-    student_assert((int)$deleted->get_result()->fetch_assoc()['total'] === 0, 'Student was not deleted.');
+    student_assert((int)$deleted->get_result()->fetch_assoc()['total'] === 1, 'Protected student was physically deleted.');
     $deleted->close();
 
     $invalidRoll = 'E2E-BAD-' . $suffix . '-OVERFLOW';

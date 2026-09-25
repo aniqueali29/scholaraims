@@ -71,9 +71,13 @@ class ErrorMonitor {
       const isIgnored = this.ignoredUrlPatterns.some(pattern => pattern.test(url));
       if (isIgnored) return;
 
+      const failure = request.failure()?.errorText || 'Unknown network failure';
+      // Expected when SPA navigation supersedes an in-flight module request.
+      if (failure === 'net::ERR_ABORTED') return;
+
       this.networkErrors.push({
         url,
-        failure: request.failure()?.errorText || 'Unknown network failure',
+        failure,
         timestamp: new Date().toISOString(),
         pageUrl: this.page.url()
       });

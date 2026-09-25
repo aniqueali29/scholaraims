@@ -3,9 +3,9 @@
  * ScholarAIMS - Permission Access Matrix & Module Authorization Test Suite
  * 
  * Verifies:
- * 1. Catalog parity between RoleService and StaffService (24 modules).
+ * 1. Catalog parity between RoleService and StaffService (26 permissions).
  * 2. 8 System Roles default permission profiles.
- * 3. Runtime checkPermission() behavior across all 24 individual modules.
+ * 3. Runtime checkPermission() behavior across all 26 individual permissions.
  * 4. Administrator and Principal 'all' access enforcement.
  * 5. Fail-closed security for student and unauthorized roles.
  * 6. Multi-tenant custom role database-backed permission resolution.
@@ -35,8 +35,9 @@ echo "--- Case 1: Module Catalog & Parity Verification ---\n";
 $roleCatalog = RoleService::getModuleCatalog();
 $staffCatalog = StaffService::FULL_MODULES_LIST;
 
-matrix_assert(count($roleCatalog) === 25, "RoleService contains exactly 25 module permissions (found: " . count($roleCatalog) . ")");
-matrix_assert(count($staffCatalog) === 25, "StaffService contains exactly 25 module permissions (found: " . count($staffCatalog) . ")");
+matrix_assert(count($roleCatalog) === 26, "RoleService contains exactly 26 module permissions (found: " . count($roleCatalog) . ")");
+matrix_assert(count($staffCatalog) === 26, "StaffService contains exactly 26 module permissions (found: " . count($staffCatalog) . ")");
+matrix_assert(isset($roleCatalog['override_seat_capacity']), "Seat-capacity override is assignable through the role catalog");
 
 foreach ($roleCatalog as $key => $label) {
     matrix_assert(isset($staffCatalog[$key]), "StaffService includes permission key '$key'");
@@ -64,7 +65,7 @@ foreach ($expectedSystemPerms as $slug => $expected) {
     matrix_assert($systemRoles[$slug]['perms'] === $expected, "System role '$slug' has expected permissions: '$expected'");
 }
 
-// --- Case 3: Runtime checkPermission() Across All 24 Modules ---
+// --- Case 3: Runtime checkPermission() Across All Permissions ---
 echo "--- Case 3: Runtime checkPermission() Evaluation ---\n";
 
 // A. Test 'all' permission (used by Admin & Principal)

@@ -14,6 +14,27 @@
         return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
     };
 
+    window.setStudentLayout = function(layout, remember = true) {
+        const selectedLayout = layout === 'list' ? 'list' : 'card';
+        const grid = document.getElementById('studentsGrid');
+        const wrap = document.getElementById('studentResultsWrap');
+        if (grid) {
+            grid.dataset.layout = selectedLayout;
+            grid.classList.toggle('student-list-view', selectedLayout === 'list');
+        }
+        if (wrap) wrap.classList.toggle('is-list-view', selectedLayout === 'list');
+        document.querySelectorAll('.js-student-layout-toggle').forEach(function(button) {
+            const active = button.dataset.layout === selectedLayout;
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        const header = document.getElementById('studentsListHeader');
+        if (header) header.setAttribute('aria-hidden', selectedLayout === 'list' ? 'false' : 'true');
+        if (remember) {
+            try { localStorage.setItem('scholaraims.students.layout', selectedLayout); } catch (e) { }
+        }
+    };
+
     let studentLocationData = {
         "Sindh": {
             "Karachi Central": ["Liaquatabad", "North Nazimabad", "Nazimabad", "Gulberg", "New Karachi"],
@@ -2067,6 +2088,22 @@
         });
 
         document.addEventListener('click', function(e) {
+        const layoutBtn = e.target.closest('.js-student-layout-toggle');
+        if (layoutBtn) {
+            window.setStudentLayout(layoutBtn.dataset.layout);
+            return;
+        }
+
+        const lifecycleBtn = e.target.closest('.js-btn-lifecycle');
+        if (lifecycleBtn) {
+            if (typeof window.openLifecycleModal === 'function') {
+                window.openLifecycleModal(lifecycleBtn.dataset.studentId, lifecycleBtn.dataset.studentName);
+            } else if (typeof window.showToast === 'function') {
+                window.showToast('Admission lifecycle is unavailable. Please reload the page.', 'error');
+            }
+            return;
+        }
+
         const editBtn = e.target.closest('.js-btn-edit-student');
         if (editBtn) {
             window.editStudent(editBtn);
@@ -2209,6 +2246,10 @@
             window.handleStudentCSV(input);
         });
     }
+
+    let initialStudentLayout = 'card';
+    try { initialStudentLayout = localStorage.getItem('scholaraims.students.layout') || 'card'; } catch (e) { }
+    window.setStudentLayout(initialStudentLayout, false);
 
     // Initial Department Filter Sync
     const addDeptSelect = document.querySelector('#addStudentForm select[name="department_id"]');

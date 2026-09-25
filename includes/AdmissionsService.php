@@ -218,53 +218,16 @@ class AdmissionsService {
             if ($status === 'approved') {
                 $techId = $this->resolveSubmissionTechnology($submissionId, $targetTechId ?: (int)($submission['technology_id'] ?? 0));
                 if ($techId && $techId > 0) {
-                    $techStmt = $this->conn->prepare("
-                        SELECT t.id, t.name, t.seat_capacity
-                        FROM technologies t
-                        JOIN departments d ON t.dept_id = d.id
-                        WHERE t.id = ? AND d.institution_id = ?
-                        FOR UPDATE
-                    ");
-                    $techStmt->bind_param("ii", $techId, $this->institutionId);
-                    if (!$techStmt->execute()) {
-                        $err = $techStmt->error ?: $this->conn->error;
-                        $techStmt->close();
-                        throw new DomainException("Program lock verification error: " . $err);
-                    }
-                    $techRes = $techStmt->get_result();
-                    $techRow = $techRes ? $techRes->fetch_assoc() : null;
-                    $techStmt->close();
-
-                    if ($techRow && (int)$techRow['seat_capacity'] > 0) {
-                        $cap = (int)$techRow['seat_capacity'];
-                        // Count currently enrolled students for this technology & session
-                        $eStmt = $this->conn->prepare("
-                            SELECT COUNT(id) as cnt
-                            FROM students
-                            WHERE technology_id = ? AND session_id = ? AND institution_id = ? AND status <> 'graduated'
-                        ");
-                        $eStmt->bind_param("iii", $techId, $submission['session_id'], $this->institutionId);
-                        $eStmt->execute();
-                        $enrolled = (int)$eStmt->get_result()->fetch_assoc()['cnt'];
-                        $eStmt->close();
-
-                        // Count other approved applications reserving seats in this session
-                        $rStmt = $this->conn->prepare("
-                            SELECT COUNT(r.id) as cnt
-                            FROM reg_submissions r
-                            JOIN academic_sessions sess ON r.session_id = sess.id
-                            WHERE r.technology_id = ? AND r.session_id = ? AND sess.institution_id = ?
-                              AND r.status = 'approved' AND r.student_id IS NULL AND r.archived_at IS NULL AND r.id <> ?
-                        ");
-                        $rStmt->bind_param("iiii", $techId, $submission['session_id'], $this->institutionId, $submissionId);
-                        $rStmt->execute();
-                        $reserved = (int)$rStmt->get_result()->fetch_assoc()['cnt'];
-                        $rStmt->close();
-
-                        if (($enrolled + $reserved) >= $cap && !$overrideQuota) {
-                            throw new DomainException("Program '{$techRow['name']}' has reached its seat capacity ({$cap} seats). Current occupancy: {$enrolled} enrolled, {$reserved} reserved.");
-                        }
-                    }
+                    require_once __DIR__ . '/ProgramCapacityService.php';
+                    $capSvc = new ProgramCapacityService($this->conn, $this->institutionId, (int)$submission['session_id']);
+                    $capSvc->assertAndLockSeat(
+                        $techId,
+                        (int)$submission['session_id'],
+                        $submissionId,
+                        $overrideQuota,
+                        $reason,
+                        $userEmail
+                    );
                 }
             }
 
@@ -446,63 +409,9 @@ class AdmissionsService {
      * Program Seat Capacity & Real-Time Admissions Quota Allocation
      */
     public function getProgramSeatQuotas(?int $sessionId = null): array {
-        $sessionId = $sessionId ?: ($this->activeSessionId ?? 0);
-
-        $sql = "SELECT
-            t.id as technology_id,
-            t.name as technology_name,
-            t.seat_capacity,
-            d.id as department_id,
-            d.name as department_name,
-            (
-                SELECT COUNT(s.id)
-                FROM students s
-                WHERE s.technology_id = t.id
-                  AND s.institution_id = d.institution_id
-                  AND s.status <> 'graduated'
-                  AND (? <= 0 OR s.session_id = ?)
-            ) as enrolled_count,
-            (
-                SELECT COUNT(r.id)
-                FROM reg_submissions r
-                JOIN academic_sessions sess ON r.session_id = sess.id
-                WHERE r.technology_id = t.id
-                  AND sess.institution_id = d.institution_id
-                  AND r.status = 'approved'
-                  AND r.student_id IS NULL
-                  AND r.archived_at IS NULL
-                  AND (? <= 0 OR r.session_id = ?)
-            ) as reserved_count
-            FROM technologies t
-            JOIN departments d ON t.dept_id = d.id
-            WHERE d.institution_id = ?
-            ORDER BY d.name ASC, t.name ASC";
-
-        $stmt = $this->conn->prepare($sql);
-        if (!$stmt) {
-            return [];
-        }
-        $stmt->bind_param("iiiii", $sessionId, $sessionId, $sessionId, $sessionId, $this->institutionId);
-        $stmt->execute();
-        $res = $stmt->get_result();
-        $quotas = [];
-        while ($row = $res->fetch_assoc()) {
-            $cap = (int)$row['seat_capacity'];
-            $enrolled = (int)$row['enrolled_count'];
-            $reserved = (int)$row['reserved_count'];
-            $allocated = $enrolled + $reserved;
-            $avail = $cap > 0 ? max(0, $cap - $allocated) : null;
-            $occPct = $cap > 0 ? round(($allocated / $cap) * 100, 1) : 0.0;
-            $isFull = $cap > 0 && $allocated >= $cap;
-
-            $row['allocated_seats'] = $allocated;
-            $row['available_seats'] = $avail;
-            $row['occupancy_pct'] = $occPct;
-            $row['is_at_capacity'] = $isFull;
-            $quotas[] = $row;
-        }
-        $stmt->close();
-        return $quotas;
+        require_once __DIR__ . '/ProgramCapacityService.php';
+        $capSvc = new ProgramCapacityService($this->conn, $this->institutionId, $this->activeSessionId);
+        return $capSvc->getProgramSeatQuotas($sessionId);
     }
 
     /**
@@ -961,9 +870,18 @@ class AdmissionsService {
         }
 
         $classes = [];
-        $c_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' AND status = 'active' UNION SELECT DISTINCT class_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 AND class_name != '' ORDER BY class_name");
+        $c_stmt = $this->conn->prepare("
+            SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != ''
+            UNION
+            SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != ''
+            UNION
+            SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' AND status = 'active'
+            UNION
+            SELECT DISTINCT class_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 AND class_name != ''
+            ORDER BY class_name
+        ");
         if ($c_stmt) {
-            $c_stmt->bind_param("ii", $this->institutionId, $this->institutionId);
+            $c_stmt->bind_param("iiii", $this->institutionId, $this->institutionId, $this->institutionId, $this->institutionId);
             $c_stmt->execute();
             $class_res = $c_stmt->get_result();
             while ($r = $class_res->fetch_assoc()) $classes[] = $r['class_name'];
@@ -1093,30 +1011,18 @@ class AdmissionsService {
             }
 
             // Seat capacity verification
-            $capStmt = $this->conn->prepare("
-                SELECT t.seat_capacity, t.name
-                FROM technologies t
-                JOIN departments d ON t.dept_id = d.id
-                WHERE t.id = ? AND d.institution_id = ?
-                FOR UPDATE
-            ");
-            $capStmt->bind_param("ii", $tech_id, $this->institutionId);
-            $capStmt->execute();
-            $techCapRow = $capStmt->get_result()->fetch_assoc();
-            $capStmt->close();
-
-            if ($techCapRow && (int)$techCapRow['seat_capacity'] > 0) {
-                $cap = (int)$techCapRow['seat_capacity'];
-                $enrCheck = $this->conn->prepare("SELECT COUNT(id) as cnt FROM students WHERE technology_id = ? AND session_id = ? AND institution_id = ? AND status <> 'graduated'");
-                $enrCheck->bind_param("iii", $tech_id, $sess_id, $this->institutionId);
-                $enrCheck->execute();
-                $currentEnrolled = (int)$enrCheck->get_result()->fetch_assoc()['cnt'];
-                $enrCheck->close();
-
-                if ($currentEnrolled >= $cap && empty($data['override_quota'])) {
-                    throw new Exception("Program '{$techCapRow['name']}' has reached its maximum seat capacity ({$cap} enrolled). Cannot complete enrollment.");
-                }
-            }
+            require_once __DIR__ . '/ProgramCapacityService.php';
+            $capSvc = new ProgramCapacityService($this->conn, $this->institutionId, $sess_id);
+            $overrideQuota = !empty($data['override_quota']);
+            $overrideReason = trim((string)($data['override_quota_reason'] ?? ($data['reason'] ?? '')));
+            $capSvc->assertAndLockSeat(
+                $tech_id,
+                $sess_id,
+                $sub_id,
+                $overrideQuota,
+                $overrideReason,
+                $userEmail
+            );
 
             require_once(__DIR__ . '/RollNumberService.php');
             $rollService = new RollNumberService($this->conn, $this->institutionId);
