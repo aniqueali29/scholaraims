@@ -70,6 +70,13 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 
             <div class="row g-3 mb-4">
                 <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Penalty Status</label>
+                    <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
+                        <input class="form-check-input ms-0" type="checkbox" role="switch" id="lateFeeEnabled" name="late_fee_enabled" value="1" <?= !empty($sms_settings['late_fee_enabled']) ? 'checked' : '' ?>>
+                        <label class="form-check-label fw-semibold" for="lateFeeEnabled">Enable late fees</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Penalty Type</label>
                     <select id="lateFeeType" class="form-select border-0 bg-light fw-semibold" name="late_fee_type">
                         <option value="fixed" <?= ($sms_settings['late_fee_type'] ?? 'fixed') === 'fixed' ? 'selected' : '' ?>>Fixed Fine</option>
@@ -86,6 +93,13 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Grace Days Before Fine</label>
                     <input type="number" min="0" class="form-control border-0 bg-light fw-semibold" name="late_fee_grace" value="<?= (int)($sms_settings['late_fee_grace_days'] ?? 0) ?>">
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Print Behavior</label>
+                    <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
+                        <input class="form-check-input ms-0" type="checkbox" role="switch" id="lateFeeApplyOnPrint" name="late_fee_apply_on_print" value="1" <?= !empty($sms_settings['late_fee_apply_on_print']) ? 'checked' : '' ?>>
+                        <label class="form-check-label fw-semibold" for="lateFeeApplyOnPrint">Apply while printing</label>
+                    </div>
                 </div>
             </div>
 

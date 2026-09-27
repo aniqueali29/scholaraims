@@ -1010,6 +1010,8 @@ CREATE TABLE `global_attendance_settings` (
   `late_fee_type` enum('fixed','percentage') DEFAULT 'fixed',
   `late_fee_value` decimal(10,2) DEFAULT 0.00,
   `late_fee_grace_days` int(11) DEFAULT 0,
+  `late_fee_enabled` tinyint(1) NOT NULL DEFAULT 0,
+  `late_fee_apply_on_print` tinyint(1) NOT NULL DEFAULT 0,
   `smsgate_username` varchar(100) DEFAULT NULL,
   `smsgate_password` text DEFAULT NULL,
   `smsgate_local_ip` varchar(50) DEFAULT NULL,

@@ -279,7 +279,7 @@ try {
         $techIds[$t] = $techId;
 
         // Attendance settings (late fee)
-        $stmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days) VALUES (?, 'fixed', 200.00, 5) ON DUPLICATE KEY UPDATE late_fee_value = 200.00, late_fee_grace_days = 5");
+        $stmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print) VALUES (?, 'fixed', 200.00, 5, 1, 0) ON DUPLICATE KEY UPDATE late_fee_type = 'fixed', late_fee_value = 200.00, late_fee_grace_days = 5, late_fee_enabled = 1, late_fee_apply_on_print = 0");
         $stmt->bind_param('i', $instId);
         $stmt->execute();
         $stmt->close();

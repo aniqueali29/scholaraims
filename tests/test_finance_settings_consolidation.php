@@ -124,6 +124,8 @@ try {
         'late_fee_type'          => 'fixed',
         'late_fee_amount'        => '500.00',
         'late_fee_grace_days'    => '5',
+        'late_fee_enabled'       => '1',
+        'late_fee_apply_on_print'=> '0',
         'challan_line_padding'   => '4',
         'challan_serial_pattern' => 'CH-{YYYY}-{SEQ:5}',
         'challan_sequence_scope' => 'session'
@@ -132,6 +134,7 @@ try {
 
     $settingsA = $feeServiceA->getFinanceSettings();
     assertTest((int)($settingsA['late_fee_grace_days'] ?? 0) === 5, "Inst A late_fee_grace_days matches 5 in global_attendance_settings");
+    assertTest((int)($settingsA['late_fee_enabled'] ?? 0) === 1, "Inst A late_fee_enabled matches saved value");
 
     $instRowA = $conn->query("SELECT bank_name, account_title, challan_serial_pattern FROM institutions WHERE id = $instIdA")->fetch_assoc();
     assertTest(($instRowA['bank_name'] ?? '') === 'Standard Chartered Bank', "Inst A bank_name matches saved value in institutions table");
@@ -315,7 +318,9 @@ try {
         'challan_sequence_scope' => 'session',
         'late_fee_type'          => 'fixed',
         'late_fee_amount'        => '750.00',
-        'late_fee_grace_days'    => '7'
+        'late_fee_grace_days'    => '7',
+        'late_fee_enabled'       => '1',
+        'late_fee_apply_on_print'=> '0'
     ]);
 
     // Setup Banking baseline
@@ -347,6 +352,7 @@ try {
     $gasAfterVoucher = $feeServiceA->getFinanceSettings();
     assertTest((float)$gasAfterVoucher['late_fee_value'] === 750.00, "P1 Fix: saveVoucherBankSettings preserved late_fee_value (750.00)");
     assertTest((int)$gasAfterVoucher['late_fee_grace_days'] === 7, "P1 Fix: saveVoucherBankSettings preserved late_fee_grace_days (7)");
+    assertTest((int)$gasAfterVoucher['late_fee_enabled'] === 1, "P1 Fix: saveVoucherBankSettings preserved late_fee_enabled");
 
     // Action 2: Save ONLY Challan Print Settings with new challan settings
     $resChallanSave = $feeServiceA->saveChallanPrintSettings([
@@ -357,7 +363,9 @@ try {
         'challan_sequence_scope' => 'institution',
         'late_fee_type'          => 'percentage',
         'late_fee_amount'        => '10.00',
-        'late_fee_grace_days'    => '3'
+        'late_fee_grace_days'    => '3',
+        'late_fee_enabled'       => '1',
+        'late_fee_apply_on_print'=> '0'
     ]);
     assertTest($resChallanSave['status'] === 'success', "saveChallanPrintSettings returned success status");
 
@@ -448,7 +456,7 @@ try {
     assertTest(strpos($feeServiceCode, 'WHERE id = " . (int)$this->institutionId') === false, "P2 Fix: FeeService does not use concatenated query for institutions hydration");
     assertTest(strpos($feeServiceCode, 'WHERE institution_id = " . (int)$this->institutionId') === false, "P2 Fix: FeeService does not use concatenated query for global_attendance_settings hydration");
     assertTest(strpos($feeServiceCode, 'SELECT bank_name, account_title, account_number, challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope FROM institutions WHERE id = ?') !== false, "P2 Fix: FeeService uses prepared statement for institutions hydration");
-    assertTest(strpos($feeServiceCode, 'SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?') !== false, "P2 Fix: FeeService uses prepared statement for global_attendance_settings hydration");
+    assertTest(strpos($feeServiceCode, 'SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print FROM global_attendance_settings WHERE institution_id = ?') !== false, "P2 Fix: FeeService uses prepared statement for global_attendance_settings hydration");
 
     $payrollServiceCode = file_get_contents(__DIR__ . '/../includes/PayrollService.php');
     assertTest(strpos($payrollServiceCode, '$stmt->bind_param("iiississ"') !== false, "P3 Fix: PayrollService saveTaxPolicySettings uses strictly typed bind_param(\"iiississ\")");

@@ -258,7 +258,9 @@ try {
     assertCheck(
         ($missingSettings['late_fee_type'] ?? null) === 'fixed'
             && (float)($missingSettings['late_fee_value'] ?? -1) === 0.0
-            && (int)($missingSettings['late_fee_grace_days'] ?? -1) === 0,
+            && (int)($missingSettings['late_fee_grace_days'] ?? -1) === 0
+            && (int)($missingSettings['late_fee_enabled'] ?? -1) === 0
+            && (int)($missingSettings['late_fee_apply_on_print'] ?? -1) === 0,
         'Missing settings row receives safe late-fee defaults'
     );
 

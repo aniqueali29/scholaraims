@@ -1904,6 +1904,8 @@
                 if (lateVol) lateVol.innerText = parseFloat(d.pending_vol).toLocaleString();
                 if (scanResult) scanResult.classList.remove('d-none');
             } else {
+                const zeroMsg = document.querySelector('#scanZero .text-muted');
+                if (zeroMsg) zeroMsg.innerText = d.message || 'No overdue invoices found requiring action.';
                 if (scanZero) scanZero.classList.remove('d-none');
             }
         });

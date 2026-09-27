@@ -123,6 +123,8 @@ try {
         'late_fee_type' => 'fixed',
         'late_fee_value' => '25.50',
         'late_fee_grace' => '4',
+        'late_fee_enabled' => '1',
+        'late_fee_apply_on_print' => '0',
         'bank_name' => 'DEV_TEST Bank ' . $suffix,
         'account_title' => 'DEV_TEST Account ' . $suffix,
         'account_number' => 'PK00-DEV-' . $suffix,
@@ -134,9 +136,11 @@ try {
     ]);
     fin_test_assert(($settingsRes['status'] ?? '') === 'success', "Finance settings save failed: " . ($settingsRes['message'] ?? ''));
 
-    $settingsRow = $conn->query("SELECT late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = {$tenantA}")->fetch_assoc();
+    $settingsRow = $conn->query("SELECT late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print FROM global_attendance_settings WHERE institution_id = {$tenantA}")->fetch_assoc();
     fin_test_assert(abs((float)$settingsRow['late_fee_value'] - 25.50) < 0.01, "Late fee value was not saved.");
     fin_test_assert((int)$settingsRow['late_fee_grace_days'] === 4, "Late fee grace alias from form was not saved.");
+    fin_test_assert((int)$settingsRow['late_fee_enabled'] === 1, "Late fee enabled flag was not saved.");
+    fin_test_assert((int)$settingsRow['late_fee_apply_on_print'] === 0, "Late fee print-auto-apply flag should remain disabled.");
 
     $instSettings = $conn->query("SELECT bank_name, account_title, account_number, challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope FROM institutions WHERE id = {$tenantA}")->fetch_assoc();
     fin_test_assert($instSettings['bank_name'] === 'DEV_TEST Bank ' . $suffix, "Bank name was not persisted to institutions.");
@@ -383,7 +387,7 @@ try {
     // -----------------------------------------------------------------
     echo "--- Case 6: Late Fee Penalty Engine ---\n";
     // Configure late fee policy: fixed penalty 25.00, grace 0 days
-    $setStmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days) VALUES (?, 'fixed', 25.00, 0) ON DUPLICATE KEY UPDATE late_fee_type = 'fixed', late_fee_value = 25.00, late_fee_grace_days = 0");
+    $setStmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print) VALUES (?, 'fixed', 25.00, 0, 1, 0) ON DUPLICATE KEY UPDATE late_fee_type = 'fixed', late_fee_value = 25.00, late_fee_grace_days = 0, late_fee_enabled = 1, late_fee_apply_on_print = 0");
     $setStmt->bind_param('i', $tenantA);
     $setStmt->execute();
     $setStmt->close();
@@ -416,7 +420,7 @@ try {
     fin_test_assert(($pctInvRes['status'] ?? '') === 'success', "Failed to create percentage test invoice");
     $pctInvId = (int)$pctInvRes['invoice_id'];
 
-    $conn->query("UPDATE global_attendance_settings SET late_fee_type = 'percentage', late_fee_value = 10.00, late_fee_grace_days = 0 WHERE institution_id = {$tenantA}");
+    $conn->query("UPDATE global_attendance_settings SET late_fee_type = 'percentage', late_fee_value = 10.00, late_fee_grace_days = 0, late_fee_enabled = 1 WHERE institution_id = {$tenantA}");
     $applyPctRes = $feeServiceA->applyLateFees($adminUserA, $uEmailA, null);
     fin_test_assert(($applyPctRes['status'] ?? '') === 'success', "Apply percentage late fees failed: " . ($applyPctRes['message'] ?? ''));
 

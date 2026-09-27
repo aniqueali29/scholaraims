@@ -60,6 +60,8 @@ class FeeSettingsService {
             'late_fee_type' => 'fixed',
             'late_fee_value' => 0.0,
             'late_fee_grace_days' => 0,
+            'late_fee_enabled' => 0,
+            'late_fee_apply_on_print' => 0,
         ];
         $stmt = $this->conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
         $stmt->bind_param("i", $this->institutionId);
@@ -95,7 +97,7 @@ class FeeSettingsService {
         }
 
         $gasRow = [];
-        $gasStmt = $this->conn->prepare("SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
+        $gasStmt = $this->conn->prepare("SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print FROM global_attendance_settings WHERE institution_id = ?");
         if ($gasStmt) {
             $gasStmt->bind_param("i", $this->institutionId);
             $gasStmt->execute();
@@ -118,6 +120,12 @@ class FeeSettingsService {
         $grace_days = array_key_exists('late_fee_grace_days', $params)
             ? max(0, intval($params['late_fee_grace_days']))
             : (array_key_exists('late_fee_grace', $params) ? max(0, intval($params['late_fee_grace'])) : (int)($gasRow['late_fee_grace_days'] ?? 0));
+        $late_fee_enabled = array_key_exists('late_fee_enabled', $params)
+            ? (int)(bool)$params['late_fee_enabled']
+            : (int)($gasRow['late_fee_enabled'] ?? 0);
+        $late_fee_apply_on_print = array_key_exists('late_fee_apply_on_print', $params)
+            ? (int)(bool)$params['late_fee_apply_on_print']
+            : (int)($gasRow['late_fee_apply_on_print'] ?? 0);
 
         $bank_name = array_key_exists('bank_name', $params) ? trim((string)$params['bank_name']) : ($instRow['bank_name'] ?? '');
         $account_title = array_key_exists('account_title', $params) ? trim((string)$params['account_title']) : ($instRow['account_title'] ?? '');
@@ -169,13 +177,13 @@ class FeeSettingsService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=? WHERE institution_id=?");
-                $upd->bind_param("isisdsii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, late_fee_enabled=?, late_fee_apply_on_print=? WHERE institution_id=?");
+                $upd->bind_param("isissdiiii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("iisisdsi", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("iisissdiii", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print);
                 $ins->execute();
                 $ins->close();
             }
@@ -271,6 +279,8 @@ class FeeSettingsService {
         $late_fee_type = in_array($params['late_fee_type'] ?? '', ['fixed', 'percentage'], true) ? $params['late_fee_type'] : 'fixed';
         $late_fee_value = max(0, floatval($params['late_fee_amount'] ?? $params['late_fee_value'] ?? 0));
         $grace_days = max(0, intval($params['late_fee_grace_days'] ?? $params['late_fee_grace'] ?? 0));
+        $late_fee_enabled = !empty($params['late_fee_enabled']) ? 1 : 0;
+        $late_fee_apply_on_print = !empty($params['late_fee_apply_on_print']) ? 1 : 0;
 
         $this->conn->begin_transaction();
         try {
@@ -284,13 +294,13 @@ class FeeSettingsService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ? WHERE institution_id = ?");
-                $upd->bind_param("sdii", $late_fee_type, $late_fee_value, $grace_days, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ? WHERE institution_id = ?");
+                $upd->bind_param("sdiiii", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days) VALUES (?, ?, ?, ?)");
-                $ins->bind_param("isdi", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print) VALUES (?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("isdiii", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print);
                 $ins->execute();
                 $ins->close();
             }

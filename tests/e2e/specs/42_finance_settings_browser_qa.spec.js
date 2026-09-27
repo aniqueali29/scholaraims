@@ -198,11 +198,23 @@ test.describe('Phase 4.3 — Finance Settings Real Browser QA Suite', () => {
 
     const paddingInput = page.locator('#challanPrintForm input[name="challan_line_padding"]');
     await paddingInput.fill('4');
+    const lateFeeEnabled = page.locator('#challanPrintForm input[name="late_fee_enabled"]');
+    const lateFeeApplyOnPrint = page.locator('#challanPrintForm input[name="late_fee_apply_on_print"]');
+    await expect(lateFeeEnabled).toBeVisible();
+    await expect(lateFeeApplyOnPrint).toBeVisible();
+    await lateFeeEnabled.uncheck({ force: true });
+    await lateFeeApplyOnPrint.uncheck({ force: true });
 
     const submitChallanBtn = page.locator('#challanPrintForm button[type="submit"]');
     await submitChallanBtn.click();
     await expect(toastElem.first()).toBeVisible({ timeout: 8000 });
     await page.waitForTimeout(1000);
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('button[data-tab-name="challan_print"]').click();
+    await expect(page.locator('#tab-challan-print')).toBeVisible();
+    await expect(lateFeeEnabled).not.toBeChecked();
+    await expect(lateFeeApplyOnPrint).not.toBeChecked();
 
     // Verify voucher bank settings were preserved
     await page.locator('button[data-tab-name="voucher_bank"]').click();

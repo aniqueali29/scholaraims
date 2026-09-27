@@ -1168,6 +1168,8 @@ window.FinanceModule = window.FinanceModule || {};
                 document.getElementById('lateVol').innerText = parseFloat(d.pending_vol).toLocaleString();
                 document.getElementById('scanResult').classList.remove('d-none');
             } else {
+                const zeroMsg = document.querySelector('#scanZero .text-muted');
+                if (zeroMsg) zeroMsg.innerText = d.message || 'No overdue invoices found.';
                 document.getElementById('scanZero').classList.remove('d-none');
             }
         }).catch(() => {

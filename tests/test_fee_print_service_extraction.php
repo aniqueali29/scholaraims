@@ -281,9 +281,9 @@ try {
     $sessA = (int)$conn->insert_id;
 
     // 3. Setup global attendance settings for late fee on Tenant A
-    $conn->query("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days)
-                  VALUES ($instA, 'fixed', 50.00, 0)
-                  ON DUPLICATE KEY UPDATE late_fee_type = 'fixed', late_fee_value = 50.00, late_fee_grace_days = 0");
+    $conn->query("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print)
+                  VALUES ($instA, 'fixed', 50.00, 0, 1, 1)
+                  ON DUPLICATE KEY UPDATE late_fee_type = 'fixed', late_fee_value = 50.00, late_fee_grace_days = 0, late_fee_enabled = 1, late_fee_apply_on_print = 1");
 
     // 4. Setup students
     $conn->query("INSERT INTO students (institution_id, name, roll_no, class_name, status)

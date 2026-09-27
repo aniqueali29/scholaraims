@@ -1720,11 +1720,15 @@ class FeeInvoiceService {
 
     public function scanLateFees(): array {
         try {
-            $s_stmt = $this->conn->prepare("SELECT late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
+            $s_stmt = $this->conn->prepare("SELECT late_fee_enabled, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
             $s_stmt->bind_param("i", $this->institutionId);
             $s_stmt->execute();
             $settings = $s_stmt->get_result()->fetch_assoc();
             $s_stmt->close();
+
+            if (empty($settings['late_fee_enabled']) || (float)($settings['late_fee_value'] ?? 0) <= 0) {
+                return ['status' => 'success', 'count' => 0, 'pending_vol' => 0.0, 'message' => 'Late fee penalties are disabled in Finance Settings.'];
+            }
 
             $grace_days = intval($settings['late_fee_grace_days'] ?? 0);
             $curr_date = (new DateTime('now', $this->instTz))->format('Y-m-d');
@@ -1753,7 +1757,7 @@ class FeeInvoiceService {
     public function applyLateFees(int $userId, string $userEmail, ?array $smsSettings): array {
         $this->conn->begin_transaction();
         try {
-            $s_stmt = $this->conn->prepare("SELECT late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ? FOR UPDATE");
+            $s_stmt = $this->conn->prepare("SELECT late_fee_enabled, late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ? FOR UPDATE");
             $s_stmt->bind_param("i", $this->institutionId);
             $s_stmt->execute();
             $settings = $s_stmt->get_result()->fetch_assoc();
@@ -1763,6 +1767,11 @@ class FeeInvoiceService {
             $fee_type = $settings['late_fee_type'] ?? 'fixed';
             $fee_val = floatval($settings['late_fee_value'] ?? 0);
             $curr_date = (new DateTime('now', $this->instTz))->format('Y-m-d');
+
+            if (empty($settings['late_fee_enabled'])) {
+                $this->conn->rollback();
+                return ['status' => 'error', 'message' => 'Late fee penalties are disabled in Finance Settings.'];
+            }
 
             if ($fee_val <= 0) {
                 $this->conn->rollback();

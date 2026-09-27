@@ -62,11 +62,14 @@ class FeePrintService {
      * Parse Challan Copies from newline-separated string
      */
     public static function parseChallanCopies(?string $raw): array {
+        $defaultCopies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];
         if (empty($raw)) {
-            return ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];
+            return $defaultCopies;
         }
         $copies = array_filter(array_map('trim', explode("\n", str_replace("\r", "", $raw))));
-        return !empty($copies) ? array_values($copies) : ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Customer Copy'];
+        $copies = !empty($copies) ? array_values($copies) : $defaultCopies;
+
+        return array_slice($copies, 0, 4);
     }
 
     /**
@@ -211,14 +214,14 @@ class FeePrintService {
         if (($data['late_fee_applied'] ?? 0) == 0
             && ($data['status'] ?? '') !== 'paid'
             && (float)($data['paid_amount'] ?? 0) < (float)$data['total_amount']) {
-            $policy_stmt = $this->conn->prepare("SELECT late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
+            $policy_stmt = $this->conn->prepare("SELECT late_fee_enabled, late_fee_apply_on_print, late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
             if ($policy_stmt) {
                 $policy_stmt->bind_param("i", $this->institutionId);
                 $policy_stmt->execute();
                 $policy = $policy_stmt->get_result()->fetch_assoc();
                 $policy_stmt->close();
 
-                if ($policy && floatval($policy['late_fee_value'] ?? 0) > 0) {
+                if ($policy && !empty($policy['late_fee_enabled']) && !empty($policy['late_fee_apply_on_print']) && floatval($policy['late_fee_value'] ?? 0) > 0) {
                     $grace = intval($policy['late_fee_grace_days'] ?? 0);
                     $due_dt = new DateTime($data['due_date']);
                     $today = new DateTime('now', $this->instTz);
@@ -388,7 +391,7 @@ class FeePrintService {
 
         // Fetch late fee policy
         $policy = null;
-        $policy_stmt = $conn->prepare("SELECT late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
+        $policy_stmt = $conn->prepare("SELECT late_fee_enabled, late_fee_apply_on_print, late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
         if ($policy_stmt) {
             $policy_stmt->bind_param("i", $instId);
             $policy_stmt->execute();
@@ -400,7 +403,7 @@ class FeePrintService {
         $today = new DateTime('now', $timezone);
 
         $upd_stmt = null;
-        if ($policy && floatval($policy['late_fee_value'] ?? 0) > 0) {
+        if ($policy && !empty($policy['late_fee_enabled']) && !empty($policy['late_fee_apply_on_print']) && floatval($policy['late_fee_value'] ?? 0) > 0) {
             $upd_stmt = $conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, ' + Late Fee') WHERE id = ? AND institution_id = ? AND status != 'paid' AND paid_amount < total_amount AND late_fee_applied = 0");
         }
 
