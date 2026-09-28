@@ -5465,7 +5465,7 @@ class PayrollService {
                 $deletedCount++;
                 continue;
             }
-            $cnicClean = preg_replace('/[^0-9]/', '', (string)($r['CCNIC_NO'] ?: $r['CNIC_NO']));
+            $cnicClean = preg_replace('/[^0-9]/', '', (string)(($r['CCNIC_NO'] ?? '') ?: ($r['CNIC_NO'] ?? '')));
             $empId = trim($r['EMP_ID'] ?? '');
             $supcode = trim($r['SUPCODE'] ?? '');
 
@@ -5512,9 +5512,9 @@ class PayrollService {
                 ];
             }
 
-            $cnicClean = preg_replace('/[^0-9]/', '', (string)($primary['CCNIC_NO'] ?: $primary['CNIC_NO']));
+            $cnicClean = preg_replace('/[^0-9]/', '', (string)(($primary['CCNIC_NO'] ?? '') ?: ($primary['CNIC_NO'] ?? '')));
             $empId = trim($primary['EMP_ID'] ?? '');
-            $phoneClean = preg_replace('/[^0-9]/', '', (string)$primary['MOBILE_1']);
+            $phoneClean = preg_replace('/[^0-9]/', '', (string)($primary['MOBILE_1'] ?? ''));
             $phone10 = strlen($phoneClean) >= 10 ? substr($phoneClean, -10) : '';
             $normN = strtolower(preg_replace('/[^a-z0-9]/i', '', preg_replace('/^(mr\.|mrs\.|ms\.|dr\.|engr\.|syed)\s+/i', '', trim((string)$primary['NAME']))));
 
@@ -5522,7 +5522,7 @@ class PayrollService {
                 $missingCnic[] = [
                     'supcode' => $primary['SUPCODE'],
                     'name' => $primary['NAME'],
-                    'raw_cnic' => $primary['CCNIC_NO'] ?: $primary['CNIC_NO']
+                    'raw_cnic' => ($primary['CCNIC_NO'] ?? '') ?: ($primary['CNIC_NO'] ?? '')
                 ];
             }
             if ($empId === '') {
@@ -5561,9 +5561,9 @@ class PayrollService {
                 'emp_id' => $empId ?: str_pad($primary['SUPCODE'], 3, '0', STR_PAD_LEFT),
                 'name' => $primary['NAME'],
                 'father_name' => $primary['F_NAME'] ?? '',
-                'cnic' => strlen($cnicClean) >= 13 ? (substr($cnicClean, 0, 5) . '-' . substr($cnicClean, 5, 7) . '-' . substr($cnicClean, 12, 1)) : ($primary['CCNIC_NO'] ?: $primary['CNIC_NO']),
+                'cnic' => strlen($cnicClean) >= 13 ? (substr($cnicClean, 0, 5) . '-' . substr($cnicClean, 5, 7) . '-' . substr($cnicClean, 12, 1)) : (($primary['CCNIC_NO'] ?? '') ?: ($primary['CNIC_NO'] ?? '')),
                 'phone' => $primary['MOBILE_1'] ?? '',
-                'designation' => ($cleanedDesig = DesignationService::cleanName((string)($primary['DESIG'] ?: ($primary['DESIGNATIO'] ?: 'Staff Member')))) !== '' ? $cleanedDesig : 'Staff Member',
+                'designation' => ($cleanedDesig = DesignationService::cleanName((string)(($primary['DESIG'] ?? '') ?: (($primary['DESIGNATIO'] ?? '') ?: 'Staff Member')))) !== '' ? $cleanedDesig : 'Staff Member',
                 'department' => $primary['DEPARTMENT'] ?? '',
                 'role' => strtoupper($primary['NATURE'] ?? '') === 'T' ? 'teacher' : 'staff',
                 'joining_date' => !empty($primary['DATE_J']) && strlen($primary['DATE_J']) === 8 ? (substr($primary['DATE_J'], 0, 4) . '-' . substr($primary['DATE_J'], 4, 2) . '-' . substr($primary['DATE_J'], 6, 2)) : null,
