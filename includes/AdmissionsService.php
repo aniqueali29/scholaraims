@@ -1104,7 +1104,12 @@ class AdmissionsService {
             require_once(__DIR__ . '/StudentCredentialService.php');
             $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
             $credSettings = $credSvc->getSettings();
-            $username = $credSvc->generateUsername($roll_no, $name, $credSettings);
+            $username = $credSvc->generateUsername($roll_no, $name, $credSettings, [
+                'session_id' => $sess_id,
+                'technology_id' => $tech_id,
+                'class_name' => $class_name,
+                'section' => $section,
+            ]);
             $defaultPassword = $credSvc->generateDefaultPassword(['roll_no' => $roll_no, 'dob' => $dob, 'name' => $name], $credSettings);
             $hashed_pass = password_hash($defaultPassword, PASSWORD_DEFAULT);
             $user_email = $email !== '' ? $email : null;

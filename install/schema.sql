@@ -2681,7 +2681,7 @@ CREATE TABLE `student_credential_settings` (
   `dob_format` varchar(20) NOT NULL DEFAULT 'dmY',
   `roll_transform` enum('raw','clean','upper','lower') NOT NULL DEFAULT 'raw',
   `username_prefix` varchar(20) NOT NULL DEFAULT 'std',
-  `username_pattern` enum('prefix_year_roll','roll_only','custom') NOT NULL DEFAULT 'prefix_year_roll',
+  `username_pattern` enum('prefix_year_roll','tech_full_year_roll','tech_short_year_roll','roll_only','custom') NOT NULL DEFAULT 'tech_short_year_roll',
   `allow_roll_login` tinyint(1) NOT NULL DEFAULT 1,
   `force_password_change` tinyint(1) NOT NULL DEFAULT 1,
   `allow_portal_self_service` tinyint(1) NOT NULL DEFAULT 1,

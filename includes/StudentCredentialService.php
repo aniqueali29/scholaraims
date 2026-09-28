@@ -33,7 +33,7 @@ class StudentCredentialService {
             'dob_format'                => 'dmY',
             'roll_transform'            => 'raw',
             'username_prefix'           => 'std',
-            'username_pattern'          => 'prefix_year_roll',
+            'username_pattern'          => 'tech_short_year_roll',
             'allow_roll_login'          => 1,
             'force_password_change'     => 1,
             'allow_portal_self_service' => 1,
@@ -74,7 +74,7 @@ class StudentCredentialService {
         $validPatterns   = ['prefix_roll', 'roll_number', 'dob', 'fixed', 'random_memorable', 'random_hex'];
         $validTransforms = ['raw', 'clean', 'upper', 'lower'];
         $validDobFormats = ['dmY', 'Ymd', 'd-m-Y', 'Y-m-d'];
-        $validUserPatterns = ['prefix_year_roll', 'roll_only', 'custom'];
+        $validUserPatterns = ['prefix_year_roll', 'tech_full_year_roll', 'tech_short_year_roll', 'roll_only', 'custom'];
 
         $password_pattern = trim((string)($data['password_pattern'] ?? 'prefix_roll'));
         if (!in_array($password_pattern, $validPatterns, true)) {
@@ -109,9 +109,9 @@ class StudentCredentialService {
             $username_prefix = mb_substr($username_prefix, 0, 20);
         }
 
-        $username_pattern = trim((string)($data['username_pattern'] ?? 'prefix_year_roll'));
+        $username_pattern = trim((string)($data['username_pattern'] ?? 'tech_short_year_roll'));
         if (!in_array($username_pattern, $validUserPatterns, true)) {
-            $username_pattern = 'prefix_year_roll';
+            $username_pattern = 'tech_short_year_roll';
         }
 
         $allow_roll_login          = !empty($data['allow_roll_login']) ? 1 : 0;
@@ -270,18 +270,23 @@ class StudentCredentialService {
     /**
      * Generate standard username according to institutional rules
      */
-    public function generateUsername(string $rollNo, string $studentName = '', ?array $settings = null): string {
+    public function generateUsername(string $rollNo, string $studentName = '', ?array $settings = null, array $studentData = []): string {
         if ($settings === null) {
             $settings = $this->getSettings();
         }
 
-        $pattern = $settings['username_pattern'] ?? 'prefix_year_roll';
+        $pattern = $settings['username_pattern'] ?? 'tech_short_year_roll';
         $prefix  = $settings['username_prefix'] ?? 'std';
         $currYear = date('Y');
         $cleanRoll = preg_replace('/[^a-z0-9]/', '', strtolower(trim($rollNo)));
+        $cleanRollUpper = strtoupper($cleanRoll);
 
         if ($pattern === 'roll_only' && !empty($cleanRoll)) {
             $base = $cleanRoll;
+        } elseif ($pattern === 'tech_full_year_roll' || $pattern === 'tech_short_year_roll') {
+            $techCode = $this->resolveTechnologyCode($studentData);
+            $year = $this->resolveUsernameSessionYear($studentData, $pattern === 'tech_short_year_roll');
+            $base = $techCode . $year . $cleanRollUpper;
         } else {
             $base = $prefix . $currYear . $cleanRoll;
         }
@@ -313,6 +318,78 @@ class StudentCredentialService {
         } while ($attempt < $maxAttempts);
 
         return $base . substr(md5(uniqid('', true)), 0, 4);
+    }
+
+    private function resolveTechnologyCode(array $studentData): string {
+        foreach (['technology_code', 'tech_code', 'program_code'] as $key) {
+            if (!empty($studentData[$key])) {
+                return $this->cleanUsernameToken((string)$studentData[$key], 'GEN');
+            }
+        }
+
+        $technologyId = (int)($studentData['technology_id'] ?? 0);
+        if ($technologyId > 0) {
+            $stmt = $this->conn->prepare("
+                SELECT t.code, t.name
+                FROM technologies t
+                JOIN departments d ON d.id = t.dept_id
+                WHERE t.id = ? AND d.institution_id = ?
+                LIMIT 1
+            ");
+            if ($stmt) {
+                $stmt->bind_param("ii", $technologyId, $this->institutionId);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if ($row) {
+                    return $this->cleanUsernameToken((string)($row['code'] ?: $row['name']), 'GEN');
+                }
+            }
+        }
+
+        foreach (['technology_name', 'tech_name', 'program_name'] as $key) {
+            if (!empty($studentData[$key])) {
+                return $this->cleanUsernameToken((string)$studentData[$key], 'GEN');
+            }
+        }
+
+        return 'GEN';
+    }
+
+    private function resolveUsernameSessionYear(array $studentData, bool $short): string {
+        foreach (['session_name', 'academic_session', 'session'] as $key) {
+            if (!empty($studentData[$key]) && preg_match('/(?:19|20)\d{2}/', (string)$studentData[$key], $m)) {
+                return $short ? substr($m[0], -2) : $m[0];
+            }
+        }
+
+        $sessionId = (int)($studentData['session_id'] ?? $studentData['academic_session_id'] ?? 0);
+        if ($sessionId > 0) {
+            $stmt = $this->conn->prepare("
+                SELECT session_name, name
+                FROM academic_sessions
+                WHERE id = ? AND institution_id = ?
+                LIMIT 1
+            ");
+            if ($stmt) {
+                $stmt->bind_param("ii", $sessionId, $this->institutionId);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                $label = (string)(($row['session_name'] ?? '') ?: ($row['name'] ?? ''));
+                if (preg_match('/(?:19|20)\d{2}/', $label, $m)) {
+                    return $short ? substr($m[0], -2) : $m[0];
+                }
+            }
+        }
+
+        $year = date('Y');
+        return $short ? substr($year, -2) : $year;
+    }
+
+    private function cleanUsernameToken(string $value, string $fallback): string {
+        $clean = preg_replace('/[^A-Za-z0-9]/', '', trim($value));
+        return $clean !== '' ? strtoupper($clean) : $fallback;
     }
 
     /**
@@ -438,7 +515,7 @@ class StudentCredentialService {
         }
 
         $s_stmt = $this->conn->prepare("
-            SELECT id, name, roll_no, class_name, section, username, email, dob
+            SELECT id, name, roll_no, class_name, section, username, email, dob, session_id, technology_id
             FROM students
             WHERE id = ? AND institution_id = ?
             LIMIT 1
@@ -478,7 +555,7 @@ class StudentCredentialService {
         $this->conn->begin_transaction();
         try {
             if (empty($username)) {
-                $username = $this->generateUsername($student['roll_no'], $student['name'], $settings);
+                $username = $this->generateUsername($student['roll_no'], $student['name'], $settings, $student);
                 $syncS = $this->conn->prepare("UPDATE students SET username = ? WHERE id = ? AND institution_id = ?");
                 if (!$syncS) {
                     throw new RuntimeException('Failed to prepare student username sync.');
@@ -537,7 +614,7 @@ class StudentCredentialService {
                 $chkTaken->close();
 
                 if ($isTaken) {
-                    $username = $this->generateUsername($student['roll_no'], $student['name'], $settings);
+                    $username = $this->generateUsername($student['roll_no'], $student['name'], $settings, $student);
                     $syncS = $this->conn->prepare("UPDATE students SET username = ? WHERE id = ? AND institution_id = ?");
                     if (!$syncS) {
                         throw new RuntimeException('Failed to prepare student username sync.');
@@ -764,10 +841,15 @@ class StudentCredentialService {
 
         $sql = "
             SELECT s.id, s.roll_no, s.name, s.class_name, s.section, s.username, s.email, s.dob,
+                   s.session_id, s.technology_id, sess.session_name, sess.name AS academic_session,
+                   t.code AS technology_code, t.name AS technology_name,
                    u.id AS user_id,
                    inst.institution_name AS institution_name
             FROM students s
             JOIN institutions inst ON inst.id = s.institution_id
+            LEFT JOIN academic_sessions sess ON sess.id = s.session_id AND sess.institution_id = s.institution_id
+            LEFT JOIN (technologies t JOIN departments td ON td.id = t.dept_id)
+              ON t.id = s.technology_id AND td.institution_id = s.institution_id
             {$userJoin}
             WHERE {$filterMeta['where_sql']}
             ORDER BY s.class_name ASC, s.section ASC, s.roll_no ASC
@@ -837,7 +919,7 @@ class StudentCredentialService {
                 $username = trim((string)($stu['username'] ?? ''));
 
                 if (empty($username)) {
-                    $username = $this->generateUsername($stu['roll_no'], $stu['name'], $settings);
+                    $username = $this->generateUsername($stu['roll_no'], $stu['name'], $settings, $stu);
                 }
                 $sync_stmt->bind_param("sii", $username, $stu['id'], $this->institutionId);
                 if (!$sync_stmt->execute()) {
@@ -867,7 +949,7 @@ class StudentCredentialService {
                     } else {
                         // Protect non-student accounts from overwrite upon username collision
                         if ($chkRow && ($chkRow['role'] ?? '') !== 'student') {
-                            $username = $this->generateUsername($stu['roll_no'], $stu['name'], $settings);
+                            $username = $this->generateUsername($stu['roll_no'], $stu['name'], $settings, $stu);
                             $sync_stmt->bind_param("sii", $username, $stu['id'], $this->institutionId);
                             $sync_stmt->execute();
                         }
@@ -952,10 +1034,12 @@ class StudentCredentialService {
             'name'    => 'Muhammad Mudassir',
             'roll_no' => '25-CH-01',
             'dob'     => '2006-05-14',
+            'technology_code' => 'CH',
+            'session_name' => '2026-2027',
         ];
 
         $pass = $this->generateDefaultPassword($dummy, $previewConfig);
-        $user = $this->generateUsername($dummy['roll_no'], $dummy['name'], $previewConfig);
+        $user = $this->generateUsername($dummy['roll_no'], $dummy['name'], $previewConfig, $dummy);
 
         return [
             'status'             => 'success',

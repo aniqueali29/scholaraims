@@ -67,7 +67,7 @@ function initStudentCredentials() {
             const transform = document.getElementById('sc_roll_transform') ? document.getElementById('sc_roll_transform').value : 'raw';
             const fixed = document.getElementById('sc_fixed_password') ? document.getElementById('sc_fixed_password').value : 'Scholar@123';
             const dobFmt = document.getElementById('sc_dob_format') ? document.getElementById('sc_dob_format').value : 'dmY';
-            const uPattern = document.getElementById('sc_username_pattern') ? document.getElementById('sc_username_pattern').value : 'prefix_year_roll';
+            const uPattern = document.getElementById('sc_username_pattern') ? document.getElementById('sc_username_pattern').value : 'tech_short_year_roll';
             const uPrefix = document.getElementById('sc_username_prefix') ? document.getElementById('sc_username_prefix').value : 'std';
 
             const payload = new URLSearchParams({
@@ -129,6 +129,16 @@ function initStudentCredentials() {
         if (wrapTransform) wrapTransform.style.display = (pattern === 'prefix_roll' || pattern === 'roll_number') ? 'block' : 'none';
     }
 
+    function updateUsernamePrefixState() {
+        const pattern = document.getElementById('sc_username_pattern');
+        const prefix = document.getElementById('sc_username_prefix');
+        if (!pattern || !prefix) return;
+        const legacy = pattern.value === 'prefix_year_roll';
+        prefix.readOnly = !legacy;
+        const wrapper = prefix.closest('.col-md-6');
+        if (wrapper) wrapper.classList.toggle('opacity-50', !legacy);
+    }
+
     // Bind input change events to sandbox preview
     [
         'sc_password_prefix', 'sc_fixed_password', 'sc_dob_format',
@@ -137,7 +147,10 @@ function initStudentCredentials() {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener('input', triggerLivePreview);
-            el.addEventListener('change', triggerLivePreview);
+            el.addEventListener('change', function () {
+                updateUsernamePrefixState();
+                triggerLivePreview();
+            });
         }
     });
 
@@ -146,6 +159,7 @@ function initStudentCredentials() {
     if (initChecked) {
         updatePatternFieldVisibility(initChecked.value);
     }
+    updateUsernamePrefixState();
 
     // =========================================================================
     // 2. AJAX FORM SUBMISSION HANDLERS

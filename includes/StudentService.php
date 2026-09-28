@@ -69,7 +69,7 @@ class StudentService {
     /**
      * Centrally manages student account creation with uniqueness checks & retries
      */
-    public function createStudentUserAccount(string $studentName, ?string $studentEmail, string $hashedPassword, string $rollNo, bool $hasActiveTransaction = false, ?int $forceChange = null): array {
+    public function createStudentUserAccount(string $studentName, ?string $studentEmail, string $hashedPassword, string $rollNo, bool $hasActiveTransaction = false, ?int $forceChange = null, array $studentData = []): array {
         if (!empty($studentEmail)) {
             $emailValidation = validateEmailSecure($studentEmail);
             if (!$emailValidation['valid']) {
@@ -94,21 +94,9 @@ class StudentService {
             $forceChange = !empty($credSettings['force_password_change']) ? 1 : 0;
         }
 
-        $pattern = $credSettings['username_pattern'] ?? 'prefix_year_roll';
-        $prefix  = $credSettings['username_prefix'] ?? 'std';
-        $curr_year = date('Y');
-        $clean_roll = preg_replace("/[^a-z0-9]/", "", strtolower(trim($rollNo)));
-
-        if ($pattern === 'roll_only' && !empty($clean_roll)) {
-            $base_username = $clean_roll;
-        } else {
-            $base_username = $prefix . $curr_year . $clean_roll;
-        }
-
-        if (empty($base_username)) {
-            $clean_name = preg_replace("/[^a-z0-9]/", "", strtolower(explode(' ', trim($studentName))[0] ?? ''));
-            $base_username = $prefix . $curr_year . ($clean_name ?: 'user' . random_int(100, 999));
-        }
+        $base_username = $credSvc->generateUsername($rollNo, $studentName, $credSettings, $studentData + [
+            'roll_no' => $rollNo,
+        ]);
 
         $attempt = 0;
         $maxRetries = 15;
@@ -580,7 +568,12 @@ class StudentService {
                 : $credSvc->generateDefaultPassword(['roll_no' => $roll_no, 'dob' => $dob, 'name' => $student_name], $credSettings);
             $hashed_password = password_hash($initial_password, PASSWORD_DEFAULT);
 
-            $user_created = $this->createStudentUserAccount($student_name, $student_email, $hashed_password, $roll_no, true, $forceChange);
+            $user_created = $this->createStudentUserAccount($student_name, $student_email, $hashed_password, $roll_no, true, $forceChange, [
+                'session_id' => $studentSessionId,
+                'technology_id' => $technology_id,
+                'class_name' => $class_name,
+                'section' => $section,
+            ]);
             if (isset($user_created['error'])) {
                 throw new Exception('Account creation failed: ' . ($user_created['message'] ?? 'Error'));
             }

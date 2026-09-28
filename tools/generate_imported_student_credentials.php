@@ -41,10 +41,15 @@ $totalStudents = (int)$totalRes->fetch_row()[0];
 $userJoin = StudentCredentialService::getUserJoinClause();
 $uninitSql = "
     SELECT s.id, s.roll_no, s.old_roll_no, s.name, s.father_name, s.class_name, s.section, s.username, s.email, s.dob,
+           s.session_id, s.technology_id, sess.session_name, sess.name AS academic_session,
+           t.code AS technology_code, t.name AS technology_name,
            u.id AS user_id, u.username AS user_username, u.role AS user_role,
            inst.institution_name
     FROM students s
     JOIN institutions inst ON inst.id = s.institution_id
+    LEFT JOIN academic_sessions sess ON sess.id = s.session_id AND sess.institution_id = s.institution_id
+    LEFT JOIN (technologies t JOIN departments td ON td.id = t.dept_id)
+      ON t.id = s.technology_id AND td.institution_id = s.institution_id
     {$userJoin}
     WHERE s.institution_id = {$instId}
       AND (s.username IS NULL OR TRIM(s.username) = '' OR u.id IS NULL OR u.role != 'student' OR u.password IS NULL OR u.password = '')
@@ -74,7 +79,7 @@ if ($isDryRun) {
     $sampleLimit = min(10, $uninitCount);
     for ($i = 0; $i < $sampleLimit; $i++) {
         $stu = $uninitStudents[$i];
-        $candUser = $service->generateUsername($stu['roll_no'], $stu['name'], $settings);
+        $candUser = $service->generateUsername($stu['roll_no'], $stu['name'], $settings, $stu);
         $candPass = $service->generateDefaultPassword($stu, $settings);
         echo sprintf(
             "[%02d] Student ID: %-6d | Roll: %-12s | Class: %-10s | User: %-16s | Initial Pwd: %-12s | Name: %s\n",
@@ -197,7 +202,7 @@ foreach ($chunks as $chunkIdx => $chunk) {
 
             $username = trim((string)($stu['username'] ?? ''));
             if (empty($username)) {
-                $username = $service->generateUsername($rollNo, $name, $settings);
+                $username = $service->generateUsername($rollNo, $name, $settings, $stu);
             }
 
             // Sync student table username

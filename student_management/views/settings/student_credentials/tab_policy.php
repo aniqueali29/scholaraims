@@ -156,8 +156,14 @@
                         <div class="col-md-6">
                             <label class="sc-form-label" for="sc_username_pattern">Username Construction Rule</label>
                             <select class="sc-select" id="sc_username_pattern" name="username_pattern">
+                                <option value="tech_short_year_roll" <?= ($settings['username_pattern'] === 'tech_short_year_roll') ? 'selected' : ''; ?>>
+                                    [Tech Code] + [Short Session Year] + [Roll No] (e.g. CH2625CH01)
+                                </option>
+                                <option value="tech_full_year_roll" <?= ($settings['username_pattern'] === 'tech_full_year_roll') ? 'selected' : ''; ?>>
+                                    [Tech Code] + [Full Session Year] + [Roll No] (e.g. CH202625CH01)
+                                </option>
                                 <option value="prefix_year_roll" <?= ($settings['username_pattern'] === 'prefix_year_roll') ? 'selected' : ''; ?>>
-                                    [Prefix] + [Year] + [Roll No] (e.g. std202625ch01)
+                                    Legacy: [Prefix] + [Current Year] + [Roll No] (e.g. std202625ch01)
                                 </option>
                                 <option value="roll_only" <?= ($settings['username_pattern'] === 'roll_only') ? 'selected' : ''; ?>>
                                     Direct Roll Number Alone (e.g. 25ch01)
@@ -171,7 +177,7 @@
                             <input type="text" class="sc-input" id="sc_username_prefix" name="username_prefix"
                                    value="<?= htmlspecialchars($settings['username_prefix'], ENT_QUOTES, 'UTF-8'); ?>"
                                    placeholder="e.g. std, stu, aims" maxlength="20">
-                            <div class="sc-form-hint">Lowercase alphanumeric prefix for portal usernames</div>
+                            <div class="sc-form-hint">Used only by the legacy prefix username rule.</div>
                         </div>
                     </div>
                 </div>
