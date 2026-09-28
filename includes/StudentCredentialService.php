@@ -279,14 +279,13 @@ class StudentCredentialService {
         $prefix  = $settings['username_prefix'] ?? 'std';
         $currYear = date('Y');
         $cleanRoll = preg_replace('/[^a-z0-9]/', '', strtolower(trim($rollNo)));
-        $cleanRollUpper = strtoupper($cleanRoll);
 
         if ($pattern === 'roll_only' && !empty($cleanRoll)) {
             $base = $cleanRoll;
         } elseif ($pattern === 'tech_full_year_roll' || $pattern === 'tech_short_year_roll') {
             $techCode = $this->resolveTechnologyCode($studentData);
             $year = $this->resolveUsernameSessionYear($studentData, $pattern === 'tech_short_year_roll');
-            $base = $techCode . $year . $cleanRollUpper;
+            $base = $techCode . $year . $this->extractRollSerialForUsername($rollNo);
         } else {
             $base = $prefix . $currYear . $cleanRoll;
         }
@@ -390,6 +389,20 @@ class StudentCredentialService {
     private function cleanUsernameToken(string $value, string $fallback): string {
         $clean = preg_replace('/[^A-Za-z0-9]/', '', trim($value));
         return $clean !== '' ? strtoupper($clean) : $fallback;
+    }
+
+    private function extractRollSerialForUsername(string $rollNo): string {
+        $rollNo = trim($rollNo);
+        if (preg_match('/(\d+)\s*$/', $rollNo, $m)) {
+            return $m[1];
+        }
+
+        $parts = preg_split('/[^A-Za-z0-9]+/', $rollNo, -1, PREG_SPLIT_NO_EMPTY);
+        if (!empty($parts)) {
+            return strtoupper((string)end($parts));
+        }
+
+        return '0';
     }
 
     /**

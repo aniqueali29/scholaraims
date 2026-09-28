@@ -110,6 +110,12 @@ foreach ($institutions as $institution) {
         }
         $newUsername = resolveUniqueStudentUsername($settings, $student, $takenUsers, $takenStudents);
         if ($newUsername === '' || $newUsername === $oldUsername) {
+            if ($oldUsername !== '') {
+                $takenStudents[strtolower($oldUsername)] = true;
+                if (!empty($student['user_username']) && (string)$student['user_username'] === $oldUsername) {
+                    $takenUsers[strtolower($oldUsername)] = true;
+                }
+            }
             continue;
         }
         $takenUsers[strtolower($newUsername)] = true;
@@ -206,12 +212,13 @@ function resolveUniqueStudentUsername(array $settings, array $student, array $ta
         }
     }
 
-    return $base . substr(md5((string)($student['id'] ?? '') . microtime(true)), 0, 4);
+    return $base . substr(md5((string)($student['id'] ?? '0')), 0, 4);
 }
 
 function buildUsernameBase(array $settings, array $student): string {
     $pattern = (string)($settings['username_pattern'] ?? 'tech_short_year_roll');
-    $roll = strtoupper(preg_replace('/[^a-z0-9]/', '', strtolower(trim((string)($student['roll_no'] ?? '')))));
+    $rollNo = (string)($student['roll_no'] ?? '');
+    $roll = strtoupper(preg_replace('/[^a-z0-9]/', '', strtolower(trim($rollNo))));
 
     if ($pattern === 'roll_only' && $roll !== '') {
         return strtolower($roll);
@@ -231,7 +238,21 @@ function buildUsernameBase(array $settings, array $student): string {
         $year = substr($year, -2);
     }
 
-    return $code . $year . ($roll ?: ('USER' . (int)($student['id'] ?? 0)));
+    return $code . $year . extractRollSerialForUsername($rollNo);
+}
+
+function extractRollSerialForUsername(string $rollNo): string {
+    $rollNo = trim($rollNo);
+    if (preg_match('/(\d+)\s*$/', $rollNo, $m)) {
+        return $m[1];
+    }
+
+    $parts = preg_split('/[^A-Za-z0-9]+/', $rollNo, -1, PREG_SPLIT_NO_EMPTY);
+    if (!empty($parts)) {
+        return strtoupper((string)end($parts));
+    }
+
+    return '0';
 }
 
 function loadTakenUsernames(mysqli $conn): array {

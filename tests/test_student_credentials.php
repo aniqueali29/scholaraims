@@ -258,7 +258,7 @@ try {
     ]);
     assertTest($unameRollOnly === "25cs02", "generateUsername roll_only generates '25cs02' (got: {$unameRollOnly})");
 
-    $rollTechShort = "25-SE-{$suffix}";
+    $rollTechShort = "25-SE-{$suffix}-01";
     $unameTechShort = $credServiceA->generateUsername($rollTechShort, 'Jane Doe', [
         'username_pattern' => 'tech_short_year_roll',
         'username_prefix'  => 'std',
@@ -266,10 +266,10 @@ try {
         'technology_code' => 'AI',
         'session_name' => '2026-2027',
     ]);
-    $expectedTechShort = 'AI26' . strtoupper(preg_replace('/[^a-z0-9]/', '', strtolower($rollTechShort)));
-    assertTest($unameTechShort === $expectedTechShort, "generateUsername tech_short_year_roll uses tech code and short session year (got: {$unameTechShort})");
+    $expectedTechShort = 'AI2601';
+    assertTest($unameTechShort === $expectedTechShort, "generateUsername tech_short_year_roll uses tech code, short session year, and roll serial (got: {$unameTechShort})");
 
-    $rollTechFull = "25-SE-FULL-{$suffix}";
+    $rollTechFull = "25-SE-FULL-{$suffix}-03";
     $unameTechFull = $credServiceA->generateUsername($rollTechFull, 'Jane Doe', [
         'username_pattern' => 'tech_full_year_roll',
         'username_prefix'  => 'std',
@@ -277,8 +277,8 @@ try {
         'technology_id' => $techIdA,
         'session_name' => '2026-2027',
     ]);
-    $expectedTechFull = 'SE2026' . strtoupper(preg_replace('/[^a-z0-9]/', '', strtolower($rollTechFull)));
-    assertTest($unameTechFull === $expectedTechFull, "generateUsername tech_full_year_roll uses technologies.code and full session year (got: {$unameTechFull})");
+    $expectedTechFull = 'SE202603';
+    assertTest($unameTechFull === $expectedTechFull, "generateUsername tech_full_year_roll uses technologies.code, full session year, and roll serial (got: {$unameTechFull})");
 
     // --------------------------------------------------------------------------
     // Test 6: Student Creation & Automatic User Account Provisioning

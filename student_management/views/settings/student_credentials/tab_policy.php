@@ -157,10 +157,10 @@
                             <label class="sc-form-label" for="sc_username_pattern">Username Construction Rule</label>
                             <select class="sc-select" id="sc_username_pattern" name="username_pattern">
                                 <option value="tech_short_year_roll" <?= ($settings['username_pattern'] === 'tech_short_year_roll') ? 'selected' : ''; ?>>
-                                    [Tech Code] + [Short Session Year] + [Roll No] (e.g. CH2625CH01)
+                                    [Tech Code] + [Short Session Year] + [Roll Serial] (e.g. CH2601)
                                 </option>
                                 <option value="tech_full_year_roll" <?= ($settings['username_pattern'] === 'tech_full_year_roll') ? 'selected' : ''; ?>>
-                                    [Tech Code] + [Full Session Year] + [Roll No] (e.g. CH202625CH01)
+                                    [Tech Code] + [Full Session Year] + [Roll Serial] (e.g. CH202601)
                                 </option>
                                 <option value="prefix_year_roll" <?= ($settings['username_pattern'] === 'prefix_year_roll') ? 'selected' : ''; ?>>
                                     Legacy: [Prefix] + [Current Year] + [Roll No] (e.g. std202625ch01)
