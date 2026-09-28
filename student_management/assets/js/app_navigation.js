@@ -48,6 +48,27 @@
     scrollSidebarItemIntoView(active);
   }
 
+  function getSidebarModuleKey(url) {
+    return String(url || '').split('?')[0].replace(/\.php$/i, '').toLowerCase();
+  }
+
+  function getStoredSidebarGroup(moduleKey) {
+    try {
+      return localStorage.getItem('sa_sidebar_group:' + moduleKey) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function storeSidebarGroup(moduleKey, link) {
+    if (!moduleKey || !link || !link.length) return;
+    const group = link.closest('ul.collapse').prev('a[data-group]').data('group');
+    if (!group) return;
+    try {
+      localStorage.setItem('sa_sidebar_group:' + moduleKey, group);
+    } catch (e) { }
+  }
+
   // Helper: Find and highlight active sidebar link item
   function setActiveSidebarItem(url, element) {
     if (typeof jQuery === 'undefined') return null;
@@ -64,7 +85,9 @@
       const rawName = url.split('?')[0].replace(/\.php$/, '');
       const cleanUrl = url.split('?')[0].replace(/\.php$/, '').replace(/_/g, '-');
       const fileBaseName = rawName.split('/').pop();
+      const storedGroup = getStoredSidebarGroup(getSidebarModuleKey(fileBaseName));
       const query = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
+      const params = new URLSearchParams(query);
       const FEE_REPORT_SLUGS = {
         'daily-cash': 'daily-cash',
         'daily_cash': 'daily-cash',
@@ -88,7 +111,29 @@
         'rollup': 'overview'
       };
 
-      let reportSlug = new URLSearchParams(query).get('report') || new URLSearchParams(query).get('tab');
+      if (fileBaseName === 'student_performance_view' || fileBaseName === 'student-performance-view') {
+        const source = String(params.get('from') || '').replace(/\.php$/i, '').toLowerCase();
+        const requestedGroup = String(params.get('group') || '').toLowerCase();
+        const targetModule = source === 'performance' ? 'performance.php'
+          : (source === 'sms_report' ? 'sms_report.php' : 'students.php');
+        const preferredGroup = targetModule === 'students.php'
+          ? (['academic', 'admission'].includes(requestedGroup) ? requestedGroup : (getStoredSidebarGroup('students') || $('#sidebarnav ul.collapse.show, #sidebarnav ul.collapse.in').first().prev('a[data-group]').data('group') || 'admission'))
+          : '';
+
+        $('.sidebar-link[data-module]').each(function () {
+          const $link = $(this);
+          const moduleKey = getSidebarModuleKey($link.data('module'));
+          if (moduleKey !== getSidebarModuleKey(targetModule)) return;
+          if (preferredGroup) {
+            const group = $link.closest('ul.collapse').prev('a[data-group]').data('group');
+            if (group !== preferredGroup) return;
+          }
+          matched = $link;
+          return false;
+        });
+      }
+
+      let reportSlug = params.get('report') || params.get('tab');
       if (!reportSlug && (rawName.startsWith('fee-reports/') || rawName.startsWith('fee_reports/'))) {
         const slugPart = rawName.replace(/^fee[-_]reports\//, '').split('/')[0];
         reportSlug = FEE_REPORT_SLUGS[slugPart] || slugPart;
@@ -106,6 +151,18 @@
           const moduleQuery = moduleUrl.includes('?') ? moduleUrl.slice(moduleUrl.indexOf('?') + 1) : '';
           const itemSlug = new URLSearchParams(moduleQuery).get('report') || new URLSearchParams(moduleQuery).get('tab');
           if (itemSlug === reportSlug || (FEE_REPORT_SLUGS[itemSlug] === reportSlug)) {
+            matched = $(this);
+            return false;
+          }
+        });
+      }
+
+      if (!matched && storedGroup) {
+        $('#sidebarnav a[data-group]').filter(function () {
+          return String($(this).data('group') || '') === storedGroup;
+        }).next('ul').find('.sidebar-link[data-module]').each(function () {
+          const moduleAttr = getSidebarModuleKey($(this).data('module'));
+          if (moduleAttr === getSidebarModuleKey(fileBaseName)) {
             matched = $(this);
             return false;
           }
@@ -133,6 +190,7 @@
     }
 
     if (matched && matched.length) {
+      storeSidebarGroup(getSidebarModuleKey(url), matched);
       matched.addClass('active');
       matched.closest('.sidebar-item').addClass('selected active');
 
@@ -278,8 +336,10 @@
     }
 
     // SPA Module link navigation delegation
-    const moduleLink = e.target.closest('a.sidebar-link[data-module], a.profile-menu-item-clean[data-module], .js-search-result[data-module], .js-btn-load-module[data-module], .js-load-module[data-module], [data-fees-action="load-module"][data-module], [data-attendance-action="load-module"][data-module], [data-global-attendance-action="load-module"][data-module], [data-action="load-module"][data-module], [data-nav-module]');
+    const moduleLink = e.target.closest('a[data-module], .js-search-result[data-module], .js-btn-load-module[data-module], .js-load-module[data-module], [data-fees-action="load-module"][data-module], [data-attendance-action="load-module"][data-module], [data-global-attendance-action="load-module"][data-module], [data-action="load-module"][data-module], [data-nav-module]');
     if (moduleLink) {
+      if (moduleLink.target && moduleLink.target.toLowerCase() !== '_self') return;
+      if (moduleLink.hasAttribute('download')) return;
       e.preventDefault();
       const targetModule = moduleLink.dataset.module || moduleLink.dataset.navModule;
       if (targetModule) {

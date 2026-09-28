@@ -152,6 +152,7 @@ try {
     $customConfigRes = $rollService->saveConfiguration([
         'name'                  => 'DEV_TEST University Pattern',
         'format_template'       => '{YEAR_4}/{PROGRAM_CODE}/{TECH_CODE}/{SHIFT_CODE}/{TYPE_CODE}/{CLASS_CODE}/{SEQ_PAD4}',
+        'shift_template_map'    => '{"morning":"MORN-{YEAR_2}-{TECH_CODE}-{SEQ_PAD2}","evening":"{YEAR_4}/{PROGRAM_CODE}/{TECH_CODE}/{SHIFT_CODE}/{TYPE_CODE}/{CLASS_CODE}/{SEQ_PAD4}","weekend":"WKND-{YEAR_2}-{TECH_CODE}-{SEQ_PAD2}"}',
         'default_program_code'  => 'BS',
         'shift_code_map'        => '{"morning":"AM","evening":"PM"}',
         'admission_type_code_map' => '{"regular":"N","direct_2nd_year":"L","transfer":"T","readmission":"R"}',
@@ -166,6 +167,13 @@ try {
     ]);
     test_assert($customConfigRes['success'] === true, "Custom university pattern saved successfully");
     $customConfigId = $customConfigRes['id'];
+
+    $morningShiftGen = $rollService->generateRollNumber([
+        'tech_code'    => 'CIT',
+        'shift'        => 'Morning',
+        'class_name'   => '1st Year'
+    ], $customConfigId, false);
+    test_assert($morningShiftGen['roll_no'] === "MORN-$expectedYear2-CIT-101", "Morning shift uses its own roll template: " . $morningShiftGen['roll_no']);
 
     $customGen = $rollService->generateRollNumber([
         'tech_code'    => 'CIT',

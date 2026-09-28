@@ -42,6 +42,8 @@
     'fee_invoices': 'invoices',
     'admission_form_vouchers': 'admission-form-vouchers',
     'admission_form_vouchers.php': 'admission-form-vouchers',
+    'admission_collect_fees': 'admission-collect-fees',
+    'admission_collect_fees.php': 'admission-collect-fees',
     'admission_reports': 'admission-reports',
     'admission_reports.php': 'admission-reports',
     'student_locations': 'admission-locations',
@@ -63,6 +65,8 @@
     'sms_debug': 'sms-debug',
     'audit_logs': 'audit-logs',
     'license_status': 'license-status',
+    'promotion_management': 'promotion-management',
+    'promotion_management.php': 'promotion-management',
     'students': 'students',
     'create': 'students/create',
     'student_create': 'students/create',
@@ -88,6 +92,8 @@
     const cleanKey = key.replace(/\.php$/, '');
     REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = cleanKey + '.php';
   }
+  REVERSE_SHORT_NAMES['promotion-management'] = 'promotion_management.php';
+  REVERSE_SHORT_NAMES['promotion_management'] = 'promotion_management.php';
   REVERSE_SHORT_NAMES['students/create'] = 'student_create.php';
   REVERSE_SHORT_NAMES['students/add'] = 'student_create.php';
   REVERSE_SHORT_NAMES['create'] = 'student_create.php';

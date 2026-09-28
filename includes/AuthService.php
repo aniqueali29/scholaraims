@@ -347,6 +347,9 @@ class AuthService {
                     if (($stu_row['status'] ?? '') === 'pending_payment') {
                         return ['success' => false, 'error' => 'Admission is pending first fee payment. Please pay the generated invoice to activate portal access.'];
                     }
+                    if (($stu_row['status'] ?? '') === 'pending_confirmation') {
+                        return ['success' => false, 'error' => 'Admission payment is received. Portal access will open after final admission confirmation.'];
+                    }
                     $resolved_student_id = $stu_row['id'];
                     $is_student = true;
                 }
@@ -363,6 +366,9 @@ class AuthService {
                 if ($stu_row = $stu_res->fetch_assoc()) {
                     if (($stu_row['status'] ?? '') === 'pending_payment') {
                         return ['success' => false, 'error' => 'Admission is pending first fee payment. Please pay the generated invoice to activate portal access.'];
+                    }
+                    if (($stu_row['status'] ?? '') === 'pending_confirmation') {
+                        return ['success' => false, 'error' => 'Admission payment is received. Portal access will open after final admission confirmation.'];
                     }
                     $resolved_student_id = $stu_row['id'];
                     $is_student = true;

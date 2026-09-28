@@ -14,6 +14,11 @@ if (!defined('CSP_NONCE')) exit;
     <button class="action-btn print" data-fee-action="bulk-print">
         <i class="fas fa-print"></i> <span>Bulk Print</span>
     </button>
+    <select class="form-select form-select-sm rounded-pill w-auto" id="bulkPaymentMethod" aria-label="Bulk payment method">
+        <?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?>
+            <option value="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></option>
+        <?php endforeach; ?>
+    </select>
     <button class="action-btn paid" data-fee-action="bulk-mark-paid">
         <i class="fas fa-check-double"></i> <span>Mark Paid</span>
     </button>

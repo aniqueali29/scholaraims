@@ -346,7 +346,7 @@ class FeePrintService {
         }
 
         $placeholders = implode(',', array_fill(0, count($uniqueTokens), '?'));
-        $sql = "SELECT i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date, i.created_at as issue_date,
+        $sql = "SELECT i.id as invoice_id, i.token, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date, i.created_at as issue_date,
                        i.consumer_number, i.challan_sequence_no, i.late_fee_applied, s.name as student_name, s.father_name, s.roll_no, s.class_name,
                        inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url, inst.bank_name,
                        inst.account_title, inst.account_number, inst.challan_instructions,

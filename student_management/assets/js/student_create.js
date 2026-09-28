@@ -23,6 +23,8 @@
     const admissionVoucherHint = document.getElementById('admissionVoucherHint');
     const imgInput = document.getElementById('create_image_input');
     const imgPreview = document.getElementById('create_img_preview');
+    const btnRemoveStudentImage = document.getElementById('btnRemoveStudentImage');
+    const defaultStudentPhotoSrc = imgPreview ? imgPreview.getAttribute('src') : 'assets/img/student_default.png';
     let rollPreviewTimer = null;
     let voucherCheckTimer = null;
     const capacityFeedback = document.getElementById('techCapacityFeedback');
@@ -32,6 +34,52 @@
     const overrideReasonInput = document.getElementById('create_override_reason');
     let capacityCheckTimer = null;
     let currentCapacityState = { isFull: false, canOverride: false, canRegister: true };
+
+    const skipAcadCheckbox = document.getElementById('skip_previous_academic');
+    const acadStatusInput = document.getElementById('create_previous_academic_record_status');
+    const acadPendingNote = document.getElementById('academic_record_pending_note');
+    const acadFieldsContainer = document.getElementById('create_academic_record_fields');
+    const acadFieldsWrap = document.getElementById('create_academic_record_fields_wrap');
+    const acadOverlay = document.getElementById('create_academic_record_overlay');
+    const acadStatusBadge = document.getElementById('academic_record_status_badge');
+
+    function syncPreviousAcademicRecordState() {
+        if (!skipAcadCheckbox || !acadStatusInput) return;
+        const isPending = skipAcadCheckbox.checked;
+        acadStatusInput.value = isPending ? 'pending' : 'complete';
+        if (acadPendingNote) {
+            acadPendingNote.classList.toggle('d-none', !isPending);
+        }
+        if (acadStatusBadge) {
+            acadStatusBadge.classList.toggle('d-none', !isPending);
+        }
+        if (acadFieldsWrap) {
+            acadFieldsWrap.classList.toggle('is-skipped', isPending);
+        }
+        if (acadOverlay) {
+            acadOverlay.classList.toggle('d-none', !isPending);
+        }
+        const fields = (acadFieldsContainer || acadFieldsWrap)?.querySelectorAll('input, select, textarea');
+        if (fields) {
+            fields.forEach(el => {
+                el.disabled = isPending;
+                if (isPending) {
+                    el.classList.remove('is-invalid');
+                }
+            });
+        }
+    }
+
+    if (skipAcadCheckbox) {
+        skipAcadCheckbox.addEventListener('change', syncPreviousAcademicRecordState);
+    }
+    if (acadOverlay && skipAcadCheckbox) {
+        acadOverlay.addEventListener('click', function () {
+            skipAcadCheckbox.focus();
+        });
+    }
+
+    syncPreviousAcademicRecordState();
 
     function selectFirstRealOption(select) {
         if (!select || select.value) return;
@@ -513,12 +561,393 @@
                 const reader = new FileReader();
                 reader.onload = function (e) {
                     imgPreview.src = e.target.result;
+                    btnRemoveStudentImage?.classList.remove('d-none');
                 };
                 reader.readAsDataURL(file);
                 hideFeedback();
             }
         });
     }
+
+    if (btnRemoveStudentImage && imgInput && imgPreview) {
+        btnRemoveStudentImage.addEventListener('click', function () {
+            imgInput.value = '';
+            imgPreview.src = defaultStudentPhotoSrc;
+            btnRemoveStudentImage.classList.add('d-none');
+            hideFeedback();
+        });
+    }
+
+    // 2a. Live camera capture with Cropper.js and light canvas enhancement
+    const cameraModal = document.getElementById('studentCameraModal');
+    const cameraVideo = document.getElementById('studentCameraVideo');
+    const cameraCropImage = document.getElementById('studentCameraCropImage');
+    const cameraStage = cameraModal?.querySelector('.student-camera-stage');
+    const cameraError = document.getElementById('studentCameraError');
+    const cameraQuality = document.getElementById('studentCameraQuality');
+    const btnCapturePhoto = document.getElementById('btnCaptureStudentPhoto');
+    const btnRetakePhoto = document.getElementById('btnRetakeStudentPhoto');
+    const btnUsePhoto = document.getElementById('btnUseStudentPhoto');
+    let cameraStream = null;
+    let studentPhotoCropper = null;
+    let faceDetectorPromise = null;
+    let qualityCheckTimer = null;
+    let qualityCheckSeq = 0;
+    function getStudentManagementRootUrl() {
+        const path = window.location.pathname;
+        if (path.includes('/student_management/')) {
+            return window.location.origin + path.split('/student_management/')[0] + '/student_management/';
+        }
+        return window.location.origin + path.split('/students')[0] + '/student_management/';
+    }
+
+    const studentCreateScriptUrl = document.currentScript?.src
+        || document.querySelector('script[src*="student_create.js"]')?.src
+        || new URL('assets/js/student_create.js', getStudentManagementRootUrl()).href;
+
+    function getStudentCreateAssetUrl(path) {
+        return new URL(path, studentCreateScriptUrl).href;
+    }
+
+    function setCameraError(message) {
+        if (!cameraError) return;
+        cameraError.textContent = message || '';
+        cameraError.classList.toggle('d-none', !message);
+    }
+
+    function setCameraQuality(state, title, detail) {
+        if (!cameraQuality) return;
+        cameraQuality.className = 'student-camera-quality student-camera-quality-' + (state || 'neutral') + ' mb-2';
+        const titleEl = cameraQuality.querySelector('.student-camera-quality-title');
+        const detailEl = cameraQuality.querySelector('.student-camera-quality-detail');
+        if (titleEl) titleEl.textContent = title || 'Position face inside frame';
+        if (detailEl) detailEl.textContent = detail || 'Keep the face centered with clear light.';
+    }
+
+    function stopStudentCamera() {
+        if (cameraStream) {
+            cameraStream.getTracks().forEach(track => track.stop());
+            cameraStream = null;
+        }
+        if (cameraVideo) cameraVideo.srcObject = null;
+    }
+
+    function destroyStudentPhotoCropper() {
+        clearTimeout(qualityCheckTimer);
+        qualityCheckSeq++;
+        if (studentPhotoCropper) {
+            studentPhotoCropper.destroy();
+            studentPhotoCropper = null;
+        }
+    }
+
+    function showCameraMode() {
+        destroyStudentPhotoCropper();
+        setCameraError('');
+        setCameraQuality('neutral', 'Position face inside frame', 'Keep the face centered with clear light.');
+        if (cameraStage) cameraStage.classList.remove('is-cropping');
+        if (cameraVideo) cameraVideo.classList.remove('d-none');
+        if (cameraCropImage) {
+            cameraCropImage.classList.add('d-none');
+            cameraCropImage.removeAttribute('src');
+        }
+        btnCapturePhoto?.classList.remove('d-none');
+        btnRetakePhoto?.classList.add('d-none');
+        btnUsePhoto?.classList.add('d-none');
+    }
+
+    async function startStudentCamera() {
+        showCameraMode();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setCameraError('Camera capture is not supported in this browser. Use Upload Photo instead.');
+            return;
+        }
+
+        try {
+            cameraStream = await navigator.mediaDevices.getUserMedia({
+                audio: false,
+                video: {
+                    facingMode: 'user',
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                }
+            });
+            if (cameraVideo) {
+                cameraVideo.srcObject = cameraStream;
+                await cameraVideo.play();
+            }
+        } catch (err) {
+            setCameraError('Unable to open camera. Allow camera access, then try again.');
+        }
+    }
+
+    function captureStudentPhotoFrame() {
+        if (!cameraVideo || !cameraVideo.videoWidth || !cameraVideo.videoHeight || !cameraCropImage) {
+            setCameraError('Camera is not ready yet.');
+            return;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = cameraVideo.videoWidth;
+        canvas.height = cameraVideo.videoHeight;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(cameraVideo, 0, 0, canvas.width, canvas.height);
+
+        stopStudentCamera();
+        cameraCropImage.onload = function () {
+            destroyStudentPhotoCropper();
+            if (typeof Cropper !== 'undefined') {
+                studentPhotoCropper = new Cropper(cameraCropImage, {
+                    aspectRatio: 1,
+                    viewMode: 1,
+                    autoCropArea: 0.82,
+                    responsive: true,
+                    background: false,
+                    ready: scheduleStudentPhotoQualityCheck,
+                    cropend: scheduleStudentPhotoQualityCheck,
+                    zoom: scheduleStudentPhotoQualityCheck
+                });
+            }
+        };
+        cameraCropImage.src = canvas.toDataURL('image/jpeg', 0.92);
+        cameraVideo.classList.add('d-none');
+        cameraCropImage.classList.remove('d-none');
+        cameraStage?.classList.add('is-cropping');
+        btnCapturePhoto?.classList.add('d-none');
+        btnRetakePhoto?.classList.remove('d-none');
+        btnUsePhoto?.classList.remove('d-none');
+    }
+
+    function getCurrentStudentPhotoCrop(width = 360) {
+        return studentPhotoCropper
+            ? studentPhotoCropper.getCroppedCanvas({ width, height: width, imageSmoothingQuality: 'high' })
+            : null;
+    }
+
+    function enhanceStudentPhotoCanvas(sourceCanvas) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 400;
+        canvas.height = 400;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.filter = 'brightness(1.06) contrast(1.08) saturate(1.04)';
+        ctx.drawImage(sourceCanvas, 0, 0, canvas.width, canvas.height);
+        return canvas;
+    }
+
+    function canvasToBlob(canvas, type, quality) {
+        return new Promise(resolve => canvas.toBlob(resolve, type, quality));
+    }
+
+    async function getStudentFaceDetector() {
+        if (!faceDetectorPromise) {
+            const visionBundleUrl = getStudentCreateAssetUrl('../vendors/mediapipe-tasks-vision/vision_bundle.mjs');
+            const wasmRootUrl = getStudentCreateAssetUrl('../vendors/mediapipe-tasks-vision/wasm');
+            const modelUrl = getStudentCreateAssetUrl('../vendors/mediapipe-tasks-vision/models/blaze_face_short_range.tflite');
+            faceDetectorPromise = import(visionBundleUrl)
+                .then(async ({ FaceDetector, FilesetResolver }) => {
+                    const vision = await FilesetResolver.forVisionTasks(wasmRootUrl);
+                    return FaceDetector.createFromOptions(vision, {
+                        baseOptions: {
+                            modelAssetPath: modelUrl
+                        },
+                        runningMode: 'IMAGE',
+                        minDetectionConfidence: 0.55
+                    });
+                });
+        }
+        return faceDetectorPromise;
+    }
+
+    function getCanvasQuality(canvas) {
+        const sampleSize = 96;
+        const sample = document.createElement('canvas');
+        sample.width = sampleSize;
+        sample.height = sampleSize;
+        const ctx = sample.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(canvas, 0, 0, sampleSize, sampleSize);
+        const data = ctx.getImageData(0, 0, sampleSize, sampleSize).data;
+        let total = 0;
+        let edgeTotal = 0;
+        let edgeCount = 0;
+
+        for (let y = 0; y < sampleSize; y++) {
+            for (let x = 0; x < sampleSize; x++) {
+                const idx = (y * sampleSize + x) * 4;
+                const gray = (data[idx] * 0.299) + (data[idx + 1] * 0.587) + (data[idx + 2] * 0.114);
+                total += gray;
+                if (x > 0 && y > 0) {
+                    const leftIdx = (y * sampleSize + x - 1) * 4;
+                    const topIdx = ((y - 1) * sampleSize + x) * 4;
+                    const left = (data[leftIdx] * 0.299) + (data[leftIdx + 1] * 0.587) + (data[leftIdx + 2] * 0.114);
+                    const top = (data[topIdx] * 0.299) + (data[topIdx + 1] * 0.587) + (data[topIdx + 2] * 0.114);
+                    edgeTotal += Math.abs(gray - left) + Math.abs(gray - top);
+                    edgeCount += 2;
+                }
+            }
+        }
+
+        return {
+            brightness: total / (sampleSize * sampleSize),
+            sharpness: edgeCount ? edgeTotal / edgeCount : 0
+        };
+    }
+
+    async function assessStudentPhoto(canvas) {
+        const quality = getCanvasQuality(canvas);
+        const warnings = [];
+        if (quality.brightness < 58) {
+            return { state: 'bad', title: 'Photo too dark', detail: 'Use better light and retake it.', error: 'Photo is too dark. Use better light and try again.' };
+        }
+        if (quality.brightness > 222) {
+            return { state: 'bad', title: 'Too much glare', detail: 'Reduce bright light and retake it.', error: 'Photo is too bright. Reduce glare and try again.' };
+        }
+        if (quality.brightness < 78) {
+            warnings.push('light is low');
+        }
+        if (quality.brightness > 205) {
+            warnings.push('light is high');
+        }
+        if (quality.sharpness < 4.6) {
+            return { state: 'bad', title: 'Photo blurry', detail: 'Hold steady and retake it.', error: 'Photo looks blurry. Hold steady and retake it.' };
+        }
+        if (quality.sharpness < 7) {
+            warnings.push('sharpness is fair');
+        }
+
+        const detector = await getStudentFaceDetector();
+        const result = detector.detect(canvas);
+        const faces = result && result.detections ? result.detections : [];
+        if (faces.length < 1) {
+            return { state: 'bad', title: 'No face detected', detail: 'Center the student face in the frame.', error: 'No face detected. Center the student face and retake it.' };
+        }
+        if (faces.length > 1) {
+            return { state: 'bad', title: 'Multiple faces', detail: 'Capture one student only.', error: 'Multiple faces detected. Capture one student only.' };
+        }
+
+        const box = faces[0].boundingBox;
+        if (!box || !box.width || !box.height) {
+            return { state: 'bad', title: 'Check failed', detail: 'Retake the photo.', error: 'Face quality check failed. Retake the photo.' };
+        }
+
+        const faceCenterX = box.originX + (box.width / 2);
+        const faceCenterY = box.originY + (box.height / 2);
+        const centerOffsetX = Math.abs(faceCenterX - (canvas.width / 2)) / canvas.width;
+        const centerOffsetY = Math.abs(faceCenterY - (canvas.height / 2)) / canvas.height;
+        const faceCoverage = Math.max(box.width, box.height) / canvas.width;
+
+        if (centerOffsetX > 0.2 || centerOffsetY > 0.22) {
+            return { state: 'bad', title: 'Face off center', detail: 'Adjust the crop around the face.', error: 'Face is not centered. Adjust the crop and try again.' };
+        }
+        if (centerOffsetX > 0.13 || centerOffsetY > 0.15) {
+            warnings.push('center face better');
+        }
+        if (faceCoverage < 0.28) {
+            return { state: 'bad', title: 'Face too small', detail: 'Move closer or crop tighter.', error: 'Face is too small. Move closer or crop tighter.' };
+        }
+        if (faceCoverage > 0.78) {
+            return { state: 'bad', title: 'Face too close', detail: 'Leave some space around the head.', error: 'Face is too close. Leave some space around the head.' };
+        }
+        if (faceCoverage < 0.36) {
+            warnings.push('crop a little tighter');
+        }
+        if (faceCoverage > 0.68) {
+            warnings.push('leave more head space');
+        }
+
+        if (warnings.length) {
+            return { state: 'warn', title: 'Almost good', detail: warnings.slice(0, 2).join(', ') + '.', error: '' };
+        }
+
+        return { state: 'good', title: 'Good for board', detail: 'Face centered, clear, and properly framed.', error: '' };
+    }
+
+    function scheduleStudentPhotoQualityCheck() {
+        clearTimeout(qualityCheckTimer);
+        qualityCheckTimer = setTimeout(updateStudentPhotoQuality, 350);
+    }
+
+    async function updateStudentPhotoQuality() {
+        const canvas = getCurrentStudentPhotoCrop(360);
+        if (!canvas) return;
+        const seq = ++qualityCheckSeq;
+        setCameraQuality('checking', 'Checking photo', 'Reading face position, light, and sharpness...');
+        try {
+            const assessment = await assessStudentPhoto(canvas);
+            if (seq !== qualityCheckSeq) return;
+            setCameraQuality(assessment.state, assessment.title, assessment.detail);
+        } catch (err) {
+            if (seq !== qualityCheckSeq) return;
+            console.error('Student photo live quality check failed:', err);
+            setCameraQuality('warn', 'Basic check only', 'Face detector unavailable; light and sharpness passed.');
+        }
+    }
+
+    async function useStudentPhotoCapture() {
+        if (!imgInput) return;
+        const croppedCanvas = getCurrentStudentPhotoCrop(480);
+        if (!croppedCanvas) {
+            setCameraError('Capture a photo first.');
+            return;
+        }
+
+        const finalCanvas = enhanceStudentPhotoCanvas(croppedCanvas);
+        const originalUseHtml = btnUsePhoto ? btnUsePhoto.innerHTML : '';
+        if (btnUsePhoto) {
+            btnUsePhoto.disabled = true;
+            btnUsePhoto.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Checking';
+        }
+        let qualityError = '';
+        try {
+            const assessment = await assessStudentPhoto(finalCanvas);
+            setCameraQuality(assessment.state, assessment.title, assessment.detail);
+            qualityError = assessment.error || '';
+        } catch (err) {
+            console.error('Student photo quality check failed:', err);
+            setCameraQuality('warn', 'Basic check only', 'Face detector unavailable; saving enhanced photo.');
+            qualityError = '';
+        } finally {
+            if (btnUsePhoto) {
+                btnUsePhoto.disabled = false;
+                btnUsePhoto.innerHTML = originalUseHtml;
+            }
+        }
+        if (qualityError) {
+            setCameraError(qualityError);
+            return;
+        }
+
+        const blob = await canvasToBlob(finalCanvas, 'image/jpeg', 0.88);
+        if (!blob) {
+            setCameraError('Unable to prepare the captured photo.');
+            return;
+        }
+
+        const file = new File([blob], 'student-live-photo.jpg', { type: 'image/jpeg' });
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(file);
+        imgInput.files = dataTransfer.files;
+        imgInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+        const modal = bootstrap.Modal.getInstance(cameraModal);
+        if (modal) modal.hide();
+        if (typeof showToast === 'function') {
+            showToast('Live photo captured and enhanced.', 'success');
+        }
+    }
+
+    if (cameraModal) {
+        cameraModal.addEventListener('shown.bs.modal', startStudentCamera);
+        cameraModal.addEventListener('hidden.bs.modal', function () {
+            stopStudentCamera();
+            destroyStudentPhotoCropper();
+            showCameraMode();
+        });
+    }
+    btnCapturePhoto?.addEventListener('click', captureStudentPhotoFrame);
+    btnRetakePhoto?.addEventListener('click', startStudentCamera);
+    btnUsePhoto?.addEventListener('click', useStudentPhotoCapture);
 
 
     // 3. Initialize International Telephone Input
@@ -649,7 +1078,33 @@
                 }
             }
 
-            // 7. Validate Passing Year (4-digit reasonable year)
+            // 6b. Validate Previous Academic Record (Required unless marked pending)
+            const isSkippedPending = !!(skipAcadCheckbox && skipAcadCheckbox.checked) || (acadStatusInput && acadStatusInput.value === 'pending');
+            const examPassedInput = form.querySelector('[name="ssc_exam_passed"]');
+            const examBoardInput = form.querySelector('[name="ssc_board"]');
+            const examRollInput = form.querySelector('[name="ssc_roll_no"]');
+            const hasRequiredAcademicData = !!(
+                (examPassedInput && examPassedInput.value.trim()) &&
+                (examBoardInput && examBoardInput.value.trim()) &&
+                (examRollInput && examRollInput.value.trim()) &&
+                (passingYearInput && passingYearInput.value.trim()) &&
+                (marksObtainedInput && marksObtainedInput.value.trim()) &&
+                (totalMarksInput && totalMarksInput.value.trim())
+            );
+
+            if (!hasRequiredAcademicData && !isSkippedPending) {
+                showFeedback("Previous academic record is required unless marked pending. Please fill the required fields or select 'Skip for now (Mark pending)'.", true);
+                if (typeof showToast === 'function') {
+                    showToast("Fill required academic record fields or mark it pending.", 'warning');
+                }
+                if (skipAcadCheckbox) {
+                    skipAcadCheckbox.focus();
+                }
+                isValid = false;
+            }
+
+            if (!isSkippedPending) {
+                // 7. Validate Passing Year (4-digit reasonable year)
             const passingYearVal = passingYearInput ? passingYearInput.value.trim() : '';
             if (passingYearVal) {
                 const currentYear = new Date().getFullYear();
@@ -688,6 +1143,7 @@
                     showFeedback('Marks obtained cannot exceed total marks.', true);
                     isValid = false;
                 }
+            }
             }
 
             // Check for duplicate fee plans in assignments
@@ -891,11 +1347,7 @@
     const btnAddFeePlanRow = document.getElementById('btnAddFeePlanRow');
     const primaryPlanHidden = document.getElementById('create_fee_plan_id');
     const payableSummary = document.getElementById('feePlansPayableSummary');
-    const grossAmountEl = document.getElementById('feePlansGrossAmount');
-    const concessionAmountEl = document.getElementById('feePlansConcessionAmount');
-    const totalAmountEl = document.getElementById('feePlansTotalAmount');
-    const firstInvoiceAmountEl = document.getElementById('feePlansFirstInvoiceAmount');
-    const installmentSummaryEl = document.getElementById('feePlansInstallmentSummary');
+    const summaryRowsEl = document.getElementById('feePlansSummaryRows');
     const concessionSelect = document.getElementById('create_concession_type');
     const currencySymbol = window.INST_CURRENCY_SYMBOL || 'Rs.';
 
@@ -904,6 +1356,10 @@
             minimumFractionDigits: 0,
             maximumFractionDigits: 2
         });
+    }
+
+    function formatSignedMoney(sign, amount) {
+        return sign + ' ' + formatMoney(amount);
     }
 
     function updateFeePlansEmptyState() {
@@ -923,6 +1379,7 @@
         let firstInvoiceTotal = 0;
         let installmentMonthlyTotal = 0;
         let maxInstallments = 0;
+        const summaryRows = [];
 
         rows.forEach(row => {
             const planSelect = row.querySelector('.fee-plan-select');
@@ -938,6 +1395,9 @@
             const discountable = !isAdmission && (mode !== 'one_time' || planType.includes('tuition') || planText.includes('tuition'));
             const concessionAmount = discountable ? amount * concessionRate : 0;
             const netAmount = Math.max(0, amount - concessionAmount);
+            const planLabel = (selectedOpt?.text || 'Fee package').replace(/\s+/g, ' ').trim();
+            let firstInvoiceAmount = netAmount;
+            let installmentText = 'None';
 
             grossPayable += amount;
             concessionTotal += concessionAmount;
@@ -946,11 +1406,23 @@
                 const countInput = row.querySelector('.installment-count-input');
                 const count = Math.min(14, Math.max(2, Number(countInput?.value || 8)));
                 maxInstallments = Math.max(maxInstallments, count);
-                installmentMonthlyTotal += netAmount / count;
-                firstInvoiceTotal += netAmount / count;
+                const monthlyAmount = netAmount / count;
+                installmentMonthlyTotal += monthlyAmount;
+                firstInvoiceAmount = monthlyAmount;
+                firstInvoiceTotal += monthlyAmount;
+                installmentText = formatSignedMoney('=', monthlyAmount) + ' x ' + count;
             } else {
                 firstInvoiceTotal += netAmount;
             }
+            summaryRows.push({
+                label: planLabel,
+                gross: amount,
+                concession: concessionAmount,
+                net: netAmount,
+                firstInvoice: firstInvoiceAmount,
+                installments: installmentText,
+                discountable
+            });
         });
 
         const legacyTarget = getLegacyConcessionTarget(selectedPlans, concessionSelect?.value);
@@ -958,21 +1430,54 @@
             grossPayable = legacyTarget.gross;
             concessionTotal = legacyTarget.concession;
             netPayable = legacyTarget.net;
+            const adjustmentRow = [...summaryRows].reverse().find(row => row.discountable) || summaryRows[summaryRows.length - 1];
+            if (adjustmentRow) {
+                const otherConcession = summaryRows.reduce((sum, row) => row === adjustmentRow ? sum : sum + row.concession, 0);
+                adjustmentRow.concession = Math.max(0, legacyTarget.concession - otherConcession);
+                adjustmentRow.net = Math.max(0, adjustmentRow.gross - adjustmentRow.concession);
+                if (adjustmentRow.installments !== 'None') {
+                    const parts = adjustmentRow.installments.split(' x ');
+                    const count = Math.max(2, Number(parts[1] || 8));
+                    adjustmentRow.firstInvoice = adjustmentRow.net / count;
+                    adjustmentRow.installments = formatSignedMoney('=', adjustmentRow.firstInvoice) + ' x ' + count;
+                } else {
+                    adjustmentRow.firstInvoice = adjustmentRow.net;
+                }
+            }
             if (installmentMonthlyTotal <= 0) {
                 firstInvoiceTotal = legacyTarget.net;
+            } else {
+                firstInvoiceTotal = summaryRows.reduce((sum, row) => sum + row.firstInvoice, 0);
+                installmentMonthlyTotal = summaryRows.reduce((sum, row) => row.installments !== 'None' ? sum + row.firstInvoice : sum, 0);
             }
         }
 
         const hasAmount = grossPayable > 0;
         payableSummary.classList.toggle('d-none', !hasAmount);
-        if (grossAmountEl) grossAmountEl.textContent = formatMoney(grossPayable);
-        if (concessionAmountEl) concessionAmountEl.textContent = concessionTotal > 0 ? '-' + formatMoney(concessionTotal) : formatMoney(0);
-        if (totalAmountEl) totalAmountEl.textContent = formatMoney(netPayable);
-        if (firstInvoiceAmountEl) firstInvoiceAmountEl.textContent = formatMoney(firstInvoiceTotal);
-        if (installmentSummaryEl) {
-            installmentSummaryEl.textContent = installmentMonthlyTotal > 0
-                ? formatMoney(installmentMonthlyTotal) + ' x ' + maxInstallments
+        if (summaryRowsEl) {
+            const rowHtml = summaryRows.map(row => `
+                <div class="fee-plan-summary-row">
+                    <span class="fee-plan-summary-package" title="${escapeHtml(row.label)}">${escapeHtml(row.label)}</span>
+                    <strong>${formatSignedMoney('+', row.gross)}</strong>
+                    <strong>${formatSignedMoney('-', row.concession)}</strong>
+                    <strong>${formatSignedMoney('=', row.net)}</strong>
+                    <strong>${formatSignedMoney('=', row.firstInvoice)}</strong>
+                    <strong>${row.installments}</strong>
+                </div>
+            `).join('');
+            const totalInstallments = installmentMonthlyTotal > 0
+                ? formatSignedMoney('=', installmentMonthlyTotal) + ' x ' + maxInstallments
                 : 'None';
+            summaryRowsEl.innerHTML = rowHtml + `
+                <div class="fee-plan-summary-row fee-plan-summary-total">
+                    <span>Total</span>
+                    <strong>${formatSignedMoney('+', grossPayable)}</strong>
+                    <strong>${formatSignedMoney('-', concessionTotal)}</strong>
+                    <strong>${formatSignedMoney('=', netPayable)}</strong>
+                    <strong>${formatSignedMoney('=', firstInvoiceTotal)}</strong>
+                    <strong>${totalInstallments}</strong>
+                </div>
+            `;
         }
     }
 

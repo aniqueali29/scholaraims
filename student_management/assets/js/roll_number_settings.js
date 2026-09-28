@@ -25,6 +25,7 @@
     const testSeq = document.getElementById('testSeq');
     const seqPadding = document.getElementById('seqPadding');
     const defaultProgramCode = document.getElementById('defaultProgramCode');
+    const shiftTemplateMapInput = document.getElementById('shiftTemplateMap');
     const shiftCodeMap = document.getElementById('shiftCodeMap');
     const admissionTypeCodeMap = document.getElementById('admissionTypeCodeMap');
     const classCodeMap = document.getElementById('classCodeMap');
@@ -42,6 +43,38 @@
         } else {
             console.log(`[${type.toUpperCase()}]: ${message}`);
         }
+    }
+
+    let activeShiftTemplate = 'morning';
+
+    function getShiftTemplateMap() {
+        try {
+            const map = JSON.parse(shiftTemplateMapInput?.value || '{}');
+            return map && typeof map === 'object' ? map : {};
+        } catch (err) {
+            return {};
+        }
+    }
+
+    function syncActiveShiftTemplate() {
+        if (!templateInput || !shiftTemplateMapInput) return;
+        const map = getShiftTemplateMap();
+        map[activeShiftTemplate] = templateInput.value;
+        shiftTemplateMapInput.value = JSON.stringify(map);
+    }
+
+    function setActiveShiftTemplate(shift) {
+        if (!templateInput || !shiftTemplateMapInput) return;
+        syncActiveShiftTemplate();
+        activeShiftTemplate = shift || 'morning';
+        const map = getShiftTemplateMap();
+        templateInput.value = map[activeShiftTemplate] || map.morning || templateInput.value;
+        document.querySelectorAll('.rn-shift-template-tab').forEach(btn => {
+            const isActive = btn.dataset.shiftTemplate === activeShiftTemplate;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+        refreshPreview();
     }
 
     function formatAdmissionTypeLabel(key) {
@@ -68,6 +101,13 @@
     }
 
     function syncAdmissionTypeMap() {
+        if (!document.querySelector('.rn-admission-type-row')) {
+            if (testType && testType.tagName !== 'SELECT') {
+                testType.value = testType.value || 'regular';
+            }
+            return;
+        }
+
         const map = getAdmissionTypeMap();
         if (!Object.keys(map).length) {
             map.regular = 'R';
@@ -79,6 +119,10 @@
 
         [testType, document.getElementById('lateralTestType')].forEach(typeSelect => {
             if (!typeSelect) {
+                return;
+            }
+            if (typeSelect.tagName !== 'SELECT') {
+                typeSelect.value = typeSelect.value || 'regular';
                 return;
             }
             const selected = typeSelect.value;
@@ -103,6 +147,7 @@
     function refreshPreview() {
         clearTimeout(previewDebounce);
         previewDebounce = setTimeout(() => {
+            syncActiveShiftTemplate();
             const template = templateInput ? templateInput.value : '';
             const padding = seqPadding ? seqPadding.value : 1;
             const previewSeq = testSeq ? testSeq.value : 1;
@@ -118,6 +163,7 @@
             payload.append('technology_id', testTech ? testTech.value : '0');
             payload.append('tech_code', techCode);
             payload.append('default_program_code', defaultProgramCode ? defaultProgramCode.value : 'GEN');
+            payload.append('shift_template_map', shiftTemplateMapInput ? shiftTemplateMapInput.value : '');
             payload.append('shift_code_map', shiftCodeMap ? shiftCodeMap.value : '');
             payload.append('admission_type_code_map', admissionTypeCodeMap ? admissionTypeCodeMap.value : '');
             payload.append('class_code_map', classCodeMap ? classCodeMap.value : '');
@@ -153,7 +199,12 @@
     }
 
     // Bind preview listeners
-    if (templateInput) templateInput.addEventListener('input', refreshPreview);
+    if (templateInput) {
+        templateInput.addEventListener('input', function () {
+            syncActiveShiftTemplate();
+            refreshPreview();
+        });
+    }
     if (seqPadding) seqPadding.addEventListener('input', refreshPreview);
     if (testSeq) testSeq.addEventListener('input', refreshPreview);
     if (testSession) testSession.addEventListener('change', refreshPreview);
@@ -172,6 +223,26 @@
     if (btnTestRoll) {
         btnTestRoll.addEventListener('click', refreshPreview);
     }
+
+    document.querySelectorAll('.rn-shift-template-tab').forEach(tab => {
+        tab.addEventListener('click', function () {
+            setActiveShiftTemplate(this.dataset.shiftTemplate || 'morning');
+        });
+    });
+
+    document.querySelectorAll('.rn-shift-tab').forEach(tab => {
+        tab.addEventListener('click', function () {
+            if (!testShift) return;
+            testShift.value = this.dataset.shift || 'Morning';
+            setActiveShiftTemplate(testShift.value.toLowerCase());
+            document.querySelectorAll('.rn-shift-tab').forEach(btn => {
+                const isActive = btn === this;
+                btn.classList.toggle('active', isActive);
+                btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            });
+            testShift.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
 
     // Token Chips Insertion at Cursor
     document.querySelectorAll('.token-chip').forEach(chip => {
@@ -229,6 +300,7 @@
     // Configuration Form Save via AJAX
     function executeSaveConfig() {
         syncAdmissionTypeMap();
+        syncActiveShiftTemplate();
         const btnSave = document.getElementById('btnSaveConfig');
         const btnSaveAdmissionTypes = document.getElementById('btnSaveAdmissionTypes');
         if (btnSave) {

@@ -10,21 +10,28 @@ $dossierField = static function (string $key, string $fallback = 'N/A') use ($st
 };
 $dossierDate = static function (string $key) use ($student): string {
     $value = trim((string)($student[$key] ?? ''));
-    if ($value === '' || $value === '0000-00-00') {
+    if ($value === '' || preg_match('/^0{4}-0{2}-0{2}/', $value)) {
         return 'N/A';
     }
     $time = strtotime($value);
     return $time ? date('d M Y', $time) : 'N/A';
 };
+$dossierLocation = static function () use ($student): string {
+    $parts = array_filter([
+        trim((string)($student['domicile_province'] ?? '')),
+        trim((string)($student['domicile_district'] ?? '')),
+        trim((string)($student['domicile_town'] ?? '')),
+    ]);
+    return $parts ? implode(' / ', $parts) : 'N/A';
+};
+$printShift = $dossierField('shift');
 $printDetailGroups = [
     'Personal & Contact Record' => [
         'Date of Birth' => $dossierDate('dob'),
         'CNIC / B-Form' => $dossierField('cnic'),
         'Nationality' => $dossierField('nationality'),
         'Place of Birth' => $dossierField('place_of_birth'),
-        'Domicile Province / State' => $dossierField('domicile_province'),
-        'Domicile District' => $dossierField('domicile_district'),
-        'Domicile City / Town' => $dossierField('domicile_town'),
+        'Domicile' => $dossierLocation(),
         'Religion' => $dossierField('religion'),
         'Student Phone' => $dossierField('phone'),
         'Father / Guardian Phone' => $dossierField('parent_phone'),
@@ -35,11 +42,13 @@ $printDetailGroups = [
         'Admission / Form No' => $dossierField('admission_form_no'),
         'Session' => $dossierField('session_name'),
         'Enrollment Date' => $dossierDate('enrollment_date'),
+        'Shift' => $printShift,
         'Program Group' => $dossierField('department_name'),
         'Technology / Program' => $dossierField('technology_name'),
         'Concession / Scholarship' => $dossierField('concession_type', 'None'),
     ],
     'Previous Academic Record' => [
+        'Record Status' => (strtolower($dossierField('previous_academic_record_status', 'complete')) === 'pending' ? 'Pending (Documents Awaited)' : 'Complete'),
         'Exam Passed' => $dossierField('ssc_exam_passed'),
         'Board' => $dossierField('ssc_board'),
         'Roll / Seat No' => $dossierField('ssc_roll_no'),
@@ -56,6 +65,20 @@ $printDocChecks = [
     'docs_cnic_bform' => 'CNIC / Form-B',
     'docs_migration_certificate' => 'Migration Certificate',
 ];
+$submittedDocs = array_filter($printDocChecks, static function ($label, $key) use ($student): bool {
+    return !empty($student[$key]);
+}, ARRAY_FILTER_USE_BOTH);
+$rawPrintStatus = strtolower(trim((string)($student['admission_status'] ?? $student['status'] ?? 'active')));
+$printStatusMap = [
+    'active' => 'Active',
+    'pending_payment' => 'Pending Payment',
+    'pending_transfer' => 'Pending Transfer',
+    'frozen' => 'Frozen',
+    'cancelled' => 'Cancelled',
+    'dropout' => 'Dropout',
+    'completed' => 'Completed',
+];
+$printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_', ' ', $rawPrintStatus !== '' ? $rawPrintStatus : 'active'));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -274,6 +297,20 @@ $printDocChecks = [
             object-fit: cover;
             background: #ffffff;
             flex-shrink: 0;
+        }
+
+        .identity-print-badge {
+            display: inline-flex;
+            align-items: center;
+            font-weight: 800;
+            border-radius: 4px;
+            padding: 1px 6px;
+            font-size: 0.64rem;
+            line-height: 1.15;
+            background: #f8fafc;
+            color: #111827;
+            border: 1px solid #d1d5db;
+            min-height: 19px;
         }
 
         .info-card {
@@ -552,11 +589,19 @@ $printDocChecks = [
                         <div>
                             <h4 class="fw-bold text-dark mb-2"><?php echo htmlspecialchars($dossier['student']['name']); ?></h4>
                             <div class="d-flex flex-wrap gap-2">
-                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1.5 rounded">
+                                <span class="identity-print-badge">
                                     Roll No: <strong><?php echo htmlspecialchars($dossier['student']['roll_no']); ?></strong>
                                 </span>
-                                <span class="badge bg-secondary bg-opacity-10 text-secondary border px-2.5 py-1.5 rounded">
+                                <span class="identity-print-badge">
                                     Class: <strong><?php echo htmlspecialchars($dossier['student']['class_name']); ?><?php if (!empty($dossier['student']['section'])) echo ' (' . htmlspecialchars($dossier['student']['section']) . ')'; ?></strong>
+                                </span>
+                                <?php if ($printShift !== 'N/A'): ?>
+                                    <span class="identity-print-badge">
+                                        Shift: <strong><?php echo htmlspecialchars($printShift); ?></strong>
+                                    </span>
+                                <?php endif; ?>
+                                <span class="identity-print-badge">
+                                    Status: <strong><?php echo htmlspecialchars($printStatusLabel); ?></strong>
                                 </span>
                                 <?php if (!empty($dossier['student']['gender'])): ?>
                                     <span class="badge bg-light text-dark border px-2.5 py-1.5 rounded">
@@ -585,9 +630,10 @@ $printDocChecks = [
                                 <strong>CNIC / B-Form:</strong> <?php echo htmlspecialchars($dossier['student']['cnic']); ?>
                             </div>
                         <?php endif; ?>
-                        <?php if (!empty($dossier['student']['enrollment_date'])): ?>
+                        <?php $summaryEnrollmentDate = $dossierDate('enrollment_date'); ?>
+                        <?php if ($summaryEnrollmentDate !== 'N/A'): ?>
                             <div class="col-4">
-                                <strong>Enrollment Date:</strong> <?php echo date('d M Y', strtotime($dossier['student']['enrollment_date'])); ?>
+                                <strong>Enrollment Date:</strong> <?php echo htmlspecialchars($summaryEnrollmentDate); ?>
                             </div>
                         <?php endif; ?>
                         <?php if (!empty($dossier['student']['address'])): ?>
@@ -625,14 +671,19 @@ $printDocChecks = [
                 Documents Submitted
             </div>
             <div class="row g-2">
-                <?php foreach ($printDocChecks as $key => $label): ?>
-                    <?php $done = !empty($student[$key]); ?>
+                <?php if (!empty($submittedDocs)): ?>
+                <?php foreach ($submittedDocs as $key => $label): ?>
                     <div class="col">
-                        <div class="doc-pill <?php echo $done ? 'is-done' : ''; ?>">
+                        <div class="doc-pill is-done">
                             <?php echo htmlspecialchars($label); ?>
                         </div>
                     </div>
                 <?php endforeach; ?>
+                <?php else: ?>
+                    <div class="col-12">
+                        <div class="doc-pill">No documents marked as submitted.</div>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
 

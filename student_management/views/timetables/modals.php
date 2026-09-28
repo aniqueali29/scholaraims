@@ -194,12 +194,16 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body-clean">
-                <p class="small text-muted mb-4">Copy <b><?php echo htmlspecialchars($selected_class); ?><?php echo !empty($selected_section) ? ' (Section ' . htmlspecialchars($selected_section) . ')' : ''; ?></b> schedule between academic sessions:</p>
+                <p class="small text-muted mb-4" id="copyTimetableSourceText">Copy <b><?php echo htmlspecialchars($selected_class); ?><?php echo !empty($selected_section) ? ' (Section ' . htmlspecialchars($selected_section) . ')' : ''; ?></b> schedule between academic sessions:</p>
+                <div class="alert alert-warning py-2 px-3 small d-none" id="copySourceEmptyNotice">
+                    No source timetable slots are available for the currently selected class, section, and technology.
+                </div>
                 <form id="copyForm">
                     <input type="hidden" name="action" value="copy_timetable">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="from_class" value="<?php echo htmlspecialchars($selected_class); ?>">
                     <input type="hidden" name="from_section" value="<?php echo htmlspecialchars($selected_section); ?>">
+                    <input type="hidden" name="from_technology_id" value="<?php echo (int)$selected_technology; ?>">
 
                     <div class="mb-3">
                         <label class="form-label-sm">Source Session</label>
@@ -231,6 +235,19 @@
                             <option value="">Select Target Class</option>
                             <?php foreach ($classes as $cls): ?>
                                 <option value="<?php echo htmlspecialchars($cls); ?>" <?php echo $cls === $selected_class ? 'selected' : ''; ?>><?php echo htmlspecialchars($cls); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-sm">Target Technology</label>
+                        <select name="to_technology_id" class="form-select-clean js-update-target-sections" required>
+                            <option value="">Select Target Technology</option>
+                            <?php foreach ($technologies as $tech): ?>
+                                <?php $tech_name = $tech['tech_name'] ?? $tech['name'] ?? ''; ?>
+                                <option value="<?php echo (int)$tech['id']; ?>" <?php echo (int)$tech['id'] === (int)$selected_technology ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($tech_name, ENT_QUOTES, 'UTF-8'); ?>
+                                </option>
                             <?php endforeach; ?>
                         </select>
                     </div>

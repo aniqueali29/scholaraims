@@ -4,6 +4,10 @@
  * Admission Conversion Funnel layout aligned with admission_form_vouchers.php
  */
 defined('APP_SECURE') or define('APP_SECURE', true);
+$isPaymentBasis = ($date_basis ?? 'issue') === 'payment';
+$basisIssuedLabel = $isPaymentBasis ? 'Paid Voucher Rows' : 'Forms Issued';
+$basisSoldSubtext = $isPaymentBasis ? 'Paid in selected period' : 'Paid vouchers';
+$basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From form sales';
 ?>
 
 <?php if (!$isAjax): ?>
@@ -12,7 +16,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admission Reports - ScholarAIMS</title>
+    <title>Admission Form Reports - ScholarAIMS</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
@@ -80,9 +84,9 @@ defined('APP_SECURE') or define('APP_SECURE', true);
         <div>
             <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
                 <i class="fas fa-chart-line text-primary"></i>
-                <span>Admission Reports</span>
+                <span>Admission Form Reports</span>
             </h4>
-            <div class="text-muted small">Admission Conversion Funnel: Track form sales, revenue, conversions, and pending student follow-ups.</div>
+            <div class="text-muted small">Form voucher conversion funnel: track form sales, revenue, real admissions, and pending follow-ups.</div>
         </div>
         <div class="page-actions d-flex flex-wrap gap-2 mt-3 mt-md-0">
             <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php" class="btn btn-outline-primary rounded-pill px-4">
@@ -100,6 +104,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 'technology_id' => $technology_filter,
                 'status' => $status_filter,
                 'range' => $range_filter,
+                'date_basis' => $date_basis,
             ];
             ?>
             <div class="dropdown">
@@ -128,14 +133,14 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             <form method="get" action="admission_reports.php" class="row g-3 align-items-end" id="admissionReportFilters" data-default-from="<?php echo $e($month_from); ?>" data-default-to="<?php echo $e($today); ?>">
                 <input type="hidden" name="range" value="<?php echo $e($range_filter); ?>">
                 <div class="col-6 col-md-4 col-xl-2">
-                    <label class="form-label small fw-bold text-muted">Date From</label>
+                    <label class="form-label small fw-bold text-muted"><?php echo $date_basis === 'payment' ? 'Payment Date From' : 'Issue Date From'; ?></label>
                     <input type="date" name="date_from" value="<?php echo $e($date_from); ?>" class="form-control rounded-pill">
                 </div>
                 <div class="col-6 col-md-4 col-xl-2">
-                    <label class="form-label small fw-bold text-muted">Date To</label>
+                    <label class="form-label small fw-bold text-muted"><?php echo $date_basis === 'payment' ? 'Payment Date To' : 'Issue Date To'; ?></label>
                     <input type="date" name="date_to" value="<?php echo $e($date_to); ?>" class="form-control rounded-pill">
                 </div>
-                <div class="col-12 col-md-4 col-xl-3">
+                <div class="col-12 col-md-4 col-xl-2">
                     <label class="form-label small fw-bold text-muted">Session</label>
                     <select name="session_id" class="form-select rounded-pill">
                         <option value="0">All Sessions</option>
@@ -165,7 +170,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                             'all' => 'All Status',
                             'pending_admission' => 'Form Sold - Pending Admission',
                             'admitted' => 'Admitted',
-                            'unpaid' => 'Unpaid / Ghosted',
+                            'unpaid' => 'Unpaid',
                             'cancelled' => 'Cancelled',
                         ];
                         foreach ($statusOptions as $val => $label): ?>
@@ -175,29 +180,36 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                         <?php endforeach; ?>
                     </select>
                 </div>
+                <div class="col-6 col-md-3 col-xl-1">
+                    <label class="form-label small fw-bold text-muted">Date Basis</label>
+                    <select name="date_basis" class="form-select rounded-pill">
+                        <option value="issue" <?php echo $date_basis === 'issue' ? 'selected' : ''; ?>>Issue Date</option>
+                        <option value="payment" <?php echo $date_basis === 'payment' ? 'selected' : ''; ?>>Payment Date</option>
+                    </select>
+                </div>
                 <div class="col-6 col-md-3 col-xl-1 d-grid">
                     <button type="submit" class="btn btn-primary rounded-pill fw-semibold">Apply</button>
                 </div>
             </form>
             <div class="d-flex flex-wrap gap-2 mt-3 pt-3 border-top">
-                <a class="btn btn-sm <?php echo $range_filter === 'today' ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3" href="admission_reports.php?date_from=<?php echo $e($today); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&range=today" data-admission-report-range="today" data-date-from="<?php echo $e($today); ?>" data-date-to="<?php echo $e($today); ?>">Today</a>
-                <a class="btn btn-sm <?php echo $range_filter === 'week' ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3" href="admission_reports.php?date_from=<?php echo $e($week_from); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&range=week" data-admission-report-range="week" data-date-from="<?php echo $e($week_from); ?>" data-date-to="<?php echo $e($today); ?>">This Week</a>
-                <a class="btn btn-sm <?php echo $range_filter === 'month' ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3" href="admission_reports.php?date_from=<?php echo $e($month_from); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&range=month" data-admission-report-range="month" data-date-from="<?php echo $e($month_from); ?>" data-date-to="<?php echo $e($today); ?>">This Month</a>
+                <a class="btn btn-sm <?php echo $range_filter === 'today' ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3" href="admission_reports.php?date_from=<?php echo $e($today); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&date_basis=<?php echo $e($date_basis); ?>&range=today" data-admission-report-range="today" data-date-from="<?php echo $e($today); ?>" data-date-to="<?php echo $e($today); ?>">Today</a>
+                <a class="btn btn-sm <?php echo $range_filter === 'week' ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3" href="admission_reports.php?date_from=<?php echo $e($week_from); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&date_basis=<?php echo $e($date_basis); ?>&range=week" data-admission-report-range="week" data-date-from="<?php echo $e($week_from); ?>" data-date-to="<?php echo $e($today); ?>">This Week</a>
+                <a class="btn btn-sm <?php echo $range_filter === 'month' ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3" href="admission_reports.php?date_from=<?php echo $e($month_from); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&date_basis=<?php echo $e($date_basis); ?>&range=month" data-admission-report-range="month" data-date-from="<?php echo $e($month_from); ?>" data-date-to="<?php echo $e($today); ?>">This Month</a>
             </div>
         </div>
     </div>
 
     <!-- 6 Normal, Compact KPI Cards in a Single Row on Desktop -->
     <div class="row g-3 mb-4">
-        <!-- 1: Forms Issued -->
+        <!-- 1: Forms Issued / Paid Voucher Rows -->
         <div class="col-6 col-md-4 col-xl-2">
             <div class="card border-0 shadow-sm rounded-4 h-100">
                 <div class="card-body p-3">
-                    <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Forms Issued</div>
+                    <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;"><?php echo $e($basisIssuedLabel); ?></div>
                     <div class="sa-kpi-value fw-bold text-dark my-1"><?php echo $fmtInt($funnelKPIs['forms_issued']); ?></div>
                     <div class="text-muted text-truncate sa-kpi-subtext">
                         <?php if ($status_filter === 'all'): ?>
-                            Unpaid: <?php echo $fmtInt($funnelKPIs['unpaid_ghosted']); ?><?php echo $funnelKPIs['cancelled_vouchers'] > 0 ? ' · Cancelled: ' . $fmtInt($funnelKPIs['cancelled_vouchers']) : ''; ?>
+                            Unpaid: <?php echo $fmtInt($funnelKPIs['unpaid_ghosted']); ?><?php echo ($funnelKPIs['unpaid_overdue'] ?? 0) > 0 ? ' · Overdue: ' . $fmtInt($funnelKPIs['unpaid_overdue']) : ''; ?><?php echo $funnelKPIs['cancelled_vouchers'] > 0 ? ' · Cancelled: ' . $fmtInt($funnelKPIs['cancelled_vouchers']) : ''; ?>
                         <?php else: ?>
                             Filtered: <?php echo $e($statusLabel($status_filter)); ?>
                         <?php endif; ?>
@@ -212,7 +224,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 <div class="card-body p-3">
                     <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Forms Sold</div>
                     <div class="sa-kpi-value fw-bold text-dark my-1"><?php echo $fmtInt($funnelKPIs['forms_sold']); ?></div>
-                    <div class="text-muted text-truncate sa-kpi-subtext">Paid vouchers</div>
+                    <div class="text-muted text-truncate sa-kpi-subtext"><?php echo $e($basisSoldSubtext); ?></div>
                 </div>
             </div>
         </div>
@@ -223,7 +235,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                 <div class="card-body p-3">
                     <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Form Revenue</div>
                     <div class="sa-kpi-value fw-bold text-success my-1"><?php echo $e($currency); ?> <?php echo $fmtMoney($funnelKPIs['form_revenue']); ?></div>
-                    <div class="text-muted text-truncate sa-kpi-subtext">From form sales</div>
+                    <div class="text-muted text-truncate sa-kpi-subtext"><?php echo $e($basisRevenueSubtext); ?></div>
                 </div>
             </div>
         </div>
@@ -302,7 +314,10 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                             <?php if ($status_filter === 'all' || $status_filter === 'unpaid'): ?>
                             <tr>
                                 <td>
-                                    <span class="badge rounded-pill text-bg-secondary px-3 py-1">Unpaid / Ghosted</span>
+                                    <span class="badge rounded-pill text-bg-secondary px-3 py-1">Unpaid</span>
+                                    <?php if (($funnelKPIs['unpaid_overdue'] ?? 0) > 0): ?>
+                                        <div class="small text-muted mt-1">Overdue: <?php echo $fmtInt($funnelKPIs['unpaid_overdue']); ?> · Due: <?php echo $fmtInt($funnelKPIs['unpaid_due'] ?? 0); ?></div>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="text-end fw-bold"><?php echo $fmtInt($funnelKPIs['unpaid_ghosted']); ?></td>
                                 <td class="text-end"><?php echo $e($currency); ?> 0.00</td>
@@ -342,9 +357,9 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                         <thead class="table-light">
                             <tr>
                                 <th>Program</th>
-                                <th class="text-end">Forms Issued</th>
+                                <th class="text-end"><?php echo $e($basisIssuedLabel); ?></th>
                                 <th class="text-end">Forms Sold</th>
-                                <th class="text-end">Unpaid / Ghosted</th>
+                                <th class="text-end">Unpaid</th>
                                 <th class="text-end">Pending Admission</th>
                                 <th class="text-end">Admissions Confirmed</th>
                                 <th class="text-end">Revenue</th>
@@ -377,7 +392,12 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                                     <td class="fw-semibold text-dark"><?php echo $e($row['program_name']); ?></td>
                                     <td class="text-end"><?php echo $fmtInt($row['forms_issued']); ?></td>
                                     <td class="text-end fw-semibold"><?php echo $fmtInt($row['forms_sold']); ?></td>
-                                    <td class="text-end text-muted"><?php echo $fmtInt($row['unpaid_ghosted']); ?></td>
+                                    <td class="text-end text-muted">
+                                        <?php echo $fmtInt($row['unpaid_ghosted']); ?>
+                                        <?php if (((int)($row['unpaid_overdue'] ?? 0)) > 0): ?>
+                                            <div class="small text-danger"><?php echo $fmtInt($row['unpaid_overdue']); ?> overdue</div>
+                                        <?php endif; ?>
+                                    </td>
                                     <td class="text-end text-warning fw-semibold"><?php echo $fmtInt($row['pending_admission']); ?></td>
                                     <td class="text-end text-success fw-semibold"><?php echo $fmtInt($row['admissions_confirmed']); ?></td>
                                     <td class="text-end fw-semibold"><?php echo $e($currency); ?> <?php echo $fmtMoney($row['program_revenue']); ?></td>
@@ -415,7 +435,11 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                         <div class="text-muted small">Sorted with pending admission follow-ups first for immediate administrative action.</div>
                     </div>
                     <div class="text-muted small">
-                        Showing <?php echo count($actionableLeads); ?> records
+                        <?php if ($actionableTotal > count($actionableLeads)): ?>
+                            Showing first <?php echo $fmtInt(count($actionableLeads)); ?> of <?php echo $fmtInt($actionableTotal); ?> records
+                        <?php else: ?>
+                            Showing <?php echo $fmtInt(count($actionableLeads)); ?> records
+                        <?php endif; ?>
                     </div>
                 </div>
                 <div class="table-responsive">
@@ -427,12 +451,14 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                                 <th>Program</th>
                                 <th>Voucher No</th>
                                 <th>Status</th>
-                                <th class="text-end">Date</th>
+                                <th class="text-end">Amount</th>
+                                <th class="text-end">Dates</th>
+                                <th class="text-end">Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (empty($actionableLeads)): ?>
-                                <tr><td colspan="6" class="text-center text-muted py-5">No admission form vouchers found for selected filters.</td></tr>
+                                <tr><td colspan="8" class="text-center text-muted py-5">No admission form vouchers found for selected filters.</td></tr>
                             <?php endif; ?>
                             <?php foreach ($actionableLeads as $lead): ?>
                                 <tr>
@@ -465,9 +491,43 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                                         <?php if (!empty($lead['linked_roll_no'])): ?>
                                             <div class="small text-muted mt-1">Roll: <?php echo $e($lead['linked_roll_no']); ?></div>
                                         <?php endif; ?>
+                                        <?php if (!empty($lead['admission_status']) && $lead['funnel_status'] !== 'admitted'): ?>
+                                            <div class="small text-muted mt-1">Admission: <?php echo $e(ucwords(str_replace('_', ' ', (string)$lead['admission_status']))); ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="fw-semibold"><?php echo $e($currency); ?> <?php echo $fmtMoney($lead['amount'] ?? 0); ?></div>
+                                        <div class="small text-success"><?php echo $e($currency); ?> <?php echo $fmtMoney($lead['paid_amount'] ?? 0); ?> paid</div>
                                     </td>
                                     <td class="text-end text-muted small">
-                                        <?php echo $e(date('d M Y', strtotime((string)$lead['issue_date']))); ?>
+                                        <div>Issue: <?php echo $e(date('d M Y', strtotime((string)$lead['issue_date']))); ?></div>
+                                        <?php if (!empty($lead['due_date'])): ?>
+                                            <div>Due: <?php echo $e(date('d M Y', strtotime((string)$lead['due_date']))); ?></div>
+                                        <?php endif; ?>
+                                        <?php if (!empty($lead['paid_at'])): ?>
+                                            <div>Paid: <?php echo $e(date('d M Y h:i A', strtotime((string)$lead['paid_at']))); ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="text-end">
+                                        <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                            <?php
+                                                $voucherRef = (string)($lead['voucher_no'] ?: $lead['id']);
+                                                $collectUrl = 'admission_collect_fees.php?ref=' . rawurlencode($voucherRef);
+                                                $admitUrl = 'student_create.php?admission_form_no=' . rawurlencode((string)$lead['voucher_no']);
+                                                $printUrl = !empty($lead['token']) ? getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$lead['token']) : '';
+                                                $studentUrl = !empty($lead['linked_username']) ? 'student-performance-view?student_token=' . rawurlencode((string)$lead['linked_username']) . '&from=students.php' : '';
+                                            ?>
+                                            <?php if (in_array((string)$lead['funnel_status'], ['unpaid', 'unpaid_due', 'unpaid_overdue'], true)): ?>
+                                                <a class="btn btn-sm btn-outline-success rounded-pill px-2" href="<?php echo $e($collectUrl); ?>" data-module="<?php echo $e($collectUrl); ?>">Collect</a>
+                                            <?php elseif ($lead['funnel_status'] === 'pending_admission' && !empty($lead['voucher_no'])): ?>
+                                                <a class="btn btn-sm btn-outline-primary rounded-pill px-2" href="<?php echo $e($admitUrl); ?>" data-module="<?php echo $e($admitUrl); ?>">Admit</a>
+                                            <?php elseif ($lead['funnel_status'] === 'admitted' && $studentUrl !== ''): ?>
+                                                <a class="btn btn-sm btn-outline-primary rounded-pill px-2" href="<?php echo $e($studentUrl); ?>" data-module="<?php echo $e($studentUrl); ?>">Student</a>
+                                            <?php endif; ?>
+                                            <?php if ($printUrl !== ''): ?>
+                                                <a class="btn btn-sm btn-outline-secondary rounded-pill px-2" href="<?php echo $e($printUrl); ?>" target="_blank" rel="noopener">Print</a>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>

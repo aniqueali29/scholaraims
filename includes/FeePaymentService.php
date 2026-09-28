@@ -5,7 +5,7 @@
  *
  * Handles:
  * - Payment recording, transaction management, and balance reconciliation
- * - Multi-method validation (cash, bank, online, cheque, bank_transfer, other)
+ * - Centralized payment method validation
  * - Row-level locking and concurrency protection (FOR UPDATE)
  * - Item-level waterfall allocation across fee_invoice_items
  * - Automated Daybook double-entry accounting hooks (CRV/BRV vouchers)
@@ -17,6 +17,8 @@
 
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/AdmissionTransferService.php';
+require_once __DIR__ . '/PaymentMethodService.php';
 
 class FeePaymentService {
     private mysqli $conn;
@@ -33,8 +35,8 @@ class FeePaymentService {
      * Record Invoice Payment
      */
     public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null): array {
-        $allowed_methods = ['cash', 'bank', 'online', 'cheque', 'bank_transfer', 'other'];
-        if (!in_array($method, $allowed_methods)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
+        $method = PaymentMethodService::normalize($method);
+        if (!PaymentMethodService::isAllowed($method)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
         if ($invoiceId <= 0) return ['status' => 'error', 'message' => 'Invalid invoice ID'];
         if ($amount <= 0 || $amount > 10000000) return ['status' => 'error', 'message' => 'Payment amount must be valid (0 - 10M)'];
 
@@ -115,9 +117,16 @@ class FeePaymentService {
 
             if ($new_status === 'paid') {
                 $this->activateStudentAfterFirstPayment((int)$invoice['student_id'], $userEmail);
+
+                $transferService = new AdmissionTransferService($this->conn, $this->institutionId, $this->activeSessionId);
+                $transferResult = $transferService->completePaidShiftTransferForInvoice($invoiceId, $userId, $userEmail);
+                if (($transferResult['status'] ?? 'noop') === 'success') {
+                    logAdminAction($this->conn, $this->institutionId, $userEmail, "SHIFT_TRANSFER_PAYMENT_COMPLETE", "Applied pending shift transfer after full payment of invoice #$invoiceId.");
+                }
             }
 
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId (Student: " . $invoice['student_name'] . ")");
+            $methodLabel = PaymentMethodService::label($method);
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId via {$methodLabel} (Student: " . $invoice['student_name'] . ")");
             $this->conn->commit();
 
             // Automated Daybook accounting hook (fails gracefully if Chart of Accounts is not configured)
@@ -171,22 +180,46 @@ class FeePaymentService {
         $stmt->close();
         if (!$student) return;
 
-        $upd = $this->conn->prepare("UPDATE students SET status = 'active' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
+        $upd = $this->conn->prepare("UPDATE students SET status = 'pending_confirmation' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
         $upd->bind_param("ii", $studentId, $this->institutionId);
         $upd->execute();
         $upd->close();
 
         if (!empty($student['username'])) {
-            $reason = '';
-            $u = $this->conn->prepare("UPDATE users SET blocked = 0, suspension_reason = ? WHERE username = ? AND institution_id = ?");
-            $u->bind_param("ssi", $reason, $student['username'], $this->institutionId);
+            $reason = 'Admission payment received. Awaiting final admission confirmation.';
+            $blocked = 1;
+            $u = $this->conn->prepare("UPDATE users SET blocked = ?, suspension_reason = ? WHERE username = ? AND institution_id = ?");
+            $u->bind_param("issi", $blocked, $reason, $student['username'], $this->institutionId);
             $u->execute();
             $u->close();
         }
 
-        logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_ADMISSION_CONFIRMED", "Activated pending student after first paid invoice: " . ($student['name'] ?? $studentId));
-    }
+        $admLookup = $this->conn->prepare("SELECT id FROM student_admissions WHERE student_id = ? AND institution_id = ? AND status = 'pending_payment' ORDER BY id DESC LIMIT 1");
+        $admLookup->bind_param("ii", $studentId, $this->institutionId);
+        $admLookup->execute();
+        $admissionId = (int)($admLookup->get_result()->fetch_assoc()['id'] ?? 0);
+        $admLookup->close();
 
+        if ($admissionId > 0) {
+            $adm = $this->conn->prepare("UPDATE student_admissions SET status = 'pending_confirmation' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
+            $adm->bind_param("ii", $admissionId, $this->institutionId);
+            $adm->execute();
+            $adm->close();
+
+            $today = date('Y-m-d');
+            $hist = $this->conn->prepare("
+                INSERT INTO student_admission_status_history (
+                    institution_id, student_id, admission_id, action_type,
+                    status_before, status_after, effective_date, reason, remarks
+                ) VALUES (?, ?, ?, 'payment_confirmed', 'pending_payment', 'pending_confirmation', ?, 'Admission fee payment received', 'Awaiting final admission confirmation')
+            ");
+            $hist->bind_param("iiis", $this->institutionId, $studentId, $admissionId, $today);
+            $hist->execute();
+            $hist->close();
+        }
+
+        logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_ADMISSION_PAYMENT_CONFIRMED", "Payment received; student awaits final admission confirmation: " . ($student['name'] ?? $studentId));
+    }
     /**
      * Void Payment
      */
@@ -205,6 +238,22 @@ class FeePaymentService {
 
             $amount = (float)$payment['amount'];
             $invoice_id = $payment['invoice_id'];
+
+            $transferStmt = $this->conn->prepare("
+                SELECT id
+                FROM student_transfer_requests
+                WHERE invoice_id = ? AND institution_id = ? AND transfer_type = 'shift' AND status = 'completed'
+                LIMIT 1
+            ");
+            if ($transferStmt) {
+                $transferStmt->bind_param("ii", $invoice_id, $this->institutionId);
+                $transferStmt->execute();
+                $completedTransfer = $transferStmt->get_result()->fetch_assoc();
+                $transferStmt->close();
+                if ($completedTransfer) {
+                    throw new Exception("Cannot void this payment because its shift transfer has already been applied. Reverse the transfer through lifecycle controls first.");
+                }
+            }
 
             $i_stmt = $this->conn->prepare("SELECT total_amount, paid_amount FROM fee_invoices WHERE id = ? AND institution_id = ? FOR UPDATE");
             $i_stmt->bind_param("ii", $invoice_id, $this->institutionId);
@@ -297,11 +346,11 @@ class FeePaymentService {
         $s_stmt->close();
         if (!$student) return ['status' => 'error', 'message' => 'Student not found'];
 
-        $i_stmt = $this->conn->prepare("SELECT id, title, total_amount, paid_amount, discount_amount, discount_reason, due_date, status, created_at
-                                  FROM fee_invoices
-                                  WHERE student_id = ? AND institution_id = ?
-                                  ORDER BY created_at DESC");
-        $i_stmt->bind_param("ii", $studentId, $this->institutionId);
+        $i_stmt = $this->conn->prepare("SELECT fi.id, fi.title, fi.total_amount, fi.paid_amount, GREATEST(COALESCE(fi.discount_amount, 0), COALESCE(it_disc.item_discount, 0)) AS discount_amount, fi.discount_reason, fi.due_date, fi.status, fi.created_at FROM fee_invoices fi LEFT JOIN (SELECT invoice_id, SUM(discount_amount) as item_discount FROM fee_invoice_items WHERE institution_id = ? GROUP BY invoice_id) it_disc ON it_disc.invoice_id = fi.id WHERE fi.student_id = ? AND fi.institution_id = ? ORDER BY fi.created_at DESC, fi.id DESC");
+
+
+
+        $i_stmt->bind_param("iii", $this->institutionId, $studentId, $this->institutionId);
         $i_stmt->execute();
         $invoices = [];
         $total_billed = 0;

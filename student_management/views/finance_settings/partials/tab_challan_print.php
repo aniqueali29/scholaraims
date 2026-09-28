@@ -31,8 +31,8 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             <div class="row g-3 mb-4">
                 <div class="col-md-8">
                     <label class="form-label fw-bold small text-uppercase mb-2 text-muted">CHALLAN COPY LABELS</label>
-                    <textarea class="form-control border-0 bg-light" name="challan_copy_labels" rows="3" placeholder="Bank Copy&#10;Office Copy&#10;Student Copy"><?= htmlspecialchars($institution['challan_copy_labels'] ?? "Bank Copy\nOffice Copy\nStudent/Cust File Copy\nStudent/Customer Copy", ENT_QUOTES, 'UTF-8') ?></textarea>
-                    <div class="form-text small text-muted">Specify one copy label per line. Each line generates a dedicated voucher slip.</div>
+                    <textarea class="form-control border-0 bg-light" name="challan_copy_labels" rows="4" placeholder="Bank Copy&#10;Office Copy&#10;Student/Cust File Copy&#10;Student/Customer Copy"><?= htmlspecialchars($institution['challan_copy_labels'] ?? "Bank Copy\nOffice Copy\nStudent/Cust File Copy\nStudent/Customer Copy", ENT_QUOTES, 'UTF-8') ?></textarea>
+                    <div class="form-text small text-muted">Specify one copy label per line. Challans print four voucher slips.</div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label fw-bold small text-uppercase mb-2 text-muted">MINIMUM FEE LINES</label>
@@ -57,6 +57,35 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                         <option value="year" <?= $challanScope === 'year' ? 'selected' : '' ?>>Reset Numbering Every Calendar Year</option>
                         <option value="session" <?= $challanScope === 'session' ? 'selected' : '' ?>>Reset Numbering Every Academic Session</option>
                     </select>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <i class="fas fa-user-shield text-primary"></i>
+                <h6 class="fw-bold mb-0 text-dark">Admission Desk Collection Access</h6>
+            </div>
+
+            <div class="row g-3 mb-4">
+                <div class="col-md-6">
+                    <label class="form-label small text-muted mb-1">Form Voucher Access</label>
+                    <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
+                        <input class="form-check-input ms-0" type="checkbox" role="switch" id="admissionCollectFormVouchers" name="admission_collect_form_vouchers_enabled" value="1" <?= !empty($sms_settings['admission_collect_form_vouchers_enabled']) ? 'checked' : '' ?>>
+                        <label class="form-check-label fw-semibold" for="admissionCollectFormVouchers">Allow admission form voucher collection</label>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small text-muted mb-1">Shift Transfer Access</label>
+                    <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
+                        <input class="form-check-input ms-0" type="checkbox" role="switch" id="admissionCollectShiftTransfer" name="admission_collect_shift_transfer_enabled" value="1" <?= !empty($sms_settings['admission_collect_shift_transfer_enabled']) ? 'checked' : '' ?>>
+                        <label class="form-check-label fw-semibold" for="admissionCollectShiftTransfer">Allow shift transfer challan collection</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <div class="alert alert-light border small text-muted mb-0">
+                        Standard student fee challans remain restricted to Finance &gt; Invoices.
+                    </div>
                 </div>
             </div>
 

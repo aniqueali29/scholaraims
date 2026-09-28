@@ -4,9 +4,9 @@
  */
 
 (function() {
-    const supportsCheckedCardSelector = typeof CSS !== 'undefined'
-        && CSS.supports
-        && CSS.supports('selector(.student-card:has(.student-checkbox:checked))');
+    const supportsCheckedCardSelector = false;
+    let bulkSelectionFrame = 0;
+    const bulkSelectionChunkSize = 180;
 
     // Utility: HTML Escaping
     window.escapeHTML = (str) => {
@@ -283,7 +283,13 @@
         };
         renderStudentLocationPicker();
         syncStudentLocationManualInputs();
-        bootstrap.Modal.getOrCreateInstance(document.getElementById('studentLocationPickerModal')).show();
+        const modalEl = document.getElementById('studentLocationPickerModal');
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        setTimeout(() => {
+            const backdrops = document.querySelectorAll('.modal-backdrop');
+            const topBackdrop = backdrops[backdrops.length - 1];
+            if (topBackdrop) topBackdrop.classList.add('location-picker-backdrop');
+        }, 0);
         loadStudentLocationData().then(renderStudentLocationPicker);
     }
 
@@ -391,6 +397,41 @@
         loadStudentLocationData();
     });
 
+    function syncEditAcademicRecordState(isPending) {
+        const statusInput = document.getElementById('edit_previous_academic_record_status');
+        const note = document.getElementById('edit_academic_record_pending_note');
+        const badge = document.getElementById('edit_academic_record_status_badge');
+        const wrap = document.getElementById('edit_academic_record_fields_wrap');
+        const overlay = document.getElementById('edit_academic_record_overlay');
+        const fields = document.getElementById('edit_academic_record_fields')?.querySelectorAll('input, select');
+
+        if (statusInput) statusInput.value = isPending ? 'pending' : 'complete';
+        if (note) note.style.display = isPending ? '' : 'none';
+        if (badge) badge.classList.toggle('d-none', !isPending);
+        if (wrap) wrap.classList.toggle('is-skipped', isPending);
+        if (overlay) overlay.classList.toggle('d-none', !isPending);
+        if (fields) {
+            fields.forEach(el => {
+                el.disabled = isPending;
+                if (isPending) el.classList.remove('is-invalid');
+            });
+        }
+    }
+
+    if (!window.studentsAcademicRecordHandlersBound) {
+        window.studentsAcademicRecordHandlersBound = true;
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.id === 'edit_skip_previous_academic') {
+                syncEditAcademicRecordState(e.target.checked);
+            }
+        });
+        document.addEventListener('click', function(e) {
+            if (e.target && e.target.closest('#edit_academic_record_overlay')) {
+                document.getElementById('edit_skip_previous_academic')?.focus();
+            }
+        });
+    }
+
     // Edit Modal Logic
     window.editStudent = function(btn) {
         const data = btn.dataset;
@@ -416,14 +457,46 @@
         document.getElementById('edit_cnic').value = data.cnic;
         document.getElementById('edit_religion').value = data.religion || '';
         document.getElementById('edit_admission_form_no').value = data.admission_form_no || '';
+        if (document.getElementById('edit_session_id')) document.getElementById('edit_session_id').value = data.session_id || '';
         document.getElementById('edit_class_name').value = data.class;
         document.getElementById('edit_section').value = data.section;
         if (document.getElementById('edit_shift')) document.getElementById('edit_shift').value = data.shift || 'Morning';
         document.getElementById('edit_department_id').value = data.department;
         window.filterTechByDept(data.department, 'editStudentForm');
         document.getElementById('edit_technology_id').value = data.technology;
+        if (document.getElementById('edit_enrollment_date')) document.getElementById('edit_enrollment_date').value = data.enrollment_date || '';
         document.getElementById('edit_fee_plan_id').value = data.plan;
         if (document.getElementById('edit_concession_type')) document.getElementById('edit_concession_type').value = data.concession || 'None';
+        [
+            'ssc_exam_passed',
+            'ssc_board',
+            'ssc_roll_no',
+            'ssc_passing_year',
+            'ssc_marks_obtained',
+            'ssc_total_marks',
+            'ssc_grade'
+        ].forEach(function(field) {
+            const input = document.getElementById('edit_' + field);
+            if (input) input.value = data[field] || '';
+        });
+        [
+            'docs_provisional_certificate',
+            'docs_marks_sheet',
+            'docs_photographs',
+            'docs_cnic_bform',
+            'docs_migration_certificate'
+        ].forEach(function(field) {
+            const input = document.getElementById('edit_' + field);
+            if (input) input.checked = data[field] === '1';
+        });
+
+        const isAcadPending = (data.previous_academic_record_status === 'pending');
+        const editSkipAcadCheck = document.getElementById('edit_skip_previous_academic');
+        if (editSkipAcadCheck) {
+            editSkipAcadCheck.checked = isAcadPending;
+        }
+        syncEditAcademicRecordState(isAcadPending);
+
         document.getElementById('edit_created_at').value = data.created_at || '';
         document.getElementById('edit_updated_at').value = data.updated_at || '';
 
@@ -467,11 +540,7 @@
         const emptyNotice = document.getElementById('editFeePlansEmptyNotice');
         const hiddenPrimary = document.getElementById('edit_fee_plan_id');
         const payableSummary = document.getElementById('editFeePlansPayableSummary');
-        const grossAmountEl = document.getElementById('editFeePlansGrossAmount');
-        const concessionAmountEl = document.getElementById('editFeePlansConcessionAmount');
-        const totalAmountEl = document.getElementById('editFeePlansTotalAmount');
-        const firstInvoiceAmountEl = document.getElementById('editFeePlansFirstInvoiceAmount');
-        const installmentSummaryEl = document.getElementById('editFeePlansInstallmentSummary');
+        const summaryRowsEl = document.getElementById('editFeePlansSummaryRows');
         const concessionSelect = document.getElementById('edit_concession_type');
         const currencySymbol = window.INST_CURRENCY_SYMBOL || 'Rs.';
         if (!container) return;
@@ -484,6 +553,10 @@
                 minimumFractionDigits: 0,
                 maximumFractionDigits: 2
             });
+        }
+
+        function formatSignedMoney(sign, amount) {
+            return sign + ' ' + formatMoney(amount);
         }
 
         function updateEmptyState() {
@@ -502,6 +575,7 @@
             let firstInvoiceTotal = 0;
             let installmentMonthlyTotal = 0;
             let maxInstallments = 0;
+            const summaryRows = [];
 
             rows.forEach(row => {
                 const planSelect = row.querySelector('.fee-plan-select');
@@ -517,6 +591,9 @@
                 const discountable = !isAdmission && (mode !== 'one_time' || planType.includes('tuition') || planText.includes('tuition'));
                 const concessionAmount = discountable ? amount * concessionRate : 0;
                 const netAmount = Math.max(0, amount - concessionAmount);
+                const planLabel = (selectedOpt?.text || 'Fee package').replace(/\s+/g, ' ').trim();
+                let firstInvoiceAmount = netAmount;
+                let installmentText = 'None';
 
                 grossPayable += amount;
                 concessionTotal += concessionAmount;
@@ -525,11 +602,23 @@
                     const countInput = row.querySelector('.installment-count-input');
                     const count = Math.min(14, Math.max(2, Number(countInput?.value || 8)));
                     maxInstallments = Math.max(maxInstallments, count);
-                    installmentMonthlyTotal += netAmount / count;
-                    firstInvoiceTotal += netAmount / count;
+                    const monthlyAmount = netAmount / count;
+                    installmentMonthlyTotal += monthlyAmount;
+                    firstInvoiceAmount = monthlyAmount;
+                    firstInvoiceTotal += monthlyAmount;
+                    installmentText = formatSignedMoney('=', monthlyAmount) + ' x ' + count;
                 } else {
                     firstInvoiceTotal += netAmount;
                 }
+                summaryRows.push({
+                    label: planLabel,
+                    gross: amount,
+                    concession: concessionAmount,
+                    net: netAmount,
+                    firstInvoice: firstInvoiceAmount,
+                    installments: installmentText,
+                    discountable
+                });
             });
 
             const legacyTarget = getLegacyConcessionTarget(selectedPlans, concessionSelect?.value);
@@ -537,21 +626,54 @@
                 grossPayable = legacyTarget.gross;
                 concessionTotal = legacyTarget.concession;
                 netPayable = legacyTarget.net;
+                const adjustmentRow = [...summaryRows].reverse().find(row => row.discountable) || summaryRows[summaryRows.length - 1];
+                if (adjustmentRow) {
+                    const otherConcession = summaryRows.reduce((sum, row) => row === adjustmentRow ? sum : sum + row.concession, 0);
+                    adjustmentRow.concession = Math.max(0, legacyTarget.concession - otherConcession);
+                    adjustmentRow.net = Math.max(0, adjustmentRow.gross - adjustmentRow.concession);
+                    if (adjustmentRow.installments !== 'None') {
+                        const parts = adjustmentRow.installments.split(' x ');
+                        const count = Math.max(2, Number(parts[1] || 8));
+                        adjustmentRow.firstInvoice = adjustmentRow.net / count;
+                        adjustmentRow.installments = formatSignedMoney('=', adjustmentRow.firstInvoice) + ' x ' + count;
+                    } else {
+                        adjustmentRow.firstInvoice = adjustmentRow.net;
+                    }
+                }
                 if (installmentMonthlyTotal <= 0) {
                     firstInvoiceTotal = legacyTarget.net;
+                } else {
+                    firstInvoiceTotal = summaryRows.reduce((sum, row) => sum + row.firstInvoice, 0);
+                    installmentMonthlyTotal = summaryRows.reduce((sum, row) => row.installments !== 'None' ? sum + row.firstInvoice : sum, 0);
                 }
             }
 
             const hasAmount = grossPayable > 0;
             payableSummary.classList.toggle('d-none', !hasAmount);
-            if (grossAmountEl) grossAmountEl.textContent = formatMoney(grossPayable);
-            if (concessionAmountEl) concessionAmountEl.textContent = concessionTotal > 0 ? '-' + formatMoney(concessionTotal) : formatMoney(0);
-            if (totalAmountEl) totalAmountEl.textContent = formatMoney(netPayable);
-            if (firstInvoiceAmountEl) firstInvoiceAmountEl.textContent = formatMoney(firstInvoiceTotal);
-            if (installmentSummaryEl) {
-                installmentSummaryEl.textContent = installmentMonthlyTotal > 0
-                    ? formatMoney(installmentMonthlyTotal) + ' x ' + maxInstallments
+            if (summaryRowsEl) {
+                const rowHtml = summaryRows.map(row => `
+                    <div class="fee-plan-summary-row">
+                        <span class="fee-plan-summary-package" title="${escapeHtml(row.label)}">${escapeHtml(row.label)}</span>
+                        <strong>${formatSignedMoney('+', row.gross)}</strong>
+                        <strong>${formatSignedMoney('-', row.concession)}</strong>
+                        <strong>${formatSignedMoney('=', row.net)}</strong>
+                        <strong>${formatSignedMoney('=', row.firstInvoice)}</strong>
+                        <strong>${row.installments}</strong>
+                    </div>
+                `).join('');
+                const totalInstallments = installmentMonthlyTotal > 0
+                    ? formatSignedMoney('=', installmentMonthlyTotal) + ' x ' + maxInstallments
                     : 'None';
+                summaryRowsEl.innerHTML = rowHtml + `
+                    <div class="fee-plan-summary-row fee-plan-summary-total">
+                        <span>Total</span>
+                        <strong>${formatSignedMoney('+', grossPayable)}</strong>
+                        <strong>${formatSignedMoney('-', concessionTotal)}</strong>
+                        <strong>${formatSignedMoney('=', netPayable)}</strong>
+                        <strong>${formatSignedMoney('=', firstInvoiceTotal)}</strong>
+                        <strong>${totalInstallments}</strong>
+                    </div>
+                `;
             }
         }
 
@@ -860,6 +982,28 @@
                         showToast('Select only one tuition package. Use the concession field for scholarships.', 'error');
                     }
                 }
+                // Previous Academic Record validation in Edit modal
+                const editSkipAcadCheck = document.getElementById('edit_skip_previous_academic');
+                const isSkippedPending = !!(editSkipAcadCheck && editSkipAcadCheck.checked);
+                const editExamPassed = (document.getElementById('edit_ssc_exam_passed')?.value || '').trim();
+                const editExamBoard = (document.getElementById('edit_ssc_board')?.value || '').trim();
+                const editExamRoll = (document.getElementById('edit_ssc_roll_no')?.value || '').trim();
+                const editPassingYear = (document.getElementById('edit_ssc_passing_year')?.value || '').trim();
+                const editMarksObt = (document.getElementById('edit_ssc_marks_obtained')?.value || '').trim();
+                const editMarksTot = (document.getElementById('edit_ssc_total_marks')?.value || '').trim();
+                const hasRequiredAcademicData = !!(
+                    editExamPassed && editExamBoard && editExamRoll &&
+                    editPassingYear && editMarksObt && editMarksTot
+                );
+
+                if (!hasRequiredAcademicData && !isSkippedPending) {
+                    e.preventDefault();
+                    if (typeof showToast === 'function') {
+                        showToast('Fill required academic record fields or check "Mark Pending".', 'warning');
+                    }
+                    if (editSkipAcadCheck) editSkipAcadCheck.focus();
+                    return;
+                }
             });
         }
     });
@@ -942,7 +1086,10 @@
     };
 
     window.updateBulkBtn = function(knownCheckedCount, knownTotalCount) {
-        const studentCheckboxes = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
+        const needsCheckboxScan = !Number.isInteger(knownCheckedCount) || !Number.isInteger(knownTotalCount);
+        const studentCheckboxes = needsCheckboxScan
+            ? document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)')
+            : [];
         const checkedCount = Number.isInteger(knownCheckedCount)
             ? knownCheckedCount
             : Array.from(studentCheckboxes).filter(cb => cb.checked).length;
@@ -954,16 +1101,6 @@
                 toolbar.classList.add('active');
                 const dText = document.getElementById('floatDeleteText');
                 if (dText) dText.innerText = `Delete (${checkedCount})`;
-
-                const pText = document.getElementById('floatPromoteText');
-                if (pText) {
-                    const status = document.getElementById('statusFilter')?.value;
-                    if (status === 'graduated') {
-                        pText.innerText = `Re-Enroll (${checkedCount})`;
-                    } else {
-                        pText.innerText = `Promote (${checkedCount})`;
-                    }
-                }
 
                 const perfText = document.getElementById('floatPerfText');
                 if (perfText) perfText.innerText = `Marks Entry (${checkedCount})`;
@@ -985,16 +1122,44 @@
         });
     };
 
+    function stopPendingBulkSelection() {
+        if (bulkSelectionFrame) {
+            cancelAnimationFrame(bulkSelectionFrame);
+            bulkSelectionFrame = 0;
+        }
+        document.getElementById('studentsGrid')?.classList.remove('students-bulk-selecting');
+    }
+
     function toggleAll(checked) {
+        stopPendingBulkSelection();
         const checkboxes = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
-        checkboxes.forEach(cb => {
-            cb.checked = checked;
-            if (!supportsCheckedCardSelector) {
-                const item = cb.closest('.student-item');
-                if (item) window.updateCardSelectionState(item);
-            }
-        });
         window.updateBulkBtn(checked ? checkboxes.length : 0, checkboxes.length);
+
+        let index = 0;
+        const grid = document.getElementById('studentsGrid');
+        grid?.classList.add('students-bulk-selecting');
+
+        const applyChunk = () => {
+            const end = Math.min(index + bulkSelectionChunkSize, checkboxes.length);
+            for (; index < end; index++) {
+                const cb = checkboxes[index];
+                if (cb.checked !== checked) cb.checked = checked;
+                if (!supportsCheckedCardSelector) {
+                    const card = cb.closest('.student-card');
+                    if (card) card.classList.toggle('selected', checked);
+                }
+            }
+
+            if (index < checkboxes.length) {
+                bulkSelectionFrame = requestAnimationFrame(applyChunk);
+                return;
+            }
+
+            bulkSelectionFrame = 0;
+            grid?.classList.remove('students-bulk-selecting');
+        };
+
+        applyChunk();
     }
 
     // Export to PDF/CSV
@@ -1023,6 +1188,7 @@
         addInput('session', params.get('session') || document.getElementById('sessionFilter')?.value || '');
         addInput('technology', params.get('technology') || document.getElementById('filterTech')?.value || '');
         addInput('concession', params.get('concession') || document.getElementById('concessionFilter')?.value || 'all');
+        addInput('academic_record', params.get('academic_record') || document.getElementById('academicRecordFilter')?.value || 'all');
         addInput('search_roll', params.get('search_roll') || document.getElementById('searchRoll')?.value || '');
         addInput('limit', 'all');
 
@@ -1049,21 +1215,19 @@
         document.body.removeChild(downloadLink);
     };
 
-    window.filterStudents = function(page = 1) {
-        if (window.studentsPageRequestLocked) return;
-        window.studentsPageRequestLocked = true;
-        setTimeout(() => { window.studentsPageRequestLocked = false; }, 900);
-
+    function buildStudentsListModuleUrl(page = null) {
         const classVal = document.getElementById('classFilter')?.value || '';
         const sectionVal = document.getElementById('sectionFilter')?.value || '';
         const statusVal = document.getElementById('statusFilter')?.value || 'active';
         const sessionVal = document.getElementById('sessionFilter')?.value || '';
         const concessionVal = document.getElementById('concessionFilter')?.value || 'all';
+        const academicRecordVal = document.getElementById('academicRecordFilter')?.value || 'all';
         const techFilterEl = document.getElementById('techFilter');
         const techVal = techFilterEl ? techFilterEl.value : (window.USER_TECH_ID || '');
         const searchVal = document.getElementById('liveSearch')?.value.trim() || '';
         const limitVal = document.getElementById('studentLimitFilter')?.value || '24';
-        let url = 'students.php?';
+        const currentParams = new URLSearchParams(window.location.search || '');
+        const targetPage = page === null ? (parseInt(currentParams.get('page') || '1', 10) || 1) : page;
         
         const params = new URLSearchParams();
         if (classVal) params.append('class', classVal);
@@ -1072,11 +1236,21 @@
         if (sessionVal) params.append('session', sessionVal);
         if (techVal) params.append('technology', techVal);
         if (concessionVal && concessionVal !== 'all') params.append('concession', concessionVal);
+        if (academicRecordVal && academicRecordVal !== 'all') params.append('academic_record', academicRecordVal);
         if (searchVal) params.append('search_roll', searchVal);
         if (limitVal) params.append('limit', limitVal);
-        if (page > 1 && limitVal !== 'all') params.append('page', page);
+        if (targetPage > 1 && limitVal !== 'all') params.append('page', targetPage);
         
-        url += params.toString();
+        const query = params.toString();
+        return query ? 'students.php?' + query : 'students.php';
+    }
+
+    window.filterStudents = function(page = 1) {
+        if (window.studentsPageRequestLocked) return;
+        window.studentsPageRequestLocked = true;
+        setTimeout(() => { window.studentsPageRequestLocked = false; }, 900);
+
+        const url = buildStudentsListModuleUrl(page);
         
         if (typeof loadModule === 'function') {
             loadModule(url, null, true);
@@ -1087,90 +1261,17 @@
 
     window.viewStudentDetails = function(studentToken) {
         const token = encodeURIComponent(studentToken);
+        const returnModule = encodeURIComponent(buildStudentsListModuleUrl());
+        const activeGroup = document.querySelector('#sidebarnav .sidebar-link[data-module="students.php"].active')
+            ?.closest('ul.collapse')
+            ?.previousElementSibling
+            ?.dataset
+            ?.group || 'admission';
+        const moduleUrl = 'student_performance_view.php?student_token=' + token + '&from=students.php&group=' + encodeURIComponent(activeGroup) + '&return=' + returnModule;
         if (typeof loadModule === 'function') {
-            loadModule('student_performance_view.php?student_token=' + token + '&from=students.php');
+            loadModule(moduleUrl);
         } else {
-            window.location.href = 'index.php?module=student_performance_view.php&student_token=' + token + '&from=students.php';
-        }
-    };
-
-    // Bulk Promote Logic
-    window.showPromoteModal = function() {
-        const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
-        if (checkboxes.length === 0) {
-            if (typeof showToast === 'function') showToast("Please select at least one student first.", 'warning');
-            return;
-        }
-        const container = document.getElementById('promoteIdsContainer');
-        if (container) {
-            container.innerHTML = '';
-            checkboxes.forEach(cb => {
-                const input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = 'selected_students[]';
-                input.value = cb.value;
-                container.appendChild(input);
-            });
-        }
-        
-        document.getElementById('promoteForm')?.reset();
-        
-        const status = document.getElementById('statusFilter')?.value;
-        const typePromote = document.getElementById('typePromote');
-        const typeGraduate = document.getElementById('typeGraduate');
-        const typeReadmit = document.getElementById('typeReadmit');
-        
-        const lblPromote = document.querySelector('label[for="typePromote"]');
-        const lblGraduate = document.querySelector('label[for="typeGraduate"]');
-        const lblReadmit = document.querySelector('label[for="typeReadmit"]');
-        const actionContainer = document.getElementById('actionTypeContainer');
-
-        if (status === 'graduated') {
-            if (typePromote) { typePromote.classList.add('is-hidden'); typePromote.checked = false; }
-            if (lblPromote) lblPromote.classList.add('is-hidden');
-            if (typeGraduate) { typeGraduate.classList.add('is-hidden'); typeGraduate.checked = false; }
-            if (lblGraduate) lblGraduate.classList.add('is-hidden');
-            if (typeReadmit) { typeReadmit.classList.remove('is-hidden'); typeReadmit.checked = true; }
-            if (lblReadmit) { lblReadmit.classList.remove('is-hidden'); lblReadmit.classList.remove('flex-fill'); lblReadmit.classList.add('w-100'); }
-            if (actionContainer) actionContainer.classList.add('justify-content-center');
-        } else if (status === 'suspended' || status === 'all') {
-            if (typePromote) { typePromote.classList.remove('is-hidden'); typePromote.checked = true; }
-            if (lblPromote) { lblPromote.classList.remove('is-hidden'); lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
-            if (typeGraduate) typeGraduate.classList.remove('is-hidden');
-            if (lblGraduate) lblGraduate.classList.remove('is-hidden');
-            if (typeReadmit) typeReadmit.classList.remove('is-hidden');
-            if (lblReadmit) { lblReadmit.classList.remove('is-hidden'); lblReadmit.classList.add('flex-fill'); lblReadmit.classList.remove('w-100'); }
-            if (actionContainer) actionContainer.classList.remove('justify-content-center');
-        } else {
-            if (typePromote) { typePromote.classList.remove('is-hidden'); typePromote.checked = true; }
-            if (lblPromote) { lblPromote.classList.remove('is-hidden'); lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
-            if (typeGraduate) typeGraduate.classList.remove('is-hidden');
-            if (lblGraduate) lblGraduate.classList.remove('is-hidden');
-            if (typeReadmit) typeReadmit.classList.add('is-hidden');
-            if (lblReadmit) lblReadmit.classList.add('is-hidden');
-            if (actionContainer) actionContainer.classList.remove('justify-content-center'); 
-        }
-        
-        window.togglePromoteFields();
-        const pModalEl = document.getElementById('promoteModal');
-        if (pModalEl) bootstrap.Modal.getOrCreateInstance(pModalEl).show();
-    };
-     
-    window.togglePromoteFields = function() {
-        const isPromote = document.getElementById('typePromote')?.checked;
-        const isReadmit = document.getElementById('typeReadmit') ? document.getElementById('typeReadmit').checked : false;
-        const fields = document.getElementById('promoteFields');
-        const alertMsg = document.getElementById('graduateAlert');
-        const classInput = document.getElementById('promoteClassInput');
-        
-        if (isPromote || isReadmit) {
-            if (fields) fields.classList.remove('is-hidden');
-            if (alertMsg) alertMsg.classList.add('d-none');
-            if (classInput) classInput.setAttribute('required', 'required');
-        } else {
-            if (fields) fields.classList.add('is-hidden');
-            if (alertMsg) alertMsg.classList.remove('d-none');
-            if (classInput) classInput.removeAttribute('required');
+            window.location.href = 'index.php?module=student_performance_view.php&student_token=' + token + '&from=students.php&group=' + encodeURIComponent(activeGroup) + '&return=' + returnModule;
         }
     };
 
@@ -1244,6 +1345,7 @@
     window.fetchActiveAssessmentEvents = function() {
         const sel = document.getElementById('perfAssessmentEvent');
         if(!sel) return;
+        sel.innerHTML = '<option value="">Loading assessment events...</option>';
         
         const fd = new FormData();
         fd.append('action', 'get_active_events');
@@ -1253,6 +1355,15 @@
         .then(r => r.json())
         .then(res => {
             if(res.status === 'success') {
+                if (!Array.isArray(res.data) || res.data.length === 0) {
+                    sel.innerHTML = '<option value="">No active assessment events for current session</option>';
+                    const container = document.getElementById('perfStudentsContainer');
+                    if (container) {
+                        container.innerHTML = '<p class="text-muted text-center small mt-4">No active assessment events found for the current academic session. Create an assessment event first, then return here.</p>';
+                    }
+                    return;
+                }
+
                 let html = '<option value="">Select Assessment Event...</option>';
                 res.data.forEach(e => {
                     const subj = window.escapeHTML(e.subject_name || '');
@@ -1291,8 +1402,13 @@
                     document.getElementById('eventMetadataCard').classList.remove('d-none');
                     fetchAssessmentEventRoster(eventId);
                 };
+            } else {
+                sel.innerHTML = '<option value="">Unable to load assessment events</option>';
             }
-        }).catch(e => console.error(e));
+        }).catch(e => {
+            console.error(e);
+            sel.innerHTML = '<option value="">Unable to load assessment events</option>';
+        });
     };
 
     window.fetchAssessmentEventRoster = function(eventId) {
@@ -1461,6 +1577,20 @@
         if (typeof showToast === 'function') showToast("Template downloaded successfully.", 'success');
     };
 
+    window.openStudentCredentialBatchReset = function() {
+        const targetModule = 'student_credential_settings.php?tab=batch';
+        if (typeof window.loadModule === 'function') {
+            const sidebarLink = document.querySelector('[data-module="student_credential_settings.php"]');
+            window.loadModule(targetModule, sidebarLink || null);
+            return;
+        }
+
+        const targetUrl = window.SAUrls
+            ? window.SAUrls.appPath('settings/student-credentials?tab=batch')
+            : '/scholaraims/settings/student-credentials?tab=batch';
+        window.location.href = targetUrl;
+    };
+
     window.confirmBulkResetExport = function() {
         const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
         if (checkboxes.length === 0) {
@@ -1593,6 +1723,7 @@
                 <label class="form-label-pro">Action</label>
                 <select class="form-control-pro" id="bulkStatusSelect">
                     <option value="active">Activate Accounts</option>
+                    <option value="pending_confirmation">Mark Pending Confirmation</option>
                     <option value="suspended">Suspend Accounts</option>
                 </select>
             </div>
@@ -1613,6 +1744,10 @@
                 document.getElementById('bulkReasonDiv')?.classList.add('is-hidden');
                 btn.className = 'btn btn-success rounded-pill px-4';
                 btn.innerHTML = '<i class="fas fa-check-circle me-2"></i>Confirm Activation';
+            } else if (type === 'pending_confirmation') {
+                document.getElementById('bulkReasonDiv')?.classList.add('is-hidden');
+                btn.className = 'btn btn-warning rounded-pill px-4';
+                btn.innerHTML = '<i class="fas fa-clock me-2"></i>Mark Pending Confirmation';
             } else {
                 document.getElementById('bulkReasonDiv')?.classList.remove('is-hidden');
                 btn.className = 'btn btn-danger rounded-pill px-4';
@@ -1669,6 +1804,9 @@
                                 } else if (statusVal === 'active') {
                                     statusBadge.className = 'badge-pro badge-pro-green';
                                     statusBadge.innerHTML = 'ACTIVE';
+                                } else if (statusVal === 'pending_confirmation') {
+                                    statusBadge.className = 'badge-pro badge-pro-gold';
+                                    statusBadge.innerHTML = 'PENDING CONFIRMATION';
                                 }
                             }
                             cb.checked = false;
@@ -1721,74 +1859,6 @@
         document.getElementById('csvPreviewContainer')?.classList.add('d-none');
         const btn = document.getElementById('btnImport');
         if (btn) btn.disabled = true;
-    };
-
-    window.showPromotionHistory = function() {
-        const promModalEl = document.getElementById('promoteModal');
-        if (promModalEl) {
-            const promModal = bootstrap.Modal.getInstance(promModalEl);
-            if (promModal) promModal.hide();
-        }
-        
-        const histModalEl = document.getElementById('promotionHistoryModal');
-        if (histModalEl) bootstrap.Modal.getOrCreateInstance(histModalEl).show();
-        
-        const container = document.getElementById('promHistoryContent');
-        if (!container) return;
-        container.innerHTML = '<div class="spinner-border text-primary"></div><p class="mt-2 text-muted">Loading...</p>';
-        
-        const token = window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value;
-        const formData = new FormData();
-        formData.append('csrf_token', token);
-        formData.append('action_fetch', 'promotion_history');
-
-        fetch('students.php', {
-            method: 'POST',
-            body: formData
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.error) {
-                container.innerHTML = '<div class="alert alert-danger m-3"><i class="fas fa-exclamation-triangle me-2"></i>Error: ' + window.escapeHTML(data.error) + '</div>';
-                return;
-            }
-
-            if (!data || data.length === 0) {
-                container.innerHTML = '<div class="p-4 text-muted"><i class="fas fa-info-circle fa-2x mb-3"></i><p>No promotion history found.</p></div>';
-                return;
-            }
-            
-            let html = '<div class="table-responsive"><table class="table table-sm table-hover text-start small mb-0">';
-            html += '<thead class="bg-light text-secondary"><tr><th>Date</th><th>Student</th><th>Action</th><th>Detail</th></tr></thead><tbody>';
-            
-            data.forEach(log => {
-                const date = window.escapeHTML(log.promotion_date || log.created_at || 'N/A');
-                const name = window.escapeHTML(log.student_name || 'Unknown');
-                const roll = window.escapeHTML(log.roll_no || '-');
-                const from_class = window.escapeHTML(log.from_class || '-');
-                const from_section = window.escapeHTML(log.from_section || '-');
-                const to_class = window.escapeHTML(log.to_class || '-');
-                const to_section = window.escapeHTML(log.to_section || '-');
-
-                const type = log.action_type === 'graduate' ? '<span class="badge bg-secondary">Graduated</span>' : '<span class="badge bg-success">Promoted</span>';
-                const detail = log.action_type === 'graduate' 
-                               ? `${from_class} ${from_section} <i class="fas fa-arrow-right mx-1 text-muted"></i> Alumni` 
-                               : `${from_class} ${from_section} <i class="fas fa-arrow-right mx-1 text-muted"></i> ${to_class} ${to_section}`;
-                
-                html += `<tr>
-                    <td class="text-nowrap text-muted">${date}</td>
-                    <td><span class="fw-bold">${name}</span> <span class="text-muted">(${roll})</span></td>
-                    <td>${type}</td>
-                    <td>${detail}</td>
-                </tr>`;
-            });
-            html += '</tbody></table></div>';
-            container.innerHTML = html;
-        })
-        .catch(e => {
-            console.error(e);
-            container.innerHTML = '<p class="text-danger">Error loading history.</p>';
-        });
     };
 
     window.handleStudentCSV = function(input) {
@@ -2076,6 +2146,41 @@
         if (editParentPhoneIti) editParentPhoneIti.setNumber(parentPhone || "");
     };
 
+    window.confirmStudentAdmission = function(studentId, studentName) {
+        if (!studentId) return;
+        const message = `Confirm final admission for ${studentName || 'this student'}?`;
+        const runConfirm = function() {
+            const formData = new FormData();
+            formData.append('action', 'confirm_admission');
+            formData.append('student_id', studentId);
+            formData.append('csrf_token', window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value || '');
+
+            fetch('students.php', {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    if (typeof showToast === 'function') showToast('Admission confirmed.', 'success');
+                    if (typeof window.filterStudents === 'function') window.filterStudents();
+                } else if (typeof showToast === 'function') {
+                    showToast(data.message || 'Admission confirmation failed.', 'error');
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Admission confirmation failed. Please retry.', 'error');
+            });
+        };
+
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Confirm Admission', message, runConfirm);
+            return;
+        }
+        if (typeof showToast === 'function') showToast('Confirmation dialog unavailable. Please reload the page.', 'error');
+    };
+
     // Global event delegation is bound once because this file can be re-executed by SPA navigation.
     if (!window.studentsGlobalHandlersBound) {
         window.studentsGlobalHandlersBound = true;
@@ -2136,6 +2241,12 @@
             return;
         }
 
+        const confirmAdmissionBtn = e.target.closest('.js-btn-confirm-admission');
+        if (confirmAdmissionBtn) {
+            window.confirmStudentAdmission(confirmAdmissionBtn.dataset.studentId, confirmAdmissionBtn.dataset.studentName);
+            return;
+        }
+
         if (e.target && e.target.id === 'btnApplyGlobalScore') {
             window.applyGlobalScore();
         }
@@ -2155,9 +2266,6 @@
         if (e.target && e.target.id === 'resetImportBtn') {
             window.resetImport(e);
         }
-        if (e.target && e.target.id === 'btnPromotionHistory') {
-            window.showPromotionHistory();
-        }
         if (e.target && e.target.id === 'btnSubmitBulkPerf') {
             window.submitBulkPerf();
         }
@@ -2167,14 +2275,8 @@
         if (e.target.closest('#floatBtnStatus')) {
             window.openBulkStatusModal();
         }
-        if (e.target.closest('#floatBtnResetExport')) {
-            window.confirmBulkResetExport();
-        }
         if (e.target.closest('#floatBtnPerf')) {
-            window.openBulkPerformanceToolkit();
-        }
-        if (e.target.closest('#floatBtnReenroll, #floatBtnPromote')) {
-            window.showPromoteModal();
+            window.prepareBulkPerformance();
         }
         if (e.target.closest('#floatBtnDelete')) {
             window.confirmBulkDelete();
@@ -2188,6 +2290,7 @@
             }
 
             if (e.target && e.target.classList && e.target.classList.contains('student-checkbox')) {
+                stopPendingBulkSelection();
                 const item = e.target.closest('.student-item');
                 if (item) window.updateCardSelectionState(item);
                 window.updateBulkBtn();
@@ -2213,7 +2316,7 @@
         if (e.target && e.target.id === 'sa_type') {
             window.toggleSuspendReason();
         }
-        if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'studentLimitFilter'].includes(e.target.id)) {
+        if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'studentLimitFilter'].includes(e.target.id)) {
             window.filterStudents(1);
         }
         if (e.target && e.target.id === 'add_image_input') {
@@ -2224,9 +2327,6 @@
         }
         if (e.target && e.target.id === 'csvFileInput') {
             window.handleStudentCSV(e.target);
-        }
-        if (e.target && e.target.name === 'promote_type') {
-            window.togglePromoteFields();
         }
         });
 

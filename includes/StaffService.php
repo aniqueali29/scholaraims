@@ -427,12 +427,11 @@ class StaffService {
         }
         $checkStmt->close();
 
-        // Department ID parsing
-        $deptId = null;
-        if (!empty($departmentTech)) {
-            $parts = explode('|', $departmentTech);
-            $deptId = !empty($parts[0]) ? (int)$parts[0] : null;
+        $deptRes = $this->resolveDepartmentId($institutionId, $departmentTech);
+        if (!$deptRes['valid']) {
+            return ['success' => false, 'message' => $deptRes['message']];
         }
+        $deptId = $deptRes['department_id'];
 
         // Store a random placeholder password; staff set their own password through a one-time link.
         $hashedPassword = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
@@ -524,6 +523,7 @@ class StaffService {
             $err = $stmt->error;
             $stmt->close();
             $this->conn->rollback();
+            $this->removeAvatarFile($profilePhoto);
             return ['success' => false, 'message' => 'Failed to create staff member: ' . $err];
         }
     }
@@ -595,13 +595,17 @@ class StaffService {
             $stmtE->close();
         }
 
-        $deptId = null;
         if (!empty($departmentTech)) {
-            $parts = explode('|', $departmentTech);
-            $deptId = !empty($parts[0]) ? (int)$parts[0] : null;
+            $deptRes = $this->resolveDepartmentId($institutionId, $departmentTech);
+            if (!$deptRes['valid']) {
+                return ['success' => false, 'message' => $deptRes['message']];
+            }
+            $deptId = $deptRes['department_id'];
         } elseif (!array_key_exists('department_tech', $data)) {
             // Preserve existing department if field is omitted entirely from update payload
             $deptId = !empty($currUser['department_id']) ? (int)$currUser['department_id'] : null;
+        } else {
+            $deptId = null;
         }
 
         $profilePhoto = $currUser['profile_photo'];
@@ -686,6 +690,9 @@ class StaffService {
             $err = $stmt->error;
             $stmt->close();
             $this->conn->rollback();
+            if ($photoUpdated) {
+                $this->removeAvatarFile($profilePhoto);
+            }
             return ['success' => false, 'message' => 'Failed to update staff record: ' . $err];
         }
     }
@@ -1277,6 +1284,50 @@ class StaffService {
         }
         $valid = array_intersect($submittedPerms, $allowedList);
         return implode(',', $valid);
+    }
+
+    private function resolveDepartmentId(int $institutionId, string $departmentTech): array {
+        if (trim($departmentTech) === '') {
+            return ['valid' => true, 'department_id' => null];
+        }
+
+        $parts = explode('|', $departmentTech);
+        $deptId = !empty($parts[0]) ? (int)$parts[0] : 0;
+        if ($deptId <= 0) {
+            return ['valid' => true, 'department_id' => null];
+        }
+
+        $stmt = $this->conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$stmt) {
+            return ['valid' => false, 'message' => 'Database error validating department assignment.'];
+        }
+        $stmt->bind_param("ii", $deptId, $institutionId);
+        $stmt->execute();
+        $exists = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+
+        if (!$exists) {
+            return ['valid' => false, 'message' => 'Invalid department assignment for this institution.'];
+        }
+
+        return ['valid' => true, 'department_id' => $deptId];
+    }
+
+    private function removeAvatarFile(?string $profilePhoto): void {
+        if (empty($profilePhoto)) {
+            return;
+        }
+
+        $filename = basename((string)$profilePhoto);
+        if ($filename === '' || in_array(strtolower($filename), ['staff', 'default', 'avatar', 'user', 'none', 'default_staff.png', 'placeholder.png'], true)) {
+            return;
+        }
+
+        $path = realpath(__DIR__ . '/../uploads/avatars/' . $filename);
+        $avatarRoot = realpath(__DIR__ . '/../uploads/avatars/');
+        if ($path && $avatarRoot && str_starts_with($path, $avatarRoot . DIRECTORY_SEPARATOR) && is_file($path)) {
+            @unlink($path);
+        }
     }
 
     /**

@@ -4,6 +4,10 @@ RewriteRule ^(.*)$ https://%1/$1 [R=301,L]
 
 Options -Indexes
 
+AddType text/javascript .mjs
+AddType application/wasm .wasm
+AddType application/octet-stream .tflite
+
 <FilesMatch "^(\.env(\..*)?|composer\.(json|lock)|package(-lock)?\.json)$">
     Require all denied
 </FilesMatch>
@@ -57,6 +61,9 @@ RewriteRule ^print-dossier/([a-zA-Z0-9_\-]+)/?$ student_management/print_student
 RewriteRule ^print-dossier/?$ student_management/print_student_dossier.php [QSA,L]
 RewriteRule ^student_management/print-dossier/([a-zA-Z0-9_\-]+)/?$ student_management/print_student_dossier.php?student_token=$1 [QSA,L]
 RewriteRule ^student_management/print-dossier/?$ student_management/print_student_dossier.php [QSA,L]
+RewriteRule ^print-uniform-form/?$ student_management/print_uniform_form.php [QSA,L]
+RewriteRule ^student_management/print-uniform-form/?$ student_management/print_uniform_form.php [QSA,L]
+RewriteRule ^print_uniform_form\.php$ student_management/print_uniform_form.php [QSA,L]
 RewriteRule ^print-student-dossier/?$ student_management/print_student_dossier.php [QSA,L]
 RewriteRule ^student_management/print-student-dossier/?$ student_management/print_student_dossier.php [QSA,L]
 RewriteRule ^student-dossier/print/?$ student_management/print_student_dossier.php [QSA,L]
@@ -139,6 +146,9 @@ RewriteRule ^finance-settings$ student_management/index.php?module=finance_setti
 RewriteRule ^expense-management$ student_management/index.php?module=expense_management.php [QSA,L]
 RewriteRule ^finance-help$ student_management/index.php?module=finance_help.php [QSA,L]
 RewriteRule ^classes$ student_management/index.php?module=manage_classes.php [QSA,L]
+RewriteRule ^promotion-management$ student_management/index.php?module=promotion_management.php [QSA,L]
+RewriteRule ^promotion_management\.php$ student_management/index.php?module=promotion_management.php [QSA,L]
+RewriteRule ^promotion_ajax\.php$ student_management/promotion_ajax.php [QSA,L]
 RewriteRule ^students/create$ student_management/index.php?module=student_create.php [QSA,L]
 RewriteRule ^students/add$ student_management/index.php?module=student_create.php [QSA,L]
 RewriteRule ^create$ student_management/index.php?module=student_create.php [QSA,L]

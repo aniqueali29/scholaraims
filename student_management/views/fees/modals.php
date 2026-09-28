@@ -3,6 +3,7 @@
  * Modals Partial for Fees & Finance Management
  * Part of the ScholarAIMS ERP Modularization Architecture
  */
+$defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
 ?>
 
 <!-- 1. PAYMENT MODAL -->
@@ -64,16 +65,14 @@
 
                             <div class="col-12">
                                 <label class="form-label fw-bold small text-secondary mb-3">SELECT PAYMENT METHOD</label>
-                                <input type="hidden" name="method" id="selectedMethod" value="cash">
+                                <input type="hidden" name="method" id="selectedMethod" value="<?php echo htmlspecialchars($defaultPaymentMethod, ENT_QUOTES, 'UTF-8'); ?>">
                                 <div class="method-grid" data-tour="fees-pay-methods">
-                                    <div class="method-card active" data-fees-action="select-method" data-method="cash">
-                                        <i class="fas fa-money-bill-wave"></i>
-                                        <span>Cash</span>
-                                    </div>
-                                    <div class="method-card" data-fees-action="select-method" data-method="bank_transfer">
-                                        <i class="fas fa-university"></i>
-                                        <span>Bank Transfer</span>
-                                    </div>
+                                    <?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?>
+                                        <div class="method-card <?php echo $methodKey === $defaultPaymentMethod ? 'active' : ''; ?>" data-fees-action="select-method" data-method="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <i class="<?php echo htmlspecialchars($methodMeta['icon'], ENT_QUOTES, 'UTF-8'); ?>"></i>
+                                            <span><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                        </div>
+                                    <?php endforeach; ?>
                                 </div>
                             </div>
                         </div>
@@ -113,8 +112,16 @@
                         <select name="frequency" class="form-select">
                             <option value="monthly">Monthly</option>
                             <option value="yearly">Yearly</option>
-                            <option value="one_time">One-Time</option>
+                            <option value="one-time">One-Time</option>
                         </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Category</label>
+                        <input type="text" name="category" class="form-control" placeholder="e.g. Admission, Transfer, Examination" maxlength="100">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <input type="text" name="description" class="form-control" placeholder="Short admin note" maxlength="500">
                     </div>
 
                     <div class="mb-3">
@@ -168,7 +175,7 @@
                             <select name="frequency" id="editStructFreq" class="form-select rounded-3 border-0 bg-light fw-bold">
                                 <option value="monthly">Monthly</option>
                                 <option value="yearly">Yearly</option>
-                                <option value="one_time">One-Time</option>
+                                <option value="one-time">One-Time</option>
                             </select>
                         </div>
                         <div class="col-6">

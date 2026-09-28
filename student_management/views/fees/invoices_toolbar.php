@@ -40,6 +40,12 @@ if (!defined('CSP_NONCE')) exit;
         <option value="installments" <?php echo ($f_status === 'installments') ? 'selected' : ''; ?>>Installments</option>
         <option value="overdue" <?php echo ($f_status === 'overdue') ? 'selected' : ''; ?>>Overdue</option>
     </select>
+    <select id="filterRecordType" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-status-select">
+        <option value="all" <?php echo (($f_type ?? 'all') === 'all') ? 'selected' : ''; ?>>All Records</option>
+        <option value="student_invoices" <?php echo (($f_type ?? 'all') === 'student_invoices') ? 'selected' : ''; ?>>Student Invoices</option>
+        <option value="admission_forms" <?php echo (($f_type ?? 'all') === 'admission_forms') ? 'selected' : ''; ?>>Admission Forms</option>
+        <option value="shift_transfer" <?php echo (($f_type ?? 'all') === 'shift_transfer') ? 'selected' : ''; ?>>Shift Transfer</option>
+    </select>
     <div class="d-flex align-items-center gap-2 ms-auto invoice-filter-actions flex-shrink-0">
         <button class="btn btn-dark rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" data-fee-action="open-scanner-modal" data-tour="inv-btn-late-fees">
             <i class="fas fa-clock me-1.5 text-warning"></i> Late Fees
@@ -51,6 +57,7 @@ if (!defined('CSP_NONCE')) exit;
             <input type="hidden" name="f_sess" id="export_f_sess">
             <input type="hidden" name="filter_dt" id="export_filter_dt">
             <input type="hidden" name="f_status" id="export_f_status">
+            <input type="hidden" name="f_type" id="export_f_type">
             <input type="hidden" name="page" id="export_page">
             <input type="hidden" name="limit" id="export_limit">
         </form>

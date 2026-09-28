@@ -839,7 +839,7 @@ try {
     $policyPlanId = (int)$conn->query("SELECT id FROM fee_plans WHERE institution_id = {$tenantA} AND name = 'DEV_TEST Concession Plan {$suffix}'")->fetch_row()[0];
 
     $policyRes = $feeServiceA->saveConcessionPolicy($policyPlanId, 'Sibling Policy', 'percent', 10.00, 'Sibling Concession', true);
-    fin_test_assert(($policyRes['status'] ?? '') === 'success', "Failed to save concession policy: " . ($policyRes['message'] ?? ''));
+    fin_test_assert(($policyRes['status'] ?? '') === 'error', "Scholarship plans must not accept concession policies.");
 
     $policyInvRes = $feeServiceA->createInvoice(
         $studentA2,

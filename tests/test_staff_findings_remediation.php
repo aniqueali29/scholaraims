@@ -32,6 +32,7 @@ $createdDeptIds = [];
 $createdTechIds = [];
 $createdPayrollItemIds = [];
 $createdFiles = [];
+$createdInstitutionIds = [];
 
 // Resolve test institution
 $instRes = $conn->query("SELECT id, institution_name FROM institutions ORDER BY id ASC LIMIT 1");
@@ -122,6 +123,41 @@ try {
     $chkStmt2->close();
 
     sfr_assert(!in_array($techBetaId, $assignedTechs2), "updateStaff rejected mismatched foreign program assignment");
+
+    $foreignInstName = 'DEV_TEST_Foreign_Staff_Scope_' . time() . '_' . mt_rand(100, 999);
+    $foreignInstEmail = strtolower($foreignInstName) . '@scholaraims.local';
+    $fiStmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+    $fiStmt->bind_param("ss", $foreignInstName, $foreignInstEmail);
+    $fiStmt->execute();
+    $foreignInstitutionId = (int)$conn->insert_id;
+    $fiStmt->close();
+    $createdInstitutionIds[] = $foreignInstitutionId;
+
+    $fdStmt = $conn->prepare("INSERT INTO departments (institution_id, name, created_at) VALUES (?, 'DEV_TEST_Foreign_Dept', NOW())");
+    $fdStmt->bind_param("i", $foreignInstitutionId);
+    $fdStmt->execute();
+    $foreignDeptId = (int)$conn->insert_id;
+    $fdStmt->close();
+    $createdDeptIds[] = $foreignDeptId;
+
+    $foreignDeptCreate = $staffService->createStaff($institutionId, [
+        'name'            => 'DEV_TEST_Foreign_Dept_Staff',
+        'email'           => 'dev_test_foreign_dept_' . time() . '_' . mt_rand(100, 999) . '@scholaraims.local',
+        'role'            => 'staff',
+        'department_tech' => $foreignDeptId . '|0',
+        'employment_type' => 'Full-time'
+    ], null, $adminEmail, $institution);
+    sfr_assert(($foreignDeptCreate['success'] ?? false) === false, "createStaff rejects a department from another institution");
+
+    $foreignDeptUpdate = $staffService->updateStaff($institutionId, [
+        'id'              => $staffId1,
+        'name'            => 'DEV_TEST_Scoping_Staff_Updated',
+        'email'           => $staffEmail1,
+        'role'            => 'staff',
+        'department_tech' => $foreignDeptId . '|0',
+        'employment_type' => 'Full-time'
+    ], null, $adminEmail);
+    sfr_assert(($foreignDeptUpdate['success'] ?? false) === false, "updateStaff rejects a department from another institution");
 
     // -------------------------------------------------------------------------
     // Test 2: Staff Plan Limit Parity (Departed / 'Left' Staff Exclusion)
@@ -383,6 +419,10 @@ try {
     if (!empty($createdDeptIds)) {
         $inDept = implode(',', array_map('intval', $createdDeptIds));
         $conn->query("DELETE FROM departments WHERE id IN ($inDept)");
+    }
+    if (!empty($createdInstitutionIds)) {
+        $inInst = implode(',', array_map('intval', $createdInstitutionIds));
+        $conn->query("DELETE FROM institutions WHERE id IN ($inInst)");
     }
     foreach ($createdFiles as $f) {
         if (file_exists($f)) @unlink($f);

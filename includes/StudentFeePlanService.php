@@ -443,16 +443,38 @@ class StudentFeePlanService {
                 $planAmount = 0.0; // Automatically resolved from fee_plans by createInvoice
                 $invoicePlanId = $planId;
                 $invoiceTitle = $planTitle;
+                $invoiceDiscountAmount = 0.0;
+                $invoiceDiscountReason = null;
                 $planType = strtolower((string)($a['plan_type'] ?? ''));
                 $planName = strtolower((string)($a['plan_name'] ?? ''));
-                if ($legacyConcessionTarget !== null && ($planType === 'tuition' || str_contains($planName, 'tuition'))) {
-                    $planAmount = (float)$legacyConcessionTarget['tuition_amount'];
-                    $invoicePlanId = null;
-                    $invoiceTitle = '1st Year - Tuition Fee';
+                $concessionType = $this->resolveStudentConcessionType($studentId);
+                $isTuitionPlan = ($planType === 'tuition' || str_contains($planName, 'tuition'));
+                $isScholarship = ($planType === 'scholarship' || str_contains($planName, 'scholarship'));
+
+                if ($legacyConcessionTarget !== null && $isTuitionPlan) {
+                    $grossPlanAmount = (float)($a['total_amount'] ?? 0);
+                    $planAmount = $grossPlanAmount;
+                    $invoiceDiscountAmount = max(0.0, round($grossPlanAmount - (float)$legacyConcessionTarget['tuition_amount'], 2));
+                    $invoiceDiscountReason = $concessionType !== 'None' ? "{$concessionType} Freeship concession" : 'Admission concession';
+                    $invoicePlanId = $planId;
+                    $invoiceTitle = $planTitle;
                 } elseif ($legacyConcessionTarget !== null && ($planType === 'admission' || str_contains($planName, 'admission'))) {
-                    $invoicePlanId = null;
-                    $invoiceTitle = '1st Year - Admission Fee';
+                    $invoicePlanId = $planId;
+                    $invoiceTitle = $planTitle;
                     $planAmount = (float)($a['total_amount'] ?? 0);
+                } elseif (!$isScholarship && $isTuitionPlan && in_array($concessionType, ['Quarter', 'Half', 'Full'], true)) {
+                    $grossPlanAmount = (float)($a['total_amount'] ?? 0);
+                    $rate = match($concessionType) {
+                        'Quarter' => 0.25,
+                        'Half'    => 0.50,
+                        'Full'    => 0.75,
+                        default   => 0.0
+                    };
+                    $invoiceDiscountAmount = round($grossPlanAmount * $rate, 2);
+                    $invoiceDiscountReason = "{$concessionType} Freeship concession";
+                    $planAmount = $grossPlanAmount;
+                    $invoicePlanId = $planId;
+                    $invoiceTitle = $planTitle;
                 }
 
                 $invRes = $invoiceService->createInvoice(
@@ -467,7 +489,9 @@ class StudentFeePlanService {
                     null,
                     true, // pass hasActiveTransaction = true so it does not commit enclosing transaction
                     null,
-                    $academicYearNo
+                    $academicYearNo,
+                    $invoiceDiscountAmount,
+                    $invoiceDiscountReason
                 );
 
                 if (($invRes['status'] ?? '') !== 'success' || empty($invRes['invoice_id'])) {

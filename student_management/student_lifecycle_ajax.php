@@ -13,6 +13,7 @@ require_once __DIR__ . '/../includes/StudentAdmissionService.php';
 require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
 require_once __DIR__ . '/../includes/AdmissionTransferService.php';
 require_once __DIR__ . '/../includes/AdmissionRefundService.php';
+require_once __DIR__ . '/../includes/FeeSettingsService.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -39,6 +40,7 @@ $admService = new StudentAdmissionService($conn, $institutionId, $activeSessionI
 $lifecycleService = new AdmissionLifecycleService($conn, $institutionId, $activeSessionId);
 $transferService = new AdmissionTransferService($conn, $institutionId, $activeSessionId);
 $refundService = new AdmissionRefundService($conn, $institutionId);
+$feeSettingsService = new FeeSettingsService($conn, $institutionId);
 
 $action = trim($_REQUEST['action'] ?? '');
 
@@ -49,6 +51,7 @@ $hasBroadStudents = checkPermission('students');
 $hasLifecyclePerm = checkPermission('admission_lifecycle');
 $hasViewHistory = checkPermission('view_lifecycle_history');
 $hasRefundPerm = checkPermission('issue_refund') || checkPermission('finance') || ($userRole === 'accountant');
+$canOverrideFee = checkPermission('finance') || checkPermission('override_fee') || checkPermission('fee_concession') || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
 
 $isAuthorized = false;
 if ($isSuperAdmin || $isAdmin || $hasBroadStudents) {
@@ -107,11 +110,13 @@ try {
             $statusHistory = [];
             $rollHistory = [];
             $refunds = [];
+            $pendingShiftTransfer = null;
 
             if ($currentAdm) {
                 $statusHistory = $admService->getAdmissionStatusHistory((int)$currentAdm['id']);
                 $rollHistory = $admService->getAdmissionRollHistory((int)$currentAdm['id']);
                 $refunds = $refundService->getAdmissionRefunds((int)$currentAdm['id']);
+                $pendingShiftTransfer = $transferService->getPendingShiftTransferForAdmission((int)$currentAdm['id']);
             }
 
             // Lookups for transfers/re-admissions via Service
@@ -127,7 +132,10 @@ try {
                 'refunds' => $refunds,
                 'technologies' => $lookups['technologies'],
                 'sessions' => $lookups['sessions'],
-                'departments' => $lookups['departments']
+                'departments' => $lookups['departments'],
+                'transfer_fees' => $feeSettingsService->getLifecycleTransferFees(),
+                'pending_shift_transfer' => $pendingShiftTransfer,
+                'can_override_fee' => $canOverrideFee
             ]);
             exit;
         }
@@ -302,8 +310,14 @@ try {
                 'new_roll_number' => $_POST['new_roll_number'] ?? '',
                 'effective_date' => $_POST['effective_date'] ?? date('Y-m-d'),
                 'reason' => $_POST['reason'] ?? 'Technology Transfer',
-                'remarks' => $_POST['remarks'] ?? ''
+                'remarks' => $_POST['remarks'] ?? '',
+                'transfer_fee' => isset($_POST['transfer_fee']) ? $_POST['transfer_fee'] : null,
+                'can_override_fee' => $canOverrideFee,
+                'user_email' => $_SESSION['email'] ?? ''
             ], $userId);
+            if (!$res['success'] && ($res['error'] ?? '') === 'FORBIDDEN_FEE_OVERRIDE') {
+                http_response_code(403);
+            }
             echo json_encode($res);
             exit;
         }
@@ -321,8 +335,12 @@ try {
                 'new_roll_number' => $_POST['new_roll_number'] ?? '',
                 'effective_date' => $_POST['effective_date'] ?? date('Y-m-d'),
                 'reason' => $_POST['reason'] ?? 'Shift Transfer',
-                'remarks' => $_POST['remarks'] ?? ''
+                'remarks' => $_POST['remarks'] ?? '',
+                'user_email' => $_SESSION['email'] ?? ''
             ], $userId);
+            if (!$res['success'] && ($res['error'] ?? '') === 'FORBIDDEN_FEE_OVERRIDE') {
+                http_response_code(403);
+            }
             echo json_encode($res);
             exit;
         }

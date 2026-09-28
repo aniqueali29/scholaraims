@@ -96,6 +96,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                 <select id="statusFilter" class="filter-select" aria-label="Filter by student status">
                     <option value="active" <?php echo $status_filter === 'active' ? 'selected' : ''; ?>>Active</option>
                     <option value="pending_payment" <?php echo $status_filter === 'pending_payment' ? 'selected' : ''; ?>>Pending Payment</option>
+                    <option value="pending_confirmation" <?php echo $status_filter === 'pending_confirmation' ? 'selected' : ''; ?>>Pending Confirmation</option>
                     <option value="suspended" <?php echo $status_filter === 'suspended' ? 'selected' : ''; ?>>Suspended</option>
                     <option value="graduated" <?php echo $status_filter === 'graduated' ? 'selected' : ''; ?>>Graduated</option>
                     <option value="all" <?php echo $status_filter === 'all' ? 'selected' : ''; ?>>All Students</option>
@@ -123,6 +124,12 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <option value="Re-Adm" <?php echo ($concession_filter ?? '') === 'Re-Adm' ? 'selected' : ''; ?>>Re-Admission</option>
                     <option value="Custom/Legacy" <?php echo ($concession_filter ?? '') === 'Custom/Legacy' ? 'selected' : ''; ?>>Custom / Legacy</option>
                     <option value="None" <?php echo ($concession_filter ?? '') === 'None' ? 'selected' : ''; ?>>No Concession</option>
+                </select>
+
+                <select id="academicRecordFilter" class="filter-select" aria-label="Filter by previous academic record">
+                    <option value="all" <?php echo ($academic_record_filter ?? 'all') === 'all' ? 'selected' : ''; ?>>All Academic Records</option>
+                    <option value="complete" <?php echo ($academic_record_filter ?? '') === 'complete' ? 'selected' : ''; ?>>Record Complete</option>
+                    <option value="pending" <?php echo ($academic_record_filter ?? '') === 'pending' ? 'selected' : ''; ?>>Record Pending</option>
                 </select>
 
                 <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>

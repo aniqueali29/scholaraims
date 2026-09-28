@@ -1,0 +1,536 @@
+<?php
+/**
+ * Test Suite: Student Lifecycle Transfer Fee Vouchers & Security Hardening
+ * Verifies:
+ * 1. Settings persistence for transfer fees.
+ * 2. Shift transfer request with configured fee generation.
+ * 3. Pending shift transfer blocks duplicates until payment.
+ * 4. Submitted shift transfer fee is ignored for non-overriders.
+ * 5. Submitted shift transfer fee is ignored even for override-capable users.
+ * 6. Technology transfer with configured fee generation.
+ * 7. Same-technology transfer guard rejection (P1 finding).
+ * 8. Unauthorized technology transfer fee override rejection (P1/P2 finding).
+ * 9. Authorized technology transfer fee override & audit logging.
+ * 10. Rapid double-submit / idempotency guard against duplicate vouchers (P2 finding).
+ * 11. Dynamic policy fee adoption for non-overriders.
+ * 12. Same-shift transfer guard with normalized shift labels.
+ * 13. Multi-tenant scoping isolation (fail-closed).
+ * 16. Database unique guard rejects duplicate pending shift transfer requests.
+ */
+
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/StudentAdmissionService.php';
+require_once __DIR__ . '/../includes/AdmissionTransferService.php';
+require_once __DIR__ . '/../includes/FeeSettingsService.php';
+require_once __DIR__ . '/../includes/FeeInvoiceService.php';
+require_once __DIR__ . '/../includes/FeePaymentService.php';
+require_once __DIR__ . '/../includes/FeePrintService.php';
+
+function assert_test(bool $cond, string $msg): void {
+    if (!$cond) {
+        echo "[\033[31mFAIL\033[0m] $msg\n";
+        throw new RuntimeException("Assertion failed: $msg");
+    }
+    echo "[\033[32mPASS\033[0m] $msg\n";
+}
+
+echo "===============================================================================\n";
+echo "   ScholarAIMS — Student Lifecycle Transfer Fee Vouchers Test Suite            \n";
+echo "===============================================================================\n";
+
+$institutionId = 1;
+$userId = 1;
+$testPrefix = 'DEV_TEST_TRF_' . substr(md5(uniqid()), 0, 6);
+
+// Clean up helper
+$createdStudentIds = [];
+$createdInvoiceIds = [];
+$createdLogIds = [];
+
+$upsertOneOffTemplate = function(string $title, float $amount, string $category, string $description = '') use ($conn, $institutionId): void {
+    $stmt = $conn->prepare("UPDATE fee_structures SET amount = ?, frequency = 'one-time', category = ?, description = ?, is_active = 1 WHERE institution_id = ? AND title = ?");
+    $stmt->bind_param("dssis", $amount, $category, $description, $institutionId, $title);
+    $stmt->execute();
+    $updated = $stmt->affected_rows;
+    $stmt->close();
+
+    if ($updated > 0) {
+        return;
+    }
+
+    $check = $conn->prepare("SELECT id FROM fee_structures WHERE institution_id = ? AND title = ? LIMIT 1");
+    $check->bind_param("is", $institutionId, $title);
+    $check->execute();
+    $exists = (bool)$check->get_result()->fetch_assoc();
+    $check->close();
+    if ($exists) {
+        return;
+    }
+
+    $stmt = $conn->prepare("INSERT INTO fee_structures (institution_id, title, amount, frequency, category, description, is_active) VALUES (?, ?, ?, 'one-time', ?, ?, 1)");
+    $stmt->bind_param("isdss", $institutionId, $title, $amount, $category, $description);
+    $stmt->execute();
+    $stmt->close();
+};
+
+try {
+    // -------------------------------------------------------------------------
+    // TEST 1: One-off Template Persistence for Transfer Vouchers
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 1: Settings Persistence ---\n";
+    $settingsService = new FeeSettingsService($conn, $institutionId);
+    
+    // Save custom transfer fees through the normal Fee Management one-off template path.
+    $upsertOneOffTemplate('Shift Transfer Fee', 3500.00, 'Transfer', 'Test shift transfer fee template');
+    $upsertOneOffTemplate('Technology Transfer Fee', 1500.00, 'Transfer', 'Test technology transfer fee template');
+
+    $fees = $settingsService->getLifecycleTransferFees();
+    assert_test(abs($fees['shift_transfer_fee'] - 3500.00) < 0.01, "Shift transfer fee saved as 3500.00 (Got: {$fees['shift_transfer_fee']})");
+    assert_test(abs($fees['technology_transfer_fee'] - 1500.00) < 0.01, "Tech transfer fee saved as 1500.00 (Got: {$fees['technology_transfer_fee']})");
+
+    // -------------------------------------------------------------------------
+    // Helper: Create Test Student & Admission
+    // -------------------------------------------------------------------------
+    $createStudent = function(string $roll, string $shift = 'Morning', int $techId = 1) use ($conn, $institutionId, &$createdStudentIds): array {
+        $stmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, session_id, department_id, technology_id, class_name, section, shift, admission_type, status, created_at) VALUES (?, ?, 'Test Transfer Student', 1, 1, ?, 'First Year', 'A', ?, 'regular', 'active', CURRENT_TIMESTAMP)");
+        $stmt->bind_param("isis", $institutionId, $roll, $techId, $shift);
+        $stmt->execute();
+        $sid = (int)$stmt->insert_id;
+        $stmt->close();
+        $createdStudentIds[] = $sid;
+
+        $admStmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, class_name, section, admission_type, shift, status, admission_date, remarks, created_at) VALUES (?, ?, ?, 1, 1, ?, 'First Year', 'A', 'regular', ?, 'active', CURDATE(), 'Fixture', CURRENT_TIMESTAMP)");
+        $admStmt->bind_param("iisis", $institutionId, $sid, $roll, $techId, $shift);
+        $admStmt->execute();
+        $aid = (int)$admStmt->insert_id;
+        $admStmt->close();
+
+        return ['student_id' => $sid, 'admission_id' => $aid, 'roll' => $roll];
+    };
+
+    $transferService = new AdmissionTransferService($conn, $institutionId, 1);
+
+    // -------------------------------------------------------------------------
+    // TEST 2: Shift Transfer WITH Fee > 0 (Auto from Institution Setting)
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 2: Shift Transfer Request (With Configured Fee) ---\n";
+    $st1 = $createStudent($testPrefix . '_S1', 'Morning');
+
+    $res2 = $transferService->transferShift($st1['admission_id'], [
+        'new_shift' => 'Evening',
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Transfer to Evening shift',
+    ], $userId);
+
+    assert_test($res2['success'] === true, "Shift transfer request succeeded");
+    assert_test(!empty($res2['transfer_pending']), "Shift transfer is pending until payment");
+    assert_test(!empty($res2['voucher_created']), "Voucher was created for shift transfer");
+    assert_test(!empty($res2['voucher_token']), "Voucher token is present");
+    assert_test(strlen($res2['voucher_token']) === 64, "Voucher token is 64-character hex");
+    assert_test(str_contains($res2['voucher_print_url'], 'print-challan?token='), "Voucher print URL has print-challan route");
+    $invId2 = (int)$res2['invoice_id'];
+    $createdInvoiceIds[] = $invId2;
+
+    // Verify fee_invoices record
+    $invStmt = $conn->prepare("SELECT id, fee_plan_id, title, total_amount, status, token FROM fee_invoices WHERE id = ? AND institution_id = ?");
+    $invStmt->bind_param("ii", $invId2, $institutionId);
+    $invStmt->execute();
+    $invRow2 = $invStmt->get_result()->fetch_assoc();
+    $invStmt->close();
+
+    assert_test((bool)$invRow2, "Invoice record found in fee_invoices");
+    assert_test($invRow2['fee_plan_id'] === null, "fee_plan_id is NULL (one-time invoice, not recurring plan)");
+    assert_test(abs((float)$invRow2['total_amount'] - 3500.00) < 0.01, "Invoice total amount matches configured shift transfer fee (3500.00)");
+    assert_test($invRow2['title'] === 'Shift Transfer Fee', "Invoice title is 'Shift Transfer Fee'");
+    assert_test($invRow2['status'] === 'unpaid', "Invoice status is unpaid");
+
+    // Verify fee_invoice_items
+    $itemStmt = $conn->prepare("SELECT fee_head_title, category_type, amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ?");
+    $itemStmt->bind_param("ii", $invId2, $institutionId);
+    $itemStmt->execute();
+    $itemRow2 = $itemStmt->get_result()->fetch_assoc();
+    $itemStmt->close();
+
+    assert_test((bool)$itemRow2, "Item record found in fee_invoice_items");
+    assert_test($itemRow2['fee_head_title'] === 'Shift Transfer Fee', "Item title is 'Shift Transfer Fee'");
+    assert_test($itemRow2['category_type'] === 'other_auxiliary', "Item category_type is 'other_auxiliary'");
+    assert_test(abs((float)$itemRow2['amount'] - 3500.00) < 0.01, "Item amount matches 3500.00");
+
+    // Verify FeePrintService renders this voucher
+    $printService = new FeePrintService($conn, $institutionId);
+    $printData = $printService->getPrintChallanData($res2['voucher_token'], null, false);
+    assert_test($printData !== null, "FeePrintService successfully loaded voucher by token");
+    assert_test(count($printData['items']) === 1, "Print layout contains 1 line item");
+    assert_test($printData['items'][0]['fee_head_title'] === 'Shift Transfer Fee', "Print layout item is 'Shift Transfer Fee'");
+
+    $studentShiftBeforePay = $conn->query("SELECT shift FROM students WHERE id = {$st1['student_id']} AND institution_id = $institutionId")->fetch_assoc()['shift'] ?? '';
+    assert_test($studentShiftBeforePay === 'Morning', "Student remains in Morning shift before voucher payment");
+    $pending1 = $transferService->getPendingShiftTransferForStudent($st1['student_id']);
+    assert_test($pending1 !== null, "Pending shift transfer request is visible");
+    assert_test(($pending1['new_shift'] ?? '') === 'Evening', "Pending request stores target Evening shift");
+    assert_test(!empty($pending1['voucher_print_url']), "Pending request exposes voucher print URL");
+
+    // -------------------------------------------------------------------------
+    // TEST 3: Pending Transfer Guard + Payment Completion
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 3: Pending Transfer Guard + Payment Completion ---\n";
+    $invCountBefore = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st1['student_id']}")->fetch_row()[0];
+    
+    $resPendingDuplicate = $transferService->transferShift($st1['admission_id'], [
+        'new_shift' => 'Evening',
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Duplicate pending transfer attempt'
+    ], $userId);
+
+    assert_test($resPendingDuplicate['success'] === false, "Duplicate pending transfer correctly failed");
+    assert_test(($resPendingDuplicate['error'] ?? '') === 'PENDING_SHIFT_TRANSFER', "Error code is PENDING_SHIFT_TRANSFER");
+    
+    $invCountAfter = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st1['student_id']}")->fetch_row()[0];
+    assert_test($invCountBefore === $invCountAfter, "No new invoice was created for duplicate pending request");
+
+    $paymentService = new FeePaymentService($conn, $institutionId, 1);
+    $payRes = $paymentService->recordPayment($invId2, 3500.00, 'cash', $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution']);
+    assert_test(($payRes['status'] ?? '') === 'success', "Payment collection succeeded for shift transfer voucher");
+
+    $studentShiftAfterPay = $conn->query("SELECT shift FROM students WHERE id = {$st1['student_id']} AND institution_id = $institutionId")->fetch_assoc()['shift'] ?? '';
+    $admissionShiftAfterPay = $conn->query("SELECT shift FROM student_admissions WHERE id = {$st1['admission_id']} AND institution_id = $institutionId")->fetch_assoc()['shift'] ?? '';
+    assert_test($studentShiftAfterPay === 'Evening', "Student profile shifted to Evening after voucher payment");
+    assert_test($admissionShiftAfterPay === 'Evening', "Active admission shifted to Evening after voucher payment");
+
+    $pendingAfterPay = $transferService->getPendingShiftTransferForStudent($st1['student_id']);
+    assert_test($pendingAfterPay === null, "Pending transfer disappears after payment completion");
+
+    $voidAppliedTransfer = $paymentService->voidPayment((int)$payRes['payment_id'], 'dev-test@example.invalid');
+    assert_test(($voidAppliedTransfer['status'] ?? '') === 'error', "Applied shift transfer payment cannot be voided directly");
+    assert_test(str_contains((string)$voidAppliedTransfer['message'], 'shift transfer has already been applied'), "Void error explains applied transfer protection");
+
+    // -------------------------------------------------------------------------
+    // TEST 4: Submitted Shift Fee Override Ignored (Non-Overrider)
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 4: Submitted Shift Fee Override Ignored (Non-Overrider) ---\n";
+    $st2 = $createStudent($testPrefix . '_S2', 'Morning');
+
+    $resUnauth = $transferService->transferShift($st2['admission_id'], [
+        'new_shift' => 'Evening',
+        'transfer_fee' => 0.00,
+        'can_override_fee' => false,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Unauthorized fee waiver attempt'
+    ], $userId);
+
+    assert_test($resUnauth['success'] === true, "Transfer succeeds while ignoring submitted fee");
+    assert_test(!empty($resUnauth['voucher_created']), "Voucher still created from configured fee");
+    $invId4 = (int)$resUnauth['invoice_id'];
+    $createdInvoiceIds[] = $invId4;
+
+    $invRow4 = $conn->query("SELECT total_amount FROM fee_invoices WHERE id = $invId4 AND institution_id = $institutionId")->fetch_assoc();
+    assert_test(abs((float)$invRow4['total_amount'] - 3500.00) < 0.01, "Submitted waiver ignored; configured shift fee (3500.00) applied");
+
+    // -------------------------------------------------------------------------
+    // TEST 5: Submitted Shift Fee Override Ignored (Override-Capable User)
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 5: Submitted Shift Fee Override Ignored (Override-Capable User) ---\n";
+    $st2b = $createStudent($testPrefix . '_S2B', 'Morning');
+    $resWaived = $transferService->transferShift($st2b['admission_id'], [
+        'new_shift' => 'Evening',
+        'transfer_fee' => 0.00,
+        'can_override_fee' => true,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Authorized fee waiver by principal'
+    ], $userId);
+
+    assert_test($resWaived['success'] === true, "Authorized shift transfer succeeded");
+    assert_test(!empty($resWaived['voucher_created']), "Voucher still created when submitted fee is 0");
+    $invId5 = (int)$resWaived['invoice_id'];
+    $createdInvoiceIds[] = $invId5;
+
+    $invRow5 = $conn->query("SELECT total_amount FROM fee_invoices WHERE id = $invId5 AND institution_id = $institutionId")->fetch_assoc();
+    assert_test(abs((float)$invRow5['total_amount'] - 3500.00) < 0.01, "Authorized POST waiver ignored; configured shift fee (3500.00) applied");
+
+    // -------------------------------------------------------------------------
+    // TEST 6: Technology Transfer WITH Configured Fee > 0
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 6: Technology Transfer (With Configured Fee) ---\n";
+    $techRes = $conn->query("SELECT id FROM technologies WHERE id != 1 LIMIT 1");
+    $targetTechId = ($techRes && $techRes->num_rows > 0) ? (int)$techRes->fetch_row()[0] : 1;
+
+    $st3 = $createStudent($testPrefix . '_T1', 'Morning', 1);
+
+    $res6 = $transferService->transferTechnology($st3['admission_id'], [
+        'new_technology_id' => $targetTechId,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Discipline transfer'
+    ], $userId);
+
+    assert_test($res6['success'] === true, "Technology transfer succeeded");
+    assert_test(!empty($res6['voucher_created']), "Voucher created for technology transfer");
+    assert_test(!empty($res6['voucher_token']), "Voucher token is present");
+    $invId6 = (int)$res6['invoice_id'];
+    $createdInvoiceIds[] = $invId6;
+
+    // Verify fee_invoices record
+    $invStmt6 = $conn->prepare("SELECT id, fee_plan_id, title, total_amount FROM fee_invoices WHERE id = ? AND institution_id = ?");
+    $invStmt6->bind_param("ii", $invId6, $institutionId);
+    $invStmt6->execute();
+    $invRow6 = $invStmt6->get_result()->fetch_assoc();
+    $invStmt6->close();
+
+    assert_test((bool)$invRow6, "Technology transfer invoice found in DB");
+    assert_test($invRow6['fee_plan_id'] === null, "fee_plan_id is NULL");
+    assert_test(abs((float)$invRow6['total_amount'] - 1500.00) < 0.01, "Invoice total matches configured tech fee (1500.00)");
+    assert_test($invRow6['title'] === 'Technology Transfer Fee', "Invoice title is 'Technology Transfer Fee'");
+
+    // -------------------------------------------------------------------------
+    // TEST 7: Same-Technology Transfer Guard Rejection (P1 Finding)
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 7: Same-Technology Transfer Guard Rejection ---\n";
+    // Student 3 is now in targetTechId. Attempting to transfer to targetTechId again must fail.
+    $invCountBeforeTech = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st3['student_id']}")->fetch_row()[0];
+
+    $resSameTech = $transferService->transferTechnology($st3['admission_id'], [
+        'new_technology_id' => $targetTechId,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'No-op tech transfer attempt'
+    ], $userId);
+
+    assert_test($resSameTech['success'] === false, "Same-technology transfer correctly failed");
+    assert_test(($resSameTech['error'] ?? '') === 'SAME_TECHNOLOGY', "Error code is SAME_TECHNOLOGY");
+
+    $invCountAfterTech = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st3['student_id']}")->fetch_row()[0];
+    assert_test($invCountBeforeTech === $invCountAfterTech, "No new invoice was created for same-tech attempt");
+
+    // -------------------------------------------------------------------------
+    // TEST 8: Unauthorized Technology Transfer Fee Override (P1/P2 Finding)
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 8: Unauthorized Technology Fee Override Rejection ---\n";
+    $st4 = $createStudent($testPrefix . '_T2', 'Morning', 1);
+
+    $resTechUnauth = $transferService->transferTechnology($st4['admission_id'], [
+        'new_technology_id' => $targetTechId,
+        'transfer_fee' => 2000.00,
+        'can_override_fee' => false,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Unauthorized fee override'
+    ], $userId);
+
+    assert_test($resTechUnauth['success'] === false, "Unauthorized tech fee override failed");
+    assert_test(($resTechUnauth['error'] ?? '') === 'FORBIDDEN_FEE_OVERRIDE', "Error code is FORBIDDEN_FEE_OVERRIDE");
+
+    // -------------------------------------------------------------------------
+    // TEST 9: Authorized Technology Transfer Fee Override & Audit Logging
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 9: Authorized Technology Transfer Fee Override ---\n";
+    $resTechAuth = $transferService->transferTechnology($st4['admission_id'], [
+        'new_technology_id' => $targetTechId,
+        'transfer_fee' => 2000.00,
+        'can_override_fee' => true,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Authorized fee override'
+    ], $userId);
+
+    assert_test($resTechAuth['success'] === true, "Authorized technology transfer succeeded");
+    assert_test(!empty($resTechAuth['voucher_created']), "Voucher created");
+    $invId9 = (int)$resTechAuth['invoice_id'];
+    $createdInvoiceIds[] = $invId9;
+
+    $invStmt9 = $conn->prepare("SELECT total_amount FROM fee_invoices WHERE id = ? AND institution_id = ?");
+    $invStmt9->bind_param("ii", $invId9, $institutionId);
+    $invStmt9->execute();
+    $amt9 = (float)$invStmt9->get_result()->fetch_assoc()['total_amount'];
+    $invStmt9->close();
+    assert_test(abs($amt9 - 2000.00) < 0.01, "Invoice total matches explicit override (2000.00)");
+
+    // Verify audit log for tech override
+    $auditTechStmt = $conn->prepare("SELECT id, details FROM admin_logs WHERE institution_id = ? AND action = 'TRANSFER_FEE_OVERRIDE' AND details LIKE ? ORDER BY id DESC LIMIT 1");
+    $matchPatternTech = "%student ID #{$st4['student_id']}%";
+    $auditTechStmt->bind_param("is", $institutionId, $matchPatternTech);
+    $auditTechStmt->execute();
+    $auditTechRow = $auditTechStmt->get_result()->fetch_assoc();
+    $auditTechStmt->close();
+
+    assert_test((bool)$auditTechRow, "Audit log record found for technology fee override");
+    assert_test(str_contains($auditTechRow['details'], 'overridden from Rs. 1500 to Rs. 2000'), "Audit log describes tech override correctly");
+    if ($auditTechRow) $createdLogIds[] = (int)$auditTechRow['id'];
+
+    // -------------------------------------------------------------------------
+    // TEST 10: Sequential Duplicate Submission Prevention (Idempotency Guard)
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 10: Sequential Duplicate Submission Prevention (Idempotency Guard) ---\n";
+    $st5 = $createStudent($testPrefix . '_D1', 'Morning', 1);
+
+    // Call 1: First shift transfer request succeeds and generates voucher
+    $firstSubmit = $transferService->transferShift($st5['admission_id'], [
+        'new_shift' => 'Evening',
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'First submit'
+    ], $userId);
+    assert_test($firstSubmit['success'] === true, "First submit succeeded");
+    assert_test(!empty($firstSubmit['voucher_created']), "First submit generated voucher");
+    $createdInvoiceIds[] = (int)$firstSubmit['invoice_id'];
+
+    // Call 2: Sequential duplicate click / resubmission with same arguments
+    $secondSubmit = $transferService->transferShift($st5['admission_id'], [
+        'new_shift' => 'Evening',
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Duplicate click / resubmit'
+    ], $userId);
+    assert_test($secondSubmit['success'] === false, "Second submit rejected as duplicate pending request");
+    assert_test(($secondSubmit['error'] ?? '') === 'PENDING_SHIFT_TRANSFER', "Second submit rejected with PENDING_SHIFT_TRANSFER");
+
+    // Verify total invoices created for student 5 is exactly 1
+    $st5Invoices = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st5['student_id']}")->fetch_row()[0];
+    assert_test($st5Invoices === 1, "Exactly 1 invoice created; sequential duplicate submission prevented duplicate voucher");
+
+    // -------------------------------------------------------------------------
+    // TEST 10B: Database Unique Guard Rejects Duplicate Pending Requests
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 10B: Database Unique Guard ---\n";
+    $dbName = $conn->query("SELECT DATABASE()")->fetch_row()[0] ?? '';
+    $indexStmt = $conn->prepare("
+        SELECT 1
+        FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'student_transfer_requests' AND INDEX_NAME = 'uniq_str_pending_admission'
+        LIMIT 1
+    ");
+    $indexStmt->bind_param("s", $dbName);
+    $indexStmt->execute();
+    $hasPendingUniqueIndex = (bool)$indexStmt->get_result()->fetch_row();
+    $indexStmt->close();
+    assert_test($hasPendingUniqueIndex, "Pending transfer unique index exists");
+
+    $duplicateStmt = $conn->prepare("
+        INSERT INTO student_transfer_requests (
+            institution_id, student_id, admission_id, invoice_id, transfer_type,
+            old_shift, new_shift, old_roll_number, new_roll_number,
+            effective_date, reason, remarks, status, requested_by_user_id
+        ) VALUES (?, ?, ?, ?, 'shift', 'Morning', 'Evening', ?, ?, CURDATE(), 'Manual duplicate insert', 'Should fail', 'pending_payment', ?)
+    ");
+    $firstSubmitInvoiceId = (int)$firstSubmit['invoice_id'];
+    $duplicateStmt->bind_param("iiiissi", $institutionId, $st5['student_id'], $st5['admission_id'], $firstSubmitInvoiceId, $st5['roll'], $st5['roll'], $userId);
+    $manualDuplicateInserted = $duplicateStmt->execute();
+    $duplicateStmt->close();
+    assert_test($manualDuplicateInserted === false, "Database rejected duplicate pending transfer request");
+
+    // -------------------------------------------------------------------------
+    // TEST 11: Non-Overrider Flow (Omitted transfer_fee Uses Current DB Setting)
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 11: Non-Overrider Dynamic Fee Adoption ---\n";
+    $st6 = $createStudent($testPrefix . '_N1', 'Morning', 1);
+
+    // Update fee template while student modal was supposedly open
+    $upsertOneOffTemplate('Shift Transfer Fee', 4200.00, 'Transfer', 'Updated test shift transfer fee template');
+
+    // Non-overrider submits form without transfer_fee input (can_override_fee is false)
+    $resNonOverrider = $transferService->transferShift($st6['admission_id'], [
+        'new_shift' => 'Evening',
+        'can_override_fee' => false, // Non-overrider
+        // transfer_fee is omitted entirely, matching updated modal behavior
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Normal user shift transfer'
+    ], $userId);
+
+    assert_test($resNonOverrider['success'] === true, "Non-overrider transfer succeeded without error");
+    assert_test(!empty($resNonOverrider['voucher_created']), "Voucher was created for non-overrider");
+    $invId6 = (int)$resNonOverrider['invoice_id'];
+    $createdInvoiceIds[] = $invId6;
+
+    $invRow6Check = $conn->query("SELECT total_amount FROM fee_invoices WHERE id = $invId6")->fetch_assoc();
+    assert_test(abs((float)$invRow6Check['total_amount'] - 4200.00) < 0.01, "Dynamically adopted updated policy fee (4200.00) without FORBIDDEN_FEE_OVERRIDE");
+
+    // -------------------------------------------------------------------------
+    // -------------------------------------------------------------------------
+    // TEST 12: Same-Shift Transfer Guard Handles Display Labels
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 12: Same-Shift Normalization Guard ---\n";
+    $st7 = $createStudent($testPrefix . '_SS1', 'Shift Morning', 1);
+    $sameShift = $transferService->transferShift($st7['admission_id'], [
+        'new_shift' => 'Morning',
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Same shift should be blocked'
+    ], $userId);
+
+    assert_test($sameShift['success'] === false, "Same-shift transfer with display label correctly failed");
+    assert_test(($sameShift['error'] ?? '') === 'SAME_SHIFT', "Same-shift display label rejected with SAME_SHIFT");
+    $st7Invoices = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st7['student_id']}")->fetch_row()[0];
+    assert_test($st7Invoices === 0, "No voucher created for normalized same-shift attempt");
+
+    // -------------------------------------------------------------------------
+    // TEST 13: Multi-Tenant Scoping Isolation
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 13: Tenant Scoping Isolation ---\n";
+    $foreignInstId = 99999;
+    $foreignPrint = new FeePrintService($conn, $foreignInstId);
+    $crossTenantData = $foreignPrint->getPrintChallanData($res2['voucher_token'], null, false);
+    assert_test($crossTenantData === null, "Cross-tenant access correctly blocked fail-closed");
+
+    // -------------------------------------------------------------------------
+    // TEST 14: Orphan Shift Transfer Invoice Must Not Fabricate Pending State
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 14: Orphan Shift Invoice Does Not Create Fake Pending Transfer ---\n";
+    $st8 = $createStudent($testPrefix . '_ORPHAN', 'Morning', 1);
+    $invoiceService = new FeeInvoiceService($conn, $institutionId, 1);
+    $orphanInv = $invoiceService->createLifecycleTransferInvoice(
+        $st8['student_id'],
+        1,
+        'Shift Transfer Fee',
+        3500.00,
+        $userId,
+        'dev-test@example.invalid',
+        false
+    );
+    assert_test(($orphanInv['status'] ?? '') === 'success', "Orphan shift transfer invoice fixture created");
+    $createdInvoiceIds[] = (int)$orphanInv['invoice_id'];
+    $fakePending = $transferService->getPendingShiftTransferForStudent($st8['student_id']);
+    assert_test($fakePending === null, "Unlinked shift transfer invoice is not treated as pending transfer");
+
+    // -------------------------------------------------------------------------
+    // TEST 15: Bulk Mark Paid Applies Pending Shift Transfer
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 15: Bulk Mark Paid Applies Shift Transfer ---\n";
+    $st9 = $createStudent($testPrefix . '_BULK', 'Morning', 1);
+    $bulkTransfer = $transferService->transferShift($st9['admission_id'], [
+        'new_shift' => 'Evening',
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Bulk payment shift transfer'
+    ], $userId);
+    assert_test($bulkTransfer['success'] === true && !empty($bulkTransfer['invoice_id']), "Bulk payment transfer request created");
+    $bulkTransferInvId = (int)$bulkTransfer['invoice_id'];
+    $createdInvoiceIds[] = $bulkTransferInvId;
+    $bulkPay = $invoiceService->bulkMarkPaid([$bulkTransferInvId], $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution'], 'cash');
+    assert_test(($bulkPay['status'] ?? '') === 'success', "Bulk mark paid succeeded for transfer invoice");
+    $bulkShift = $conn->query("SELECT shift FROM students WHERE id = {$st9['student_id']} AND institution_id = $institutionId")->fetch_assoc()['shift'] ?? '';
+    assert_test($bulkShift === 'Evening', "Bulk-paid transfer updated student shift");
+    $bulkReqStatus = $conn->query("SELECT status FROM student_transfer_requests WHERE invoice_id = $bulkTransferInvId AND institution_id = $institutionId")->fetch_assoc()['status'] ?? '';
+    assert_test($bulkReqStatus === 'completed', "Bulk-paid transfer request marked completed");
+
+    echo "\n\033[32mALL 16 LIFECYCLE TRANSFER VOUCHER & SECURITY TESTS PASSED!\033[0m\n\n";
+
+} finally {
+    // Teardown test artifacts
+    echo "--- Cleaning up test fixtures ---\n";
+    if (!empty($createdInvoiceIds)) {
+        $idList = implode(',', array_map('intval', $createdInvoiceIds));
+        $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN ($idList)");
+        $conn->query("DELETE FROM fee_payments WHERE invoice_id IN ($idList)");
+        $conn->query("DELETE FROM student_transfer_requests WHERE invoice_id IN ($idList)");
+        $conn->query("DELETE FROM fee_invoices WHERE id IN ($idList)");
+    }
+    if (!empty($createdStudentIds)) {
+        $sidList = implode(',', array_map('intval', $createdStudentIds));
+        $conn->query("DELETE FROM student_transfer_requests WHERE student_id IN ($sidList)");
+        $conn->query("DELETE FROM student_admission_status_history WHERE student_id IN ($sidList)");
+        $conn->query("DELETE FROM student_admission_roll_history WHERE student_id IN ($sidList)");
+        $conn->query("DELETE FROM student_admissions WHERE student_id IN ($sidList)");
+        $conn->query("DELETE FROM students WHERE id IN ($sidList)");
+    }
+    if (!empty($createdLogIds)) {
+        $logList = implode(',', array_map('intval', $createdLogIds));
+        $conn->query("DELETE FROM admin_logs WHERE id IN ($logList)");
+    }
+    // Restore default transfer templates and fallback institution settings
+    $upsertOneOffTemplate('Admission Form Fee', 1000.00, 'Admission', 'Default admission form voucher fee');
+    $upsertOneOffTemplate('Shift Transfer Fee', 3000.00, 'Transfer', 'Default voucher generated when a student changes shift');
+    $conn->query("DELETE FROM fee_structures WHERE institution_id = 1 AND title = 'Technology Transfer Fee'");
+    $conn->query("UPDATE institutions SET lifecycle_shift_transfer_fee = 3000.00, lifecycle_technology_transfer_fee = 0.00 WHERE id = 1");
+    echo "Cleanup complete.\n";
+}

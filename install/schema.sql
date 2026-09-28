@@ -1012,6 +1012,8 @@ CREATE TABLE `global_attendance_settings` (
   `late_fee_grace_days` int(11) DEFAULT 0,
   `late_fee_enabled` tinyint(1) NOT NULL DEFAULT 0,
   `late_fee_apply_on_print` tinyint(1) NOT NULL DEFAULT 0,
+  `admission_collect_form_vouchers_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `admission_collect_shift_transfer_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `smsgate_username` varchar(100) DEFAULT NULL,
   `smsgate_password` text DEFAULT NULL,
   `smsgate_local_ip` varchar(50) DEFAULT NULL,
@@ -1265,6 +1267,8 @@ CREATE TABLE `institutions` (
   `challan_sequence_scope` enum('invoice','institution','year','session') NOT NULL DEFAULT 'invoice',
   `active_session_id` int(11) DEFAULT -1,
   `registration_fee` decimal(10,2) DEFAULT 0.00,
+  `lifecycle_shift_transfer_fee` decimal(10,2) NOT NULL DEFAULT 3000.00,
+  `lifecycle_technology_transfer_fee` decimal(10,2) NOT NULL DEFAULT 0.00,
   `bank_details` text DEFAULT NULL,
   `support_link` varchar(255) DEFAULT 'https://wa.me/923010020668',
   `is_registration_active` tinyint(1) DEFAULT 1,
@@ -1728,6 +1732,7 @@ CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
   `phone` varchar(40) DEFAULT NULL,
   `amount` decimal(12,2) NOT NULL DEFAULT 1000.00,
   `paid_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `payment_method` varchar(50) DEFAULT NULL,
   `status` enum('unpaid','paid','cancelled') NOT NULL DEFAULT 'unpaid',
   `issue_date` date NOT NULL,
   `due_date` date NOT NULL,
@@ -2396,6 +2401,7 @@ CREATE TABLE `students` (
   `ssc_marks_obtained` varchar(20) DEFAULT NULL,
   `ssc_total_marks` varchar(20) DEFAULT NULL,
   `ssc_grade` varchar(50) DEFAULT NULL,
+  `previous_academic_record_status` enum('complete','pending') NOT NULL DEFAULT 'pending',
   `docs_provisional_certificate` tinyint(1) NOT NULL DEFAULT 0,
   `docs_marks_sheet` tinyint(1) NOT NULL DEFAULT 0,
   `docs_photographs` tinyint(1) NOT NULL DEFAULT 0,
@@ -2411,7 +2417,7 @@ CREATE TABLE `students` (
   `enrollment_date` date DEFAULT NULL,
   `admission_type` enum('regular','direct_2nd_year','transfer','readmission') DEFAULT 'regular',
   `shift` enum('Morning','Evening','Weekend') DEFAULT 'Morning',
-  `status` enum('active','pending_payment','inactive','suspended','graduated') DEFAULT 'active',
+  `status` enum('active','pending_payment','pending_confirmation','inactive','suspended','graduated') DEFAULT 'active',
   `suspension_reason` text DEFAULT NULL,
   `username` varchar(50) DEFAULT NULL,
   `plain_password` varchar(255) DEFAULT NULL,
@@ -2506,6 +2512,7 @@ CREATE TABLE `student_promotion_history` (
   `to_section` varchar(50) DEFAULT NULL,
   `action_type` enum('promote','graduate','demo','readmit') DEFAULT 'promote',
   `session_id` int(11) DEFAULT NULL,
+  `technology_id` int(11) DEFAULT NULL,
   `promotion_date` timestamp NOT NULL DEFAULT current_timestamp(),
   `promoted_by` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -3535,7 +3542,8 @@ ALTER TABLE `students`
   ADD KEY `department_id` (`department_id`),
   ADD KEY `idx_inst_status` (`institution_id`,`status`),
   ADD KEY `fee_plan_id` (`fee_plan_id`),
-  ADD KEY `idx_inst_class_status` (`institution_id`,`class_name`,`status`);
+  ADD KEY `idx_inst_class_status` (`institution_id`,`class_name`,`status`),
+  ADD KEY `idx_students_inst_prev_acad` (`institution_id`,`previous_academic_record_status`);
 
 --
 -- Indexes for table `student_fee_allocations`
@@ -3552,7 +3560,8 @@ ALTER TABLE `student_fee_allocations`
 ALTER TABLE `student_promotion_history`
   ADD PRIMARY KEY (`id`),
   ADD KEY `institution_id` (`institution_id`),
-  ADD KEY `student_id` (`student_id`);
+  ADD KEY `student_id` (`student_id`),
+  ADD KEY `idx_sph_inst_tech` (`institution_id`,`technology_id`);
 
 --
 -- Indexes for table `subjects`
@@ -4600,6 +4609,41 @@ CREATE TABLE IF NOT EXISTS `student_admission_roll_history` (
   INDEX `idx_student` (`student_id`),
   CONSTRAINT `fk_sarh_inst_student` FOREIGN KEY (`institution_id`, `student_id`) REFERENCES `students` (`institution_id`, `id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_sarh_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+-- Table structure for table `student_transfer_requests`
+-- --------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS `student_transfer_requests` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `institution_id` INT NOT NULL,
+  `student_id` INT NOT NULL,
+  `admission_id` INT NOT NULL,
+  `invoice_id` INT NULL,
+  `transfer_type` VARCHAR(30) NOT NULL DEFAULT 'shift',
+  `old_shift` VARCHAR(20) NULL,
+  `new_shift` VARCHAR(20) NULL,
+  `old_roll_number` VARCHAR(50) NULL,
+  `new_roll_number` VARCHAR(50) NULL,
+  `effective_date` DATE NOT NULL,
+  `reason` VARCHAR(255) NULL,
+  `remarks` TEXT NULL,
+  `status` VARCHAR(30) NOT NULL DEFAULT 'pending_payment',
+  `requested_by_user_id` INT NULL,
+  `completed_by_user_id` INT NULL,
+  `completed_at` DATETIME NULL,
+  `pending_scope_key` TINYINT GENERATED ALWAYS AS (CASE WHEN `status` = 'pending_payment' THEN 1 ELSE NULL END) STORED,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY `idx_str_inst_status` (`institution_id`, `status`),
+  KEY `idx_str_inst_student` (`institution_id`, `student_id`),
+  KEY `idx_str_inst_admission` (`institution_id`, `admission_id`),
+  KEY `idx_str_inst_invoice` (`institution_id`, `invoice_id`),
+  UNIQUE KEY `uniq_str_pending_admission` (`institution_id`, `admission_id`, `transfer_type`, `pending_scope_key`),
+  CONSTRAINT `fk_str_inst_student` FOREIGN KEY (`institution_id`, `student_id`) REFERENCES `students` (`institution_id`, `id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_str_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_str_invoice` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------

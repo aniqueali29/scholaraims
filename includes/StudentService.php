@@ -23,6 +23,49 @@ class StudentService {
         $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
     }
 
+    private function normalizeConfiguredSection(string $className, string $section): string {
+        $section = trim($section);
+        $configured = [];
+
+        $stmt = $this->conn->prepare("
+            SELECT section
+            FROM academic_class_sections
+            WHERE institution_id = ?
+              AND class_name = ?
+              AND is_active = 1
+              AND section IS NOT NULL
+              AND section != ''
+            ORDER BY section ASC
+        ");
+        if ($stmt) {
+            $stmt->bind_param('is', $this->institutionId, $className);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $configured[] = trim((string)$row['section']);
+            }
+            $stmt->close();
+        }
+
+        if (empty($configured)) {
+            return $section !== '' ? $section : 'A';
+        }
+
+        foreach ($configured as $allowed) {
+            if (strcasecmp($allowed, $section) === 0) {
+                return $allowed;
+            }
+        }
+
+        foreach ($configured as $allowed) {
+            if (strcasecmp($allowed, 'A') === 0) {
+                return $allowed;
+            }
+        }
+
+        return $configured[0];
+    }
+
     /**
      * Centrally manages student account creation with uniqueness checks & retries
      */
@@ -230,7 +273,7 @@ class StudentService {
         $phone = self::normalizePhoneNumber((string)($postData['phone'] ?? ''));
         $parent_phone = self::normalizePhoneNumber((string)($postData['parent_phone'] ?? ''));
         $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
-        $section = trim($postData['section'] ?? '');
+        $section = $this->normalizeConfiguredSection($class_name, (string)($postData['section'] ?? ''));
         $shift = trim($postData['shift'] ?? 'Morning');
         $gender = trim($postData['gender'] ?? '');
         $dob = !empty($postData['dob']) ? $postData['dob'] : null;
@@ -253,6 +296,7 @@ class StudentService {
         $emailGeneratedInvoices = !empty($postData['email_generated_invoices']);
         $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
         $student_image = 'student_default.png';
+        $uploadedStudentImage = null;
 
         if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
             $shift = 'Morning';
@@ -409,7 +453,13 @@ class StudentService {
             }
         }
 
-        // Previous Academic / SSC validation
+        $isAdmissionFormSubmission = $this->hasAdmissionFormFieldInput($postData) || array_key_exists('previous_academic_record_status', $postData) || !empty($postData['require_placement']);
+        if ($isAdmissionFormSubmission) {
+            $academicValidation = $this->validatePreviousAcademicRecordStatus($postData, "Previous academic record is required unless marked pending. Please fill the required record fields or select 'Skip for now / Mark pending'.");
+            if ($academicValidation !== null) {
+                return $academicValidation;
+            }
+        }
         $sscPassingYear = trim((string)($postData['ssc_passing_year'] ?? ''));
         if ($sscPassingYear !== '') {
             $currentYear = (int)date('Y');
@@ -447,15 +497,6 @@ class StudentService {
             $shift = 'Morning';
         }
 
-        // Image Upload
-        if (!empty($fileData['student_image']['name']) && $fileData['student_image']['error'] === UPLOAD_ERR_OK) {
-            $imgValidation = validateImageUploadSecure($fileData['student_image']);
-            if (!$imgValidation['valid']) {
-                return ['status' => 'error', 'message' => $imgValidation['error']];
-            }
-            $student_image = $imgValidation['filename'];
-        }
-
         // Prepare Credential Policy
         require_once(__DIR__ . '/StudentCredentialService.php');
         $credSvc = new StudentCredentialService($this->conn, $this->institutionId);
@@ -472,6 +513,15 @@ class StudentService {
 
         if (!empty($roll_no) && (strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no))) {
             return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only, max 20 chars).'];
+        }
+
+        if (!empty($fileData['student_image']['name']) && $fileData['student_image']['error'] === UPLOAD_ERR_OK) {
+            $imgValidation = validateImageUploadSecure($fileData['student_image']);
+            if (!$imgValidation['valid']) {
+                return ['status' => 'error', 'message' => $imgValidation['error']];
+            }
+            $student_image = $imgValidation['filename'];
+            $uploadedStudentImage = $student_image;
         }
 
         $this->conn->begin_transaction();
@@ -637,13 +687,13 @@ class StudentService {
                         class_name, section, admission_type, shift, status,
                         admission_date, concession_type, legacy_source, legacy_import_key,
                         remarks
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 'direct_registration', ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'direct_registration', ?, ?)
                 ");
                 if (!$saStmt) {
                     throw new Exception('Unable to prepare student admission record: ' . $this->conn->error);
                 }
                 $saStmt->bind_param(
-                    "iissiiiissssssss",
+                    "iissiiiisssssssss",
                     $this->institutionId,
                     $student_id,
                     $roll_no,
@@ -656,6 +706,7 @@ class StudentService {
                     $section,
                     $admission_type,
                     $shift,
+                    $initialStatus,
                     $enrollment_date,
                     $concession_type,
                     $admKey,
@@ -674,15 +725,16 @@ class StudentService {
                         status_before, status_after, effective_date, reason, remarks,
                         new_roll_number, new_session_id, new_department_id, new_technology_id,
                         new_shift, new_admission_type, legacy_source
-                    ) VALUES (?, ?, ?, 'enroll', 'new', 'active', ?, 'Direct Student Registration', ?, ?, ?, ?, ?, ?, ?, 'direct_registration')
+                    ) VALUES (?, ?, ?, 'enroll', 'new', ?, ?, 'Direct Student Registration', ?, ?, ?, ?, ?, ?, ?, 'direct_registration')
                 ");
                 if ($shStmt) {
                     $histRemarks = "Concession: {$concession_type}";
                     $shStmt->bind_param(
-                        "iiisssiiiss",
+                        "iiissssiiiss",
                         $this->institutionId,
                         $student_id,
                         $newAdmissionId,
+                        $initialStatus,
                         $enrollment_date,
                         $histRemarks,
                         $roll_no,
@@ -746,6 +798,12 @@ class StudentService {
             ];
         } catch (Throwable $e) {
             $this->conn->rollback();
+            if (!empty($uploadedStudentImage)) {
+                $uploadedPath = dirname(__DIR__) . '/uploads/student_images/' . basename((string)$uploadedStudentImage);
+                if (is_file($uploadedPath)) {
+                    @unlink($uploadedPath);
+                }
+            }
             $msg = $e->getMessage();
             if (
                 str_starts_with($msg, 'Program ') ||
@@ -778,17 +836,24 @@ class StudentService {
         $phone = self::normalizePhoneNumber((string)($postData['phone'] ?? ''));
         $parent_phone = self::normalizePhoneNumber((string)($postData['parent_phone'] ?? ''));
         $class_name = substr(trim($postData['class_name'] ?? ''), 0, 50);
-        $section = trim($postData['section'] ?? '');
+        $section = $this->normalizeConfiguredSection($class_name, (string)($postData['section'] ?? ''));
+        $shift = trim((string)($postData['shift'] ?? ''));
         $gender = trim($postData['gender'] ?? '');
         $dob = !empty($postData['dob']) ? $postData['dob'] : null;
         $address = trim($postData['address'] ?? '');
         $cnic = substr(trim($postData['cnic'] ?? ''), 0, 20);
         $technology_id = !empty($postData['technology_id']) ? intval($postData['technology_id']) : null;
+        $studentSessionId = $this->activeSessionId;
+        $postedSessionId = !empty($postData['session_id']) ? (int)$postData['session_id'] : 0;
+        if ($postedSessionId > 0 && $this->sessionBelongsToInstitution($postedSessionId)) {
+            $studentSessionId = $postedSessionId;
+        }
+        $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
 
         if ($isRestrictedRole && $userTechId > 0) {
             $technology_id = $userTechId;
         }
-        $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+        $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $studentSessionId, $this->instTz);
         $rawAssignments = $postData['fee_plan_assignments'] ?? null;
         $legacyPlanId = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
         $assignments = $feePlanService->normalizeAssignments($rawAssignments, $legacyPlanId);
@@ -826,7 +891,7 @@ class StudentService {
         $chk->close();
 
         // Get current image & username
-        $curr = $this->conn->prepare("SELECT student_image, username FROM students WHERE id = ? AND institution_id = ?");
+        $curr = $this->conn->prepare("SELECT student_image, username, shift FROM students WHERE id = ? AND institution_id = ?");
         $curr->bind_param("ii", $student_id, $this->institutionId);
         $curr->execute();
         $currData = $curr->get_result()->fetch_assoc();
@@ -835,11 +900,54 @@ class StudentService {
 
         $student_image = $currData['student_image'];
         $username = $currData['username'];
+        if ($shift === '') {
+            $shift = trim((string)($currData['shift'] ?? 'Morning'));
+        }
+        if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
+            return ['status' => 'error', 'message' => 'Please select a valid Shift (Morning, Evening, or Weekend).'];
+        }
+        $uploadedStudentImage = null;
 
         if (!empty($fileData['student_image']['name']) && $fileData['student_image']['error'] === UPLOAD_ERR_OK) {
             $imgValidation = validateImageUploadSecure($fileData['student_image']);
-            if ($imgValidation['valid']) {
-                $student_image = $imgValidation['filename'];
+            if (!$imgValidation['valid']) {
+                return ['status' => 'error', 'message' => $imgValidation['error']];
+            }
+            $student_image = $imgValidation['filename'];
+            $uploadedStudentImage = $student_image;
+        }
+
+        $isAdmissionFormSubmission = $this->hasAdmissionFormFieldInput($postData) || array_key_exists('previous_academic_record_status', $postData);
+        if ($isAdmissionFormSubmission) {
+            $academicValidation = $this->validatePreviousAcademicRecordStatus($postData, "Previous academic record cannot be marked complete unless the required fields are filled. Please provide academic details or mark as pending.");
+            if ($academicValidation !== null) {
+                return $academicValidation;
+            }
+        }
+
+        $sscPassingYear = trim((string)($postData['ssc_passing_year'] ?? ''));
+        if ($sscPassingYear !== '') {
+            $currentYear = (int)date('Y');
+            if (!preg_match('/^\d{4}$/', $sscPassingYear) || (int)$sscPassingYear < 1950 || (int)$sscPassingYear > ($currentYear + 1)) {
+                return ['status' => 'error', 'message' => 'Passing year must be a 4-digit valid year (e.g. 2024).'];
+            }
+        }
+
+        $sscMarksObt = trim((string)($postData['ssc_marks_obtained'] ?? ''));
+        $sscMarksTot = trim((string)($postData['ssc_total_marks'] ?? ''));
+        if ($sscMarksObt !== '') {
+            if (!is_numeric($sscMarksObt) || (float)$sscMarksObt < 0) {
+                return ['status' => 'error', 'message' => 'Marks obtained must be a positive number.'];
+            }
+        }
+        if ($sscMarksTot !== '') {
+            if (!is_numeric($sscMarksTot) || (float)$sscMarksTot <= 0) {
+                return ['status' => 'error', 'message' => 'Total marks must be a positive number.'];
+            }
+        }
+        if ($sscMarksObt !== '' && $sscMarksTot !== '') {
+            if ((float)$sscMarksObt > (float)$sscMarksTot) {
+                return ['status' => 'error', 'message' => 'Marks obtained cannot exceed total marks.'];
             }
         }
 
@@ -847,7 +955,7 @@ class StudentService {
         try {
             $currFormNo = substr(trim((string)($this->getStudentAdmissionFormNo($student_id) ?? '')), 0, 50);
             $admissionVoucher = null;
-            if ($admission_form_no !== '') {
+            if ($admission_form_no !== '' && $admission_form_no !== $currFormNo) {
                 $voucherCheck = $this->validateAdmissionFormVoucher($admission_form_no, $student_id, true);
                 if (($voucherCheck['status'] ?? '') !== 'success') {
                     throw new Exception($voucherCheck['message'] ?? 'Admission form voucher is not valid.');
@@ -855,12 +963,12 @@ class StudentService {
                 $admissionVoucher = $voucherCheck['voucher'];
             }
 
-            $sql = "UPDATE students SET name=?, father_name=?, father_cnic=?, father_profession=?, religion=?, admission_form_no=?, email=?, phone=?, parent_phone=?, class_name=?, section=?, roll_no=?, gender=?, dob=?, address=?, cnic=?, technology_id=?, shift=?, fee_plan_id=?, student_image=? WHERE id=? AND institution_id=?";
+            $sql = "UPDATE students SET name=?, father_name=?, father_cnic=?, father_profession=?, religion=?, admission_form_no=?, session_id=?, email=?, phone=?, parent_phone=?, class_name=?, section=?, roll_no=?, gender=?, dob=?, address=?, cnic=?, technology_id=?, shift=?, fee_plan_id=?, enrollment_date=?, student_image=? WHERE id=? AND institution_id=?";
             $stmt = $this->conn->prepare($sql);
-            $stmt->bind_param("ssssssssssssssssisisii",
+            $stmt->bind_param("ssssssisssssssssssisisii",
                 $student_name, $father_name, $father_cnic, $father_profession, $religion, $admission_form_no,
-                $student_email, $phone, $parent_phone, $class_name, $section, $roll_no, $gender, $dob, $address, $cnic,
-                $technology_id, $shift, $fee_plan_id, $student_image, $student_id, $this->institutionId
+                $studentSessionId, $student_email, $phone, $parent_phone, $class_name, $section, $roll_no, $gender, $dob, $address, $cnic,
+                $technology_id, $shift, $fee_plan_id, $enrollment_date, $student_image, $student_id, $this->institutionId
             );
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error);
@@ -943,11 +1051,24 @@ class StudentService {
             return ['status' => 'success', 'message' => 'Student updated successfully!'];
         } catch (Throwable $e) {
             $this->conn->rollback();
+            if (!empty($uploadedStudentImage)) {
+                $uploadedPath = dirname(__DIR__) . '/uploads/student_images/' . basename((string)$uploadedStudentImage);
+                if (is_file($uploadedPath)) {
+                    @unlink($uploadedPath);
+                }
+            }
             return ['status' => 'error', 'message' => 'Update failed: ' . $e->getMessage()];
         }
     }
 
     private function normalizeAdmissionFormFields(array $postData): array {
+        $acadStatus = strtolower(trim((string)($postData['previous_academic_record_status'] ?? '')));
+        if (!empty($postData['skip_previous_academic'])) {
+            $acadStatus = 'pending';
+        }
+        if (!in_array($acadStatus, ['complete', 'pending'], true)) {
+            $acadStatus = 'complete';
+        }
         return [
             'nationality' => substr(trim((string)($postData['nationality'] ?? '')), 0, 50),
             'place_of_birth' => substr(trim((string)($postData['place_of_birth'] ?? '')), 0, 100),
@@ -962,11 +1083,39 @@ class StudentService {
             'ssc_marks_obtained' => substr(trim((string)($postData['ssc_marks_obtained'] ?? '')), 0, 20),
             'ssc_total_marks' => substr(trim((string)($postData['ssc_total_marks'] ?? '')), 0, 20),
             'ssc_grade' => substr(trim((string)($postData['ssc_grade'] ?? '')), 0, 50),
+            'previous_academic_record_status' => $acadStatus,
             'docs_provisional_certificate' => !empty($postData['docs_provisional_certificate']) ? 1 : 0,
             'docs_marks_sheet' => !empty($postData['docs_marks_sheet']) ? 1 : 0,
             'docs_photographs' => !empty($postData['docs_photographs']) ? 1 : 0,
             'docs_cnic_bform' => !empty($postData['docs_cnic_bform']) ? 1 : 0,
             'docs_migration_certificate' => !empty($postData['docs_migration_certificate']) ? 1 : 0,
+        ];
+    }
+
+    private function validatePreviousAcademicRecordStatus(array $postData, string $message): ?array {
+        $acadStatusInput = strtolower(trim((string)($postData['previous_academic_record_status'] ?? '')));
+        $isSkippedPending = (!empty($postData['skip_previous_academic']) || $acadStatusInput === 'pending');
+        if ($isSkippedPending) {
+            return null;
+        }
+
+        foreach ($this->requiredPreviousAcademicRecordFields() as $field) {
+            if (trim((string)($postData[$field] ?? '')) === '') {
+                return ['status' => 'error', 'message' => $message];
+            }
+        }
+
+        return null;
+    }
+
+    private function requiredPreviousAcademicRecordFields(): array {
+        return [
+            'ssc_exam_passed',
+            'ssc_board',
+            'ssc_roll_no',
+            'ssc_passing_year',
+            'ssc_marks_obtained',
+            'ssc_total_marks',
         ];
     }
 
@@ -976,6 +1125,7 @@ class StudentService {
             'domicile_province', 'domicile_district', 'domicile_town',
             'ssc_exam_passed', 'ssc_board', 'ssc_roll_no', 'ssc_passing_year',
             'ssc_marks_obtained', 'ssc_total_marks', 'ssc_grade',
+            'previous_academic_record_status', 'skip_previous_academic',
             'docs_provisional_certificate', 'docs_marks_sheet', 'docs_photographs',
             'docs_cnic_bform', 'docs_migration_certificate',
         ] as $field) {
@@ -993,6 +1143,7 @@ class StudentService {
                 domicile_province = ?, domicile_district = ?, domicile_town = ?,
                 ssc_exam_passed = ?, ssc_board = ?, ssc_roll_no = ?, ssc_passing_year = ?,
                 ssc_marks_obtained = ?, ssc_total_marks = ?, ssc_grade = ?,
+                previous_academic_record_status = ?,
                 docs_provisional_certificate = ?, docs_marks_sheet = ?, docs_photographs = ?,
                 docs_cnic_bform = ?, docs_migration_certificate = ?
             WHERE id = ? AND institution_id = ?
@@ -1001,7 +1152,7 @@ class StudentService {
             throw new RuntimeException('Unable to prepare admission form fields: ' . $this->conn->error);
         }
         $stmt->bind_param(
-            "sssssssssssssiiiiiii",
+            "ssssssssssssssiiiiiii",
             $fields['nationality'],
             $fields['place_of_birth'],
             $fields['permanent_address'],
@@ -1015,6 +1166,7 @@ class StudentService {
             $fields['ssc_marks_obtained'],
             $fields['ssc_total_marks'],
             $fields['ssc_grade'],
+            $fields['previous_academic_record_status'],
             $fields['docs_provisional_certificate'],
             $fields['docs_marks_sheet'],
             $fields['docs_photographs'],
@@ -1272,7 +1424,7 @@ class StudentService {
      * Bulk Status Update
      */
     public function bulkStatusUpdate(array $selectedIds, string $statusVal, string $reason, string $userEmail): array {
-        $validStatuses = ['active', 'pending_payment', 'suspended', 'graduated'];
+        $validStatuses = ['active', 'pending_payment', 'pending_confirmation', 'suspended', 'graduated'];
         if (!in_array($statusVal, $validStatuses)) return ['status' => 'error', 'message' => 'Invalid status'];
         if (empty($selectedIds)) return ['status' => 'error', 'message' => 'No students selected'];
 
@@ -1284,6 +1436,19 @@ class StudentService {
 
         $this->conn->begin_transaction();
         try {
+            if ($statusVal === 'active') {
+                $guardSql = "SELECT COUNT(*) AS blocked_count FROM students WHERE id IN ($placeholders) AND institution_id = ? AND status = 'pending_payment'";
+                $guard = $this->conn->prepare($guardSql);
+                $guardParams = array_merge($cleanIds, [$this->institutionId]);
+                $guard->bind_param($types . 'i', ...$guardParams);
+                $guard->execute();
+                $blockedCount = (int)($guard->get_result()->fetch_assoc()['blocked_count'] ?? 0);
+                $guard->close();
+                if ($blockedCount > 0) {
+                    throw new Exception('Pending payment students cannot be activated before fee collection.');
+                }
+            }
+
             $sql = "UPDATE students SET status = ? WHERE id IN ($placeholders) AND institution_id = ?";
             $stmt = $this->conn->prepare($sql);
             $bindParams = array_merge([$statusVal], $cleanIds, [$this->institutionId]);
@@ -1292,9 +1457,11 @@ class StudentService {
             $stmt->close();
 
             // Sync user accounts blocked status
-            $isBlocked = in_array($statusVal, ['pending_payment', 'suspended'], true) ? 1 : 0;
+            $isBlocked = in_array($statusVal, ['pending_payment', 'pending_confirmation', 'suspended'], true) ? 1 : 0;
             if ($statusVal === 'pending_payment' && trim($reason) === '') {
                 $reason = 'Admission pending first fee payment.';
+            } elseif ($statusVal === 'pending_confirmation' && trim($reason) === '') {
+                $reason = 'Admission payment received. Awaiting final admission confirmation.';
             }
             $u_sql = "UPDATE users u JOIN students s ON u.username = s.username
                       SET u.blocked = ?, u.suspension_reason = ?
@@ -1305,12 +1472,109 @@ class StudentService {
             $u_stmt->execute();
             $u_stmt->close();
 
+            if (in_array($statusVal, ['active', 'pending_payment', 'pending_confirmation'], true)) {
+                $sa_sql = "UPDATE student_admissions
+                           SET status = ?
+                           WHERE student_id IN ($placeholders)
+                             AND institution_id = ?
+                             AND status IN ('active', 'pending_payment', 'pending_confirmation')";
+                $sa_stmt = $this->conn->prepare($sa_sql);
+                $sa_params = array_merge([$statusVal], $cleanIds, [$this->institutionId]);
+                $sa_stmt->bind_param('s' . $types . 'i', ...$sa_params);
+                $sa_stmt->execute();
+                $sa_stmt->close();
+            }
+
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_STATUS", "Updated status to '$statusVal' for " . count($cleanIds) . " students");
             $this->conn->commit();
             return ['status' => 'success', 'message' => "Updated status for " . count($cleanIds) . " students."];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Bulk update failed: ' . $e->getMessage()];
+        }
+    }
+
+    public function confirmAdmission(int $studentId, int $userId, string $userEmail): array {
+        if ($studentId <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid student.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("
+                SELECT s.id, s.name, s.username, s.status, sa.id AS admission_id, sa.status AS admission_status
+                FROM students s
+                LEFT JOIN student_admissions sa ON sa.id = (
+                    SELECT sa2.id
+                    FROM student_admissions sa2
+                    WHERE sa2.student_id = s.id
+                      AND sa2.institution_id = s.institution_id
+                    ORDER BY (sa2.status = 'pending_confirmation') DESC, (sa2.status = 'active') DESC, sa2.id DESC
+                    LIMIT 1
+                )
+                WHERE s.id = ? AND s.institution_id = ?
+                FOR UPDATE
+            ");
+            $stmt->bind_param('ii', $studentId, $this->institutionId);
+            $stmt->execute();
+            $student = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$student) {
+                throw new Exception('Student not found.');
+            }
+            if (($student['status'] ?? '') !== 'pending_confirmation') {
+                throw new Exception('Only students awaiting final admission confirmation can be confirmed.');
+            }
+            if (empty($student['admission_id']) || ($student['admission_status'] ?? '') !== 'pending_confirmation') {
+                throw new Exception('Admission lifecycle is not ready for final confirmation.');
+            }
+
+            $upd = $this->conn->prepare("UPDATE students SET status = 'active' WHERE id = ? AND institution_id = ? AND status = 'pending_confirmation'");
+            $upd->bind_param('ii', $studentId, $this->institutionId);
+            $upd->execute();
+            if ($upd->affected_rows !== 1) {
+                throw new Exception('Student confirmation failed. Please refresh and try again.');
+            }
+            $upd->close();
+
+            $admId = (int)$student['admission_id'];
+            $adm = $this->conn->prepare("UPDATE student_admissions SET status = 'active', updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = 'pending_confirmation'");
+            $adm->bind_param('iii', $userId, $admId, $this->institutionId);
+            $adm->execute();
+            if ($adm->affected_rows !== 1) {
+                throw new Exception('Admission confirmation failed. Please refresh and try again.');
+            }
+            $adm->close();
+
+            if (!empty($student['username'])) {
+                $blocked = 0;
+                $reason = null;
+                $userStmt = $this->conn->prepare("UPDATE users SET blocked = ?, suspension_reason = ? WHERE username = ? AND institution_id = ?");
+                $userStmt->bind_param('issi', $blocked, $reason, $student['username'], $this->institutionId);
+                $userStmt->execute();
+                $userStmt->close();
+            }
+
+            $today = (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
+            $hist = $this->conn->prepare("
+                INSERT INTO student_admission_status_history (
+                    institution_id, student_id, admission_id, action_type,
+                    status_before, status_after, effective_date, reason, remarks,
+                    changed_by_user_id
+                ) VALUES (?, ?, ?, 'confirm_admission', 'pending_confirmation', 'active', ?, 'Final admission confirmation after fee collection', 'Confirmed from admission desk', ?)
+            ");
+            $hist->bind_param('iiisi', $this->institutionId, $studentId, $admId, $today, $userId);
+            $hist->execute();
+            $hist->close();
+
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_ADMISSION_CONFIRMED", "Final admission confirmed: " . ($student['name'] ?? $studentId));
+            $this->conn->commit();
+
+            return ['status' => 'success', 'message' => 'Admission confirmed successfully.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
         }
     }
 
@@ -1432,113 +1696,21 @@ class StudentService {
     }
 
     /**
-     * Bulk Promotion
+     * Bulk Promotion (Delegated to PromotionService for authoritative validation & history)
      */
-    public function bulkPromote(array $selectedIds, string $promoteType, ?string $targetClass, ?string $targetSection, ?int $targetSessionId, string $userEmail): array {
-        $cleanIds = array_filter(array_map('intval', $selectedIds), fn($id) => $id > 0);
-        if (empty($cleanIds)) return ['status' => 'error', 'message' => 'No students selected'];
-
-        // Strict tenant-scoping: target academic session must belong to this institution
-        if ($promoteType !== 'graduate') {
-            if (!$targetSessionId) {
-                return ['status' => 'error', 'message' => 'Target academic session is required.'];
-            }
-            $sessStmt = $this->conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
-            $sessStmt->bind_param("ii", $targetSessionId, $this->institutionId);
-            $sessStmt->execute();
-            $validSession = $sessStmt->get_result()->num_rows === 1;
-            $sessStmt->close();
-
-            if (!$validSession) {
-                return ['status' => 'error', 'message' => 'Invalid target academic session.'];
-            }
-        }
-
-        $promotedBy = null;
-        if (!empty($userEmail)) {
-            $uStmt = $this->conn->prepare("SELECT id FROM users WHERE email = ? AND institution_id = ? LIMIT 1");
-            if ($uStmt) {
-                $uStmt->bind_param("si", $userEmail, $this->institutionId);
-                $uStmt->execute();
-                $uRow = $uStmt->get_result()->fetch_assoc();
-                if ($uRow) $promotedBy = (int)$uRow['id'];
-                $uStmt->close();
-            }
-        }
-
-        $this->conn->begin_transaction();
-        try {
-            $ins_log = $this->conn->prepare("INSERT INTO student_promotion_history (institution_id, student_id, from_class, from_section, to_class, to_section, action_type, session_id, promoted_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            if (!$ins_log) {
-                throw new RuntimeException("Failed to prepare promotion log query: " . $this->conn->error);
-            }
-            $successCount = 0;
-
-            foreach ($cleanIds as $sId) {
-                $cur = $this->conn->prepare("SELECT class_name, section, status FROM students WHERE id = ? AND institution_id = ? FOR UPDATE");
-                $cur->bind_param("ii", $sId, $this->institutionId);
-                $cur->execute();
-                $sData = $cur->get_result()->fetch_assoc();
-                $cur->close();
-
-                if (!$sData) continue;
-
-                $fromClass = $sData['class_name'];
-                $fromSection = $sData['section'];
-                $promoSessionId = $targetSessionId;
-
-                if ($promoteType === 'graduate') {
-                    $upd = $this->conn->prepare("UPDATE students SET status = 'graduated' WHERE id = ? AND institution_id = ?");
-                    $upd->bind_param("ii", $sId, $this->institutionId);
-                    $upd->execute();
-                    $upd->close();
-
-                    $act = 'graduate';
-                    $toC = 'Alumni';
-                    $toS = '';
-                    $promoSessionId = null;
-                } elseif ($promoteType === 'readmit') {
-                    $upd = $this->conn->prepare("UPDATE students SET status = 'active', class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
-                    $upd->bind_param("ssiii", $targetClass, $targetSection, $targetSessionId, $sId, $this->institutionId);
-                    $upd->execute();
-                    $upd->close();
-
-                    $act = 'readmit';
-                    $toC = $targetClass;
-                    $toS = $targetSection;
-                } elseif ($promoteType === 'demo') {
-                    $upd = $this->conn->prepare("UPDATE students SET class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
-                    $upd->bind_param("ssiii", $targetClass, $targetSection, $targetSessionId, $sId, $this->institutionId);
-                    $upd->execute();
-                    $upd->close();
-
-                    $act = 'demo';
-                    $toC = $targetClass;
-                    $toS = $targetSection;
-                } else {
-                    $upd = $this->conn->prepare("UPDATE students SET status = 'active', class_name = ?, section = ?, session_id = ? WHERE id = ? AND institution_id = ?");
-                    $upd->bind_param("ssiii", $targetClass, $targetSection, $targetSessionId, $sId, $this->institutionId);
-                    $upd->execute();
-                    $upd->close();
-
-                    $act = 'promote';
-                    $toC = $targetClass;
-                    $toS = $targetSection;
-                }
-
-                $ins_log->bind_param("iisssssii", $this->institutionId, $sId, $fromClass, $fromSection, $toC, $toS, $act, $promoSessionId, $promotedBy);
-                $ins_log->execute();
-                $successCount++;
-            }
-            $ins_log->close();
-
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_PROMOTE", "Processed promotion/graduation for $successCount students");
-            $this->conn->commit();
-            return ['status' => 'success', 'message' => "Successfully processed $successCount students."];
-        } catch (Throwable $e) {
-            $this->conn->rollback();
-            return ['status' => 'error', 'message' => 'Promotion failed: ' . $e->getMessage()];
-        }
+    public function bulkPromote(
+        array $selectedIds,
+        string $promoteType,
+        ?string $targetClass,
+        ?string $targetSection,
+        ?int $targetSessionId,
+        string $userEmail,
+        ?array $userTechIds = [],
+        bool $isRestrictedRole = false
+    ): array {
+        require_once __DIR__ . '/PromotionService.php';
+        $promoSvc = new PromotionService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+        return $promoSvc->applyPromotion($selectedIds, $promoteType, $targetClass, $targetSection, $targetSessionId, $userEmail, $userTechIds, $isRestrictedRole);
     }
 
     /**
@@ -1983,7 +2155,13 @@ class StudentService {
                     if ($hasLifecycle) {
                         $resolvedDeptId = (int)($dept_id ?? 0);
                         if ($resolvedDeptId <= 0 && !empty($tech_id)) {
-                            $dLookup = $this->conn->prepare("SELECT dept_id FROM technologies WHERE id = ? AND institution_id = ? LIMIT 1");
+                            $dLookup = $this->conn->prepare("
+                                SELECT t.dept_id
+                                FROM technologies t
+                                JOIN departments d ON d.id = t.dept_id
+                                WHERE t.id = ? AND d.institution_id = ?
+                                LIMIT 1
+                            ");
                             if ($dLookup) {
                                 $dLookup->bind_param("ii", $tech_id, $this->institutionId);
                                 $dLookup->execute();
@@ -2021,13 +2199,13 @@ class StudentService {
                                 class_name, section, admission_type, shift, status,
                                 admission_date, concession_type, legacy_source, legacy_import_key,
                                 remarks
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, 'csv_import', ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'csv_import', ?, ?)
                         ");
                         if (!$saStmt) {
                             throw new Exception('Unable to prepare imported admission record: ' . $this->conn->error);
                         }
                         $saStmt->bind_param(
-                            "iissiiiissssssss",
+                            "iissiiiisssssssss",
                             $this->institutionId,
                             $studentId,
                             $roll,
@@ -2040,6 +2218,7 @@ class StudentService {
                             $sec,
                             $admissionType,
                             $shift,
+                            $initialStatus,
                             $en_date,
                             $concession_type,
                             $admKey,
@@ -2057,15 +2236,16 @@ class StudentService {
                                 status_before, status_after, effective_date, reason, remarks,
                                 new_roll_number, new_session_id, new_department_id, new_technology_id,
                                 new_shift, new_admission_type, legacy_source
-                            ) VALUES (?, ?, ?, 'enroll', 'new', 'active', ?, 'CSV Student Import', ?, ?, ?, ?, ?, ?, ?, 'csv_import')
+                            ) VALUES (?, ?, ?, 'enroll', 'new', ?, ?, 'CSV Student Import', ?, ?, ?, ?, ?, ?, ?, 'csv_import')
                         ");
                         if ($shStmt) {
                             $histRemarks = "Concession: {$concession_type}";
                             $shStmt->bind_param(
-                                "iiisssiiiss",
+                                "iiissssiiiss",
                                 $this->institutionId,
                                 $studentId,
                                 $newAdmissionId,
+                                $initialStatus,
                                 $en_date,
                                 $histRemarks,
                                 $roll,
@@ -2370,7 +2550,7 @@ class StudentService {
                 if ($selectedSessionIsActive) {
                     $where .= " AND sa_scope.status = 'active'";
                 }
-            } elseif ($sessionScopedLifecycle && $status_filter === 'pending_payment') {
+            } elseif ($sessionScopedLifecycle && in_array($status_filter, ['pending_payment', 'pending_confirmation'], true)) {
                 $where .= " AND (students.status = ? OR sa_scope.status = ?)";
                 array_push($params, $status_filter, $status_filter);
                 $types .= 'ss';
@@ -2415,6 +2595,14 @@ class StudentService {
                     $types .= 's';
                 }
             }
+        }
+
+        // Previous Academic Record status filter (complete vs pending)
+        $academic_record_filter = strtolower(trim((string)($filters['academic_record'] ?? 'all')));
+        if ($academic_record_filter === 'pending') {
+            $where .= " AND students.previous_academic_record_status = 'pending'";
+        } elseif ($academic_record_filter === 'complete') {
+            $where .= " AND (students.previous_academic_record_status = 'complete' OR students.previous_academic_record_status IS NULL)";
         }
 
         if ($use_multi_tech) {

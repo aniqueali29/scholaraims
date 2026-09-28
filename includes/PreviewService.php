@@ -7,6 +7,8 @@
 require_once(__DIR__ . '/FeeService.php');
 require_once(__DIR__ . '/HomeworkService.php');
 require_once(__DIR__ . '/AdmissionFormVoucherService.php');
+require_once(__DIR__ . '/AdmissionReportsService.php');
+require_once(__DIR__ . '/PerformanceService.php');
 
 class PreviewService {
     private mysqli $conn;
@@ -775,22 +777,7 @@ class PreviewService {
             return null;
         }
 
-        $stmt = $this->conn->prepare("
-            SELECT s.*, t.name AS technology_name, d.name AS department_name, sess.session_name
-            FROM students s
-            LEFT JOIN technologies t ON s.technology_id = t.id
-            LEFT JOIN departments d ON t.dept_id = d.id AND d.institution_id = s.institution_id
-            LEFT JOIN academic_sessions sess ON s.session_id = sess.id AND sess.institution_id = s.institution_id
-            WHERE s.id = ? AND s.institution_id = ?
-            LIMIT 1
-        ");
-        if (!$stmt) {
-            return null;
-        }
-        $stmt->bind_param("ii", $studentId, $this->institutionId);
-        $stmt->execute();
-        $student = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+        $student = PerformanceService::getStudentDossierProfile($this->conn, $studentId, $this->institutionId);
         if (!$student) {
             return null;
         }
@@ -810,9 +797,8 @@ class PreviewService {
         $yesNo = static fn($value): string => !empty($value) ? 'Yes' : 'No';
 
         $rows = [];
-        $add = static function(string $section, string $field, $value) use (&$rows, $clean): void {
+        $add = static function(string $_section, string $field, $value) use (&$rows, $clean): void {
             $rows[] = [
-                'section' => $section,
                 'field' => $field,
                 'value' => $clean($value),
             ];
@@ -850,6 +836,8 @@ class PreviewService {
         $add('Admission & Program Record', 'Concession / Scholarship', $student['concession_type'] ?? 'None');
         $add('Admission & Program Record', 'Status', $student['status'] ?? '');
 
+        $acadStatus = (strtolower(trim((string)($student['previous_academic_record_status'] ?? 'complete'))) === 'pending') ? 'Pending' : 'Complete';
+        $add('Previous Academic Record', 'Record Status', $acadStatus);
         $add('Previous Academic Record', 'Exam Passed', $student['ssc_exam_passed'] ?? '');
         $add('Previous Academic Record', 'Board', $student['ssc_board'] ?? '');
         $add('Previous Academic Record', 'Roll / Seat No', $student['ssc_roll_no'] ?? '');
@@ -864,11 +852,18 @@ class PreviewService {
         $add('Documents Submitted', 'CNIC / Form-B', $yesNo($student['docs_cnic_bform'] ?? 0));
         $add('Documents Submitted', 'Migration Certificate', $yesNo($student['docs_migration_certificate'] ?? 0));
 
-        $columns = [
-            ['key' => 'section', 'label' => 'Section'],
-            ['key' => 'field', 'label' => 'Field'],
-            ['key' => 'value', 'label' => 'Value'],
-        ];
+        $recordColumns = [];
+        $recordRow = [];
+        foreach ($rows as $index => $row) {
+            $key = 'field_' . $index;
+            $recordColumns[] = [
+                'key' => $key,
+                'label' => $row['field'],
+            ];
+            $recordRow[$key] = $row['value'];
+        }
+        $columns = $recordColumns;
+        $rows = [$recordRow];
 
         $fileKey = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string)($student['roll_no'] ?: $student['username'] ?: $studentId));
         return [
@@ -1133,7 +1128,7 @@ class PreviewService {
 
         $user_role = strtolower($_SESSION['role'] ?? '');
         $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
-        $user_tech_ids = DepartmentService::getUserTechnologyIds($this->conn, $_SESSION['user_id'] ?? null);
+        $user_tech_ids = DepartmentService::getUserTechnologyIds($this->conn, (int)($_SESSION['user_id'] ?? 0));
 
         $filterData = $studentService->getStudentsPaginated([
             'class' => $params['class'] ?? '',
@@ -1274,6 +1269,7 @@ class PreviewService {
             return preg_match('/^[=\+\-\@\t\r]/', $value) ? "'" . $value : $value;
         };
 
+        $matchingRecords = $service->count($filters);
         $rows = $service->list($filters, 1, 2000);
         $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
         $totalAmount = 0.0;
@@ -1319,6 +1315,15 @@ class PreviewService {
             ? trim((string)($filters['date_from'] ?: 'Start')) . ' to ' . trim((string)($filters['date_to'] ?: 'Today'))
             : 'All dates';
 
+        $summaryCards = [
+            ['label' => 'Vouchers', 'value' => number_format(count($exportRows))],
+            ['label' => 'Total Amount', 'value' => $currency . ' ' . number_format($totalAmount, 2)],
+            ['label' => 'Paid Amount', 'value' => $currency . ' ' . number_format($paidAmount, 2), 'class' => 'text-positive'],
+        ];
+        if ($matchingRecords > count($exportRows)) {
+            $summaryCards[] = ['label' => 'Export Rows', 'value' => number_format(count($exportRows)) . ' of ' . number_format($matchingRecords)];
+        }
+
         return [
             'source' => 'admission_form_vouchers',
             'doc_type' => $docType,
@@ -1329,14 +1334,12 @@ class PreviewService {
             'columns' => $columns,
             'rows' => $exportRows,
             'total_records' => count($exportRows),
-            'summary_cards' => [
-                ['label' => 'Vouchers', 'value' => number_format(count($exportRows))],
-                ['label' => 'Total Amount', 'value' => $currency . ' ' . number_format($totalAmount, 2)],
-                ['label' => 'Paid Amount', 'value' => $currency . ' ' . number_format($paidAmount, 2), 'class' => 'text-positive'],
-            ],
+            'summary_cards' => $summaryCards,
             'metrics' => [
                 'total_amount' => $totalAmount,
                 'paid_amount' => $paidAmount,
+                'matching_records' => $matchingRecords,
+                'exported_records' => count($exportRows),
             ],
             'pdf_columns' => [
                 ['key' => 'voucher_no', 'label' => 'Voucher'],
@@ -1352,151 +1355,17 @@ class PreviewService {
     }
 
     private function resolveAdmissionReportsData(string $docType, array $params, string $institutionName): array {
-        $today = new DateTime('now', $this->timezone);
-        $safeDate = function($value, string $fallback): string {
-            $value = trim((string)$value);
-            $dt = DateTime::createFromFormat('Y-m-d', $value, $this->timezone);
-            return $dt ? $dt->format('Y-m-d') : $fallback;
-        };
-
-        $dateTo = $safeDate($params['date_to'] ?? '', $today->format('Y-m-d'));
-        $dateFrom = $safeDate($params['date_from'] ?? '', (new DateTime($dateTo, $this->timezone))->modify('first day of this month')->format('Y-m-d'));
-        if ($dateFrom > $dateTo) {
-            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
-        }
-
-        $sessionId = (int)($params['session_id'] ?? ($this->activeSessionId ?: 0));
-        $technologyId = (int)($params['technology_id'] ?? 0);
-        $status = trim((string)($params['status'] ?? 'all'));
-        $validStatuses = ['all', 'pending_admission', 'admitted', 'unpaid', 'cancelled'];
-        if (!in_array($status, $validStatuses, true)) {
-            $status = 'all';
-        }
-
-        $fetchOne = function(string $sql, string $types, array $binds): array {
-            $stmt = $this->conn->prepare($sql);
-            if (!$stmt) {
-                return [];
-            }
-            if ($types !== '') {
-                $stmt->bind_param($types, ...$binds);
-            }
-            $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc() ?: [];
-            $stmt->close();
-            return $row;
-        };
-
-        $fetchAll = function(string $sql, string $types, array $binds): array {
-            $stmt = $this->conn->prepare($sql);
-            if (!$stmt) {
-                return [];
-            }
-            if ($types !== '') {
-                $stmt->bind_param($types, ...$binds);
-            }
-            $stmt->execute();
-            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-            $stmt->close();
-            return $rows;
-        };
-
-        $statusLabel = static function(string $stage): string {
-            return match ($stage) {
-                'pending_admission' => 'Form Sold - Pending Admission',
-                'admitted' => 'Admitted',
-                'unpaid' => 'Unpaid / Ghosted',
-                'cancelled' => 'Cancelled',
-                default => 'All Status',
-            };
-        };
-
-        $selectedProgramName = 'All Programs';
-        if ($technologyId > 0) {
-            $programRow = $fetchOne(
-                "SELECT t.name
-                 FROM technologies t
-                 JOIN departments d ON d.id = t.dept_id AND d.institution_id = ?
-                 WHERE t.id = ?
-                 LIMIT 1",
-                'ii',
-                [$this->institutionId, $technologyId]
-            );
-            $selectedProgramName = (string)($programRow['name'] ?? 'Selected Program');
-        }
-
-        $voucherWhere = ['v.institution_id = ?', 'v.issue_date BETWEEN ? AND ?'];
-        $voucherTypes = 'iss';
-        $voucherParams = [$this->institutionId, $dateFrom, $dateTo];
-        if ($sessionId > 0) {
-            $voucherWhere[] = 'v.session_id = ?';
-            $voucherTypes .= 'i';
-            $voucherParams[] = $sessionId;
-        }
-        if ($technologyId > 0) {
-            $voucherWhere[] = 'v.technology_id = ?';
-            $voucherTypes .= 'i';
-            $voucherParams[] = $technologyId;
-        }
-        $statusCondition = match ($status) {
-            'pending_admission' => "v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0)",
-            'admitted' => "v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0",
-            'unpaid' => "v.status = 'unpaid'",
-            'cancelled' => "v.status = 'cancelled'",
-            default => ''
-        };
-        if ($statusCondition !== '') {
-            $voucherWhere[] = $statusCondition;
-        }
-        $voucherWhereSql = implode(' AND ', $voucherWhere);
-
-        $voucherTotals = $fetchOne(
-            "SELECT COUNT(*) AS total_vouchers,
-                    SUM(CASE WHEN v.status != 'cancelled' THEN 1 ELSE 0 END) AS active_forms_issued,
-                    SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS paid_vouchers,
-                    SUM(CASE WHEN v.status = 'unpaid' THEN 1 ELSE 0 END) AS unpaid_ghosted,
-                    SUM(CASE WHEN v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0) THEN 1 ELSE 0 END) AS pending_followup,
-                    SUM(CASE WHEN v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0 THEN 1 ELSE 0 END) AS converted_vouchers,
-                    COALESCE(SUM(CASE WHEN v.status = 'paid' THEN v.paid_amount ELSE 0 END), 0) AS paid_amount
-             FROM admission_form_vouchers v
-             WHERE {$voucherWhereSql}",
-            $voucherTypes,
-            $voucherParams
-        );
-
-        $voucherRows = $fetchAll(
-            "SELECT
-                    v.issue_date,
-                    v.voucher_no,
-                    v.candidate_name,
-                    v.father_name,
-                    v.phone,
-                    CASE WHEN td.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name,
-                    v.status AS raw_status,
-                    v.student_id,
-                    v.amount,
-                    v.paid_amount,
-                    s.roll_no AS linked_roll_no,
-                    CASE
-                        WHEN v.status = 'cancelled' THEN 'Cancelled'
-                        WHEN v.status = 'unpaid' THEN 'Unpaid / Ghosted'
-                        WHEN v.status = 'paid' AND (v.student_id IS NULL OR v.student_id = 0) THEN 'Form Sold - Pending Admission'
-                        ELSE 'Admitted'
-                    END AS funnel_status
-             FROM admission_form_vouchers v
-             LEFT JOIN technologies t ON t.id = v.technology_id
-             LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
-             LEFT JOIN students s ON s.id = v.student_id AND s.institution_id = v.institution_id
-             WHERE {$voucherWhereSql}
-             ORDER BY v.issue_date DESC, v.id DESC
-             LIMIT 2000",
-            $voucherTypes,
-            $voucherParams
-        );
+        $service = new AdmissionReportsService($this->conn, $this->institutionId, $this->activeSessionId, $this->timezone);
+        $report = $service->build($params + ['limit' => 2000]);
+        $dateFrom = $report['date_from'];
+        $dateTo = $report['date_to'];
+        $status = $report['status_filter'];
+        $dateBasisLabel = ($report['date_basis'] ?? 'issue') === 'payment' ? 'Payment Date' : 'Issue Date';
+        $selectedProgramName = (string)($report['selected_program_name'] ?? 'All Programs');
 
         $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
         $rows = [];
-        foreach ($voucherRows as $row) {
+        foreach ($report['actionableLeads'] as $row) {
             $rows[] = [
                 'issue_date' => $row['issue_date'] ?? '',
                 'voucher_no' => $row['voucher_no'] ?? '',
@@ -1504,7 +1373,7 @@ class PreviewService {
                 'father_name' => $row['father_name'] ?? '',
                 'phone' => $row['phone'] ?? '',
                 'program_name' => $row['program_name'] ?? 'Not Selected',
-                'status' => $row['funnel_status'] ?? '',
+                'status' => AdmissionReportsService::statusLabel((string)($row['funnel_status'] ?? '')),
                 'amount' => (float)($row['amount'] ?? 0),
                 'paid_amount' => (float)($row['paid_amount'] ?? 0),
                 'linked_roll_no' => $row['linked_roll_no'] ?? '',
@@ -1512,7 +1381,7 @@ class PreviewService {
         }
 
         $columns = [
-            ['key' => 'issue_date', 'label' => 'Date', 'type' => 'date'],
+            ['key' => 'issue_date', 'label' => 'Issue Date', 'type' => 'date'],
             ['key' => 'voucher_no', 'label' => 'Voucher No'],
             ['key' => 'candidate_name', 'label' => 'Candidate'],
             ['key' => 'father_name', 'label' => 'Father Name'],
@@ -1524,7 +1393,7 @@ class PreviewService {
             ['key' => 'linked_roll_no', 'label' => 'Roll No'],
         ];
         $pdfColumns = [
-            ['key' => 'issue_date', 'label' => 'Date', 'type' => 'date'],
+            ['key' => 'issue_date', 'label' => 'Issue Date', 'type' => 'date'],
             ['key' => 'voucher_no', 'label' => 'Voucher No'],
             ['key' => 'candidate_name', 'label' => 'Candidate'],
             ['key' => 'phone', 'label' => 'Phone'],
@@ -1533,38 +1402,40 @@ class PreviewService {
             ['key' => 'paid_amount', 'label' => 'Paid', 'type' => 'currency'],
         ];
 
-        $paidVouchers = (int)($voucherTotals['paid_vouchers'] ?? 0);
-        $convertedVouchers = (int)($voucherTotals['converted_vouchers'] ?? 0);
-        $conversionRate = $paidVouchers > 0 ? round(($convertedVouchers / $paidVouchers) * 100, 1) : 0;
-        $formsIssued = $status === 'all'
-            ? (int)($voucherTotals['active_forms_issued'] ?? 0)
-            : (int)($voucherTotals['total_vouchers'] ?? 0);
-        $fileSlug = strtolower((string)preg_replace('/[^a-zA-Z0-9]+/', '_', $selectedProgramName . '_' . $statusLabel($status)));
+        $kpis = $report['funnelKPIs'];
+        $matchingRecords = (int)($report['actionable_total'] ?? count($rows));
+        $fileSlug = strtolower((string)preg_replace('/[^a-zA-Z0-9]+/', '_', $selectedProgramName . '_' . AdmissionReportsService::statusLabel($status)));
         $fileSlug = trim($fileSlug, '_') ?: 'all_programs';
+        $summaryCards = [
+            ['label' => 'Forms Issued', 'value' => number_format((int)$kpis['forms_issued'])],
+            ['label' => 'Forms Sold', 'value' => number_format((int)$kpis['forms_sold'])],
+            ['label' => 'Admissions Confirmed', 'value' => number_format((int)$kpis['admissions_confirmed'])],
+            ['label' => 'Form Revenue', 'value' => $currency . ' ' . number_format((float)$kpis['form_revenue'], 2), 'class' => 'text-positive'],
+            ['label' => 'Pending Follow-up', 'value' => number_format((int)$kpis['pending_followup'])],
+            ['label' => 'Conversion Rate', 'value' => $kpis['conversion_rate'] . '%'],
+        ];
+        if ($matchingRecords > count($rows)) {
+            $summaryCards[] = ['label' => 'Export Rows', 'value' => number_format(count($rows)) . ' of ' . number_format($matchingRecords)];
+        }
 
         return [
             'source' => 'admission_reports',
             'doc_type' => $docType,
-            'title' => 'Admission Form Sales Report',
-            'subtitle' => date('d M Y', strtotime($dateFrom)) . ' to ' . date('d M Y', strtotime($dateTo)) . ' · ' . $selectedProgramName . ' · ' . $statusLabel($status),
+            'title' => 'Admission Form Reports',
+            'subtitle' => $dateBasisLabel . ': ' . date('d M Y', strtotime($dateFrom)) . ' to ' . date('d M Y', strtotime($dateTo)) . ' · ' . $selectedProgramName . ' · ' . AdmissionReportsService::statusLabel($status),
             'institution_name' => $institutionName,
             'filename' => 'admission_reports_' . $dateFrom . '_to_' . $dateTo . '_' . $fileSlug,
             'columns' => $columns,
             'rows' => $rows,
             'total_records' => count($rows),
-            'summary_cards' => [
-                ['label' => 'Forms Issued', 'value' => number_format($formsIssued)],
-                ['label' => 'Forms Sold', 'value' => number_format($paidVouchers)],
-                ['label' => 'Admissions Confirmed', 'value' => number_format($convertedVouchers)],
-                ['label' => 'Form Revenue', 'value' => $currency . ' ' . number_format((float)($voucherTotals['paid_amount'] ?? 0), 2), 'class' => 'text-positive'],
-                ['label' => 'Pending Follow-up', 'value' => number_format((int)($voucherTotals['pending_followup'] ?? 0))],
-                ['label' => 'Conversion Rate', 'value' => $conversionRate . '%'],
-            ],
+            'summary_cards' => $summaryCards,
             'metrics' => [
-                'forms_issued' => $formsIssued,
-                'forms_sold' => $paidVouchers,
-                'admissions_confirmed' => $convertedVouchers,
-                'voucher_paid_amount' => (float)($voucherTotals['paid_amount'] ?? 0),
+                'forms_issued' => (int)$kpis['forms_issued'],
+                'forms_sold' => (int)$kpis['forms_sold'],
+                'admissions_confirmed' => (int)$kpis['admissions_confirmed'],
+                'voucher_paid_amount' => (float)$kpis['form_revenue'],
+                'matching_records' => $matchingRecords,
+                'exported_records' => count($rows),
             ],
             'pdf_columns' => $pdfColumns,
             'filters' => $params

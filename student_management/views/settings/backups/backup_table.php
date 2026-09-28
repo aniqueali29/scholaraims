@@ -141,7 +141,7 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
                                                             </button>
                                                         </li>
                                                         <li>
-                                                            <form method="POST" action="system_backups.php?action=download" class="m-0">
+                                                            <form method="POST" action="system_backups.php?action=download" target="backupArchiveDownloadFrame" class="m-0">
                                                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>">
                                                                 <input type="hidden" name="file" value="<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>">
                                                                 <input type="hidden" name="token" value="<?= htmlspecialchars($downloadToken, ENT_QUOTES) ?>">
@@ -294,3 +294,4 @@ $searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
         </div>
     </div>
 </div>
+<iframe name="backupArchiveDownloadFrame" class="d-none" title="Backup archive download"></iframe>

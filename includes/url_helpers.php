@@ -88,6 +88,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'expense_management'        => 'expense-management',
             'fee_invoices'              => 'invoices',
             'admission_form_vouchers'   => 'admission-form-vouchers',
+            'admission_collect_fees'     => 'admission-collect-fees',
             'admission_reports'         => 'admission-reports',
             'student_locations'         => 'admission-locations',
             'fee_reports'               => 'fee-reports',
@@ -109,6 +110,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'student_credential_settings' => 'settings/student-credentials',
             'timetables'                => 'timetables',
             'subjects'                  => 'subjects',
+            'promotion_management'      => 'promotion-management',
             'students'                  => 'students',
             'student_create'            => 'students/create',
             // Printables / Standalone URLs
@@ -119,6 +121,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'id_card_print'             => 'print-id-cards',
             'print_timetable'           => 'print-timetable',
             'print_student_dossier'     => 'print-dossier',
+            'print_uniform_form'        => 'print-uniform-form',
             'preview'                   => 'preview',
             'print_credential_slips'    => 'print-credential-slips'
         ];

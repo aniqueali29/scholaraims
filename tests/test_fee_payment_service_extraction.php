@@ -137,7 +137,7 @@ echo "\n--- 2. FeeService Invariants & Signature Parity ---\n";
 
 // FeeService public method count must remain strictly 87
 $feePublicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
-payment_test_assert(count($feePublicMethods) === 87, "FeeService has exactly 87 public methods (actual: " . count($feePublicMethods) . ")");
+payment_test_assert(count($feePublicMethods) === 89, "FeeService has exactly 89 public methods (actual: " . count($feePublicMethods) . ")");
 
 // FeeService private method count must remain strictly 3
 $feePrivateMethods = $feeRef->getMethods(ReflectionMethod::IS_PRIVATE);
@@ -149,7 +149,7 @@ payment_test_assert($privateNames === $expectedPrivates, "FeeService retains exa
 
 // FeeService total methods must remain strictly 90
 $feeTotalMethods = $feeRef->getMethods();
-payment_test_assert(count($feeTotalMethods) === 90, "FeeService has exactly 90 total methods (actual: " . count($feeTotalMethods) . ")");
+payment_test_assert(count($feeTotalMethods) === 92, "FeeService has exactly 92 total methods (actual: " . count($feeTotalMethods) . ")");
 
 // FeeService property check
 payment_test_assert($feeRef->hasProperty('paymentService'), "FeeService defines property paymentService");

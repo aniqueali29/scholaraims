@@ -8,7 +8,7 @@
  * 3. FeeService retains all eleven public compatibility methods.
  * 4. Parameter names, types, defaults, and return types match between FeeService and FeeCatalogService.
  * 5. FeeService wrappers delegate to FeeCatalogService and contain no SQL/business logic.
- * 6. FeeService public API remains exactly 87 methods.
+ * 6. FeeService public API remains exactly 89 methods.
  * 7. Required Phase 2.1 (settingsService) and Phase 2.2 (catalogService) properties exist on FeeService.
  * 8. Static classification, category label resolution, and metadata behave correctly.
  * 9. Tenant isolation is enforced for fee heads and fee structures.
@@ -70,7 +70,7 @@ $expectedMethods = [
     'saveFeeHead'           => ['isStatic' => false, 'params' => 5, 'return' => 'array'],
     'ensureDefaultFeeHeads' => ['isStatic' => false, 'params' => 0, 'return' => 'void'],
     'getFeeStructures'      => ['isStatic' => false, 'params' => 0, 'return' => 'array'],
-    'saveStructure'         => ['isStatic' => false, 'params' => 7, 'return' => 'array'],
+    'saveStructure'         => ['isStatic' => false, 'params' => 9, 'return' => 'array'],
     'updateStructure'       => ['isStatic' => false, 'params' => 10, 'return' => 'array'],
     'deleteStructure'       => ['isStatic' => false, 'params' => 2, 'return' => 'array'],
     'toggleStructure'       => ['isStatic' => false, 'params' => 1, 'return' => 'array'],
@@ -181,7 +181,7 @@ foreach ($expectedMethods as $mName => $mSpec) {
 // --------------------------------------------------------------------------
 echo "\n--- 5. FeeService Method Count & Property Verification ---\n";
 $feeMethods = $rcFee->getMethods(ReflectionMethod::IS_PUBLIC);
-assertCatCheck(count($feeMethods) === 87, "FeeService public API remains exactly 87 methods (Count: " . count($feeMethods) . ")");
+assertCatCheck(count($feeMethods) === 89, "FeeService public API remains exactly 89 methods (Count: " . count($feeMethods) . ")");
 
 // Verify required service properties exist on FeeService without asserting exact total property count
 assertCatCheck($rcFee->hasProperty('settingsService'), "FeeService retains required Phase 2.1 property \$settingsService");

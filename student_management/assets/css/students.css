@@ -323,7 +323,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     padding: 20px;
     transition: all 0.2s ease-in-out;
     position: relative;
-    overflow: hidden;
+    overflow: visible;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -334,6 +334,19 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     box-shadow: 0 12px 16px -4px rgba(16, 24, 40, 0.08), 0 4px 6px -2px rgba(16, 24, 40, 0.03);
     border-color: #d0d5dd;
     transform: translateY(-2px);
+}
+
+.student-item:has(.student-action-dropdown.show) {
+    position: relative;
+    z-index: 120;
+}
+
+.student-card:has(.student-action-dropdown.show),
+.student-card:has(.student-action-menu-toggle.show),
+.student-card:has(.student-action-dropdown.show):hover,
+.student-card:has(.student-action-menu-toggle.show):hover {
+    transform: none;
+    z-index: 1200;
 }
 
 .avatar-placeholder {
@@ -396,6 +409,8 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     border-radius: 6px;
     display: inline-flex;
     align-items: center;
+    line-height: 1.2;
+    white-space: nowrap;
 }
 
 .badge-pro-blue {
@@ -420,6 +435,13 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     background-color: #fff9eb;
     color: #b45309;
     border: 1px solid #fde68a;
+}
+
+.badge-pro-academic-pending {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+    padding-inline: 7px;
 }
 
 /* Unified Info Pill */
@@ -482,6 +504,50 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     border-color: #eaecf0;
 }
 
+.student-card .student-details {
+    min-width: 0;
+    overflow: visible !important;
+}
+
+.student-action-menu {
+    position: relative;
+}
+
+.student-action-menu-toggle {
+    background: #ffffff;
+    border-color: #dbe3ef;
+    color: #475467;
+}
+
+.student-action-menu-toggle:hover,
+.student-action-menu-toggle.show {
+    color: var(--primary-color);
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.student-action-dropdown {
+    min-width: 190px;
+    border: 1px solid #dbe3ef;
+    border-radius: 10px;
+    padding: 6px;
+    z-index: 1080;
+}
+
+.student-action-dropdown .dropdown-item {
+    border-radius: 8px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 8px 10px;
+}
+
+.student-action-dropdown .dropdown-item:hover i,
+.student-action-dropdown .dropdown-item:focus i,
+.student-action-dropdown .dropdown-item.active i,
+.student-action-dropdown .dropdown-item:active i {
+    color: currentColor !important;
+}
+
 /* Card / table layout switch */
 .student-layout-toggle .btn {
     min-width: 42px;
@@ -503,7 +569,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .student-results-wrap.is-list-view .students-list-header,
 #studentsGrid.student-list-view .student-card {
     display: grid;
-    grid-template-columns: 36px 58px minmax(180px, 1.3fr) minmax(160px, 1fr) minmax(210px, 1.2fr) minmax(130px, 0.8fr) minmax(190px, auto);
+    grid-template-columns: 36px 58px minmax(180px, 1.15fr) minmax(280px, auto) minmax(260px, 1.45fr) minmax(120px, auto);
     align-items: center;
     column-gap: 12px;
     min-width: 1040px;
@@ -524,12 +590,11 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .students-list-header .list-head-student { grid-column: 2 / 4; }
 .students-list-header > span:nth-child(2) { grid-column: 4; }
 .students-list-header > span:nth-child(3) { grid-column: 5; }
-.students-list-header > span:nth-child(4) { grid-column: 6; }
-.students-list-header > span:nth-child(5) { grid-column: 7; text-align: right; }
+.students-list-header > span:nth-child(4) { grid-column: 6; text-align: right; }
 
 #studentsGrid.student-list-view {
     display: block;
-    min-width: 1040px;
+    min-width: 940px;
     margin: 0;
 }
 
@@ -554,11 +619,14 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     box-shadow: none;
     transform: none;
 }
-#studentsGrid.student-list-view .student-card.selected,
-#studentsGrid.student-list-view .student-card:has(.student-checkbox:checked) {
+#studentsGrid.student-list-view .student-card.selected {
     background: #eff6ff;
-    box-shadow: none;
-    transform: none;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+#studentsGrid.students-bulk-selecting .student-card {
+    transition: none !important;
 }
 
 #studentsGrid.student-list-view .student-card-main,
@@ -569,7 +637,6 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 #studentsGrid.student-list-view .student-name,
 #studentsGrid.student-list-view .student-badges,
 #studentsGrid.student-list-view .student-info,
-#studentsGrid.student-list-view .student-concession,
 #studentsGrid.student-list-view .student-actions { grid-row: 1; }
 
 #studentsGrid.student-list-view .card-checkbox {
@@ -599,6 +666,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     grid-column: 4;
     margin: 0 !important;
     flex-wrap: nowrap;
+    gap: 6px !important;
 }
 
 #studentsGrid.student-list-view .student-info {
@@ -607,17 +675,16 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     white-space: nowrap;
 }
 
-#studentsGrid.student-list-view .student-concession {
-    grid-column: 6;
-    white-space: nowrap;
-}
-#studentsGrid.student-list-view .student-concession > div { margin: 0 !important; }
-
 #studentsGrid.student-list-view .student-actions {
-    grid-column: 7;
+    grid-column: 6;
     margin: 0;
     justify-content: flex-end;
     white-space: nowrap;
+}
+
+.student-concession-inline {
+    color: #8a5a00;
+    font-weight: 700;
 }
 
 /* Student Filter Bar (Single Row Responsive) */
@@ -647,7 +714,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
 .student-filter-bar-inner {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) minmax(220px, 260px);
+    grid-template-columns: auto minmax(0, 1fr) minmax(190px, 220px);
     align-items: center;
     gap: 12px;
     width: 100%;
@@ -756,7 +823,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 @media (max-width: 1199px) {
     .student-filter-bar-inner { grid-template-columns: auto minmax(240px, 1fr); }
     .filters-group { grid-column: 1 / -1; grid-row: 2; }
-    .search-wrap { grid-column: 2; grid-row: 1; justify-self: end; max-width: 360px; }
+    .search-wrap { grid-column: 2; grid-row: 1; justify-self: end; max-width: 300px; }
 }
 
 @media (max-width: 700px) {
@@ -793,6 +860,10 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 /* Professional Modal */
 .modal-pro {
     max-width: 900px !important;
+}
+
+#editStudentModal .modal-pro {
+    max-width: min(1320px, calc(100vw - 2rem)) !important;
 }
 
 .modal-pro .modal-content {
@@ -1076,8 +1147,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     box-shadow: 0 0 10px rgba(37, 99, 235, 0.1);
 }
 
-.student-card.selected,
-.student-card:has(.student-checkbox:checked) {
+.student-card.selected {
     border-color: #2563eb !important;
     background-color: #f0f7ff !important;
     box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1), 0 12px 16px -4px rgba(16, 24, 40, 0.08) !important;
@@ -1330,18 +1400,41 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 }
 
 .fee-plan-total-summary {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-    gap: 10px;
     margin-top: 12px;
     padding: 12px;
     border: 1px solid #bfdbfe;
     border-radius: 12px;
     background: #eff6ff;
+    overflow-x: auto;
 }
 
-.fee-plan-total-summary > div {
-    min-width: 0;
+.fee-plan-summary-row {
+    display: grid;
+    grid-template-columns: minmax(220px, 2fr) repeat(5, minmax(115px, 1fr));
+    gap: 10px;
+    align-items: center;
+    min-width: 860px;
+    padding: 9px 0;
+    border-top: 1px solid rgba(147, 197, 253, 0.55);
+}
+
+.fee-plan-summary-head {
+    padding-top: 0;
+    border-top: 0;
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.fee-plan-summary-total {
+    margin-top: 2px;
+    padding: 10px 12px;
+    border: 1px solid #93c5fd;
+    border-radius: 10px;
+    background: #dbeafe;
+    color: #0f172a;
+    font-weight: 700;
 }
 
 .fee-plan-summary-label {
@@ -1357,6 +1450,16 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     display: block;
     color: #0f172a;
     font-size: 0.9rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fee-plan-summary-package {
+    min-width: 0;
+    color: #0f172a;
+    font-size: 0.82rem;
+    font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1428,9 +1531,6 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     }
     .fee-plan-btn-remove {
         width: 100%;
-    }
-    .fee-plan-total-summary {
-        grid-template-columns: 1fr;
     }
     .fee-plan-email-toggle {
         align-items: flex-start;
@@ -1504,6 +1604,14 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     max-height: calc(100vh - 48px);
     display: flex;
     flex-direction: column;
+}
+
+#studentLocationPickerModal {
+    z-index: 1095;
+}
+
+.location-picker-backdrop {
+    z-index: 1090;
 }
 
 #studentLocationPickerModal .modal-dialog {
@@ -1613,4 +1721,196 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     backdrop-filter: blur(10px);
     box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.06);
     border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.student-camera-modal {
+    border: 0;
+    border-radius: 18px;
+    overflow: hidden;
+}
+
+.student-camera-quality {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 38px;
+    padding: 8px 12px;
+    border: 1px solid #dbe3ef;
+    border-radius: 12px;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.82rem;
+}
+
+.student-camera-quality-title {
+    color: #0f172a;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.student-camera-quality-detail {
+    min-width: 0;
+    overflow: hidden;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.student-camera-quality-good {
+    border-color: #86efac;
+    background: #ecfdf3;
+    color: #027a48;
+}
+
+.student-camera-quality-good .student-camera-quality-title {
+    color: #027a48;
+}
+
+.student-camera-quality-warn,
+.student-camera-quality-checking {
+    border-color: #fde68a;
+    background: #fffbeb;
+    color: #92400e;
+}
+
+.student-camera-quality-warn .student-camera-quality-title,
+.student-camera-quality-checking .student-camera-quality-title {
+    color: #92400e;
+}
+
+.student-camera-quality-bad {
+    border-color: #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.student-camera-quality-bad .student-camera-quality-title {
+    color: #b91c1c;
+}
+
+.student-camera-stage {
+    position: relative;
+    min-height: 360px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #0f172a;
+}
+
+.student-camera-video,
+.student-camera-crop {
+    display: block;
+    width: 100%;
+    max-height: 62vh;
+    object-fit: contain;
+}
+
+.student-camera-video {
+    min-height: 360px;
+}
+
+.student-camera-guide {
+    position: absolute;
+    inset: 12%;
+    border: 2px dashed rgba(255, 255, 255, 0.8);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.student-camera-stage.is-cropping .student-camera-guide {
+    display: none;
+}
+
+@media (max-width: 575.98px) {
+    .student-camera-quality {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .student-camera-quality-detail {
+        text-align: left;
+        white-space: normal;
+    }
+
+    .student-camera-stage,
+    .student-camera-video {
+        min-height: 280px;
+    }
+}
+
+/* ==========================================================================
+   Previous Academic Record - Pending & Disabled State Styles
+   ========================================================================== */
+.academic-record-fields-wrap {
+    position: relative;
+    border-radius: 16px;
+    padding: 6px;
+    transition: opacity 0.25s ease, filter 0.25s ease, background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.academic-record-fields-wrap.is-skipped {
+    opacity: 0.45;
+    filter: grayscale(45%);
+    background-color: #f8fafc;
+    border: 1.5px dashed #cbd5e1;
+    padding: 16px 14px;
+    cursor: not-allowed;
+    user-select: none;
+}
+
+.academic-record-fields-wrap.is-skipped * {
+    cursor: not-allowed !important;
+}
+
+.academic-record-fields-wrap.is-skipped .form-control,
+.academic-record-fields-wrap.is-skipped .form-select,
+.academic-record-fields-wrap.is-skipped .form-control-pro {
+    background-color: #f1f5f9 !important;
+    border-color: #e2e8f0 !important;
+    color: #94a3b8 !important;
+    box-shadow: none !important;
+    pointer-events: none !important;
+}
+
+.academic-record-fields-wrap.is-skipped .form-label,
+.academic-record-fields-wrap.is-skipped .form-label-pro {
+    color: #94a3b8 !important;
+    pointer-events: none !important;
+}
+
+.academic-record-disabled-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    background: rgba(248, 250, 252, 0.55);
+    backdrop-filter: blur(1.5px);
+    cursor: not-allowed;
+}
+
+.academic-record-disabled-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 18px;
+    background: #ffffff;
+    color: #64748b;
+    border: 1px solid #cbd5e1;
+    border-radius: 9999px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
+    letter-spacing: 0.01em;
+    pointer-events: auto;
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.academic-record-disabled-badge:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.09);
 }

@@ -21,6 +21,7 @@ return function(mysqli $conn): bool {
             `phone` VARCHAR(40) DEFAULT NULL,
             `amount` DECIMAL(12,2) NOT NULL DEFAULT 1000.00,
             `paid_amount` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `payment_method` VARCHAR(50) DEFAULT NULL,
             `status` ENUM('unpaid','paid','cancelled') NOT NULL DEFAULT 'unpaid',
             `issue_date` DATE NOT NULL,
             `due_date` DATE NOT NULL,

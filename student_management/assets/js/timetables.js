@@ -186,7 +186,66 @@
         getSlotModal()?.show();
     };
 
+    function getCurrentFilterValue(name, fallback) {
+        return document.querySelector(`.js-tt-filter[name="${name}"]`)?.value || fallback || '';
+    }
+
+    function syncTechnologySelectFromToolbar(targetSelect, toolbarSelect, currentTechnology, currentLabel) {
+        if (!targetSelect) return;
+        if (toolbarSelect && toolbarSelect.options.length > 0) {
+            targetSelect.innerHTML = '';
+            Array.from(toolbarSelect.options).forEach(option => {
+                targetSelect.add(new Option(option.textContent.trim(), option.value));
+            });
+        } else if (currentTechnology && !Array.from(targetSelect.options).some(option => option.value === String(currentTechnology))) {
+            targetSelect.add(new Option(currentLabel || currentTechnology, currentTechnology));
+        }
+        targetSelect.value = currentTechnology;
+    }
+
+    function syncCopyFormWithCurrentFilters() {
+        const form = document.getElementById('copyForm');
+        if (!form) return;
+
+        const currentClass = getCurrentFilterValue('class', window.TIMETABLE_CONFIG?.selectedClass || '');
+        const currentSection = getCurrentFilterValue('section', window.TIMETABLE_CONFIG?.selectedSection || '');
+        const techFilter = document.querySelector('.js-tt-filter[name="technology"]');
+        const currentTechnology = getCurrentFilterValue('technology', window.TIMETABLE_CONFIG?.selectedTechnology || '0');
+        const techLabel = techFilter?.selectedOptions[0]?.textContent.trim() || '';
+
+        const fromClass = form.querySelector('[name="from_class"]');
+        const fromSection = form.querySelector('[name="from_section"]');
+        const fromTechnology = form.querySelector('[name="from_technology_id"]');
+        const toClass = form.querySelector('[name="to_class"]');
+        const toTechnology = form.querySelector('[name="to_technology_id"]');
+        const sourceText = document.getElementById('copyTimetableSourceText');
+        const emptyNotice = document.getElementById('copySourceEmptyNotice');
+        const submitBtn = form.querySelector('.js-submit-copy');
+
+        if (fromClass) fromClass.value = currentClass;
+        if (fromSection) fromSection.value = currentSection;
+        if (fromTechnology) fromTechnology.value = currentTechnology;
+        if (toClass && currentClass) toClass.value = currentClass;
+        syncTechnologySelectFromToolbar(toTechnology, techFilter, currentTechnology, techLabel);
+        form.dataset.sourceTechnology = currentTechnology;
+        if (sourceText) {
+            const sectionLabel = currentSection ? ` (Section ${escapeHtml(currentSection)})` : '';
+            const techSuffix = techLabel ? ` - ${escapeHtml(techLabel)}` : '';
+            sourceText.innerHTML = `Copy <b>${escapeHtml(currentClass)}${sectionLabel}${techSuffix}</b> schedule between academic sessions:`;
+        }
+
+        const hasVisibleSourceSlots = document.querySelectorAll('.tt-card').length > 0;
+        emptyNotice?.classList.toggle('d-none', hasVisibleSourceSlots);
+        if (submitBtn) {
+            submitBtn.disabled = !hasVisibleSourceSlots;
+            submitBtn.title = hasVisibleSourceSlots ? '' : 'No source slots available to copy.';
+        }
+
+        updateTargetSections();
+    }
+
     window.openCopyModal = function() {
+        syncCopyFormWithCurrentFilters();
         getCopyModal()?.show();
     };
 
@@ -372,7 +431,7 @@
                 .replace(/'/g, '&#039;');
         };
 
-        const technologyId = window.TIMETABLE_CONFIG?.selectedTechnology || 0;
+        const technologyId = form?.querySelector('[name="to_technology_id"]')?.value || window.TIMETABLE_CONFIG?.selectedTechnology || 0;
         fetch('timetables.php?ajax=1&action=get_sections&class_name=' + encodeURIComponent(className) + '&technology_id=' + encodeURIComponent(technologyId) + '&session_id=' + encodeURIComponent(sessionId))
         .then(r => r.json())
         .then(d => {
@@ -459,6 +518,10 @@
     function submitCopy() {
         var form = document.getElementById('copyForm');
         if (!form) return;
+        if (form.querySelector('.js-submit-copy')?.disabled) return;
+        if (form.dataset.copying === '1') return;
+        syncCopyFormWithCurrentFilters();
+        form.dataset.copying = '1';
         var btn = form.querySelector('button.js-submit-copy');
         if (btn) {
             btn.disabled = true;
@@ -472,6 +535,7 @@
                 btn.disabled = false;
                 btn.innerHTML = 'Confirm Copy';
             }
+            form.dataset.copying = '0';
             if (d.status === 'success' || d.status === 'warning') { 
                 if (typeof showToast === 'function') showToast(d.message, d.status); 
                 getCopyModal()?.hide(); 
@@ -485,6 +549,7 @@
                 btn.disabled = false;
                 btn.innerHTML = 'Confirm Copy';
             }
+            form.dataset.copying = '0';
             if (typeof showToast === 'function') showToast("Server Error", 'error');
         });
     }

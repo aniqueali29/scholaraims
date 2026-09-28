@@ -115,7 +115,7 @@ if (!defined('CSP_NONCE')) exit;
                                 </select>
                                 <div class="form-text text-muted small mt-1"><i class="ti ti-lock me-1"></i>Controls permissions and module access.</div>
                                 <div id="edit_role_rec_hint" class="form-text text-primary small mt-1 d-none">
-                                    <i class="ti ti-bulb me-1"></i>Suggested role for title: <a href="#" id="edit_role_rec_apply" class="fw-bold text-decoration-underline"></a>
+                                    <i class="ti ti-bulb me-1"></i>Suggested role for title: <button type="button" id="edit_role_rec_apply" class="btn btn-link p-0 align-baseline fw-bold text-decoration-underline"></button>
                                 </div>
                             </div>
 

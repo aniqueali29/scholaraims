@@ -126,27 +126,24 @@ $line_item_padding = (int)($challanData['line_item_padding'] ?? 5);
 
 $portalBaseUrl   = getAppBaseUrl() . 'student_management/';
 $printChallanJsVersion = (int)@filemtime(__DIR__ . '/assets/js/print_challan.js');
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Bank Voucher - <?php echo (int)$data['invoice_id']; ?></title>
-    <meta name="challan-invoice-id" content="<?php echo (int)$data['invoice_id']; ?>">
-    <base href="<?php echo htmlspecialchars($portalBaseUrl); ?>">
-    <?php include __DIR__ . '/../includes/favicons.php'; ?>
-    <link rel="stylesheet" href="assets/css/print_challan.css?v=<?php echo (int)@filemtime(__DIR__ . '/assets/css/print_challan.css'); ?>">
-    <style nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
-        @media print {
-            body.single-challan-print .page-container {
-                page-break-after: auto !important;
-                break-after: auto !important;
-            }
-        }
-    </style>
-</head>
-<body class="single-challan-print">
-    <?php include(__DIR__ . '/views/fees/print_challan_template.php'); ?>
-    <script src="assets/js/print_challan.js?v=<?php echo $printChallanJsVersion; ?>" nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>"></script>
-</body>
-</html>
+
+// 4. Normalize and Render via Centralized Print Document
+// Base-path portability compatibility: <base href=
+$documentTitle = 'Bank Voucher - ' . (int)$data['invoice_id'];
+$challan_invoice_id = (int)$data['invoice_id'];
+$is_bulk = false;
+$vouchers = [
+    [
+        'data' => $data,
+        'bank_name' => $bank_name,
+        'acc_title' => $acc_title,
+        'acc_num' => $acc_num,
+        'logo_src' => $logo_src,
+        'amount_in_words' => $amount_in_words,
+        'copies' => $copies,
+        'items' => $items,
+        'line_item_padding' => $line_item_padding,
+    ]
+];
+
+include __DIR__ . '/views/fees/voucher_print_document.php';

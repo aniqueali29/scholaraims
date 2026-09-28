@@ -171,6 +171,9 @@ try {
     $blockedStmt->close();
     assertTest($blocked === 1, "Pending Payment student portal account is blocked until first payment");
 
+    $prematureActivate = $serviceA->bulkStatusUpdate([(int)$rowA1['id']], 'active', '', $emailA);
+    assertTest(($prematureActivate['status'] ?? '') === 'error', "Pending Payment student cannot be bulk-activated before fee collection");
+
     $invoiceStmt = $conn->prepare("SELECT id, total_amount FROM fee_invoices WHERE institution_id = ? AND student_id = ? ORDER BY id ASC LIMIT 1");
     $invoiceStmt->bind_param('ii', $instIdA, $rowA1['id']);
     $invoiceStmt->execute();
@@ -186,7 +189,38 @@ try {
     $activeStmt->execute();
     $activated = $activeStmt->get_result()->fetch_assoc();
     $activeStmt->close();
-    assertTest(($activated['status'] ?? '') === 'active' && (int)($activated['blocked'] ?? 1) === 0, "First paid invoice activates student and unlocks portal account");
+    assertTest(($activated['status'] ?? '') === 'pending_confirmation' && (int)($activated['blocked'] ?? 0) === 1, "First paid invoice marks student pending confirmation and keeps portal blocked");
+
+    $admStatusStmt = $conn->prepare("SELECT status FROM student_admissions WHERE institution_id = ? AND student_id = ? ORDER BY id DESC LIMIT 1");
+    $admStatusStmt->bind_param('ii', $instIdA, $rowA1['id']);
+    $admStatusStmt->execute();
+    $admStatus = $admStatusStmt->get_result()->fetch_assoc()['status'] ?? '';
+    $admStatusStmt->close();
+    assertTest($admStatus === 'pending_confirmation', "First paid invoice syncs admission lifecycle to pending confirmation");
+
+    $paymentHistStmt = $conn->prepare("SELECT COUNT(*) AS total FROM student_admission_status_history WHERE institution_id = ? AND student_id = ? AND action_type = 'payment_confirmed' AND status_before = 'pending_payment' AND status_after = 'pending_confirmation'");
+    $paymentHistStmt->bind_param('ii', $instIdA, $rowA1['id']);
+    $paymentHistStmt->execute();
+    $paymentHistCount = (int)($paymentHistStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $paymentHistStmt->close();
+    assertTest($paymentHistCount === 1, "Fee payment transition writes admission lifecycle history");
+
+    $confirmRes = $serviceA->confirmAdmission((int)$rowA1['id'], (int)$userRow['id'], $emailA);
+    assertTest(($confirmRes['status'] ?? '') === 'success', "Admission desk can confirm student after fee collection");
+
+    $confirmedStmt = $conn->prepare("SELECT s.status, u.blocked FROM students s JOIN users u ON u.username = s.username AND u.institution_id = s.institution_id WHERE s.institution_id = ? AND s.id = ?");
+    $confirmedStmt->bind_param('ii', $instIdA, $rowA1['id']);
+    $confirmedStmt->execute();
+    $confirmed = $confirmedStmt->get_result()->fetch_assoc();
+    $confirmedStmt->close();
+    assertTest(($confirmed['status'] ?? '') === 'active' && (int)($confirmed['blocked'] ?? 1) === 0, "Final confirmation activates student and unblocks portal account");
+
+    $histStmt = $conn->prepare("SELECT COUNT(*) AS total FROM student_admission_status_history WHERE institution_id = ? AND student_id = ? AND action_type = 'confirm_admission' AND status_before = 'pending_confirmation' AND status_after = 'active'");
+    $histStmt->bind_param('ii', $instIdA, $rowA1['id']);
+    $histStmt->execute();
+    $histCount = (int)($histStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $histStmt->close();
+    assertTest($histCount === 1, "Final confirmation writes admission lifecycle history");
 
     $uploadRoll = "ROLL-IMG-{$suffix}";
     $tmpPng = tempnam(sys_get_temp_dir(), 'student-photo-') . '.png';
@@ -387,6 +421,8 @@ try {
     $conn->query("DELETE FROM student_fee_plan_assignments WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM fee_invoice_items WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM fee_invoices WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM student_admission_status_history WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM student_admissions WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM users WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM students WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM fee_plans WHERE institution_id IN ($instIdA, $instIdB)");

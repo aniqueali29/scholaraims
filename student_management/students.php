@@ -87,11 +87,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     header('Content-Type: application/json');
     $fetch_action = $_POST['action_fetch'];
 
-    if ($fetch_action === 'promotion_history') {
-        echo json_encode($studentService->getPromotionHistory($is_restricted_role, $user_tech_id));
-        exit;
-    }
-
     if ($fetch_action === 'students_by_class') {
         $class_name = trim($_POST['class'] ?? '');
         echo json_encode($studentService->getStudentsByClass($class_name, $is_restricted_role, $user_tech_id));
@@ -129,6 +124,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $res = $studentService->addStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email);
             $message = $res['message'];
             $messageType = $res['status'];
+
+
         } elseif ($action === 'update_student') {
             $res = $studentService->updateStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email);
             $message = $res['message'];
@@ -144,6 +141,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $reason = trim($_POST['reason'] ?? '');
             $res = $studentService->bulkStatusUpdate($selected, $statusVal, $reason, $email);
             
+            if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+                header('Content-Type: application/json');
+                echo json_encode($res);
+                exit;
+            }
+            $message = $res['message'];
+            $messageType = $res['status'];
+        } elseif ($action === 'confirm_admission') {
+            $sid = (int)($_POST['student_id'] ?? 0);
+            $res = $studentService->confirmAdmission($sid, $user_id, $email);
+
             if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
                 header('Content-Type: application/json');
                 echo json_encode($res);
@@ -182,16 +190,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             if (!empty($res['csv'])) {
                 $auto_download_csv = $res['csv'];
             }
-        } elseif ($action === 'bulk_promote') {
-            $selected = $_POST['selected_students'] ?? [];
-            $promoteType = trim($_POST['promote_type'] ?? 'promote');
-            $targetClass = trim($_POST['promote_class'] ?? '');
-            $targetSection = trim($_POST['promote_section'] ?? '');
-            $targetSessionId = !empty($_POST['target_session']) ? (int)$_POST['target_session'] : $active_session_id;
-            
-            $res = $studentService->bulkPromote($selected, $promoteType, $targetClass, $targetSection, $targetSessionId, $email);
-            $message = $res['message'];
-            $messageType = $res['status'];
         } elseif ($action === 'save_bulk_performance') {
             $eventId = (int)($_POST['assessment_event_id'] ?? 0);
             $scores = $_POST['scores'] ?? [];
@@ -213,6 +211,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $messageType = $res['status'];
         }
     }
+
+    if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+        if (ob_get_length()) {
+            ob_clean();
+        }
+        header('Content-Type: application/json');
+        echo json_encode([
+            'status' => $messageType ?: 'error',
+            'message' => $message ?: 'Request completed.'
+        ]);
+        exit;
+    }
 }
 
 // -------------------------------------------------------------
@@ -227,6 +237,7 @@ $session_filter = ($_GET['session'] ?? '') === 'all'
 $technology_filter = !empty($_GET['technology']) ? (int)$_GET['technology'] : '';
 $search_roll = trim($_GET['search_roll'] ?? '');
 $concession_filter = trim($_GET['concession'] ?? 'all');
+$academic_record_filter = strtolower(trim($_GET['academic_record'] ?? 'all'));
 $students_page = max(1, (int)($_GET['page'] ?? 1));
 $students_limit_raw = $_GET['limit'] ?? 24;
 $students_limit = $students_limit_raw === 'all' ? 'all' : (int)$students_limit_raw;
@@ -240,6 +251,7 @@ $filterData = $studentService->getStudentsPaginated([
     'technology' => $technology_filter,
     'search_roll'=> $search_roll,
     'concession' => $concession_filter,
+    'academic_record' => $academic_record_filter,
     'page'       => $students_page,
     'limit'      => $students_limit
 ], $user_tech_ids, $is_restricted_role);

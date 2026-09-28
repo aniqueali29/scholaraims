@@ -27,6 +27,49 @@ class AdmissionsService {
         $this->currentUserId = $currentUserId;
     }
 
+    private function normalizeConfiguredSection(string $className, string $section): string {
+        $section = trim($section);
+        $configured = [];
+
+        $stmt = $this->conn->prepare("
+            SELECT section
+            FROM academic_class_sections
+            WHERE institution_id = ?
+              AND class_name = ?
+              AND is_active = 1
+              AND section IS NOT NULL
+              AND section != ''
+            ORDER BY section ASC
+        ");
+        if ($stmt) {
+            $stmt->bind_param('is', $this->institutionId, $className);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $configured[] = trim((string)$row['section']);
+            }
+            $stmt->close();
+        }
+
+        if (empty($configured)) {
+            return $section !== '' ? $section : 'A';
+        }
+
+        foreach ($configured as $allowed) {
+            if (strcasecmp($allowed, $section) === 0) {
+                return $allowed;
+            }
+        }
+
+        foreach ($configured as $allowed) {
+            if (strcasecmp($allowed, 'A') === 0) {
+                return $allowed;
+            }
+        }
+
+        return $configured[0];
+    }
+
     /**
      * Retrieve paginated admissions submissions with filters and global stats
      */
@@ -937,7 +980,7 @@ class AdmissionsService {
         $tech_id        = intval($data['technology_id'] ?? 0);
         $sess_id        = intval($data['session_id'] ?? 0);
         $class_name     = trim($data['class_name'] ?? 'N/A');
-        $section        = trim($data['section'] ?? 'A');
+        $section        = $this->normalizeConfiguredSection($class_name, (string)($data['section'] ?? 'A'));
         $gender         = in_array($data['gender'] ?? '', ['male', 'female', 'other']) ? $data['gender'] : 'male';
         $dob            = !empty($data['dob']) ? $data['dob'] : date('Y-m-d');
         $father_name    = trim($data['father_name'] ?? '');

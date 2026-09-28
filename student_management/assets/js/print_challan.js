@@ -6,10 +6,17 @@
 document.addEventListener('DOMContentLoaded', function() {
     'use strict';
 
-    // Print Button
+    // Print Buttons (Single voucher: #downloadBtn, Bulk vouchers: #printBtn)
     const downloadBtn = document.getElementById('downloadBtn');
     if (downloadBtn) {
         downloadBtn.addEventListener('click', function() {
+            window.print();
+        });
+    }
+
+    const printBtn = document.getElementById('printBtn');
+    if (printBtn) {
+        printBtn.addEventListener('click', function() {
             window.print();
         });
     }

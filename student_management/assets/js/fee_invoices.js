@@ -147,6 +147,10 @@ window.FinanceModule = window.FinanceModule || {};
     window.openPaymentModal = function(inv) {
         const form = document.getElementById('recordPaymentForm');
         if (form) form.reset();
+        const defaultMethod = document.getElementById('selectedMethod')?.value || 'voucher';
+        document.querySelectorAll('#payModal .method-card').forEach(card => {
+            card.classList.toggle('active', card.dataset.method === defaultMethod);
+        });
         document.getElementById('payInvId').value = inv.id;
         document.getElementById('payStudentName').innerText = inv.student_name;
         const meta = document.getElementById('payStudentMeta');
@@ -423,6 +427,12 @@ window.FinanceModule = window.FinanceModule || {};
     window.collectAdmissionVoucher = function(button) {
         const ref = button && button.dataset ? (button.dataset.ref || '') : '';
         if (!ref) return;
+        if (!button.closest('#voucherRefModal')) {
+            window.openVoucherRefModal();
+            const input = document.getElementById('voucherRefInput');
+            if (input) input.value = ref;
+            return window.findInvoiceByRef();
+        }
         const originalText = button.innerHTML;
         button.disabled = true;
         button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Collecting...';
@@ -430,6 +440,7 @@ window.FinanceModule = window.FinanceModule || {};
         const fd = new FormData();
         fd.append('action', 'collect_admission_form_voucher');
         fd.append('ref', ref);
+        fd.append('method', document.getElementById('admissionVoucherMethod')?.value || 'cash');
         fd.append('csrf_token', window.currentCsrfToken);
 
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
@@ -560,10 +571,12 @@ window.FinanceModule = window.FinanceModule || {};
         const checkboxes = document.querySelectorAll('.invoice-check:checked');
         if (checkboxes.length === 0) return;
         const ids = Array.from(checkboxes).map(cb => cb.value);
+        const method = document.getElementById('bulkPaymentMethod')?.value || 'cash';
         safeConfirm('Bulk Mark Paid', `Are you sure you want to mark ${ids.length} invoices as fully PAID? This will update their balance to zero.`, () => {
             const fd = new FormData();
             fd.append('action', 'bulk_mark_paid');
             ids.forEach(id => fd.append('ids[]', id));
+            fd.append('method', method);
             fd.append('csrf_token', window.currentCsrfToken);
             fetch(window.ACTION_HUB, { method: 'POST', body: fd })
             .then(parseFeeResponse)
@@ -922,11 +935,13 @@ window.FinanceModule = window.FinanceModule || {};
         const filter = document.getElementById('filterDeptTech');
         const sessFilter = document.getElementById('filterSession');
         const statusFilter = document.getElementById('filterStatus');
+        const typeFilter = document.getElementById('filterRecordType');
         const q = input ? input.value.trim() : "";
         const dt = filter ? filter.value : "";
         const fs = sessFilter ? sessFilter.value : "all";
         const st = statusFilter ? statusFilter.value : "all";
-        const url = `fee_invoices.php?q_inv=${encodeURIComponent(q)}&filter_dt=${encodeURIComponent(dt)}&f_sess=${encodeURIComponent(fs)}&f_status=${encodeURIComponent(st)}&page=${page}&limit=${window.currentLimit || 25}`;
+        const ft = typeFilter ? typeFilter.value : "all";
+        const url = `fee_invoices.php?q_inv=${encodeURIComponent(q)}&filter_dt=${encodeURIComponent(dt)}&f_sess=${encodeURIComponent(fs)}&f_status=${encodeURIComponent(st)}&f_type=${encodeURIComponent(ft)}&page=${page}&limit=${window.currentLimit || 25}`;
 
         const executeNav = () => {
             if (window.invoiceNavInflight) return;
@@ -954,11 +969,13 @@ window.FinanceModule = window.FinanceModule || {};
         const sessFilter = document.getElementById('filterSession');
         const dtFilter = document.getElementById('filterDeptTech');
         const statusFilter = document.getElementById('filterStatus');
+        const typeFilter = document.getElementById('filterRecordType');
 
         const q = input ? input.value.trim() : "";
         const fs = sessFilter ? sessFilter.value : "all";
         const dt = dtFilter ? dtFilter.value : "";
         const stat = statusFilter ? statusFilter.value : "all";
+        const type = typeFilter ? typeFilter.value : "all";
 
         const form = document.createElement('form');
         form.method = 'POST';
@@ -972,7 +989,8 @@ window.FinanceModule = window.FinanceModule || {};
             q_inv: q,
             f_sess: fs,
             filter_dt: dt,
-            f_status: stat
+            f_status: stat,
+            f_type: type
         };
 
         for (const [key, val] of Object.entries(fields)) {
@@ -998,11 +1016,13 @@ window.FinanceModule = window.FinanceModule || {};
         const sessFilter = document.getElementById('filterSession');
         const dtFilter = document.getElementById('filterDeptTech');
         const statusFilter = document.getElementById('filterStatus');
+        const typeFilter = document.getElementById('filterRecordType');
 
         const q = input ? input.value.trim() : "";
         const fs = sessFilter ? sessFilter.value : "all";
         const dt = dtFilter ? dtFilter.value : "";
         const stat = statusFilter ? statusFilter.value : "all";
+        const type = typeFilter ? typeFilter.value : "all";
 
         const form = document.createElement('form');
         form.method = 'POST';
@@ -1016,7 +1036,8 @@ window.FinanceModule = window.FinanceModule || {};
             q_inv: q,
             f_sess: fs,
             filter_dt: dt,
-            f_status: stat
+            f_status: stat,
+            f_type: type
         };
 
         for (const [key, val] of Object.entries(fields)) {
@@ -1655,7 +1676,7 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.FinanceInvoiceChangeHandler = function(e) {
         const el = e.target;
-        if (['filterSession', 'filterDeptTech', 'filterStatus'].includes(el.id)) return window.searchInvoices(e);
+        if (['filterSession', 'filterDeptTech', 'filterStatus', 'filterRecordType'].includes(el.id)) return window.searchInvoices(e);
         if (el.id === 'selectAllInvoices') return window.toggleAllInvoices(el);
         if (el.classList.contains('invoice-check')) return window.updateToolbar();
         if (el.id === 'bulkBillingMode') { window.toggleBulkBilling(el); return window.updateBulkCount(); }

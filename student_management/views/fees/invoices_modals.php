@@ -3,6 +3,7 @@
  * ScholarAIMS - Invoices Modals Partial
  */
 if (!defined('CSP_NONCE')) exit;
+$defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
 ?>
 <!-- Payment Modal -->
 <div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true" data-tour="inv-modal-pay">
@@ -57,14 +58,13 @@ if (!defined('CSP_NONCE')) exit;
                             </div>
                             <div class="col-12">
                                 <label class="form-label fw-bold small text-secondary mb-3">SELECT PAYMENT METHOD</label>
-                                <input type="hidden" name="method" id="selectedMethod" value="cash">
+                                <input type="hidden" name="method" id="selectedMethod" value="<?php echo htmlspecialchars($defaultPaymentMethod, ENT_QUOTES, 'UTF-8'); ?>">
                                 <div class="method-grid" data-tour="inv-pay-methods">
-                                    <div class="method-card active" data-fee-action="select-method" data-method="cash">
-                                        <i class="fas fa-money-bill-wave"></i><span>Cash</span>
-                                    </div>
-                                    <div class="method-card" data-fee-action="select-method" data-method="bank_transfer">
-                                        <i class="fas fa-university"></i><span>Bank Transfer</span>
-                                    </div>
+                                    <?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?>
+                                        <div class="method-card <?php echo $methodKey === $defaultPaymentMethod ? 'active' : ''; ?>" data-fee-action="select-method" data-method="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <i class="<?php echo htmlspecialchars($methodMeta['icon'], ENT_QUOTES, 'UTF-8'); ?>"></i><span><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                        </div>
+                                    <?php endforeach; ?>
                                 </div>
                             </div>
                         </div>
@@ -106,6 +106,12 @@ if (!defined('CSP_NONCE')) exit;
                         <span class="small text-muted">Amount</span>
                         <span class="fw-bold text-dark" id="admissionVoucherAmount"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</span>
                     </div>
+                    <label class="form-label small fw-bold text-muted">Method</label>
+                    <select class="form-select rounded-pill mb-3" id="admissionVoucherMethod">
+                        <?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?>
+                            <option value="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></option>
+                        <?php endforeach; ?>
+                    </select>
                     <button type="button" class="btn btn-success w-100 rounded-pill fw-bold" id="collectAdmissionVoucherBtn" data-fee-action="collect-admission-voucher">
                         <i class="fas fa-check-circle me-1"></i> Collect Form Fee
                     </button>
@@ -166,8 +172,9 @@ if (!defined('CSP_NONCE')) exit;
                             <label class="form-label fw-bold">Amount</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?></span>
-                                <input type="number" step="0.01" min="1" max="100000" class="form-control" name="amount" value="1000" required>
+                                <input type="number" step="0.01" min="1" max="100000" class="form-control" value="<?php echo htmlspecialchars(number_format((float)($admission_form_fee_default ?? 1000.00), 2, '.', ''), ENT_QUOTES, 'UTF-8'); ?>" readonly>
                             </div>
+                            <div class="form-text small">Uses the configured admission form fee.</div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Due Date</label>

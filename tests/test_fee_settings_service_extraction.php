@@ -10,7 +10,7 @@
  * 5. FeeService wrappers delegate to FeeSettingsService and contain no SQL/business logic.
  * 6. No financeSettingsCache reference remains anywhere in FeeService.php (property or tokens).
  * 7. The financeSettingsCache property exists, is static, and remains institution-keyed in FeeSettingsService.
- * 8. FeeService public API remains exactly 87 methods, and no public signatures are modified.
+ * 8. FeeService public API remains exactly 89 methods, and no public signatures are modified.
  * 9. Functional delegation works end-to-end through the FeeService facade.
  */
 
@@ -281,7 +281,7 @@ try {
 // --------------------------------------------------------------------------
 echo "\n--- 7. FeeService Method Count & Signature Integrity ---\n";
 $feeMethods = $rcFee->getMethods(ReflectionMethod::IS_PUBLIC);
-assertCheck(count($feeMethods) === 87, "FeeService public API remains exactly 87 methods (Count: " . count($feeMethods) . ")");
+assertCheck(count($feeMethods) === 89, "FeeService public API remains exactly 89 methods (Count: " . count($feeMethods) . ")");
 
 // Verify the Phase 2.1 properties without blocking later service extractions.
 $feeProps = $rcFee->getProperties();

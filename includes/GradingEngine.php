@@ -4,6 +4,22 @@
  */
 
 class GradingEngine {
+    private static array $tableExistsCache = [];
+
+    private static function tableExists(mysqli $conn, string $table): bool {
+        if (isset(self::$tableExistsCache[$table])) {
+            return self::$tableExistsCache[$table];
+        }
+        $stmt = $conn->prepare("SHOW TABLES LIKE ?");
+        if (!$stmt) {
+            return self::$tableExistsCache[$table] = false;
+        }
+        $stmt->bind_param("s", $table);
+        $stmt->execute();
+        $exists = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        return self::$tableExistsCache[$table] = $exists;
+    }
     
     /**
      * Fetch all raw academic data for a student and compute the canonical average and coverage.
@@ -31,8 +47,8 @@ class GradingEngine {
 
         // 3. Fetch all marks (Performance table, Quizzes, Homework)
         // A. Performance records
-        $pStmt = $conn->prepare("SELECT assessment_event_id, category_id, marks, max_marks FROM performance WHERE student_id = ? AND category_id IS NOT NULL");
-        $pStmt->bind_param("i", $studentId);
+        $pStmt = $conn->prepare("SELECT assessment_event_id, category_id, marks, max_marks FROM performance WHERE student_id = ? AND institution_id = ? AND category_id IS NOT NULL");
+        $pStmt->bind_param("ii", $studentId, $institutionId);
         $pStmt->execute();
         $pRes = $pStmt->get_result();
         while ($row = $pRes->fetch_assoc()) {
@@ -463,7 +479,28 @@ class GradingEngine {
         // 1. If student ID provided, resolve their class and technology with strict tenant fail-closed scoping
         if ($studentId > 0) {
             if ($institutionId > 0) {
-                $s_stmt = $conn->prepare("SELECT class_name, technology_id, session_id FROM students WHERE id = ? AND institution_id = ? LIMIT 1");
+                if (self::tableExists($conn, 'student_admissions')) {
+                    $s_stmt = $conn->prepare("
+                        SELECT COALESCE(sa.class_name, s.class_name) AS class_name,
+                               COALESCE(sa.technology_id, s.technology_id) AS technology_id,
+                               COALESCE(sa.academic_session_id, s.session_id) AS session_id
+                        FROM students s
+                        LEFT JOIN student_admissions sa ON sa.id = (
+                            SELECT sa2.id
+                            FROM student_admissions sa2
+                            WHERE sa2.student_id = s.id
+                              AND sa2.institution_id = s.institution_id
+                            ORDER BY (sa2.status = 'active') DESC,
+                                     (sa2.academic_session_id = s.session_id) DESC,
+                                     sa2.id DESC
+                            LIMIT 1
+                        )
+                        WHERE s.id = ? AND s.institution_id = ?
+                        LIMIT 1
+                    ");
+                } else {
+                    $s_stmt = $conn->prepare("SELECT class_name, technology_id, session_id FROM students WHERE id = ? AND institution_id = ? LIMIT 1");
+                }
                 if ($s_stmt) {
                     $s_stmt->bind_param("ii", $studentId, $institutionId);
                     $s_stmt->execute();
@@ -479,7 +516,29 @@ class GradingEngine {
                     }
                 }
             } else {
-                $s_stmt = $conn->prepare("SELECT class_name, technology_id, institution_id, session_id FROM students WHERE id = ? LIMIT 1");
+                if (self::tableExists($conn, 'student_admissions')) {
+                    $s_stmt = $conn->prepare("
+                        SELECT COALESCE(sa.class_name, s.class_name) AS class_name,
+                               COALESCE(sa.technology_id, s.technology_id) AS technology_id,
+                               s.institution_id,
+                               COALESCE(sa.academic_session_id, s.session_id) AS session_id
+                        FROM students s
+                        LEFT JOIN student_admissions sa ON sa.id = (
+                            SELECT sa2.id
+                            FROM student_admissions sa2
+                            WHERE sa2.student_id = s.id
+                              AND sa2.institution_id = s.institution_id
+                            ORDER BY (sa2.status = 'active') DESC,
+                                     (sa2.academic_session_id = s.session_id) DESC,
+                                     sa2.id DESC
+                            LIMIT 1
+                        )
+                        WHERE s.id = ?
+                        LIMIT 1
+                    ");
+                } else {
+                    $s_stmt = $conn->prepare("SELECT class_name, technology_id, institution_id, session_id FROM students WHERE id = ? LIMIT 1");
+                }
                 if ($s_stmt) {
                     $s_stmt->bind_param("i", $studentId);
                     $s_stmt->execute();

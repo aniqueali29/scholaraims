@@ -59,6 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $previewSeq = max(1, intval($_POST['preview_seq'] ?? 1));
         $config = [
             'default_program_code' => trim($_POST['default_program_code'] ?? 'GEN'),
+            'shift_template_map' => $_POST['shift_template_map'] ?? '',
             'shift_code_map' => $_POST['shift_code_map'] ?? '',
             'admission_type_code_map' => $_POST['admission_type_code_map'] ?? '',
             'class_code_map' => $_POST['class_code_map'] ?? '',

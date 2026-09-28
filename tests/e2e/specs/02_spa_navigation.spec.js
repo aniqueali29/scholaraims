@@ -98,4 +98,18 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     await expect(page.locator('#module-content .sa-module-page')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#module-content')).not.toBeEmpty();
   });
+
+  test('02.SPA: Admission Students keeps Admission parent active after reload', async ({ page }) => {
+    const admissionToggle = page.locator('#sidebarnav a[data-group="admission"]');
+    await admissionToggle.click();
+    await page.locator('#submenu-admission a.sidebar-link[data-module="students.php"]').click();
+    await expect(page).toHaveURL(/\/students(?:$|\?)/, { timeout: 10000 });
+    await expect(page.locator('#module-content')).not.toBeEmpty({ timeout: 15000 });
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#module-content')).not.toBeEmpty({ timeout: 15000 });
+    await expect(admissionToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#sidebarnav a[data-group="academic"]')).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('#submenu-admission a.sidebar-link[data-module="students.php"]')).toHaveClass(/active/);
+  });
 });

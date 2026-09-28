@@ -148,6 +148,14 @@ try {
     $roleForEdit = RoleService::getRole($conn, $instAId, $customRoleId);
     assertTest(($roleForEdit['default_designation'] ?? '') === $updatedDesig, "RoleService::getRole reflects updated default_designation");
 
+    $desigRoleStmt = $conn->prepare("SELECT recommended_role FROM staff_designations WHERE institution_id = ? AND normalized_name = ?");
+    $updatedDesigKey = DesignationService::getNormalizedKey($updatedDesig);
+    $desigRoleStmt->bind_param("is", $instAId, $updatedDesigKey);
+    $desigRoleStmt->execute();
+    $updatedDesigMaster = $desigRoleStmt->get_result()->fetch_assoc();
+    $desigRoleStmt->close();
+    assertTest(($updatedDesigMaster['recommended_role'] ?? '') === $customRoleSlug, "Updated custom role default designation keeps recommended_role '$customRoleSlug'");
+
     // Render HTML check
     $renderedHtml = RoleService::renderRoleEditHtml($roleForEdit);
     assertTest(strpos($renderedHtml, "value='$updatedDesig'") !== false, "RoleService::renderRoleEditHtml contains updated designation field value");

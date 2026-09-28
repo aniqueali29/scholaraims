@@ -244,6 +244,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $res = $studentService->addStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email);
 
         if ($isAjax) {
+            if (($res['status'] ?? '') === 'success' && !empty($res['credentials'])) {
+                $creds = $res['credentials'];
+                if (empty($creds['student_id']) && !empty($res['student_id'])) {
+                    $creds['student_id'] = $res['student_id'];
+                }
+                $_SESSION['new_student_credentials'] = $creds;
+            }
             header('Content-Type: application/json');
             echo json_encode([
                 'status'       => $res['status'],

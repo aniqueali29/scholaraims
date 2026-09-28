@@ -312,7 +312,7 @@ class RoleService {
         }
 
         // Check if role exists and whether it is a system role
-        $rStmt = $conn->prepare("SELECT role_name, is_system, permissions, default_designation FROM roles WHERE id = ? AND institution_id = ?");
+        $rStmt = $conn->prepare("SELECT role_name, role_slug, is_system, permissions, default_designation FROM roles WHERE id = ? AND institution_id = ?");
         if (!$rStmt) {
             return ['success' => false, 'message' => 'Database error', 'code' => 500];
         }
@@ -381,6 +381,39 @@ class RoleService {
     public static function deleteRole(mysqli $conn, int $institutionId, int $roleId, string $userEmail): array {
         if ($roleId <= 0) {
             return ['success' => false, 'message' => 'Role ID missing', 'code' => 400];
+        }
+
+        $roleStmt = $conn->prepare("SELECT role_slug, is_system FROM roles WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$roleStmt) {
+            return ['success' => false, 'message' => 'Database error', 'code' => 500];
+        }
+        $roleStmt->bind_param("ii", $roleId, $institutionId);
+        $roleStmt->execute();
+        $role = $roleStmt->get_result()->fetch_assoc();
+        $roleStmt->close();
+
+        if (!$role) {
+            return ['success' => false, 'message' => 'Role not found.', 'code' => 404];
+        }
+        if ((int)($role['is_system'] ?? 0) === 1) {
+            return ['success' => false, 'message' => 'System roles cannot be deleted.', 'code' => 403];
+        }
+
+        $roleSlug = strtolower(trim((string)($role['role_slug'] ?? '')));
+        $countStmt = $conn->prepare("SELECT COUNT(*) AS c FROM users WHERE institution_id = ? AND LOWER(role) = ?");
+        if (!$countStmt) {
+            return ['success' => false, 'message' => 'Database error', 'code' => 500];
+        }
+        $countStmt->bind_param("is", $institutionId, $roleSlug);
+        $countStmt->execute();
+        $assigned = (int)($countStmt->get_result()->fetch_assoc()['c'] ?? 0);
+        $countStmt->close();
+        if ($assigned > 0) {
+            return [
+                'success' => false,
+                'message' => "Cannot delete this role because {$assigned} staff member(s) are assigned to it. Reassign them first.",
+                'code' => 409
+            ];
         }
 
         $stmt = $conn->prepare("DELETE FROM roles WHERE id = ? AND institution_id = ? AND is_system = 0");

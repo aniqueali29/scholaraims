@@ -140,6 +140,10 @@ if (!in_array($doc_type, ['pdf', 'csv'], true)) {
 
 // 4. Resolve Filter Parameters
 $params = array_merge($_GET, $_POST);
+if ($source === 'students_directory') {
+    $params['limit'] = 'all';
+    $params['page'] = 1;
+}
 
 if ($source === 'homework_submissions') {
     require_once('../includes/HomeworkService.php');

@@ -28,7 +28,7 @@ class FeeCatalogService {
         $rawTitle = strtolower(trim($title));
         if (preg_match('/(sbte|board|exam|supplementary|scrutiny|repeat|admit)/i', $rawTitle)) {
             return 'sbte_board';
-        } elseif (preg_match('/(lib|lab|uniform|prospectus|convocation|project|visit|id[_\s-]?card|penalty|fine|readm|admission|development|sports)/i', $rawTitle)) {
+        } elseif (preg_match('/(lib|lab|uniform|prospectus|convocation|project|visit|id[_\s-]?card|penalty|fine|readm|admission|transfer|lifecycle|development|sports)/i', $rawTitle)) {
             return 'other_auxiliary';
         } else {
             return 'tuition_academic';
@@ -231,7 +231,9 @@ class FeeCatalogService {
               LEFT JOIN technologies t ON fs.technology_id = t.id AND EXISTS (
                   SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = fs.institution_id
               )
-              WHERE fs.institution_id = ? ORDER BY fs.sort_order ASC, fs.id DESC";
+              WHERE fs.institution_id = ?
+                AND UPPER(COALESCE(NULLIF(fs.category, ''), 'GENERAL')) NOT IN ('TUITION', 'SCHOLARSHIP')
+              ORDER BY fs.sort_order ASC, fs.id DESC";
         $stmt = $this->conn->prepare($q);
         $stmt->bind_param("i", $this->institutionId);
         $stmt->execute();
@@ -241,17 +243,55 @@ class FeeCatalogService {
         return $structures;
     }
 
+    public function getOneOffTemplateAmount(array $titleNeedles, array $categories = [], ?float $fallback = null): ?float {
+        $where = ["fs.institution_id = ?", "fs.is_active = 1"];
+        $types = "i";
+        $params = [$this->institutionId];
+
+        $titleNeedles = array_values(array_filter(array_map('trim', $titleNeedles), static fn($v) => $v !== ''));
+        if (!empty($titleNeedles)) {
+            $parts = [];
+            foreach ($titleNeedles as $needle) {
+                $parts[] = "LOWER(fs.title) LIKE ?";
+                $types .= "s";
+                $params[] = '%' . strtolower($needle) . '%';
+            }
+            $where[] = '(' . implode(' AND ', $parts) . ')';
+        }
+
+        $categories = array_values(array_filter(array_map('trim', $categories), static fn($v) => $v !== ''));
+        if (!empty($categories)) {
+            $where[] = "UPPER(COALESCE(NULLIF(fs.category, ''), 'GENERAL')) IN (" . implode(',', array_fill(0, count($categories), '?')) . ")";
+            foreach ($categories as $category) {
+                $types .= "s";
+                $params[] = strtoupper($category);
+            }
+        }
+
+        $sql = "SELECT fs.amount FROM fee_structures fs WHERE " . implode(' AND ', $where) . " ORDER BY fs.sort_order ASC, fs.id DESC LIMIT 1";
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return $fallback;
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ? (float)$row['amount'] : $fallback;
+    }
+
     /**
      * Save Fee Structure
      */
-    public function saveStructure(string $title, float $amount, string $frequency, ?string $className, ?int $deptId, ?int $techId, string $userEmail): array {
+    public function saveStructure(string $title, float $amount, string $frequency, ?string $className, ?int $deptId, ?int $techId, string $userEmail, string $category = 'General', string $description = ''): array {
         if (empty($title) || strlen($title) > 255) {
             return ['status' => 'error', 'message' => 'Fee title is required (max 255 chars)'];
         }
         if ($amount <= 0 || $amount > 10000000) {
             return ['status' => 'error', 'message' => 'Amount must be between 0 and 10,000,000'];
         }
-        if (!in_array($frequency, ['monthly', 'yearly', 'one_time'])) {
+        $frequency = $frequency === 'one_time' ? 'one-time' : $frequency;
+        if (!in_array($frequency, ['monthly', 'yearly', 'one-time'], true)) {
             return ['status' => 'error', 'message' => 'Invalid frequency'];
         }
 
@@ -266,8 +306,8 @@ class FeeCatalogService {
             }
             $chk_stmt->close();
 
-            $stmt = $this->conn->prepare("INSERT INTO fee_structures (institution_id, title, amount, frequency, class_name, department_id, technology_id) VALUES (?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("isdssii", $this->institutionId, $title, $amount, $frequency, $className, $deptId, $techId);
+            $stmt = $this->conn->prepare("INSERT INTO fee_structures (institution_id, title, amount, frequency, class_name, department_id, technology_id, category, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("isdssiiss", $this->institutionId, $title, $amount, $frequency, $className, $deptId, $techId, $category, $description);
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error);
             }
@@ -289,7 +329,8 @@ class FeeCatalogService {
         if ($id <= 0) return ['status' => 'error', 'message' => 'Invalid structure ID'];
         if (empty($title) || strlen($title) > 255) return ['status' => 'error', 'message' => 'Fee title is required (max 255 chars)'];
         if ($amount <= 0 || $amount > 10000000) return ['status' => 'error', 'message' => 'Amount must be between 0 and 10,000,000'];
-        if (!in_array($frequency, ['monthly', 'yearly', 'one_time'])) return ['status' => 'error', 'message' => 'Invalid frequency'];
+        $frequency = $frequency === 'one_time' ? 'one-time' : $frequency;
+        if (!in_array($frequency, ['monthly', 'yearly', 'one-time'], true)) return ['status' => 'error', 'message' => 'Invalid frequency'];
 
         $this->conn->begin_transaction();
         try {

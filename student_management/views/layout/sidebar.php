@@ -15,6 +15,7 @@ $show_dashboard = true;
 // 2. Academic
 $can_see_students = isModuleEnabled('students', $institution) && checkPermission('students');
 $can_add_students  = $can_see_students && !in_array(strtolower((string)($_SESSION['role'] ?? '')), ['teacher', 'staff', 'hod', 'coordinator'], true);
+$can_see_promotion = isModuleEnabled('students', $institution) && (checkPermission('promotion_management') || in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'institution_admin', 'super_admin'], true));
 $can_see_departments = isModuleEnabled('departments', $institution) && checkPermission('departments');
 $can_see_manage_classes = isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes');
 $can_see_subjects = isModuleEnabled('subjects', $institution) && checkPermission('subjects');
@@ -55,9 +56,10 @@ $show_online_admissions = ($can_see_registration_records || $can_see_registratio
 $can_see_admission_directory = $can_see_students;
 $can_see_admission_students = $can_add_students;
 $can_see_admission_vouchers = $has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true));
+$can_see_admission_collect = $can_see_admission_vouchers || $can_see_admission_students;
 $can_see_admission_reports = $can_see_admission_students || $can_see_admission_vouchers || $can_see_registration_records || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
 $can_see_admission_locations = $can_see_admission_students || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true);
-$show_admission = ($can_see_admission_directory || $can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_reports || $can_see_admission_locations);
+$show_admission = ($can_see_admission_directory || $can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_collect || $can_see_admission_reports || $can_see_admission_locations);
 
 // 7. Exams & IDs
 $can_see_roll_numbers = (checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true));
@@ -89,7 +91,7 @@ $can_see_module_mgmt = checkPermission('module_management');
 $is_inst_admin = ($_SESSION['role'] ?? '') === 'institution_admin';
 $can_see_audit_logs = checkPermission('audit_logs');
 $can_see_student_credentials = ($is_inst_admin || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true) || checkPermission('student_credentials'));
-$show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_student_credentials);
+$show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_student_credentials || $can_see_promotion);
 ?>
     <!-- Sidebar Start -->
     <aside class="left-sidebar d-flex flex-column justify-content-between">
@@ -338,6 +340,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="admission_form_vouchers.php" data-module="admission_form_vouchers.php">
                         <span><i class="ti ti-file-invoice"></i></span>
                         <span class="hide-menu">Form Vouchers</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_admission_collect): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="admission_collect_fees.php" data-module="admission_collect_fees.php">
+                        <span><i class="ti ti-cash"></i></span>
+                        <span class="hide-menu">Collect Fees</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -715,6 +725,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="student_credential_settings.php" data-module="student_credential_settings.php">
                         <span><i class="ti ti-key"></i></span>
                         <span class="hide-menu">Student Credentials</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_promotion): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="promotion_management.php" data-module="promotion_management.php">
+                        <span><i class="ti ti-arrow-up-right-circle"></i></span>
+                        <span class="hide-menu">Promotion Management</span>
                       </a>
                     </li>
                   <?php endif; ?>

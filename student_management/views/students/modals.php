@@ -7,11 +7,8 @@
 // 1. CSV Import Modal
 require __DIR__ . '/modals/import_csv_modal.php';
 
-// 2. Advanced Student Promotion Modal
-require __DIR__ . '/modals/bulk_promote_modal.php';
-
-// 3. Promotion History & Audit Logs Modal
-require __DIR__ . '/modals/promotion_history_modal.php';
+// 2. Advanced Student Promotion (Retired: Refactored into dedicated Promotion Management workspace)
+// 3. Promotion History & Audit Logs (Retired: Refactored into dedicated Promotion Management workspace)
 
 // 4. Bulk Examination Marks Entry Modal
 require __DIR__ . '/modals/bulk_performance_modal.php';

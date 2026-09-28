@@ -13,6 +13,7 @@ function role_assert(bool $condition, string $message): void {
 $suffix = strtolower(bin2hex(random_bytes(4)));
 $institutionId = 0;
 $roleId = 0;
+$assignedUserId = 0;
 $exitCode = 0;
 
 try {
@@ -56,11 +57,37 @@ try {
     $systemUpdate = RoleService::updatePermissions($conn, $institutionId, (int)$systemRole['id'], ['students'], $email);
     role_assert(($systemUpdate['success'] ?? true) === false && ($systemUpdate['code'] ?? 0) === 403, 'System role permissions were modified.');
 
+    $staffEmail = 'E2E_TEST_role_staff_' . $suffix . '@example.invalid';
+    $staffStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role, staff_status, blocked, created_at) VALUES (?, 'E2E Role Staff', ?, 'hash', ?, 'active', 0, NOW())");
+    $staffStmt->bind_param('iss', $institutionId, $staffEmail, $slug);
+    $staffStmt->execute();
+    $assignedUserId = (int)$conn->insert_id;
+    $staffStmt->close();
+
+    $deleteAssigned = RoleService::deleteRole($conn, $institutionId, $roleId, $email);
+    role_assert(($deleteAssigned['success'] ?? true) === false && ($deleteAssigned['code'] ?? 0) === 409, 'Assigned custom role was deleted or did not fail with 409.');
+
+    $deleteUser = $conn->prepare('DELETE FROM users WHERE id = ? AND institution_id = ?');
+    $deleteUser->bind_param('ii', $assignedUserId, $institutionId);
+    $deleteUser->execute();
+    $deleteUser->close();
+    $assignedUserId = 0;
+
+    $deleteUnassigned = RoleService::deleteRole($conn, $institutionId, $roleId, $email);
+    role_assert(($deleteUnassigned['success'] ?? false) === true, 'Unassigned custom role could not be deleted.');
+    $roleId = 0;
+
     echo "Role management checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
     $exitCode = 1;
 } finally {
+    if ($assignedUserId > 0) {
+        $deleteUser = $conn->prepare('DELETE FROM users WHERE id = ? AND institution_id = ?');
+        $deleteUser->bind_param('ii', $assignedUserId, $institutionId);
+        $deleteUser->execute();
+        $deleteUser->close();
+    }
     if ($roleId > 0) {
         $deleteRole = $conn->prepare('DELETE FROM roles WHERE id = ? AND institution_id = ? AND is_system = 0');
         $deleteRole->bind_param('ii', $roleId, $institutionId);

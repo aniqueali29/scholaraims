@@ -137,9 +137,9 @@ print_test_assert(!$feeRef->hasMethod('formatChallanSerial'), "FeeService no lon
 // 2. The extracted private implementation must not remain duplicated in FeeService.
 print_test_assert(!$feeRef->hasMethod('convertSubNumberToWords'), "FeeService no longer duplicates convertSubNumberToWords");
 
-// 3. Verify total public methods on FeeService remains strictly 87
+// 3. Verify total public methods on FeeService remains strictly 89
 $feePublicCount = count($feeRef->getMethods(ReflectionMethod::IS_PUBLIC));
-print_test_assert($feePublicCount === 87, "FeeService public API remains strictly 87 methods (actual: $feePublicCount)");
+print_test_assert($feePublicCount === 89, "FeeService public API remains strictly 89 methods (actual: $feePublicCount)");
 
 // 4. Verify FeeService retains all extracted domain properties
 print_test_assert($feeRef->hasProperty('settingsService'), "FeeService retains Phase 2.1 property \$settingsService");

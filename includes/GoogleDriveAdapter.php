@@ -155,7 +155,11 @@ class GoogleDriveAdapter {
         }
 
         $refreshToken = SecurityHelper::decrypt($res['gdrive_refresh_token']);
-        if (empty($refreshToken)) return null;
+        if (empty($refreshToken)) {
+            $conn->query("UPDATE backup_settings SET gdrive_connected = 0 WHERE id = 1");
+            error_log('Google Drive token refresh skipped: stored refresh token could not be decrypted.');
+            return null;
+        }
 
         $creds = self::getCredentials($conn);
         $ch = curl_init('https://oauth2.googleapis.com/token');
@@ -171,6 +175,10 @@ class GoogleDriveAdapter {
         $response = curl_exec($ch);
         curl_close($ch);
         $data = json_decode($response, true);
+
+        if (empty($data['access_token'])) {
+            error_log('Google Drive token refresh failed: ' . ($data['error_description'] ?? $data['error'] ?? 'Unknown OAuth error.'));
+        }
 
         return $data['access_token'] ?? null;
     }

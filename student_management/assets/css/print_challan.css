@@ -27,7 +27,7 @@ body {
     margin: 0 auto;
     padding: 5mm;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--voucher-copy-count, 4), minmax(0, 1fr));
     justify-content: center;
     align-items: stretch;
     overflow: hidden;

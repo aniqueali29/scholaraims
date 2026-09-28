@@ -223,6 +223,133 @@
     initPerformanceChart();
     initTrendChart();
 
+    if (!document.querySelector('.modal.show')) {
+        document.querySelectorAll('.modal-backdrop').forEach((backdrop) => backdrop.remove());
+        document.body.classList.remove('modal-open');
+        document.body.style.removeProperty('overflow');
+        document.body.style.removeProperty('padding-right');
+    }
+
+    const editForm = document.getElementById('editStudentForm');
+    const studentsPostUrl = typeof window.getAjaxTargetUrl === 'function'
+        ? window.getAjaxTargetUrl('students.php')
+        : window.SAStudentsPostUrl;
+    if (editForm && studentsPostUrl) {
+        editForm.setAttribute('action', studentsPostUrl);
+        if (editForm.dataset.spvAjaxBound !== '1') {
+            editForm.dataset.spvAjaxBound = '1';
+            editForm.addEventListener('submit', function(e) {
+                if (e.defaultPrevented) return;
+                e.preventDefault();
+
+                const submitBtn = editForm.querySelector('button[type="submit"]');
+                const originalText = submitBtn ? submitBtn.innerHTML : '';
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Updating...';
+                }
+
+                fetch(editForm.getAttribute('action') || studentsPostUrl, {
+                    method: 'POST',
+                    body: new FormData(editForm),
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    }
+                })
+                    .then((res) => res.text())
+                    .then((text) => {
+                        try {
+                            return JSON.parse(text);
+                        } catch (err) {
+                            throw new Error(text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() || 'Update failed. Please try again.');
+                        }
+                    })
+                    .then((data) => {
+                        const ok = data && data.status === 'success';
+                        if (typeof showToast === 'function') {
+                            showToast(data?.message || (ok ? 'Student updated.' : 'Update failed.'), ok ? 'success' : 'error');
+                        }
+                        if (!ok) return;
+
+                        const modalEl = document.getElementById('editStudentModal');
+                        if (modalEl && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+                            bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                        }
+
+                        const trigger = document.getElementById('spvEditStudentTrigger');
+                        const studentId = trigger?.dataset?.id || '';
+                        let refreshModule = 'student_performance_view.php';
+                        try {
+                            const url = new URL(window.location.href);
+                            const token = url.searchParams.get('student_token') || '';
+                            const from = url.searchParams.get('from') || '';
+                            const params = new URLSearchParams();
+                            if (token) params.set('student_token', token);
+                            else if (studentId) params.set('student_id', studentId);
+                            if (from) params.set('from', from);
+                            const qs = params.toString();
+                            refreshModule += qs ? '?' + qs : '';
+                        } catch (err) {
+                            if (studentId) refreshModule += '?student_id=' + encodeURIComponent(studentId);
+                        }
+
+                        if (typeof loadModule === 'function') {
+                            loadModule(refreshModule, null);
+                        } else {
+                            window.location.reload();
+                        }
+
+                    })
+                    .catch((err) => {
+                        if (typeof showToast === 'function') {
+                            showToast(err?.message || 'Update failed. Please try again.', 'error');
+                        }
+                    })
+                    .finally(() => {
+                        if (submitBtn) {
+                            submitBtn.disabled = false;
+                            submitBtn.innerHTML = originalText;
+                        }
+                    });
+            });
+        }
+    }
+
+    page.querySelectorAll('.js-spv-dropdown-menu').forEach((button) => {
+        if (button.dataset.spvDropdownBound === '1') return;
+        button.dataset.spvDropdownBound = '1';
+        button.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            if (typeof bootstrap !== 'undefined' && bootstrap.Dropdown) {
+                bootstrap.Dropdown.getOrCreateInstance(button).toggle();
+                return;
+            }
+
+            const menu = button.parentElement?.querySelector('.dropdown-menu');
+            if (menu) {
+                menu.classList.toggle('show');
+                button.setAttribute('aria-expanded', menu.classList.contains('show') ? 'true' : 'false');
+            }
+        });
+    });
+
+    page.querySelectorAll('.js-spv-edit-student').forEach((button) => {
+        if (button.dataset.spvEditBound === '1') return;
+        button.dataset.spvEditBound = '1';
+        button.addEventListener('click', function(e) {
+            e.preventDefault();
+            const trigger = document.getElementById('spvEditStudentTrigger');
+            if (trigger && typeof window.editStudent === 'function') {
+                window.editStudent(trigger);
+            } else if (typeof showToast === 'function') {
+                showToast('Student edit form is unavailable. Please reload the page.', 'error');
+            }
+        });
+    });
+
     if (!window.studentPerformanceViewHandlersBound) {
         window.studentPerformanceViewHandlersBound = true;
         document.addEventListener('click', function(e) {
@@ -240,6 +367,7 @@
 
             const modBtn = e.target.closest('.js-btn-load-module[data-module]');
             if (modBtn) {
+                if (e.defaultPrevented) return;
                 e.preventDefault();
                 const modUrl = modBtn.dataset.module;
                 if (modUrl && typeof loadModule === 'function') loadModule(modUrl, null);

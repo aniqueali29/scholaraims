@@ -6,12 +6,18 @@
 if (!defined('SCHOLARAIMS_ROOT')) {
     define('SCHOLARAIMS_ROOT', dirname(__DIR__, 2));
 }
+
+$isPaidInvoice = strtolower((string)($data['status'] ?? '')) === 'paid' || (float)($data['paid_amount'] ?? 0) >= (float)($data['total_amount'] ?? 0);
+$containerClasses = 'page-container' . (!empty($is_bulk) ? ' bulk-invoice-page' : '');
+$invoiceSuffix = !empty($is_bulk) ? ('_' . (int)($data['invoice_id'] ?? ($voucher_index ?? 0))) : '';
+$activeSessionLabel = !empty($data['session_name']) ? $data['session_name'] : ($institution['active_session'] ?? 'Active');
+$copyCount = max(1, count($copies));
 ?>
-<div class="page-container">
-    <?php $isPaidInvoice = strtolower((string)($data['status'] ?? '')) === 'paid' || (float)($data['paid_amount'] ?? 0) >= (float)($data['total_amount'] ?? 0); ?>
+<div class="<?php echo $containerClasses; ?>" style="--voucher-copy-count: <?php echo (int)$copyCount; ?>;">
     <?php foreach ($copies as $copy_name):
         $safe_id = 'fb_' . str_replace([' ', '/'], '_', $copy_name);
         $display_name = strtoupper($copy_name);
+        $fallback_id = $safe_id . $invoiceSuffix;
     ?>
     <div class="voucher-column">
         <?php if ($isPaidInvoice): ?>
@@ -23,14 +29,14 @@ if (!defined('SCHOLARAIMS_ROOT')) {
             <div class="inst-logo-section">
                 <div class="logo-box">
                     <?php if (!empty($logo_src)): ?>
-                        <img src="<?php echo htmlspecialchars($logo_src); ?>" class="js-challan-logo" data-fallback-id="<?php echo $safe_id; ?>" alt="Institution Logo">
+                        <img src="<?php echo htmlspecialchars($logo_src, ENT_QUOTES, 'UTF-8'); ?>" class="js-challan-logo" data-fallback-id="<?php echo $fallback_id; ?>" alt="Institution Logo">
                     <?php endif; ?>
-                    <div id="<?php echo $safe_id; ?>" class="fallback-logo<?php echo empty($logo_src) ? '' : ' is-hidden'; ?>">
+                    <div id="<?php echo $fallback_id; ?>" class="fallback-logo<?php echo empty($logo_src) ? '' : ' is-hidden'; ?>">
                         <svg viewBox="0 0 24 24" width="35" height="35"><path fill="#004d40" d="M12,3L1,9L12,15L21,10.09V17H23V9M5,13.18V17.18L12,21L19,17.18V13.18L12,17L5,13.18Z" /></svg>
                     </div>
                 </div>
                 <div class="inst-info">
-                    <div class="inst-name"><?php echo htmlspecialchars($data['inst_name'] ?? 'SCHOLARAIMS'); ?></div>
+                    <div class="inst-name"><?php echo htmlspecialchars($data['inst_name'] ?? 'SCHOLARAIMS', ENT_QUOTES, 'UTF-8'); ?></div>
                     <div class="inst-sub">Software Generated Payment Challan</div>
                 </div>
             </div>
@@ -38,16 +44,16 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 
         <div class="details-section">
             <div class="headings">
-                <div class="row-kv">Voucher #: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id'])); ?></div>
-                <div class="row-kv">Acc #: <?php echo htmlspecialchars($acc_num); ?></div>
-                <div class="row-kv"><b><?php echo htmlspecialchars($bank_name); ?></b></div>
+                <div class="row-kv">Voucher #: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no'] ?? $data['invoice_id']), ENT_QUOTES, 'UTF-8'); ?></div>
+                <div class="row-kv">Acc #: <?php echo htmlspecialchars((string)$acc_num, ENT_QUOTES, 'UTF-8'); ?></div>
+                <div class="row-kv"><b><?php echo htmlspecialchars((string)$bank_name, ENT_QUOTES, 'UTF-8'); ?></b></div>
             </div>
-            <div class="row-kv"><span class="key">Session:</span> <span class="val"><b><?php echo htmlspecialchars($institution['active_session'] ?? 'Active'); ?></b></span></div>
+            <div class="row-kv"><span class="key">Session:</span> <span class="val"><b><?php echo htmlspecialchars((string)$activeSessionLabel, ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv"><span class="key">Issued Date:</span> <span class="val"><b><?php echo date('d-m-Y', strtotime($data['issue_date'])); ?></b></span></div>
             <div class="row-kv"><span class="key">Due Date:</span> <span class="val"><b><?php echo date('d-m-Y', strtotime($data['due_date'])); ?></b></span></div>
             <div class="row-kv row-payment"><span class="key">Payment:</span> <span class="val"><b>Cash at Bank</b></span></div>
-            <div class="row-kv row-student-name"><span class="key">Name:</span> <span class="val"><b><?php echo htmlspecialchars($data['student_name'] ?? ''); ?></b></span></div>
-            <div class="row-kv"><span class="key">ID/Roll:</span> <span class="val"><b><?php echo htmlspecialchars($data['roll_no'] ?? ''); ?></b></span></div>
+            <div class="row-kv row-student-name"><span class="key">Name:</span> <span class="val"><b><?php echo htmlspecialchars((string)($data['student_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
+            <div class="row-kv"><span class="key">ID/Roll:</span> <span class="val"><b><?php echo htmlspecialchars((string)($data['roll_no'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
         </div>
 
         <table class="fee-table">
@@ -62,39 +68,39 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                 <?php if (!empty($items)): ?>
                     <?php foreach ($items as $itm): ?>
                         <tr>
-                            <td class="desc-cell">
-                                <?php echo htmlspecialchars($itm['fee_head_title']); ?>
+                            <td class="desc-cell fee-title-cell">
+                                <?php echo htmlspecialchars((string)$itm['fee_head_title'], ENT_QUOTES, 'UTF-8'); ?>
                             </td>
-                            <td class="text-center-cell">
-                                <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($itm['amount']); ?>/=
+                            <td class="text-center-cell fee-amount-cell">
+                                <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format((float)$itm['amount']); ?>/=
                             </td>
                         </tr>
                     <?php endforeach; ?>
                     <?php for ($i = count($items); $i < $linePadding; $i++): ?>
                         <tr>
-                            <td class="desc-cell">&nbsp;</td>
-                            <td class="text-center-cell">&nbsp;</td>
+                            <td class="desc-cell fee-title-cell">&nbsp;</td>
+                            <td class="text-center-cell fee-amount-cell">&nbsp;</td>
                         </tr>
                     <?php endfor; ?>
                 <?php else: ?>
                     <tr>
-                        <td class="desc-cell">
-                            <?php echo htmlspecialchars($data['title']); ?>
+                        <td class="desc-cell fee-title-cell">
+                            <?php echo htmlspecialchars((string)$data['title'], ENT_QUOTES, 'UTF-8'); ?>
                         </td>
-                        <td class="text-center-cell">
-                            <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($data['total_amount']); ?>/=
+                        <td class="text-center-cell fee-amount-cell">
+                            <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format((float)$data['total_amount']); ?>/=
                         </td>
                     </tr>
                     <?php for ($i = 1; $i < $linePadding; $i++): ?>
                         <tr>
-                            <td class="desc-cell">&nbsp;</td>
-                            <td class="text-center-cell">&nbsp;</td>
+                            <td class="desc-cell fee-title-cell">&nbsp;</td>
+                            <td class="text-center-cell fee-amount-cell">&nbsp;</td>
                         </tr>
                     <?php endfor; ?>
                 <?php endif; ?>
                 <tr class="total-row">
-                    <td class="text-center-cell">Total:</td>
-                    <td class="text-center-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($data['total_amount']); ?>/=</td>
+                    <td class="text-center-cell fee-title-cell">Total:</td>
+                    <td class="text-center-cell fee-amount-cell"><?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format((float)$data['total_amount']); ?>/=</td>
                 </tr>
             </tbody>
         </table>
@@ -105,7 +111,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 
         <?php if (!empty($data['challan_instructions'])): ?>
             <div class="challan-note">
-                <b>NOTE:</b> <?php echo nl2br(htmlspecialchars($data['challan_instructions'])); ?>
+                <b>NOTE:</b> <?php echo nl2br(htmlspecialchars((string)$data['challan_instructions'], ENT_QUOTES, 'UTF-8')); ?>
             </div>
         <?php endif; ?>
 
@@ -116,9 +122,9 @@ if (!defined('SCHOLARAIMS_ROOT')) {
         
         <div class="meta-info">
             <?php if (!empty($data['voucher_no']) || !empty($data['consumer_number'])): ?>
-                <strong>Ref ID: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no'])); ?></strong><br>
+                <strong>Ref ID: <?php echo htmlspecialchars((string)($data['consumer_number'] ?? $data['voucher_no']), ENT_QUOTES, 'UTF-8'); ?></strong><br>
             <?php endif; ?>
-            By: <?php echo htmlspecialchars($_SESSION['username'] ?? 'User'); ?><br>
+            By: <?php echo htmlspecialchars((string)($_SESSION['username'] ?? 'User'), ENT_QUOTES, 'UTF-8'); ?><br>
             For Bank related query / issue contact Administrator.<br>
             Generated via Students Portal.
         </div>
@@ -127,6 +133,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
     <?php endforeach; ?>
 </div>
 
+<?php if (!empty($show_legacy_download_btn)): ?>
 <!-- Floating Print Trigger Button -->
 <button id="downloadBtn" type="button">
     <svg class="print-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
@@ -135,3 +142,4 @@ if (!defined('SCHOLARAIMS_ROOT')) {
     </svg>
     Download PDF
 </button>
+<?php endif; ?>

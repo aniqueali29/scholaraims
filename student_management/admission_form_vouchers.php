@@ -1,7 +1,7 @@
 <?php
 /**
  * Admission Form Vouchers
- * Pre-admission Rs.1000 form fee vouchers created before student registration.
+ * Pre-admission form fee vouchers created before student registration.
  */
 
 ob_start();
@@ -19,7 +19,9 @@ $institution_id = (int)$institution['id'];
 $active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 
 $can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
-$can_view_invoices = checkPermission('fee_invoices');
+$userRole = strtolower((string)($_SESSION['role'] ?? ''));
+$can_revert_paid_vouchers = checkPermission('finance')
+    || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
 if (!$can_manage_finance) {
     http_response_code(403);
     die('Access Denied.');
@@ -36,7 +38,8 @@ try {
 }
 
 $service = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
-$notice = null;
+$notice = $_SESSION['admission_form_voucher_notice'] ?? null;
+unset($_SESSION['admission_form_voucher_notice']);
 $currentUserEmail = (string)($_SESSION['email'] ?? $_SESSION['username'] ?? 'system');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -47,12 +50,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = trim((string)($_POST['action'] ?? ''));
         if ($action === 'create_voucher') {
             $notice = $service->create($_POST, $currentUserEmail);
-        } elseif ($action === 'mark_paid') {
-            $notice = $service->markPaid((int)($_POST['id'] ?? 0), $currentUserEmail);
         } elseif ($action === 'cancel_voucher') {
             $notice = $service->cancel((int)($_POST['id'] ?? 0), $currentUserEmail);
+        } elseif ($action === 'delete_unpaid_voucher') {
+            $notice = $service->deleteUnpaid((int)($_POST['id'] ?? 0), $currentUserEmail);
+        } elseif ($action === 'revert_paid_voucher') {
+            if (!$can_revert_paid_vouchers) {
+                $notice = ['status' => 'error', 'message' => 'You do not have permission to revert paid vouchers.'];
+            } else {
+                $notice = $service->revertPaid(
+                    (int)($_POST['id'] ?? 0),
+                    (string)($_POST['confirm_voucher_no'] ?? ''),
+                    (string)($_POST['reason'] ?? ''),
+                    $currentUserEmail
+                );
+            }
+        } elseif ($action === 'mark_paid') {
+            $notice = ['status' => 'error', 'message' => 'Please collect admission form fees from Admission > Collect Fees.'];
         }
     }
+    $_SESSION['admission_form_voucher_notice'] = $notice;
+    header('Location: admission_form_vouchers.php');
+    exit;
 }
 
 $filters = [
@@ -73,6 +92,7 @@ if ($page > $totalPages) {
 $rows = $service->list($filters, $page, $limit);
 $options = $service->getFilterOptions();
 $today = (new DateTime('now', $inst_tz))->format('Y-m-d');
+$admission_form_fee_default = $service->getDefaultFormFee();
 $buildPageUrl = function (int $targetPage) use ($filters, $limit): string {
     $query = array_filter([
         'q' => trim((string)($filters['q'] ?? '')),
@@ -125,7 +145,7 @@ if (empty($_GET['ajax'])):
                 <i class="fas fa-file-signature text-primary"></i>
                 <span>Admission Form Vouchers</span>
             </h4>
-            <div class="text-muted small">Issue, collect, and convert admission form fee vouchers before the student profile exists.</div>
+            <div class="text-muted small">Issue, print, and convert admission form fee vouchers before the student profile exists.</div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mt-md-0">
             <div class="dropdown">
@@ -145,22 +165,13 @@ if (empty($_GET['ajax'])):
                     </li>
                 </ul>
             </div>
-            <?php if ($can_view_invoices): ?>
-                <a href="fee_invoices.php" data-module="fee_invoices.php" class="btn btn-outline-primary rounded-pill px-4">
-                    <i class="fas fa-file-invoice me-1"></i> Go to Invoices
+            <?php if ($can_manage_finance): ?>
+                <a href="admission_collect_fees.php" data-module="admission_collect_fees.php" class="btn btn-outline-primary rounded-pill px-4">
+                    <i class="fas fa-cash-register me-1"></i> Collect Fees
                 </a>
             <?php endif; ?>
         </div>
     </div>
-
-    <?php if ($notice): ?>
-        <div class="alert alert-<?php echo ($notice['status'] ?? '') === 'success' ? 'success' : 'danger'; ?> rounded-4 shadow-sm">
-            <?php echo htmlspecialchars((string)($notice['message'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
-            <?php if (!empty($notice['token'])): ?>
-                <a class="alert-link ms-2" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$notice['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">Print now</a>
-            <?php endif; ?>
-        </div>
-    <?php endif; ?>
 
     <div class="card border-0 shadow-sm rounded-4 mb-4">
         <div class="card-body p-4">
@@ -181,7 +192,7 @@ if (empty($_GET['ajax'])):
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold text-muted">Amount</label>
-                    <input type="number" name="amount" class="form-control rounded-pill" value="1000" min="1" max="100000" step="1">
+                    <input type="number" class="form-control rounded-pill bg-light" value="<?php echo htmlspecialchars(number_format($admission_form_fee_default, 2, '.', ''), ENT_QUOTES, 'UTF-8'); ?>" min="1" max="100000" step="0.01" readonly aria-readonly="true">
                 </div>
                 <div class="col-md-2">
                     <label class="form-label small fw-bold text-muted">Due Date</label>
@@ -347,23 +358,36 @@ if (empty($_GET['ajax'])):
                                 <a class="btn btn-sm btn-outline-secondary rounded-circle" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$row['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Print">
                                     <i class="fas fa-print"></i>
                                 </a>
-                                <?php if ($status !== 'paid' && $status !== 'cancelled'): ?>
-                                    <form method="post" action="admission_form_vouchers.php" class="d-inline js-voucher-confirm" data-confirm-title="Collect Form Fee" data-confirm-message="Mark this admission form voucher as paid?">
+                                <?php if ($status === 'unpaid' && empty($row['student_id'])): ?>
+                                    <form method="post" action="admission_form_vouchers.php" class="d-inline js-voucher-confirm" data-confirm-title="Delete Unpaid Voucher" data-confirm-message="Delete this unpaid voucher permanently? Use this only for mistaken entries.">
                                         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-                                        <input type="hidden" name="action" value="mark_paid">
+                                        <input type="hidden" name="action" value="delete_unpaid_voucher">
                                         <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
-                                        <button class="btn btn-sm btn-success rounded-pill px-3" type="submit" title="Collect form fee">
-                                            <i class="fas fa-cash-register me-1"></i> Collect
+                                        <button class="btn btn-sm btn-outline-danger rounded-circle" type="submit" title="Delete unpaid voucher">
+                                            <i class="fas fa-trash-alt"></i>
                                         </button>
                                     </form>
-                                    <form method="post" action="admission_form_vouchers.php" class="d-inline js-voucher-confirm" data-confirm-title="Cancel Voucher" data-confirm-message="Cancel this unpaid voucher? This keeps the record but removes it from active follow-up.">
-                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-                                        <input type="hidden" name="action" value="cancel_voucher">
-                                        <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
-                                        <button class="btn btn-sm btn-outline-danger rounded-circle" type="submit" title="Cancel voucher">
-                                            <i class="fas fa-ban"></i>
+                                <?php endif; ?>
+                                <?php if ($status === 'paid' && empty($row['student_id']) && $can_revert_paid_vouchers): ?>
+                                    <div class="dropdown d-inline-block">
+                                        <button class="btn btn-sm btn-outline-secondary rounded-circle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="More actions">
+                                            <i class="fas fa-ellipsis-v"></i>
                                         </button>
-                                    </form>
+                                        <div class="dropdown-menu dropdown-menu-end shadow-sm p-3" style="min-width: 260px;">
+                                            <div class="small fw-bold text-muted mb-2">Admin correction</div>
+                                            <form method="post" action="admission_form_vouchers.php" class="js-voucher-revert" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <input type="hidden" name="action" value="revert_paid_voucher">
+                                                <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
+                                                <input type="hidden" name="confirm_voucher_no" value="">
+                                                <label class="form-label small text-muted mb-1">Reason</label>
+                                                <input type="text" name="reason" class="form-control form-control-sm rounded-pill mb-2" maxlength="255" required placeholder="Required correction reason">
+                                                <button class="btn btn-sm btn-outline-warning rounded-pill w-100" type="submit">
+                                                    <i class="fas fa-undo me-1"></i> Revert to Unpaid
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
                                 <?php endif; ?>
                             </td>
                         </tr>
@@ -394,7 +418,29 @@ if (empty($_GET['ajax'])):
 </div>
 
 <?php if (empty($_GET['ajax'])): ?>
+<?php include('../includes/toast_notifications.php'); ?>
 <script src="assets/js/admission_form_vouchers.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+<?php endif; ?>
+<?php if ($notice): ?>
+<script nonce="<?php echo CSP_NONCE; ?>">
+(function () {
+    function showAdmissionNotice() {
+        if (typeof window.showToast === 'function') {
+            window.showToast(
+                <?php echo json_encode((string)($notice['message'] ?? ''), JSON_UNESCAPED_SLASHES); ?>,
+                <?php echo json_encode(($notice['status'] ?? '') === 'success' ? 'success' : 'danger'); ?>
+            );
+        }
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', showAdmissionNotice, { once: true });
+    } else {
+        showAdmissionNotice();
+    }
+})();
+</script>
+<?php endif; ?>
+<?php if (empty($_GET['ajax'])): ?>
 </body>
 </html>
 <?php endif; ?>

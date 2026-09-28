@@ -148,7 +148,7 @@ class StudentAdmissionService {
             LEFT JOIN technologies t_old ON h.old_technology_id = t_old.id
             LEFT JOIN technologies t_new ON h.new_technology_id = t_new.id
             WHERE h.admission_id = ? AND h.institution_id = ?
-            ORDER BY h.id ASC
+            ORDER BY h.created_at ASC, h.id ASC
         ");
         if (!$stmt) return [];
 
@@ -168,7 +168,7 @@ class StudentAdmissionService {
             FROM student_admission_roll_history rh
             LEFT JOIN users u ON rh.changed_by_user_id = u.id
             WHERE rh.admission_id = ? AND rh.institution_id = ?
-            ORDER BY rh.id ASC
+            ORDER BY rh.created_at ASC, rh.id ASC
         ");
         if (!$stmt) return [];
 

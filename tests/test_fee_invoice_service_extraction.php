@@ -95,6 +95,7 @@ $feeRef = new ReflectionClass('FeeService');
 $targetPublicMethods = [
     'getNextChallanSequenceNo',
     'createInvoice',
+    'createLifecycleTransferInvoice',
     'searchStudents',
     'findInvoiceByRef',
     'getInvoicesOverview',
@@ -128,7 +129,7 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($invRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeeInvoiceService')
 );
-$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'splitMoney', 'calculateBulkPlanAmount'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'resolvePlanDiscount', 'splitMoney', 'calculateBulkPlanAmount'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
 invoice_test_assert($declaredMethodNames === $expectedMethodNames, 'FeeInvoiceService declares exactly the constructor, approved domain methods, and private helpers');
@@ -137,7 +138,7 @@ $publicInstanceMethods = array_filter(
     $invRef->getMethods(ReflectionMethod::IS_PUBLIC),
     fn(ReflectionMethod $method): bool => $method->getName() !== '__construct' && !$method->isStatic()
 );
-invoice_test_assert(count($publicInstanceMethods) === 20, 'FeeInvoiceService has exactly 20 public instance domain methods');
+invoice_test_assert(count($publicInstanceMethods) === 21, 'FeeInvoiceService has exactly 21 public instance domain methods');
 invoice_test_assert($invRef->getMethod('getStudentPortalInvoices')->isStatic(), 'getStudentPortalInvoices is the only public static domain method');
 
 // Private helper on FeeInvoiceService
@@ -164,7 +165,7 @@ echo "\n--- 2. FeeService Invariants & Signature Parity ---\n";
 
 // FeeService public method count must be exactly 87 (including getFinanceOverviewReport)
 $feePublicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
-invoice_test_assert(count($feePublicMethods) === 87, "FeeService has exactly 87 public methods (actual: " . count($feePublicMethods) . ")");
+invoice_test_assert(count($feePublicMethods) === 89, "FeeService has exactly 89 public methods (actual: " . count($feePublicMethods) . ")");
 
 // FeeService private method count must be exactly 3
 $feePrivateMethods = $feeRef->getMethods(ReflectionMethod::IS_PRIVATE);
@@ -176,7 +177,7 @@ invoice_test_assert($privateNames === $expectedPrivates, "FeeService retains exa
 
 // FeeService total methods must be exactly 90
 $feeTotalMethods = $feeRef->getMethods();
-invoice_test_assert(count($feeTotalMethods) === 90, "FeeService has exactly 90 total methods (actual: " . count($feeTotalMethods) . ")");
+invoice_test_assert(count($feeTotalMethods) === 92, "FeeService has exactly 92 total methods (actual: " . count($feeTotalMethods) . ")");
 
 // FeeService property check
 invoice_test_assert($feeRef->hasProperty('invoiceService'), "FeeService defines property invoiceService");
@@ -382,7 +383,7 @@ try {
     $stmt->close();
 
     // Legacy concession policy remains present but archived product flows do not auto-apply it to fee-plan invoices.
-    $stmt = $conn->prepare("INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active) VALUES (?, ?, 'Merit Concession', 'percent', 10.00, 'Academic Merit', 1)");
+    $stmt = $conn->prepare("INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active) VALUES (?, ?, 'Merit Concession', 'percent', 10.00, 'Academic Merit', 0)");
     $stmt->bind_param('ii', $tenantA, $planId);
     $stmt->execute();
     $stmt->close();
@@ -465,6 +466,62 @@ try {
     $totalItemDisc = array_sum(array_column($items, 'discount_amount'));
     invoice_test_assert(abs($totalItemGross - 10000.00) < 0.01, "Sum of item amounts equals plan total (10000.00)");
     invoice_test_assert(abs($totalItemDisc - 0.00) < 0.01, "Plan invoice item discounts remain zero until an explicit discount is applied");
+
+    // Positive test: active non-scholarship policy creates invoice with net total reduced, header discount set, reason set, and item discounts allocated
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, plan_type, total_amount, is_active) VALUES (?, ?, 'Active Policy Plan', 'tuition', 10000.00, 1)");
+    $stmt->bind_param('ii', $tenantA, $sessionA);
+    $stmt->execute();
+    $activePlanId = (int)$stmt->insert_id;
+    $planIds[] = $activePlanId;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, sort_order) VALUES (?, ?, 'Tuition Fee Head', 8000.00, 1), (?, ?, 'General Service Fee', 2000.00, 2)");
+    $stmt->bind_param('iiii', $activePlanId, $headTuitionId, $activePlanId, $headAdmId);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active) VALUES (?, ?, 'Merit Concession', 'percent', 10.00, 'Academic Merit Concession', 1)");
+    $stmt->bind_param('ii', $tenantA, $activePlanId);
+    $stmt->execute();
+    $stmt->close();
+
+    $actRes = $invoiceServiceA->createInvoice(
+        $studentA1,
+        'Active Policy Test',
+        0.0,
+        $dueDate,
+        $activePlanId,
+        $adminUserId,
+        $adminEmail,
+        $instData
+    );
+    invoice_test_assert(($actRes['status'] ?? '') === 'success', "createInvoice with active concession policy succeeded");
+    $actInvId = (int)($actRes['invoice_id'] ?? 0);
+    $invoiceIds[] = $actInvId;
+
+    $stmt = $conn->prepare("SELECT total_amount, discount_amount, discount_reason FROM fee_invoices WHERE id = ?");
+    $stmt->bind_param('i', $actInvId);
+    $stmt->execute();
+    $actInvRow = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+
+    invoice_test_assert(abs((float)$actInvRow['total_amount'] - 9000.00) < 0.01, "Active policy invoice net total reduced to 9000.00 (actual: {$actInvRow['total_amount']})");
+    invoice_test_assert(abs((float)$actInvRow['discount_amount'] - 1000.00) < 0.01, "Active policy invoice header discount set to 1000.00 (actual: {$actInvRow['discount_amount']})");
+    invoice_test_assert($actInvRow['discount_reason'] === 'Academic Merit Concession', "Active policy invoice reason set to 'Academic Merit Concession'");
+
+    $stmt = $conn->prepare("SELECT fee_head_title, amount, discount_amount FROM fee_invoice_items WHERE invoice_id = ? ORDER BY sort_order ASC");
+    $stmt->bind_param('i', $actInvId);
+    $stmt->execute();
+    $actItems = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+
+    invoice_test_assert(count($actItems) === 2, "Active policy invoice has 2 line items");
+    invoice_test_assert(abs((float)$actItems[0]['amount'] - 8000.00) < 0.01, "Item 1 gross amount is 8000.00");
+    invoice_test_assert(abs((float)$actItems[0]['discount_amount'] - 800.00) < 0.01, "Item 1 discount allocated as 800.00 (actual: {$actItems[0]['discount_amount']})");
+    invoice_test_assert(abs((float)$actItems[1]['amount'] - 2000.00) < 0.01, "Item 2 gross amount is 2000.00");
+    invoice_test_assert(abs((float)$actItems[1]['discount_amount'] - 200.00) < 0.01, "Item 2 discount allocated as 200.00 (actual: {$actItems[1]['discount_amount']})");
+    $actItemDiscSum = array_sum(array_column($actItems, 'discount_amount'));
+    invoice_test_assert(abs($actItemDiscSum - 1000.00) < 0.01, "Sum of item discounts strictly matches header discount (1000.00)");
 
     $yearRes = $invoiceServiceA->createInvoice($studentA1, 'Year Filter Test', 0.0, $dueDate, $yearPlanId, $adminUserId, $adminEmail, $instData);
     invoice_test_assert(($yearRes['status'] ?? '') === 'success', 'createInvoice applies class academic year filtering');

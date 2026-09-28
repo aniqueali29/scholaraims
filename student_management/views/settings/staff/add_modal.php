@@ -124,7 +124,7 @@ if (!defined('CSP_NONCE')) exit;
                                 </select>
                                 <div class="form-text text-muted small mt-1"><i class="ti ti-lock me-1"></i>Controls permissions and module access.</div>
                                 <div id="add_role_rec_hint" class="form-text text-primary small mt-1 d-none">
-                                    <i class="ti ti-bulb me-1"></i>Suggested role for title: <a href="#" id="add_role_rec_apply" class="fw-bold text-decoration-underline"></a>
+                                    <i class="ti ti-bulb me-1"></i>Suggested role for title: <button type="button" id="add_role_rec_apply" class="btn btn-link p-0 align-baseline fw-bold text-decoration-underline"></button>
                                 </div>
                             </div>
 
@@ -230,11 +230,11 @@ if (!defined('CSP_NONCE')) exit;
 
                     <!-- TAB 3: Access Permissions Matrix -->
                     <div class="tab-pane fade" id="add-permissions-tab" role="tabpanel" aria-labelledby="add-permissions-tab-btn">
-                        <div class="p-2.5 px-3 bg-light border rounded-3 mb-3 small text-muted d-flex align-items-center gap-2">
+                        <div class="staff-permission-note bg-light border rounded-3 mb-3 small text-muted d-flex align-items-center gap-2">
                             <i class="ti ti-info-circle fs-5 text-primary flex-shrink-0"></i>
                             <span>Permissions are pre-selected based on the chosen <strong>Account Role</strong>. You can customize them below for this staff member.</span>
                         </div>
-                        <div class="row g-2.5">
+                        <div class="row staff-permission-grid">
                             <?php foreach($full_modules_list as $key => $label): ?>
                             <div class="col-md-6">
                                 <label class="p-3 bg-white rounded-3 border d-block w-100 staff-perm-card staff-clickable" for="add_p_<?= $key ?>">

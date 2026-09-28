@@ -849,11 +849,37 @@
         window.staffManagementDelegatedEventsBound = true;
 
         document.addEventListener('click', function(e) {
+            const roleSuggestion = e.target.closest('#add_role_rec_apply, #edit_role_rec_apply');
+            if (roleSuggestion) {
+                e.preventDefault();
+                e.stopPropagation();
+
+                const isAdd = roleSuggestion.id === 'add_role_rec_apply';
+                const roleEl = document.getElementById(isAdd ? 'add_role' : 'edit_role');
+                if (roleEl && roleSuggestion.dataset.role) {
+                    roleEl.value = roleSuggestion.dataset.role;
+                    roleEl.dataset.userModified = 'true';
+                    roleEl.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                const hint = document.getElementById(isAdd ? 'add_role_rec_hint' : 'edit_role_rec_hint');
+                if (hint) hint.classList.add('d-none');
+                return;
+            }
+
             const el = e.target.closest('[data-staff-action]');
             if (!el) return;
 
             const action = el.dataset.staffAction;
             e.preventDefault();
+
+            const hideParentDropdown = () => {
+                const parentDropdown = el.closest('.dropdown');
+                if (!parentDropdown || typeof bootstrap === 'undefined' || !bootstrap.Dropdown) return;
+                const toggleBtn = parentDropdown.querySelector('[data-bs-toggle="dropdown"]');
+                const bsDropdown = toggleBtn ? bootstrap.Dropdown.getInstance(toggleBtn) : null;
+                if (bsDropdown) bsDropdown.hide();
+            };
 
             if (action === 'sort') {
                 const curStatus = el.dataset.status || $('#staffStatusFilter').val() || 'active';
@@ -871,14 +897,18 @@
                 if (typeof loadModule === 'function') {
                     loadModule('settings/staff_profile.php?id=' + encodeURIComponent(el.dataset.id || '') + '&profile_token=' + encodeURIComponent(el.dataset.profileToken || ''), null);
                 }
+                hideParentDropdown();
             } else if (action === 'open-add') {
                 window.openAddStaffModal();
             } else if (action === 'edit-staff') {
                 window.openEditStaff(Number(el.dataset.id || 0));
+                hideParentDropdown();
             } else if (action === 'manage-access') {
                 window.openManageAccess(Number(el.dataset.id || 0));
+                hideParentDropdown();
             } else if (action === 'reset-password') {
                 window.resetStaffPassword(Number(el.dataset.id || 0));
+                hideParentDropdown();
             } else if (action === 'toggle-status-submenu') {
                 e.preventDefault();
                 e.stopPropagation();
@@ -932,27 +962,6 @@
                 });
             }
 
-            if (e.target && e.target.id === 'add_role_rec_apply') {
-                e.preventDefault();
-                var rEl = document.getElementById('add_role');
-                if (rEl && e.target.dataset.role) {
-                    rEl.value = e.target.dataset.role;
-                    rEl.dataset.userModified = 'true';
-                }
-                var hint = document.getElementById('add_role_rec_hint');
-                if (hint) hint.classList.add('d-none');
-                return;
-            }
-            if (e.target && e.target.id === 'edit_role_rec_apply') {
-                e.preventDefault();
-                var rEl = document.getElementById('edit_role');
-                if (rEl && e.target.dataset.role) {
-                    rEl.value = e.target.dataset.role;
-                }
-                var hint = document.getElementById('edit_role_rec_hint');
-                if (hint) hint.classList.add('d-none');
-                return;
-            }
         });
 
         document.addEventListener('submit', function(e) {
@@ -982,6 +991,7 @@
                 if (recRole && rEl) {
                     if (rEl.dataset.userModified !== 'true') {
                         rEl.value = recRole;
+                        applyRolePermissions(recRole, 'addStaffForm');
                         if (hint) hint.classList.add('d-none');
                     } else if (rEl.value !== recRole) {
                         if (hint && hintLink) {

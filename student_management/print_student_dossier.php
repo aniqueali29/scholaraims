@@ -15,11 +15,11 @@ require_once('../includes/AttachmentService.php');
 // 1. Require Login
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
-// 2. Require Institution Approval & Performance Permission
+// 2. Require Institution Approval & Student Dossier Permission
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = (int)$institution['id'];
 
-if (!checkPermission('performance')) {
+if (!checkPermission('students') && !checkPermission('performance')) {
     header("Location: ../index.php");
     exit();
 }
@@ -71,41 +71,6 @@ if ($logo_type === 'small' && !empty($logo_small)) {
     $active_logo = $logo_small;
 } else {
     $active_logo = '';
-}
-
-// 8. Calculate Academic GPA / Standing
-$avg_pct = (float)($dossier['perf_stats']['avg_percentage'] ?? 0);
-$has_exams = !empty($dossier['subject_perf']);
-$gpa = '0.0';
-$standing = 'Pending Evaluation';
-$standing_badge = 'secondary';
-
-if ($has_exams && $avg_pct > 0) {
-    if ($avg_pct >= 90) {
-        $gpa = '4.0';
-        $standing = 'Outstanding (A+)';
-        $standing_badge = 'success';
-    } elseif ($avg_pct >= 80) {
-        $gpa = '3.7';
-        $standing = 'Excellent (A)';
-        $standing_badge = 'success';
-    } elseif ($avg_pct >= 70) {
-        $gpa = '3.0';
-        $standing = 'Very Good (B)';
-        $standing_badge = 'primary';
-    } elseif ($avg_pct >= 60) {
-        $gpa = '2.0';
-        $standing = 'Good (C)';
-        $standing_badge = 'info';
-    } elseif ($avg_pct >= 50) {
-        $gpa = '1.0';
-        $standing = 'Satisfactory (D)';
-        $standing_badge = 'warning';
-    } else {
-        $gpa = '0.0';
-        $standing = 'Academic Warning (F)';
-        $standing_badge = 'danger';
-    }
 }
 
 // 8. Render Print Layout

@@ -82,4 +82,23 @@ $copies = FeeService::parseChallanCopies($invoices[0]['challan_copy_labels'] ?? 
 $cleanBulkVoucherPath = rtrim(getAppBaseUrl(), '/') . '/bank-vouchers/' . count($invoices) . '-items';
 $portalBaseUrl = getAppBaseUrl() . 'student_management/';
 
-include(__DIR__ . '/views/fees/bulk_challans_print_layout.php');
+// Normalize and Render via Centralized Print Document
+$is_bulk = true;
+$documentTitle = 'Bulk Print Challans (' . count($invoices) . ')';
+$vouchers = [];
+foreach ($invoices as $invRow) {
+    $vouchers[] = [
+        'data' => $invRow,
+        'bank_name' => $invRow['bank_name'] ?? 'Any Scheduled Bank',
+        'acc_title' => $invRow['account_title'] ?? ($institution['institution_name'] ?? ''),
+        'acc_num' => $invRow['acc_num'] ?? '-------------------',
+        'logo_src' => $invRow['resolved_logo_src'] ?? ($invRow['logo_path'] ?? ''),
+        'amount_in_words' => $invRow['amount_in_words'] ?? '',
+        'copies' => $copies,
+        'items' => $invRow['items'] ?? [],
+        'line_item_padding' => max(1, (int)($invRow['challan_line_padding'] ?? 5)),
+        'token' => $invRow['token'] ?? (count($tokens) === 1 ? $tokens[0] : '')
+    ];
+}
+
+include __DIR__ . '/views/fees/voucher_print_document.php';

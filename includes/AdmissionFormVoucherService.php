@@ -7,8 +7,10 @@
  */
 
 require_once __DIR__ . '/FeePrintService.php';
+require_once __DIR__ . '/FeeCatalogService.php';
 require_once __DIR__ . '/url_helpers.php';
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/PaymentMethodService.php';
 
 class AdmissionFormVoucherService {
     private mysqli $conn;
@@ -151,6 +153,25 @@ class AdmissionFormVoucherService {
         return ['sessions' => $sessions, 'technologies' => $technologies];
     }
 
+    public function getDefaultFormFee(): float {
+        $catalog = new FeeCatalogService($this->conn, $this->institutionId);
+        $templateAmount = $catalog->getOneOffTemplateAmount(['admission', 'form'], ['ADMISSION']);
+        if ($templateAmount !== null && $templateAmount > 0) {
+            return $templateAmount;
+        }
+
+        $stmt = $this->conn->prepare("SELECT registration_fee FROM institutions WHERE id = ?");
+        if (!$stmt) {
+            return 1000.00;
+        }
+        $stmt->bind_param("i", $this->institutionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+        $fee = (float)($row['registration_fee'] ?? 0);
+        return $fee > 0 ? $fee : 1000.00;
+    }
+
     public function create(array $data, string $createdBy): array {
         $candidateName = substr(trim((string)($data['candidate_name'] ?? '')), 0, 150);
         if ($candidateName === '') {
@@ -160,7 +181,7 @@ class AdmissionFormVoucherService {
         $fatherName = substr(trim((string)($data['father_name'] ?? '')), 0, 150);
         $phone = substr(trim((string)($data['phone'] ?? '')), 0, 40);
         $notes = substr(trim((string)($data['notes'] ?? '')), 0, 255);
-        $amount = round((float)($data['amount'] ?? 1000), 2);
+        $amount = round($this->getDefaultFormFee(), 2);
         if ($amount <= 0) {
             return ['status' => 'error', 'message' => 'Voucher amount must be greater than zero.'];
         }
@@ -239,24 +260,29 @@ class AdmissionFormVoucherService {
         }
     }
 
-    public function markPaid(int $id, string $userEmail): array {
+    public function markPaid(int $id, string $userEmail, string $method = 'cash'): array {
         if ($id <= 0) {
             return ['status' => 'error', 'message' => 'Invalid voucher.'];
         }
+        $method = PaymentMethodService::normalize($method);
+        if (!PaymentMethodService::isAllowed($method)) {
+            return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
+        }
 
         $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
-            SET status = 'paid', paid_amount = amount, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND institution_id = ? AND status = 'unpaid'");
+            SET status = 'paid', paid_amount = amount, payment_method = ?, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
         if (!$stmt) {
             return ['status' => 'error', 'message' => 'Unable to update voucher.'];
         }
-        $stmt->bind_param("ii", $id, $this->institutionId);
+        $stmt->bind_param("sii", $method, $id, $this->institutionId);
         $stmt->execute();
         $ok = $stmt->affected_rows > 0;
         $stmt->close();
 
         if ($ok) {
-            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid.");
+            $methodLabel = PaymentMethodService::label($method);
+            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid via {$methodLabel}.");
             return ['status' => 'success', 'message' => 'Voucher marked as paid.'];
         }
 
@@ -285,6 +311,103 @@ class AdmissionFormVoucherService {
         }
 
         return ['status' => 'error', 'message' => 'Only unused unpaid vouchers can be cancelled.'];
+    }
+
+    public function deleteUnpaid(int $id, string $userEmail): array {
+        if ($id <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid voucher.'];
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT voucher_no, candidate_name
+            FROM admission_form_vouchers
+            WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Unable to load voucher.'];
+        }
+        $stmt->bind_param("ii", $id, $this->institutionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$row) {
+            return ['status' => 'error', 'message' => 'Only unused unpaid vouchers can be deleted.'];
+        }
+
+        $del = $this->conn->prepare("DELETE FROM admission_form_vouchers WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
+        if (!$del) {
+            return ['status' => 'error', 'message' => 'Unable to delete voucher.'];
+        }
+        $del->bind_param("ii", $id, $this->institutionId);
+        $del->execute();
+        $ok = $del->affected_rows > 0;
+        $del->close();
+
+        if ($ok) {
+            $voucherNo = (string)($row['voucher_no'] ?? ('ID ' . $id));
+            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_DELETE', "Deleted unpaid admission form voucher {$voucherNo} for " . (string)($row['candidate_name'] ?? 'candidate') . ".");
+            return ['status' => 'success', 'message' => 'Unpaid voucher deleted.'];
+        }
+
+        return ['status' => 'error', 'message' => 'Voucher could not be deleted.'];
+    }
+
+    public function revertPaid(int $id, string $confirmVoucherNo, string $reason, string $userEmail): array {
+        if ($id <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid voucher.'];
+        }
+
+        $reason = substr(trim($reason), 0, 255);
+        if ($reason === '') {
+            return ['status' => 'error', 'message' => 'Revert reason is required.'];
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT id, voucher_no, candidate_name, student_id, status
+            FROM admission_form_vouchers
+            WHERE id = ? AND institution_id = ?
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return ['status' => 'error', 'message' => 'Unable to load voucher.'];
+        }
+        $stmt->bind_param("ii", $id, $this->institutionId);
+        $stmt->execute();
+        $voucher = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$voucher || strtolower((string)$voucher['status']) !== 'paid') {
+            return ['status' => 'error', 'message' => 'Only paid vouchers can be reverted.'];
+        }
+        if (!empty($voucher['student_id'])) {
+            return ['status' => 'error', 'message' => 'This voucher is linked to an admitted student and cannot be reverted here.'];
+        }
+
+        $voucherNo = (string)$voucher['voucher_no'];
+        if (!hash_equals($voucherNo, trim($confirmVoucherNo))) {
+            return ['status' => 'error', 'message' => 'Voucher number confirmation did not match.'];
+        }
+
+        $upd = $this->conn->prepare("
+            UPDATE admission_form_vouchers
+            SET status = 'unpaid', paid_amount = 0.00, payment_method = NULL, paid_at = NULL, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND institution_id = ? AND status = 'paid' AND (student_id IS NULL OR student_id = 0)
+        ");
+        if (!$upd) {
+            return ['status' => 'error', 'message' => 'Unable to revert voucher.'];
+        }
+        $upd->bind_param("ii", $id, $this->institutionId);
+        $upd->execute();
+        $ok = $upd->affected_rows > 0;
+        $upd->close();
+
+        if ($ok) {
+            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_REVERT_PAID', "Reverted paid admission form voucher {$voucherNo} to unpaid. Reason: {$reason}");
+            return ['status' => 'success', 'message' => 'Voucher reverted to unpaid.'];
+        }
+
+        return ['status' => 'error', 'message' => 'Voucher could not be reverted.'];
     }
 
     public function findByRef(string $ref): array {
@@ -320,7 +443,7 @@ class AdmissionFormVoucherService {
         return ['status' => 'success', 'voucher' => $row];
     }
 
-    public function collectByRef(string $ref, string $userEmail): array {
+    public function collectByRef(string $ref, string $userEmail, string $method = 'cash'): array {
         $found = $this->findByRef($ref);
         if (($found['status'] ?? '') !== 'success') {
             return $found;
@@ -335,7 +458,7 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'Admission Form Voucher is cancelled.'];
         }
 
-        return $this->markPaid((int)$voucher['id'], $userEmail);
+        return $this->markPaid((int)$voucher['id'], $userEmail, $method);
     }
 
     public function checkVoucherNo(string $voucherNo): array {

@@ -28,6 +28,7 @@ if (PHP_SAPI !== 'cli' && !defined('APP_SHELL_LOADED')) {
                 'print_bulk_challans.php',
                 'print_timetable.php',
                 'print_student_dossier.php',
+                'print_uniform_form.php',
                 'id_card_print.php'
             ];
             $isAjaxOrWorker = str_contains(strtolower($scriptBase), 'ajax') || str_ends_with(strtolower($scriptBase), '_worker.php');
@@ -480,7 +481,8 @@ function checkPermission($module) {
         'institution_profile', 'audit_logs', 'edit_past_attendance', 'module_management',
         'student_credentials', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
         'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
-        'transfer_student', 'issue_refund', 'reinstate_admission', 'override_seat_capacity'
+        'transfer_student', 'issue_refund', 'reinstate_admission', 'override_seat_capacity',
+        'promotion_management'
     ];
     if (!in_array($module, $core_modules)) {
         $inst = $GLOBALS['institution'] ?? null;

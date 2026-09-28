@@ -12,6 +12,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 require_once __DIR__ . '/../includes/FeeService.php';
 require_once __DIR__ . '/../includes/AdmissionFormVoucherService.php';
+require_once __DIR__ . '/../includes/PaymentMethodService.php';
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -31,6 +32,7 @@ try {
 // Instantiate Service Layer
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
 $admissionFormVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
+$paymentMethods = PaymentMethodService::all();
 
 // Global Attendance / Finance Settings
 $sms_settings = $feeService->getFinanceSettings();
@@ -96,6 +98,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         ]));
     }
 
+    $invoiceActions = [
+        'create_invoice',
+        'record_payment',
+        'void_payment',
+        'find_invoice_by_ref',
+        'collect_admission_form_voucher',
+        'create_admission_form_voucher',
+        'search_students',
+        'get_student_ledger',
+        'get_bulk_student_count',
+        'get_fee_plan_details',
+        'bulk_generate',
+        'delete_invoice',
+        'bulk_delete_invoices',
+        'bulk_mark_paid',
+        'bulk_get_tokens',
+        'resend_invoice_email',
+        'resend_invoice_sms',
+        'apply_discount',
+        'split_invoice',
+        'scan_late_fees',
+        'apply_late_fees',
+        'export_invoices',
+    ];
+    if (in_array($action, $invoiceActions, true) && !checkPermission('fee_invoices')) {
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'message' => 'Unauthorized access. Invoice permission required.']);
+        exit;
+    }
+
     // Rate Limiting on search & lookup
     if (in_array($action, ['find_invoice_by_ref', 'search_students'])) {
         $ip_hash = md5($_SERVER['REMOTE_ADDR'] ?? '');
@@ -121,7 +153,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $_POST['class_name'] ?? null,
                 $dept_id,
                 $tech_id,
-                $userEmail
+                $userEmail,
+                trim($_POST['category'] ?? 'General'),
+                trim($_POST['description'] ?? '')
             );
             break;
 
@@ -283,7 +317,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'collect_admission_form_voucher':
-            $response = $admissionFormVoucherService->collectByRef(trim($_POST['ref'] ?? ''), $userEmail);
+            $response = $admissionFormVoucherService->collectByRef(trim($_POST['ref'] ?? ''), $userEmail, (string)($_POST['method'] ?? 'cash'));
             break;
 
         case 'create_admission_form_voucher':
@@ -344,7 +378,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'bulk_mark_paid':
-            $response = $feeService->bulkMarkPaid($_POST['ids'] ?? [], $userId, $userEmail, $institution);
+            $response = $feeService->bulkMarkPaid($_POST['ids'] ?? [], $userId, $userEmail, $institution, (string)($_POST['method'] ?? 'cash'));
             break;
 
         case 'bulk_get_tokens':

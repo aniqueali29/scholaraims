@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/StudentService.php';
+require_once __DIR__ . '/../includes/PerformanceService.php';
 
 function promote_assert(bool $condition, string $message): void {
     if (!$condition) {
@@ -81,9 +82,14 @@ try {
     $technologyIds[] = $techId;
     $stmt->close();
 
-    // 5. Create 2 test students in 2025 session
+    // 5. Configure Authoritative Classes & Sections & create 2 test students in 2025 session
     $class1 = 'DEV_Class_1_' . $suffix;
     $class2 = 'DEV_Class_2_' . $suffix;
+
+    $cStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, 'A', 1), (?, ?, 'C', 1), (?, ?, 'A', 1), (?, ?, 'B', 1)");
+    $cStmt->bind_param('isisisis', $mainInstId, $class1, $mainInstId, $class1, $mainInstId, $class2, $mainInstId, $class2);
+    $cStmt->execute();
+    $cStmt->close();
 
     $service = new StudentService($conn, $mainInstId, $sess2025Id);
 
@@ -191,6 +197,15 @@ try {
     promote_assert((int)($profile['student']['session_id'] ?? 0) === $sess2026Id, "Dossier session_id expected $sess2026Id, got " . ($profile['student']['session_id'] ?? 0));
     promote_assert(($profile['student']['session_name'] ?? '') === $sess2Name, "Dossier session_name expected '$sess2Name', got '" . ($profile['student']['session_name'] ?? '') . "'");
 
+    $performanceDossier = PerformanceService::getStudentPerformanceDossier($conn, $s1Id, $mainInstId);
+    promote_assert(($performanceDossier['student']['class_name'] ?? '') === $class2, "Performance dossier class_name expected '$class2', got '" . ($performanceDossier['student']['class_name'] ?? '') . "'");
+    promote_assert((int)($performanceDossier['student']['session_id'] ?? 0) === $sess2026Id, "Performance dossier session_id expected $sess2026Id, got " . ($performanceDossier['student']['session_id'] ?? 0));
+
+    $snapshot = PerformanceService::getStudentPerformanceSnapshot($conn, $mainInstId, $s1Id, [], true);
+    promote_assert(($snapshot['success'] ?? false) === true, 'Performance snapshot failed for promoted student');
+    promote_assert(($snapshot['data']['student']['class_name'] ?? '') === $class2, "Performance snapshot class_name expected '$class2', got '" . ($snapshot['data']['student']['class_name'] ?? '') . "'");
+    promote_assert(($snapshot['data']['student']['section'] ?? '') === 'B', "Performance snapshot section expected 'B', got '" . ($snapshot['data']['student']['section'] ?? '') . "'");
+
     // 10. Tenant isolation: foreign institution cannot read Student 1 dossier or history
     $foreignService = new StudentService($conn, $foreignInstId, null);
     $foreignProfile = $foreignService->getStudent360Profile($s1Id);
@@ -221,6 +236,10 @@ try {
     if (!empty($sessionIds)) {
         $in = implode(',', array_map('intval', $sessionIds));
         $conn->query("DELETE FROM academic_sessions WHERE id IN ($in)");
+    }
+    if ($mainInstId > 0) {
+        $conn->query("DELETE FROM academic_class_sections WHERE institution_id = $mainInstId AND class_name LIKE 'DEV_Class_%'");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id = $mainInstId AND class_name LIKE 'DEV_Class_%'");
     }
     if (!empty($institutionIds)) {
         $in = implode(',', array_map('intval', $institutionIds));

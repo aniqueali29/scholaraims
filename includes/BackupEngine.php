@@ -464,23 +464,29 @@ class BackupEngine {
 
             // Step 6: Google Drive Cloud Sync (If Connected)
             $driveFileId = null;
+            $cloudSyncError = null;
             if ($syncCloud && !empty($settings['gdrive_connected'])) {
                 self::updateJob($conn, $jobToken, ['current_stage' => 'uploading_drive', 'progress' => 90]);
                 try {
                     $driveProgress = 0;
                     $driveFileId = GoogleDriveAdapter::uploadFileResumable($finalFilePath, $finalFileName, 'application/octet-stream', $conn, $driveProgress);
                 } catch (Exception $e) {
+                    $cloudSyncError = "Google Drive sync failed: " . $e->getMessage();
                     error_log("Google Drive Upload Exception: " . $e->getMessage());
                 }
             }
 
             // Step 7: Finalize Job & Enforce Retention Rules
-            self::updateJob($conn, $jobToken, [
+            $finalJobState = [
                 'status' => 'completed',
                 'current_stage' => 'completed',
                 'progress' => 100,
                 'drive_file_id' => $driveFileId
-            ]);
+            ];
+            if ($cloudSyncError !== null) {
+                $finalJobState['error_message'] = $cloudSyncError;
+            }
+            self::updateJob($conn, $jobToken, $finalJobState);
 
             // Update settings stats
             $stmt = $conn->prepare("UPDATE backup_settings SET last_backup_at = NOW(), last_backup_status = 'success' WHERE id = 1");

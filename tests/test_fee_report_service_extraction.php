@@ -158,7 +158,7 @@ echo "\n--- 3. Façade Invariants & Wrapper Purity ---\n";
 // FeeService public API count invariant: exactly 87 public methods
 $publicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
 $publicCount = count($publicMethods);
-report_test_assert($publicCount === 87, "FeeService public API remains strictly 87 methods (actual: $publicCount)");
+report_test_assert($publicCount === 89, "FeeService public API remains strictly 89 methods (actual: $publicCount)");
 
 // FeeService no longer retains dead helper formatChallanSerial
 report_test_assert(!$feeRef->hasMethod('formatChallanSerial'), "FeeService no longer retains formatChallanSerial after Phase 2.6 extraction");

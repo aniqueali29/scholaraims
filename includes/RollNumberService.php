@@ -40,6 +40,30 @@ class RollNumberService {
         return is_array($map) ? $map : $defaults;
     }
 
+    private function normalizeShiftTemplateMap($value, string $fallbackTemplate): string {
+        $map = is_array($value) ? $value : json_decode((string)$value, true);
+        if (!is_array($map)) {
+            $map = [];
+        }
+
+        $clean = [];
+        foreach (['morning', 'evening', 'weekend'] as $shift) {
+            $template = trim((string)($map[$shift] ?? $fallbackTemplate));
+            $clean[$shift] = $template !== '' ? $template : $fallbackTemplate;
+        }
+
+        return json_encode($clean);
+    }
+
+    private function resolveShiftTemplate(array $config, array $context): string {
+        $fallback = (string)($config['format_template'] ?? '{YEAR_2}-{TECH_CODE}-{SEQ}');
+        $shift = strtolower(trim((string)($context['shift'] ?? 'morning')));
+        $key = str_starts_with($shift, 'e') ? 'evening' : (str_starts_with($shift, 'w') ? 'weekend' : 'morning');
+        $map = $this->decodeMap($config['shift_template_map'] ?? null, []);
+        $template = trim((string)($map[$key] ?? ''));
+        return $template !== '' ? $template : $fallback;
+    }
+
     private function mapCode(string $raw, array $map, string $fallback): string {
         $normalized = strtolower(trim($raw));
         foreach ($map as $key => $code) {
@@ -99,6 +123,7 @@ class RollNumberService {
         $id = intval($data['id'] ?? 0);
         $name = trim($data['name'] ?? 'Custom Pattern');
         $formatTemplate = trim($data['format_template'] ?? '{YEAR_2}-{PROGRAM_CODE}-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}');
+        $shiftTemplateMap = $this->normalizeShiftTemplateMap($data['shift_template_map'] ?? '', $formatTemplate);
         $resetScope = $data['reset_scope'] ?? 'tech_shift_session';
         $seqPadding = max(1, min(6, intval($data['seq_padding'] ?? 1)));
         $startingSeq = max(1, intval($data['starting_seq'] ?? 1));
@@ -117,8 +142,10 @@ class RollNumberService {
         }
 
         // Basic sanity check on template
-        if (empty($formatTemplate) || (stripos($formatTemplate, '{SEQ') === false && stripos($formatTemplate, '{SEQ_PAD') === false)) {
-            return ['success' => false, 'message' => 'Template must contain a sequence token such as {SEQ} or {SEQ_PAD3}.'];
+        foreach ($this->decodeMap($shiftTemplateMap, []) as $shiftTemplate) {
+            if (empty($shiftTemplate) || (stripos($shiftTemplate, '{SEQ') === false && stripos($shiftTemplate, '{SEQ_PAD') === false)) {
+                return ['success' => false, 'message' => 'Each shift template must contain a sequence token such as {SEQ} or {SEQ_PAD3}.'];
+            }
         }
 
         if ($isDefault) {
@@ -130,19 +157,19 @@ class RollNumberService {
 
         if ($id > 0) {
             $stmt = $this->conn->prepare("UPDATE `roll_number_configurations` SET
-                `name` = ?, `format_template` = ?, `default_program_code` = ?, `shift_code_map` = ?,
+                `name` = ?, `format_template` = ?, `shift_template_map` = ?, `default_program_code` = ?, `shift_code_map` = ?,
                 `admission_type_code_map` = ?, `class_code_map` = ?, `old_roll_template` = ?, `old_roll_template_direct` = ?,
                 `reset_scope` = ?, `seq_padding` = ?, `starting_seq` = ?, `allow_manual_override` = ?, `is_default` = ?
                 WHERE `id` = ? AND `institution_id` = ?");
-            $stmt->bind_param("sssssssssiiiiii", $name, $formatTemplate, $defaultProgramCode, $shiftCodeMap, $admissionTypeCodeMap, $classCodeMap, $oldRollTemplate, $oldRollTemplateDirect, $resetScope, $seqPadding, $startingSeq, $allowManualOverride, $isDefault, $id, $this->institutionId);
+            $stmt->bind_param("ssssssssssiiiiii", $name, $formatTemplate, $shiftTemplateMap, $defaultProgramCode, $shiftCodeMap, $admissionTypeCodeMap, $classCodeMap, $oldRollTemplate, $oldRollTemplateDirect, $resetScope, $seqPadding, $startingSeq, $allowManualOverride, $isDefault, $id, $this->institutionId);
             $success = $stmt->execute();
             $stmt->close();
             return ['success' => $success, 'id' => $id, 'message' => $success ? 'Configuration updated successfully.' : 'Failed to update configuration.'];
         } else {
             $stmt = $this->conn->prepare("INSERT INTO `roll_number_configurations`
-                (`institution_id`, `name`, `format_template`, `default_program_code`, `shift_code_map`, `admission_type_code_map`, `class_code_map`, `old_roll_template`, `old_roll_template_direct`, `reset_scope`, `seq_padding`, `starting_seq`, `allow_manual_override`, `is_default`)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("isssssssssiiii", $this->institutionId, $name, $formatTemplate, $defaultProgramCode, $shiftCodeMap, $admissionTypeCodeMap, $classCodeMap, $oldRollTemplate, $oldRollTemplateDirect, $resetScope, $seqPadding, $startingSeq, $allowManualOverride, $isDefault);
+                (`institution_id`, `name`, `format_template`, `shift_template_map`, `default_program_code`, `shift_code_map`, `admission_type_code_map`, `class_code_map`, `old_roll_template`, `old_roll_template_direct`, `reset_scope`, `seq_padding`, `starting_seq`, `allow_manual_override`, `is_default`)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("issssssssssiiii", $this->institutionId, $name, $formatTemplate, $shiftTemplateMap, $defaultProgramCode, $shiftCodeMap, $admissionTypeCodeMap, $classCodeMap, $oldRollTemplate, $oldRollTemplateDirect, $resetScope, $seqPadding, $startingSeq, $allowManualOverride, $isDefault);
             $success = $stmt->execute();
             $newId = $stmt->insert_id;
             $stmt->close();
@@ -316,6 +343,9 @@ class RollNumberService {
      * Preview roll number generation without committing sequence increment
      */
     public function previewRollNumber(string $template, array $sampleContext, int $padding = 1, int $previewSeq = 1, ?array $config = null): string {
+        if ($config) {
+            $template = $this->resolveShiftTemplate($config, $sampleContext);
+        }
         $tokens = $this->extractTokens($sampleContext, $config);
 
         $seqRaw = (string)$previewSeq;
@@ -424,7 +454,7 @@ class RollNumberService {
                 $tokens['SEQ_PAD4'] = str_pad($seqStr, 4, '0', STR_PAD_LEFT);
                 $tokens['SEQ_PAD5'] = str_pad($seqStr, 5, '0', STR_PAD_LEFT);
 
-                $candidateRoll = $this->renderTemplate($config['format_template'], $tokens);
+                $candidateRoll = $this->renderTemplate($this->resolveShiftTemplate($config, $context), $tokens);
                 if (!rollNumberExists($this->conn, $this->institutionId, $candidateRoll)) {
                     $assignedSeq = $scanSeq;
                     $generatedRoll = $candidateRoll;

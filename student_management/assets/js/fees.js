@@ -1676,6 +1676,14 @@
     };
 
     window.openPaymentModal = function(inv) {
+        const firstMethodCard = document.querySelector('#payModal .method-card');
+        const defaultMethod = firstMethodCard?.dataset.method || 'voucher';
+        const selectedMethod = document.getElementById('selectedMethod');
+        if (selectedMethod) selectedMethod.value = defaultMethod;
+        document.querySelectorAll('#payModal .method-card').forEach(card => {
+            card.classList.toggle('active', card.dataset.method === defaultMethod);
+        });
+
         document.getElementById('payInvId').value = inv.id;
         document.getElementById('payStudentName').innerText = inv.student_name;
 

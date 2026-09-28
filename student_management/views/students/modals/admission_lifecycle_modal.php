@@ -139,7 +139,7 @@
                             <table class="table table-hover table-sm align-middle" id="lifecycleHistoryTable">
                                 <thead class="table-light">
                                     <tr>
-                                        <th>Date</th>
+                                        <th>Date / Time</th>
                                         <th>Action</th>
                                         <th>Transition</th>
                                         <th>Reason / Remarks</th>
@@ -209,6 +209,17 @@
 (function() {
     let currentLifecycleData = null;
 
+    window.__admissionLifecycleState = window.__admissionLifecycleState || { data: null };
+
+    function setLifecycleData(data) {
+        currentLifecycleData = data;
+        window.__admissionLifecycleState.data = data;
+    }
+
+    function getLifecycleData() {
+        return window.__admissionLifecycleState?.data || currentLifecycleData || {};
+    }
+
     function getLifecycleEndpoint() {
         if (typeof window.getAjaxTargetUrl === 'function') {
             return window.getAjaxTargetUrl('student_lifecycle_ajax.php');
@@ -254,7 +265,7 @@
                     if (typeof showToast === 'function') showToast(data.message || 'Error loading admission details', 'error');
                     return;
                 }
-                currentLifecycleData = data;
+                setLifecycleData(data);
                 renderLifecycleModal(data);
             })
             .catch(err => {
@@ -287,21 +298,96 @@
         });
 
         // Submit Lifecycle Form via delegated listener on document
+        let isLifecycleSubmitting = false;
+
         document.addEventListener('submit', function(e) {
             if (!e.target || e.target.id !== 'lifecycleActionForm') return;
             e.preventDefault();
-            const formEl = e.target;
-            const formData = new FormData(formEl);
 
+            if (isLifecycleSubmitting) {
+                return;
+            }
+            isLifecycleSubmitting = true;
+
+            const formEl = e.target;
+            const submitBtn = document.getElementById('submitLifecycleActionBtn');
+            const cancelBtn = document.getElementById('cancelLifecycleActionBtn');
+            const origSubmitHtml = submitBtn ? submitBtn.innerHTML : 'Confirm Action';
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Processing...';
+            }
+            const actionVal = formEl.elements['action']?.value;
+            if (actionVal === 'transfer_shift') {
+                const lifecycleData = getLifecycleData();
+                if (lifecycleData?.pending_shift_transfer) {
+                    if (typeof showToast === 'function') showToast('A shift transfer is already pending payment for this student.', 'warning');
+                    isLifecycleSubmitting = false;
+                    if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = origSubmitHtml; }
+                    if (cancelBtn) { cancelBtn.disabled = false; }
+                    setupActionForm('transfer_shift_pending');
+                    return;
+                }
+                const newShift = formEl.elements['new_shift']?.value;
+                const curShift = lifecycleData?.current_admission?.shift;
+                if (newShift && curShift && normalizeLifecycleShift(newShift) === normalizeLifecycleShift(curShift)) {
+                    if (typeof showToast === 'function') showToast('Please select a different shift than current shift.', 'warning');
+                    isLifecycleSubmitting = false;
+                    if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = origSubmitHtml; }
+                    if (cancelBtn) { cancelBtn.disabled = false; }
+                    return;
+                }
+            }
+            if (actionVal === 'transfer_technology') {
+                const lifecycleData = getLifecycleData();
+                const newTechId = formEl.elements['new_technology_id']?.value;
+                const curTechId = lifecycleData?.current_admission?.technology_id;
+                if (newTechId && curTechId && String(newTechId) === String(curTechId)) {
+                    if (typeof showToast === 'function') showToast('Please select a different technology than current technology.', 'warning');
+                    isLifecycleSubmitting = false;
+                    if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = origSubmitHtml; }
+                    if (cancelBtn) { cancelBtn.disabled = false; }
+                    return;
+                }
+            }
+
+            const formData = new FormData(formEl);
             const targetUrl = getLifecycleEndpoint();
+
             fetch(targetUrl, {
                 method: 'POST',
                 body: formData
             })
             .then(res => res.json())
             .then(data => {
+                isLifecycleSubmitting = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = origSubmitHtml;
+                }
+                if (cancelBtn) {
+                    cancelBtn.disabled = false;
+                }
+
                 if (data.success) {
                     if (typeof showToast === 'function') showToast(data.message || 'Action completed successfully', 'success');
+
+                    // If a transfer fee voucher was generated, prompt to print
+                    if (data.voucher_created && data.voucher_print_url) {
+                        if (typeof smartConfirm === 'function') {
+                            smartConfirm(
+                                'Fee Voucher Generated',
+                                'A transfer fee voucher has been generated for this student. Would you like to print it now?',
+                                function() {
+                                    window.open(data.voucher_print_url, '_blank', 'noopener,noreferrer');
+                                }
+                            );
+                        } else {
+                            window.open(data.voucher_print_url, '_blank', 'noopener,noreferrer');
+                        }
+                    }
+
                     // Refresh modal
                     const sid = document.getElementById('lifecycleFormStudentId')?.value;
                     const sname = document.getElementById('lifecycleModalStudentName')?.textContent;
@@ -319,6 +405,14 @@
                 }
             })
             .catch(err => {
+                isLifecycleSubmitting = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = origSubmitHtml;
+                }
+                if (cancelBtn) {
+                    cancelBtn.disabled = false;
+                }
                 console.error(err);
                 if (typeof showToast === 'function') showToast('Network or server error during action execution', 'error');
             });
@@ -328,11 +422,12 @@
     function renderLifecycleModal(data) {
         const cur = data.current_admission || {};
         const status = (cur.status || 'active').toLowerCase();
+        const effectiveStatus = data.pending_shift_transfer ? 'pending_transfer' : status;
 
         document.getElementById('lifecycleModalRollNo').textContent = cur.roll_number || 'No Roll';
         const pill = document.getElementById('lifecycleModalStatusPill');
-        pill.textContent = status.toUpperCase();
-        pill.className = 'badge rounded-pill px-3 py-1.5 fw-bold shadow-xs ' + getStatusBadgeClass(status);
+        pill.textContent = getStatusLabel(effectiveStatus);
+        pill.className = 'badge rounded-pill px-3 py-1.5 fw-bold shadow-xs ' + getStatusBadgeClass(effectiveStatus);
 
         document.getElementById('lifecycleFormStudentId').value = data.student_id;
         document.getElementById('lifecycleFormAdmissionId').value = cur.id || '';
@@ -342,10 +437,28 @@
         renderStatusHistory(data.status_history || []);
         renderRollHistory(data.roll_history || []);
         renderRefunds(data.refunds || []);
+
+        if (data.pending_shift_transfer) {
+            const pendingBtn = document.querySelector('.js-lifecycle-act-btn[data-action="transfer_shift_pending"]');
+            document.querySelectorAll('.js-lifecycle-act-btn').forEach(b => b.classList.remove('active'));
+            if (pendingBtn) {
+                pendingBtn.classList.add('active');
+            }
+            setupActionForm('transfer_shift_pending');
+        } else {
+            const activeAction = document.querySelector('.js-lifecycle-act-btn.active')?.dataset.action || '';
+            if (activeAction === 'transfer_shift_pending') {
+                const formContainer = document.getElementById('lifecycleActionFormContainer');
+                if (formContainer) formContainer.classList.add('d-none');
+            }
+        }
     }
 
     function getStatusBadgeClass(status) {
         switch(status) {
+            case 'pending_transfer': return 'bg-warning text-dark';
+            case 'pending_payment': return 'bg-warning text-dark';
+            case 'pending_confirmation': return 'bg-warning text-dark';
             case 'active': return 'bg-success text-white';
             case 'frozen': return 'bg-info text-white';
             case 'cancelled': return 'bg-danger text-white';
@@ -357,18 +470,35 @@
         }
     }
 
+    function getStatusLabel(status) {
+        switch(status) {
+            case 'pending_transfer': return 'PENDING TRANSFER';
+            case 'pending_payment': return 'PENDING PAYMENT';
+            case 'pending_confirmation': return 'PENDING CONFIRMATION';
+            case 'dropped_out': return 'DROPPED OUT';
+            case 're_admitted': return 'RE-ADMITTED';
+            default: return String(status || 'active').replace(/_/g, ' ').toUpperCase();
+        }
+    }
+
     function renderActionButtons(status, cur) {
         const container = document.getElementById('lifecycleActionButtons');
         container.innerHTML = '';
 
         const actions = [];
+        const lifecycleData = getLifecycleData();
+        const hasPendingShift = !!lifecycleData?.pending_shift_transfer;
 
         if (status === 'active') {
             actions.push({ id: 'freeze', label: 'Freeze Admission', icon: 'fa-snowflake' });
             actions.push({ id: 'cancel', label: 'Cancel Admission', icon: 'fa-times-circle' });
             actions.push({ id: 'dropout', label: 'Record Dropout', icon: 'fa-user-minus' });
             actions.push({ id: 'transfer_tech', label: 'Transfer Technology', icon: 'fa-exchange-alt' });
-            actions.push({ id: 'transfer_shift', label: 'Transfer Shift', icon: 'fa-clock' });
+            if (hasPendingShift) {
+                actions.push({ id: 'transfer_shift_pending', label: 'Pending Transfer', icon: 'fa-receipt' });
+            } else {
+                actions.push({ id: 'transfer_shift', label: 'Transfer Shift', icon: 'fa-clock' });
+            }
             if ((cur.admission_type || '') === 'direct_2nd_year') {
                 actions.push({ id: 'direct_to_regular', label: 'Direct -> Regular', icon: 'fa-arrow-right' });
             }
@@ -411,10 +541,14 @@
         const formTitle = document.getElementById('lifecycleActionFormTitle');
         const fields = document.getElementById('lifecycleFormFields');
         const actionInput = document.getElementById('lifecycleFormAction');
+        const submitBtn = document.getElementById('submitLifecycleActionBtn');
         const today = new Date().toISOString().split('T')[0];
 
         formContainer.classList.remove('d-none');
         fields.innerHTML = '';
+        if (submitBtn) {
+            submitBtn.classList.remove('d-none');
+        }
 
         if (actId === 'freeze') {
             formTitle.textContent = 'Freeze Admission';
@@ -561,7 +695,37 @@
         } else if (actId === 'transfer_tech') {
             formTitle.textContent = 'Transfer Technology (Same Intake)';
             actionInput.value = 'transfer_technology';
-            const techOptions = (currentLifecycleData?.technologies || []).map(t => `<option value="${t.id}">${t.name} (${t.code || 'GEN'})</option>`).join('');
+            const lifecycleData = getLifecycleData();
+            const curTechId = lifecycleData?.current_admission?.technology_id;
+            const techOptions = (lifecycleData?.technologies || []).map(t => {
+                const isCurrent = (curTechId !== undefined && curTechId !== null && String(t.id) === String(curTechId));
+                return `<option value="${t.id}" ${isCurrent ? 'disabled' : ''}>${t.name} (${t.code || 'GEN'})${isCurrent ? ' - Current Technology' : ''}</option>`;
+            }).join('');
+            const canOverrideFee = !!lifecycleData?.can_override_fee;
+            const techFee = lifecycleData?.transfer_fees?.technology_transfer_fee !== undefined
+                ? parseFloat(lifecycleData.transfer_fees.technology_transfer_fee)
+                : 0.00;
+
+            const feeHtml = canOverrideFee ? `
+                <div class="col-md-6">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="form-label fw-semibold mb-0">Technology Transfer Fee (Rs.)</label>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.7rem;">Override Allowed</span>
+                    </div>
+                    <input type="number" step="0.01" min="0" name="transfer_fee" class="form-control" value="${techFee.toFixed(2)}">
+                    <div class="form-text small text-muted">A one-time fee voucher will be generated if &gt; 0. Set to 0 to waive fee.</div>
+                </div>
+            ` : `
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Technology Transfer Fee</label>
+                    <div class="input-group">
+                        <span class="input-group-text">Rs.</span>
+                        <input type="text" class="form-control bg-light" value="${techFee.toFixed(2)}" readonly disabled>
+                    </div>
+                    <div class="form-text small text-muted">Institutional policy fee. Only finance/admin roles can modify or waive this amount.</div>
+                </div>
+            `;
+
             fields.innerHTML = `
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">Target Technology *</label>
@@ -574,36 +738,100 @@
                     <label class="form-label fw-semibold">New Roll Number (Leave blank to auto-generate)</label>
                     <input type="text" name="new_roll_number" class="form-control" placeholder="Auto-allot if empty">
                 </div>
+                ${feeHtml}
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">Effective Date *</label>
                     <input type="date" name="effective_date" class="form-control" value="${today}" required>
                 </div>
-                <div class="col-md-6">
+                <div class="col-12">
                     <label class="form-label fw-semibold">Reason</label>
                     <input type="text" name="reason" class="form-control" value="Technology Transfer Request" required>
                 </div>
             `;
-        } else if (actId === 'transfer_shift') {
-            formTitle.textContent = 'Transfer Shift (Morning <-> Evening)';
-            actionInput.value = 'transfer_shift';
+        } else if (actId === 'transfer_shift' || actId === 'transfer_shift_pending') {
+            const lifecycleData = getLifecycleData();
+            const pendingShift = lifecycleData?.pending_shift_transfer || null;
+            formTitle.textContent = pendingShift ? 'Shift Transfer Pending' : 'Transfer Shift (Morning <-> Evening)';
+            actionInput.value = pendingShift ? '' : 'transfer_shift';
+            if (pendingShift) {
+                if (submitBtn) {
+                    submitBtn.classList.add('d-none');
+                }
+                const amount = parseFloat(pendingShift.total_amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                const paid = parseFloat(pendingShift.paid_amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                const invoiceStatus = String(pendingShift.invoice_status || pendingShift.status || 'pending').toLowerCase();
+                const invoiceBadge = invoiceStatus === 'paid' ? 'text-bg-success' : (invoiceStatus === 'partial' ? 'text-bg-warning' : 'text-bg-danger');
+                const collectRef = pendingShift.consumer_number || pendingShift.invoice_id || '';
+                const collectUrl = collectRef ? `admission_collect_fees.php?ref=${encodeURIComponent(collectRef)}` : 'admission_collect_fees.php';
+                fields.innerHTML = `
+                    <div class="col-12">
+                        <div class="alert alert-warning border-0 rounded-3 mb-0">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                                <div>
+                                    <div class="fw-bold text-dark mb-1">Shift transfer is pending payment</div>
+                                    <div class="small text-muted">
+                                        ${escapeLifecycleHtml(pendingShift.old_shift || '-')} to ${escapeLifecycleHtml(pendingShift.new_shift || '-')}
+                                        &bull; Voucher ${escapeLifecycleHtml(pendingShift.consumer_number || String(pendingShift.invoice_id || '-'))}
+                                        &bull; Rs. ${amount} billed, Rs. ${paid} paid
+                                        <span class="badge rounded-pill ${invoiceBadge} ms-1">${escapeLifecycleHtml(invoiceStatus.toUpperCase())}</span>
+                                    </div>
+                                    <div class="small text-muted mt-1">${escapeLifecycleHtml(pendingShift.reason || 'Shift Transfer Request')}</div>
+                                </div>
+                                <div class="d-flex flex-wrap gap-2">
+                                    ${pendingShift.voucher_print_url ? `<a class="btn btn-outline-primary rounded-pill px-4" href="${escapeLifecycleHtml(pendingShift.voucher_print_url)}" target="_blank" rel="noopener"><i class="fas fa-print me-1"></i> Print Voucher</a>` : ''}
+                                    <a class="btn btn-primary rounded-pill px-4" href="${escapeLifecycleHtml(collectUrl)}" data-module="${escapeLifecycleHtml(collectUrl)}"><i class="fas fa-cash-register me-1"></i> Collect Fee</a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+            const curShift = normalizeLifecycleShift(lifecycleData?.current_admission?.shift || '');
+            const targetShiftDefault = (curShift === 'morning') ? 'Evening' : (curShift === 'evening' ? 'Morning' : (curShift === 'weekend' ? 'Morning' : ''));
+            const shiftOptions = [
+                { value: 'Morning', label: 'Morning' },
+                { value: 'Evening', label: 'Evening' },
+                { value: 'Weekend', label: 'Weekend' }
+            ].map(s => {
+                const isCurrent = normalizeLifecycleShift(s.value) === curShift;
+                const isSelected = !isCurrent && s.value === targetShiftDefault;
+                return `<option value="${s.value}" ${isCurrent ? 'disabled' : ''} ${isSelected ? 'selected' : ''}>${s.label}${isCurrent ? ' - Current Shift' : ''}</option>`;
+            }).join('');
+
+            const shiftFee = lifecycleData?.transfer_fees?.shift_transfer_fee !== undefined
+                ? parseFloat(lifecycleData.transfer_fees.shift_transfer_fee)
+                : 3000.00;
+
+            const feeHtml = `
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Shift Transfer Fee</label>
+                    <div class="input-group">
+                        <span class="input-group-text">Rs.</span>
+                        <input type="text" class="form-control bg-light" value="${shiftFee.toFixed(2)}" readonly aria-readonly="true">
+                    </div>
+                    <div class="form-text small text-muted">Institutional policy fee. Change it from fee settings before transfer if needed.</div>
+                </div>
+            `;
+
             fields.innerHTML = `
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">New Shift *</label>
                     <select name="new_shift" class="form-select" required>
-                        <option value="Morning">Morning</option>
-                        <option value="Evening">Evening</option>
-                        <option value="Weekend">Weekend</option>
+                        <option value="">-- Select Shift --</option>
+                        ${shiftOptions}
                     </select>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">New Roll Number (Optional)</label>
                     <input type="text" name="new_roll_number" class="form-control" placeholder="Leave empty to retain">
                 </div>
+                ${feeHtml}
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">Effective Date *</label>
                     <input type="date" name="effective_date" class="form-control" value="${today}" required>
                 </div>
-                <div class="col-md-6">
+                <div class="col-12">
                     <label class="form-label fw-semibold">Reason</label>
                     <input type="text" name="reason" class="form-control" value="Shift Transfer Request" required>
                 </div>
@@ -654,9 +882,10 @@
         } else if (actId === 'readmit') {
             formTitle.textContent = 'Re-Admission into New Session';
             actionInput.value = 'readmit_student';
-            const sessOptions = (currentLifecycleData?.sessions || []).map(s => `<option value="${s.id}">${s.session_name} ${s.is_active == 1 ? '(Active)' : ''}</option>`).join('');
-            const deptOptions = (currentLifecycleData?.departments || []).map(d => `<option value="${d.id}">${d.name}</option>`).join('');
-            const techOptions = (currentLifecycleData?.technologies || []).map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+            const lifecycleData = getLifecycleData();
+            const sessOptions = (lifecycleData?.sessions || []).map(s => `<option value="${s.id}">${s.session_name} ${s.is_active == 1 ? '(Active)' : ''}</option>`).join('');
+            const deptOptions = (lifecycleData?.departments || []).map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+            const techOptions = (lifecycleData?.technologies || []).map(t => `<option value="${t.id}">${t.name}</option>`).join('');
             fields.innerHTML = `
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">New Academic Session *</label>
@@ -746,6 +975,14 @@
         });
     }
 
+    function normalizeLifecycleShift(value) {
+        const text = String(value || '').toLowerCase().replace(/^shift\s+/, '').trim();
+        if (text.includes('morning')) return 'morning';
+        if (text.includes('evening')) return 'evening';
+        if (text.includes('weekend')) return 'weekend';
+        return text;
+    }
+
     function renderAdmissionsTimeline(admissions) {
         const container = document.getElementById('lifecycleAdmissionsTimeline');
         if (!admissions || admissions.length === 0) {
@@ -779,19 +1016,126 @@
             tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No status events recorded.</td></tr>';
             return;
         }
-        tbody.innerHTML = history.map(h => `
-            <tr>
-                <td class="small text-nowrap">${h.effective_date}</td>
-                <td><span class="badge bg-light text-dark border">${h.action_type}</span></td>
-                <td>
-                    <span class="text-muted">${h.status_before}</span>
-                    <i class="fas fa-arrow-right mx-1 text-primary"></i>
-                    <span class="fw-bold">${h.status_after}</span>
-                </td>
-                <td class="small">${h.reason ? '<strong>' + h.reason + '</strong>: ' : ''}${h.remarks || '-'}</td>
-                <td class="small text-muted">${h.changed_by_name || 'System'}</td>
-            </tr>
-        `).join('');
+        tbody.innerHTML = history.map(h => {
+            const isPendingTransfer = isCurrentPendingShiftHistoryRow(h);
+            const statusBefore = h.status_before || '-';
+            const statusAfter = isPendingTransfer ? 'pending_payment' : (h.status_after || '-');
+            return `
+                <tr>
+                    <td class="small text-nowrap">${formatLifecycleAuditDateTime(h)}</td>
+                    <td><span class="badge bg-light text-dark border">${formatLifecycleActionLabel(h.action_type)}</span></td>
+                    <td>
+                        <span class="text-muted">${getStatusLabel(statusBefore.toLowerCase())}</span>
+                        <i class="fas fa-arrow-right mx-1 text-primary"></i>
+                        <span class="fw-bold ${isPendingTransfer ? 'text-warning' : ''}">${getStatusLabel(statusAfter.toLowerCase())}</span>
+                    </td>
+                    <td class="small">${formatLifecycleHistoryDetails(h, isPendingTransfer)}</td>
+                    <td class="small text-muted">${escapeLifecycleHtml(h.changed_by_name || 'System')}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function isCurrentPendingShiftHistoryRow(h) {
+        const pendingShift = getLifecycleData()?.pending_shift_transfer || null;
+        if (!pendingShift || String(h.action_type || '') !== 'transfer_shift_request') {
+            return false;
+        }
+
+        const rowOldShift = normalizeLifecycleShift(h.old_shift || '');
+        const rowNewShift = normalizeLifecycleShift(h.new_shift || '');
+        const pendingOldShift = normalizeLifecycleShift(pendingShift.old_shift || '');
+        const pendingNewShift = normalizeLifecycleShift(pendingShift.new_shift || '');
+
+        if (rowOldShift !== '' || rowNewShift !== '') {
+            return rowOldShift === pendingOldShift && rowNewShift === pendingNewShift;
+        }
+
+        return false;
+    }
+
+    function formatLifecycleAuditDateTime(h) {
+        const createdAt = String(h.created_at || '').trim();
+        if (createdAt) {
+            const parts = createdAt.replace('T', ' ').split(' ');
+            const datePart = parts[0] || '';
+            const timePart = parts[1] || '';
+            if (datePart && timePart) {
+                return `${escapeLifecycleHtml(datePart)}<br><span class="text-muted">${escapeLifecycleHtml(formatLifecycleTime(timePart))}</span>`;
+            }
+        }
+        const effectiveDate = String(h.effective_date || '').trim();
+        return effectiveDate
+            ? `${escapeLifecycleHtml(effectiveDate)}<br><span class="text-muted">Time not recorded</span>`
+            : '-';
+    }
+
+    function formatLifecycleTime(value) {
+        const parts = String(value || '').split(':');
+        let hour = parseInt(parts[0] || '0', 10);
+        const minute = (parts[1] || '00').padStart(2, '0');
+        const second = (parts[2] || '00').slice(0, 2).padStart(2, '0');
+        const suffix = hour >= 12 ? 'PM' : 'AM';
+        hour = hour % 12 || 12;
+        return `${String(hour).padStart(2, '0')}:${minute}:${second} ${suffix}`;
+    }
+
+    function formatLifecycleActionLabel(actionType) {
+        return escapeLifecycleHtml(String(actionType || '-').replace(/_/g, ' '));
+    }
+
+    function formatLifecycleHistoryDetails(h, isPendingTransfer) {
+        const parts = [];
+        const reason = String(h.reason || '').trim();
+        if (reason !== '') {
+            parts.push(`<div class="fw-semibold text-dark">${escapeLifecycleHtml(reason)}</div>`);
+        }
+
+        const actionType = String(h.action_type || '');
+        if (actionType === 'transfer_shift_request' || actionType === 'transfer_shift') {
+            const oldShift = String(h.old_shift || '').trim();
+            const newShift = String(h.new_shift || '').trim();
+            if (oldShift !== '' || newShift !== '') {
+                parts.push(`
+                    <div class="d-flex flex-wrap align-items-center gap-2 mt-1">
+                        <span class="badge rounded-pill bg-light text-muted border">Shift</span>
+                        <span class="fw-semibold">${escapeLifecycleHtml(oldShift || '-')}</span>
+                        <i class="fas fa-arrow-right text-primary"></i>
+                        <span class="fw-bold text-primary">${escapeLifecycleHtml(newShift || '-')}</span>
+                        ${getShiftHistoryStateBadge(actionType, isPendingTransfer)}
+                    </div>
+                `);
+            }
+
+            const oldRoll = String(h.old_roll_number || '').trim();
+            const newRoll = String(h.new_roll_number || '').trim();
+            if (oldRoll !== '' && newRoll !== '' && oldRoll !== newRoll) {
+                parts.push(`
+                    <div class="text-muted mt-1">
+                        Roll: <span class="fw-semibold">${escapeLifecycleHtml(oldRoll)}</span>
+                        <i class="fas fa-arrow-right mx-1 text-primary"></i>
+                        <span class="fw-semibold">${escapeLifecycleHtml(newRoll)}</span>
+                    </div>
+                `);
+            }
+        }
+
+        const remarks = String(h.remarks || '').trim();
+        if (remarks !== '' && remarks !== '-') {
+            parts.push(`<div class="text-muted mt-1">${escapeLifecycleHtml(remarks).replace(/\n/g, '<br>')}</div>`);
+        }
+
+        return parts.length ? parts.join('') : '-';
+    }
+
+    function getShiftHistoryStateBadge(actionType, isPendingTransfer) {
+        if (isPendingTransfer) {
+            return '<span class="badge rounded-pill text-bg-warning">Payment Pending</span>';
+        }
+        if (String(actionType || '') === 'transfer_shift') {
+            return '<span class="badge rounded-pill text-bg-success">Applied</span>';
+        }
+        return '<span class="badge rounded-pill bg-light text-muted border">Requested</span>';
     }
 
     function renderRollHistory(rolls) {

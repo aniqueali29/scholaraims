@@ -23,6 +23,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
+    <link rel="stylesheet" href="assets/vendors/cropperjs/cropper.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?= getAssetVersion() ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?= getAssetVersion() ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?= $pageHeaderCssVersion ?>">
@@ -33,6 +34,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
 
 <?php if ($isAjax): ?>
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
+<link rel="stylesheet" href="assets/vendors/cropperjs/cropper.min.css">
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?= $pageHeaderCssVersion ?>">
 <link rel="stylesheet" href="assets/css/students.css?v=<?= $studentsCssVersion ?>">
 <?php endif; ?>
@@ -121,21 +123,29 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         <label for="create_image_input" class="btn btn-primary position-absolute bottom-0 end-0 rounded-circle p-0 d-flex align-items-center justify-content-center shadow-xs" style="width: 26px; height: 26px; cursor: pointer;" title="Upload Photograph">
                                             <i class="fas fa-camera fa-xs"></i>
                                         </label>
+                                        <button type="button" id="btnRemoveStudentImage" class="btn btn-danger position-absolute top-0 end-0 rounded-circle p-0 d-none d-inline-flex align-items-center justify-content-center shadow-xs" style="width: 22px; height: 22px;" title="Remove Photograph" aria-label="Remove photograph">
+                                            <i class="fas fa-times fa-xs"></i>
+                                        </button>
                                     </div>
                                     <input type="file" name="student_image" id="create_image_input" class="d-none" accept="image/jpeg,image/png,image/webp">
-                                    <button type="button" id="btnChooseImage" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0.5" style="font-size: 0.75rem;">
-                                        <i class="fas fa-upload me-1"></i>Upload Photo
-                                    </button>
+                                    <div class="d-grid gap-1 w-100 px-2">
+                                        <button type="button" id="btnChooseImage" class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0.5" style="font-size: 0.75rem;">
+                                            <i class="fas fa-upload me-1"></i>Upload Photo
+                                        </button>
+                                        <button type="button" id="btnLivePhoto" class="btn btn-sm btn-primary rounded-pill px-2 py-0.5" style="font-size: 0.75rem;" data-bs-toggle="modal" data-bs-target="#studentCameraModal">
+                                            <i class="fas fa-video me-1"></i>Live Photo
+                                        </button>
+                                    </div>
                                 </div>
                             </div>
                             <div class="col-12 col-md-9 col-xl-10">
                                 <div class="row g-3">
-                                    <div class="col-12 col-md-6 col-xl-6">
+                                    <div class="col-12 col-md-6 col-xl-4">
                                         <label class="form-label small text-muted fw-bold mb-1">Student Full Name <span class="text-danger">*</span></label>
                                         <input type="text" class="form-control rounded-pill" name="name" id="create_name" required placeholder="e.g. John Doe" value="<?= htmlspecialchars($formData['name'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                         <div class="invalid-feedback small ps-2">Valid student name required (letters, spaces, dots).</div>
                                     </div>
-                                    <div class="col-12 col-md-6 col-xl-3">
+                                    <div class="col-12 col-md-6 col-xl-4">
                                         <label class="form-label small text-muted fw-bold mb-1">Gender</label>
                                         <select class="form-select rounded-pill" name="gender">
                                             <option value="">Select Gender...</option>
@@ -144,7 +154,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                             <option value="Other" <?= (($formData['gender'] ?? '') === 'Other' ? 'selected' : '') ?>>Other</option>
                                         </select>
                                     </div>
-                                    <div class="col-12 col-md-6 col-xl-3">
+                                    <div class="col-12 col-md-6 col-xl-4">
                                         <label class="form-label small text-muted fw-bold mb-1">Date of Birth</label>
                                         <input type="date" class="form-control rounded-pill" name="dob" id="create_dob" value="<?= htmlspecialchars($formData['dob'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                         <div class="invalid-feedback small ps-2">Please enter a valid date of birth.</div>
@@ -175,7 +185,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <label class="form-label small text-muted fw-bold mb-1">Place of Birth</label>
                                 <input type="text" class="form-control rounded-pill" name="place_of_birth" placeholder="City / town" value="<?= htmlspecialchars($formData['place_of_birth'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                             </div>
-                            <div class="col-12">
+                            <div class="col-12 col-md-6">
                                 <label class="form-label small text-muted fw-bold mb-1">Domicile Location</label>
                                 <input type="text" class="form-control rounded-pill js-location-picker" data-location-group="domicile" placeholder="Click to select province, district/city, and area/town" value="<?= htmlspecialchars(implode(' / ', array_filter([$formData['domicile_province'] ?? '', $formData['domicile_district'] ?? '', $formData['domicile_town'] ?? ''])), ENT_QUOTES, 'UTF-8') ?>" readonly>
                                 <input type="hidden" name="domicile_province" value="<?= htmlspecialchars($formData['domicile_province'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
@@ -239,25 +249,53 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                 </div>
 
                 <!-- Section 3: Previous Academic Record -->
-                <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden">
-                    <div class="card-header bg-white border-bottom border-light-subtle py-2 px-3 d-flex align-items-center gap-2">
+                <?php
+                $isPrevAcadSkipped = (($formData['previous_academic_record_status'] ?? '') === 'pending' || !empty($formData['skip_previous_academic']));
+                ?>
+                <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden" id="section_previous_academic_record">
+                    <div class="card-header bg-white border-bottom border-light-subtle py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center gap-2">
                         <div class="avatar-icon-sm bg-info bg-opacity-10 text-info rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
                             <i class="fas fa-certificate"></i>
                         </div>
                         <div>
-                            <h6 class="fw-bold mb-0 text-dark">Previous Academic Record</h6>
+                            <div class="d-flex align-items-center gap-2">
+                                <h6 class="fw-bold mb-0 text-dark">Previous Academic Record</h6>
+                                <span id="academic_record_status_badge" class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-0 small <?= $isPrevAcadSkipped ? '' : 'd-none' ?>">
+                                    <i class="fas fa-clock me-1"></i>Skipped (Pending)
+                                </span>
+                            </div>
                             <span class="text-muted small">SSC / TSC record from the physical admission form</span>
+                        </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 ms-auto">
+                            <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
+                                <input class="form-check-input cursor-pointer" type="checkbox" role="switch" id="skip_previous_academic" name="skip_previous_academic" value="1" <?= (($formData['previous_academic_record_status'] ?? '') === 'pending' || !empty($formData['skip_previous_academic'])) ? 'checked' : '' ?>>
+                                <label class="form-check-label small fw-semibold text-muted user-select-none cursor-pointer" for="skip_previous_academic">
+                                    Skip for now (Mark pending)
+                                </label>
+                            </div>
+                            <input type="hidden" name="previous_academic_record_status" id="create_previous_academic_record_status" value="<?= (($formData['previous_academic_record_status'] ?? '') === 'pending' || !empty($formData['skip_previous_academic'])) ? 'pending' : 'complete' ?>">
                         </div>
                     </div>
                     <div class="card-body p-3">
-                        <div class="row g-3">
+                        <div id="academic_record_pending_note" class="alert alert-warning py-2 px-3 mb-3 small rounded-3 <?= $isPrevAcadSkipped ? '' : 'd-none' ?>">
+                            <i class="fas fa-clock me-1 text-warning"></i><strong>Pending:</strong> Academic record documents are awaited. Admission will be recorded with Previous Academic Record Pending.
+                        </div>
+                        <div class="academic-record-fields-wrap <?= $isPrevAcadSkipped ? 'is-skipped' : '' ?>" id="create_academic_record_fields_wrap">
+                            <div class="academic-record-disabled-overlay <?= $isPrevAcadSkipped ? '' : 'd-none' ?>" id="create_academic_record_overlay" title="Section skipped. Uncheck 'Skip for now' to enter academic details.">
+                                <div class="academic-record-disabled-badge">
+                                    <i class="fas fa-lock text-warning"></i> Section Disabled &mdash; Skipped (Pending Documents)
+                                </div>
+                            </div>
+                            <div class="row g-3" id="create_academic_record_fields">
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Exam Passed</label>
-                                <input type="text" class="form-control rounded-pill" name="ssc_exam_passed" placeholder="SSC / TSC" value="<?= htmlspecialchars($formData['ssc_exam_passed'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="text" class="form-control rounded-pill" name="ssc_exam_passed" placeholder="SSC / TSC" value="<?= htmlspecialchars($formData['ssc_exam_passed'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Exam Level</label>
-                                <select class="form-select rounded-pill" name="ssc_board" id="create_ssc_board">
+                                <select class="form-select rounded-pill" name="ssc_board" id="create_ssc_board" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                                     <option value="">Select Exam Level...</option>
                                     <?php foreach (['Matric', 'Intermediate'] as $boardOption): ?>
                                         <option value="<?= htmlspecialchars($boardOption, ENT_QUOTES, 'UTF-8') ?>" <?= (($formData['ssc_board'] ?? '') === $boardOption ? 'selected' : '') ?>>
@@ -268,27 +306,28 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Roll / Seat No</label>
-                                <input type="text" class="form-control rounded-pill" name="ssc_roll_no" placeholder="Roll or seat no" value="<?= htmlspecialchars($formData['ssc_roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="text" class="form-control rounded-pill" name="ssc_roll_no" placeholder="Roll or seat no" value="<?= htmlspecialchars($formData['ssc_roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Passing Year</label>
-                                <input type="text" class="form-control rounded-pill" name="ssc_passing_year" id="create_ssc_passing_year" placeholder="e.g. 2026" value="<?= htmlspecialchars($formData['ssc_passing_year'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="text" class="form-control rounded-pill" name="ssc_passing_year" id="create_ssc_passing_year" placeholder="e.g. 2026" value="<?= htmlspecialchars($formData['ssc_passing_year'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                                 <div class="invalid-feedback small ps-2">Valid 4-digit passing year required.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Marks Obtained</label>
-                                <input type="text" class="form-control rounded-pill" name="ssc_marks_obtained" id="create_ssc_marks_obtained" placeholder="Obtained" value="<?= htmlspecialchars($formData['ssc_marks_obtained'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="text" class="form-control rounded-pill" name="ssc_marks_obtained" id="create_ssc_marks_obtained" placeholder="Obtained" value="<?= htmlspecialchars($formData['ssc_marks_obtained'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                                 <div class="invalid-feedback small ps-2">Obtained marks cannot exceed total.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Total Marks</label>
-                                <input type="text" class="form-control rounded-pill" name="ssc_total_marks" id="create_ssc_total_marks" placeholder="Total" value="<?= htmlspecialchars($formData['ssc_total_marks'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="text" class="form-control rounded-pill" name="ssc_total_marks" id="create_ssc_total_marks" placeholder="Total" value="<?= htmlspecialchars($formData['ssc_total_marks'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                                 <div class="invalid-feedback small ps-2">Total marks must be a valid number.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Grade / Division / %</label>
-                                <input type="text" class="form-control rounded-pill" name="ssc_grade" placeholder="Grade, division, or percentage" value="<?= htmlspecialchars($formData['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="text" class="form-control rounded-pill" name="ssc_grade" placeholder="Grade, division, or percentage" value="<?= htmlspecialchars($formData['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                             </div>
+                        </div>
                         </div>
                     </div>
                 </div>
@@ -459,26 +498,15 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         <div class="fw-semibold text-dark">No fee packages assigned yet</div>
                                     </div>
                                     <div id="feePlansPayableSummary" class="fee-plan-total-summary d-none" aria-live="polite">
-                                        <div>
-                                            <span class="fee-plan-summary-label">Regular Total</span>
-                                            <strong id="feePlansGrossAmount">Rs. 0</strong>
+                                        <div class="fee-plan-summary-row fee-plan-summary-head">
+                                            <span>Package</span>
+                                            <span>Regular</span>
+                                            <span>Concession</span>
+                                            <span>Net Payable</span>
+                                            <span>First Invoice</span>
+                                            <span>Installments</span>
                                         </div>
-                                        <div>
-                                            <span class="fee-plan-summary-label">Concession</span>
-                                            <strong id="feePlansConcessionAmount">Rs. 0</strong>
-                                        </div>
-                                        <div>
-                                            <span class="fee-plan-summary-label">Net Payable</span>
-                                            <strong id="feePlansTotalAmount">Rs. 0</strong>
-                                        </div>
-                                        <div>
-                                            <span class="fee-plan-summary-label">First Invoice</span>
-                                            <strong id="feePlansFirstInvoiceAmount">Rs. 0</strong>
-                                        </div>
-                                        <div>
-                                            <span class="fee-plan-summary-label">Installments</span>
-                                            <strong id="feePlansInstallmentSummary">None</strong>
-                                        </div>
+                                        <div id="feePlansSummaryRows"></div>
                                     </div>
                                     <div class="fee-plan-email-toggle">
                                         <div class="d-flex align-items-center gap-2 min-w-0">
@@ -539,21 +567,11 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                     </div>
                 </div>
 
-                <!-- Section 6: Sticky Bottom Action Bar -->
-                <div class="student-create-sticky-bar bg-white border border-light-subtle rounded-4 p-3 shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-                    <div class="d-flex align-items-center gap-2 text-muted small">
-                        <i class="fas fa-info-circle text-primary"></i>
-                        <span>All placement fields (Technology, Class, Section, Shift) and fee packages are required.</span>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <a href="students" class="btn btn-outline-secondary rounded-pill px-4 shadow-xs js-btn-load-module text-nowrap" data-module="students.php">
-                            Cancel
-                        </a>
-                        <button type="submit" id="btnSubmitStudent" class="btn btn-primary rounded-pill py-2 px-5 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2 text-nowrap">
-                            <i class="fas fa-save"></i>
-                            <span>Register Student</span>
-                        </button>
-                    </div>
+                <div class="d-flex justify-content-end mb-3">
+                    <button type="submit" id="btnSubmitStudent" class="btn btn-primary rounded-pill py-2 px-5 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2 text-nowrap">
+                        <i class="fas fa-save"></i>
+                        <span>Register Student</span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -562,8 +580,46 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
 
 <?php require __DIR__ . '/modals/import_csv_modal.php'; ?>
 
+<div class="modal fade" id="studentCameraModal" tabindex="-1" aria-labelledby="studentCameraModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content student-camera-modal">
+            <div class="modal-header">
+                <h5 class="modal-title" id="studentCameraModalLabel"><i class="fas fa-camera me-2 text-primary"></i>Take Student Photo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="studentCameraError" class="alert alert-warning d-none mb-3"></div>
+                <div id="studentCameraQuality" class="student-camera-quality student-camera-quality-neutral mb-2" aria-live="polite">
+                    <span class="student-camera-quality-title">Position face inside frame</span>
+                    <span class="student-camera-quality-detail">Keep the face centered with clear light.</span>
+                </div>
+                <div class="student-camera-stage">
+                    <video id="studentCameraVideo" class="student-camera-video" autoplay playsinline muted></video>
+                    <img id="studentCameraCropImage" class="student-camera-crop d-none" alt="Captured student photo">
+                    <div class="student-camera-guide" aria-hidden="true"></div>
+                </div>
+            </div>
+            <div class="modal-footer d-flex flex-wrap justify-content-between gap-2">
+                <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" id="btnRetakeStudentPhoto" class="btn btn-outline-primary rounded-pill d-none">
+                        <i class="fas fa-rotate-left me-1"></i>Retake
+                    </button>
+                    <button type="button" id="btnCaptureStudentPhoto" class="btn btn-primary rounded-pill">
+                        <i class="fas fa-camera me-1"></i>Capture
+                    </button>
+                    <button type="button" id="btnUseStudentPhoto" class="btn btn-success rounded-pill d-none">
+                        <i class="fas fa-check me-1"></i>Use Photo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Dependencies & Module JavaScript -->
 <script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
+<script src="assets/vendors/cropperjs/cropper.min.js"></script>
 <?php if (!$isAjax): ?>
 <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 <?php endif; ?>
@@ -590,7 +646,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
     <?php endif; ?>
 </script>
 <script src="assets/js/students.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>
-<script src="assets/js/student_create.js?v=<?= getAssetVersion() ?>" nonce="<?= CSP_NONCE ?>"></script>
+<script src="assets/js/student_create.js?v=<?= getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/student_create.js') ? filemtime(__DIR__ . '/../../assets/js/student_create.js') : '1') ?>" nonce="<?= CSP_NONCE ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

@@ -136,6 +136,13 @@
 .staff-clickable { cursor: pointer; }
 .staff-access-btn { font-size: 0.7rem; white-space: nowrap; }
 .staff-access-tip { font-size: 0.75rem; }
+.staff-permission-note {
+    padding: 0.55rem 1rem;
+}
+.staff-permission-grid {
+    --bs-gutter-x: 0.9rem;
+    --bs-gutter-y: 0.65rem;
+}
 .staff-success-icon {
     width: 64px;
     height: 64px;
@@ -664,6 +671,13 @@ button.staff-action-btn i {
     background-color: #f8fafc !important;
     border-color: #e2e8f0 !important;
     cursor: pointer;
+    padding: 1rem 1.15rem !important;
+}
+
+.staff-access-card .form-check,
+.staff-perm-card .form-check {
+    align-items: center;
+    gap: 0.35rem;
 }
 
 .staff-access-card:hover {
@@ -830,6 +844,7 @@ button.staff-action-btn i {
 .staff-perm-card {
     transition: all 0.2s ease;
     border: 1px solid #e2e8f0 !important;
+    padding: 1rem 1.15rem !important;
 }
 .staff-perm-card:hover {
     background: #f8fafc !important;

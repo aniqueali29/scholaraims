@@ -771,8 +771,9 @@ class DaybookService {
                 $paymentDate = $parsedDate->format('Y-m-d');
             }
         }
-        $method = strtolower(trim((string)($payment['payment_method'] ?? 'cash')));
-        $isBank = in_array($method, ['bank', 'online', 'cheque', 'bank_transfer'], true);
+        require_once __DIR__ . '/PaymentMethodService.php';
+        $method = PaymentMethodService::normalize((string)($payment['payment_method'] ?? 'cash'));
+        $isBank = PaymentMethodService::isBankMethod($method);
 
         // 3. Resolve accounts
         if ($isBank) {
@@ -811,14 +812,15 @@ class DaybookService {
 
         // 5. Construct double-entry entries
         $studentLabel = trim(($payment['student_name'] ?? '') . ' ' . (!empty($payment['student_roll_no']) ? '(' . $payment['student_roll_no'] . ')' : ''));
-        $narration = "Fee payment receipt (" . ucfirst($method) . ") for Invoice #{$payment['invoice_id']}" . ($studentLabel ? " - {$studentLabel}" : '');
+        $methodLabel = PaymentMethodService::label($method);
+        $narration = "Fee payment receipt ({$methodLabel}) for Invoice #{$payment['invoice_id']}" . ($studentLabel ? " - {$studentLabel}" : '');
 
         $entries = [
             [
                 'account_id'  => (int)$debitAccount['id'],
                 'debit'       => $amount,
                 'credit'      => 0.00,
-                'description' => "Fee collection (" . ucfirst($method) . ") - Inv #{$payment['invoice_id']}"
+                'description' => "Fee collection ({$methodLabel}) - Inv #{$payment['invoice_id']}"
             ],
             [
                 'account_id'  => (int)$creditAccount['id'],

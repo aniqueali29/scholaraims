@@ -62,6 +62,8 @@ class FeeSettingsService {
             'late_fee_grace_days' => 0,
             'late_fee_enabled' => 0,
             'late_fee_apply_on_print' => 0,
+            'admission_collect_form_vouchers_enabled' => 1,
+            'admission_collect_shift_transfer_enabled' => 1,
         ];
         $stmt = $this->conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
         $stmt->bind_param("i", $this->institutionId);
@@ -88,7 +90,7 @@ class FeeSettingsService {
      */
     public function saveFinanceSettings(array $params, array $files = []): array {
         $instRow = [];
-        $instStmt = $this->conn->prepare("SELECT bank_name, account_title, account_number, challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope FROM institutions WHERE id = ?");
+        $instStmt = $this->conn->prepare("SELECT bank_name, account_title, account_number, registration_fee, challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope, lifecycle_shift_transfer_fee, lifecycle_technology_transfer_fee FROM institutions WHERE id = ?");
         if ($instStmt) {
             $instStmt->bind_param("i", $this->institutionId);
             $instStmt->execute();
@@ -97,7 +99,7 @@ class FeeSettingsService {
         }
 
         $gasRow = [];
-        $gasStmt = $this->conn->prepare("SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print FROM global_attendance_settings WHERE institution_id = ?");
+        $gasStmt = $this->conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
         if ($gasStmt) {
             $gasStmt->bind_param("i", $this->institutionId);
             $gasStmt->execute();
@@ -126,16 +128,25 @@ class FeeSettingsService {
         $late_fee_apply_on_print = array_key_exists('late_fee_apply_on_print', $params)
             ? (int)(bool)$params['late_fee_apply_on_print']
             : (int)($gasRow['late_fee_apply_on_print'] ?? 0);
+        $admission_collect_form_vouchers_enabled = array_key_exists('admission_collect_form_vouchers_enabled', $params)
+            ? (int)(bool)$params['admission_collect_form_vouchers_enabled']
+            : (int)($gasRow['admission_collect_form_vouchers_enabled'] ?? 1);
+        $admission_collect_shift_transfer_enabled = array_key_exists('admission_collect_shift_transfer_enabled', $params)
+            ? (int)(bool)$params['admission_collect_shift_transfer_enabled']
+            : (int)($gasRow['admission_collect_shift_transfer_enabled'] ?? 1);
 
         $bank_name = array_key_exists('bank_name', $params) ? trim((string)$params['bank_name']) : ($instRow['bank_name'] ?? '');
         $account_title = array_key_exists('account_title', $params) ? trim((string)$params['account_title']) : ($instRow['account_title'] ?? '');
         $account_number = array_key_exists('account_number', $params) ? trim((string)$params['account_number']) : ($instRow['account_number'] ?? '');
+        $registration_fee = array_key_exists('registration_fee', $params)
+            ? max(0, floatval($params['registration_fee']))
+            : (float)($instRow['registration_fee'] ?? 1000.00);
         $challan_instructions = array_key_exists('challan_instructions', $params)
             ? trim((string)$params['challan_instructions'])
             : (array_key_exists('challan_notes', $params) ? trim((string)$params['challan_notes']) : ($instRow['challan_instructions'] ?? ''));
         $challan_copy_labels = array_key_exists('challan_copy_labels', $params)
             ? trim((string)$params['challan_copy_labels'])
-            : ($instRow['challan_copy_labels'] ?? "Bank Copy\nCampus Copy\nStudent Copy");
+            : ($instRow['challan_copy_labels'] ?? "Bank Copy\nOffice Copy\nStudent/Cust File Copy\nStudent/Customer Copy");
         $challan_line_padding = array_key_exists('challan_line_padding', $params)
             ? max(0, min(20, intval($params['challan_line_padding'])))
             : (isset($instRow['challan_line_padding']) ? (int)$instRow['challan_line_padding'] : 1);
@@ -145,6 +156,12 @@ class FeeSettingsService {
         $challan_sequence_scope = array_key_exists('challan_sequence_scope', $params) && in_array($params['challan_sequence_scope'], ['invoice', 'institution', 'year', 'session'], true)
             ? $params['challan_sequence_scope']
             : ($instRow['challan_sequence_scope'] ?? 'invoice');
+        $shift_transfer_fee = array_key_exists('lifecycle_shift_transfer_fee', $params)
+            ? max(0, floatval($params['lifecycle_shift_transfer_fee']))
+            : (float)($instRow['lifecycle_shift_transfer_fee'] ?? 3000.00);
+        $tech_transfer_fee = array_key_exists('lifecycle_technology_transfer_fee', $params)
+            ? max(0, floatval($params['lifecycle_technology_transfer_fee']))
+            : (float)($instRow['lifecycle_technology_transfer_fee'] ?? 0.00);
 
         // Logo upload handling
         $voucher_logo_url = null;
@@ -177,24 +194,24 @@ class FeeSettingsService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, late_fee_enabled=?, late_fee_apply_on_print=? WHERE institution_id=?");
-                $upd->bind_param("isissdiiii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, late_fee_enabled=?, late_fee_apply_on_print=?, admission_collect_form_vouchers_enabled=?, admission_collect_shift_transfer_enabled=? WHERE institution_id=?");
+                $upd->bind_param("isissdiiiiii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("iisissdiii", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("iisissdiiiii", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled);
                 $ins->execute();
                 $ins->close();
             }
 
-            // 2. Update institutions table with challan and banking details
+            // 2. Update institutions table with challan, one-time fees, and banking details
             if ($voucher_logo_url !== null) {
-                $instStmt = $this->conn->prepare("UPDATE institutions SET bank_name = ?, account_title = ?, account_number = ?, challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ?, voucher_logo_url = ? WHERE id = ?");
-                $instStmt->bind_param("sssssisssi", $bank_name, $account_title, $account_number, $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $voucher_logo_url, $this->institutionId);
+                $instStmt = $this->conn->prepare("UPDATE institutions SET bank_name = ?, account_title = ?, account_number = ?, registration_fee = ?, challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ?, lifecycle_shift_transfer_fee = ?, lifecycle_technology_transfer_fee = ?, voucher_logo_url = ? WHERE id = ?");
+                $instStmt->bind_param("sssdssissddsi", $bank_name, $account_title, $account_number, $registration_fee, $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $shift_transfer_fee, $tech_transfer_fee, $voucher_logo_url, $this->institutionId);
             } else {
-                $instStmt = $this->conn->prepare("UPDATE institutions SET bank_name = ?, account_title = ?, account_number = ?, challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ? WHERE id = ?");
-                $instStmt->bind_param("sssssissi", $bank_name, $account_title, $account_number, $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $this->institutionId);
+                $instStmt = $this->conn->prepare("UPDATE institutions SET bank_name = ?, account_title = ?, account_number = ?, registration_fee = ?, challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ?, lifecycle_shift_transfer_fee = ?, lifecycle_technology_transfer_fee = ? WHERE id = ?");
+                $instStmt->bind_param("sssdssissddi", $bank_name, $account_title, $account_number, $registration_fee, $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $shift_transfer_fee, $tech_transfer_fee, $this->institutionId);
             }
             $instStmt->execute();
             $instStmt->close();
@@ -269,7 +286,7 @@ class FeeSettingsService {
      */
     public function saveChallanPrintSettings(array $params): array {
         $challan_instructions = trim($params['challan_instructions'] ?? $params['challan_notes'] ?? '');
-        $challan_copy_labels = trim($params['challan_copy_labels'] ?? "Bank Copy\nCampus Copy\nStudent Copy");
+        $challan_copy_labels = trim($params['challan_copy_labels'] ?? "Bank Copy\nOffice Copy\nStudent/Cust File Copy\nStudent/Customer Copy");
         $challan_line_padding = isset($params['challan_line_padding']) ? max(0, min(20, intval($params['challan_line_padding']))) : 1;
         $challan_serial_pattern = trim($params['challan_serial_pattern'] ?? '');
         $challan_sequence_scope = in_array($params['challan_sequence_scope'] ?? '', ['invoice', 'institution', 'year', 'session'], true)
@@ -281,6 +298,8 @@ class FeeSettingsService {
         $grace_days = max(0, intval($params['late_fee_grace_days'] ?? $params['late_fee_grace'] ?? 0));
         $late_fee_enabled = !empty($params['late_fee_enabled']) ? 1 : 0;
         $late_fee_apply_on_print = !empty($params['late_fee_apply_on_print']) ? 1 : 0;
+        $admission_collect_form_vouchers_enabled = !empty($params['admission_collect_form_vouchers_enabled']) ? 1 : 0;
+        $admission_collect_shift_transfer_enabled = !empty($params['admission_collect_shift_transfer_enabled']) ? 1 : 0;
 
         $this->conn->begin_transaction();
         try {
@@ -294,18 +313,18 @@ class FeeSettingsService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ? WHERE institution_id = ?");
-                $upd->bind_param("sdiiii", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ?, admission_collect_form_vouchers_enabled = ?, admission_collect_shift_transfer_enabled = ? WHERE institution_id = ?");
+                $upd->bind_param("sdiiiiii", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print) VALUES (?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("isdiii", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("isdiiiii", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled);
                 $ins->execute();
                 $ins->close();
             }
 
-            // 2. Update institutions challan printing columns without touching bank details or logo
+            // 2. Update institutions challan printing columns without touching banking, logo, or fee policy defaults.
             $instStmt = $this->conn->prepare("UPDATE institutions SET challan_instructions = ?, challan_copy_labels = ?, challan_line_padding = ?, challan_serial_pattern = ?, challan_sequence_scope = ? WHERE id = ?");
             $instStmt->bind_param("ssissi", $challan_instructions, $challan_copy_labels, $challan_line_padding, $challan_serial_pattern, $challan_sequence_scope, $this->institutionId);
             $instStmt->execute();
@@ -321,5 +340,28 @@ class FeeSettingsService {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Failed to save challan print settings: ' . $e->getMessage()];
         }
+    }
+
+    /**
+     * Retrieve configured student lifecycle transfer fees for the institution.
+     */
+    public function getLifecycleTransferFees(): array {
+        $stmt = $this->conn->prepare("SELECT lifecycle_shift_transfer_fee, lifecycle_technology_transfer_fee FROM institutions WHERE id = ?");
+        if (!$stmt) {
+            return ['shift_transfer_fee' => 3000.00, 'technology_transfer_fee' => 0.00];
+        }
+        $stmt->bind_param("i", $this->institutionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+        $shiftFallback = isset($row['lifecycle_shift_transfer_fee']) ? (float)$row['lifecycle_shift_transfer_fee'] : 3000.00;
+        $techFallback = isset($row['lifecycle_technology_transfer_fee']) ? (float)$row['lifecycle_technology_transfer_fee'] : 0.00;
+
+        require_once __DIR__ . '/FeeCatalogService.php';
+        $catalog = new FeeCatalogService($this->conn, $this->institutionId);
+        return [
+            'shift_transfer_fee' => (float)$catalog->getOneOffTemplateAmount(['shift', 'transfer'], ['TRANSFER', 'LIFECYCLE'], $shiftFallback),
+            'technology_transfer_fee' => (float)$catalog->getOneOffTemplateAmount(['technology', 'transfer'], ['TRANSFER', 'LIFECYCLE'], $techFallback)
+        ];
     }
 }

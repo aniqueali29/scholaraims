@@ -176,6 +176,13 @@ class FeeService {
         return $this->settingsService->saveChallanPrintSettings($params);
     }
 
+    /**
+     * Retrieve configured student lifecycle transfer fees for the institution
+     */
+    public function getLifecycleTransferFees(): array {
+        return $this->settingsService->getLifecycleTransferFees();
+    }
+
     // =========================================================================
     // SECTION 2: Fee Catalog, Heads & Structures (FeeCatalogService)
     // =========================================================================
@@ -232,8 +239,8 @@ class FeeService {
     /**
      * Create new fee structure
      */
-    public function saveStructure(string $title, float $amount, string $frequency, ?string $className, ?int $deptId, ?int $techId, string $userEmail): array {
-        return $this->catalogService->saveStructure($title, $amount, $frequency, $className, $deptId, $techId, $userEmail);
+    public function saveStructure(string $title, float $amount, string $frequency, ?string $className, ?int $deptId, ?int $techId, string $userEmail, string $category = 'General', string $description = ''): array {
+        return $this->catalogService->saveStructure($title, $amount, $frequency, $className, $deptId, $techId, $userEmail, $category, $description);
     }
 
     /**
@@ -1299,15 +1306,22 @@ class FeeService {
     /**
      * Create Single Invoice
      */
-    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null, ?int $academicYearNo = null): array {
-        return $this->invoiceService->createInvoice($studentId, $title, $amount, $dueDate, $feePlanId, $userId, $userEmail, $institution, $smsSettings, $hasActiveTransaction, $selectedPlanItemIds, $academicYearNo);
+    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null, ?int $academicYearNo = null, float $presetDiscountAmount = 0.0, ?string $presetDiscountReason = null): array {
+        return $this->invoiceService->createInvoice($studentId, $title, $amount, $dueDate, $feePlanId, $userId, $userEmail, $institution, $smsSettings, $hasActiveTransaction, $selectedPlanItemIds, $academicYearNo, $presetDiscountAmount, $presetDiscountReason);
+    }
+
+    /**
+     * Create a one-time fee invoice/voucher for student lifecycle transfer actions.
+     */
+    public function createLifecycleTransferInvoice(int $studentId, ?int $sessionId, string $title, float $amount, int $userId, string $userEmail = '', bool $hasActiveTransaction = true, ?string $dueDate = null): array {
+        return $this->invoiceService->createLifecycleTransferInvoice($studentId, $sessionId, $title, $amount, $userId, $userEmail, $hasActiveTransaction, $dueDate);
     }
 
     /**
      * Find Invoice by Reference (Voucher ID or Consumer #)
      */
-    public function findInvoiceByRef(string $ref): array {
-        return $this->invoiceService->findInvoiceByRef($ref);
+    public function findInvoiceByRef(string $ref, bool $includePaid = false): array {
+        return $this->invoiceService->findInvoiceByRef($ref, $includePaid);
     }
 
     /**
@@ -1346,10 +1360,10 @@ class FeeService {
     }
 
     /**
-     * Bulk Mark Invoices as Paid (Cash Collection)
+     * Bulk Mark Invoices as Paid
      */
-    public function bulkMarkPaid(array $ids, int $userId, string $userEmail, array $institution): array {
-        return $this->invoiceService->bulkMarkPaid($ids, $userId, $userEmail, $institution);
+    public function bulkMarkPaid(array $ids, int $userId, string $userEmail, array $institution, string $method = 'cash'): array {
+        return $this->invoiceService->bulkMarkPaid($ids, $userId, $userEmail, $institution, $method);
     }
 
     /**

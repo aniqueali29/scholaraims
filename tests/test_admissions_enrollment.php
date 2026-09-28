@@ -11,9 +11,11 @@ function enrollment_assert(bool $condition, string $message): void {
 
 $suffix = bin2hex(random_bytes(4));
 $reference = 'E2E_TEST_ENROLL_' . strtoupper($suffix);
-$rollNo = 'E2E-' . strtoupper($suffix);
+$rollNo = '';
 $username = '';
 $submissionId = 0;
+$studentId = 0;
+$className = 'E2E Test Class ' . strtoupper($suffix);
 $exitCode = 0;
 
 try {
@@ -36,6 +38,11 @@ try {
     $programStmt->close();
     enrollment_assert(is_array($program), 'No department and technology are available for the enrollment check.');
 
+    $sectionStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, 'A', 1), (?, ?, 'B', 1)");
+    $sectionStmt->bind_param('isis', $institutionId, $className, $institutionId, $className);
+    $sectionStmt->execute();
+    $sectionStmt->close();
+
     $submissionStmt = $conn->prepare("INSERT INTO reg_submissions (session_id, reference_id, status, document_status) VALUES (?, ?, 'approved', 'verified')");
     $submissionStmt->bind_param('is', $sessionId, $reference);
     $submissionStmt->execute();
@@ -52,25 +59,45 @@ try {
     $service = new AdmissionsService($conn, $institutionId, $sessionId);
     $result = $service->completeEnrollment([
         'submission_id' => $submissionId,
-        'roll_no' => $rollNo,
+        'roll_no' => '',
         'full_name' => $fieldValue,
         'session_id' => $sessionId,
         'department_id' => (int)$program['department_id'],
         'technology_id' => (int)$program['technology_id'],
-        'class_name' => 'E2E Test Class',
-        'section' => 'A',
+        'class_name' => $className,
+        'section' => 'M',
+        'shift' => 'Morning',
         'gender' => 'other',
     ], 'E2E_TEST_automation@example.invalid', []);
 
     enrollment_assert(($result['success'] ?? false) === true, 'Enrollment failed: ' . ($result['message'] ?? 'Unknown error'));
     $username = (string)($result['username'] ?? '');
+    $studentId = (int)($result['student_id'] ?? 0);
     enrollment_assert($username !== '', 'Enrollment did not create a username.');
+    enrollment_assert($studentId > 0, 'Enrollment did not return a student id.');
 
-    $studentStmt = $conn->prepare('SELECT id FROM students WHERE institution_id = ? AND roll_no = ? AND username = ? LIMIT 1');
-    $studentStmt->bind_param('iss', $institutionId, $rollNo, $username);
+    $studentStmt = $conn->prepare('SELECT id, roll_no, section, shift FROM students WHERE institution_id = ? AND id = ? AND username = ? LIMIT 1');
+    $studentStmt->bind_param('iis', $institutionId, $studentId, $username);
     $studentStmt->execute();
-    enrollment_assert((bool)$studentStmt->get_result()->fetch_assoc(), 'Enrollment did not create the student record.');
+    $student = $studentStmt->get_result()->fetch_assoc();
+    enrollment_assert((bool)$student, 'Enrollment did not create the student record.');
+    $rollNo = (string)($student['roll_no'] ?? '');
+    enrollment_assert($rollNo !== '', 'Enrollment did not generate a roll number.');
+    enrollment_assert(($student['section'] ?? '') === 'A', 'Enrollment saved shift code as student section instead of configured Section A.');
+    enrollment_assert(($student['shift'] ?? '') === 'Morning', 'Enrollment did not preserve the student shift separately.');
     $studentStmt->close();
+
+    $admissionStmt = $conn->prepare('SELECT section, shift FROM student_admissions WHERE institution_id = ? AND student_id = ? ORDER BY id DESC LIMIT 1');
+    if ($admissionStmt) {
+        $admissionStmt->bind_param('ii', $institutionId, $studentId);
+        $admissionStmt->execute();
+        $admission = $admissionStmt->get_result()->fetch_assoc();
+        $admissionStmt->close();
+        if ($admission) {
+            enrollment_assert(($admission['section'] ?? '') === 'A', 'Enrollment saved shift code as admission section instead of configured Section A.');
+            enrollment_assert(($admission['shift'] ?? '') === 'Morning', 'Enrollment did not preserve the admission shift separately.');
+        }
+    }
 
     $userStmt = $conn->prepare("SELECT id, institution_id, role FROM users WHERE username = ? LIMIT 1");
     $userStmt->bind_param('s', $username);
@@ -108,6 +135,12 @@ try {
         $deleteStudent->bind_param('s', $rollNo);
         $deleteStudent->execute();
         $deleteStudent->close();
+    }
+    if (!empty($className ?? '')) {
+        $deleteSections = $conn->prepare('DELETE FROM academic_class_sections WHERE institution_id = ? AND class_name = ?');
+        $deleteSections->bind_param('is', $institutionId, $className);
+        $deleteSections->execute();
+        $deleteSections->close();
     }
     if ($submissionId > 0) {
         $deleteSubmission = $conn->prepare('DELETE FROM reg_submissions WHERE id = ?');

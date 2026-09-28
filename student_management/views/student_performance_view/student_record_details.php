@@ -6,11 +6,19 @@ $field = static function (string $key, string $fallback = 'N/A') use ($student):
 };
 $dateField = static function (string $key) use ($student): string {
     $value = trim((string)($student[$key] ?? ''));
-    if ($value === '' || $value === '0000-00-00') {
+    if ($value === '' || preg_match('/^0{4}-0{2}-0{2}/', $value)) {
         return 'N/A';
     }
     $time = strtotime($value);
     return $time ? date('d M Y', $time) : 'N/A';
+};
+$locationField = static function () use ($student): string {
+    $parts = array_filter([
+        trim((string)($student['domicile_province'] ?? '')),
+        trim((string)($student['domicile_district'] ?? '')),
+        trim((string)($student['domicile_town'] ?? '')),
+    ]);
+    return $parts ? implode(' / ', $parts) : 'N/A';
 };
 $docChecks = [
     'docs_provisional_certificate' => 'Provisional Certificate',
@@ -25,9 +33,7 @@ $detailGroups = [
         'CNIC / B-Form' => $field('cnic'),
         'Nationality' => $field('nationality'),
         'Place of Birth' => $field('place_of_birth'),
-        'Domicile Province / State' => $field('domicile_province'),
-        'Domicile District' => $field('domicile_district'),
-        'Domicile City / Town' => $field('domicile_town'),
+        'Domicile' => $locationField(),
         'Religion' => $field('religion'),
         'Father Phone' => $field('parent_phone'),
         'Residential Address' => $field('address'),
@@ -37,11 +43,13 @@ $detailGroups = [
         'Admission / Form No' => $field('admission_form_no'),
         'Session' => $field('session_name'),
         'Enrollment Date' => $dateField('enrollment_date'),
+        'Shift' => $field('shift'),
         'Program Group' => $field('department_name'),
         'Technology / Program' => $field('technology_name'),
         'Concession / Scholarship' => $field('concession_type', 'None'),
     ],
     'Previous Academic Record' => [
+        'Record Status' => (($student['previous_academic_record_status'] ?? '') === 'pending' ? 'Pending (Documents Awaited)' : 'Complete'),
         'Exam Passed' => $field('ssc_exam_passed'),
         'Board' => $field('ssc_board'),
         'Roll / Seat No' => $field('ssc_roll_no'),

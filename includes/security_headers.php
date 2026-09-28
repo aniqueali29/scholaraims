@@ -35,7 +35,7 @@ if (!defined('SCHOLARAIMS_CSP_NONCE_BUFFER')) {
 }
 
 $csp = "default-src 'self'; ";
-$csp .= "script-src 'self' 'nonce-{$cspNonce}' https://challenges.cloudflare.com; ";
+$csp .= "script-src 'self' 'nonce-{$cspNonce}' 'wasm-unsafe-eval' https://challenges.cloudflare.com; ";
 $csp .= "script-src-attr 'none'; ";
 $csp .= "style-src 'self' 'nonce-{$cspNonce}'; ";
 $csp .= "style-src-attr 'unsafe-inline'; ";

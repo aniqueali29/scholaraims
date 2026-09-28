@@ -7,6 +7,8 @@
 require_once __DIR__ . '/student_security_helpers.php';
 require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/RollNumberService.php';
+require_once __DIR__ . '/FeeCatalogService.php';
+require_once __DIR__ . '/url_helpers.php';
 
 class AdmissionTransferService {
     private mysqli $conn;
@@ -49,9 +51,363 @@ class AdmissionTransferService {
     }
 
     /**
+     * Resolve user email for audit logs and invoice generation
+     */
+    private function resolveUserEmail(int $userId, string $explicitEmail = ''): string {
+        if (!empty($explicitEmail)) {
+            return trim($explicitEmail);
+        }
+        if ($userId > 0) {
+            $stmt = $this->conn->prepare("SELECT email FROM users WHERE id = ?");
+            if ($stmt) {
+                $stmt->bind_param("i", $userId);
+                $stmt->execute();
+                $row = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!empty($row['email'])) {
+                    return $row['email'];
+                }
+            }
+        }
+        return 'system@scholaraims.local';
+    }
+
+    private function getTransferTemplateAmount(string $kind, float $fallback): float {
+        $catalog = new FeeCatalogService($this->conn, $this->institutionId);
+        $needles = $kind === 'technology' ? ['technology', 'transfer'] : ['shift', 'transfer'];
+        $amount = $catalog->getOneOffTemplateAmount($needles, ['TRANSFER', 'LIFECYCLE'], $fallback);
+        return max(0.0, (float)$amount);
+    }
+
+    private function normalizeShiftName(string $shift): string {
+        $shift = strtolower(trim($shift));
+        $shift = preg_replace('/^shift\s+/', '', $shift);
+        if (strpos($shift, 'morning') !== false) {
+            return 'morning';
+        }
+        if (strpos($shift, 'evening') !== false) {
+            return 'evening';
+        }
+        if (strpos($shift, 'weekend') !== false) {
+            return 'weekend';
+        }
+        return $shift;
+    }
+
+    private function decorateTransferRequest(array $row): array {
+        if (!empty($row['token'])) {
+            $row['voucher_print_url'] = getAppBaseUrl() . 'print-challan?token=' . rawurlencode((string)$row['token']);
+        }
+        $row['invoice_id'] = isset($row['invoice_id']) ? (int)$row['invoice_id'] : null;
+        $row['student_id'] = (int)($row['student_id'] ?? 0);
+        $row['admission_id'] = (int)($row['admission_id'] ?? 0);
+        $row['total_amount'] = (float)($row['total_amount'] ?? 0);
+        $row['paid_amount'] = (float)($row['paid_amount'] ?? 0);
+        return $row;
+    }
+
+    public function getPendingShiftTransferForStudent(int $studentId): ?array {
+        if ($studentId <= 0) {
+            return null;
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT r.*, i.token, i.consumer_number, i.status AS invoice_status, i.total_amount, i.paid_amount
+            FROM student_transfer_requests r
+            LEFT JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id
+            WHERE r.institution_id = ? AND r.student_id = ? AND r.transfer_type = 'shift' AND r.status = 'pending_payment'
+            ORDER BY r.id DESC
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param("ii", $this->institutionId, $studentId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($row) {
+            return $this->decorateTransferRequest($row);
+        }
+
+        return null;
+    }
+
+    public function getPendingShiftTransferForAdmission(int $admissionId, bool $forUpdate = false): ?array {
+        $sql = "
+            SELECT r.*, i.token, i.consumer_number, i.status AS invoice_status, i.total_amount, i.paid_amount
+            FROM student_transfer_requests r
+            LEFT JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id
+            WHERE r.institution_id = ? AND r.admission_id = ? AND r.transfer_type = 'shift' AND r.status = 'pending_payment'
+            ORDER BY r.id DESC
+            LIMIT 1
+        " . ($forUpdate ? " FOR UPDATE" : "");
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param("ii", $this->institutionId, $admissionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if ($row) {
+            return $this->decorateTransferRequest($row);
+        }
+
+        return null;
+    }
+
+    private function findUnlinkedPendingShiftInvoice(?int $studentId = null, ?int $admissionId = null, bool $forUpdate = false): ?array {
+        $where = ["i.institution_id = ?", "i.title = 'Shift Transfer Fee'", "i.status IN ('unpaid', 'partial', 'overdue')"];
+        $types = "i";
+        $params = [$this->institutionId];
+        if ($studentId !== null) {
+            $where[] = "i.student_id = ?";
+            $types .= "i";
+            $params[] = $studentId;
+        }
+        if ($admissionId !== null) {
+            $where[] = "a.id = ?";
+            $types .= "i";
+            $params[] = $admissionId;
+        }
+
+        $sql = "
+            SELECT
+                0 AS id,
+                i.institution_id,
+                i.student_id,
+                a.id AS admission_id,
+                i.id AS invoice_id,
+                'shift' AS transfer_type,
+                COALESCE(h.old_shift, s.shift) AS old_shift,
+                COALESCE(h.new_shift, s.shift) AS new_shift,
+                COALESCE(h.old_roll_number, s.roll_no) AS old_roll_number,
+                COALESCE(h.new_roll_number, s.roll_no) AS new_roll_number,
+                COALESCE(h.effective_date, DATE(i.created_at), CURDATE()) AS effective_date,
+                COALESCE(h.reason, 'Shift Transfer Request') AS reason,
+                h.remarks,
+                'pending_payment' AS status,
+                i.token,
+                i.consumer_number,
+                i.status AS invoice_status,
+                i.total_amount,
+                i.paid_amount
+            FROM fee_invoices i
+            JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+            JOIN student_admissions a ON a.student_id = i.student_id AND a.institution_id = i.institution_id AND a.status = 'active'
+            LEFT JOIN student_transfer_requests r ON r.invoice_id = i.id AND r.institution_id = i.institution_id AND r.transfer_type = 'shift'
+            LEFT JOIN student_admission_status_history h ON h.id = (
+                SELECT h2.id
+                FROM student_admission_status_history h2
+                WHERE h2.institution_id = i.institution_id
+                  AND h2.student_id = i.student_id
+                  AND h2.admission_id = a.id
+                  AND h2.action_type IN ('transfer_shift', 'transfer_shift_request')
+                ORDER BY h2.id DESC
+                LIMIT 1
+            )
+            WHERE " . implode(' AND ', $where) . "
+              AND r.id IS NULL
+            ORDER BY i.id DESC
+            LIMIT 1
+        " . ($forUpdate ? " FOR UPDATE" : "");
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return $row ? $this->decorateTransferRequest($row) : null;
+    }
+
+    private function completeShiftTransferRequest(int $requestId, int $userId, string $userEmail): ?array {
+        $reqStmt = $this->conn->prepare("
+            SELECT *
+            FROM student_transfer_requests
+            WHERE id = ? AND institution_id = ? AND transfer_type = 'shift' AND status = 'pending_payment'
+            LIMIT 1
+            FOR UPDATE
+        ");
+        if (!$reqStmt) {
+            throw new Exception('Failed to prepare pending transfer lookup: ' . $this->conn->error);
+        }
+        $reqStmt->bind_param("ii", $requestId, $this->institutionId);
+        $reqStmt->execute();
+        $request = $reqStmt->get_result()->fetch_assoc();
+        $reqStmt->close();
+        if (!$request) {
+            return null;
+        }
+
+        $admissionId = (int)$request['admission_id'];
+        $studentId = (int)$request['student_id'];
+        $newShift = (string)$request['new_shift'];
+        $effectiveDate = (string)$request['effective_date'];
+        $reason = (string)($request['reason'] ?? 'Shift Transfer');
+        $remarks = (string)($request['remarks'] ?? '');
+
+        $admStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ? FOR UPDATE");
+        if (!$admStmt) {
+            throw new Exception('Failed to prepare admission lookup: ' . $this->conn->error);
+        }
+        $admStmt->bind_param("ii", $admissionId, $this->institutionId);
+        $admStmt->execute();
+        $currentAdm = $admStmt->get_result()->fetch_assoc();
+        $admStmt->close();
+        if (!$currentAdm) {
+            throw new Exception('Admission record not found for pending shift transfer.');
+        }
+
+        $actualOldShift = (string)$currentAdm['shift'];
+        $historyOldShift = (string)($request['old_shift'] ?? $actualOldShift);
+        $oldRollNumber = (string)$currentAdm['roll_number'];
+        $historyOldRollNumber = (string)($request['old_roll_number'] ?? $oldRollNumber);
+        $newRollNumber = trim((string)($request['new_roll_number'] ?? ''));
+        if ($newRollNumber === '') {
+            $newRollNumber = $oldRollNumber;
+        }
+        $completionRemarks = trim($remarks);
+        if ($completionRemarks === '' || stripos($completionRemarks, 'Requested shift transfer') === 0) {
+            $completionRemarks = "Paid voucher collected. Shift applied from {$historyOldShift} to {$newShift}.";
+            if ($newRollNumber !== $historyOldRollNumber) {
+                $completionRemarks .= " Roll changed from {$historyOldRollNumber} to {$newRollNumber}.";
+            }
+        }
+
+        if ($newRollNumber !== $oldRollNumber && $this->isRollCollision($newRollNumber, $studentId, (int)$currentAdm['academic_session_id'], $admissionId)) {
+            throw new Exception("Roll number '$newRollNumber' is already assigned.");
+        }
+
+        if (strcasecmp(trim($newShift), trim($actualOldShift)) !== 0 || $newRollNumber !== $oldRollNumber) {
+            $updAdm = $this->conn->prepare("
+                UPDATE student_admissions
+                SET shift = ?, roll_number = ?, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ?
+            ");
+            $updAdm->bind_param("ssiii", $newShift, $newRollNumber, $userId, $admissionId, $this->institutionId);
+            if (!$updAdm->execute()) {
+                throw new Exception("Failed to update admission shift: " . $updAdm->error);
+            }
+            $updAdm->close();
+
+            $updStu = $this->conn->prepare("
+                UPDATE students
+                SET shift = ?, roll_no = ?
+                WHERE id = ? AND institution_id = ?
+            ");
+            $updStu->bind_param("ssii", $newShift, $newRollNumber, $studentId, $this->institutionId);
+            if (!$updStu->execute()) {
+                throw new Exception("Failed to sync student shift: " . $updStu->error);
+            }
+            $updStu->close();
+        }
+
+        $histStmt = $this->conn->prepare("
+            INSERT INTO `student_admission_status_history` (
+                `institution_id`, `student_id`, `admission_id`,
+                `action_type`, `status_before`, `status_after`,
+                `effective_date`, `reason`, `remarks`,
+                `old_roll_number`, `new_roll_number`,
+                `old_shift`, `new_shift`,
+                `changed_by_user_id`
+            ) VALUES (?, ?, ?, 'transfer_shift', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $curStatus = $currentAdm['status'];
+        $histStmt->bind_param(
+            "iiisssssssssi",
+            $this->institutionId, $studentId, $admissionId,
+            $curStatus, $curStatus,
+            $effectiveDate, $reason, $completionRemarks,
+            $historyOldRollNumber, $newRollNumber,
+            $historyOldShift, $newShift,
+            $userId
+        );
+        if (!$histStmt->execute()) {
+            throw new Exception("Failed to record shift history: " . $histStmt->error);
+        }
+        $histStmt->close();
+
+        if ($newRollNumber !== $historyOldRollNumber) {
+            $rollHistStmt = $this->conn->prepare("
+                INSERT INTO `student_admission_roll_history` (
+                    `institution_id`, `student_id`, `admission_id`,
+                    `old_roll_number`, `new_roll_number`, `change_type`,
+                    `effective_date`, `reason`, `remarks`,
+                    `changed_by_user_id`
+                ) VALUES (?, ?, ?, ?, ?, 'shift transfer', ?, ?, ?, ?)
+            ");
+            $rollHistStmt->bind_param(
+                "iiisssssi",
+                $this->institutionId, $studentId, $admissionId,
+                $historyOldRollNumber, $newRollNumber,
+                $effectiveDate, $reason, $completionRemarks,
+                $userId
+            );
+            if (!$rollHistStmt->execute()) {
+                throw new Exception("Failed to record roll history: " . $rollHistStmt->error);
+            }
+            $rollHistStmt->close();
+        }
+
+        $done = $this->conn->prepare("
+            UPDATE student_transfer_requests
+            SET status = 'completed', completed_by_user_id = ?, completed_at = NOW()
+            WHERE id = ? AND institution_id = ?
+        ");
+        $done->bind_param("iii", $userId, $requestId, $this->institutionId);
+        if (!$done->execute()) {
+            throw new Exception("Failed to complete shift transfer request: " . $done->error);
+        }
+        $done->close();
+
+        if ($userEmail !== '') {
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "SHIFT_TRANSFER_COMPLETED", "Completed paid shift transfer request #$requestId for student ID #$studentId ($historyOldShift to $newShift).");
+        }
+
+        return $request;
+    }
+
+    public function completePaidShiftTransferForInvoice(int $invoiceId, int $userId, string $userEmail): array {
+        if ($invoiceId <= 0) {
+            return ['status' => 'noop'];
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT r.id
+            FROM student_transfer_requests r
+            JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id
+            WHERE r.institution_id = ? AND r.invoice_id = ? AND r.transfer_type = 'shift'
+              AND r.status = 'pending_payment' AND i.status = 'paid'
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            throw new Exception('Failed to prepare paid shift transfer lookup: ' . $this->conn->error);
+        }
+        $stmt->bind_param("ii", $this->institutionId, $invoiceId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$row) {
+            return ['status' => 'noop'];
+        }
+
+        $request = $this->completeShiftTransferRequest((int)$row['id'], $userId, $userEmail);
+        return $request ? ['status' => 'success', 'request_id' => (int)$row['id']] : ['status' => 'noop'];
+    }
+
+    /**
      * Transfer Technology within the same intake
      */
     public function transferTechnology(int $admissionId, array $data, int $userId): array {
+        $userEmail = $this->resolveUserEmail($userId, $data['user_email'] ?? '');
         $newTechId = (int)($data['new_technology_id'] ?? 0);
         if ($newTechId <= 0) {
             return ['success' => false, 'error' => 'INVALID_TECHNOLOGY', 'message' => 'Please select a valid target technology.'];
@@ -81,49 +437,93 @@ class AdmissionTransferService {
 
         $newDeptId = (int)$targetTech['dept_id'];
 
-        // Get current admission
-        $admStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ?");
-        $admStmt->bind_param("ii", $admissionId, $this->institutionId);
-        $admStmt->execute();
-        $currentAdm = $admStmt->get_result()->fetch_assoc();
-        $admStmt->close();
-
-        if (!$currentAdm) {
-            return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
-        }
-
-        $studentId = (int)$currentAdm['student_id'];
-        $oldTechId = (int)$currentAdm['technology_id'];
-        $oldDeptId = (int)$currentAdm['department_id'];
-        $oldRollNumber = $currentAdm['roll_number'];
-
-        // If new roll number is not explicitly supplied, generate one using RollNumberService if policy dictates
-        if ($newRollNumber === '') {
-            $rollService = new RollNumberService($this->conn, $this->institutionId);
-            $genResult = $rollService->generateRollNumber([
-                'session_id' => $currentAdm['academic_session_id'],
-                'technology_id' => $newTechId,
-                'shift' => $currentAdm['shift'],
-                'admission_type' => $currentAdm['admission_type'],
-                'class_name' => $currentAdm['class_name'],
-                'section' => $currentAdm['section']
-            ]);
-            if (!empty($genResult['roll_no'])) {
-                $newRollNumber = $genResult['roll_no'];
-            } else {
-                $newRollNumber = $oldRollNumber; // Keep existing if generation not available
-            }
-        }
-
-        // Check if new roll conflicts with someone else
-        if ($newRollNumber !== $oldRollNumber) {
-            if ($this->isRollCollision($newRollNumber, $studentId, (int)$currentAdm['academic_session_id'], $admissionId)) {
-                return ['success' => false, 'error' => 'ROLL_COLLISION', 'message' => "Roll number '$newRollNumber' is already assigned."];
-            }
-        }
-
         $this->conn->begin_transaction();
         try {
+            // Get current admission with exclusive row lock for race safety
+            $admStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $admStmt->bind_param("ii", $admissionId, $this->institutionId);
+            $admStmt->execute();
+            $currentAdm = $admStmt->get_result()->fetch_assoc();
+            $admStmt->close();
+
+            if (!$currentAdm) {
+                $this->conn->rollback();
+                return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
+            }
+
+            $studentId = (int)$currentAdm['student_id'];
+            $oldTechId = (int)$currentAdm['technology_id'];
+            $oldDeptId = (int)$currentAdm['department_id'];
+            $oldRollNumber = $currentAdm['roll_number'];
+
+            // Guard against same-technology no-op transfer (evaluated on locked row)
+            if ($newTechId === $oldTechId) {
+                $this->conn->rollback();
+                return [
+                    'success' => false,
+                    'error' => 'SAME_TECHNOLOGY',
+                    'message' => 'The student is already enrolled in the selected technology.'
+                ];
+            }
+
+            // Authoritative fee calculation and override permission verification
+            $instStmt = $this->conn->prepare("SELECT lifecycle_technology_transfer_fee FROM institutions WHERE id = ?");
+            $configuredFee = 0.0;
+            if ($instStmt) {
+                $instStmt->bind_param("i", $this->institutionId);
+                $instStmt->execute();
+                $instRow = $instStmt->get_result()->fetch_assoc();
+                $instStmt->close();
+                $configuredFee = isset($instRow['lifecycle_technology_transfer_fee']) ? floatval($instRow['lifecycle_technology_transfer_fee']) : 0.0;
+            }
+            $configuredFee = $this->getTransferTemplateAmount('technology', $configuredFee);
+
+            $canOverrideFee = !empty($data['can_override_fee']);
+            $feeToCharge = $configuredFee;
+            $isFeeOverridden = false;
+
+            if (isset($data['transfer_fee']) && $data['transfer_fee'] !== null && $data['transfer_fee'] !== '' && is_numeric($data['transfer_fee'])) {
+                $requestedFee = max(0, floatval($data['transfer_fee']));
+                if (abs($requestedFee - $configuredFee) > 0.009) {
+                    if (!$canOverrideFee) {
+                        $this->conn->rollback();
+                        return [
+                            'success' => false,
+                            'error' => 'FORBIDDEN_FEE_OVERRIDE',
+                            'message' => 'Permission required to override or waive technology transfer fee.'
+                        ];
+                    }
+                    $feeToCharge = $requestedFee;
+                    $isFeeOverridden = true;
+                }
+            }
+
+            // If new roll number is not explicitly supplied, generate one using RollNumberService if policy dictates
+            if ($newRollNumber === '') {
+                $rollService = new RollNumberService($this->conn, $this->institutionId);
+                $genResult = $rollService->generateRollNumber([
+                    'session_id' => $currentAdm['academic_session_id'],
+                    'technology_id' => $newTechId,
+                    'shift' => $currentAdm['shift'],
+                    'admission_type' => $currentAdm['admission_type'],
+                    'class_name' => $currentAdm['class_name'],
+                    'section' => $currentAdm['section']
+                ]);
+                if (!empty($genResult['roll_no'])) {
+                    $newRollNumber = $genResult['roll_no'];
+                } else {
+                    $newRollNumber = $oldRollNumber; // Keep existing if generation not available
+                }
+            }
+
+            // Check if new roll conflicts with someone else
+            if ($newRollNumber !== $oldRollNumber) {
+                if ($this->isRollCollision($newRollNumber, $studentId, (int)$currentAdm['academic_session_id'], $admissionId)) {
+                    $this->conn->rollback();
+                    return ['success' => false, 'error' => 'ROLL_COLLISION', 'message' => "Roll number '$newRollNumber' is already assigned."];
+                }
+            }
+
             // 1. Update student_admissions
             $updAdm = $this->conn->prepare("
                 UPDATE student_admissions 
@@ -199,16 +599,48 @@ class AdmissionTransferService {
                 $rollHistStmt->close();
             }
 
+            // 5. Generate one-time lifecycle fee invoice if transfer fee > 0
+            $voucherData = null;
+            if ($feeToCharge > 0) {
+                require_once __DIR__ . '/FeeInvoiceService.php';
+                $invoiceService = new FeeInvoiceService($this->conn, $this->institutionId, (int)$currentAdm['academic_session_id']);
+                $invRes = $invoiceService->createLifecycleTransferInvoice(
+                    $studentId,
+                    (int)$currentAdm['academic_session_id'],
+                    'Technology Transfer Fee',
+                    $feeToCharge,
+                    $userId,
+                    $userEmail,
+                    true
+                );
+                if (($invRes['status'] ?? '') !== 'success') {
+                    throw new Exception("Failed to create transfer fee voucher: " . ($invRes['message'] ?? 'Unknown error'));
+                }
+                $voucherData = $invRes;
+            }
+
+            if ($isFeeOverridden && !empty($userEmail)) {
+                logAdminAction($this->conn, $this->institutionId, $userEmail, "TRANSFER_FEE_OVERRIDE", "Technology transfer fee overridden from Rs. $configuredFee to Rs. $feeToCharge for student ID #$studentId");
+            }
+
             $this->conn->commit();
-            return [
+            $res = [
                 'success' => true,
                 'admission_id' => $admissionId,
                 'student_id' => $studentId,
                 'new_technology_id' => $newTechId,
                 'new_roll_number' => $newRollNumber,
-                'message' => 'Technology transfer completed successfully.'
+                'voucher_created' => ($voucherData !== null),
+                'message' => 'Technology transfer completed successfully.' . ($voucherData !== null ? ' Fee voucher generated.' : '')
             ];
-        } catch (Exception $e) {
+            if ($voucherData !== null) {
+                $res['voucher_token'] = $voucherData['token'];
+                $res['voucher_print_url'] = $voucherData['print_url'];
+                $res['invoice_id'] = $voucherData['invoice_id'];
+                $res['consumer_number'] = $voucherData['consumer_number'];
+            }
+            return $res;
+        } catch (Throwable $e) {
             $this->conn->rollback();
             return ['success' => false, 'error' => 'EXECUTION_FAILED', 'message' => $e->getMessage()];
         }
@@ -218,6 +650,7 @@ class AdmissionTransferService {
      * Transfer Shift (Morning <-> Evening)
      */
     public function transferShift(int $admissionId, array $data, int $userId): array {
+        $userEmail = $this->resolveUserEmail($userId, $data['user_email'] ?? '');
         $newShift = trim($data['new_shift'] ?? '');
         if (!in_array(strtolower($newShift), ['morning', 'evening', 'weekend'])) {
             return ['success' => false, 'error' => 'INVALID_SHIFT', 'message' => 'Invalid shift specified.'];
@@ -228,54 +661,130 @@ class AdmissionTransferService {
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
         $newRollNumber = !empty($data['new_roll_number']) ? trim($data['new_roll_number']) : '';
 
-        // Get current admission
-        $admStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ?");
-        $admStmt->bind_param("ii", $admissionId, $this->institutionId);
-        $admStmt->execute();
-        $currentAdm = $admStmt->get_result()->fetch_assoc();
-        $admStmt->close();
-
-        if (!$currentAdm) {
-            return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
-        }
-
-        $studentId = (int)$currentAdm['student_id'];
-        $oldShift = $currentAdm['shift'];
-        $oldRollNumber = $currentAdm['roll_number'];
-
-        if ($newRollNumber === '') {
-            $newRollNumber = $oldRollNumber;
-        }
-
-        if ($newRollNumber !== $oldRollNumber) {
-            if ($this->isRollCollision($newRollNumber, $studentId, (int)$currentAdm['academic_session_id'], $admissionId)) {
-                return ['success' => false, 'error' => 'ROLL_COLLISION', 'message' => "Roll number '$newRollNumber' is already assigned."];
-            }
-        }
-
         $this->conn->begin_transaction();
         try {
-            $updAdm = $this->conn->prepare("
-                UPDATE student_admissions 
-                SET shift = ?, roll_number = ?, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND institution_id = ?
-            ");
-            $updAdm->bind_param("ssiii", $newShift, $newRollNumber, $userId, $admissionId, $this->institutionId);
-            if (!$updAdm->execute()) {
-                throw new Exception("Failed to update admission shift: " . $updAdm->error);
-            }
-            $updAdm->close();
+            // Get current admission with exclusive row lock for race safety
+            $admStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $admStmt->bind_param("ii", $admissionId, $this->institutionId);
+            $admStmt->execute();
+            $currentAdm = $admStmt->get_result()->fetch_assoc();
+            $admStmt->close();
 
-            $updStu = $this->conn->prepare("
-                UPDATE students 
-                SET shift = ?, roll_no = ?
-                WHERE id = ? AND institution_id = ?
-            ");
-            $updStu->bind_param("ssii", $newShift, $newRollNumber, $studentId, $this->institutionId);
-            if (!$updStu->execute()) {
-                throw new Exception("Failed to sync student shift: " . $updStu->error);
+            if (!$currentAdm) {
+                $this->conn->rollback();
+                return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
             }
-            $updStu->close();
+
+            $studentId = (int)$currentAdm['student_id'];
+            $oldShift = $currentAdm['shift'];
+            $oldRollNumber = $currentAdm['roll_number'];
+
+            // Guard against same-shift no-op transfer (evaluated on locked row)
+            if ($this->normalizeShiftName($newShift) === $this->normalizeShiftName((string)$oldShift)) {
+                $this->conn->rollback();
+                return [
+                    'success' => false,
+                    'error' => 'SAME_SHIFT',
+                    'message' => 'The student is already enrolled in the ' . ucfirst($this->normalizeShiftName((string)$oldShift)) . ' shift.'
+                ];
+            }
+
+            $pending = $this->getPendingShiftTransferForAdmission($admissionId, true);
+            if ($pending) {
+                $this->conn->rollback();
+                return [
+                    'success' => false,
+                    'error' => 'PENDING_SHIFT_TRANSFER',
+                    'message' => 'A shift transfer is already pending payment for this student.',
+                    'pending_transfer' => $pending,
+                    'voucher_created' => !empty($pending['invoice_id']),
+                    'voucher_print_url' => $pending['voucher_print_url'] ?? null,
+                    'invoice_id' => $pending['invoice_id'] ?? null,
+                    'consumer_number' => $pending['consumer_number'] ?? null,
+                ];
+            }
+
+            // Authoritative fee calculation and override permission verification
+            $instStmt = $this->conn->prepare("SELECT lifecycle_shift_transfer_fee FROM institutions WHERE id = ?");
+            $configuredFee = 3000.0;
+            if ($instStmt) {
+                $instStmt->bind_param("i", $this->institutionId);
+                $instStmt->execute();
+                $instRow = $instStmt->get_result()->fetch_assoc();
+                $instStmt->close();
+                $configuredFee = isset($instRow['lifecycle_shift_transfer_fee']) ? floatval($instRow['lifecycle_shift_transfer_fee']) : 3000.0;
+            }
+            $configuredFee = $this->getTransferTemplateAmount('shift', $configuredFee);
+
+            $feeToCharge = $configuredFee;
+
+            if ($newRollNumber === '') {
+                $newRollNumber = $oldRollNumber;
+            }
+            if ($remarks === '') {
+                $remarks = "Requested shift transfer from {$oldShift} to {$newShift}. Payment voucher must be collected before applying transfer.";
+                if ($newRollNumber !== $oldRollNumber) {
+                    $remarks .= " Requested roll change from {$oldRollNumber} to {$newRollNumber}.";
+                }
+            }
+
+            if ($newRollNumber !== $oldRollNumber) {
+                if ($this->isRollCollision($newRollNumber, $studentId, (int)$currentAdm['academic_session_id'], $admissionId)) {
+                    $this->conn->rollback();
+                    return ['success' => false, 'error' => 'ROLL_COLLISION', 'message' => "Roll number '$newRollNumber' is already assigned."];
+                }
+            }
+
+            $voucherData = null;
+            if ($feeToCharge > 0) {
+                require_once __DIR__ . '/FeeInvoiceService.php';
+                $invoiceService = new FeeInvoiceService($this->conn, $this->institutionId, (int)$currentAdm['academic_session_id']);
+                $invRes = $invoiceService->createLifecycleTransferInvoice(
+                    $studentId,
+                    (int)$currentAdm['academic_session_id'],
+                    'Shift Transfer Fee',
+                    $feeToCharge,
+                    $userId,
+                    $userEmail,
+                    true
+                );
+                if (($invRes['status'] ?? '') !== 'success') {
+                    throw new Exception("Failed to create transfer fee voucher: " . ($invRes['message'] ?? 'Unknown error'));
+                }
+                $voucherData = $invRes;
+            }
+
+            $invoiceId = $voucherData !== null ? (int)$voucherData['invoice_id'] : null;
+            $requestStmt = $this->conn->prepare("
+                INSERT INTO student_transfer_requests (
+                    institution_id, student_id, admission_id, invoice_id, transfer_type,
+                    old_shift, new_shift, old_roll_number, new_roll_number,
+                    effective_date, reason, remarks, status, requested_by_user_id
+                ) VALUES (?, ?, ?, ?, 'shift', ?, ?, ?, ?, ?, ?, ?, 'pending_payment', ?)
+            ");
+            if (!$requestStmt) {
+                throw new Exception("Failed to prepare shift transfer request: " . $this->conn->error);
+            }
+            $requestStmt->bind_param(
+                "iiiisssssssi",
+                $this->institutionId,
+                $studentId,
+                $admissionId,
+                $invoiceId,
+                $oldShift,
+                $newShift,
+                $oldRollNumber,
+                $newRollNumber,
+                $effectiveDate,
+                $reason,
+                $remarks,
+                $userId
+            );
+            if (!$requestStmt->execute()) {
+                throw new Exception("Failed to create shift transfer request: " . $requestStmt->error);
+            }
+            $requestId = (int)$requestStmt->insert_id;
+            $requestStmt->close();
 
             $histStmt = $this->conn->prepare("
                 INSERT INTO `student_admission_status_history` (
@@ -285,7 +794,7 @@ class AdmissionTransferService {
                     `old_roll_number`, `new_roll_number`,
                     `old_shift`, `new_shift`,
                     `changed_by_user_id`
-                ) VALUES (?, ?, ?, 'transfer_shift', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, 'transfer_shift_request', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             $curStatus = $currentAdm['status'];
             $histStmt->bind_param(
@@ -298,42 +807,37 @@ class AdmissionTransferService {
                 $userId
             );
             if (!$histStmt->execute()) {
-                throw new Exception("Failed to record shift history: " . $histStmt->error);
+                throw new Exception("Failed to record shift transfer request history: " . $histStmt->error);
             }
             $histStmt->close();
 
-            if ($newRollNumber !== $oldRollNumber) {
-                $rollHistStmt = $this->conn->prepare("
-                    INSERT INTO `student_admission_roll_history` (
-                        `institution_id`, `student_id`, `admission_id`,
-                        `old_roll_number`, `new_roll_number`, `change_type`,
-                        `effective_date`, `reason`, `remarks`,
-                        `changed_by_user_id`
-                    ) VALUES (?, ?, ?, ?, ?, 'shift transfer', ?, ?, ?, ?)
-                ");
-                $rollHistStmt->bind_param(
-                    "iiisssssi",
-                    $this->institutionId, $studentId, $admissionId,
-                    $oldRollNumber, $newRollNumber,
-                    $effectiveDate, $reason, $remarks,
-                    $userId
-                );
-                if (!$rollHistStmt->execute()) {
-                    throw new Exception("Failed to record roll history: " . $rollHistStmt->error);
-                }
-                $rollHistStmt->close();
+            if ($feeToCharge <= 0) {
+                $this->completeShiftTransferRequest($requestId, $userId, $userEmail);
             }
 
             $this->conn->commit();
-            return [
+            $isPending = $feeToCharge > 0;
+            $res = [
                 'success' => true,
                 'admission_id' => $admissionId,
                 'student_id' => $studentId,
                 'new_shift' => $newShift,
                 'new_roll_number' => $newRollNumber,
-                'message' => 'Shift transfer completed successfully.'
+                'voucher_created' => ($voucherData !== null),
+                'transfer_pending' => $isPending,
+                'request_id' => $requestId,
+                'message' => $isPending
+                    ? 'Shift transfer request recorded. Collect the generated voucher before the shift is applied.'
+                    : 'Shift transfer completed successfully.'
             ];
-        } catch (Exception $e) {
+            if ($voucherData !== null) {
+                $res['voucher_token'] = $voucherData['token'];
+                $res['voucher_print_url'] = $voucherData['print_url'];
+                $res['invoice_id'] = $voucherData['invoice_id'];
+                $res['consumer_number'] = $voucherData['consumer_number'];
+            }
+            return $res;
+        } catch (Throwable $e) {
             $this->conn->rollback();
             return ['success' => false, 'error' => 'EXECUTION_FAILED', 'message' => $e->getMessage()];
         }
