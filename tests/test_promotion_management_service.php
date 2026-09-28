@@ -214,6 +214,29 @@ try {
     pm_assert(in_array($s1Id, $previewIds, true), "Student 1 should be in preview list");
     pm_assert(in_array($s2Id, $previewIds, true), "Student 2 should be in preview list");
 
+    echo "Testing previewStudents returns all matched students beyond 500...\n";
+    $bulkStmt = $conn->prepare("
+        INSERT INTO students (institution_id, roll_no, name, class_name, section, session_id, status, technology_id)
+        VALUES (?, ?, ?, ?, 'A', ?, 'active', ?)
+    ");
+    pm_assert($bulkStmt !== false, 'Failed to prepare bulk student insert');
+    for ($i = 1; $i <= 501; $i++) {
+        $bulkRoll = sprintf('R-BULK-%s-%03d', $suffix, $i);
+        $bulkName = sprintf('Bulk Preview Student %03d', $i);
+        $bulkStmt->bind_param('isssii', $mainInstId, $bulkRoll, $bulkName, $classGrade9, $sess2025Id, $techId);
+        pm_assert($bulkStmt->execute(), "Failed to create bulk preview student $i");
+        $createdStudentIds[] = (int)$bulkStmt->insert_id;
+    }
+    $bulkStmt->close();
+
+    $previewAll = $promoSvc->previewStudents([
+        'session_id' => $sess2025Id,
+        'class_name' => $classGrade9,
+        'section' => 'A',
+        'status' => 'active'
+    ]);
+    pm_assert(count($previewAll) >= 503, 'Preview must not be capped at 500 matched students');
+
     // 9. Validation Tests (Security & Boundaries)
     echo "Testing promotion validations...\n";
 

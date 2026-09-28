@@ -435,7 +435,7 @@ class PromotionService {
             $types .= "ss";
         }
 
-        $sql .= " ORDER BY s.class_name ASC, s.section ASC, s.roll_no ASC, s.name ASC LIMIT 500";
+        $sql .= " ORDER BY s.class_name ASC, s.section ASC, s.roll_no ASC, s.name ASC";
 
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
