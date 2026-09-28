@@ -140,6 +140,61 @@ function canonicalRollNum(string $roll): string {
     return trim($roll, '-');
 }
 
+function foxproTechnologyShortCode(array $record, array $migrationConfig): string {
+    $candidates = [
+        trim((string)($record['TECH'] ?? '')),
+        trim((string)($record['SYMBOL'] ?? '')),
+    ];
+    foreach ($candidates as $candidate) {
+        if ($candidate === '') {
+            continue;
+        }
+        $compact = str_replace(['.', ' ', '-'], '', strtolower($candidate));
+        foreach ($migrationConfig['technologies'] as $fpName => $cfg) {
+            $names = [
+                $fpName,
+                (string)($cfg['canonical_name'] ?? ''),
+                (string)($cfg['code'] ?? ''),
+            ];
+            foreach ($names as $name) {
+                if ($name === '') {
+                    continue;
+                }
+                if (strcasecmp($candidate, $name) === 0 || $compact === str_replace(['.', ' ', '-'], '', strtolower($name))) {
+                    return strtoupper((string)($cfg['code'] ?? ''));
+                }
+            }
+        }
+    }
+    return '';
+}
+
+function deriveScholarRollFromFoxproBoardRoll(string $boardRoll, string $yearAdm, array $record, array $migrationConfig): string {
+    $boardRoll = canonicalRollNum($boardRoll);
+    if ($boardRoll === '') {
+        return '';
+    }
+    if (!preg_match('/^(\d{2})-DAE-[A-Z0-9]+-[ME]-[R0-9]+-(\d+)$/', $boardRoll, $m)) {
+        return '';
+    }
+    $year = $m[1];
+    $serial = ltrim($m[2], '0');
+    if ($serial === '') {
+        $serial = '0';
+    }
+
+    $code = foxproTechnologyShortCode($record, $migrationConfig);
+    if ($code === '') {
+        return '';
+    }
+
+    $isDirect = str_contains((string)$yearAdm, 'II')
+        || trim((string)($record['COURSE'] ?? '')) === 'Diploma 2nd Year Admission'
+        || trim((string)($record['COR_NO'] ?? '')) === 'D';
+
+    return $year . '-' . $code . ($isDirect ? '-II-' : '-') . $serial;
+}
+
 function cleanFoxproPhone(?string $value): string {
     $digits = preg_replace('/\D+/', '', trim((string)$value));
     if ($digits === '' || strlen($digits) < 7 || preg_match('/^0+$/', $digits)) return '';
@@ -721,8 +776,14 @@ try {
             $roll = $rawOldRoll;
             $oldRoll = $rawRoll;
         } else {
-            $roll = $rawRoll;
-            $oldRoll = '';
+            $derivedRoll = deriveScholarRollFromFoxproBoardRoll($rawRoll, $yadm, $r, $migrationConfig);
+            if ($derivedRoll !== '') {
+                $roll = $derivedRoll;
+                $oldRoll = $rawRoll;
+            } else {
+                $roll = $rawRoll;
+                $oldRoll = '';
+            }
         }
 
         // Only skip completely empty records
