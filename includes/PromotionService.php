@@ -7,6 +7,7 @@
 
 defined('APP_SECURE') or define('APP_SECURE', true);
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/LifecycleFeature.php';
 
 class PromotionService {
     private mysqli $conn;
@@ -341,24 +342,54 @@ class PromotionService {
             return [];
         }
 
-        $params = [$this->institutionId];
-        $types = "i";
+        $querySessionId = null;
+        if (isset($filters['session_id'])) {
+            $sessVal = $filters['session_id'];
+            if ($sessVal === 'active' && $this->activeSessionId !== null && $this->activeSessionId > 0) {
+                $querySessionId = $this->activeSessionId;
+            } elseif ($sessVal !== 'all' && $sessVal !== '' && (int)$sessVal > 0) {
+                $querySessionId = (int)$sessVal;
+            }
+        }
+
+        $hasLifecycle = LifecycleFeature::isAvailable($this->conn);
+        $sessionScopedLifecycle = $hasLifecycle && $querySessionId !== null && $querySessionId > 0;
+
+        $selectedSessionIsActive = false;
+        if ($sessionScopedLifecycle) {
+            $sessStmt = $this->conn->prepare("SELECT is_active FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
+            if ($sessStmt) {
+                $sessStmt->bind_param("ii", $querySessionId, $this->institutionId);
+                $sessStmt->execute();
+                $selectedSessionIsActive = !empty($sessStmt->get_result()->fetch_assoc()['is_active']);
+                $sessStmt->close();
+            }
+        }
+
+        $params = $sessionScopedLifecycle ? [$querySessionId, $this->institutionId] : [$this->institutionId];
+        $types = $sessionScopedLifecycle ? "ii" : "i";
 
         $sql = "
             SELECT 
                 s.id,
-                s.roll_no,
+                " . ($sessionScopedLifecycle ? "COALESCE(sa_scope.roll_number, s.roll_no)" : "s.roll_no") . " AS roll_no,
                 s.name,
                 s.gender,
-                s.class_name,
-                s.section,
-                s.session_id,
-                s.status,
+                " . ($sessionScopedLifecycle ? "COALESCE(sa_scope.class_name, s.class_name)" : "s.class_name") . " AS class_name,
+                " . ($sessionScopedLifecycle ? "COALESCE(sa_scope.section, s.section)" : "s.section") . " AS section,
+                " . ($sessionScopedLifecycle ? "sa_scope.academic_session_id" : "s.session_id") . " AS session_id,
+                " . ($sessionScopedLifecycle ? "COALESCE(sa_scope.status, s.status)" : "s.status") . " AS status,
                 s.technology_id,
                 ses.name AS session_name,
                 t.name AS technology_name
             FROM students s
-            LEFT JOIN academic_sessions ses ON s.session_id = ses.id AND ses.institution_id = s.institution_id
+            " . ($sessionScopedLifecycle ? "
+            JOIN student_admissions sa_scope
+              ON sa_scope.student_id = s.id
+             AND sa_scope.institution_id = s.institution_id
+             AND sa_scope.academic_session_id = ?
+            " : "") . "
+            LEFT JOIN academic_sessions ses ON " . ($sessionScopedLifecycle ? "sa_scope.academic_session_id" : "s.session_id") . " = ses.id AND ses.institution_id = s.institution_id
             LEFT JOIN technologies t ON s.technology_id = t.id 
                 AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = s.institution_id)
             WHERE s.institution_id = ?
@@ -376,29 +407,22 @@ class PromotionService {
         }
 
         // Session filter
-        if (isset($filters['session_id'])) {
-            $sessVal = $filters['session_id'];
-            if ($sessVal === 'active' && $this->activeSessionId !== null && $this->activeSessionId > 0) {
-                $sql .= " AND s.session_id = ?";
-                $params[] = $this->activeSessionId;
-                $types .= "i";
-            } elseif ($sessVal !== 'all' && $sessVal !== '' && (int)$sessVal > 0) {
-                $sql .= " AND s.session_id = ?";
-                $params[] = (int)$sessVal;
-                $types .= "i";
-            }
+        if (!$sessionScopedLifecycle && $querySessionId !== null) {
+            $sql .= " AND s.session_id = ?";
+            $params[] = $querySessionId;
+            $types .= "i";
         }
 
         // Class filter
         if (!empty($filters['class_name'])) {
-            $sql .= " AND s.class_name = ?";
+            $sql .= $sessionScopedLifecycle ? " AND sa_scope.class_name = ?" : " AND s.class_name = ?";
             $params[] = trim($filters['class_name']);
             $types .= "s";
         }
 
         // Section filter
         if (!empty($filters['section'])) {
-            $sql .= " AND s.section = ?";
+            $sql .= $sessionScopedLifecycle ? " AND sa_scope.section = ?" : " AND s.section = ?";
             $params[] = trim($filters['section']);
             $types .= "s";
         }
@@ -413,9 +437,15 @@ class PromotionService {
         // Status filter (active, suspended, graduated, all)
         $status = strtolower(trim((string)($filters['status'] ?? 'active')));
         if ($status !== 'all' && in_array($status, ['active', 'suspended', 'graduated'], true)) {
-            $sql .= " AND s.status = ?";
-            $params[] = $status;
-            $types .= "s";
+            if ($sessionScopedLifecycle && $status === 'active') {
+                if ($selectedSessionIsActive) {
+                    $sql .= " AND sa_scope.status = 'active'";
+                }
+            } else {
+                $sql .= " AND s.status = ?";
+                $params[] = $status;
+                $types .= "s";
+            }
         }
 
         // Role restriction
@@ -429,13 +459,21 @@ class PromotionService {
         // Keyword search (roll_no or name)
         if (!empty($filters['search'])) {
             $kw = '%' . trim((string)$filters['search']) . '%';
-            $sql .= " AND (s.name LIKE ? OR s.roll_no LIKE ?)";
+            $sql .= $sessionScopedLifecycle
+                ? " AND (s.name LIKE ? OR s.roll_no LIKE ? OR sa_scope.roll_number LIKE ?)"
+                : " AND (s.name LIKE ? OR s.roll_no LIKE ?)";
             $params[] = $kw;
             $params[] = $kw;
             $types .= "ss";
+            if ($sessionScopedLifecycle) {
+                $params[] = $kw;
+                $types .= "s";
+            }
         }
 
-        $sql .= " ORDER BY s.class_name ASC, s.section ASC, s.roll_no ASC, s.name ASC";
+        $sql .= $sessionScopedLifecycle
+            ? " ORDER BY sa_scope.class_name ASC, sa_scope.section ASC, LENGTH(sa_scope.roll_number), sa_scope.roll_number, s.name ASC"
+            : " ORDER BY s.class_name ASC, s.section ASC, s.roll_no ASC, s.name ASC";
 
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
@@ -601,7 +639,7 @@ class PromotionService {
 
             foreach ($cleanIds as $sId) {
                 $cur = $this->conn->prepare("
-                    SELECT id, name, roll_no, class_name, section, session_id, status, technology_id 
+                    SELECT id, name, roll_no, admission_form_no, class_name, section, session_id, status, department_id, technology_id, shift
                     FROM students 
                     WHERE id = ? AND institution_id = ? 
                     FOR UPDATE
@@ -652,6 +690,9 @@ class PromotionService {
                     $upd->close();
 
                     $act = 'readmit';
+                    if (LifecycleFeature::isAvailable($this->conn)) {
+                        $this->syncTargetAdmissionForTransition($sData, $targetClass, $targetSection, $targetSessionId, $promotedBy, $act);
+                    }
                     $toC = $targetClass;
                     $toS = $targetSection;
                     $promoSessionId = $targetSessionId;
@@ -668,6 +709,9 @@ class PromotionService {
                     $upd->close();
 
                     $act = 'promote';
+                    if (LifecycleFeature::isAvailable($this->conn)) {
+                        $this->syncTargetAdmissionForTransition($sData, $targetClass, $targetSection, $targetSessionId, $promotedBy, $act);
+                    }
                     $toC = $targetClass;
                     $toS = $targetSection;
                     $promoSessionId = $targetSessionId;
@@ -723,6 +767,142 @@ class PromotionService {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Promotion transaction failed: ' . $e->getMessage()];
         }
+    }
+
+    /**
+     * Keep normalized admission rows aligned when Promotion Management moves a student.
+     */
+    private function syncTargetAdmissionForTransition(
+        array $student,
+        string $targetClass,
+        string $targetSection,
+        int $targetSessionId,
+        ?int $actorUserId,
+        string $actionType
+    ): void {
+        $studentId = (int)($student['id'] ?? 0);
+        if ($studentId <= 0 || $targetSessionId <= 0) {
+            return;
+        }
+
+        $rollNo = (string)($student['roll_no'] ?? '');
+        $admissionFormNo = (string)($student['admission_form_no'] ?? '');
+        $departmentId = isset($student['department_id']) ? (int)$student['department_id'] : 0;
+        $technologyId = isset($student['technology_id']) && $student['technology_id'] !== null ? (int)$student['technology_id'] : null;
+        $shift = trim((string)($student['shift'] ?? ''));
+        if ($shift === '') {
+            $shift = 'Morning';
+        }
+
+        if ($departmentId <= 0 && $technologyId !== null && $technologyId > 0) {
+            $deptStmt = $this->conn->prepare("
+                SELECT d.id
+                FROM technologies t
+                JOIN departments d ON d.id = t.dept_id
+                WHERE t.id = ? AND d.institution_id = ?
+                LIMIT 1
+            ");
+            if ($deptStmt) {
+                $deptStmt->bind_param("ii", $technologyId, $this->institutionId);
+                $deptStmt->execute();
+                $departmentId = (int)($deptStmt->get_result()->fetch_assoc()['id'] ?? 0);
+                $deptStmt->close();
+            }
+        }
+        if ($departmentId <= 0) {
+            $departmentId = 0;
+        }
+
+        $existingId = 0;
+        $existingStmt = $this->conn->prepare("
+            SELECT id
+            FROM student_admissions
+            WHERE institution_id = ? AND student_id = ? AND academic_session_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+            FOR UPDATE
+        ");
+        if ($existingStmt) {
+            $existingStmt->bind_param("iii", $this->institutionId, $studentId, $targetSessionId);
+            $existingStmt->execute();
+            $existingId = (int)($existingStmt->get_result()->fetch_assoc()['id'] ?? 0);
+            $existingStmt->close();
+        }
+
+        $admissionType = $actionType === 'readmit' ? 'readmission' : 'promotion';
+        if ($existingId > 0) {
+            $upd = $this->conn->prepare("
+                UPDATE student_admissions
+                SET roll_number = ?,
+                    admission_form_no = ?,
+                    department_id = ?,
+                    technology_id = ?,
+                    academic_class_id = NULL,
+                    class_name = ?,
+                    section = ?,
+                    admission_type = ?,
+                    shift = ?,
+                    status = 'active',
+                    updated_by_user_id = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ?
+            ");
+            if (!$upd) {
+                throw new RuntimeException('Failed to prepare target admission update: ' . $this->conn->error);
+            }
+            $upd->bind_param(
+                "ssiissssiii",
+                $rollNo,
+                $admissionFormNo,
+                $departmentId,
+                $technologyId,
+                $targetClass,
+                $targetSection,
+                $admissionType,
+                $shift,
+                $actorUserId,
+                $existingId,
+                $this->institutionId
+            );
+            $upd->execute();
+            $upd->close();
+            return;
+        }
+
+        $legacyKey = $actionType . ':' . $studentId . ':' . $targetSessionId;
+        $remarks = ucfirst($admissionType) . ' via Promotion Management';
+        $ins = $this->conn->prepare("
+            INSERT INTO student_admissions (
+                institution_id, student_id, roll_number, admission_form_no,
+                academic_session_id, department_id, technology_id, academic_class_id,
+                class_name, section, admission_type, shift, status,
+                admission_date, concession_type, legacy_source, legacy_import_key,
+                remarks, created_by_user_id, updated_by_user_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'active', CURDATE(), 'None', 'promotion_management', ?, ?, ?, ?)
+        ");
+        if (!$ins) {
+            throw new RuntimeException('Failed to prepare target admission insert: ' . $this->conn->error);
+        }
+        $ins->bind_param(
+            "iissiiissssssii",
+            $this->institutionId,
+            $studentId,
+            $rollNo,
+            $admissionFormNo,
+            $targetSessionId,
+            $departmentId,
+            $technologyId,
+            $targetClass,
+            $targetSection,
+            $admissionType,
+            $shift,
+            $legacyKey,
+            $remarks,
+            $actorUserId,
+            $actorUserId
+        );
+        $ins->execute();
+        $ins->close();
     }
 
     /**

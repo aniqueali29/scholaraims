@@ -220,14 +220,29 @@ try {
         VALUES (?, ?, ?, ?, 'A', ?, 'active', ?)
     ");
     pm_assert($bulkStmt !== false, 'Failed to prepare bulk student insert');
+    $bulkAdmissionStmt = $conn->prepare("
+        INSERT INTO student_admissions (
+            institution_id, student_id, roll_number, admission_form_no,
+            academic_session_id, department_id, technology_id, academic_class_id,
+            class_name, section, admission_type, shift, status,
+            admission_date, concession_type, legacy_source, legacy_import_key,
+            remarks
+        ) VALUES (?, ?, ?, '', ?, ?, ?, NULL, ?, 'A', 'regular', 'Morning', 'active', '2024-09-01', 'None', 'test', ?, 'Bulk preview cap regression')
+    ");
+    pm_assert($bulkAdmissionStmt !== false, 'Failed to prepare bulk admission insert');
     for ($i = 1; $i <= 501; $i++) {
         $bulkRoll = sprintf('R-BULK-%s-%03d', $suffix, $i);
         $bulkName = sprintf('Bulk Preview Student %03d', $i);
         $bulkStmt->bind_param('isssii', $mainInstId, $bulkRoll, $bulkName, $classGrade9, $sess2025Id, $techId);
         pm_assert($bulkStmt->execute(), "Failed to create bulk preview student $i");
-        $createdStudentIds[] = (int)$bulkStmt->insert_id;
+        $bulkStudentId = (int)$bulkStmt->insert_id;
+        $createdStudentIds[] = $bulkStudentId;
+        $bulkKey = 'preview-cap:' . $bulkStudentId;
+        $bulkAdmissionStmt->bind_param('iisiiiss', $mainInstId, $bulkStudentId, $bulkRoll, $sess2025Id, $deptId, $techId, $classGrade9, $bulkKey);
+        pm_assert($bulkAdmissionStmt->execute(), "Failed to create bulk preview admission $i");
     }
     $bulkStmt->close();
+    $bulkAdmissionStmt->close();
 
     $previewAll = $promoSvc->previewStudents([
         'session_id' => $sess2025Id,
