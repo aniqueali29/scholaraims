@@ -57,7 +57,7 @@ require_once __DIR__ . '/../layout/page_header.php';
     <?php endif; ?>
 
     <!-- Student Filter Toolbar (One Row Responsive) -->
-    <form id="bulkForm" method="POST">
+    <form id="bulkForm" method="POST" action="students.php" data-ajax-self="1">
     <div class="student-filter-bar mb-4">
         <input type="hidden" name="action" value="bulk_delete">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">

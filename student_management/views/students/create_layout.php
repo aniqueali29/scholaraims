@@ -325,7 +325,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Grade / Division / %</label>
-                                <input type="text" class="form-control rounded-pill" name="ssc_grade" placeholder="Grade, division, or percentage" value="<?= htmlspecialchars($formData['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
+                                <input type="text" class="form-control rounded-pill" name="ssc_grade" id="create_ssc_grade" placeholder="Grade, division, or percentage" value="<?= htmlspecialchars($formData['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                             </div>
                         </div>
                         </div>
@@ -519,6 +519,19 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         <div class="form-check form-switch m-0">
                                             <input class="form-check-input" type="checkbox" role="switch" id="emailGeneratedInvoices" name="email_generated_invoices" value="1" <?= !empty($formData['email_generated_invoices']) ? 'checked' : '' ?>>
                                             <label class="visually-hidden" for="emailGeneratedInvoices">Email generated invoices</label>
+                                        </div>
+                                    </div>
+                                    <div class="fee-plan-email-toggle">
+                                        <div class="d-flex align-items-center gap-2 min-w-0">
+                                            <span class="fee-plan-email-icon"><i class="fas fa-print"></i></span>
+                                            <div class="min-w-0">
+                                                <div class="fee-plan-email-title">Print generated invoices</div>
+                                                <div class="fee-plan-email-subtitle">Open package challans for printing after registration.</div>
+                                            </div>
+                                        </div>
+                                        <div class="form-check form-switch m-0">
+                                            <input class="form-check-input" type="checkbox" role="switch" id="printGeneratedInvoices" name="print_generated_invoices" value="1" <?= array_key_exists('print_generated_invoices', $formData) ? (!empty($formData['print_generated_invoices']) ? 'checked' : '') : 'checked' ?>>
+                                            <label class="visually-hidden" for="printGeneratedInvoices">Print generated invoices</label>
                                         </div>
                                     </div>
                                     <input type="hidden" name="fee_plan_id" id="create_fee_plan_id" value="<?= htmlspecialchars((string)($formData['fee_plan_id'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">

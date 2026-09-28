@@ -65,5 +65,20 @@ test.describe('Admission fee workflow toasts', () => {
     await expect(page.locator('.sa-module-page > .alert.alert-success, .sa-module-page > .alert.alert-danger')).toHaveCount(0);
     await expect(page.locator('.sa-module-page .badge:has-text("PAID")')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('text=This form voucher is paid.')).toHaveCount(0);
+
+    await page.goto(`student_management/index.php?module=admission_form_vouchers.php&q=${encodeURIComponent(voucherRef)}`, { waitUntil: 'domcontentloaded' });
+    const paidRow = page.locator('tr', { hasText: voucherRef }).first();
+    await expect(paidRow).toBeVisible({ timeout: 10000 });
+    await expect(paidRow).toContainText(/Paid [A-Z][a-z]{2} \d{2}, \d{4}/);
+  });
+
+  test('Student create previous academic marks auto-calculate percentage', async ({ page }) => {
+    await page.goto('student_management/index.php?module=student_create.php', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#create_ssc_marks_obtained')).toBeVisible({ timeout: 10000 });
+
+    await page.locator('#create_ssc_marks_obtained').fill('657');
+    await page.locator('#create_ssc_total_marks').fill('1100');
+
+    await expect(page.locator('#create_ssc_grade')).toHaveValue('59.73');
   });
 });

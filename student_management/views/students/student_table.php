@@ -144,7 +144,7 @@
                                      $studentMenuId = 'studentActionsMenu' . (int)$student['id'];
                                  ?>
                                  <div class="dropdown student-action-menu">
-                                     <button type="button" class="card-action-btn student-action-menu-toggle" id="<?php echo htmlspecialchars($studentMenuId, ENT_QUOTES, 'UTF-8'); ?>" data-bs-toggle="dropdown" aria-expanded="false" title="More actions">
+                                     <button type="button" class="card-action-btn student-action-menu-toggle" id="<?php echo htmlspecialchars($studentMenuId, ENT_QUOTES, 'UTF-8'); ?>" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="More actions">
                                          <i class="fas fa-ellipsis-h"></i>
                                      </button>
                                      <ul class="dropdown-menu dropdown-menu-end shadow-sm student-action-dropdown" aria-labelledby="<?php echo htmlspecialchars($studentMenuId, ENT_QUOTES, 'UTF-8'); ?>">

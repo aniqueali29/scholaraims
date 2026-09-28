@@ -110,6 +110,7 @@
     let currentPage = 1;
     let pageSize = 10;
     let activeStatusFilter = '';
+    let autoProcessedPending = false;
 
     function normalizeRecord(row) {
         const source = row.source || 'log';
@@ -219,6 +220,12 @@
             const pendingBtn = document.getElementById('ecProcessQueueBtn');
             if (retryBtn) retryBtn.disabled = failed <= 0;
             if (pendingBtn) pendingBtn.disabled = pending <= 0;
+            if (pending > 0 && !autoProcessedPending) {
+                autoProcessedPending = true;
+                postAction('process_queue', { limit: 50 }).then(() => {
+                    loadRecords();
+                });
+            }
         });
     }
 

@@ -5,6 +5,7 @@
  * ScholarAIMS Enterprise Architecture
  */
 require_once(__DIR__ . '/AttachmentService.php');
+require_once(__DIR__ . '/url_helpers.php');
 
 class StudentPortalService {
     private $conn;
@@ -93,10 +94,11 @@ class StudentPortalService {
      */
     public function getStudentAvatarUrl(?array $student, ?string $user_email, int $user_id): string {
         $profilePic = '';
+        $appBase = function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/scholaraims/';
 
         // 1. Check for personal avatar first (hashed email)
         if ($user_email) {
-            $email_hash = md5($user_email);
+            $email_hash = md5(strtolower(trim($user_email)));
             $upload_dir_abs = __DIR__ . '/../uploads/avatars/';
             $allowed_exts = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
             
@@ -105,7 +107,7 @@ class StudentPortalService {
                 if (file_exists($candidate)) {
                     if (@getimagesize($candidate)) {
                         $mtime = filemtime($candidate);
-                        $profilePic = 'api/view_avatar.php?user_id=' . $user_id . '&v=' . $mtime;
+                        $profilePic = $appBase . 'api/view_avatar.php?user_id=' . $user_id . '&v=' . rawurlencode((string)$mtime);
                         break;
                     }
                 }
@@ -113,15 +115,16 @@ class StudentPortalService {
         }
 
         // 2. Fallback to Student Table Image
-        if (empty($profilePic) && !empty($student['student_image']) && $student['student_image'] !== 'placeholder.png') {
-            if (AttachmentService::resolveFilePath(basename($student['student_image']))) {
-                $profilePic = 'api/view_attachment.php?file=' . urlencode($student['student_image']);
+        $imageFile = basename((string)($student['student_image'] ?? ''));
+        if (empty($profilePic) && $imageFile !== '' && !in_array($imageFile, ['placeholder.png', 'student_default.png'], true)) {
+            if (AttachmentService::resolveFilePath($imageFile)) {
+                $profilePic = $appBase . 'attachment/' . rawurlencode($imageFile);
             }
         }
 
         // 3. Default Student Avatar Fallback
         if (empty($profilePic)) {
-            $profilePic = 'assets/img/student_default.png';
+            $profilePic = $appBase . 'student_management/assets/img/student_default.png';
         }
 
         return $profilePic;

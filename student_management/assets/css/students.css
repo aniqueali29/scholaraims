@@ -532,6 +532,16 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     border-radius: 10px;
     padding: 6px;
     z-index: 1080;
+    scrollbar-width: thin;
+}
+
+.student-action-dropdown::-webkit-scrollbar {
+    width: 5px;
+}
+
+.student-action-dropdown::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
 }
 
 .student-action-dropdown .dropdown-item {
@@ -539,6 +549,30 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     font-size: 0.88rem;
     font-weight: 600;
     padding: 8px 10px;
+}
+
+.student-action-dropdown .dropdown-item:hover,
+.student-action-dropdown .dropdown-item:focus,
+.student-action-dropdown .dropdown-item.active,
+.student-action-dropdown .dropdown-item:active {
+    background: #f1f5f9 !important;
+    color: #1e293b !important;
+}
+
+.student-action-dropdown .dropdown-item.text-success:hover,
+.student-action-dropdown .dropdown-item.text-success:focus,
+.student-action-dropdown .dropdown-item.text-success.active,
+.student-action-dropdown .dropdown-item.text-success:active {
+    background: #ecfdf3 !important;
+    color: #047857 !important;
+}
+
+.student-action-dropdown .dropdown-item.text-danger:hover,
+.student-action-dropdown .dropdown-item.text-danger:focus,
+.student-action-dropdown .dropdown-item.text-danger.active,
+.student-action-dropdown .dropdown-item.text-danger:active {
+    background: #fff1f2 !important;
+    color: #e11d48 !important;
 }
 
 .student-action-dropdown .dropdown-item:hover i,
@@ -559,7 +593,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 .students-list-header { display: none; }
 
 .student-results-wrap.is-list-view {
-    overflow-x: auto;
+    overflow: visible;
     background: #ffffff;
     border: 1px solid #dbe3ef;
     border-radius: 14px;
@@ -595,6 +629,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 #studentsGrid.student-list-view {
     display: block;
     min-width: 940px;
+    min-height: 340px;
     margin: 0;
 }
 
@@ -602,6 +637,15 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     width: 100%;
     padding: 0;
     margin: 0;
+}
+
+#studentsGrid.student-list-view .student-item:has(.student-action-dropdown.show) {
+    position: relative;
+    z-index: 1250;
+}
+
+#studentsGrid.student-list-view .student-card:has(.student-action-dropdown.show) {
+    overflow: visible;
 }
 
 #studentsGrid.student-list-view .student-card {

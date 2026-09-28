@@ -35,6 +35,27 @@
         }
     };
 
+    function bindPercentageAutoCalc(obtainedId, totalId, targetId) {
+        const obtained = document.getElementById(obtainedId);
+        const total = document.getElementById(totalId);
+        const target = document.getElementById(targetId);
+        if (!obtained || !total || !target || target.dataset.percentCalcBound === '1') return;
+        target.dataset.percentCalcBound = '1';
+
+        const update = function() {
+            const obtainedValue = Number(obtained.value);
+            const totalValue = Number(total.value);
+            if (!Number.isFinite(obtainedValue) || !Number.isFinite(totalValue) || totalValue <= 0) return;
+            target.value = ((obtainedValue / totalValue) * 100).toFixed(2).replace(/\.?0+$/, '');
+        };
+
+        obtained.addEventListener('input', update);
+        total.addEventListener('input', update);
+        update();
+    }
+
+    bindPercentageAutoCalc('edit_ssc_marks_obtained', 'edit_ssc_total_marks', 'edit_ssc_grade');
+
     let studentLocationData = {
         "Sindh": {
             "Karachi Central": ["Liaquatabad", "North Nazimabad", "Nazimabad", "Gulberg", "New Karachi"],
@@ -346,56 +367,63 @@
         };
     }
 
-    document.addEventListener('click', function(event) {
-        const option = event.target.closest('.location-picker-option');
-        if (option) {
-            const type = option.dataset.locationType;
-            const value = option.dataset.locationValue || '';
-            if (type === 'province') {
-                selectedLocation = { province: value, district: '', area: '' };
-            } else if (type === 'district') {
-                selectedLocation.district = value;
-                selectedLocation.area = '';
-            } else if (type === 'area') {
-                selectedLocation.area = value;
+    if (!window.studentsLocationHandlersBound) {
+        window.studentsLocationHandlersBound = true;
+        document.addEventListener('click', function(event) {
+            const option = event.target.closest('.location-picker-option');
+            if (option) {
+                const type = option.dataset.locationType;
+                const value = option.dataset.locationValue || '';
+                if (type === 'province') {
+                    selectedLocation = { province: value, district: '', area: '' };
+                } else if (type === 'district') {
+                    selectedLocation.district = value;
+                    selectedLocation.area = '';
+                } else if (type === 'area') {
+                    selectedLocation.area = value;
+                }
+                renderStudentLocationPicker();
+                syncStudentLocationManualInputs();
+                return;
             }
-            renderStudentLocationPicker();
-            syncStudentLocationManualInputs();
-            return;
-        }
 
-        if (event.target.closest('#studentLocationApply')) {
-            readStudentLocationManualInputs();
-            const inputs = getLocationInputs(activeLocationGroup);
-            if (inputs.province) {
-                inputs.province.value = selectedLocation.province;
-                inputs.province.dispatchEvent(new Event('change', { bubbles: true }));
+            if (event.target.closest('#studentLocationApply')) {
+                readStudentLocationManualInputs();
+                const inputs = getLocationInputs(activeLocationGroup);
+                if (inputs.province) {
+                    inputs.province.value = selectedLocation.province;
+                    inputs.province.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (inputs.district) {
+                    inputs.district.value = selectedLocation.district;
+                    inputs.district.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (inputs.area) {
+                    inputs.area.value = selectedLocation.area;
+                    inputs.area.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                updateLocationDisplay(activeLocationGroup);
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('studentLocationPickerModal')).hide();
+                return;
             }
-            if (inputs.district) {
-                inputs.district.value = selectedLocation.district;
-                inputs.district.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            if (inputs.area) {
-                inputs.area.value = selectedLocation.area;
-                inputs.area.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            updateLocationDisplay(activeLocationGroup);
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('studentLocationPickerModal')).hide();
-            return;
-        }
 
-        if (event.target.closest('#studentLocationClear')) {
-            selectedLocation = { province: '', district: '', area: '' };
-            renderStudentLocationPicker();
-            syncStudentLocationManualInputs();
-        }
-    });
+            if (event.target.closest('#studentLocationClear')) {
+                selectedLocation = { province: '', district: '', area: '' };
+                renderStudentLocationPicker();
+                syncStudentLocationManualInputs();
+            }
+        });
+    }
 
     initStudentLocationPicker();
-    document.addEventListener('DOMContentLoaded', function () {
-        initStudentLocationPicker();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+            initStudentLocationPicker();
+            loadStudentLocationData();
+        }, { once: true });
+    } else {
         loadStudentLocationData();
-    });
+    }
 
     function syncEditAcademicRecordState(isPending) {
         const statusInput = document.getElementById('edit_previous_academic_record_status');
@@ -914,9 +942,10 @@
     };
 
     // Bind Edit Modal Add Package button and form validation
-    document.addEventListener('DOMContentLoaded', function() {
+    function bindEditStudentControls() {
         const btnEditAdd = document.getElementById('btnEditAddFeePlanRow');
-        if (btnEditAdd) {
+        if (btnEditAdd && !btnEditAdd.dataset.ajaxBound) {
+            btnEditAdd.dataset.ajaxBound = '1';
             btnEditAdd.addEventListener('click', function() {
                 if (typeof window.addEditFeePlanRow === 'function') {
                     window.addEditFeePlanRow();
@@ -925,8 +954,12 @@
         }
 
         const editForm = document.getElementById('editStudentForm');
-        if (editForm) {
+        if (editForm && !editForm.dataset.ajaxBound) {
+            editForm.dataset.ajaxBound = '1';
             editForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                let hasValidationError = false;
                 const feeSelects = editForm.querySelectorAll('.fee-plan-select');
                 const seenFeePlans = new Set();
                 let duplicateFeePlanName = null;
@@ -967,7 +1000,7 @@
                 });
 
                 if (duplicateFeePlanName) {
-                    e.preventDefault();
+                    hasValidationError = true;
                     if (duplicateSelect) duplicateSelect.classList.add('is-invalid');
                     if (typeof showToast === 'function') {
                         showToast(`Duplicate package: "${duplicateFeePlanName}" can only be assigned once.`, 'error');
@@ -975,7 +1008,7 @@
                 }
 
                 if (academicPackageConflict) {
-                    e.preventDefault();
+                    hasValidationError = true;
                     academicPackageConflict.classList.add('is-invalid');
                     if (academicPackageSelect) academicPackageSelect.classList.add('is-invalid');
                     if (typeof showToast === 'function') {
@@ -997,16 +1030,56 @@
                 );
 
                 if (!hasRequiredAcademicData && !isSkippedPending) {
-                    e.preventDefault();
+                    hasValidationError = true;
                     if (typeof showToast === 'function') {
                         showToast('Fill required academic record fields or check "Mark Pending".', 'warning');
                     }
                     if (editSkipAcadCheck) editSkipAcadCheck.focus();
+                }
+
+                if (hasValidationError) {
                     return;
                 }
+
+                const submit = editForm.querySelector('[type="submit"]');
+                const originalText = submit ? submit.innerHTML : '';
+                if (submit) {
+                    submit.disabled = true;
+                    submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+                }
+
+                fetch('students.php', {
+                    method: 'POST',
+                    body: new FormData(editForm),
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(res => res.json())
+                .then(data => {
+                    const ok = data && data.status === 'success';
+                    if (typeof showToast === 'function') {
+                        showToast((data && data.message) || (ok ? 'Student updated.' : 'Unable to update student.'), ok ? 'success' : 'error');
+                    }
+                    if (ok) {
+                        const modalEl = document.getElementById('editStudentModal');
+                        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                        if (typeof window.loadModule === 'function') {
+                            window.loadModule(window.currentModule || 'students.php', null, false);
+                        }
+                    }
+                })
+                .catch(() => {
+                    if (typeof showToast === 'function') showToast('Unable to update student. Please try again.', 'error');
+                })
+                .finally(() => {
+                    if (submit) {
+                        submit.disabled = false;
+                        submit.innerHTML = originalText;
+                    }
+                });
             });
         }
-    });
+    }
+    bindEditStudentControls();
 
     window.previewImage = function(input, previewId) {
         const preview = document.getElementById(previewId);
@@ -1493,11 +1566,6 @@
                     });
                 }
                 
-                // Re-bind apply button
-                const btnApply = document.getElementById('btnApplyGlobalScore');
-                if (btnApply) {
-                    btnApply.addEventListener('click', applyGlobalScore);
-                }
             } else {
                 container.innerHTML = `<p class="text-danger text-center small mt-4">${window.escapeHTML(res.message || 'Failed to fetch roster')}</p>`;
             }
@@ -1554,7 +1622,43 @@
             document.getElementById('hiddenAssessmentEventId').value = evt;
             
             const form = document.getElementById('bulkPerfForm');
-            if (form) form.submit();
+            if (!form) return;
+
+            const submitBtn = document.getElementById('btnSubmitBulkPerf');
+            const originalText = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+            }
+
+            fetch('students.php', {
+                method: 'POST',
+                body: new FormData(form),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                const ok = data && data.status === 'success';
+                if (typeof showToast === 'function') {
+                    showToast((data && data.message) || (ok ? 'Performance saved.' : 'Unable to save performance.'), ok ? 'success' : 'error');
+                }
+                if (ok) {
+                    const modalEl = document.getElementById('bulkPerformanceModal');
+                    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Unable to save performance. Please try again.', 'error');
+            })
+            .finally(() => {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalText;
+                }
+            });
         } catch(e) {
             if (typeof showToast === 'function') showToast("JS Error: " + e.message, 'warning');
         }
@@ -1691,7 +1795,7 @@
         document.getElementById('bulkModalBody').innerHTML = `
             <p class="mb-3 lead fw-bold text-dark">You are about to DELETE <span class="text-danger">${checkboxes.length}</span> students permanently.</p>
             <div class="alert alert-danger border-0 rounded-3 small">
-                <i class="fas fa-exclamation-triangle me-2"></i> This action CANNOT be undone. All student records, user accounts, and history will be lost.
+                <i class="fas fa-exclamation-triangle me-2"></i> This only applies to records without admission lifecycle history. Lifecycle-backed students must be cancelled or archived instead.
             </div>
         `;
         
@@ -1707,6 +1811,59 @@
             if (deleteBtn) deleteBtn.click();
         };
     };
+
+    const bulkForm = document.getElementById('bulkForm');
+    if (bulkForm && !bulkForm.dataset.ajaxBound) {
+        bulkForm.dataset.ajaxBound = '1';
+        bulkForm.addEventListener('submit', function(e) {
+            const action = bulkForm.querySelector('input[name="action"]')?.value || '';
+            if (action !== 'bulk_delete') return;
+
+            e.preventDefault();
+            e.stopPropagation();
+            const confirmBtn = document.getElementById('btnConfirmAction');
+            const originalText = confirmBtn ? confirmBtn.innerHTML : '';
+            if (confirmBtn) {
+                confirmBtn.disabled = true;
+                confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Deleting...';
+            }
+
+            const formData = new FormData(bulkForm);
+            formData.delete('selected_students[]');
+            document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)').forEach(function(cb) {
+                formData.append('selected_students[]', cb.value);
+            });
+
+            fetch(bulkForm.getAttribute('action') || 'students.php', {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                const ok = data && data.status === 'success';
+                if (typeof showToast === 'function') {
+                    showToast((data && data.message) || (ok ? 'Students deleted.' : 'Unable to delete students.'), ok ? 'success' : 'error');
+                }
+                if (ok) {
+                    const modalEl = document.getElementById('bulkConfirmModal');
+                    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Unable to delete students. Please try again.', 'error');
+            })
+            .finally(() => {
+                if (confirmBtn) {
+                    confirmBtn.disabled = false;
+                    confirmBtn.innerHTML = originalText;
+                }
+            });
+        });
+    }
 
     window.openBulkStatusModal = function() {
         const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
@@ -1792,33 +1949,9 @@
                 
                 if (data.status === 'success') {
                     if (typeof showToast === 'function') showToast(data.message, 'success');
-                    
-                    checkboxes.forEach(function(cb) {
-                        const card = cb.closest('.student-item');
-                        if (card) {
-                            const statusBadge = card.querySelector('.badge-pro-green, .badge-pro-red, .badge-pro-gold');
-                            if (statusBadge) {
-                                if (statusVal === 'suspended') {
-                                    statusBadge.className = 'badge-pro badge-pro-red';
-                                    statusBadge.innerHTML = 'SUSPENDED';
-                                } else if (statusVal === 'active') {
-                                    statusBadge.className = 'badge-pro badge-pro-green';
-                                    statusBadge.innerHTML = 'ACTIVE';
-                                } else if (statusVal === 'pending_confirmation') {
-                                    statusBadge.className = 'badge-pro badge-pro-gold';
-                                    statusBadge.innerHTML = 'PENDING CONFIRMATION';
-                                }
-                            }
-                            cb.checked = false;
-                            if (typeof window.updateCardSelectionState === 'function') {
-                                window.updateCardSelectionState(card);
-                            }
-                        }
-                    });
-                    
-                    if (selectAll) selectAll.checked = false;
-                    if (selectAllMobile) selectAllMobile.checked = false;
-                    if (typeof window.updateBulkBtn === 'function') window.updateBulkBtn();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
                 } else {
                     if (typeof showToast === 'function') showToast(data.message || "An error occurred", 'error');
                 }
@@ -2023,6 +2156,51 @@
         if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
     };
 
+    const changePasswordForm = document.getElementById('changePasswordForm');
+    if (changePasswordForm && !changePasswordForm.dataset.ajaxBound) {
+        changePasswordForm.dataset.ajaxBound = '1';
+        changePasswordForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const submit = changePasswordForm.querySelector('[type="submit"]');
+            const originalText = submit ? submit.innerHTML : '';
+            if (submit) {
+                submit.disabled = true;
+                submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Updating...';
+            }
+
+            fetch(changePasswordForm.getAttribute('action') || 'students.php', {
+                method: 'POST',
+                body: new FormData(changePasswordForm),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                const ok = data && data.status === 'success';
+                if (typeof showToast === 'function') {
+                    showToast((data && data.message) || (ok ? 'Password updated.' : 'Unable to update password.'), ok ? 'success' : 'error');
+                }
+                if (ok) {
+                    const modalEl = document.getElementById('changePasswordModal');
+                    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    changePasswordForm.reset();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Unable to update password. Please try again.', 'error');
+            })
+            .finally(() => {
+                if (submit) {
+                    submit.disabled = false;
+                    submit.innerHTML = originalText;
+                }
+            });
+        });
+    }
+
     window.openSuspendModal = function(id, currentStatus, reason) {
         document.getElementById('sa_student_id').value = id;
         document.getElementById('sa_reason').value = reason || '';
@@ -2087,6 +2265,51 @@
             }
         }
     };
+
+    const suspendAccountForm = document.getElementById('suspendAccountForm');
+    if (suspendAccountForm && !suspendAccountForm.dataset.ajaxBound) {
+        suspendAccountForm.dataset.ajaxBound = '1';
+        suspendAccountForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const submit = document.getElementById('sa_submit');
+            const originalText = submit ? submit.innerHTML : '';
+            if (submit) {
+                submit.disabled = true;
+                submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+            }
+
+            fetch(suspendAccountForm.getAttribute('action') || 'students.php', {
+                method: 'POST',
+                body: new FormData(suspendAccountForm),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                const ok = data && data.status === 'success';
+                if (typeof showToast === 'function') {
+                    showToast((data && data.message) || (ok ? 'Student account updated.' : 'Unable to update account.'), ok ? 'success' : 'error');
+                }
+                if (ok) {
+                    const modalEl = document.getElementById('suspendAccountModal');
+                    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Unable to update account. Please try again.', 'error');
+            })
+            .finally(() => {
+                if (submit) {
+                    submit.disabled = false;
+                    submit.innerHTML = originalText;
+                }
+            });
+        });
+    }
 
     // Phone Input Init
     const phoneConfig = {

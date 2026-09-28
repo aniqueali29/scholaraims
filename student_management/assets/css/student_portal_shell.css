@@ -5,17 +5,28 @@
     --sa-input-height: 42px;
     --sa-input-radius: 10px;
     --sa-focus-ring: 0 0 0 3px rgba(13, 110, 253, 0.14);
+    --portal-header-bg: #ffffff;
+    --portal-header-border: #e6edf6;
+    --portal-header-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
 }
+
+         .navbar.fixed-top {
+             background: var(--portal-header-bg) !important;
+             border-bottom: 1px solid var(--portal-header-border) !important;
+             box-shadow: var(--portal-header-shadow) !important;
+             opacity: 1 !important;
+             z-index: 1040 !important;
+         }
 
          .navbar .navbar-brand-wrapper,
          nav.navbar .navbar-brand-wrapper {
-             background: var(--header-bg) !important;
+             background: var(--portal-header-bg) !important;
              flex-shrink: 0 !important;
              transition: background 0.3s ease, border-color 0.3s ease;
          }
          .navbar .navbar-menu-wrapper,
          nav.navbar .navbar-menu-wrapper {
-             background: var(--header-bg) !important;
+             background: var(--portal-header-bg) !important;
              flex-shrink: 1 !important;
              min-width: 0 !important;
              transition: background 0.3s ease;
@@ -274,19 +285,8 @@
          ::-webkit-scrollbar-thumb:hover {
              background: #94a3b8; 
          }
-         [data-theme="dark"] ::-webkit-scrollbar-thumb {
-             background: #475569; 
-         }
-[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
-             background: #64748b; 
-         }
-
 .portal-restricted-card {
     max-width: 500px;
-}
-
-.portal-theme-toggle {
-    font-size: 1.25rem;
 }
 
 .portal-profile-image {

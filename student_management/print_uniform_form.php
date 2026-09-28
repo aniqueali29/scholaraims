@@ -99,21 +99,21 @@ $orderDate = !empty($student['order_date']) ? date('d M Y', strtotime((string)$s
         body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111827; background: #f3f4f6; }
         .toolbar { padding: 12px 18px; background: #111827; color: #fff; display: flex; gap: 10px; justify-content: flex-end; }
         .toolbar button { border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 700; cursor: pointer; }
-        .sheet { width: 210mm; min-height: 297mm; margin: 14px auto; padding: 16mm 18mm; background: #fff; box-shadow: 0 10px 30px rgba(15,23,42,.16); }
-        .header { text-align: center; border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 18px; }
-        .logo { width: 58px; height: 58px; object-fit: contain; margin-bottom: 4px; }
-        h1 { margin: 0; font-size: 20px; letter-spacing: 0; text-transform: uppercase; }
-        h2 { margin: 6px 0 0; font-size: 17px; text-decoration: underline; text-transform: uppercase; }
-        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 28px; margin-top: 14px; }
-        .field { display: grid; grid-template-columns: 112px 1fr; align-items: end; font-size: 13px; min-height: 25px; }
-        .line { border-bottom: 1px solid #111827; min-height: 20px; padding: 0 4px 2px; }
-        .sizes { width: 72%; margin: 26px auto 14px; border-collapse: collapse; font-size: 13px; text-align: center; }
-        .sizes th, .sizes td { border: 1px solid #111827; padding: 9px 8px; height: 38px; }
-        .sizes th:first-child, .sizes td:first-child { text-align: left; font-weight: 700; width: 110px; }
-        .note { margin-top: 18px; display: grid; grid-template-columns: 230px 1fr; align-items: end; font-size: 13px; }
-        .box-line { border: 1px solid #111827; min-height: 32px; }
-        .deposit { margin-top: 26px; font-size: 13px; }
-        .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; margin-top: 58px; font-size: 13px; }
+        .sheet { width: 210mm; min-height: 297mm; margin: 14px auto; padding: 10mm 18mm 14mm; background: #fff; box-shadow: 0 10px 30px rgba(15,23,42,.16); }
+        .header { text-align: center; border-bottom: 2px solid #111827; padding-bottom: 9px; margin-bottom: 22px; }
+        .logo { width: 260px; height: 120px; object-fit: contain; margin-bottom: 10px; }
+        h1 { margin: 0; font-size: 23px; letter-spacing: 0; text-transform: uppercase; }
+        h2 { margin: 7px 0 0; font-size: 19px; text-decoration: underline; text-transform: uppercase; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 34px; margin-top: 18px; }
+        .field { display: grid; grid-template-columns: 34mm 1fr; align-items: end; font-size: 15px; min-height: 30px; }
+        .line { border-bottom: 1px solid #111827; min-height: 24px; padding: 0 5px 3px; }
+        .sizes { width: 82%; margin: 32px auto 20px; border-collapse: collapse; font-size: 15px; text-align: center; }
+        .sizes th, .sizes td { border: 1px solid #111827; padding: 11px 10px; height: 44px; }
+        .sizes th:first-child, .sizes td:first-child { text-align: left; font-weight: 700; width: 125px; }
+        .note { margin-top: 24px; display: grid; grid-template-columns: 68mm 1fr; align-items: end; font-size: 15px; }
+        .box-line { border: 1px solid #111827; min-height: 38px; }
+        .deposit { margin-top: 32px; font-size: 15px; }
+        .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; margin-top: 76px; font-size: 15px; }
         .sig { border-top: 1px solid #111827; padding-top: 8px; text-align: center; }
         @media print {
             body { background: #fff; }

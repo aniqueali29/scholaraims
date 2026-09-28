@@ -41,7 +41,7 @@
                     <input type="text" id="perfStudentSearch" class="form-control form-control-sm rounded-pill" placeholder="Search student or roll no...">
                 </div>
 
-                <form method="POST" id="bulkPerfForm" class="flex-grow-1 bulk-perf-form d-flex flex-column" style="min-height: 200px; max-height: 50vh; overflow-y: auto;">
+                <form method="POST" id="bulkPerfForm" class="flex-grow-1 bulk-perf-form d-flex flex-column" style="min-height: 200px; max-height: 50vh; overflow-y: auto;" data-ajax-self="1">
                      <input type="hidden" name="action" value="save_bulk_performance">
                      <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? ''); ?>">
                      <input type="hidden" name="assessment_event_id" id="hiddenAssessmentEventId">

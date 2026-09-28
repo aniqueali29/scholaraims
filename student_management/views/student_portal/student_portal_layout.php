@@ -15,9 +15,6 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
       <title>Student Portal - <?php echo htmlspecialchars($institution['institution_name'] ?? 'ScholarAIMS'); ?></title>
       
-      <!-- Theme Initialization (prevents FOUC) -->
-      <script src="assets/js/student_portal_theme_boot.js?v=<?php echo file_exists(__DIR__ . '/../../assets/js/student_portal_theme_boot.js') ? filemtime(__DIR__ . '/../../assets/js/student_portal_theme_boot.js') : time(); ?>"></script>
-      
       <!-- plugins:css -->
       <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
       <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">

@@ -12,7 +12,7 @@
                 <h5 class="modal-title" id="sa_title"><i class="fas fa-ban me-2 text-danger"></i>Suspend Account</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST">
+            <form method="POST" action="students.php" id="suspendAccountForm" data-ajax-self="1">
                 <div class="modal-body">
                     <input type="hidden" name="action" value="suspend_account">
                     <input type="hidden" name="student_id" id="sa_student_id">

@@ -36,11 +36,6 @@
                     </div>
                 </div>
             </li>
-            <li class="nav-item">
-                <button id="theme-toggle" class="nav-link border-0 bg-transparent text-center px-3 portal-theme-toggle" title="Toggle Light/Dark Mode">
-                    <i class="fas fa-sun" id="theme-icon"></i>
-                </button>
-            </li>
             <li class="nav-item nav-profile dropdown">
                 <button type="button" class="nav-link dropdown-toggle d-flex align-items-center bg-transparent border-0" data-bs-toggle="dropdown" id="profileDropdown">
                     <div class="me-3 d-none d-lg-block text-end">

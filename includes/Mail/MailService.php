@@ -128,6 +128,10 @@ class MailService
                     'error_message' => $queued ? null : 'email_queue table unavailable',
                 ]);
 
+                if ($queued) {
+                    self::triggerQueueWorker();
+                }
+
                 return $queued;
             }
 

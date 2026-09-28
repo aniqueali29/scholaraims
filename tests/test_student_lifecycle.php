@@ -75,6 +75,96 @@ try {
     $sync->close();
     student_assert(($syncRow['student_name'] ?? '') === $updatedName && ($syncRow['user_name'] ?? '') === $updatedName, 'Student and login account updates diverged.');
 
+    $pending = $conn->prepare("UPDATE students SET status = 'pending_payment' WHERE id = ? AND institution_id = ?");
+    $pending->bind_param('ii', $studentId, $institutionId);
+    $pending->execute();
+    student_assert($pending->affected_rows === 1, 'Failed to mark student pending payment.');
+    $pending->close();
+
+    $pendingAdmission = $conn->prepare("UPDATE student_admissions SET status = 'pending_payment' WHERE student_id = ? AND institution_id = ?");
+    $pendingAdmission->bind_param('ii', $studentId, $institutionId);
+    $pendingAdmission->execute();
+    student_assert($pendingAdmission->affected_rows >= 1, 'Failed to mark student admission pending payment.');
+    $pendingAdmission->close();
+
+    $blockedSuspend = $service->suspendAccount($studentId, 'suspend', 'Lifecycle regression guard', 'E2E_TEST_automation@example.invalid');
+    student_assert(($blockedSuspend['status'] ?? '') === 'error', 'Pending payment student was suspended.');
+
+    $blockedBulkActive = $service->bulkStatusUpdate([$studentId], 'active', '', 'E2E_TEST_automation@example.invalid');
+    student_assert(($blockedBulkActive['status'] ?? '') === 'error', 'Pending payment student was bulk-activated.');
+
+    $blockedBulkSuspend = $service->bulkStatusUpdate([$studentId], 'suspended', 'Lifecycle regression guard', 'E2E_TEST_automation@example.invalid');
+    student_assert(($blockedBulkSuspend['status'] ?? '') === 'error', 'Pending payment student was bulk-suspended.');
+
+    $pendingConfirm = $conn->prepare("UPDATE students SET status = 'pending_confirmation', roll_no = ? WHERE id = ? AND institution_id = ?");
+    $pendingConfirmRoll = 'E2E-PC-' . $suffix;
+    $pendingConfirm->bind_param('sii', $pendingConfirmRoll, $studentId, $institutionId);
+    $pendingConfirm->execute();
+    student_assert($pendingConfirm->affected_rows === 1, 'Failed to mark student pending confirmation.');
+    $pendingConfirm->close();
+
+    $pendingConfirmAdmission = $conn->prepare("UPDATE student_admissions SET status = 'pending_confirmation' WHERE student_id = ? AND institution_id = ?");
+    $pendingConfirmAdmission->bind_param('ii', $studentId, $institutionId);
+    $pendingConfirmAdmission->execute();
+    student_assert($pendingConfirmAdmission->affected_rows >= 1, 'Failed to mark student admission pending confirmation.');
+    $pendingConfirmAdmission->close();
+
+    $pendingUpdate = $service->updateStudent([
+        'student_id' => $studentId,
+        'roll_no' => $pendingConfirmRoll,
+        'name' => $updatedName,
+        'gender' => 'Other',
+        'class_name' => 'E2E Pending Class',
+        'section' => 'C',
+        'shift' => 'Evening',
+        'session_id' => $sessionId,
+    ], [], null, false, 'E2E_TEST_automation@example.invalid');
+    student_assert(($pendingUpdate['status'] ?? '') === 'success', 'Pending lifecycle student update failed: ' . ($pendingUpdate['message'] ?? 'Unknown error'));
+
+    $admissionSync = $conn->prepare("SELECT roll_number, class_name, section, shift, status FROM student_admissions WHERE student_id = ? AND institution_id = ? ORDER BY id DESC LIMIT 1");
+    $admissionSync->bind_param('ii', $studentId, $institutionId);
+    $admissionSync->execute();
+    $admissionSyncRow = $admissionSync->get_result()->fetch_assoc();
+    $admissionSync->close();
+    student_assert(
+        ($admissionSyncRow['roll_number'] ?? '') === $pendingConfirmRoll
+        && ($admissionSyncRow['class_name'] ?? '') === 'E2E Pending Class'
+        && ($admissionSyncRow['section'] ?? '') === 'C'
+        && ($admissionSyncRow['shift'] ?? '') === 'Evening'
+        && ($admissionSyncRow['status'] ?? '') === 'pending_confirmation',
+        'Pending admission lifecycle row did not sync with student edit.'
+    );
+
+    $activeStudent = $conn->prepare("UPDATE students SET status = 'active' WHERE id = ? AND institution_id = ?");
+    $activeStudent->bind_param('ii', $studentId, $institutionId);
+    $activeStudent->execute();
+    $activeStudent->close();
+
+    $activeAdmission = $conn->prepare("UPDATE student_admissions SET status = 'active' WHERE student_id = ? AND institution_id = ?");
+    $activeAdmission->bind_param('ii', $studentId, $institutionId);
+    $activeAdmission->execute();
+    $activeAdmission->close();
+
+    $suspend = $service->suspendAccount($studentId, 'suspend', 'Lifecycle regression guard', 'E2E_TEST_automation@example.invalid');
+    student_assert(($suspend['status'] ?? '') === 'success', 'Active student suspend failed: ' . ($suspend['message'] ?? 'Unknown error'));
+
+    $suspendedState = $conn->prepare("SELECT s.status AS student_status, u.blocked, sa.status AS admission_status FROM students s JOIN users u ON u.institution_id = s.institution_id AND u.username = s.username LEFT JOIN student_admissions sa ON sa.student_id = s.id AND sa.institution_id = s.institution_id WHERE s.id = ? AND s.institution_id = ? ORDER BY sa.id DESC LIMIT 1");
+    $suspendedState->bind_param('ii', $studentId, $institutionId);
+    $suspendedState->execute();
+    $suspendedRow = $suspendedState->get_result()->fetch_assoc();
+    $suspendedState->close();
+    student_assert(($suspendedRow['student_status'] ?? '') === 'suspended' && (int)($suspendedRow['blocked'] ?? 0) === 1 && ($suspendedRow['admission_status'] ?? '') === 'suspended', 'Suspend did not sync student, user, and admission status.');
+
+    $activate = $service->suspendAccount($studentId, 'activate', '', 'E2E_TEST_automation@example.invalid');
+    student_assert(($activate['status'] ?? '') === 'success', 'Suspended student activation failed: ' . ($activate['message'] ?? 'Unknown error'));
+
+    $activeState = $conn->prepare("SELECT s.status AS student_status, u.blocked, sa.status AS admission_status FROM students s JOIN users u ON u.institution_id = s.institution_id AND u.username = s.username LEFT JOIN student_admissions sa ON sa.student_id = s.id AND sa.institution_id = s.institution_id WHERE s.id = ? AND s.institution_id = ? ORDER BY sa.id DESC LIMIT 1");
+    $activeState->bind_param('ii', $studentId, $institutionId);
+    $activeState->execute();
+    $activeRow = $activeState->get_result()->fetch_assoc();
+    $activeState->close();
+    student_assert(($activeRow['student_status'] ?? '') === 'active' && (int)($activeRow['blocked'] ?? 1) === 0 && ($activeRow['admission_status'] ?? '') === 'active', 'Activation did not sync student, user, and admission status.');
+
     $delete = $service->deleteStudent($studentId, 'E2E_TEST_automation@example.invalid');
     student_assert(
         ($delete['status'] ?? '') === 'error'
@@ -82,8 +172,8 @@ try {
         'Student lifecycle history did not protect the student from physical deletion.'
     );
 
-    $deleted = $conn->prepare('SELECT COUNT(*) AS total FROM students WHERE institution_id = ? AND roll_no = ?');
-    $deleted->bind_param('is', $institutionId, $rollNo);
+    $deleted = $conn->prepare('SELECT COUNT(*) AS total FROM students WHERE institution_id = ? AND id = ?');
+    $deleted->bind_param('ii', $institutionId, $studentId);
     $deleted->execute();
     student_assert((int)$deleted->get_result()->fetch_assoc()['total'] === 1, 'Protected student was physically deleted.');
     $deleted->close();

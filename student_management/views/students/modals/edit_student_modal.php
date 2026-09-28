@@ -13,7 +13,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <form method="POST" id="editStudentForm" enctype="multipart/form-data">
+                <form method="POST" id="editStudentForm" enctype="multipart/form-data" data-ajax-self="1">
                     <input type="hidden" name="action" value="update_student">
                     <input type="hidden" name="student_id" id="edit_student_id">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">

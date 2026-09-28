@@ -7,47 +7,46 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
 ?>
 <!-- Payment Modal -->
 <div class="modal fade" id="payModal" tabindex="-1" aria-hidden="true" data-tour="inv-modal-pay">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden">
-            <div class="modal-header border-0 bg-light py-3">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable payment-modal-dialog">
+        <div class="modal-content border-0 rounded-4 shadow-lg overflow-hidden payment-modal">
+            <div class="modal-header border-0 payment-modal-header">
                 <h5 class="modal-title fw-bold text-dark"><i class="fas fa-cash-register me-2 text-primary"></i>Collect Payment</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" data-tour="inv-modal-pay-close"></button>
             </div>
-            <div class="modal-body p-0">
+            <div class="modal-body p-0 payment-modal-body">
                 <form id="recordPaymentForm" method="POST" data-ajax-self="true" data-fee-submit="submit-payment">
                     <input type="hidden" name="action" value="record_payment">
                     <input type="hidden" name="invoice_id" id="payInvId">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                    <div class="p-4 bg-white border-bottom">
-                        <div class="d-flex align-items-center gap-3 mb-3">
+                    <div class="payment-modal-top">
+                        <div class="payment-student-strip">
                             <div class="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center pay-avatar-badge">
                                 <i class="fas fa-user-graduate"></i>
                             </div>
-                            <div>
+                            <div class="payment-student-copy">
                                 <h6 class="fw-bold mb-0 text-dark pay-student-name" id="payStudentName">—</h6>
                                 <div class="small text-muted" id="payStudentMeta">—</div>
                             </div>
                         </div>
-                        <div class="row g-2">
-                            <div class="col-6 d-flex">
-                                <div class="p-3 rounded-4 border bg-light bg-opacity-50 w-100">
+                        <div class="payment-summary-grid">
+                            <div class="d-flex">
+                                <div class="payment-summary-tile w-100">
                                     <small class="text-secondary d-block mb-1 text-uppercase fw-bold pay-meta-label">Voucher Ref</small>
                                     <span class="fw-bold text-dark d-block" id="payInvRef">#000</span>
                                 </div>
                             </div>
-                            <div class="col-6 d-flex">
-                                <div class="p-3 rounded-4 border bg-light bg-opacity-50 w-100">
+                            <div class="d-flex">
+                                <div class="payment-summary-tile w-100">
                                     <small class="text-secondary d-block mb-1 text-uppercase fw-bold pay-meta-label">Amount Paid</small>
                                     <span class="fw-bold text-success d-block" id="payAlreadyPaid"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</span>
                                 </div>
                             </div>
                         </div>
                     </div>
-                    <div class="p-4 bg-light">
-                        <div class="row g-3">
-                            <div class="col-12">
+                    <div class="payment-modal-main">
+                        <div class="payment-form-block">
                                 <label class="form-label fw-bold small text-secondary">PAYMENT AMOUNT <span class="text-danger">*</span></label>
-                                <div class="input-group input-group-lg shadow-sm">
+                                <div class="input-group input-group-lg payment-amount-group">
                                     <span class="input-group-text bg-white border-end-0 text-muted pay-input-addon"><?php echo INST_CURRENCY_SYMBOL; ?></span>
                                     <input type="number" step="0.01" name="amount" id="payAmount" class="form-control border-start-0 fw-bold pay-input-field" placeholder="0.00" required data-tour="inv-pay-input">
                                 </div>
@@ -55,8 +54,8 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
                                     <small class="text-muted">Remaining Balance:</small>
                                     <small class="fw-bold text-danger" id="payOutstanding"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</small>
                                 </div>
-                            </div>
-                            <div class="col-12">
+                        </div>
+                        <div class="payment-form-block">
                                 <label class="form-label fw-bold small text-secondary mb-3">SELECT PAYMENT METHOD</label>
                                 <input type="hidden" name="method" id="selectedMethod" value="<?php echo htmlspecialchars($defaultPaymentMethod, ENT_QUOTES, 'UTF-8'); ?>">
                                 <div class="method-grid" data-tour="inv-pay-methods">
@@ -66,11 +65,10 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
                                         </div>
                                     <?php endforeach; ?>
                                 </div>
-                            </div>
                         </div>
                     </div>
-                    <div class="p-4">
-                        <button type="submit" class="btn btn-primary w-100 rounded-pill py-3 fw-bold shadow-lg">
+                    <div class="payment-modal-footer">
+                        <button type="submit" class="btn btn-primary w-100 rounded-pill fw-bold shadow-lg payment-submit-btn">
                             <i class="fas fa-check-circle me-2"></i>CONFIRM &amp; RECORD PAYMENT
                         </button>
                     </div>

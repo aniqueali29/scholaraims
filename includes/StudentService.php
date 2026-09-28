@@ -294,6 +294,7 @@ class StudentService {
         $rawAssignments = $postData['fee_plan_assignments'] ?? null;
         $legacyPlanId = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
         $emailGeneratedInvoices = !empty($postData['email_generated_invoices']);
+        $printGeneratedInvoices = !empty($postData['print_generated_invoices']);
         $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
         $student_image = 'student_default.png';
         $uploadedStudentImage = null;
@@ -780,11 +781,40 @@ class StudentService {
                 }
             }
 
+            $printUrl = null;
+            if ($printGeneratedInvoices && !empty($createdInvoiceIds)) {
+                $tokens = [];
+                $ids = array_values(array_unique(array_map('intval', $createdInvoiceIds)));
+                $placeholders = implode(',', array_fill(0, count($ids), '?'));
+                $types = str_repeat('i', count($ids)) . 'i';
+                $params = array_merge($ids, [$this->institutionId]);
+                $tokStmt = $this->conn->prepare("SELECT token FROM fee_invoices WHERE id IN ($placeholders) AND institution_id = ? ORDER BY id ASC");
+                if ($tokStmt) {
+                    $tokStmt->bind_param($types, ...$params);
+                    $tokStmt->execute();
+                    $tokRes = $tokStmt->get_result();
+                    while ($tokRow = $tokRes->fetch_assoc()) {
+                        if (!empty($tokRow['token'])) {
+                            $tokens[] = (string)$tokRow['token'];
+                        }
+                    }
+                    $tokStmt->close();
+                }
+
+                if (!empty($tokens)) {
+                    require_once __DIR__ . '/url_helpers.php';
+                    $printUrl = count($tokens) > 1
+                        ? getAppBaseUrl() . 'print-bulk-challans?tokens=' . rawurlencode(implode(',', $tokens))
+                        : getAppBaseUrl() . 'print-challan?token=' . rawurlencode($tokens[0]);
+                }
+            }
+
             $statusNote = ($initialStatus === 'pending_payment') ? ' | Status: Pending Payment' : '';
             return [
                 'status' => 'success',
                 'message' => "Student registered successfully! Username: $gen_username | Password: $initial_password{$statusNote}",
                 'student_id' => $student_id,
+                'print_url' => $printUrl,
                 'credentials' => [
                     'student_id' => $student_id,
                     'username' => $gen_username,
@@ -1011,12 +1041,13 @@ class StudentService {
             if (LifecycleFeature::isAvailable($this->conn)) {
                 $updAdmForm = $this->conn->prepare("
                     UPDATE student_admissions
-                    SET admission_form_no = ?, updated_at = NOW()
-                    WHERE student_id = ? AND institution_id = ? AND status = 'active'
+                    SET admission_form_no = ?, roll_number = ?, class_name = ?, section = ?, shift = ?, technology_id = ?, academic_session_id = ?, updated_at = NOW()
+                    WHERE student_id = ? AND institution_id = ?
+                      AND status IN ('active', 'pending_payment', 'pending_confirmation')
                     ORDER BY id DESC LIMIT 1
                 ");
                 if ($updAdmForm) {
-                    $updAdmForm->bind_param("sii", $admission_form_no, $student_id, $this->institutionId);
+                    $updAdmForm->bind_param("sssssiiii", $admission_form_no, $roll_no, $class_name, $section, $shift, $technology_id, $studentSessionId, $student_id, $this->institutionId);
                     $updAdmForm->execute();
                     $updAdmForm->close();
                 }
@@ -1035,7 +1066,8 @@ class StudentService {
                 $updAdmConc = $this->conn->prepare("
                     UPDATE student_admissions
                     SET concession_type = ?, updated_at = NOW()
-                    WHERE student_id = ? AND institution_id = ? AND status = 'active'
+                    WHERE student_id = ? AND institution_id = ?
+                      AND status IN ('active', 'pending_payment', 'pending_confirmation')
                     ORDER BY id DESC LIMIT 1
                 ");
                 if ($updAdmConc) {
@@ -1402,6 +1434,9 @@ class StudentService {
             $del_s = $this->conn->prepare("DELETE FROM students WHERE id = ? AND institution_id = ?");
             $del_s->bind_param("ii", $studentId, $this->institutionId);
             $del_s->execute();
+            if ($del_s->affected_rows !== 1) {
+                throw new Exception("Student was not deleted.");
+            }
             $del_s->close();
 
             if (!empty($student['username'])) {
@@ -1436,8 +1471,32 @@ class StudentService {
 
         $this->conn->begin_transaction();
         try {
-            if ($statusVal === 'active') {
-                $guardSql = "SELECT COUNT(*) AS blocked_count FROM students WHERE id IN ($placeholders) AND institution_id = ? AND status = 'pending_payment'";
+            $scopeSql = "SELECT COUNT(*) AS matched_count FROM students WHERE id IN ($placeholders) AND institution_id = ?";
+            $scopeStmt = $this->conn->prepare($scopeSql);
+            $scopeParams = array_merge($cleanIds, [$this->institutionId]);
+            $scopeStmt->bind_param($types . 'i', ...$scopeParams);
+            $scopeStmt->execute();
+            $matchedCount = (int)($scopeStmt->get_result()->fetch_assoc()['matched_count'] ?? 0);
+            $scopeStmt->close();
+            if ($matchedCount < 1) {
+                throw new Exception('No matching students found for this institution.');
+            }
+
+            if (in_array($statusVal, ['active', 'suspended'], true)) {
+                $guardSql = "SELECT COUNT(*) AS blocked_count
+                             FROM students s
+                             WHERE s.id IN ($placeholders)
+                               AND s.institution_id = ?
+                               AND (
+                                   s.status IN ('pending_payment', 'pending_confirmation')
+                                   OR EXISTS (
+                                       SELECT 1
+                                       FROM student_admissions sa
+                                       WHERE sa.student_id = s.id
+                                         AND sa.institution_id = s.institution_id
+                                         AND sa.status IN ('pending_payment', 'pending_confirmation')
+                                   )
+                               )";
                 $guard = $this->conn->prepare($guardSql);
                 $guardParams = array_merge($cleanIds, [$this->institutionId]);
                 $guard->bind_param($types . 'i', ...$guardParams);
@@ -1445,7 +1504,7 @@ class StudentService {
                 $blockedCount = (int)($guard->get_result()->fetch_assoc()['blocked_count'] ?? 0);
                 $guard->close();
                 if ($blockedCount > 0) {
-                    throw new Exception('Pending payment students cannot be activated before fee collection.');
+                    throw new Exception('Pending admission students cannot be activated or suspended before fee collection and final confirmation.');
                 }
             }
 
@@ -1472,12 +1531,12 @@ class StudentService {
             $u_stmt->execute();
             $u_stmt->close();
 
-            if (in_array($statusVal, ['active', 'pending_payment', 'pending_confirmation'], true)) {
+            if (in_array($statusVal, ['active', 'pending_payment', 'pending_confirmation', 'suspended'], true)) {
                 $sa_sql = "UPDATE student_admissions
                            SET status = ?
                            WHERE student_id IN ($placeholders)
-                             AND institution_id = ?
-                             AND status IN ('active', 'pending_payment', 'pending_confirmation')";
+                              AND institution_id = ?
+                              AND status IN ('active', 'pending_payment', 'pending_confirmation', 'suspended')";
                 $sa_stmt = $this->conn->prepare($sa_sql);
                 $sa_params = array_merge([$statusVal], $cleanIds, [$this->institutionId]);
                 $sa_stmt->bind_param('s' . $types . 'i', ...$sa_params);
@@ -1485,9 +1544,9 @@ class StudentService {
                 $sa_stmt->close();
             }
 
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_STATUS", "Updated status to '$statusVal' for " . count($cleanIds) . " students");
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_STATUS", "Updated status to '$statusVal' for $matchedCount students");
             $this->conn->commit();
-            return ['status' => 'success', 'message' => "Updated status for " . count($cleanIds) . " students."];
+            return ['status' => 'success', 'message' => "Updated status for $matchedCount students."];
         } catch (Throwable $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => 'Bulk update failed: ' . $e->getMessage()];
@@ -1619,6 +1678,9 @@ class StudentService {
             $s_stmt->execute();
             $count = $s_stmt->affected_rows;
             $s_stmt->close();
+            if ($count < 1) {
+                throw new Exception('No selected students were deleted.');
+            }
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_DELETE", "Permanently deleted $count students");
             $this->conn->commit();
@@ -1827,22 +1889,75 @@ class StudentService {
 
         $this->conn->begin_transaction();
         try {
-            $s_stmt = $this->conn->prepare("UPDATE students SET status = ? WHERE id = ? AND institution_id = ?");
-            $s_stmt->bind_param("sii", $newStatus, $studentId, $this->institutionId);
-            $s_stmt->execute();
-            $s_stmt->close();
-
-            $get = $this->conn->prepare("SELECT name, roll_no, username FROM students WHERE id = ?");
-            $get->bind_param("i", $studentId);
+            $get = $this->conn->prepare("
+                SELECT s.name, s.roll_no, s.username, s.status,
+                       (
+                           SELECT sa.status
+                           FROM student_admissions sa
+                           WHERE sa.student_id = s.id
+                             AND sa.institution_id = s.institution_id
+                           ORDER BY (sa.status IN ('active', 'pending_payment', 'pending_confirmation')) DESC, sa.id DESC
+                           LIMIT 1
+                       ) AS admission_status
+                FROM students s
+                WHERE s.id = ? AND s.institution_id = ?
+                FOR UPDATE
+            ");
+            $get->bind_param("ii", $studentId, $this->institutionId);
             $get->execute();
             $student = $get->get_result()->fetch_assoc();
             $get->close();
 
-            if ($student && !empty($student['username'])) {
+            if (!$student) {
+                throw new Exception('Student record not found.');
+            }
+
+            $currentStatus = (string)($student['status'] ?? '');
+            $admissionStatus = (string)($student['admission_status'] ?? '');
+            if ($suspensionType === 'activate' && in_array($admissionStatus, ['pending_payment', 'pending_confirmation'], true)) {
+                throw new Exception('Cannot activate this student before the admission payment/confirmation workflow is complete.');
+            }
+            if ($suspensionType !== 'activate' && (
+                in_array($currentStatus, ['pending_payment', 'pending_confirmation'], true)
+                || in_array($admissionStatus, ['pending_payment', 'pending_confirmation'], true)
+            )) {
+                throw new Exception('Pending admission students cannot be suspended from this tool. Complete or cancel the admission workflow first.');
+            }
+
+            $s_stmt = $this->conn->prepare("UPDATE students SET status = ? WHERE id = ? AND institution_id = ?");
+            $s_stmt->bind_param("sii", $newStatus, $studentId, $this->institutionId);
+            $s_stmt->execute();
+            if ($s_stmt->affected_rows !== 1) {
+                throw new Exception('Student status was not updated. Please refresh and try again.');
+            }
+            $s_stmt->close();
+
+            if (!empty($student['username'])) {
                 $u_stmt = $this->conn->prepare("UPDATE users SET blocked = ?, suspension_reason = ? WHERE username = ? AND institution_id = ?");
                 $u_stmt->bind_param("issi", $isBlocked, $reason, $student['username'], $this->institutionId);
                 $u_stmt->execute();
                 $u_stmt->close();
+            }
+
+            if ($newStatus === 'active') {
+                $sa_stmt = $this->conn->prepare("
+                    UPDATE student_admissions
+                    SET status = 'active', updated_at = NOW()
+                    WHERE student_id = ? AND institution_id = ? AND status = 'suspended'
+                    ORDER BY id DESC LIMIT 1
+                ");
+            } else {
+                $sa_stmt = $this->conn->prepare("
+                    UPDATE student_admissions
+                    SET status = 'suspended', updated_at = NOW()
+                    WHERE student_id = ? AND institution_id = ? AND status = 'active'
+                    ORDER BY id DESC LIMIT 1
+                ");
+            }
+            if ($sa_stmt) {
+                $sa_stmt->bind_param("ii", $studentId, $this->institutionId);
+                $sa_stmt->execute();
+                $sa_stmt->close();
             }
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_SUSPENSION_TOGGLE", "Set account status to '$newStatus' for student " . ($student['name'] ?? $studentId));

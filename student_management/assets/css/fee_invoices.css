@@ -118,16 +118,28 @@
     overflow-wrap: anywhere;
 }
 
+#payModal {
+    overflow: hidden !important;
+}
+
 #payModal .payment-modal-dialog {
     max-width: 600px;
+    height: calc(100dvh - 24px);
+    margin-top: 12px;
+    margin-bottom: 12px;
 }
 
 #payModal .payment-modal {
     border-radius: 18px !important;
+    max-height: 100%;
+}
+
+#payModal .payment-modal-body {
+    overflow-y: auto;
 }
 
 #payModal .payment-modal-header {
-    padding: 20px 28px;
+    padding: 14px 20px;
     border-bottom: 1px solid #edf2f7 !important;
     background: #fff;
 }
@@ -135,7 +147,7 @@
 #payModal .payment-modal-top,
 #payModal .payment-modal-main,
 #payModal .payment-modal-footer {
-    padding: 24px 28px;
+    padding: 16px 20px;
 }
 
 #payModal .payment-modal-top {
@@ -146,8 +158,8 @@
 #payModal .payment-student-strip {
     display: flex;
     align-items: center;
-    gap: 14px;
-    margin-bottom: 18px;
+    gap: 12px;
+    margin-bottom: 12px;
     min-width: 0;
 }
 
@@ -156,9 +168,9 @@
 }
 
 #payModal .pay-avatar-badge {
-    width: 52px;
-    height: 52px;
-    flex: 0 0 52px;
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
 }
 
 #payModal .pay-student-name {
@@ -174,7 +186,7 @@
 
 #payModal .payment-summary-tile {
     min-width: 0;
-    padding: 14px 16px;
+    padding: 10px 12px;
     border: 1px solid #e2e8f0;
     border-radius: 12px;
     background: #f8fafc;
@@ -204,7 +216,7 @@
 
 #payModal .payment-modal-main {
     display: grid;
-    gap: 18px;
+    gap: 14px;
     background: #f8fafc;
 }
 
@@ -224,7 +236,7 @@
 
 #payModal .pay-input-addon,
 #payModal .pay-input-field {
-    height: 54px;
+    height: 48px;
     border: 0 !important;
     background: #fff;
 }
@@ -272,7 +284,7 @@
 }
 
 #payModal .method-card {
-    min-height: 96px;
+    min-height: 76px;
     padding: 14px 10px;
     border-radius: 14px;
 }
@@ -290,7 +302,9 @@
 }
 
 #payModal .payment-submit-btn {
-    min-height: 54px;
+    min-height: 48px;
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
     box-shadow: 0 12px 24px rgba(37, 99, 235, 0.22) !important;
 }
 

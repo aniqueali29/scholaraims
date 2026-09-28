@@ -340,31 +340,6 @@
               });
       }
       
-      // Theme Toggle Logic
-      const themeToggle = document.getElementById('theme-toggle');
-      const themeIcon = document.getElementById('theme-icon');
-      
-      let currentTheme = localStorage.getItem('scholaraims_theme') || 'light';
-      document.documentElement.setAttribute('data-theme', currentTheme);
-      updateThemeIcon(currentTheme);
-
-      if (themeToggle) {
-          themeToggle.addEventListener('click', () => {
-              currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
-              document.documentElement.setAttribute('data-theme', currentTheme);
-              localStorage.setItem('scholaraims_theme', currentTheme);
-              updateThemeIcon(currentTheme);
-          });
-      }
-
-      function updateThemeIcon(theme) {
-          if (theme === 'light') {
-              themeIcon.className = 'fas fa-moon';
-          } else {
-              themeIcon.className = 'fas fa-sun';
-          }
-      }
-
       function executeScripts(container) {
           const scripts = container.querySelectorAll("script");
           const nonce = document.querySelector('script[nonce]')?.nonce || '';

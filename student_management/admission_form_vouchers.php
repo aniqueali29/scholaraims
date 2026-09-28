@@ -43,6 +43,7 @@ unset($_SESSION['admission_form_voucher_notice']);
 $currentUserEmail = (string)($_SESSION['email'] ?? $_SESSION['username'] ?? 'system');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $wantsJson = (string)($_POST['response_format'] ?? '') === 'json';
     $tokenOk = !empty($_POST['csrf_token']) && hash_equals($_SESSION['csrf_token'], (string)$_POST['csrf_token']);
     if (!$tokenOk) {
         $notice = ['status' => 'error', 'message' => 'Invalid security token. Please refresh and try again.'];
@@ -68,6 +69,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($action === 'mark_paid') {
             $notice = ['status' => 'error', 'message' => 'Please collect admission form fees from Admission > Collect Fees.'];
         }
+    }
+    if ($wantsJson) {
+        header('Content-Type: application/json');
+        echo json_encode($notice ?: ['status' => 'error', 'message' => 'No action was performed.']);
+        exit;
     }
     $_SESSION['admission_form_voucher_notice'] = $notice;
     header('Location: admission_form_vouchers.php');
@@ -342,6 +348,9 @@ if (empty($_GET['ajax'])):
                             <td>
                                 <div><?php echo htmlspecialchars(date('M d, Y', strtotime((string)$row['issue_date'])), ENT_QUOTES, 'UTF-8'); ?></div>
                                 <div class="small text-muted">Due <?php echo htmlspecialchars(date('M d, Y', strtotime((string)$row['due_date'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php if ($status === 'paid' && !empty($row['paid_at'])): ?>
+                                    <div class="small text-success">Paid <?php echo htmlspecialchars(date('M d, Y h:i A', strtotime((string)$row['paid_at'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php endif; ?>
                             </td>
                             <td class="text-end fw-bold"><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)$row['amount'], 2); ?></td>
                             <td>

@@ -81,6 +81,26 @@
 
     syncPreviousAcademicRecordState();
 
+    function bindPercentageAutoCalc(obtainedId, totalId, targetId) {
+        const obtained = document.getElementById(obtainedId);
+        const total = document.getElementById(totalId);
+        const target = document.getElementById(targetId);
+        if (!obtained || !total || !target) return;
+
+        const update = function () {
+            const obtainedValue = Number(obtained.value);
+            const totalValue = Number(total.value);
+            if (!Number.isFinite(obtainedValue) || !Number.isFinite(totalValue) || totalValue <= 0) return;
+            target.value = ((obtainedValue / totalValue) * 100).toFixed(2).replace(/\.?0+$/, '');
+        };
+
+        obtained.addEventListener('input', update);
+        total.addEventListener('input', update);
+        update();
+    }
+
+    bindPercentageAutoCalc('create_ssc_marks_obtained', 'create_ssc_total_marks', 'create_ssc_grade');
+
     function selectFirstRealOption(select) {
         if (!select || select.value) return;
         const first = Array.from(select.options).find(opt => opt.value && !opt.disabled && !opt.hidden);
@@ -1272,6 +1292,8 @@
             const originalBtnHtml = submitBtn.innerHTML;
             submitBtn.disabled = true;
             submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Registering...';
+            const shouldPrintGenerated = !!form.querySelector('input[name="print_generated_invoices"]:checked');
+            const printWindow = shouldPrintGenerated ? window.open('', 'scholaraims_generated_invoices') : null;
 
             const formData = new FormData(form);
 
@@ -1314,6 +1336,11 @@
                     if (typeof showToast === 'function') {
                         showToast(data.message, 'success');
                     }
+                    if (printWindow && data.print_url) {
+                        printWindow.location.href = data.print_url;
+                    } else if (printWindow) {
+                        printWindow.close();
+                    }
                     // Redirect to students list
                     if (typeof window.loadModule === 'function') {
                         window.loadModule('students.php');
@@ -1321,12 +1348,14 @@
                         window.location.href = 'students';
                     }
                 } else {
+                    if (printWindow) printWindow.close();
                     submitBtn.disabled = false;
                     submitBtn.innerHTML = originalBtnHtml;
                     showFeedback(data.message || 'An error occurred while creating the student.', true);
                 }
             })
             .catch(err => {
+                if (printWindow) printWindow.close();
                 submitBtn.disabled = false;
                 submitBtn.innerHTML = originalBtnHtml;
                 showFeedback('Failed to register student: ' + err.message, true);

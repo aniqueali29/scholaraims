@@ -257,6 +257,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'message'      => $res['message'],
                 'credentials'  => $res['credentials'] ?? null,
                 'student_id'   => $res['student_id'] ?? null,
+                'print_url'    => $res['print_url'] ?? null,
                 'redirect_url' => $res['status'] === 'success' ? 'students' : null
             ]);
             exit;
