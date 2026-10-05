@@ -3,46 +3,20 @@
  * ScholarAIMS - Role-Based Access Control (RBAC) & Authority Permissions Service
  * 
  * Manages institutional authority roles, system role auto-seeding & permission syncing,
- * 24-module permission matrix validation, custom role lifecycle, default designations, and audit logging.
+ * permission matrix validation, custom role lifecycle, default designations, and audit logging.
  */
 
 require_once __DIR__ . '/app_context.php';
 require_once __DIR__ . '/DesignationService.php';
+require_once __DIR__ . '/RolePermissionCatalog.php';
 
 class RoleService {
 
     /**
-     * Canonical 24-module key-to-label catalog.
+     * Canonical permission key-to-label catalog.
      */
     public static function getModuleCatalog(): array {
-        return [
-            'students'              => 'Students',
-            'attendance'            => 'Attendance (Includes Scanning)',
-            'edit_past_attendance'  => 'Edit Past Attendance (Action)',
-            'performance'           => 'Performance',
-            'homework'              => 'Homework',
-            'online_classes'        => 'Online Classes', 
-            'quizzes'               => 'Quizzes',
-            'registration_form'     => 'Online Admission Form',
-            'registration_records'  => 'Admission Records',
-            'admit_card_builder'    => 'Admit Card Builder',
-            'id_card_builder'       => 'Student ID Cards',
-            'library'               => 'Library Management',
-            'finance'               => 'Fee & Expense Management',
-            'fee_invoices'          => 'Fee Invoices',
-            'departments'           => 'Departments',
-            'manage_classes'        => 'Manage Classes',
-            'subjects'              => 'Subjects',
-            'timetable'             => 'Timetable',
-            'announcements'         => 'Announcements & SMS Logs',
-            'institution_profile'   => 'Institution Profile',
-            'staff_management'      => 'Staff Management',
-            'module_management'     => 'Module Configuration',
-            'audit_logs'            => 'Audit Logs',
-            'sms_monitoring'        => 'SMS Monitoring Console',
-            'student_credentials'   => 'Student Credentials & Passwords',
-            'override_seat_capacity'=> 'Override Program Seat Capacity (Action)'
-        ];
+        return RolePermissionCatalog::MODULES;
     }
 
     /**
@@ -53,19 +27,10 @@ class RoleService {
     }
 
     /**
-     * 8 System Roles definitions & default permissions + suggested official designations.
+     * System role definitions, default permissions, and suggested official designations.
      */
     public static function getSystemRolesMap(): array {
-        return [
-            'admin'       => ['name' => 'Admin', 'perms' => 'all', 'default_designation' => 'Administrator'],
-            'principal'   => ['name' => 'Principal', 'perms' => 'all', 'default_designation' => 'Principal'],
-            'teacher'     => ['name' => 'Teacher', 'perms' => 'students,attendance,homework,performance,online_classes,quizzes', 'default_designation' => 'Teacher / Lecturer'],
-            'staff'       => ['name' => 'Staff', 'perms' => 'students,attendance', 'default_designation' => 'Office Staff'],
-            'hod'         => ['name' => 'HOD', 'perms' => 'students,attendance,manage_classes,subjects', 'default_designation' => 'Head of Department'],
-            'coordinator' => ['name' => 'Coordinator', 'perms' => 'students,attendance,timetable,subjects', 'default_designation' => 'Program Coordinator'],
-            'accountant'  => ['name' => 'Accountant', 'perms' => 'finance,fee_invoices,audit_logs', 'default_designation' => 'Accountant'],
-            'operator'    => ['name' => 'Operator', 'perms' => 'students,attendance,registration_records', 'default_designation' => 'Data Entry Operator']
-        ];
+        return RolePermissionCatalog::systemRoles();
     }
 
     /**

@@ -102,12 +102,13 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
                 </div>
             </div>
             <div class="module-content">
-                <p class="module-desc">Enter your license key to unlock real-time parent notifications and automated SMS alerts.</p>
+                <p class="module-desc">Enter the license key and one-time activation secret issued with your add-on.</p>
             </div>
             <div class="addon-license-controls mt-auto pt-2">
                 <label class="visually-hidden" for="smsAddonLicenseKey">Pro SMS license key</label>
-                <div class="input-group input-group-sm">
-                    <input type="text" id="smsAddonLicenseKey" class="form-control form-control-sm" maxlength="96" autocomplete="off" placeholder="Enter Pro SMS license key" aria-label="Pro SMS license key">
+                <div class="d-grid gap-2">
+                    <input type="text" id="smsAddonLicenseKey" class="form-control form-control-sm" maxlength="96" autocomplete="off" placeholder="License key" aria-label="Pro SMS license key">
+                    <input type="password" id="smsAddonActivationToken" class="form-control form-control-sm" maxlength="128" autocomplete="one-time-code" placeholder="Activation secret" aria-label="Pro SMS activation secret">
                     <button type="button" class="btn btn-primary btn-sm" data-module-action="activate-sms-addon">Activate</button>
                 </div>
             </div>

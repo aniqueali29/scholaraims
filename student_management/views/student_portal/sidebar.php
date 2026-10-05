@@ -69,9 +69,10 @@
             </a>
         </li>
         <li class="nav-item">
-            <a class="nav-link" href="#announcements">
+            <a class="nav-link portal-announcements-link" href="#announcements">
                 <i class="mdi mdi-bullhorn-outline menu-icon"></i>
                 <span class="menu-title">Announcements</span>
+                <span class="portal-sidebar-badge badge<?php echo $studentAnnouncementUnreadCount > 0 ? '' : ' d-none'; ?>"><?php echo min(99, $studentAnnouncementUnreadCount); ?></span>
             </a>
         </li>
         <li class="nav-item">

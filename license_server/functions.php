@@ -186,11 +186,15 @@ function license_server_consume_recovery_code(mysqli $conn, int $adminId, array 
 }
 
 function license_server_complete_login(mysqli $conn, array $admin, string $method): void {
+    $role = (string)($admin['role'] ?? '');
+    if (!in_array($role, ['owner', 'admin', 'support'], true)) {
+        throw new RuntimeException('Invalid license-server administrator role.');
+    }
     session_regenerate_id(true);
     $_SESSION['l_admin_logged_in'] = true;
     $_SESSION['l_admin_id'] = (int)$admin['id'];
     $_SESSION['l_admin_email'] = $admin['email'];
-    $_SESSION['l_admin_role'] = in_array($admin['role'] ?? '', ['owner', 'admin', 'support'], true) ? $admin['role'] : 'owner';
+    $_SESSION['l_admin_role'] = $role;
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     $_SESSION['l_admin_last_activity'] = time();
     unset($_SESSION['l_2fa_pending_admin_id'], $_SESSION['l_2fa_pending_started_at']);
@@ -309,9 +313,13 @@ function check_admin_auth() {
             header("Location: login.php?deactivated=1");
             exit;
         }
-        $_SESSION['l_admin_role'] = in_array($row['role'] ?? '', ['owner', 'admin', 'support'], true)
-            ? $row['role']
-            : 'owner';
+        if (!in_array($row['role'] ?? '', ['owner', 'admin', 'support'], true)) {
+            $_SESSION = [];
+            session_destroy();
+            header('Location: login.php?invalid_role=1');
+            exit;
+        }
+        $_SESSION['l_admin_role'] = $row['role'];
 
         $currentPage = basename((string)($_SERVER['PHP_SELF'] ?? ''));
         if (license_server_two_factor_required($l_conn) && (int)($row['two_factor_enabled'] ?? 0) !== 1
@@ -331,7 +339,7 @@ function check_admin_auth() {
 function license_server_current_role(): string {
     return in_array($_SESSION['l_admin_role'] ?? '', ['owner', 'admin', 'support'], true)
         ? $_SESSION['l_admin_role']
-        : 'owner';
+        : '';
 }
 
 function license_server_require_role(array $allowedRoles): void {

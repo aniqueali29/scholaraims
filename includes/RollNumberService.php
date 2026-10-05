@@ -40,6 +40,17 @@ class RollNumberService {
         return is_array($map) ? $map : $defaults;
     }
 
+    public function resolveSessionId(int $requestedSessionId, ?int $fallbackSessionId = null): ?int {
+        if ($requestedSessionId <= 0) return $fallbackSessionId;
+        $stmt = $this->conn->prepare('SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1');
+        if (!$stmt) return $fallbackSessionId;
+        $stmt->bind_param('ii', $requestedSessionId, $this->institutionId);
+        $stmt->execute();
+        $found = (bool)$stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $found ? $requestedSessionId : $fallbackSessionId;
+    }
+
     private function normalizeShiftTemplateMap($value, string $fallbackTemplate): string {
         $map = is_array($value) ? $value : json_decode((string)$value, true);
         if (!is_array($map)) {
@@ -444,8 +455,8 @@ class RollNumberService {
                 $currentSeq = $seqRow ? intval($seqRow['current_seq']) : 0;
             }
 
-            $scanSeq = max($startingSeq, $currentSeq + 1);
-            $scanLimit = $scanSeq + $maxScanDistance;
+            $scanSeq = $startingSeq;
+            $scanLimit = max($startingSeq, $currentSeq + 1) + $maxScanDistance;
             while ($scanSeq <= $scanLimit) {
                 $seqStr = (string)$scanSeq;
                 $tokens['SEQ']      = $padding > 1 ? str_pad($seqStr, $padding, '0', STR_PAD_LEFT) : $seqStr;

@@ -286,6 +286,54 @@
     padding: var(--sa-modal-body-y) var(--sa-modal-body-x);
 }
 
+#copyModal .copy-timetable-dialog {
+    width: min(900px, calc(100vw - 32px));
+    max-width: 900px;
+    max-height: calc(100dvh - 32px);
+    margin: 16px auto;
+}
+
+#copyModal .modal-card {
+    max-height: calc(100dvh - 32px);
+    display: flex;
+    flex-direction: column;
+}
+
+#copyModal .modal-header-clean {
+    flex: 0 0 auto;
+}
+
+#copyModal .copy-timetable-form {
+    min-height: 0;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+}
+
+#copyModal .modal-body-clean {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+#copyModal .copy-timetable-footer {
+    flex: 0 0 auto;
+}
+
+@media (max-width: 575.98px) {
+    #copyModal .copy-timetable-dialog {
+        width: calc(100vw - 16px);
+        max-height: calc(100dvh - 16px);
+        margin: 8px auto;
+    }
+
+    #copyModal .modal-card {
+        max-height: calc(100dvh - 16px);
+    }
+}
+
 .modal-footer-clean {
     padding: var(--sa-modal-footer-y) var(--sa-modal-footer-x);
     background: var(--sa-control-bg-soft);

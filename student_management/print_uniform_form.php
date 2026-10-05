@@ -8,14 +8,17 @@ require_once __DIR__ . '/../includes/session_config.php';
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/security.php';
 require_once __DIR__ . '/../includes/app_context.php';
+require_once __DIR__ . '/../includes/StudentService.php';
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institutionId = (int)$institution['id'];
 
-if (!checkPermission('students') && !checkPermission('registration_records')) {
+$role = strtolower((string)($_SESSION['role'] ?? ''));
+$canPrintAdmissionForm = checkPermission('admission_lifecycle') || in_array($role, ['admin', 'super_admin'], true);
+if (!$canPrintAdmissionForm) {
     http_response_code(403);
-    die('Access Denied: Student permission required.');
+    die('Access Denied: Admission permission required.');
 }
 
 $studentId = (int)($_GET['student_id'] ?? 0);
@@ -24,48 +27,8 @@ if ($studentId <= 0) {
     die('Invalid student.');
 }
 
-$stmt = $conn->prepare("
-    SELECT s.id, s.name, s.father_name, s.phone, s.parent_phone, s.class_name, s.section,
-            s.roll_no, s.admission_form_no, s.shift,
-           s.status AS student_status,
-           COALESCE(sa.roll_number, s.roll_no) AS admission_roll,
-           COALESCE(sa.class_name, s.class_name) AS admission_class,
-           COALESCE(sa.section, s.section) AS admission_section,
-           COALESCE(sa.shift, s.shift) AS admission_shift,
-           t.name AS technology_name,
-           fi.consumer_number AS voucher_no,
-           COALESCE(fp.payment_date, DATE(fi.created_at)) AS order_date
-    FROM students s
-    LEFT JOIN student_admissions sa ON sa.id = (
-        SELECT sa2.id
-        FROM student_admissions sa2
-        WHERE sa2.student_id = s.id AND sa2.institution_id = s.institution_id
-        ORDER BY (sa2.status = 'active') DESC, sa2.id DESC
-        LIMIT 1
-    )
-    LEFT JOIN technologies t ON t.id = COALESCE(sa.technology_id, s.technology_id)
-        AND EXISTS (SELECT 1 FROM departments d WHERE d.id = t.dept_id AND d.institution_id = s.institution_id)
-    LEFT JOIN fee_invoices fi ON fi.id = (
-        SELECT fi2.id
-        FROM fee_invoices fi2
-        WHERE fi2.student_id = s.id AND fi2.institution_id = s.institution_id AND fi2.status = 'paid'
-        ORDER BY fi2.id ASC
-        LIMIT 1
-    )
-    LEFT JOIN fee_payments fp ON fp.id = (
-        SELECT fp2.id
-        FROM fee_payments fp2
-        WHERE fp2.invoice_id = fi.id AND fp2.institution_id = s.institution_id AND fp2.status = 'captured'
-        ORDER BY fp2.payment_date ASC, fp2.id ASC
-        LIMIT 1
-    )
-    WHERE s.id = ? AND s.institution_id = ?
-    LIMIT 1
-");
-$stmt->bind_param('ii', $studentId, $institutionId);
-$stmt->execute();
-$student = $stmt->get_result()->fetch_assoc();
-$stmt->close();
+$activeSessionId = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
+$student = (new StudentService($conn, $institutionId, $activeSessionId))->getUniformFormData($studentId);
 
 if (!$student) {
     http_response_code(404);

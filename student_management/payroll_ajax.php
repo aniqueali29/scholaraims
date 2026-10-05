@@ -20,9 +20,8 @@ $institution    = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 $user_role      = $_SESSION['role'] ?? '';
 
-// Restrict access to Admins and Accountants
-$allowedRoles = ['admin', 'institution_admin', 'accountant'];
-if (!in_array($user_role, $allowedRoles, true)) {
+$canManagePayroll = checkPermission('payroll');
+if (!$canManagePayroll) {
     http_response_code(403);
     exit(json_encode(['status' => 'error', 'message' => 'Access Denied: Insufficient permissions for payroll.']));
 }

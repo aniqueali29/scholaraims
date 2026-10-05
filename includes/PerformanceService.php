@@ -12,6 +12,7 @@ require_once(__DIR__ . '/app_context.php');
 require_once(__DIR__ . '/performance_helper.php');
 require_once(__DIR__ . '/GradingEngine.php');
 require_once(__DIR__ . '/AttachmentService.php');
+require_once(__DIR__ . '/AcademicClassService.php');
 
 class PerformanceService {
     private static array $tableExistsCache = [];
@@ -297,25 +298,24 @@ class PerformanceService {
             }
 
             // Classes
-            $class_query = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status='active'";
-            $c_params = [$institution_id];
-            $c_types = "i";
-
-            if (($institution['active_session_id'] ?? 0) != -1) {
-                $class_query .= " AND session_id = ?";
-                $c_params[] = (int)$institution['active_session_id'];
-                $c_types .= "i";
-            }
-            $class_query .= " ORDER BY class_name ASC LIMIT 100";
-
-            if ($stmt = $conn->prepare($class_query)) {
-                $stmt->bind_param($c_types, ...$c_params);
-                $stmt->execute();
-                $res = $stmt->get_result();
-                while ($res && $row = $res->fetch_assoc()) {
-                    $classes[] = $row['class_name'];
+            $configured = (new AcademicClassService($conn, $institution_id))->getActiveClasses();
+            $classes = array_column($configured, 'class_name');
+            if (!$classes) {
+                $class_query = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status='active'";
+                $c_params = [$institution_id];
+                $c_types = 'i';
+                if (($institution['active_session_id'] ?? 0) != -1) {
+                    $class_query .= ' AND session_id = ?';
+                    $c_params[] = (int)$institution['active_session_id'];
+                    $c_types .= 'i';
                 }
-                $stmt->close();
+                $class_query .= ' ORDER BY class_name ASC LIMIT 100';
+                if ($stmt = $conn->prepare($class_query)) {
+                    $stmt->bind_param($c_types, ...$c_params);
+                    $stmt->execute();
+                    $classes = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'class_name');
+                    $stmt->close();
+                }
             }
 
             // Sections
@@ -1426,27 +1426,29 @@ class PerformanceService {
         }
         
         // 1. Fetch Classes
-        $classes = [];
-        $class_query = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status='active'";
-        $c_params = [$institutionId];
-        $c_types = "i";
-        if ($session_id != -1) {
-            $class_query .= " AND session_id = ?";
-            $c_params[] = $session_id;
-            $c_types .= "i";
-        }
-        if ($tech_id > 0) {
-            $class_query .= " AND technology_id = ?";
-            $c_params[] = $tech_id;
-            $c_types .= "i";
-        }
-        $class_query .= " ORDER BY class_name ASC";
-        if ($stmt = $conn->prepare($class_query)) {
-            $stmt->bind_param($c_types, ...$c_params);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) $classes[] = $row['class_name'];
-            $stmt->close();
+        $configured = (new AcademicClassService($conn, $institutionId))->getActiveClasses();
+        $classes = array_column($configured, 'class_name');
+        if (!$classes) {
+            $class_query = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status='active'";
+            $c_params = [$institutionId];
+            $c_types = 'i';
+            if ($session_id != -1) {
+                $class_query .= ' AND session_id = ?';
+                $c_params[] = $session_id;
+                $c_types .= 'i';
+            }
+            if ($tech_id > 0) {
+                $class_query .= ' AND technology_id = ?';
+                $c_params[] = $tech_id;
+                $c_types .= 'i';
+            }
+            $class_query .= ' ORDER BY class_name ASC';
+            if ($stmt = $conn->prepare($class_query)) {
+                $stmt->bind_param($c_types, ...$c_params);
+                $stmt->execute();
+                $classes = array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'class_name');
+                $stmt->close();
+            }
         }
 
         // 2. Fetch Sections

@@ -55,6 +55,7 @@ $profilePic = $portalService->getStudentAvatarUrl($student, $u_email, (int)$_SES
 $notificationService = new StudentNotificationService($conn, $institution_id);
 $studentNotifications = $student_id ? $notificationService->getForStudent((int)$student_id) : [];
 $studentNotificationUnreadCount = $student_id ? $notificationService->getUnreadCount((int)$student_id) : 0;
+$studentAnnouncementUnreadCount = $student_id ? $notificationService->getUnreadCountBySource((int)$student_id, 'announcement') : 0;
 
 // 6. Resolve Branding Logos
 $base_url = rtrim(getAppBaseUrl(), '/');
@@ -99,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $minLen = (int)($credSettings['min_password_length'] ?? 6);
 
         if (!$forcePasswordChange && empty($credSettings['allow_portal_self_service'])) {
-            $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'Student self-service password updates are disabled by the institution administrator.'];
+            $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'Student self-service password updates are disabled by the Super Admin.'];
         } elseif (!$forcePasswordChange && (!$currentPasswordLoaded || !password_verify($currentPassInput, $currentPasswordHash))) {
             $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'Your current password was incorrect. Please try again.'];
         } elseif (strlen($newPass) < $minLen) {

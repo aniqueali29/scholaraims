@@ -56,16 +56,17 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                                 </div>
                             </div>
                         </div>
-                        <div class="class-map-actions">
-                            <button type="button" class="btn-action-dim class-add-section-btn js-btn-add-section" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" title="Add Section">
-                                <i class="fas fa-plus" style="font-size: 0.75rem;"></i>
+                        <div class="dropdown class-action-menu">
+                            <button type="button" class="btn-action-dim" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="Class actions" aria-label="Actions for <?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>">
+                                <i class="fas fa-ellipsis-h"></i>
                             </button>
-                            <button type="button" class="btn-action-dim edit-btn js-btn-rename-class" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" title="Rename Class">
-                                <i class="fas fa-pencil-alt" style="font-size: 0.75rem;"></i>
-                            </button>
-                            <button type="button" class="btn-action-dim danger-btn js-btn-remove-class" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" title="Remove Class">
-                                <i class="fas fa-trash-alt" style="font-size: 0.75rem;"></i>
-                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end class-action-dropdown shadow-sm">
+                                <li><button type="button" class="dropdown-item js-btn-manage-sections" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-users"></i>Manage Student Sections</button></li>
+                                <li><button type="button" class="dropdown-item js-btn-add-section" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-plus"></i>Add Section</button></li>
+                                <li><button type="button" class="dropdown-item js-btn-rename-class" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-pencil-alt"></i>Rename Class</button></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><button type="button" class="dropdown-item text-danger js-btn-remove-class" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-trash-alt"></i>Remove Class</button></li>
+                            </ul>
                         </div>
                     </div>
                     <?php if (empty($mappedSections)): ?>
@@ -88,13 +89,15 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                                             <span><?php echo (int)($sectionInfo['student_count'] ?? 0); ?> Students</span>
                                         </div>
                                     </div>
-                                    <div class="class-map-actions">
-                                        <button type="button" class="btn-action-dim section-btn edit-btn js-btn-rename-section flex-shrink-0" data-section-name="<?php echo htmlspecialchars($sectionName, ENT_QUOTES, 'UTF-8'); ?>" title="Rename Section Across Classes">
-                                            <i class="fas fa-pencil-alt" style="font-size: 0.75rem;"></i>
+                                    <div class="dropdown class-action-menu">
+                                        <button type="button" class="btn-action-dim" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="Section actions" aria-label="Actions for <?php echo htmlspecialchars($sectionLabel, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <i class="fas fa-ellipsis-h"></i>
                                         </button>
-                                        <button type="button" class="btn-action-dim danger-btn js-btn-remove-section flex-shrink-0" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" data-section-name="<?php echo htmlspecialchars($sectionName, ENT_QUOTES, 'UTF-8'); ?>" title="Remove Section">
-                                            <i class="fas fa-trash-alt" style="font-size: 0.75rem;"></i>
-                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end class-action-dropdown shadow-sm">
+                                            <li><button type="button" class="dropdown-item js-btn-rename-section" data-section-name="<?php echo htmlspecialchars($sectionName, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-pencil-alt"></i>Rename Section</button></li>
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li><button type="button" class="dropdown-item text-danger js-btn-remove-section" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" data-section-name="<?php echo htmlspecialchars($sectionName, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-trash-alt"></i>Remove Section</button></li>
+                                        </ul>
                                     </div>
                                 </div>
                             <?php endforeach; ?>

@@ -17,9 +17,9 @@ if (!isset($_SESSION['role'])) {
     die(json_encode(['success' => false, 'message' => 'Session expired. Please login again.']));
 }
 
-if (!in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'], true)) {
+if (!in_array($_SESSION['role'] ?? '', ['super_admin'], true)) {
     http_response_code(403);
-    die(json_encode(['success' => false, 'message' => 'Unauthorized: Only Institution Administrators can manage authority roles and designations.']));
+    die(json_encode(['success' => false, 'message' => 'Unauthorized: Only Super Administrators can manage authority roles and designations.']));
 }
 
 $institution_id = (int)($_SESSION['institution_id'] ?? 0);

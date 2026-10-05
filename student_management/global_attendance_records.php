@@ -27,7 +27,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
 // 3. Permission Check
-if (!checkPermission('attendance')) {
+if (!checkPermission('attendance_scan_records') && !checkPermission('attendance')) {
     echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div>";
     exit;
 }

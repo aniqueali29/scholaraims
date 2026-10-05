@@ -22,6 +22,9 @@
 
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/TimetableService.php';
+require_once __DIR__ . '/../includes/HomeworkService.php';
+require_once __DIR__ . '/../includes/OnlineClassService.php';
+require_once __DIR__ . '/../includes/AttendanceService.php';
 
 function tt_scope_assert(bool $condition, string $message): void {
     if (!$condition) {
@@ -43,25 +46,39 @@ $created_users        = [];
 $created_subjects     = [];
 $created_timetables   = [];
 $created_sessions     = [];
+$created_classes      = [];
 $testExitCode         = 0;
 
 try {
     // -------------------------------------------------------------------------
     // 1. Setup Institutions A & B
     // -------------------------------------------------------------------------
-    $instRes = $conn->query("SELECT id FROM institutions ORDER BY id LIMIT 2");
-    $instRows = $instRes->fetch_all(MYSQLI_ASSOC);
-    if (count($instRows) < 2) {
-        $conn->query("INSERT INTO institutions (name, code, status) VALUES ('DEV_TEST_INST_B', 'DTIB', 'active')");
-        $instB_id = (int)$conn->insert_id;
-        $created_institutions[] = $instB_id;
-        $instA_id = (int)$instRows[0]['id'];
-    } else {
-        $instA_id = (int)$instRows[0]['id'];
-        $instB_id = (int)$instRows[1]['id'];
-    }
-
     $suffix = strtoupper(bin2hex(random_bytes(4)));
+    $institutionStmt = $conn->prepare(
+        "INSERT INTO institutions
+         (institution_name, institution_code, email, approval_status, is_demo)
+         VALUES (?, ?, ?, 'approved', 1)"
+    );
+    tt_scope_assert((bool)$institutionStmt, 'Dedicated test institution statement must be prepared.');
+
+    $institutionAName = "DEV_TEST_INST_A_$suffix";
+    $institutionACode = "DTIA_$suffix";
+    $institutionAEmail = "dev_test_inst_a_$suffix@example.invalid";
+    $institutionStmt->bind_param('sss', $institutionAName, $institutionACode, $institutionAEmail);
+    tt_scope_assert($institutionStmt->execute(), 'Dedicated institution A must be created.');
+    $instA_id = (int)$institutionStmt->insert_id;
+    $created_institutions[] = $instA_id;
+
+    $institutionBName = "DEV_TEST_INST_B_$suffix";
+    $institutionBCode = "DTIB_$suffix";
+    $institutionBEmail = "dev_test_inst_b_$suffix@example.invalid";
+    $institutionStmt->bind_param('sss', $institutionBName, $institutionBCode, $institutionBEmail);
+    tt_scope_assert($institutionStmt->execute(), 'Dedicated institution B must be created.');
+    $instB_id = (int)$institutionStmt->insert_id;
+    $created_institutions[] = $instB_id;
+    $institutionStmt->close();
+
+    tt_scope_assert($instA_id > 1 && $instB_id > 1, 'Regression fixtures must never use the primary customer institution.');
 
     // -------------------------------------------------------------------------
     // 2. Setup Departments and Technologies
@@ -183,6 +200,12 @@ try {
     // 4. Setup Subjects
     // -------------------------------------------------------------------------
     $className = "DEV_TEST_CLASS_$suffix";
+    $classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)");
+    $classStmt->bind_param('is', $instA_id, $className);
+    $classStmt->execute();
+    $created_classes[] = (int)$classStmt->insert_id;
+    $classStmt->close();
+
     $subStmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id, teacher_id, is_archived) VALUES (?, ?, ?, ?, ?, ?, 0)");
 
     // Subj 1: Inst A, Tech 1, Teacher T1
@@ -218,61 +241,8 @@ try {
     $subStmt->close();
 
     // -------------------------------------------------------------------------
-    // 5. Setup Timetable Rows
+    // 5. Setup Active Session and Timetable Rows
     // -------------------------------------------------------------------------
-    $ttStmt = $conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, section, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time) VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-
-    // Slot 1: Pure Tech 1 (timetable tech = Tech 1, subject = Subj 1, staff = User T1)
-    $isBreak0 = 0;
-    $emptyBreak = '';
-    $dayMon = 'Monday';
-    $t9 = '09:00:00'; $t10 = '10:00:00';
-    $ttStmt->bind_param("issiiisssss", $instA_id, $className, $secA, $subj1_id, $tech1_id, $isBreak0, $emptyBreak, $userT1_id, $dayMon, $t9, $t10);
-    $ttStmt->execute();
-    $slot1_id = (int)$ttStmt->insert_id;
-    $created_timetables[] = $slot1_id;
-
-    // Slot 2: Pure Tech 2 (timetable tech = Tech 2, subject = Subj 2, staff = User T2)
-    $t10_00 = '10:00:00'; $t11 = '11:00:00';
-    $ttStmt->bind_param("issiiisssss", $instA_id, $className, $secA, $subj2_id, $tech2_id, $isBreak0, $emptyBreak, $userT2_id, $dayMon, $t10_00, $t11);
-    $ttStmt->execute();
-    $slot2_id = (int)$ttStmt->insert_id;
-    $created_timetables[] = $slot2_id;
-
-    // Slot Mismatch 1: timetable tech = 0 (common), but subject_id = Subj 2 (Tech 2 subject)
-    $t11_00 = '11:00:00'; $t12 = '12:00:00';
-    $ttStmt->bind_param("issiiisssss", $instA_id, $className, $secA, $subj2_id, $zeroTech, $isBreak0, $emptyBreak, $userT2_id, $dayMon, $t11_00, $t12);
-    $ttStmt->execute();
-    $slotMismatch1_id = (int)$ttStmt->insert_id;
-    $created_timetables[] = $slotMismatch1_id;
-
-    // Slot Mismatch 2: timetable tech = Tech 2, but subject_id = Subj 1 (Tech 1 subject)
-    $t12_00 = '12:00:00'; $t13 = '13:00:00';
-    $ttStmt->bind_param("issiiisssss", $instA_id, $className, $secA, $subj1_id, $tech2_id, $isBreak0, $emptyBreak, $userT1_id, $dayMon, $t12_00, $t13);
-    $ttStmt->execute();
-    $slotMismatch2_id = (int)$ttStmt->insert_id;
-    $created_timetables[] = $slotMismatch2_id;
-
-    // Slot Break: common break (tech = 0, is_break = 1)
-    $isBreak1 = 1;
-    $breakLbl = 'Recess';
-    $nullSubj = null;
-    $nullStaff = null;
-    $t13_00 = '13:00:00'; $t14 = '14:00:00';
-    $ttStmt->bind_param("issiiisssss", $instA_id, $className, $secA, $nullSubj, $zeroTech, $isBreak1, $breakLbl, $nullStaff, $dayMon, $t13_00, $t14);
-    $ttStmt->execute();
-    $slotBreak_id = (int)$ttStmt->insert_id;
-    $created_timetables[] = $slotBreak_id;
-
-    // Slot Corrupted Cross-Tenant Tech: timetable tech = Tech 3 (Inst B tech) in Inst A
-    $t14_00 = '14:00:00'; $t15 = '15:00:00';
-    $ttStmt->bind_param("issiiisssss", $instA_id, $className, $secA, $subj1_id, $tech3_id, $isBreak0, $emptyBreak, $userT1_id, $dayMon, $t14_00, $t15);
-    $ttStmt->execute();
-    $slotCorruptedTech_id = (int)$ttStmt->insert_id;
-    $created_timetables[] = $slotCorruptedTech_id;
-    $ttStmt->close();
-
-    // Setup active academic session in academic_sessions table
     $sessStmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
     $sessName = "DEV_TEST_SESSION_$suffix";
     $sessStmt->bind_param("iss", $instA_id, $sessName, $sessName);
@@ -281,7 +251,84 @@ try {
     $created_sessions[] = $testSess_id;
     $sessStmt->close();
 
-    $serviceA = new TimetableService($conn, $instA_id);
+    $ttStmt = $conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, section, subject_id, technology_id, is_break, break_label, staff_id, day_of_week, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+
+    // Slot 1: Pure Tech 1 (timetable tech = Tech 1, subject = Subj 1, staff = User T1)
+    $isBreak0 = 0;
+    $emptyBreak = '';
+    $dayMon = 'Monday';
+    $t9 = '09:00:00'; $t10 = '10:00:00';
+    $ttStmt->bind_param("iissiiisisss", $instA_id, $testSess_id, $className, $secA, $subj1_id, $tech1_id, $isBreak0, $emptyBreak, $userT1_id, $dayMon, $t9, $t10);
+    tt_scope_assert($ttStmt->execute(), 'Valid Tech 1 timetable fixture must be inserted');
+    $slot1_id = (int)$ttStmt->insert_id;
+    $created_timetables[] = $slot1_id;
+
+    // Slot 2: Pure Tech 2 (timetable tech = Tech 2, subject = Subj 2, staff = User T2)
+    $t10_00 = '10:00:00'; $t11 = '11:00:00';
+    $ttStmt->bind_param("iissiiisisss", $instA_id, $testSess_id, $className, $secA, $subj2_id, $tech2_id, $isBreak0, $emptyBreak, $userT2_id, $dayMon, $t10_00, $t11);
+    tt_scope_assert($ttStmt->execute(), 'Valid Tech 2 timetable fixture must be inserted');
+    $slot2_id = (int)$ttStmt->insert_id;
+    $created_timetables[] = $slot2_id;
+
+    $overlapSubjectId = $subj1_id;
+    $overlapEnd = '09:30:00';
+    $ttStmt->bind_param("iissiiisisss", $instA_id, $testSess_id, $className, $secA, $overlapSubjectId, $tech1_id, $isBreak0, $emptyBreak, $userT1_id, $dayMon, $t9, $overlapEnd);
+    try {
+        $directOverlapAccepted = $ttStmt->execute();
+    } catch (mysqli_sql_exception $e) {
+        $directOverlapAccepted = false;
+    }
+    tt_scope_assert(!$directOverlapAccepted, 'Database guard must reject a direct class/teacher overlap write.');
+
+    $directSubjectDelete = $conn->prepare('DELETE FROM subjects WHERE id = ? AND institution_id = ?');
+    $directSubjectDelete->bind_param('ii', $subj1_id, $instA_id);
+    try {
+        $directDeleteAccepted = $directSubjectDelete->execute();
+    } catch (mysqli_sql_exception $e) {
+        $directDeleteAccepted = false;
+    }
+    $directSubjectDelete->close();
+    tt_scope_assert(!$directDeleteAccepted, 'Database must not cascade-delete timetable rows when a scheduled subject is deleted directly.');
+
+    // Slot Mismatch 1: timetable technology is missing, but subject_id belongs to Tech 2.
+    $t11_00 = '11:00:00'; $t12 = '12:00:00';
+    $nullTech = null;
+    $ttStmt->bind_param("iissiiisisss", $instA_id, $testSess_id, $className, $secA, $subj2_id, $nullTech, $isBreak0, $emptyBreak, $userT2_id, $dayMon, $t11_00, $t12);
+    tt_scope_assert(!$ttStmt->execute(), 'Database guard must reject a timetable row without technology scope');
+    $slotMismatch1_id = 0;
+
+    // Slot Mismatch 2: timetable tech = Tech 2, but subject_id = Subj 1 (Tech 1 subject)
+    $t12_00 = '12:00:00'; $t13 = '13:00:00';
+    $ttStmt->bind_param("iissiiisisss", $instA_id, $testSess_id, $className, $secA, $subj1_id, $tech2_id, $isBreak0, $emptyBreak, $userT1_id, $dayMon, $t12_00, $t13);
+    tt_scope_assert(!$ttStmt->execute(), 'Database guard must reject a cross-technology subject');
+    $slotMismatch2_id = 0;
+
+    // Slot Break: Tech 1 break (breaks remain technology-scoped)
+    $isBreak1 = 1;
+    $breakLbl = 'Recess';
+    $nullSubj = null;
+    $nullStaff = null;
+    $t13_00 = '13:00:00'; $t14 = '14:00:00';
+    $ttStmt->bind_param("iissiiisisss", $instA_id, $testSess_id, $className, $secA, $nullSubj, $tech1_id, $isBreak1, $breakLbl, $nullStaff, $dayMon, $t13_00, $t14);
+    tt_scope_assert($ttStmt->execute(), 'Valid technology-scoped break fixture must be inserted');
+    $slotBreak_id = (int)$ttStmt->insert_id;
+    $created_timetables[] = $slotBreak_id;
+
+    // Sectionless slot must not leak into a named section timetable.
+    $nullSection = null;
+    $t15_00 = '15:00:00'; $t16 = '16:00:00';
+    $ttStmt->bind_param("iissiiisisss", $instA_id, $testSess_id, $className, $nullSection, $subj1_id, $tech1_id, $isBreak0, $emptyBreak, $userT1_id, $dayMon, $t15_00, $t16);
+    tt_scope_assert(!$ttStmt->execute(), 'Database guard must reject a section-specific subject in a sectionless slot');
+    $slotSectionless_id = 0;
+
+    // Slot Corrupted Cross-Tenant Tech: timetable tech = Tech 3 (Inst B tech) in Inst A
+    $t14_00 = '14:00:00'; $t15 = '15:00:00';
+    $ttStmt->bind_param("iissiiisisss", $instA_id, $testSess_id, $className, $secA, $subj1_id, $tech3_id, $isBreak0, $emptyBreak, $userT1_id, $dayMon, $t14_00, $t15);
+    tt_scope_assert(!$ttStmt->execute(), 'Database guard must reject a cross-tenant technology');
+    $slotCorruptedTech_id = 0;
+    $ttStmt->close();
+
+    $serviceA = new TimetableService($conn, $instA_id, $testSess_id);
     $serviceB = new TimetableService($conn, $instB_id);
 
     // =========================================================================
@@ -374,36 +421,85 @@ try {
     ], true, [$tech1_id]);
     tt_scope_assert($saveSlotWithT2['status'] === 'error', "saveSlot must reject assigning Teacher T2 to restricted User T1");
 
+    $saveMismatchedSubject = $serviceA->saveSlot($userT1_id, $userT1Email, [
+        'class_name' => $className,
+        'subject_id' => $subj2_id,
+        'technology_id' => $tech1_id,
+        'day' => 'Tuesday',
+        'start_time' => '15:00',
+        'end_time' => '16:00',
+    ], false, []);
+    tt_scope_assert($saveMismatchedSubject['status'] === 'error', "saveSlot must reject a subject from another technology even for administrators");
+
+    $saveInvalidColor = $serviceA->saveSlot($userT1_id, $userT1Email, [
+        'class_name' => $className,
+        'subject_id' => $subj1_id,
+        'technology_id' => $tech1_id,
+        'staff_id' => $userT1_id,
+        'day' => 'Tuesday',
+        'start_time' => '15:00',
+        'end_time' => '16:00',
+        'color_code' => '#fff;display:none',
+    ], false, []);
+    tt_scope_assert($saveInvalidColor['status'] === 'error', "saveSlot must reject non-hex CSS color payloads");
+
     // =========================================================================
     // VERIFICATION 4: Independent Technology Scoping & Mismatched Row Leakage
     // =========================================================================
     echo "--- Test 4: Independent Technology Scoping & Mismatch Leakage Prevention ---\n";
-    $classGridT1 = $serviceA->getClassTimetable($className, $secA, 0, true, [$tech1_id]);
+    $classGridT1 = $serviceA->getClassTimetable($className, $secA, $tech1_id, true, [$tech1_id]);
     $monSlotsT1 = $classGridT1['Monday'] ?? [];
     $monSlotIdsT1 = tt_get_ids($monSlotsT1);
 
     tt_scope_assert(in_array($slot1_id, $monSlotIdsT1, true), "getClassTimetable must include pure Tech 1 Slot 1");
-    tt_scope_assert(in_array($slotBreak_id, $monSlotIdsT1, true), "getClassTimetable must include common break");
+    tt_scope_assert(in_array($slotBreak_id, $monSlotIdsT1, true), "getClassTimetable must include the Tech 1 break");
+    tt_scope_assert(!in_array($slotSectionless_id, $monSlotIdsT1, true), "getClassTimetable must not leak a sectionless slot into Section A");
     tt_scope_assert(!in_array($slot2_id, $monSlotIdsT1, true), "getClassTimetable must NOT include Tech 2 Slot 2");
     tt_scope_assert(!in_array($slotMismatch1_id, $monSlotIdsT1, true), "getClassTimetable must NOT leak Slot Mismatch 1 (Tech 2 subject under common timetable tech)");
     tt_scope_assert(!in_array($slotMismatch2_id, $monSlotIdsT1, true), "getClassTimetable must NOT leak Slot Mismatch 2 (Tech 2 timetable tech)");
 
+    foreach ([
+        'homework' => (new HomeworkService($conn, $instA_id, $testSess_id, $userT1_id))->getClassSections(),
+        'online class' => (new OnlineClassService($conn, $instA_id, $testSess_id, $userT1_id))->getClassSections(),
+    ] as $consumer => $classSections) {
+        $matchingScope = array_values(array_filter($classSections, static function(array $row) use ($className, $secA, $tech1_id): bool {
+            return ($row['class_name'] ?? '') === $className
+                && ($row['section'] ?? '') === $secA
+                && (int)($row['technology_id'] ?? 0) === $tech1_id;
+        }));
+        tt_scope_assert($matchingScope !== [], ucfirst($consumer) . ' must consume the timetable class/section scope');
+        tt_scope_assert((int)$matchingScope[0]['department_id'] === $deptA_id, ucfirst($consumer) . ' must derive the department from the timetable technology');
+    }
+
+    $attendanceService = new AttendanceService($conn, $instA_id, $testSess_id, $userT1_id);
+    $tech1Subjects = tt_get_ids($attendanceService->getSubjectsForClass($className, $secA, $tech1_id));
+    tt_scope_assert(in_array($subj1_id, $tech1Subjects, true), 'Attendance subject choices must include the exact technology subject');
+    tt_scope_assert(!in_array($subj2_id, $tech1Subjects, true), 'Attendance subject choices must exclude another technology subject');
+    $tech1Suggestion = $attendanceService->getTimetableSuggestion($className, $secA, 'Monday', '09:30:00', $tech1_id);
+    tt_scope_assert(($tech1Suggestion['state'] ?? '') === 'now' && (int)($tech1Suggestion['subject_id'] ?? 0) === $subj1_id, 'Attendance suggestion must use the exact technology timetable');
+    $tech2Suggestion = $attendanceService->getTimetableSuggestion($className, $secA, 'Monday', '09:30:00', $tech2_id);
+    tt_scope_assert(($tech2Suggestion['state'] ?? '') === 'next' && (int)($tech2Suggestion['subject_id'] ?? 0) === $subj2_id, 'Attendance suggestion must not leak a running slot from another technology');
+
     // getTeacherTimetable for User T1 viewing Teacher T1:
-    $ttT1 = $serviceA->getTeacherTimetable($userT1_id, 0, true, [$tech1_id]);
+    $ttT1 = $serviceA->getTeacherTimetable($userT1_id, $tech1_id, true, [$tech1_id]);
     $ttT1_MonIds = tt_get_ids($ttT1['Monday'] ?? []);
     tt_scope_assert(in_array($slot1_id, $ttT1_MonIds, true), "Teacher T1 timetable must include Slot 1");
     tt_scope_assert(!in_array($slotMismatch2_id, $ttT1_MonIds, true), "Teacher T1 timetable must NOT include Slot Mismatch 2");
 
     // getTeacherTimetable for User T1 attempting to view Teacher T2:
-    $ttT2_viewedByT1 = $serviceA->getTeacherTimetable($userT2_id, 0, true, [$tech1_id]);
+    $ttT2_viewedByT1 = $serviceA->getTeacherTimetable($userT2_id, $tech1_id, true, [$tech1_id]);
     tt_scope_assert(empty($ttT2_viewedByT1), "Restricted User T1 must NOT be allowed to view Teacher T2 timetable (returns [])");
 
     // getAvailabilityHeatmap for User T1:
-    $heatmapT1 = $serviceA->getAvailabilityHeatmap('Monday', $t1Staff, true, [$tech1_id]);
+    $heatmapT1 = $serviceA->getAvailabilityHeatmap('Monday', $t1Staff, true, [$tech1_id], $tech1_id);
     $heatmapT1_Slots = $heatmapT1[$userT1_id] ?? [];
     $heatmapT1_SlotIds = tt_get_ids($heatmapT1_Slots);
     tt_scope_assert(in_array($slot1_id, $heatmapT1_SlotIds, true), "Heatmap must include Slot 1 for Teacher T1");
+    tt_scope_assert(!in_array($slotBreak_id, $heatmapT1_SlotIds, true), "Heatmap must not manufacture a teacher assignment for a class break");
     tt_scope_assert(!in_array($slotMismatch2_id, $heatmapT1_SlotIds, true), "Heatmap must NOT include Slot Mismatch 2");
+    tt_scope_assert($serviceA->getClassTimetable($className, $secA, 0, true, [$tech1_id]) === [], "Technology-enabled class view must reject an omitted technology");
+    tt_scope_assert($serviceA->getTeacherTimetable($userT1_id, 0, true, [$tech1_id]) === [], "Technology-enabled teacher view must reject an omitted technology");
+    tt_scope_assert($serviceA->getAvailabilityHeatmap('Monday', $t1Staff, true, [$tech1_id], 0) === [], "Technology-enabled heatmap must reject an omitted technology");
 
     // =========================================================================
     // VERIFICATION 5: Fail-Closed on 0 Assigned Technologies
@@ -503,25 +599,46 @@ try {
             tt_scope_assert(empty($sl['technology_name']), "Corrupted cross-tenant technology reference must have NULL/empty technology_name and not leak Inst B technology name");
         }
     }
-    tt_scope_assert($corruptedSlotFound, "Corrupted slot must be present in query results for verification");
+    tt_scope_assert(!$corruptedSlotFound, "Corrupted cross-tenant technology slot must be excluded from print results");
 
-    // 6.10: Verify All-Time session heading label resolution
+    $tech2TeacherView = $serviceA->getTimetableDashboardData([
+        'view' => 'teacher',
+        'technology' => $tech2_id,
+    ], $adminA_id, 'admin');
+    $tech2TeacherIds = array_map(static fn(array $teacher): int => (int)$teacher['id'], $tech2TeacherView['staff']);
+    tt_scope_assert($tech2TeacherIds === [$userT2_id], 'Teacher-view options were not narrowed to the selected technology.');
+    tt_scope_assert((int)$tech2TeacherView['selected_teacher'] === $userT2_id, 'Teacher view did not default to an eligible teacher in the selected technology.');
+
+    $tech2TeacherPrint = $serviceA->getPrintTimetableData([
+        'view' => 'teacher',
+        'technology' => $tech2_id,
+    ], ['name' => 'Inst A'], $adminA_id, 'admin');
+    $tech2PrintTeacherIds = array_map(static fn(array $teacher): int => (int)$teacher['id'], $tech2TeacherPrint['all_teachers']);
+    tt_scope_assert($tech2PrintTeacherIds === [$userT2_id], 'Print teacher options were not narrowed to the selected technology.');
+    tt_scope_assert((int)$tech2TeacherPrint['selected_teacher'] === $userT2_id, 'Print view did not default to an eligible teacher in the selected technology.');
+
+    // 6.10: Timetable printing must fail closed without a valid active session
     $serviceAllTime = new TimetableService($conn, $instA_id, -1);
     $allTimePrint = $serviceAllTime->getPrintTimetableData(['view' => 'class', 'class' => $className], ['name' => 'Inst A', 'active_session' => 'All Time'], $adminA_id, 'admin');
-    tt_scope_assert($allTimePrint['session_name'] === 'All Time', "All-Time view with institution['active_session'] = 'All Time' must resolve session_name to 'All Time'");
+    tt_scope_assert($allTimePrint['session_name'] === 'No Active Academic Session' && empty($allTimePrint['slots_by_day']), "All-Time wildcard print must fail closed");
 
     $allTimePrintFallback = $serviceAllTime->getPrintTimetableData(['view' => 'class', 'class' => $className], ['name' => 'Inst A'], $adminA_id, 'admin');
-    tt_scope_assert($allTimePrintFallback['session_name'] === 'All Time', "All-Time view (active_session_id = -1) without active_session metadata must fall back to 'All Time'");
+    tt_scope_assert($allTimePrintFallback['session_name'] === 'No Active Academic Session' && empty($allTimePrintFallback['slots_by_day']), "Missing active session metadata must not merge historical print rows");
 
     $serviceNonExistent = new TimetableService($conn, $instA_id, 9999999);
     $missingMetaPrint = $serviceNonExistent->getPrintTimetableData(['view' => 'class', 'class' => $className], ['name' => 'Inst A'], $adminA_id, 'admin');
-    tt_scope_assert($missingMetaPrint['session_name'] === 'Active Academic Session', "Positive non-existent session ID without metadata must safely fall back to 'Active Academic Session'");
+    tt_scope_assert($missingMetaPrint['session_name'] === 'No Active Academic Session' && empty($missingMetaPrint['slots_by_day']), "Unknown active session ID must fail closed");
 
     // =========================================================================
     // VERIFICATION 7: renameClass & renameSection Global Operations
     // =========================================================================
     echo "--- Test 7: renameClass and renameSection Global Operations ---\n";
     $newClassName = "DEV_TEST_RENAMED_$suffix";
+    $orphanKey = 'DEV_TEST_RENAME_' . $suffix;
+    $orphanReceipt = $conn->prepare("INSERT INTO fee_orphan_counter_receipts (institution_id, source_file, payer_name, class, fee_category, amount, legacy_import_key) VALUES (?, 'DEV_TEST.dbf', 'DEV_TEST Payer', ?, 'DEV_TEST Fee', 1.00, ?)");
+    $orphanReceipt->bind_param('iss', $instA_id, $className, $orphanKey);
+    tt_scope_assert($orphanReceipt->execute(), 'Could not create financial class-reference fixture.');
+    $orphanReceipt->close();
     $renClassRes = $serviceA->renameClass($className, $newClassName, $adminAEmail);
     tt_scope_assert($renClassRes['status'] === 'success', "renameClass must return success");
 
@@ -530,7 +647,14 @@ try {
     tt_scope_assert((int)$checkSub['cnt'] >= 3, "renameClass must update subjects class_name");
 
     $checkTT = $conn->query("SELECT COUNT(*) as cnt FROM timetables WHERE class_name = '$newClassName' AND institution_id = $instA_id")->fetch_assoc();
-    tt_scope_assert((int)$checkTT['cnt'] >= 4, "renameClass must update timetables class_name");
+    tt_scope_assert((int)$checkTT['cnt'] >= 3, "renameClass must update every valid timetable class_name");
+
+    $financialClass = $conn->prepare('SELECT class FROM fee_orphan_counter_receipts WHERE institution_id = ? AND legacy_import_key = ?');
+    $financialClass->bind_param('is', $instA_id, $orphanKey);
+    $financialClass->execute();
+    $financialClassValue = (string)($financialClass->get_result()->fetch_assoc()['class'] ?? '');
+    $financialClass->close();
+    tt_scope_assert($financialClassValue === $newClassName, 'renameClass missed fee_orphan_counter_receipts.class.');
 
     $newSecName = "B";
     $renSecRes = $serviceA->renameSection($secA, $newSecName, $adminAEmail);
@@ -573,6 +697,17 @@ try {
         } else {
             echo "CRITICAL: Failed to prepare deletion for subjects!\n";
             $testExitCode = 1;
+        }
+    }
+
+    if (!empty($created_classes)) {
+        $ph = implode(',', array_fill(0, count($created_classes), '?'));
+        $types = str_repeat('i', count($created_classes));
+        $delClasses = $conn->prepare("DELETE FROM academic_classes WHERE id IN ($ph)");
+        if ($delClasses) {
+            $delClasses->bind_param($types, ...$created_classes);
+            $delClasses->execute();
+            $delClasses->close();
         }
     }
 
@@ -648,6 +783,19 @@ try {
     if (!empty($created_institutions)) {
         $ph = implode(',', array_fill(0, count($created_institutions), '?'));
         $types = str_repeat('i', count($created_institutions));
+
+        foreach (['admin_logs', 'fee_orphan_counter_receipts', 'academic_class_sections', 'academic_classes'] as $table) {
+            $cleanup = $conn->prepare("DELETE FROM `$table` WHERE institution_id IN ($ph)");
+            if ($cleanup) {
+                $cleanup->bind_param($types, ...$created_institutions);
+                $cleanup->execute();
+                $cleanup->close();
+            } else {
+                echo "CRITICAL: Failed to prepare deletion for {$table}!\n";
+                $testExitCode = 1;
+            }
+        }
+
         $delI = $conn->prepare("DELETE FROM institutions WHERE id IN ($ph)");
         if ($delI) {
             $delI->bind_param($types, ...$created_institutions);

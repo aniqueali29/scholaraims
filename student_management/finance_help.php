@@ -29,10 +29,10 @@ $userId = (int)($_SESSION['user_id'] ?? 0);
 // RBAC Permission Check
 $has_finance_module = isModuleEnabled('finance', $institution);
 $can_see_finance_help = $has_finance_module && (
+    checkPermission('finance_help') ||
+    checkPermission('dashboard_finance') ||
     checkPermission('finance') ||
-    checkPermission('fee_invoices') ||
-    checkPermission('staff_management') ||
-    in_array($_SESSION['role'] ?? '', ['super_admin', 'admin', 'institution_admin', 'accountant', 'staff'], true)
+    checkPermission('fee_invoices')
 );
 
 if (!$can_see_finance_help) {

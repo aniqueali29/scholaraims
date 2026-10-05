@@ -19,7 +19,7 @@ $institution_id = (int)$institution['id'];
 $user_role = $_SESSION['role'] ?? '';
 
 // Permission check: finance permission or administrative/accountant roles
-$can_manage = checkPermission('finance') || in_array($user_role, ['admin', 'institution_admin', 'accountant'], true);
+$can_manage = checkPermission('accounting_daybook') || checkPermission('finance') || in_array($user_role, ['admin', 'super_admin', 'accountant'], true);
 if (!$can_manage) {
     if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
         header('Content-Type: application/json');

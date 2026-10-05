@@ -23,7 +23,14 @@ if (!verifyCsrfToken($_POST['csrf_token'] ?? '')) {
 $institution = requireInstitutionApproval($conn, '../institution_register.php');
 $portalLicense = LicenseHelper::getLicenseData();
 $portalLicenseEmail = (string)($portalLicense['email'] ?? '');
-$result = AddonLicenseService::activateSmsPro($conn, (int)$institution['id'], (string)($_POST['license_key'] ?? ''), $portalLicenseEmail, (string)($_SESSION['email'] ?? 'System'));
+$result = AddonLicenseService::activateSmsPro(
+    $conn,
+    (int)$institution['id'],
+    (string)($_POST['license_key'] ?? ''),
+    (string)($_POST['activation_token'] ?? ''),
+    $portalLicenseEmail,
+    (string)($_SESSION['email'] ?? 'System')
+);
 http_response_code($result['code'] ?? ($result['success'] ? 200 : 400));
 unset($result['code']);
 echo json_encode($result);

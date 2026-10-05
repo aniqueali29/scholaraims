@@ -96,32 +96,36 @@ try {
     $conn->query("INSERT INTO users (institution_id, name, email, password, role, designation, blocked, department_id, phone)
                   VALUES ($instAId, '{$prefix}Grace Hopper', '{$prefix}grace@test.com', 'dummy_hash', 'teacher', 'Senior Lecturer', 0, $deptId, '03007654321')");
     $teacher2Id = (int)$conn->insert_id;
+    $conn->query("INSERT INTO user_technologies (user_id, technology_id) VALUES ($teacher2Id, $techBsseId)");
 
     // Assign Subjects:
     // Teacher 1: 2 active subjects in BSCS
     $conn->query("INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id, teacher_id, is_archived)
                   VALUES ($instAId, '{$prefix}Algorithms', '{$prefix}Class_A', 'A', $techBscsId, $teacher1Id, 0)");
+    $algorithmsSubjectId = (int)$conn->insert_id;
     $conn->query("INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id, teacher_id, is_archived)
                   VALUES ($instAId, '{$prefix}Data Structures', '{$prefix}Class_A', 'B', $techBscsId, $teacher1Id, 0)");
+    $dataStructuresSubjectId = (int)$conn->insert_id;
 
     // Teacher 2: 1 active subject in BSSE
     $conn->query("INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id, teacher_id, is_archived)
                   VALUES ($instAId, '{$prefix}Compilers', '{$prefix}Class_B', 'A', $techBsseId, $teacher2Id, 0)");
+    $compilersSubjectId = (int)$conn->insert_id;
 
     // Assign Timetable Slots:
     // Teacher 1: 3 periods
-    $conn->query("INSERT INTO timetables (institution_id, class_name, section, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
-                  VALUES ($instAId, '{$prefix}Class_A', 'A', $techBscsId, $teacher1Id, 'Monday', '09:00:00', '10:00:00', $sessAId, 0)");
-    $conn->query("INSERT INTO timetables (institution_id, class_name, section, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
-                  VALUES ($instAId, '{$prefix}Class_A', 'A', $techBscsId, $teacher1Id, 'Tuesday', '09:00:00', '10:00:00', $sessAId, 0)");
-    $conn->query("INSERT INTO timetables (institution_id, class_name, section, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
-                  VALUES ($instAId, '{$prefix}Class_A', 'B', $techBscsId, $teacher1Id, 'Wednesday', '10:00:00', '11:00:00', $sessAId, 0)");
+    $conn->query("INSERT INTO timetables (institution_id, class_name, section, subject_id, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
+                  VALUES ($instAId, '{$prefix}Class_A', 'A', $algorithmsSubjectId, $techBscsId, $teacher1Id, 'Monday', '09:00:00', '10:00:00', $sessAId, 0)");
+    $conn->query("INSERT INTO timetables (institution_id, class_name, section, subject_id, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
+                  VALUES ($instAId, '{$prefix}Class_A', 'A', $algorithmsSubjectId, $techBscsId, $teacher1Id, 'Tuesday', '09:00:00', '10:00:00', $sessAId, 0)");
+    $conn->query("INSERT INTO timetables (institution_id, class_name, section, subject_id, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
+                  VALUES ($instAId, '{$prefix}Class_A', 'B', $dataStructuresSubjectId, $techBscsId, $teacher1Id, 'Wednesday', '10:00:00', '11:00:00', $sessAId, 0)");
 
     // Teacher 2: 2 periods
-    $conn->query("INSERT INTO timetables (institution_id, class_name, section, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
-                  VALUES ($instAId, '{$prefix}Class_B', 'A', $techBsseId, $teacher2Id, 'Thursday', '11:00:00', '12:00:00', $sessAId, 0)");
-    $conn->query("INSERT INTO timetables (institution_id, class_name, section, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
-                  VALUES ($instAId, '{$prefix}Class_B', 'A', $techBsseId, $teacher2Id, 'Friday', '11:00:00', '12:00:00', $sessAId, 0)");
+    $conn->query("INSERT INTO timetables (institution_id, class_name, section, subject_id, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
+                  VALUES ($instAId, '{$prefix}Class_B', 'A', $compilersSubjectId, $techBsseId, $teacher2Id, 'Thursday', '11:00:00', '12:00:00', $sessAId, 0)");
+    $conn->query("INSERT INTO timetables (institution_id, class_name, section, subject_id, technology_id, staff_id, day_of_week, start_time, end_time, session_id, is_break)
+                  VALUES ($instAId, '{$prefix}Class_B', 'A', $compilersSubjectId, $techBsseId, $teacher2Id, 'Friday', '11:00:00', '12:00:00', $sessAId, 0)");
 
     // -------------------------------------------------------------------------
     // Case 1: Department Staff Roster Resolution

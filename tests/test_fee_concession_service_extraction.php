@@ -236,7 +236,7 @@ foreach ($expectedMethods as $mName => $mSpec) {
 // --------------------------------------------------------------------------
 echo "\n--- 6. FeeService Method Count & Property Verification ---\n";
 $feeMethods = $rcFee->getMethods(ReflectionMethod::IS_PUBLIC);
-assertConcCheck(count($feeMethods) === 87, "FeeService public API remains exactly 87 methods (Count: " . count($feeMethods) . ")");
+assertConcCheck(count($feeMethods) === 89, "FeeService public API remains exactly 89 methods (Count: " . count($feeMethods) . ")");
 
 assertConcCheck($rcFee->hasProperty('settingsService'), "FeeService retains required Phase 2.1 property \$settingsService");
 assertConcCheck($rcFee->hasProperty('catalogService'), "FeeService retains required Phase 2.2 property \$catalogService");

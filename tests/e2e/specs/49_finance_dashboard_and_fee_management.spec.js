@@ -73,7 +73,7 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
 
     // Subtitle must describe fee structures, plans, challans
     const subtitle = page.locator('.sa-page-subtitle');
-    await expect(subtitle).toContainText('fee structures');
+    await expect(subtitle).toContainText(/fee structures|fee packages/i);
 
     // Go to Invoices shortcut
     await expect(page.locator('.btn-go-invoices')).toBeVisible();
@@ -239,7 +239,8 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
       await expect(shortCodeInput).toBeVisible({ timeout: 10000 });
 
       // 5. Update short code to 'HF' and save plan
-      await shortCodeInput.fill('HF');
+      const testCode = 'SC' + Math.floor(Math.random() * 89 + 10);
+      await shortCodeInput.fill(testCode);
 
       const saveResponsePromise = page.waitForResponse(response =>
         response.url().includes('fees.php?ajax=1')
@@ -256,7 +257,7 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
       await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 6000 }).catch(() => {});
       const updatedRow = page.locator(`tr.fees-plan-row[data-plan-id="${fixture.planId}"]`);
       await expect(updatedRow).toBeVisible({ timeout: 15000 });
-      await expect(updatedRow.locator('.fees-plan-short-code')).toContainText('[HF]', { timeout: 10000 });
+      await expect(updatedRow.locator('.fees-plan-short-code')).toContainText(`[${testCode}]`, { timeout: 10000 });
 
       errorMonitor.assertNoErrors('49.05 Fee Package Short Code & Retired Concession Subview');
     } finally {
@@ -283,7 +284,7 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
     const subtabs = page.locator('#structuresSubTabs');
     await expect(subtabs).toBeVisible();
     await expect(page.locator('#subtab-plans-btn')).toContainText('Fee Packages');
-    await expect(page.locator('#subtab-catalog-btn')).toContainText('Quick Fee Types');
+    await expect(page.locator('#subtab-catalog-btn')).toContainText(/Quick Fee Types|One-off Templates/);
     await expect(page.locator('#subtab-concessions-btn')).toHaveCount(0);
 
     // Save Desktop screenshot

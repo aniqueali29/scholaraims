@@ -50,7 +50,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                   <button type="submit" name="reset" class="btn btn-primary w-100 fs-5 mb-4">Send Reset Code</button>
                   <div class="d-flex align-items-center justify-content-center flex-wrap gap-2">
                     <span class="text-muted">Remembered your password?</span>
-                    <a class="text-primary fw-bold" href="login.php">Sign In</a>
+                    <a class="text-primary fw-bold" href="<?php echo htmlspecialchars($appBase . 'login', ENT_QUOTES, 'UTF-8'); ?>">Sign In</a>
                   </div>
                 </form>
               </div>

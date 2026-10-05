@@ -73,7 +73,7 @@ $user_role = $_SESSION['role'] ?? '';
 $isStudentRole = ($user_role === 'student');
 
 if (!$isPublicTokenView) {
-    $can_manage_finance = $isStudentRole || checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'institution_admin', 'accountant'], true);
+    $can_manage_finance = $isStudentRole || checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'super_admin', 'accountant'], true);
     if (!$can_manage_finance) {
         http_response_code(403);
         die("Access Denied: Permission 'finance' or 'fee_invoices' required.");
@@ -84,6 +84,7 @@ if (!$isPublicTokenView) {
 $active_session_id = (int)($institution['active_session_id'] ?? getEffectiveSessionId($conn, $institution_id));
 $instTz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $instTz);
+$feeInvoiceService = new FeeInvoiceService($conn, $institution_id, $active_session_id, $instTz);
 
 $student_id = null;
 if ($isStudentRole) {
@@ -91,16 +92,7 @@ if ($isStudentRole) {
 }
 
 if ($token === '' && $invoiceId > 0) {
-    if ($isStudentRole) {
-        $tokenStmt = $conn->prepare("SELECT token FROM fee_invoices WHERE id = ? AND institution_id = ? AND student_id = ?");
-        $tokenStmt->bind_param("iii", $invoiceId, $institution_id, $student_id);
-    } else {
-        $tokenStmt = $conn->prepare("SELECT token FROM fee_invoices WHERE id = ? AND institution_id = ?");
-        $tokenStmt->bind_param("ii", $invoiceId, $institution_id);
-    }
-    $tokenStmt->execute();
-    $token = (string)($tokenStmt->get_result()->fetch_assoc()['token'] ?? '');
-    $tokenStmt->close();
+    $token = (string)($feeInvoiceService->getInvoiceTokenById($invoiceId, $isStudentRole ? $student_id : null) ?? '');
     if ($token === '' || strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
         http_response_code(404);
         die("Invoice not found or access denied.");

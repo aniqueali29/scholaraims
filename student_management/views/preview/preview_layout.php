@@ -11,6 +11,7 @@ $previewAssetBase = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/') .
 $previewAssetBaseEsc = htmlspecialchars($previewAssetBase, ENT_QUOTES, 'UTF-8');
 $previewCssFile = __DIR__ . '/../../assets/css/document_preview.css';
 $previewCssVersion = getAssetVersion() . '_' . (file_exists($previewCssFile) ? filemtime($previewCssFile) : '1');
+$previewSourceClass = preg_replace('/[^a-z0-9_-]/', '', strtolower((string)($previewData['source'] ?? '')));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -23,7 +24,7 @@ $previewCssVersion = getAssetVersion() . '_' . (file_exists($previewCssFile) ? f
     <link href="<?= $previewAssetBaseEsc ?>assets/vendors/font-awesome-6/css/all.min.css" rel="stylesheet">
     <link href="<?= $previewAssetBaseEsc ?>assets/css/document_preview.css?v=<?= $previewCssVersion ?>" rel="stylesheet">
 </head>
-<body class="doc-preview-body">
+<body class="doc-preview-body preview-source-<?= htmlspecialchars($previewSourceClass, ENT_QUOTES, 'UTF-8') ?>">
 
     <!-- ── Top Document Preview Toolbar ─────────────────────────────── -->
     <header class="preview-toolbar d-flex flex-wrap align-items-center justify-content-between gap-3">

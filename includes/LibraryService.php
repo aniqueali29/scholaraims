@@ -245,7 +245,7 @@ class LibraryService {
         }
 
         $staff = [];
-        $u_stmt = $conn->prepare("SELECT id, name, role, email FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'student', 'parent') AND blocked = 0 ORDER BY name ASC");
+        $u_stmt = $conn->prepare("SELECT id, name, role, email FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'student', 'parent') AND blocked = 0 ORDER BY name ASC");
         if ($u_stmt) {
             $u_stmt->bind_param("i", $inst_id);
             $u_stmt->execute();
@@ -290,7 +290,7 @@ class LibraryService {
             if ($borrower_type === 'student') {
                 $borrowerStmt = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ? AND status = 'active'");
             } else {
-                $borrowerStmt = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 AND role NOT IN ('super_admin', 'institution_admin', 'student', 'parent')");
+                $borrowerStmt = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 AND role NOT IN ('super_admin', 'student', 'parent')");
             }
             $borrowerStmt->bind_param('ii', $borrower_id, $inst_id);
             $borrowerStmt->execute();
@@ -324,7 +324,7 @@ class LibraryService {
             $upd->close();
 
             if ($borrower_type === 'student') {
-                $fulfilled = $conn->prepare("UPDATE library_reservations SET status = 'fulfilled' WHERE institution_id = ? AND book_id = ? AND student_id = ? AND status IN ('waiting', 'notified')");
+                $fulfilled = $conn->prepare("UPDATE library_reservations SET status = 'fulfilled' WHERE institution_id = ? AND book_id = ? AND student_id = ? AND status IN ('waiting', 'notifying', 'notified')");
                 $fulfilled->bind_param('iii', $inst_id, $book_id, $borrower_id);
                 $fulfilled->execute();
                 $fulfilled->close();
@@ -419,9 +419,13 @@ class LibraryService {
                 }
             }
 
-            $notified = self::autoNotifyNextReservation($conn, $inst_id, $book_id);
+            $notified = self::autoNotifyNextReservation($conn, $inst_id, $book_id, 48, true, true);
 
             $conn->commit();
+            if (!empty($notified['email_delivery'])) {
+                $notified['email_delivery'] = EmailService::dispatchStagedResult($inst_id, $notified['email_delivery']);
+                $notified['email_queued'] = !empty($notified['email_delivery']['accepted']);
+            }
             $msg = 'Book marked as returned.';
             if ($invoiceCreated) {
                 $msg .= " Overdue fine invoice created (Rs. " . number_format($fine_amount, 2) . ").";
@@ -483,7 +487,7 @@ class LibraryService {
                 $bStmt = $conn->prepare("SELECT id FROM students WHERE id = ? AND institution_id = ? AND status = 'active'");
                 $bStmt->bind_param("ii", $tx['student_id'], $inst_id);
             } else {
-                $bStmt = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 AND role NOT IN ('super_admin', 'institution_admin', 'student', 'parent')");
+                $bStmt = $conn->prepare("SELECT id FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 AND role NOT IN ('super_admin', 'student', 'parent')");
                 $bStmt->bind_param("ii", $tx['staff_id'], $inst_id);
             }
             $bStmt->execute();
@@ -499,7 +503,7 @@ class LibraryService {
             if ($tx['borrower_type'] === 'student') {
                 $resvStmt = $conn->prepare("
                     SELECT id FROM library_reservations
-                    WHERE institution_id = ? AND book_id = ? AND status IN ('waiting', 'notified')
+                    WHERE institution_id = ? AND book_id = ? AND status IN ('waiting', 'notifying', 'notified')
                       AND NOT (borrower_type = 'student' AND student_id = ?)
                     LIMIT 1
                 ");
@@ -507,7 +511,7 @@ class LibraryService {
             } else {
                 $resvStmt = $conn->prepare("
                     SELECT id FROM library_reservations
-                    WHERE institution_id = ? AND book_id = ? AND status IN ('waiting', 'notified')
+                    WHERE institution_id = ? AND book_id = ? AND status IN ('waiting', 'notifying', 'notified')
                       AND NOT (borrower_type = 'staff' AND staff_id = ?)
                     LIMIT 1
                 ");
@@ -1182,7 +1186,7 @@ class LibraryService {
             return ['success' => false, 'message' => 'This book is currently available. Please visit library reception to borrow it.'];
         }
 
-        $chk = $conn->prepare("SELECT COUNT(*) as active FROM library_reservations WHERE student_id = ? AND book_id = ? AND institution_id = ? AND status IN ('waiting', 'notified')");
+        $chk = $conn->prepare("SELECT COUNT(*) as active FROM library_reservations WHERE student_id = ? AND book_id = ? AND institution_id = ? AND status IN ('waiting', 'notifying', 'notified')");
         if ($chk) {
             $chk->bind_param("iii", $student_id, $book_id, $inst_id);
             $chk->execute();
@@ -1266,7 +1270,7 @@ class LibraryService {
         $reservation_stmt = $conn->prepare("
             SELECT book_id
             FROM library_reservations
-            WHERE student_id = ? AND institution_id = ? AND status IN ('waiting', 'notified')
+            WHERE student_id = ? AND institution_id = ? AND status IN ('waiting', 'notifying', 'notified')
         ");
         if ($reservation_stmt) {
             $reservation_stmt->bind_param("ii", $student_id, $inst_id);
@@ -1432,20 +1436,19 @@ class LibraryService {
             $formatted_due = date('l, F j, Y', strtotime($due_date));
 
             $templateKey = $is_overdue ? 'library_book_overdue' : 'library_book_due_tomorrow';
-            if (EmailService::sendTemplate($tx_inst_id, $recipient_email, $templateKey, [
+            $delivery = EmailService::sendTemplateResult($tx_inst_id, $recipient_email, $templateKey, [
                 'institution_name' => $inst_name,
                 'patron_name' => $recipient_name,
                 'book_title' => $book_title,
                 'due_date' => $formatted_due,
                 'library_url' => EmailService::getAppBaseUrl('student_management/student_library.php'),
-            ], 'LIBRARY')) {
-                $upd = $conn->prepare("UPDATE library_transactions SET last_reminder_sent = NOW() WHERE id = ? AND institution_id = ?");
-                if ($upd) {
-                    $tx_id = (int)$tx['id'];
-                    $upd->bind_param("ii", $tx_id, $tx_inst_id);
-                    $upd->execute();
-                    $upd->close();
-                }
+            ], 'LIBRARY', 'normal', [
+                'business_type' => 'library_transaction',
+                'business_id' => (string)$tx['id'],
+                'recipient_owner_type' => $tx['borrower_type'] === 'student' ? 'student' : 'user',
+                'recipient_owner_id' => (int)($tx['borrower_type'] === 'student' ? $tx['student_id'] : $tx['staff_id']),
+            ]);
+            if (!empty($delivery['accepted'])) {
                 $sent_count++;
             }
         }
@@ -2504,8 +2507,8 @@ class LibraryService {
             LEFT JOIN students s ON (r.borrower_type = 'student' AND r.student_id = s.id AND s.institution_id = r.institution_id)
             LEFT JOIN departments d ON (s.department_id = d.id AND d.institution_id = s.institution_id)
             LEFT JOIN users u ON (r.borrower_type = 'staff' AND r.staff_id = u.id AND u.institution_id = r.institution_id)
-            WHERE r.institution_id = ? AND r.book_id = ? AND r.status IN ('waiting', 'notified')
-            ORDER BY (CASE WHEN r.status = 'notified' THEN 0 ELSE 1 END), r.reservation_date ASC, r.id ASC
+            WHERE r.institution_id = ? AND r.book_id = ? AND r.status IN ('waiting', 'notifying', 'notified')
+            ORDER BY (CASE WHEN r.status IN ('notifying', 'notified') THEN 0 ELSE 1 END), r.reservation_date ASC, r.id ASC
         ");
         if (!$stmt) return [];
         $stmt->bind_param("ii", $inst_id, $book_id);
@@ -2618,7 +2621,7 @@ class LibraryService {
     /**
      * Auto-notify next waiting reservation patron on book return
      */
-    public static function autoNotifyNextReservation(mysqli $conn, int $inst_id, int $book_id, int $holdingHours = 48, bool $releaseExpired = true): ?array {
+    public static function autoNotifyNextReservation(mysqli $conn, int $inst_id, int $book_id, int $holdingHours = 48, bool $releaseExpired = true, bool $transactionalOutbox = false): ?array {
         if ($book_id <= 0) return null;
         if ($releaseExpired) {
             self::releaseExpiredReservationHolds($conn, $inst_id, $book_id);
@@ -2637,7 +2640,7 @@ class LibraryService {
         }
 
         // Check if there is already a 'notified' reservation holding a copy
-        $activeNotifiedStmt = $conn->prepare("SELECT COUNT(*) as c FROM library_reservations WHERE institution_id = ? AND book_id = ? AND status = 'notified' AND (expires_at IS NULL OR expires_at > NOW())");
+        $activeNotifiedStmt = $conn->prepare("SELECT COUNT(*) as c FROM library_reservations WHERE institution_id = ? AND book_id = ? AND (status = 'notifying' OR (status = 'notified' AND (expires_at IS NULL OR expires_at > NOW())))");
         $activeNotifiedStmt->bind_param("ii", $inst_id, $book_id);
         $activeNotifiedStmt->execute();
         $activeNotifiedCount = (int)($activeNotifiedStmt->get_result()->fetch_assoc()['c'] ?? 0);
@@ -2672,11 +2675,11 @@ class LibraryService {
         $resId = (int)$nextRes['id'];
         $updRes = $conn->prepare("
             UPDATE library_reservations 
-            SET status = 'notified', notified_at = NOW(), expires_at = DATE_ADD(NOW(), INTERVAL ? HOUR) 
+            SET status = 'notifying', notified_at = NULL, expires_at = NULL
             WHERE id = ? AND institution_id = ? AND status = 'waiting'
         ");
         if (!$updRes) return null;
-        $updRes->bind_param("iii", $holdingHours, $resId, $inst_id);
+        $updRes->bind_param("ii", $resId, $inst_id);
         $updRes->execute();
         $affected = $updRes->affected_rows;
         $updRes->close();
@@ -2685,13 +2688,29 @@ class LibraryService {
             $emailQueued = false;
             if (!empty($nextRes['requester_email']) && filter_var($nextRes['requester_email'], FILTER_VALIDATE_EMAIL)) {
                 require_once __DIR__ . '/email_service.php';
-                $emailQueued = EmailService::sendTemplate($inst_id, $nextRes['requester_email'], 'library_reservation_available', [
+                $delivery = EmailService::sendTemplateResult($inst_id, $nextRes['requester_email'], 'library_reservation_available', [
                     'patron_name' => $nextRes['requester_name'],
                     'book_title' => $book['title'],
                     'holding_hours' => (string)$holdingHours,
                     'expires_at' => date('d M Y, h:i A', strtotime("+{$holdingHours} hours")),
                     'library_url' => EmailService::getAppBaseUrl('student_management/student_library.php'),
-                ], 'LIBRARY');
+                ], 'LIBRARY', 'normal', [
+                    'business_type' => 'library_reservation',
+                    'business_id' => $resId . ':' . $holdingHours,
+                    'recipient_owner_type' => $nextRes['borrower_type'] === 'student' ? 'student' : 'user',
+                    'recipient_owner_id' => (int)($nextRes['borrower_type'] === 'student' ? $nextRes['student_id'] : $nextRes['staff_id']),
+                    'expires_at' => date('Y-m-d H:i:s', strtotime('+1 hour')),
+                    'transactional_outbox' => $transactionalOutbox,
+                ]);
+                $emailQueued = !empty($delivery['accepted']);
+            }
+            if (!$emailQueued) {
+                $release = $conn->prepare("UPDATE library_reservations SET status = 'waiting' WHERE id = ? AND institution_id = ? AND status = 'notifying'");
+                if ($release) {
+                    $release->bind_param('ii', $resId, $inst_id);
+                    $release->execute();
+                    $release->close();
+                }
             }
 
             return [
@@ -2700,7 +2719,8 @@ class LibraryService {
                 'book_title'     => $book['title'],
                 'requester_name' => $nextRes['requester_name'],
                 'holding_hours'  => $holdingHours,
-                'email_queued'   => $emailQueued
+                'email_queued'   => $emailQueued,
+                'email_delivery' => $delivery ?? null,
             ];
         }
 
@@ -2729,7 +2749,7 @@ class LibraryService {
         $book_id = (int)$resRow['book_id'];
         $title = $resRow['title'];
 
-        $upd = $conn->prepare("UPDATE library_reservations SET status = 'cancelled' WHERE id = ? AND institution_id = ? AND status IN ('waiting', 'notified')");
+        $upd = $conn->prepare("UPDATE library_reservations SET status = 'cancelled' WHERE id = ? AND institution_id = ? AND status IN ('waiting', 'notifying', 'notified')");
         $upd->bind_param("ii", $reservation_id, $inst_id);
         $upd->execute();
         $affected = $upd->affected_rows;
@@ -2771,7 +2791,7 @@ class LibraryService {
         $stmt = $conn->prepare("
             SELECT b.*,
                    (SELECT COUNT(*) FROM library_transactions t WHERE t.book_id = b.id AND t.institution_id = b.institution_id AND t.status = 'issued') as active_loans_count,
-                   (SELECT COUNT(*) FROM library_reservations r WHERE r.book_id = b.id AND r.institution_id = b.institution_id AND r.status IN ('waiting', 'notified')) as active_resv_count
+                   (SELECT COUNT(*) FROM library_reservations r WHERE r.book_id = b.id AND r.institution_id = b.institution_id AND r.status IN ('waiting', 'notifying', 'notified')) as active_resv_count
             FROM library_books b
             WHERE b.institution_id = ?
               AND (
@@ -2960,7 +2980,7 @@ class LibraryService {
             WHERE r.institution_id = ?
               AND r.borrower_type = ?
               AND " . ($borrowerType === 'student' ? 'r.student_id = ?' : 'r.staff_id = ?') . "
-              AND r.status IN ('waiting', 'notified')
+              AND r.status IN ('waiting', 'notifying', 'notified')
             ORDER BY r.reservation_date ASC
         ");
         $activeResvs = [];

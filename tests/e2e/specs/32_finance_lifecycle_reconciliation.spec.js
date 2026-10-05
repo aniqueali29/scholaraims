@@ -65,6 +65,11 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
     // Click collect payment on first unpaid invoice
+    const toggle = page.locator('.invoice-installment-toggle').first();
+    if (await toggle.isVisible().catch(() => false)) {
+      await toggle.click();
+      await page.waitForTimeout(200);
+    }
     const payButton = page.locator('button[data-fee-action="open-payment-modal"]').first();
     await payButton.scrollIntoViewIfNeeded();
     await expect(payButton).toBeVisible({ timeout: 8000 });
@@ -159,6 +164,9 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
     // Open create invoice modal
+    const createDropdown = page.locator('.invoice-btn-create');
+    await expect(createDropdown).toBeVisible({ timeout: 8000 });
+    await createDropdown.click();
     const createBtn = page.locator('button[data-fee-action="show-create-invoice-modal"]');
     await expect(createBtn).toBeVisible({ timeout: 8000 });
     await createBtn.click();
@@ -213,6 +221,9 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
     // Open bulk modal
+    const createDropdown = page.locator('.invoice-btn-create');
+    await expect(createDropdown).toBeVisible({ timeout: 8000 });
+    await createDropdown.click();
     const bulkBtn = page.locator('button[data-fee-action="show-bulk-modal"]');
     await expect(bulkBtn).toBeVisible({ timeout: 8000 });
     await bulkBtn.click();
@@ -259,6 +270,11 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
     // Click collect payment on first unpaid invoice
+    const toggle = page.locator('.invoice-installment-toggle').first();
+    if (await toggle.isVisible().catch(() => false)) {
+      await toggle.click();
+      await page.waitForTimeout(200);
+    }
     const payBtn = page.locator('button[data-fee-action="open-payment-modal"]').first();
     await expect(payBtn).toBeVisible({ timeout: 8000 });
     await payBtn.click();
@@ -303,9 +319,8 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
     // Open Student Ledger for the fixture student
-    const moreBtn = page.locator('button.invoice-btn-more').first();
-    await moreBtn.click();
     const ledgerBtn = page.locator('button[data-fee-action="open-ledger"]').first();
+    await expect(ledgerBtn).toBeVisible({ timeout: 8000 });
     await ledgerBtn.click();
 
     const ledgerModal = page.locator('#ledgerModal');
@@ -376,7 +391,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await expect(page.locator('#reportFilterForm')).toBeVisible({ timeout: 15000 });
 
     // Assert inputs and filter buttons render
-    await expect(page.locator('.fee-report-quick-filters')).toBeVisible();
+    await expect(page.locator('[data-tour="reports-quick-filters"], .filter-btn').first()).toBeVisible();
     await expect(page.locator('#startDate')).toBeAttached();
     await expect(page.locator('#endDate')).toBeAttached();
 

@@ -23,6 +23,14 @@ async function openInvoices(page, width = 1280, search = prefix, limit = 25) {
 }
 
 async function expectModalFrom(page, action, modalId) {
+  const trigger = page.locator(`[data-fee-action="${action}"]`).first();
+  if (!(await trigger.isVisible())) {
+    const createBtn = page.locator('.invoice-btn-create');
+    if (await createBtn.isVisible()) {
+      await createBtn.tap();
+      await page.waitForTimeout(200);
+    }
+  }
   await page.locator(`[data-fee-action="${action}"]`).first().tap();
   await expect(page.locator(`#${modalId}`)).toBeVisible();
   await closeModal(page, modalId);
@@ -90,7 +98,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
       });
 
       expect(layout.pageOverflow).toBeLessThanOrEqual(1);
-      expect(layout.visibleActions).toBe(3);
+      expect(layout.visibleActions).toBe(2);
       expect(layout.actionsInViewport).toBe(true);
       if (width < 768) {
         expect(layout.rowsInViewport).toBe(true);
@@ -153,7 +161,12 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await expect(page.locator('[data-fee-action="export-csv"]')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    const firstRow = page.locator('.invoice-row').first();
+    const toggle = page.locator('.invoice-installment-toggle').first();
+    if (await toggle.isVisible().catch(() => false)) {
+      await toggle.tap();
+      await page.waitForTimeout(200);
+    }
+    const firstRow = page.locator('.invoice-row.invoice-installment-child, .invoice-row:not(.invoice-installment-summary)').first();
     await firstRow.locator('.invoice-check').tap();
     await expect(page.locator('#invoiceToolbar')).toBeVisible();
     await expect(page.locator('#selectedCount')).toHaveText('1');
@@ -182,7 +195,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
 
   test('21.11: pagination preserves page size and exposes loading and error states', async ({ page }) => {
     await openInvoices(page, 320, prefix, 5);
-    await expect(page.locator('.invoice-row')).toHaveCount(5);
+    await expect(page.locator('.invoice-row.invoice-installment-summary')).toHaveCount(5);
     await expect(page.locator('.invoice-pagination-info')).toContainText('Showing 1 to 5 of 8');
 
     let delayed = false;
@@ -198,7 +211,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await expect(page.locator('#module-content')).toHaveClass(/is-loading/);
     await pageResponse;
     await expect(page.locator('#module-content')).not.toHaveClass(/is-loading/);
-    await expect(page.locator('.invoice-row')).toHaveCount(3);
+    await expect(page.locator('.invoice-row.invoice-installment-summary')).toHaveCount(3);
     await expect(page.locator('.invoice-pagination-info')).toContainText('Showing 6 to 8 of 8');
 
     await page.unroute('**/student_management/fee_invoices.php*');
@@ -224,7 +237,13 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
   test('21.13: safe row actions open and destructive deletion removes only its fixture', async ({ page }) => {
     await openInvoices(page, 390);
     const targetId = fixture.invoiceIds[0];
-    const row = page.locator(`.invoice-row[data-invoice-id="${targetId}"]`);
+    const summaryRow = page.locator(`.invoice-row.invoice-installment-summary[data-invoice-id="${targetId}"]`);
+    const toggle = summaryRow.locator('.invoice-installment-toggle');
+    if (await toggle.isVisible().catch(() => false)) {
+      await toggle.click();
+      await page.waitForTimeout(300);
+    }
+    const row = page.locator(`.invoice-row.invoice-installment-child[data-invoice-id="${targetId}"]`);
     await expect(row).toBeVisible();
 
     await row.locator('[data-fee-action="open-payment-modal"]').tap();

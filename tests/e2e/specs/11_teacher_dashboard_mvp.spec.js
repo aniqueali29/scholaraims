@@ -62,6 +62,9 @@ test.describe('Teacher / Faculty Dashboard MVP — Phase 2 E2E Verification', ()
     expect(await page.locator('#finance-defaulters-card').isVisible().catch(() => false)).toBe(false);
     expect(await page.locator('#financeCollectionChart').isVisible().catch(() => false)).toBe(false);
     expect(await page.locator('#admissions-pipeline-card').isVisible().catch(() => false)).toBe(false);
+    await expect(page.locator('.dash-view-switcher')).toHaveCount(0);
+    await expect(page.locator('[data-module="dashboard_home.php?view=finance"]')).toHaveCount(0);
+    await expect(page.locator('[data-module="dashboard_home.php?view=admissions"]')).toHaveCount(0);
 
     errorMonitor.assertNoErrors('Teacher Faculty Dashboard resolution');
   });

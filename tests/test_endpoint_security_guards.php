@@ -22,8 +22,9 @@ try {
     endpoint_guard_assert(!str_contains($payrollPrint, '$_SESSION[\'institution_id\'] ?? 1'), 'Salary slip print still has a default institution fallback.');
     foreach (['Payroll export' => $payrollExport, 'Salary slip print' => $payrollPrint] as $label => $content) {
         endpoint_guard_assert(str_contains($content, 'empty($csrfToken) || empty($_SESSION[\'csrf_token\']) || !hash_equals($_SESSION[\'csrf_token\'], $csrfToken)'), $label . ' CSRF guard allows empty session/token bypass.');
-        endpoint_guard_assert(str_contains($content, '$allowedRoles = [\'admin\', \'institution_admin\', \'accountant\'];'), $label . ' does not use the payroll role gate.');
+        endpoint_guard_assert(str_contains($content, "checkPermission('payroll')"), $label . ' does not use the canonical payroll permission.');
         endpoint_guard_assert(!str_contains($content, "checkPermission('staff_management')"), $label . ' still uses broad staff_management permission.');
+        endpoint_guard_assert(!str_contains($content, "checkPermission('finance')"), $label . ' still uses broad finance permission.');
     }
     endpoint_guard_assert($staffService !== false && str_contains($staffService, 'FROM staff_payroll_items p'), 'StaffService payroll print/export still does not read compiled payroll items.');
     endpoint_guard_assert(!preg_match('/FROM\\s+staff_payroll\\s+p/i', $staffService), 'StaffService still reads legacy staff_payroll for payroll print/export.');
@@ -82,7 +83,25 @@ try {
     endpoint_guard_assert($verify2faContent !== false && str_contains($verify2faContent, "'2fa:' . strtolower"), '2FA verification does not use a distinct throttle identifier.');
     endpoint_guard_assert(str_contains($verify2faContent, '$helper->checkLoginThrottle($ip, $throttleEmail)'), '2FA verification does not check the login throttle before verifying TOTP.');
     endpoint_guard_assert(str_contains($verify2faContent, '$helper->logLogin($ip, $throttleEmail, \'failure\')'), '2FA verification does not record failed TOTP attempts.');
-    endpoint_guard_assert(str_contains($verify2faContent, "unset(\$_SESSION['2fa_pending'], \$_SESSION['2fa_user_id'])"), '2FA verification does not clear pending session state on lockout.');
+    endpoint_guard_assert(str_contains($verify2faContent, "unset(\$_SESSION['2fa_pending'], \$_SESSION['2fa_user_id'], \$_SESSION['2fa_login_payload'])"), '2FA verification does not clear pending session state on lockout.');
+
+    $addonVerifyContent = file_get_contents(__DIR__ . '/../license_server/api/verify-addon-license.php');
+    endpoint_guard_assert($addonVerifyContent !== false && str_contains($addonVerifyContent, "password_verify(\$suppliedToken, \$storedToken)"), 'Add-on activation does not verify a one-time activation secret.');
+    endpoint_guard_assert(str_contains($addonVerifyContent, 'activation_token = NULL'), 'Add-on activation does not consume the one-time activation secret.');
+    $addonServiceContent = file_get_contents(__DIR__ . '/../includes/AddonLicenseService.php');
+    endpoint_guard_assert($addonServiceContent !== false && str_contains($addonServiceContent, 'hasValidSmsProEntitlement'), 'Portal lacks ongoing add-on entitlement revalidation.');
+    endpoint_guard_assert(str_contains($addonServiceContent, 'hash_equals(hash_hmac'), 'Local add-on entitlement cache is not integrity checked.');
+    $smsServiceContent = file_get_contents(__DIR__ . '/../includes/SmsService.php');
+    endpoint_guard_assert($smsServiceContent !== false && substr_count($smsServiceContent, 'hasValidSmsProEntitlement') >= 3, 'SMS execution paths do not enforce ongoing add-on entitlement checks.');
+    $portalVerifyContent = file_get_contents(__DIR__ . '/../license_server/api/verify-license.php');
+    endpoint_guard_assert($portalVerifyContent !== false && str_contains($portalVerifyContent, 'This legacy license needs a support-issued activation secret'), 'Unassigned legacy portal licenses do not fail closed.');
+
+    $appContextContent = file_get_contents(__DIR__ . '/../includes/app_context.php');
+    endpoint_guard_assert($appContextContent !== false && str_contains($appContextContent, "\$row['permissions'] !== null"), 'Explicit empty user permissions still fall back to role defaults.');
+    $staffLibraryContent = file_get_contents(__DIR__ . '/../student_management/staff_library.php');
+    endpoint_guard_assert($staffLibraryContent !== false && str_contains($staffLibraryContent, "checkPermission('library')"), 'Staff library lacks a server-side library permission gate.');
+    $financeHelpContent = file_get_contents(__DIR__ . '/../student_management/finance_help.php');
+    endpoint_guard_assert($financeHelpContent !== false && !str_contains($financeHelpContent, "'staff'"), 'Finance Help still grants access to every staff account by role.');
 
     $securityContent = file_get_contents(__DIR__ . '/../includes/security.php');
     endpoint_guard_assert($securityContent !== false && str_contains($securityContent, 'function requireLogin('), 'Shared requireLogin guard is missing.');
@@ -203,6 +222,11 @@ try {
     endpoint_guard_assert(str_contains($appContextContent, 'SELECT * FROM institutions WHERE id = ? LIMIT 1'), 'App context does not resolve authenticated sessions by institution_id.');
     endpoint_guard_assert(strpos($appContextContent, 'SELECT COUNT(*) AS institution_count FROM institutions') < strpos($appContextContent, 'SELECT * FROM institutions ORDER BY id ASC LIMIT 1'), 'Anonymous app context selects the first institution before checking the single-institution invariant.');
     endpoint_guard_assert(str_contains($appContextContent, 'Tenant isolation guard blocked anonymous first-institution bootstrap'), 'App context does not log anonymous shared-database tenant isolation blocks.');
+
+    $globalSearchContent = file_get_contents(__DIR__ . '/../includes/GlobalSearchService.php');
+    endpoint_guard_assert($globalSearchContent !== false && str_contains($globalSearchContent, '$can_view_student_contacts = $is_admin_role || self::canAny([\'students\', \'announcements\']);'), 'Global search does not separate student lookup from contact-data access.');
+    endpoint_guard_assert(str_contains($globalSearchContent, "'' AS phone, '' AS parent_phone, '' AS email"), 'Global search does not redact student contacts for non-contact roles.');
+    endpoint_guard_assert(str_contains($globalSearchContent, '$canViewContacts && ($intent === \'communication\''), 'Global search allows communication routing without contact-data authority.');
     endpoint_guard_assert(str_contains($appContextContent, "getAppBaseUrl() . 'install/index.php'"), 'Institution approval legacy redirect does not target the installer route.');
 
     $legacyInstitutionRegister = file_get_contents(__DIR__ . '/../institution_register.php');
@@ -232,6 +256,21 @@ try {
     endpoint_guard_assert($studentFiltersContent !== false && !str_contains($studentFiltersContent, 'data-bs-target="#importModal"'), 'Students list still exposes the old import action.');
     endpoint_guard_assert(!str_contains($studentFiltersContent, 'floating-add-btn'), 'Students list still exposes the floating add widget.');
 
+    $provisionalAdmissionContent = file_get_contents(__DIR__ . '/../student_management/provisional_admission.php');
+    endpoint_guard_assert($provisionalAdmissionContent !== false && str_contains($provisionalAdmissionContent, "checkPermission('admission_lifecycle')"), 'Provisional admission route lacks the admission lifecycle permission gate.');
+    endpoint_guard_assert(str_contains($provisionalAdmissionContent, "['teacher', 'staff', 'hod', 'coordinator', 'student']"), 'Provisional admission route does not explicitly reject academic/restricted roles.');
+    endpoint_guard_assert(str_contains($provisionalAdmissionContent, "hash_equals((string)(\$_SESSION['csrf_token'] ?? ''), \$token)"), 'Provisional admission state changes do not enforce CSRF.');
+    endpoint_guard_assert(strpos($provisionalAdmissionContent, "if (\$_SERVER['REQUEST_METHOD'] === 'POST')") < strpos($provisionalAdmissionContent, "\$action = (string)(\$_POST['action'] ?? 'create_provisional')"), 'Provisional admission action dispatch is not behind the POST/CSRF guard.');
+
+    $studentsControllerContent = file_get_contents(__DIR__ . '/../student_management/students.php');
+    endpoint_guard_assert($studentsControllerContent !== false && str_contains($studentsControllerContent, 'Direct student creation is disabled.'), 'Students controller still permits direct admission creation.');
+    endpoint_guard_assert(str_contains($studentsControllerContent, "hash_equals(\$_SESSION['csrf_token'], \$_POST['csrf_token'])"), 'Admission confirmation route is not behind the students CSRF guard.');
+
+    $admissionCollectContent = file_get_contents(__DIR__ . '/../student_management/admission_collect_fees.php');
+    endpoint_guard_assert($admissionCollectContent !== false && str_contains($admissionCollectContent, "checkPermission('admission_lifecycle')"), 'Configured admission desk collection lacks admission lifecycle permission support.');
+    endpoint_guard_assert(!str_contains($admissionCollectContent, "checkPermission('students')"), 'Academic students permission can still access admission fee collection.');
+    endpoint_guard_assert(str_contains($admissionCollectContent, "hash_equals(\$_SESSION['csrf_token'], (string)\$_POST['csrf_token'])"), 'Admission fee collection state changes do not enforce CSRF.');
+
     $securityHeadersContent = file_get_contents(__DIR__ . '/../includes/security_headers.php');
     endpoint_guard_assert($securityHeadersContent !== false && str_contains($securityHeadersContent, "base-uri 'self'"), 'CSP lacks base-uri hardening.');
     endpoint_guard_assert(str_contains($securityHeadersContent, "object-src 'none'"), 'CSP lacks object-src hardening.');
@@ -257,6 +296,53 @@ try {
     $institutionProfileContent = file_get_contents(__DIR__ . '/../student_management/institution_profile.php');
     endpoint_guard_assert($institutionProfileContent !== false && str_contains($institutionProfileContent, 'window.showToast(<?php echo json_encode($message); ?>, <?php echo json_encode($messageType); ?>)'), 'Institution profile toast values are not JSON-encoded for JavaScript context.');
     endpoint_guard_assert(!str_contains($institutionProfileContent, 'addslashes($message)'), 'Institution profile still uses addslashes in JavaScript context.');
+
+    $emailCenterContent = file_get_contents(__DIR__ . '/../student_management/email_center.php');
+    endpoint_guard_assert(
+        $emailCenterContent !== false
+            && str_contains($emailCenterContent, "\$mutationActions = ['process_queue', 'retry', 'retry_log', 'retry_failed', 'cancel'];")
+            && str_contains($emailCenterContent, "\$_SERVER['REQUEST_METHOD'] !== 'POST'")
+            && str_contains($emailCenterContent, "header('Allow: POST')"),
+        'Email Center mutations are not explicitly restricted to POST.'
+    );
+
+    $customMessagingContent = file_get_contents(__DIR__ . '/../api/send_custom_sms.php');
+    endpoint_guard_assert(
+        $customMessagingContent !== false && str_contains($customMessagingContent, "if (!checkPermission('announcements'))"),
+        'Custom communication sending does not require the announcements permission.'
+    );
+    endpoint_guard_assert(
+        !str_contains($customMessagingContent, "checkPermission('sms_monitoring')"),
+        'SMS monitoring permission can still authorize arbitrary communication sending.'
+    );
+    endpoint_guard_assert(
+        str_contains($customMessagingContent, "'custom_communication_send'")
+            && str_contains($customMessagingContent, 'DatabaseRateLimiter'),
+        'Custom communication sending is not protected by a database rate limit.'
+    );
+
+    $navbarContent = file_get_contents(__DIR__ . '/../student_management/views/layout/navbar.php');
+    $appFooterContent = file_get_contents(__DIR__ . '/../student_management/views/layout/app_footer.php');
+    endpoint_guard_assert(
+        $navbarContent !== false
+            && str_contains($navbarContent, "if (checkPermission('announcements'))")
+            && strpos($navbarContent, "if (checkPermission('announcements'))") < strpos($navbarContent, 'js-open-compose-sms'),
+        'Messenger navigation is rendered without the communication sending permission.'
+    );
+    endpoint_guard_assert(
+        $appFooterContent !== false
+            && str_contains($appFooterContent, "if (checkPermission('announcements'))")
+            && strpos($appFooterContent, "if (checkPermission('announcements'))") < strpos($appFooterContent, 'compose_messenger.php'),
+        'Messenger composer is rendered without the communication sending permission.'
+    );
+
+    $smsMonitorContent = file_get_contents(__DIR__ . '/../student_management/sms_debug.php');
+    endpoint_guard_assert(
+        $smsMonitorContent !== false
+            && str_contains($smsMonitorContent, "strtolower((string)(\$_SESSION['role'] ?? '')) !== 'super_admin'")
+            && strpos($smsMonitorContent, "!== 'super_admin'") < strpos($smsMonitorContent, 'SmsService::executeDebugAction('),
+        'SMS Monitor mutations are not restricted to the installation owner before dispatch.'
+    );
 
     $studentPortalLayoutContent = file_get_contents(__DIR__ . '/../student_management/views/student_portal/student_portal_layout.php');
     endpoint_guard_assert($studentPortalLayoutContent !== false && !str_contains($studentPortalLayoutContent, 'jquery.cookie.js'), 'Student portal still loads deprecated jquery.cookie.');

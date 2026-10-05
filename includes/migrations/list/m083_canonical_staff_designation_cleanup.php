@@ -85,7 +85,7 @@ return function(mysqli $conn): bool {
         SET designation = ?
         WHERE institution_id = ?
           AND (LOWER(TRIM(designation)) = ? OR LOWER(REPLACE(REPLACE(TRIM(designation), '   ', ' '), '  ', ' ')) = ?)
-          AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+          AND role NOT IN ('super_admin', 'admin', 'owner', 'student')
     ");
     if (!$updUserStmt) {
         error_log("Migration m083 Error preparing updUserStmt: " . $conn->error);

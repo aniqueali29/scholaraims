@@ -58,7 +58,7 @@
                                     <input type="hidden" name="action" value="delete_announcement">
                                     <input type="hidden" name="id" value="<?php echo (int)$ann['id']; ?>">
                                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-                                    <button type="button" class="delete-ann-btn" title="Archive" data-announcement-action="delete">
+                                    <button type="button" class="delete-ann-btn" title="Delete" data-announcement-action="delete">
                                         <i class="fas fa-trash-alt"></i>
                                     </button>
                                 </form>
@@ -91,21 +91,21 @@
                 <nav aria-label="Announcements pagination">
                     <ul class="pagination pagination-sm m-0">
                         <li class="page-item <?php echo $pagination['page'] <= 1 ? 'disabled' : ''; ?>">
-                            <a class="page-link" href="?page=<?php echo max(1, $pagination['page'] - 1); ?>" aria-label="Previous">
+                            <a class="page-link" href="?<?php echo htmlspecialchars(http_build_query(array_filter(['page' => max(1, $pagination['page'] - 1), 'q' => $searchQuery ?? ''])), ENT_QUOTES, 'UTF-8'); ?>" aria-label="Previous">
                                 <i class="fas fa-chevron-left"></i>
                             </a>
                         </li>
                         <?php for ($p = 1; $p <= $pagination['total_pages']; $p++): ?>
                             <?php if ($p == 1 || $p == $pagination['total_pages'] || ($p >= $pagination['page'] - 2 && $p <= $pagination['page'] + 2)): ?>
                                 <li class="page-item <?php echo $p == $pagination['page'] ? 'active' : ''; ?>">
-                                    <a class="page-link" href="?page=<?php echo $p; ?>"><?php echo $p; ?></a>
+                                    <a class="page-link" href="?<?php echo htmlspecialchars(http_build_query(array_filter(['page' => $p, 'q' => $searchQuery ?? ''])), ENT_QUOTES, 'UTF-8'); ?>"><?php echo $p; ?></a>
                                 </li>
                             <?php elseif ($p == $pagination['page'] - 3 || $p == $pagination['page'] + 3): ?>
                                 <li class="page-item disabled"><span class="page-link">...</span></li>
                             <?php endif; ?>
                         <?php endfor; ?>
                         <li class="page-item <?php echo $pagination['page'] >= $pagination['total_pages'] ? 'disabled' : ''; ?>">
-                            <a class="page-link" href="?page=<?php echo min($pagination['total_pages'], $pagination['page'] + 1); ?>" aria-label="Next">
+                            <a class="page-link" href="?<?php echo htmlspecialchars(http_build_query(array_filter(['page' => min($pagination['total_pages'], $pagination['page'] + 1), 'q' => $searchQuery ?? ''])), ENT_QUOTES, 'UTF-8'); ?>" aria-label="Next">
                                 <i class="fas fa-chevron-right"></i>
                             </a>
                         </li>

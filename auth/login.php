@@ -11,6 +11,8 @@ require_once('../includes/security.php');
 require_once('../includes/SecurityHelper.php');
 require_once('../includes/AuthService.php');
 
+enforceCleanPublicRoute('login.php', 'login');
+
 $security    = new SecurityHelper($conn);
 $authService = new AuthService($conn);
 $appBase     = getAppBaseUrl();
@@ -34,7 +36,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $error_message = "Invalid security token. Please refresh the page and try again.";
     } else {
         $email         = trim($_POST['email'] ?? '');
-        $password      = trim($_POST['password'] ?? '');
+        $password      = (string)($_POST['password'] ?? '');
         $redirect_url  = isset($_POST['redirect']) ? trim($_POST['redirect']) : '';
         $captcha_input = isset($_POST['captcha']) ? trim($_POST['captcha']) : '';
 
@@ -46,6 +48,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             if (!empty($loginResult['require_2fa'])) {
                 $_SESSION['2fa_pending'] = true;
                 $_SESSION['2fa_user_id'] = $loginResult['user_id'];
+                $_SESSION['2fa_login_payload'] = $loginResult;
                 header("Location: verify_2fa.php");
                 exit();
             }
@@ -63,6 +66,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 $_SESSION['student_id'] = $loginResult['student_id'];
             }
             $_SESSION['force_password_change'] = !empty($loginResult['force_password_change']);
+            $_SESSION['announcement_login_token'] = bin2hex(random_bytes(32));
 
             session_regenerate_id(true);
             session_write_close();

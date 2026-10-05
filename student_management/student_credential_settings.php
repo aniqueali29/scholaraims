@@ -24,8 +24,8 @@ $institution_id = (int)$institution['id'];
 $user_role = $_SESSION['role'] ?? '';
 $admin_email = $_SESSION['email'] ?? 'system@scholaraims';
 
-// Permission check (Dedicated sensitive permission or institution administrator)
-$can_manage = in_array($user_role, ['admin', 'institution_admin', 'super_admin'], true) 
+// Permission check (Dedicated sensitive permission or super administrator)
+$can_manage = in_array($user_role, ['admin', 'super_admin'], true) 
     || checkPermission('student_credentials');
 
 if (!$can_manage) {

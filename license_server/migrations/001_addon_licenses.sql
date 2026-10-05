@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS `addon_licenses` (
     `expires_at` DATETIME NULL,
     `domain` VARCHAR(255) NULL,
     `app_instance_id` CHAR(64) NULL,
+    `activation_token` VARCHAR(255) NULL,
     `institution_id` INT UNSIGNED NULL,
     `activation_date` DATETIME NULL,
     `last_check` DATETIME NULL,

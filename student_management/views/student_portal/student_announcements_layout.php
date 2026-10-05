@@ -79,9 +79,10 @@ function getAudienceBadge($audience) {
             $priority = $ann['priority'] ?? 'info';
             $priority = in_array($priority, ['info', 'warning', 'urgent'], true) ? $priority : 'info';
             $relativeTime = getRelativeTime($ann['created_at']);
+            $isUnread = !empty($ann['notification_id']) && empty($ann['is_read']);
         ?>
             <div class="col-12">
-                <div class="announcement-card shadow-sm">
+                <div class="announcement-card shadow-sm<?php echo $isUnread ? ' is-unread' : ''; ?>">
                     <div class="priority-strip p-<?php echo $priority; ?>"></div>
                     
                     <div class="card-inner-content">
@@ -116,6 +117,15 @@ function getAudienceBadge($audience) {
                                         <i class="fas fa-cloud-download-alt"></i>
                                         Document
                                     </a>
+                                <?php endif; ?>
+
+                                <?php if ($isUnread): ?>
+                                    <button type="button" class="announcement-mark-read" data-notification-id="<?php echo (int)$ann['notification_id']; ?>">
+                                        <i class="fas fa-check"></i>
+                                        Mark as Read
+                                    </button>
+                                <?php else: ?>
+                                    <span class="announcement-read-status"><i class="fas fa-check-double"></i> Read</span>
                                 <?php endif; ?>
                             </div>
                         </div>

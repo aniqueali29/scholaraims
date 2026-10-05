@@ -8,7 +8,7 @@ const subjectPrefix = 'E2E_TEST_Subject_';
 async function selectFirstValue(select) {
   const value = await select.locator('option:not([value=""]):not([disabled])').first().getAttribute('value');
   expect(value, `Expected an available option in ${await select.getAttribute('name')}`).toBeTruthy();
-  await select.selectOption(value);
+  await select.selectOption(value, { force: true });
   return value;
 }
 
@@ -67,6 +67,13 @@ async function selectSubjectFilter(page, selector, value) {
   await expect(page.locator(selector)).toHaveValue(value);
 }
 
+async function openSubjectAction(card, selector) {
+  await card.locator('.subject-menu-btn').first().click();
+  const action = card.locator(selector).first();
+  await expect(action).toBeVisible();
+  return action;
+}
+
 async function cleanupTestSubjects(page) {
   for (const archived of [false, true]) {
     await loadSubjects(page, subjectPrefix, archived);
@@ -93,13 +100,14 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
 
     await new AuthHelper(page).login(credentials.admin.email, credentials.admin.password);
     await page.goto('student_management/index.php?module=subjects.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.js-add-subject-form')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.js-add-subject-form')).toBeAttached({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: 'Add Subject' })).toBeVisible();
     await cleanupTestSubjects(page);
   });
 
   test.afterEach(async ({ page }) => {
     try {
-      if (!await page.locator('.js-add-subject-form').isVisible().catch(() => false)) {
+      if (!await page.locator('.js-add-subject-form').count()) {
         const auth = new AuthHelper(page);
         await auth.logout();
         await auth.login(credentials.admin.email, credentials.admin.password);
@@ -122,6 +130,8 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     const updatedName = `${initialName}_EDITED`;
     const initialCode = `E2E-${suffix}`.slice(0, 20);
     const updatedCode = `U-${suffix}`.slice(0, 20);
+    await page.getByRole('button', { name: 'Add Subject' }).click();
+    await expect(page.locator('#addSubjectModal')).toBeVisible();
     const addForm = page.locator('.js-add-subject-form');
 
     await selectFirstValue(addForm.locator('[name="class_name"]'));
@@ -151,13 +161,13 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await page.waitForTimeout(300);
     await loadSubjects(page, initialName);
 
-    let subjectCard = page.locator('.subject-card').filter({ hasText: initialName });
+    let subjectCard = page.locator('.subject-group-card').filter({ hasText: initialName });
     await expect(subjectCard).toBeVisible({ timeout: 15000 });
     await expect(subjectCard).toContainText(initialCode);
     await expect(subjectCard).toContainText(teacherName);
     await expect(subjectCard).toContainText('3 credits · 4 periods/week');
 
-    const editButton = subjectCard.locator('.js-edit-subject');
+    const editButton = await openSubjectAction(subjectCard, '.js-edit-subject');
     subjectId = await editButton.getAttribute('data-subject-id') || '';
     expect(subjectId).toMatch(/^\d+$/);
     await editButton.click();
@@ -180,14 +190,14 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await page.waitForTimeout(300);
     await loadSubjects(page, updatedName);
 
-    subjectCard = page.locator('.subject-card').filter({ hasText: updatedName });
+    subjectCard = page.locator('.subject-group-card').filter({ hasText: updatedName });
     await expect(subjectCard).toBeVisible({ timeout: 15000 });
     await expect(subjectCard).toContainText(updatedCode);
     await expect(subjectCard).toContainText('both');
     await expect(subjectCard).toContainText('5 credits · 6 periods/week');
     await expect(subjectCard).not.toContainText(teacherName);
 
-    await subjectCard.locator('.js-archive-subject').click();
+    await (await openSubjectAction(subjectCard, '.js-archive-subject')).click();
     const confirmModal = page.locator('#smartConfirmModal');
     await expect(confirmModal).toBeVisible();
 
@@ -199,20 +209,20 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     expect(archiveResult.status, archiveResult.message).toBe('success');
     await page.waitForTimeout(300);
     await loadSubjects(page, updatedName, true);
-    const archivedCard = page.locator('.subject-card').filter({ hasText: updatedName });
+    const archivedCard = page.locator('.subject-group-card').filter({ hasText: updatedName });
     await expect(archivedCard).toBeVisible({ timeout: 15000 });
     await expect(archivedCard).toContainText('Archived');
 
     const [restoreResponse] = await Promise.all([
       page.waitForResponse(response => response.url().includes('subjects.php?ajax=1') && response.request().method() === 'POST'),
-      archivedCard.locator('.js-restore-subject').click(),
+      (await openSubjectAction(archivedCard, '.js-restore-subject')).click(),
     ]);
     const restoreResult = await restoreResponse.json();
     expect(restoreResult.status, restoreResult.message).toBe('success');
     await page.waitForTimeout(300);
     await loadSubjects(page, updatedName);
 
-    subjectCard = page.locator('.subject-card').filter({ hasText: updatedName });
+    subjectCard = page.locator('.subject-group-card').filter({ hasText: updatedName });
     await expect(subjectCard).toBeVisible({ timeout: 15000 });
 
     const deleteResult = await postSubjectAction(page, 'delete_subject', subjectId);
@@ -226,96 +236,10 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
 
     subjectId = '';
     await loadSubjects(page, updatedName);
-    await expect(page.locator('.subject-card').filter({ hasText: updatedName })).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator('.subject-group-card').filter({ hasText: updatedName })).toHaveCount(0, { timeout: 15000 });
   });
 
-  test('19.02: clone copies metadata and teacher without code or timetable slots', async ({ page }) => {
-    const suffix = Date.now().toString(36).toUpperCase();
-    const sourceName = `${subjectPrefix}Clone_${suffix}`;
-    const placeholderName = `${subjectPrefix}Target_${suffix}`;
-    const sourceClass = `E2E_SRC_${suffix}`;
-    const targetClass = `E2E_DST_${suffix}`;
-    const sourceCode = `CL-${suffix}`.slice(0, 20);
-    const addForm = page.locator('.js-add-subject-form');
-    const technologyId = await selectFirstValue(addForm.locator('[name="technology_id"]'));
-    const teacherSelect = addForm.locator('[name="teacher_id"]');
-    const teacherId = await selectFirstValue(teacherSelect);
-    const teacherName = (await teacherSelect.locator(`option[value="${teacherId}"]`).textContent())?.trim() || '';
-
-    const sourceResult = await postSubjectForm(page, {
-      action: 'add_subject',
-      subject_name: sourceName,
-      class_name: sourceClass,
-      section: '',
-      technology_id: technologyId,
-      code: sourceCode,
-      subject_type: 'both',
-      credit_hours: 4,
-      weekly_periods: 5,
-      teacher_id: teacherId,
-    });
-    expect(sourceResult.status, sourceResult.message).toBe('success');
-    subjectId = String(sourceResult.subject_id || '');
-
-    const targetResult = await postSubjectForm(page, {
-      action: 'add_subject',
-      subject_name: placeholderName,
-      class_name: targetClass,
-      section: '',
-      technology_id: technologyId,
-    });
-    expect(targetResult.status, targetResult.message).toBe('success');
-
-    await loadSubjects(page, sourceName);
-    await page.getByRole('button', { name: 'Clone' }).click();
-    const cloneModal = page.locator('#cloneSubjectsModal');
-    await expect(cloneModal).toBeVisible();
-    await cloneModal.locator('[name="source_class"]').selectOption(sourceClass);
-    await cloneModal.locator('[name="source_section"]').selectOption('');
-    await cloneModal.locator('[name="source_technology"]').selectOption(technologyId);
-    await cloneModal.locator('[name="target_class"]').selectOption(targetClass);
-    await cloneModal.locator('[name="target_section"]').selectOption('');
-    await cloneModal.locator('[name="target_technology"]').selectOption(technologyId);
-
-    const [cloneResponse] = await Promise.all([
-      page.waitForResponse(response => response.url().includes('subjects.php?ajax=1') && response.request().method() === 'POST'),
-      cloneModal.locator('button[type="submit"]').click(),
-    ]);
-    const cloneResult = await cloneResponse.json();
-    expect(cloneResult.status, cloneResult.message).toBe('success');
-    expect(cloneResult.message).toMatch(/Cloned 1 subject\./);
-
-    await page.waitForTimeout(300);
-    await loadSubjects(page, sourceName);
-    const clonedCard = page.locator('.subject-card').filter({ hasText: sourceName }).filter({ hasText: `Cls ${targetClass}` });
-    await expect(clonedCard).toBeVisible();
-    await expect(clonedCard).toContainText('both');
-    await expect(clonedCard).toContainText('4 credits · 5 periods/week');
-    await expect(clonedCard).toContainText(teacherName);
-    await expect(clonedCard).toContainText('Unsch.');
-    await expect(clonedCard).not.toContainText(sourceCode);
-
-    await page.getByRole('button', { name: 'Clone' }).click();
-    await expect(cloneModal).toBeVisible();
-    await cloneModal.locator('[name="source_class"]').selectOption(sourceClass);
-    await cloneModal.locator('[name="source_technology"]').selectOption(technologyId);
-    await cloneModal.locator('[name="target_class"]').selectOption(targetClass);
-    await cloneModal.locator('[name="target_technology"]').selectOption(technologyId);
-
-    const [duplicateResponse] = await Promise.all([
-      page.waitForResponse(response => response.url().includes('subjects.php?ajax=1') && response.request().method() === 'POST'),
-      cloneModal.locator('button[type="submit"]').click(),
-    ]);
-    const duplicateResult = await duplicateResponse.json();
-    expect(duplicateResult.status, duplicateResult.message).toBe('success');
-    expect(duplicateResult.message).toMatch(/Cloned 0 subjects; skipped 1 duplicate\./);
-
-    await page.waitForTimeout(300);
-    await loadSubjects(page, sourceName);
-    await expect(page.locator('.subject-card').filter({ hasText: sourceName }).filter({ hasText: `Cls ${targetClass}` })).toHaveCount(1);
-  });
-
-  test('19.03: CSV import reports row errors and export neutralizes formulas', async ({ page }) => {
+  test('19.02: CSV import reports row errors and export neutralizes formulas', async ({ page }) => {
     const suffix = Date.now().toString(36).toUpperCase();
     const subjectName = `${subjectPrefix}CSV_${suffix}`;
     const formulaClass = `=E2E_TEST_CLASS_${suffix}`;
@@ -357,13 +281,13 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
 
     await page.waitForTimeout(300);
     await loadSubjects(page, subjectName);
-    const importedCard = page.locator('.subject-card').filter({ hasText: subjectName });
+    const importedCard = page.locator('.subject-group-card').filter({ hasText: subjectName });
     await expect(importedCard).toBeVisible();
     await expect(importedCard).toContainText(subjectCode);
     await expect(importedCard).toContainText('both');
     await expect(importedCard).toContainText('2 credits · 3 periods/week');
     await expect(importedCard).toContainText(teacherName);
-    await expect(importedCard).toContainText('Unsch.');
+    await expect(importedCard).toContainText('Unscheduled');
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
@@ -375,11 +299,11 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     const exported = Buffer.concat(chunks);
     expect(exported.subarray(0, 3).equals(Buffer.from([0xEF, 0xBB, 0xBF]))).toBe(true);
     const exportedText = exported.toString('utf8');
-    expect(exportedText).toContain('Subject,Code,Class,Section,Program,"Program ID",Type,"Credit Hours","Weekly Periods",Teacher,"Teacher ID",Status');
+    expect(exportedText).toContain('Subject,Code,Class,Section,Program,"Program Code",Type,"Credit Hours","Weekly Periods","Teacher Email"');
     expect(exportedText).toContain(`'=E2E_TEST_CLASS_${suffix}`);
   });
 
-  test('19.04: manager filters isolate class, section, program, status, and teacher assignment', async ({ page }) => {
+  test('19.03: manager filters isolate class, section, program, status, and teacher assignment', async ({ page }) => {
     const suffix = Date.now().toString(36).toUpperCase();
     const firstName = `${subjectPrefix}Filter_A_${suffix}`;
     const secondName = `${subjectPrefix}Filter_B_${suffix}`;
@@ -412,7 +336,7 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     });
     expect(secondResult.status, secondResult.message).toBe('success');
     const secondId = String(secondResult.subject_id || '');
-    const card = name => page.locator('.subject-card').filter({ hasText: name });
+    const card = name => page.locator('.subject-group-card').filter({ hasText: name });
 
     await loadSubjects(page);
     await searchSubjects(page, `${subjectPrefix}Filter_`);
@@ -455,7 +379,7 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await expect(card(secondName)).toContainText('Archived');
   });
 
-  test('19.05: teacher sees only assigned subjects and all direct mutations are rejected', async ({ page }) => {
+  test('19.04: teacher sees only assigned subjects and all direct mutations are rejected', async ({ page }) => {
     test.skip(!credentials.teacher.email || !credentials.teacher.password, 'SKIPPED: Teacher test credentials not configured');
     const suffix = Date.now().toString(36).toUpperCase();
     const assignedName = `${subjectPrefix}TeacherOwn_${suffix}`;
@@ -464,7 +388,7 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     const addForm = page.locator('.js-add-subject-form');
     const technologyId = credentials.teacher.technologyId;
     expect(technologyId, 'Dedicated E2E teacher must have a configured program').toMatch(/^\d+$/);
-    await addForm.locator('[name="technology_id"]').selectOption(technologyId);
+    await addForm.locator('[name="technology_id"]').selectOption(technologyId, { force: true });
     const teacherOption = addForm.locator('[name="teacher_id"] option').filter({ hasText: 'E2E Test Teacher' }).first();
     const teacherId = await teacherOption.getAttribute('value');
     expect(teacherId, 'Dedicated E2E teacher must be available for Subject assignment').toMatch(/^\d+$/);
@@ -494,11 +418,10 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await expect(page.locator('#subjectSearch')).toBeVisible({ timeout: 15000 });
     await searchSubjects(page, `${subjectPrefix}Teacher`);
 
-    const assignedCard = page.locator('.subject-card').filter({ hasText: assignedName });
+    const assignedCard = page.locator('.subject-group-card').filter({ hasText: assignedName });
     await expect(assignedCard).toBeVisible();
-    await expect(page.locator('.subject-card').filter({ hasText: hiddenName })).toHaveCount(0);
+    await expect(page.locator('.subject-group-card').filter({ hasText: hiddenName })).toHaveCount(0);
     await expect(page.locator('.js-add-subject-form')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Clone' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Import' })).toHaveCount(0);
     await expect(page.locator('#teacherFilter')).toHaveCount(0);
     await expect(assignedCard.locator('.js-edit-subject, .js-archive-subject, .js-restore-subject')).toHaveCount(0);

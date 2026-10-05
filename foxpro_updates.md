@@ -970,7 +970,7 @@ Cleanly deconstructed and decoupled "Online Admissions" concerns from "Exams & I
       - Bulk QR Generator for Enrolled Students (`qr_generator.php` / clean route `/qr-generator`)
     - Decoupled visibility from the `registration` module; now independently evaluates permissions (`admit_card_builder`, `student_management`, `students`, or administrative roles).
 - **Roll Number & Exam Builder Decoupling (`student_management/roll_number_settings.php`)**:
-  - Replaced non-existent `checkPermission('admissions')` check with standard permission checks: `checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($user_role, ['admin', 'institution_admin', 'super_admin'], true)`.
+  - Replaced non-existent `checkPermission('admissions')` check with standard permission checks: `checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($user_role, ['admin', 'super_admin'], true)`.
   - Updated breadcrumbs in `student_management/views/settings/roll_number_settings_layout.php` from `Admissions > Roll Number Settings` to `Exams & IDs > Roll Number Settings`.
   - Replaced "Back to Admissions" button link with Admit Card Designer button link (`admit_card_builder.php`), aligning roll numbering directly with examination workflows.
 - **Online Admission Form & Public QR Integration**:

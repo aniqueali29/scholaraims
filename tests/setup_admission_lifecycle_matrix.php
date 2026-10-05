@@ -1,0 +1,57 @@
+<?php
+/**
+ * Deterministic base fixture for the isolated admission lifecycle matrix.
+ */
+
+$targetDb = getenv('LIFECYCLE_TEST_DB') ?: '';
+if (!preg_match('/^scholaraims_lifecycle_test_[a-zA-Z0-9_]+$/', $targetDb)) {
+    fwrite(STDERR, "Refusing to seed an unguarded lifecycle database.\n");
+    exit(1);
+}
+
+$conn = @new mysqli('localhost', 'root', '', $targetDb);
+if ($conn->connect_error) {
+    fwrite(STDERR, "Lifecycle fixture database unavailable: {$conn->connect_error}\n");
+    exit(1);
+}
+
+$queries = [
+    "INSERT INTO institutions (
+        id, institution_name, institution_code, email, approval_status, active_session_id,
+        lifecycle_shift_transfer_fee, lifecycle_technology_transfer_fee
+    ) VALUES
+        (1, 'DEV_TEST Lifecycle Institute', 'DEVLC1', 'lifecycle1@example.test', 'approved', 1, 0, 0),
+        (2, 'DEV_TEST Lifecycle Tenant Two', 'DEVLC2', 'lifecycle2@example.test', 'approved', 4, 0, 0)",
+    "INSERT INTO users (id, name, email, institution_id, password, role, is_verified, staff_status) VALUES
+        (1, 'DEV_TEST Super Admin', 'lifecycle-admin@example.test', 1, 'not-used', 'super_admin', 1, 'active')",
+    "INSERT INTO academic_sessions (id, institution_id, name, session_name, start_date, end_date, is_active) VALUES
+        (1, 1, '2026-2027', '2026-2027', '2026-01-01', '2026-12-31', 1),
+        (3, 1, '2027-2028', '2027-2028', '2027-01-01', '2027-12-31', 1),
+        (4, 2, '2026-2027', '2026-2027', '2026-01-01', '2026-12-31', 1)",
+    "INSERT INTO departments (id, institution_id, name) VALUES
+        (1, 1, 'DEV_TEST Engineering'),
+        (2, 2, 'DEV_TEST Engineering Two')",
+    "INSERT INTO technologies (id, dept_id, name, code, seat_capacity) VALUES
+        (1, 1, 'DEV_TEST Technology', 'DLT1', 1000),
+        (2, 2, 'DEV_TEST Technology Two', 'DLT2', 1000),
+        (3, 1, 'DEV_TEST Alternate Technology', 'DLT3', 1000)",
+    "INSERT INTO academic_classes (id, institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES
+        (1, 1, 'First Year', 1, 1, 1),
+        (2, 2, 'First Year', 1, 1, 1)",
+    "INSERT INTO academic_class_aliases (institution_id, academic_class_id, alias_name, alias_key) VALUES
+        (1, 1, 'First Year', 'year-1'),
+        (2, 2, 'First Year', 'year-1')",
+    "INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES
+        (1, 'First Year', 'A', 1),
+        (2, 'First Year', 'A', 1)",
+];
+
+foreach ($queries as $sql) {
+    if (!$conn->query($sql)) {
+        fwrite(STDERR, "Fixture seed failed: {$conn->error}\nSQL: {$sql}\n");
+        exit(1);
+    }
+}
+
+echo "Seeded deterministic lifecycle fixtures.\n";
+$conn->close();

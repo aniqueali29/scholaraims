@@ -8,6 +8,8 @@ require_once(__DIR__ . '/FeeService.php');
 require_once(__DIR__ . '/HomeworkService.php');
 require_once(__DIR__ . '/AdmissionFormVoucherService.php');
 require_once(__DIR__ . '/AdmissionReportsService.php');
+require_once(__DIR__ . '/AdmissionsComparisonService.php');
+require_once(__DIR__ . '/AdmissionWorkflowReportService.php');
 require_once(__DIR__ . '/PerformanceService.php');
 
 class PreviewService {
@@ -27,7 +29,7 @@ class PreviewService {
      * Resolve Preview Payload for Whitelisted Sources
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
-        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admission_form_vouchers', 'admission_reports', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials'];
+        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admission_form_vouchers', 'admission_reports', 'admissions_comparison', 'admission_workflow', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -76,6 +78,10 @@ class PreviewService {
                 return $this->resolveAdmissionFormVouchersData($docType, $params, $institutionName);
             case 'admission_reports':
                 return $this->resolveAdmissionReportsData($docType, $params, $institutionName);
+            case 'admissions_comparison':
+                return $this->resolveAdmissionsComparisonData($docType, $params, $institutionName);
+            case 'admission_workflow':
+                return $this->resolveAdmissionWorkflowData($docType, $params, $institutionName);
             case 'admissions':
                 return $this->resolveAdmissionsData($docType, $params, $institutionName);
             case 'library_books':
@@ -815,6 +821,7 @@ class PreviewService {
         $add('Personal & Contact Record', 'Nationality', $student['nationality'] ?? '');
         $add('Personal & Contact Record', 'Place of Birth', $student['place_of_birth'] ?? '');
         $add('Personal & Contact Record', 'Domicile Province / State', $student['domicile_province'] ?? '');
+        $add('Personal & Contact Record', 'Domicile City', $student['domicile_city'] ?? '');
         $add('Personal & Contact Record', 'Domicile District', $student['domicile_district'] ?? '');
         $add('Personal & Contact Record', 'Domicile City / Town', $student['domicile_town'] ?? '');
         $add('Personal & Contact Record', 'Student Phone', $student['phone'] ?? '');
@@ -844,7 +851,8 @@ class PreviewService {
         $add('Previous Academic Record', 'Passing Year', $student['ssc_passing_year'] ?? '');
         $add('Previous Academic Record', 'Marks Obtained', $student['ssc_marks_obtained'] ?? '');
         $add('Previous Academic Record', 'Total Marks', $student['ssc_total_marks'] ?? '');
-        $add('Previous Academic Record', 'Grade / Division / %', $student['ssc_grade'] ?? '');
+        $add('Previous Academic Record', 'Percentage', $student['ssc_grade'] ?? '');
+        $add('Previous Academic Record', 'Grade', $student['ssc_letter_grade'] ?? '');
 
         $add('Documents Submitted', 'Provisional Certificate', $yesNo($student['docs_provisional_certificate'] ?? 0));
         $add('Documents Submitted', 'Marks Sheet', $yesNo($student['docs_marks_sheet'] ?? 0));
@@ -1137,6 +1145,9 @@ class PreviewService {
             'session' => $sessionFilter,
             'technology' => !empty($params['technology']) ? (int)$params['technology'] : '',
             'concession' => $params['concession'] ?? 'all',
+            'academic_record' => $params['academic_record'] ?? 'all',
+            'context' => $params['context'] ?? 'academic',
+            'admission_queue' => $params['admission_queue'] ?? '',
             'search_roll' => $params['search_roll'] ?? '',
             'page' => 1,
             'limit' => 'all'
@@ -1259,6 +1270,7 @@ class PreviewService {
         $filters = [
             'q' => $params['q'] ?? '',
             'status' => $params['status'] ?? 'all',
+            'admission_stage' => $params['admission_stage'] ?? 'all',
             'session_id' => $params['session_id'] ?? '',
             'technology_id' => $params['technology_id'] ?? '',
             'date_from' => $params['date_from'] ?? '',
@@ -1327,7 +1339,7 @@ class PreviewService {
         return [
             'source' => 'admission_form_vouchers',
             'doc_type' => $docType,
-            'title' => 'Admission Form Vouchers',
+            'title' => 'Admission Intake Register',
             'subtitle' => $period,
             'institution_name' => $institutionName,
             'filename' => 'admission_form_vouchers_' . date('Y-m-d_His'),
@@ -1421,10 +1433,10 @@ class PreviewService {
         return [
             'source' => 'admission_reports',
             'doc_type' => $docType,
-            'title' => 'Admission Form Reports',
+            'title' => 'Admission Form Funnel',
             'subtitle' => $dateBasisLabel . ': ' . date('d M Y', strtotime($dateFrom)) . ' to ' . date('d M Y', strtotime($dateTo)) . ' · ' . $selectedProgramName . ' · ' . AdmissionReportsService::statusLabel($status),
             'institution_name' => $institutionName,
-            'filename' => 'admission_reports_' . $dateFrom . '_to_' . $dateTo . '_' . $fileSlug,
+            'filename' => 'admission_form_funnel_' . $dateFrom . '_to_' . $dateTo . '_' . $fileSlug,
             'columns' => $columns,
             'rows' => $rows,
             'total_records' => count($rows),
@@ -1440,6 +1452,583 @@ class PreviewService {
             'pdf_columns' => $pdfColumns,
             'filters' => $params
         ];
+    }
+
+    private function resolveAdmissionWorkflowData(string $docType, array $params, string $institutionName): array {
+        $service = new AdmissionWorkflowReportService(
+            $this->conn,
+            $this->institutionId,
+            $this->activeSessionId,
+            $this->timezone
+        );
+        $report = $service->build($params);
+        $filters = $report['filters'];
+        $metadata = $report['metadata'];
+        $summary = $report['summary'];
+        $sessionName = (string)$metadata['session']['session_name'];
+        $stageLabel = $service->stageLabel((string)$filters['stage']);
+        $formatDateTime = fn(?string $value): string => $value
+            ? (new DateTimeImmutable($value, $this->timezone))->format('d M Y h:i A')
+            : 'Not recorded';
+        $nextAction = static fn(string $stage): string => match ($stage) {
+            'awaiting_payment' => 'Review payment',
+            'details_missing' => 'Complete details',
+            'ready' => 'Confirm admission',
+            default => 'Open admission',
+        };
+        $context = [
+            'academic_session' => $sessionName,
+            'stage_filter' => $stageLabel,
+            'technology_filter' => (string)($filters['technology_name'] ?? 'All technologies'),
+            'shift_filter' => $filters['shift'] === 'all' ? 'All shifts' : (string)$filters['shift'],
+            'admission_type_filter' => $filters['admission_type'] === 'all' ? 'All admission types' : ucwords(str_replace('_', ' ', (string)$filters['admission_type'])),
+            'hold_filter' => $filters['hold_state'] === 'all' ? 'All hold states' : ucwords((string)$filters['hold_state']),
+            'search_filter' => $filters['search'] !== '' ? (string)$filters['search'] : 'None',
+        ];
+        $rows = [];
+        foreach ($report['rows'] as $row) {
+            $rows[] = $context + [
+                'reference' => (string)$row['reference'],
+                'candidate' => (string)$row['student_name'],
+                'father_name' => (string)$row['father_name'],
+                'phone' => (string)$row['phone'],
+                'email' => (string)$row['email'],
+                'program_shift' => (string)$row['technology_name'] . ' / ' . (string)$row['shift'],
+                'stage' => (string)$row['stage_label'],
+                'payment_state' => !empty($row['payment_eligible']) ? 'Required fees paid' : (string)$row['payment_message'],
+                'outstanding' => (float)$row['outstanding_required_amount'],
+                'missing_details' => empty($row['missing_fields']) ? 'None' : implode(', ', $row['missing_fields']),
+                'hold_state' => ucwords((string)$row['hold_state']),
+                'hold_deadline' => $formatDateTime($row['seat_reserved_until']),
+                'stage_entered_at' => $formatDateTime($row['stage_entered_at']),
+                'next_action' => $nextAction((string)$row['stage']),
+            ];
+        }
+        $tableColumns = [
+            ['key' => 'reference', 'label' => 'Reference'],
+            ['key' => 'candidate', 'label' => 'Candidate'],
+            ['key' => 'program_shift', 'label' => 'Program / Shift'],
+            ['key' => 'stage', 'label' => 'Current Stage'],
+            ['key' => 'payment_state', 'label' => 'Payment State'],
+            ['key' => 'hold_deadline', 'label' => 'Hold Deadline'],
+            ['key' => 'next_action', 'label' => 'Next Action'],
+        ];
+        $csvColumns = array_merge([
+            ['key' => 'academic_session', 'label' => 'Academic Session'],
+            ['key' => 'stage_filter', 'label' => 'Stage Filter'],
+            ['key' => 'technology_filter', 'label' => 'Technology Filter'],
+            ['key' => 'shift_filter', 'label' => 'Shift Filter'],
+            ['key' => 'admission_type_filter', 'label' => 'Admission Type Filter'],
+            ['key' => 'hold_filter', 'label' => 'Hold Filter'],
+            ['key' => 'search_filter', 'label' => 'Search Filter'],
+        ], [
+            ['key' => 'reference', 'label' => 'Reference'],
+            ['key' => 'candidate', 'label' => 'Candidate'],
+            ['key' => 'father_name', 'label' => 'Father / Guardian'],
+            ['key' => 'phone', 'label' => 'Phone'],
+            ['key' => 'email', 'label' => 'Email'],
+            ['key' => 'program_shift', 'label' => 'Program / Shift'],
+            ['key' => 'stage', 'label' => 'Current Stage'],
+            ['key' => 'payment_state', 'label' => 'Payment State'],
+            ['key' => 'outstanding', 'label' => 'Outstanding Required Amount', 'type' => 'currency'],
+            ['key' => 'missing_details', 'label' => 'Missing Details'],
+            ['key' => 'hold_state', 'label' => 'Hold State'],
+            ['key' => 'hold_deadline', 'label' => 'Hold Deadline'],
+            ['key' => 'stage_entered_at', 'label' => 'Stage Entered At'],
+            ['key' => 'next_action', 'label' => 'Next Action'],
+        ]);
+        $historyValue = !empty($metadata['history_duration_available'])
+            ? 'Complete (' . (int)$summary['history_recorded'] . ' of ' . (int)$summary['history_total'] . ')'
+            : 'Incomplete - duration metrics unavailable (' . (int)$summary['history_recorded'] . ' of ' . (int)$summary['history_total'] . ')';
+
+        return [
+            'source' => 'admission_workflow',
+            'doc_type' => $docType,
+            'title' => 'Admission Workflow',
+            'subtitle' => $sessionName . ' - ' . $stageLabel,
+            'institution_name' => $institutionName,
+            'filename' => 'admission_workflow_' . strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '_', $sessionName . '_' . $filters['stage']), '_')),
+            'columns' => $csvColumns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Awaiting Payment', 'value' => number_format((int)$summary['awaiting_payment'])],
+                ['label' => 'Details Missing', 'value' => number_format((int)$summary['details_missing'])],
+                ['label' => 'Ready to Confirm', 'value' => number_format((int)$summary['ready'])],
+                ['label' => 'Confirmed', 'value' => number_format((int)$summary['confirmed'])],
+            ],
+            'metrics' => $summary,
+            'pdf_columns' => $tableColumns,
+            'filters' => $filters,
+            'report_details' => [
+                ['label' => 'Academic Session', 'value' => $sessionName],
+                ['label' => 'Stage', 'value' => $stageLabel],
+                ['label' => 'Technology', 'value' => $context['technology_filter']],
+                ['label' => 'Shift', 'value' => $context['shift_filter']],
+                ['label' => 'Admission Type', 'value' => $context['admission_type_filter']],
+                ['label' => 'Hold State', 'value' => $context['hold_filter']],
+                ['label' => 'Search', 'value' => $context['search_filter']],
+                ['label' => 'Matching Records', 'value' => number_format((int)$report['matching_records'])],
+                ['label' => 'History Coverage', 'value' => $historyValue],
+                ['label' => 'Count Basis', 'value' => $metadata['count_basis']],
+            ],
+            'signature_labels' => ['Prepared by', 'Checked by', 'Principal / Authorized Signatory'],
+        ];
+    }
+
+    private function resolveAdmissionsComparisonData(string $docType, array $params, string $institutionName): array {
+        $service = new AdmissionsComparisonService(
+            $this->conn,
+            $this->institutionId,
+            $this->activeSessionId,
+            $this->timezone
+        );
+        $reportMode = (string)($params['report_mode'] ?? 'comparison');
+        if (!in_array($reportMode, ['single', 'comparison'], true)) {
+            throw new InvalidArgumentException('Invalid confirmed admissions report mode.');
+        }
+        $report = $reportMode === 'single' ? $service->buildSingleSession($params) : $service->build($params);
+        if ($reportMode === 'single') {
+            return $this->formatSingleAdmissionsExport($docType, $report, $institutionName);
+        }
+        if (($report['filters']['breakdown'] ?? 'technology_shift') === 'city') {
+            return $this->formatCityAdmissionsComparisonExport($docType, $report, $institutionName);
+        }
+        if (($report['filters']['breakdown'] ?? 'technology_shift') === 'grade') {
+            return $this->formatGradeAdmissionsComparisonExport($docType, $report, $institutionName);
+        }
+
+        $metadata = $report['metadata'];
+        $filters = $report['filters'];
+        $totals = $report['totals'];
+        $previousSessionLabel = self::compactSessionLabel((string)$metadata['comparison_session']['session_name']);
+        $currentSessionLabel = self::compactSessionLabel((string)$metadata['current_session']['session_name']);
+        $subtotals = [];
+        foreach ($report['subtotals'] as $subtotal) {
+            $subtotals[(int)$subtotal['technology_id']] = $subtotal;
+        }
+
+        $modeLabel = (string)$metadata['mode_label'];
+        $technologyLabel = (int)$filters['technology_id'] > 0 && !empty($report['rows'])
+            ? (string)$report['rows'][0]['technology_name']
+            : 'All technologies';
+        $shiftLabel = $filters['shift'] === 'all' ? 'All shifts' : (string)$filters['shift'];
+        $admissionTypeLabel = $filters['admission_type'] === 'all'
+            ? 'All admission types'
+            : ucwords(str_replace('_', ' ', (string)$filters['admission_type']));
+        $gradeLabel = $this->admissionGradeFilterLabel((string)($filters['grade'] ?? 'all'));
+        $context = [
+            'comparison_session' => (string)$metadata['comparison_session']['session_name'],
+            'comparison_cutoff' => (string)$metadata['comparison_cutoff'],
+            'current_session' => (string)$metadata['current_session']['session_name'],
+            'current_cutoff' => (string)$metadata['current_cutoff'],
+            'comparison_mode' => $modeLabel,
+            'status_scope' => (string)$metadata['status_label'],
+            'technology_filter' => $technologyLabel,
+            'shift_filter' => $shiftLabel,
+            'admission_type_filter' => $admissionTypeLabel,
+            'grade_filter' => $gradeLabel,
+        ];
+        $formatPercent = static function (?float $percent, int $current): string {
+            return $percent === null
+                ? ($current > 0 ? 'New' : 'N/A')
+                : number_format($percent, 1) . '%';
+        };
+
+        $exportRows = [];
+        foreach ($report['rows'] as $index => $row) {
+            $exportRows[] = $context + [
+                'row_type' => 'Detail',
+                'technology_name' => (string)$row['technology_name'],
+                'shift' => (string)$row['shift'],
+                'previous_count' => (int)$row['previous_count'],
+                'current_count' => (int)$row['current_count'],
+                'change' => (int)$row['change'],
+                'change_percent' => $formatPercent($row['change_percent'], (int)$row['current_count']),
+                'current_share_percent' => number_format((float)$row['current_share_percent'], 1) . '%',
+            ];
+
+            $technologyId = (int)$row['technology_id'];
+            $nextTechnologyId = isset($report['rows'][$index + 1])
+                ? (int)$report['rows'][$index + 1]['technology_id']
+                : null;
+            if ($technologyId !== $nextTechnologyId && isset($subtotals[$technologyId])) {
+                $subtotal = $subtotals[$technologyId];
+                $exportRows[] = $context + [
+                    'row_type' => 'Subtotal',
+                    'technology_name' => (string)$subtotal['technology_name'],
+                    'shift' => 'Total',
+                    'previous_count' => (int)$subtotal['previous_count'],
+                    'current_count' => (int)$subtotal['current_count'],
+                    'change' => (int)$subtotal['change'],
+                    'change_percent' => $formatPercent($subtotal['change_percent'], (int)$subtotal['current_count']),
+                    'current_share_percent' => '',
+                ];
+            }
+        }
+        $exportRows[] = $context + [
+            'row_type' => 'Overall total',
+            'technology_name' => 'Overall total',
+            'shift' => 'All shifts',
+            'previous_count' => (int)$totals['previous_count'],
+            'current_count' => (int)$totals['current_count'],
+            'change' => (int)$totals['change'],
+            'change_percent' => $formatPercent($totals['change_percent'], (int)$totals['current_count']),
+            'current_share_percent' => (int)$totals['current_count'] > 0 ? '100.0%' : '0.0%',
+        ];
+
+        $comparisonColumns = [
+            ['key' => 'technology_name', 'label' => 'Technology'],
+            ['key' => 'shift', 'label' => 'Shift'],
+            ['key' => 'previous_count', 'label' => 'Previous (' . $previousSessionLabel . ')'],
+            ['key' => 'current_count', 'label' => 'Current (' . $currentSessionLabel . ')'],
+            ['key' => 'change', 'label' => 'Difference'],
+            ['key' => 'change_percent', 'label' => 'Difference %'],
+            ['key' => 'current_share_percent', 'label' => 'Current Share'],
+        ];
+        $csvColumns = array_merge([
+            ['key' => 'comparison_session', 'label' => 'Previous Session'],
+            ['key' => 'comparison_cutoff', 'label' => 'Previous Cutoff'],
+            ['key' => 'current_session', 'label' => 'Current Session'],
+            ['key' => 'current_cutoff', 'label' => 'Current Cutoff'],
+            ['key' => 'comparison_mode', 'label' => 'Comparison Mode'],
+            ['key' => 'status_scope', 'label' => 'Status Scope'],
+            ['key' => 'technology_filter', 'label' => 'Technology Filter'],
+            ['key' => 'shift_filter', 'label' => 'Shift Filter'],
+            ['key' => 'admission_type_filter', 'label' => 'Admission Type Filter'],
+            ['key' => 'grade_filter', 'label' => 'Previous Academic Grade Filter'],
+        ], $comparisonColumns);
+        $subtitle = sprintf(
+            '%s through %s vs %s through %s - %s - %s',
+            $context['comparison_session'],
+            date('d M Y', strtotime($context['comparison_cutoff'])),
+            $context['current_session'],
+            date('d M Y', strtotime($context['current_cutoff'])),
+            $modeLabel,
+            $metadata['status_label']
+        );
+        $fileSuffix = trim((string)preg_replace(
+            '/[^a-z0-9]+/i',
+            '_',
+            $context['comparison_session'] . '_vs_' . $context['current_session']
+        ), '_');
+
+        return [
+            'source' => 'admissions_comparison',
+            'doc_type' => $docType,
+            'title' => 'Admissions Comparison',
+            'subtitle' => $subtitle,
+            'institution_name' => $institutionName,
+            'filename' => 'admissions_comparison_' . strtolower($fileSuffix),
+            'columns' => $csvColumns,
+            'rows' => $exportRows,
+            'total_records' => count($exportRows),
+            'summary_cards' => [
+                ['label' => 'Previous Admissions (' . $previousSessionLabel . ')', 'value' => number_format((int)$totals['previous_count'])],
+                ['label' => 'Current Admissions (' . $currentSessionLabel . ')', 'value' => number_format((int)$totals['current_count'])],
+                ['label' => 'Difference', 'value' => ((int)$totals['change'] > 0 ? '+' : '') . number_format((int)$totals['change'])],
+                ['label' => 'Difference %', 'value' => $formatPercent($totals['change_percent'], (int)$totals['current_count'])],
+            ],
+            'metrics' => $totals,
+            'pdf_columns' => $comparisonColumns,
+            'filters' => $filters,
+            'report_details' => [
+                ['label' => 'Previous Intake', 'value' => $context['comparison_session'] . ' through ' . date('d M Y', strtotime($context['comparison_cutoff']))],
+                ['label' => 'Current Intake', 'value' => $context['current_session'] . ' through ' . date('d M Y', strtotime($context['current_cutoff']))],
+                ['label' => 'Mode', 'value' => $modeLabel],
+                ['label' => 'Status Scope', 'value' => $metadata['status_label']],
+                ['label' => 'Technology', 'value' => $technologyLabel],
+                ['label' => 'Shift', 'value' => $shiftLabel],
+                ['label' => 'Admission Type', 'value' => $admissionTypeLabel],
+                ['label' => 'Previous Academic Grade', 'value' => $gradeLabel],
+                ['label' => 'Count Basis', 'value' => $metadata['count_basis']],
+            ],
+            'signature_labels' => ['Prepared by', 'Checked by', 'Principal / Authorized Signatory'],
+        ];
+    }
+
+    private function formatSingleAdmissionsExport(string $docType, array $report, string $institutionName): array {
+        $metadata = $report['metadata'];
+        $filters = $report['filters'];
+        $isCity = ($filters['breakdown'] ?? 'technology_shift') === 'city';
+        $isGrade = ($filters['breakdown'] ?? 'technology_shift') === 'grade';
+        $sessionName = (string)$metadata['session']['session_name'];
+        $context = [
+            'session' => $sessionName,
+            'cutoff' => (string)$metadata['cutoff'],
+            'status_scope' => (string)$metadata['status_label'],
+            'breakdown' => $isCity ? 'Domicile City' : ($isGrade ? 'Previous Academic Grade' : 'Technology & Shift'),
+            'grade_filter' => $this->admissionGradeFilterLabel((string)($filters['grade'] ?? 'all')),
+        ];
+        $rows = [];
+        foreach ($report['rows'] as $row) {
+            $rows[] = $context + [
+                'row_type' => 'Detail',
+                'group_name' => (string)($isCity ? $row['city_name'] : ($isGrade ? $row['grade_name'] : $row['technology_name'])),
+                'shift' => ($isCity || $isGrade) ? '' : (string)$row['shift'],
+                'admissions' => (int)$row['count'],
+                'share' => number_format((float)$row['share_percent'], 1) . '%',
+            ];
+        }
+        $rows[] = $context + [
+            'row_type' => 'Overall total',
+            'group_name' => 'Overall total',
+            'shift' => ($isCity || $isGrade) ? '' : 'All shifts',
+            'admissions' => (int)$report['totals']['count'],
+            'share' => (int)$report['totals']['count'] > 0 ? '100.0%' : '0.0%',
+        ];
+        $tableColumns = [
+            ['key' => 'group_name', 'label' => $isCity ? 'Domicile City' : ($isGrade ? 'Grade' : 'Technology')],
+        ];
+        if (!$isCity && !$isGrade) $tableColumns[] = ['key' => 'shift', 'label' => 'Shift'];
+        $tableColumns[] = ['key' => 'admissions', 'label' => 'Admissions'];
+        $tableColumns[] = ['key' => 'share', 'label' => 'Share'];
+        $csvContext = [
+            ['key' => 'session', 'label' => 'Academic Session'],
+            ['key' => 'cutoff', 'label' => 'Cutoff'],
+            ['key' => 'status_scope', 'label' => 'Status Scope'],
+            ['key' => 'breakdown', 'label' => 'Breakdown'],
+            ['key' => 'grade_filter', 'label' => 'Previous Academic Grade Filter'],
+        ];
+        $details = [
+            ['label' => 'Academic Session', 'value' => $sessionName],
+            ['label' => 'Cutoff', 'value' => date('d M Y', strtotime((string)$metadata['cutoff']))],
+            ['label' => 'Status Scope', 'value' => $metadata['status_label']],
+            ['label' => 'Breakdown', 'value' => $context['breakdown']],
+            ['label' => 'Previous Academic Grade', 'value' => $context['grade_filter']],
+            ['label' => 'Count Basis', 'value' => $metadata['count_basis']],
+        ];
+        if ($isCity && is_array($metadata['city_coverage'] ?? null)) {
+            $details[] = ['label' => 'City Data Coverage', 'value' => number_format((float)$metadata['city_coverage']['percent'], 1) . '% (' . (int)$metadata['city_coverage']['recorded'] . ' of ' . (int)$metadata['city_coverage']['total'] . ')'];
+        }
+        if ($isGrade && is_array($metadata['grade_coverage'] ?? null)) {
+            $details[] = ['label' => 'Grade Data Coverage', 'value' => number_format((float)$metadata['grade_coverage']['percent'], 1) . '% (' . (int)$metadata['grade_coverage']['recorded'] . ' of ' . (int)$metadata['grade_coverage']['total'] . ')'];
+        }
+        $slug = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '_', $sessionName), '_'));
+        return [
+            'source' => 'admissions_comparison',
+            'doc_type' => $docType,
+            'title' => 'Confirmed Admissions',
+            'subtitle' => $sessionName . ' through ' . date('d M Y', strtotime((string)$metadata['cutoff'])) . ' - ' . $context['breakdown'],
+            'institution_name' => $institutionName,
+            'filename' => 'confirmed_admissions_' . $slug . '_' . ($isCity ? 'city' : ($isGrade ? 'grade' : 'technology_shift')),
+            'columns' => array_merge($csvContext, $tableColumns),
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Confirmed Admissions', 'value' => number_format((int)$report['totals']['count'])],
+                ['label' => 'Breakdown', 'value' => $context['breakdown']],
+            ],
+            'metrics' => $report['totals'],
+            'pdf_columns' => $tableColumns,
+            'filters' => $filters,
+            'report_details' => $details,
+            'signature_labels' => ['Prepared by', 'Checked by', 'Principal / Authorized Signatory'],
+        ];
+    }
+
+    private function formatCityAdmissionsComparisonExport(string $docType, array $report, string $institutionName): array {
+        $metadata = $report['metadata'];
+        $filters = $report['filters'];
+        $totals = $report['totals'];
+        $previousSessionLabel = self::compactSessionLabel((string)$metadata['comparison_session']['session_name']);
+        $currentSessionLabel = self::compactSessionLabel((string)$metadata['current_session']['session_name']);
+        $formatPercent = static fn(?float $percent, int $current): string => $percent === null
+            ? ($current > 0 ? 'New' : 'N/A')
+            : number_format($percent, 1) . '%';
+        $context = [
+            'previous_session' => (string)$metadata['comparison_session']['session_name'],
+            'previous_cutoff' => (string)$metadata['comparison_cutoff'],
+            'current_session' => (string)$metadata['current_session']['session_name'],
+            'current_cutoff' => (string)$metadata['current_cutoff'],
+            'comparison_mode' => (string)$metadata['mode_label'],
+            'status_scope' => (string)$metadata['status_label'],
+            'breakdown' => 'Domicile City',
+            'grade_filter' => $this->admissionGradeFilterLabel((string)($filters['grade'] ?? 'all')),
+        ];
+        $rows = [];
+        foreach ($report['rows'] as $row) {
+            $rows[] = $context + [
+                'row_type' => 'Detail',
+                'city_name' => (string)$row['city_name'],
+                'previous_count' => (int)$row['previous_count'],
+                'current_count' => (int)$row['current_count'],
+                'change' => (int)$row['change'],
+                'change_percent' => $formatPercent($row['change_percent'], (int)$row['current_count']),
+                'current_share_percent' => number_format((float)$row['current_share_percent'], 1) . '%',
+            ];
+        }
+        $rows[] = $context + [
+            'row_type' => 'Overall total',
+            'city_name' => 'Overall total',
+            'previous_count' => (int)$totals['previous_count'],
+            'current_count' => (int)$totals['current_count'],
+            'change' => (int)$totals['change'],
+            'change_percent' => $formatPercent($totals['change_percent'], (int)$totals['current_count']),
+            'current_share_percent' => (int)$totals['current_count'] > 0 ? '100.0%' : '0.0%',
+        ];
+        $tableColumns = [
+            ['key' => 'city_name', 'label' => 'Domicile City'],
+            ['key' => 'previous_count', 'label' => 'Previous (' . $previousSessionLabel . ')'],
+            ['key' => 'current_count', 'label' => 'Current (' . $currentSessionLabel . ')'],
+            ['key' => 'change', 'label' => 'Difference'],
+            ['key' => 'change_percent', 'label' => 'Difference %'],
+            ['key' => 'current_share_percent', 'label' => 'Current Share'],
+        ];
+        $csvColumns = array_merge([
+            ['key' => 'previous_session', 'label' => 'Previous Session'],
+            ['key' => 'previous_cutoff', 'label' => 'Previous Cutoff'],
+            ['key' => 'current_session', 'label' => 'Current Session'],
+            ['key' => 'current_cutoff', 'label' => 'Current Cutoff'],
+            ['key' => 'comparison_mode', 'label' => 'Comparison Mode'],
+            ['key' => 'status_scope', 'label' => 'Status Scope'],
+            ['key' => 'breakdown', 'label' => 'Breakdown'],
+            ['key' => 'grade_filter', 'label' => 'Previous Academic Grade Filter'],
+        ], $tableColumns);
+        $coverage = $metadata['city_coverage'];
+        $suffix = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '_', $context['previous_session'] . '_vs_' . $context['current_session']), '_'));
+        return [
+            'source' => 'admissions_comparison',
+            'doc_type' => $docType,
+            'title' => 'Admissions City Comparison',
+            'subtitle' => $context['previous_session'] . ' vs ' . $context['current_session'] . ' - ' . $metadata['mode_label'],
+            'institution_name' => $institutionName,
+            'filename' => 'admissions_city_comparison_' . $suffix,
+            'columns' => $csvColumns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Previous Admissions (' . $previousSessionLabel . ')', 'value' => number_format((int)$totals['previous_count'])],
+                ['label' => 'Current Admissions (' . $currentSessionLabel . ')', 'value' => number_format((int)$totals['current_count'])],
+                ['label' => 'Difference', 'value' => ((int)$totals['change'] > 0 ? '+' : '') . number_format((int)$totals['change'])],
+                ['label' => 'Difference %', 'value' => $formatPercent($totals['change_percent'], (int)$totals['current_count'])],
+            ],
+            'metrics' => $totals,
+            'pdf_columns' => $tableColumns,
+            'filters' => $filters,
+            'report_details' => [
+                ['label' => 'Previous Intake', 'value' => $context['previous_session'] . ' through ' . date('d M Y', strtotime($context['previous_cutoff']))],
+                ['label' => 'Current Intake', 'value' => $context['current_session'] . ' through ' . date('d M Y', strtotime($context['current_cutoff']))],
+                ['label' => 'Mode', 'value' => $metadata['mode_label']],
+                ['label' => 'Status Scope', 'value' => $metadata['status_label']],
+                ['label' => 'Breakdown', 'value' => 'Domicile City'],
+                ['label' => 'Previous Academic Grade', 'value' => $context['grade_filter']],
+                ['label' => 'Previous City Coverage', 'value' => number_format((float)$coverage['previous_percent'], 1) . '% (' . (int)$coverage['previous_recorded'] . ' of ' . (int)$coverage['previous_total'] . ')'],
+                ['label' => 'Current City Coverage', 'value' => number_format((float)$coverage['current_percent'], 1) . '% (' . (int)$coverage['current_recorded'] . ' of ' . (int)$coverage['current_total'] . ')'],
+                ['label' => 'Count Basis', 'value' => $metadata['count_basis']],
+            ],
+            'signature_labels' => ['Prepared by', 'Checked by', 'Principal / Authorized Signatory'],
+        ];
+    }
+
+    private function formatGradeAdmissionsComparisonExport(string $docType, array $report, string $institutionName): array {
+        $metadata = $report['metadata'];
+        $filters = $report['filters'];
+        $totals = $report['totals'];
+        $previousSessionLabel = self::compactSessionLabel((string)$metadata['comparison_session']['session_name']);
+        $currentSessionLabel = self::compactSessionLabel((string)$metadata['current_session']['session_name']);
+        $formatPercent = static fn(?float $percent, int $current): string => $percent === null
+            ? ($current > 0 ? 'New' : 'N/A')
+            : number_format($percent, 1) . '%';
+        $context = [
+            'previous_session' => (string)$metadata['comparison_session']['session_name'],
+            'previous_cutoff' => (string)$metadata['comparison_cutoff'],
+            'current_session' => (string)$metadata['current_session']['session_name'],
+            'current_cutoff' => (string)$metadata['current_cutoff'],
+            'comparison_mode' => (string)$metadata['mode_label'],
+            'status_scope' => (string)$metadata['status_label'],
+            'breakdown' => 'Previous Academic Grade',
+            'grade_filter' => $this->admissionGradeFilterLabel((string)($filters['grade'] ?? 'all')),
+        ];
+        $rows = [];
+        foreach ($report['rows'] as $row) {
+            $rows[] = $context + [
+                'row_type' => 'Detail',
+                'grade_name' => (string)$row['grade_name'],
+                'previous_count' => (int)$row['previous_count'],
+                'current_count' => (int)$row['current_count'],
+                'change' => (int)$row['change'],
+                'change_percent' => $formatPercent($row['change_percent'], (int)$row['current_count']),
+                'current_share_percent' => number_format((float)$row['current_share_percent'], 1) . '%',
+            ];
+        }
+        $rows[] = $context + [
+            'row_type' => 'Overall total',
+            'grade_name' => 'Overall total',
+            'previous_count' => (int)$totals['previous_count'],
+            'current_count' => (int)$totals['current_count'],
+            'change' => (int)$totals['change'],
+            'change_percent' => $formatPercent($totals['change_percent'], (int)$totals['current_count']),
+            'current_share_percent' => (int)$totals['current_count'] > 0 ? '100.0%' : '0.0%',
+        ];
+        $tableColumns = [
+            ['key' => 'grade_name', 'label' => 'Grade'],
+            ['key' => 'previous_count', 'label' => 'Previous (' . $previousSessionLabel . ')'],
+            ['key' => 'current_count', 'label' => 'Current (' . $currentSessionLabel . ')'],
+            ['key' => 'change', 'label' => 'Difference'],
+            ['key' => 'change_percent', 'label' => 'Difference %'],
+            ['key' => 'current_share_percent', 'label' => 'Current Share'],
+        ];
+        $csvColumns = array_merge([
+            ['key' => 'previous_session', 'label' => 'Previous Session'],
+            ['key' => 'previous_cutoff', 'label' => 'Previous Cutoff'],
+            ['key' => 'current_session', 'label' => 'Current Session'],
+            ['key' => 'current_cutoff', 'label' => 'Current Cutoff'],
+            ['key' => 'comparison_mode', 'label' => 'Comparison Mode'],
+            ['key' => 'status_scope', 'label' => 'Status Scope'],
+            ['key' => 'breakdown', 'label' => 'Breakdown'],
+            ['key' => 'grade_filter', 'label' => 'Previous Academic Grade Filter'],
+        ], $tableColumns);
+        $coverage = $metadata['grade_coverage'];
+        $suffix = strtolower(trim((string)preg_replace('/[^a-z0-9]+/i', '_', $context['previous_session'] . '_vs_' . $context['current_session']), '_'));
+        return [
+            'source' => 'admissions_comparison',
+            'doc_type' => $docType,
+            'title' => 'Admissions Grade Comparison',
+            'subtitle' => $context['previous_session'] . ' vs ' . $context['current_session'] . ' - ' . $metadata['mode_label'],
+            'institution_name' => $institutionName,
+            'filename' => 'admissions_grade_comparison_' . $suffix,
+            'columns' => $csvColumns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Previous Admissions (' . $previousSessionLabel . ')', 'value' => number_format((int)$totals['previous_count'])],
+                ['label' => 'Current Admissions (' . $currentSessionLabel . ')', 'value' => number_format((int)$totals['current_count'])],
+                ['label' => 'Difference', 'value' => ((int)$totals['change'] > 0 ? '+' : '') . number_format((int)$totals['change'])],
+                ['label' => 'Difference %', 'value' => $formatPercent($totals['change_percent'], (int)$totals['current_count'])],
+            ],
+            'metrics' => $totals,
+            'pdf_columns' => $tableColumns,
+            'filters' => $filters,
+            'report_details' => [
+                ['label' => 'Previous Intake', 'value' => $context['previous_session'] . ' through ' . date('d M Y', strtotime($context['previous_cutoff']))],
+                ['label' => 'Current Intake', 'value' => $context['current_session'] . ' through ' . date('d M Y', strtotime($context['current_cutoff']))],
+                ['label' => 'Mode', 'value' => $metadata['mode_label']],
+                ['label' => 'Previous Academic Grade', 'value' => $context['grade_filter']],
+                ['label' => 'Previous Grade Coverage', 'value' => number_format((float)$coverage['previous_percent'], 1) . '% (' . (int)$coverage['previous_recorded'] . ' of ' . (int)$coverage['previous_total'] . ')'],
+                ['label' => 'Current Grade Coverage', 'value' => number_format((float)$coverage['current_percent'], 1) . '% (' . (int)$coverage['current_recorded'] . ' of ' . (int)$coverage['current_total'] . ')'],
+                ['label' => 'Count Basis', 'value' => $metadata['count_basis']],
+            ],
+            'signature_labels' => ['Prepared by', 'Checked by', 'Principal / Authorized Signatory'],
+        ];
+    }
+
+    private function admissionGradeFilterLabel(string $grade): string {
+        return match ($grade) {
+            'all' => 'All grades',
+            'not_recorded' => 'Not Recorded',
+            default => $grade,
+        };
+    }
+
+    private static function compactSessionLabel(string $sessionName): string {
+        if (preg_match('/(?<!\d)(\d{4})\s*[-\/]\s*(\d{4})(?!\d)/', $sessionName, $matches)) {
+            return substr($matches[1], -2) . '-' . substr($matches[2], -2);
+        }
+        if (preg_match('/(?<!\d)(\d{2})\s*[-\/]\s*(\d{2})(?!\d)/', $sessionName, $matches)) {
+            return $matches[1] . '-' . $matches[2];
+        }
+        return $sessionName;
     }
 
     private function resolveAdmissionsData(string $docType, array $params, string $institutionName): array {

@@ -6,6 +6,7 @@
  */
 
 require_once(__DIR__ . '/app_context.php');
+require_once(__DIR__ . '/ProgramCapacityService.php');
 
 class DepartmentService {
 
@@ -37,7 +38,7 @@ class DepartmentService {
             $dept_row['palette'] = $palettes[$pi % count($palettes)];
             $dept_row['hod_name'] = null;
             if (!empty($dept_row['hod_id'])) {
-                $h = $conn->prepare("SELECT name FROM users WHERE id=? AND institution_id=? AND role NOT IN ('institution_admin', 'super_admin')");
+                $h = $conn->prepare("SELECT name FROM users WHERE id=? AND institution_id=? AND role NOT IN ('super_admin')");
                 $h->bind_param("ii", $dept_row['hod_id'], $institution_id);
                 $h->execute();
                 $hr = $h->get_result()->fetch_assoc();
@@ -54,49 +55,36 @@ class DepartmentService {
             if ($active_sess_id <= 0) $active_sess_id = -1;
 
             $ts = $conn->prepare("SELECT t.id, t.name, t.coordinator_id, t.description, t.seat_capacity,
-                (SELECT name FROM users WHERE id=t.coordinator_id AND institution_id=? AND role NOT IN ('institution_admin', 'super_admin') LIMIT 1) as coord_name,
-                (SELECT COUNT(id) FROM students WHERE technology_id=t.id AND (? = -1 OR session_id = ?) AND status <> 'graduated' AND institution_id=?) as student_count,
-                (SELECT COUNT(r.id) FROM reg_submissions r JOIN academic_sessions sess ON r.session_id = sess.id WHERE r.technology_id = t.id AND sess.institution_id = ? AND r.status = 'approved' AND r.student_id IS NULL AND r.archived_at IS NULL AND (? = -1 OR r.session_id = ?)) as reserved_count,
+                (SELECT name FROM users WHERE id=t.coordinator_id AND institution_id=? AND role NOT IN ('super_admin') LIMIT 1) as coord_name,
                 (SELECT COUNT(DISTINCT u.id)
                  FROM users u
                  WHERE u.institution_id = ?
                    AND u.role IN ('teacher', 'hod', 'coordinator', 'staff', 'admin', 'principal')
-                   AND u.role NOT IN ('institution_admin', 'super_admin')
+                   AND u.role NOT IN ('super_admin')
                    AND (u.staff_status = 'active' OR u.staff_status IS NULL)
                    AND (u.blocked = 0 OR u.blocked IS NULL)
                    AND (
                        EXISTS (SELECT 1 FROM user_technologies ut WHERE ut.user_id = u.id AND ut.technology_id = t.id)
-                       OR (t.coordinator_id = u.id AND u.role NOT IN ('institution_admin', 'super_admin'))
+                       OR (t.coordinator_id = u.id AND u.role NOT IN ('super_admin'))
                        OR u.technology_id = t.id
                        OR EXISTS (SELECT 1 FROM subjects s WHERE s.teacher_id = u.id AND s.technology_id = t.id AND (s.is_archived = 0 OR s.is_archived IS NULL))
                    )
-                ) as staff_count
+                 ) as staff_count
                 FROM technologies t WHERE t.dept_id=? ORDER BY t.name ASC");
-            $ts->bind_param("iiiiiiiii", $institution_id, $active_sess_id, $active_sess_id, $institution_id, $institution_id, $active_sess_id, $active_sess_id, $institution_id, $dept_row['id']);
+            $ts->bind_param("iii", $institution_id, $institution_id, $dept_row['id']);
             $ts->execute();
             $tr = $ts->get_result();
+            $capacityService = new ProgramCapacityService($conn, $institution_id, $active_sess_id > 0 ? $active_sess_id : null);
             while ($t = $tr->fetch_assoc()) {
-                $cap = (int)($t['seat_capacity'] ?? 0);
-                $enrolled = (int)($t['student_count'] ?? 0);
-                $reserved = (int)($t['reserved_count'] ?? 0);
-                $occupancy = $enrolled + $reserved;
-                $avail = $cap > 0 ? max(0, $cap - $occupancy) : null;
-                $isFull = ($cap > 0 && $occupancy >= $cap);
-                $occPct = ($cap > 0) ? round(($occupancy / $cap) * 100, 1) : 0.0;
-                $isNear = ($cap > 0 && !$isFull && ($occPct >= 80.0 || $avail <= 5));
-
-                $t['enrolled_count'] = $enrolled;
-                $t['reserved_count'] = $reserved;
-                $t['occupancy'] = $occupancy;
-                $t['available_seats'] = $avail;
-                $t['is_unlimited'] = ($cap === 0);
-                $t['is_full'] = $isFull;
-                $t['is_near_full'] = $isNear;
-                $t['occupancy_pct'] = $occPct;
+                $capacity = $capacityService->getProgramCapacity((int)$t['id'], $active_sess_id > 0 ? $active_sess_id : null);
+                foreach (['seat_capacity', 'enrolled_count', 'reserved_count', 'occupancy', 'available_seats', 'is_unlimited', 'is_full', 'is_near_full', 'occupancy_pct', 'can_register'] as $field) {
+                    $t[$field] = $capacity[$field];
+                }
+                $t['student_count'] = (int)$capacity['enrolled_count'];
 
                 $dept_row['technologies'][] = $t;
                 $total_techs++;
-                $total_students += $enrolled;
+                $total_students += (int)$capacity['enrolled_count'];
             }
             $ts->close();
 
@@ -105,7 +93,7 @@ class DepartmentService {
                 FROM users u
                 WHERE u.institution_id = ?
                   AND u.role IN ('teacher', 'hod', 'coordinator', 'staff', 'admin', 'principal')
-                  AND u.role NOT IN ('institution_admin', 'super_admin')
+                  AND u.role NOT IN ('super_admin')
                   AND (u.staff_status = 'active' OR u.staff_status IS NULL)
                   AND (
                       u.department_id = ?
@@ -114,7 +102,7 @@ class DepartmentService {
                           JOIN technologies t ON ut.technology_id = t.id
                           WHERE ut.user_id = u.id AND t.dept_id = ?
                       )
-                      OR (? = u.id AND u.role NOT IN ('institution_admin', 'super_admin'))
+                      OR (? = u.id AND u.role NOT IN ('super_admin'))
                   )");
             $hod_val = (int)($dept_row['hod_id'] ?? 0);
             $dept_id_val = (int)$dept_row['id'];
@@ -133,7 +121,7 @@ class DepartmentService {
         $dept_stmt->close();
 
         $staff_users = [];
-        $ss = $conn->prepare("SELECT id, name, role FROM users WHERE institution_id=? AND role IN ('admin','teacher','hod','coordinator','principal') AND role NOT IN ('institution_admin', 'super_admin') ORDER BY name ASC");
+        $ss = $conn->prepare("SELECT id, name, role FROM users WHERE institution_id=? AND role IN ('admin','teacher','hod','coordinator','principal') AND role NOT IN ('super_admin') ORDER BY name ASC");
         $ss->bind_param("i", $institution_id);
         $ss->execute();
         $sr = $ss->get_result();
@@ -511,7 +499,7 @@ class DepartmentService {
      * Associates staff via users.department_id = dept_id OR user_technologies linked to technologies in dept_id OR hod_id.
      * Includes staff info, role, designation, assigned technologies, subjects count, and weekly timetable periods.
      */
-    public static function getDepartmentStaffRoster(mysqli $conn, int $institution_id, ?int $dept_id = null): array {
+    public static function getDepartmentStaffRoster(mysqli $conn, int $institution_id, ?int $dept_id = null, int $session_id = -1): array {
         if ($dept_id !== null && $dept_id > 0) {
             // Guard: verify that the department exists and belongs to this institution
             $chk = $conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ?");
@@ -545,9 +533,10 @@ class DepartmentService {
                            )) as subjects_count,
                         (SELECT COUNT(DISTINCT tt.id)
                          FROM timetables tt
-                         WHERE tt.staff_id = u.id
-                           AND tt.institution_id = u.institution_id
-                           AND (tt.is_break = 0 OR tt.is_break IS NULL)
+                          WHERE tt.staff_id = u.id
+                            AND tt.institution_id = u.institution_id
+                            AND (? <= 0 OR tt.session_id = ?)
+                            AND (tt.is_break = 0 OR tt.is_break IS NULL)
                            AND EXISTS (
                                SELECT 1 FROM technologies tt_tech
                                WHERE tt_tech.id = tt.technology_id AND tt_tech.dept_id = d.id
@@ -555,7 +544,7 @@ class DepartmentService {
                     FROM users u
                     JOIN departments d ON d.id = ? AND d.institution_id = u.institution_id
                     WHERE u.institution_id = ?
-                      AND u.role NOT IN ('institution_admin', 'super_admin', 'student', 'parent')
+                      AND u.role NOT IN ('super_admin', 'student', 'parent')
                       AND (u.staff_status = 'active' OR u.staff_status IS NULL)
                       AND (
                           u.department_id = ?
@@ -565,12 +554,12 @@ class DepartmentService {
                               JOIN technologies t ON ut.technology_id = t.id
                               WHERE ut.user_id = u.id AND t.dept_id = ?
                           )
-                          OR (d.hod_id = u.id AND u.role NOT IN ('institution_admin', 'super_admin'))
+                          OR (d.hod_id = u.id AND u.role NOT IN ('super_admin'))
                       )
                     ORDER BY (CASE WHEN d.hod_id = u.id THEN 0 ELSE 1 END), u.name ASC";
             $stmt = $conn->prepare($sql);
             if (!$stmt) return [];
-            $stmt->bind_param("iiii", $dept_id, $institution_id, $dept_id, $dept_id);
+            $stmt->bind_param("iiiiii", $session_id, $session_id, $dept_id, $institution_id, $dept_id, $dept_id);
         } else {
             $sql = "SELECT DISTINCT
                         u.id, u.name, u.email, u.role, u.designation, u.phone, u.profile_photo,
@@ -592,16 +581,17 @@ class DepartmentService {
                           FROM timetables tt
                           WHERE tt.staff_id = u.id
                             AND tt.institution_id = u.institution_id
+                            AND (? <= 0 OR tt.session_id = ?)
                             AND (tt.is_break = 0 OR tt.is_break IS NULL)) as weekly_periods
                     FROM users u
                     LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id
                     WHERE u.institution_id = ?
-                      AND u.role NOT IN ('institution_admin', 'super_admin', 'student', 'parent')
+                      AND u.role NOT IN ('super_admin', 'student', 'parent')
                       AND (u.staff_status = 'active' OR u.staff_status IS NULL)
                     ORDER BY u.name ASC";
             $stmt = $conn->prepare($sql);
             if (!$stmt) return [];
-            $stmt->bind_param("i", $institution_id);
+            $stmt->bind_param("iii", $session_id, $session_id, $institution_id);
         }
 
         $stmt->execute();

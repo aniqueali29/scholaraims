@@ -128,13 +128,17 @@ try {
         'late_fee_apply_on_print'=> '0',
         'challan_line_padding'   => '4',
         'challan_serial_pattern' => 'CH-{YYYY}-{SEQ:5}',
-        'challan_sequence_scope' => 'session'
+        'challan_sequence_scope' => 'session',
+        'provisional_seat_hold_hours' => '96',
+        'provisional_admission_enabled' => '1'
     ]);
     assertTest($saveA['status'] === 'success', "FeeServiceA saved voucher and bank configuration successfully");
 
     $settingsA = $feeServiceA->getFinanceSettings();
     assertTest((int)($settingsA['late_fee_grace_days'] ?? 0) === 5, "Inst A late_fee_grace_days matches 5 in global_attendance_settings");
     assertTest((int)($settingsA['late_fee_enabled'] ?? 0) === 1, "Inst A late_fee_enabled matches saved value");
+    assertTest((int)($settingsA['provisional_seat_hold_hours'] ?? 0) === 96, "Inst A provisional seat hold matches 96 hours");
+    assertTest((int)($settingsA['provisional_admission_enabled'] ?? 0) === 1, "Inst A provisional workflow rollout switch is enabled");
 
     $instRowA = $conn->query("SELECT bank_name, account_title, challan_serial_pattern FROM institutions WHERE id = $instIdA")->fetch_assoc();
     assertTest(($instRowA['bank_name'] ?? '') === 'Standard Chartered Bank', "Inst A bank_name matches saved value in institutions table");
@@ -316,6 +320,8 @@ try {
         'challan_line_padding'   => '6',
         'challan_serial_pattern' => 'PAT-XYZ-{SEQ:4}',
         'challan_sequence_scope' => 'session',
+        'provisional_seat_hold_hours' => '48',
+        'provisional_admission_enabled' => '1',
         'late_fee_type'          => 'fixed',
         'late_fee_amount'        => '750.00',
         'late_fee_grace_days'    => '7',
@@ -376,6 +382,9 @@ try {
     assertTest($instAfterChallan['account_number'] === '009900880077', "P1 Fix: saveChallanPrintSettings preserved account_number");
     assertTest($instAfterChallan['challan_instructions'] === 'UPDATED_INSTRUCTION_V2', "Challan instructions updated properly");
     assertTest((int)$instAfterChallan['challan_line_padding'] === 8, "Challan line padding updated properly");
+    $gasAfterChallan = $feeServiceA->getFinanceSettings();
+    assertTest((int)$gasAfterChallan['provisional_seat_hold_hours'] === 48, "Partial challan save preserves provisional seat hold policy");
+    assertTest((int)$gasAfterChallan['provisional_admission_enabled'] === 1, "Partial challan save preserves provisional workflow rollout switch");
 
     // Action 3: Payroll vs Tax Non-Wiping
     // Set custom salary breakdown baseline (50% basic, 25% house, 15% medical, 10% conveyance) + custom bank and divisor
@@ -456,7 +465,7 @@ try {
     assertTest(strpos($feeServiceCode, 'WHERE id = " . (int)$this->institutionId') === false, "P2 Fix: FeeService does not use concatenated query for institutions hydration");
     assertTest(strpos($feeServiceCode, 'WHERE institution_id = " . (int)$this->institutionId') === false, "P2 Fix: FeeService does not use concatenated query for global_attendance_settings hydration");
     assertTest(strpos($feeServiceCode, 'SELECT bank_name, account_title, account_number, registration_fee, challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope, lifecycle_shift_transfer_fee, lifecycle_technology_transfer_fee FROM institutions WHERE id = ?') !== false, "P2 Fix: FeeService uses prepared statement for institutions hydration");
-    assertTest(strpos($feeServiceCode, 'SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print FROM global_attendance_settings WHERE institution_id = ?') !== false, "P2 Fix: FeeService uses prepared statement for global_attendance_settings hydration");
+    assertTest(strpos($feeServiceCode, 'SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, provisional_admission_enabled, provisional_seat_hold_hours FROM global_attendance_settings WHERE institution_id = ?') !== false, "P2 Fix: FeeService uses prepared statement for global_attendance_settings hydration");
 
     $payrollServiceCode = file_get_contents(__DIR__ . '/../includes/PayrollService.php');
     assertTest(strpos($payrollServiceCode, '$stmt->bind_param("iiississ"') !== false, "P3 Fix: PayrollService saveTaxPolicySettings uses strictly typed bind_param(\"iiississ\")");

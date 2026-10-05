@@ -51,7 +51,7 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
 
     const view = await dbWrap.getAttribute('data-dashboard-view');
     expect(view).toBe('finance');
-    expect(view).not.toBe('institution_admin');
+    expect(view).not.toBe('super_admin');
     expect(view).not.toBe('faculty');
 
     // Role Presence: Finance banner badge, subtitle, and KPI grid
@@ -66,6 +66,8 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
     expect(await page.locator('#teacher-schedule-card').isVisible().catch(() => false)).toBe(false);
     expect(await page.locator('#teacher-homework-card').isVisible().catch(() => false)).toBe(false);
     expect(await page.locator('#admissions-pipeline-card').isVisible().catch(() => false)).toBe(false);
+    await expect(page.locator('.dash-view-switcher')).toHaveCount(0);
+    await expect(page.locator('[data-module="dashboard_home.php?view=admissions"]')).toHaveCount(0);
   });
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -112,9 +114,10 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
 
     const kpiCards = page.locator('#finance-kpi-grid .kpi-card');
 
-    // Today = 2500, NOT 3499 (2500 + voided 999)
+    // On the first day, the MTD fixture also falls on today: 4000, not 4999.
+    const expectedToday = new Date().getDate() === 1 ? '4,000' : '2,500';
     const todayText = await kpiCards.nth(0).textContent();
-    expect(todayText).toContain('2,500');
+    expect(todayText).toContain(expectedToday);
     expect(todayText).not.toContain('3,499');
     expect(todayText).not.toContain('3499');
 
@@ -232,9 +235,9 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
     expect(dbWrapText).not.toContain('99999');
     expect(dbWrapText).not.toContain('88888');
 
-    // KPI today must be 2500 not inflated by inst2 (91388)
+    // KPI today must remain tenant-scoped (4000 on the first day, otherwise 2500).
     const todayText = await page.locator('#finance-kpi-grid .kpi-card').nth(0).textContent();
-    expect(todayText).toContain('2,500');
+    expect(todayText).toContain(new Date().getDate() === 1 ? '4,000' : '2,500');
     expect(todayText).not.toContain('91,388');
     expect(todayText).not.toContain('91388');
   });
@@ -359,9 +362,17 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
     await page.waitForTimeout(400);
     await expect(page.locator('[data-dashboard-view="finance"]')).toBeVisible({ timeout: 10000 });
 
-    // After admin route attempt, view must still be 'finance' not 'institution_admin'
+    // After admin route attempt, view must still be 'finance' not 'super_admin'
     const view = await page.locator('[data-dashboard-view]').getAttribute('data-dashboard-view');
     expect(view).toBe('finance');
+  });
+
+  test('12.14: Executive liquidity loads after first paint without blocking the dashboard', async ({ page }) => {
+    await page.goto('student_management/index.php?module=dashboard_home.php&view=finance&mode=executive', { waitUntil: 'domcontentloaded' });
+    const reserves = page.locator('#count_total_reserves');
+    await expect(reserves).toBeVisible({ timeout: 10000 });
+    await expect(reserves).not.toHaveText('Calculating...', { timeout: 10000 });
+    await expect(reserves).toContainText('Rs.');
   });
 
 });

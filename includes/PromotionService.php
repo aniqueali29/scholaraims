@@ -8,6 +8,7 @@
 defined('APP_SECURE') or define('APP_SECURE', true);
 require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/LifecycleFeature.php';
+require_once __DIR__ . '/AcademicClassService.php';
 
 class PromotionService {
     private mysqli $conn;
@@ -62,33 +63,43 @@ class PromotionService {
         }
 
         // 2. Source Classes
-        $classes = [];
-        if ($isRestrictedRole && !empty($userTechIds)) {
+        $configuredRows = (new AcademicClassService($this->conn, $this->institutionId))->getActiveClasses();
+        $hasConfiguredClasses = !empty($configuredRows);
+        $classes = array_column($configuredRows, 'class_name');
+        if ($classes && $isRestrictedRole && !empty($userTechIds)) {
+            $canonical = [];
+            foreach ($classes as $className) $canonical[strtolower($className)] = $className;
+            $techPh = implode(',', array_fill(0, count($userTechIds), '?'));
+            $stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND technology_id IN ($techPh) AND class_name != ''");
+            $params = array_merge([$this->institutionId], $userTechIds);
+            $types = 'i' . str_repeat('i', count($userTechIds));
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $scoped = [];
+            foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+                $key = strtolower(trim((string)$row['class_name']));
+                if (isset($canonical[$key])) $scoped[] = $canonical[$key];
+            }
+            $stmt->close();
+            $classes = array_values(array_unique($scoped));
+        }
+        if (!$hasConfiguredClasses && $isRestrictedRole && !empty($userTechIds)) {
             $techPh = implode(',', array_fill(0, count($userTechIds), '?'));
             $cSql = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND technology_id IN ($techPh) AND class_name != '' AND class_name IS NOT NULL ORDER BY class_name";
             $cParams = array_merge([$this->institutionId], $userTechIds);
             $cTypes = "i" . str_repeat('i', count($userTechIds));
-        } else {
-            $cSql = "
-                SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
-                UNION
-                SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
-                UNION
-                SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' AND class_name IS NOT NULL
-                ORDER BY class_name
-            ";
-            $cParams = [$this->institutionId, $this->institutionId, $this->institutionId];
-            $cTypes = "iii";
-        }
-        $cStmt = $this->conn->prepare($cSql);
-        if ($cStmt) {
-            $cStmt->bind_param($cTypes, ...$cParams);
-            $cStmt->execute();
-            $cRes = $cStmt->get_result();
-            while ($r = $cRes->fetch_assoc()) {
-                $cName = trim((string)$r['class_name']);
-                if ($cName !== '') $classes[] = $cName;
+            $cStmt = $this->conn->prepare($cSql);
+            if ($cStmt) {
+                $cStmt->bind_param($cTypes, ...$cParams);
+                $cStmt->execute();
+                $classes = array_column($cStmt->get_result()->fetch_all(MYSQLI_ASSOC), 'class_name');
+                $cStmt->close();
             }
+        } elseif (!$hasConfiguredClasses) {
+            $cStmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' AND class_name IS NOT NULL ORDER BY class_name");
+            $cStmt->bind_param('i', $this->institutionId);
+            $cStmt->execute();
+            $classes = array_column($cStmt->get_result()->fetch_all(MYSQLI_ASSOC), 'class_name');
             $cStmt->close();
         }
         $classes = array_values(array_unique($classes));

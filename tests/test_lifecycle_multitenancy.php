@@ -5,10 +5,11 @@
  * Verifies strict tenant boundary enforcement across all lifecycle services.
  */
 
-$targetDb = 'scholaraims_lifecycle_test';
+$targetDb = getenv('LIFECYCLE_TEST_DB') ?: 'scholaraims_lifecycle_test';
 $conn = new mysqli('localhost', 'root', '', $targetDb);
 if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error . "\n");
+    fwrite(STDERR, "Missing isolated lifecycle database. Run: php tests/run_admission_lifecycle_matrix.php\n");
+    exit(1);
 }
 
 // Mandatory Security Guard

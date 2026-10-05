@@ -7,6 +7,66 @@
     const supportsCheckedCardSelector = false;
     let bulkSelectionFrame = 0;
     const bulkSelectionChunkSize = 180;
+    let editEmailCheckTimer = 0;
+    let editEmailCheckController = null;
+
+    function setEditEmailAvailability(state, message) {
+        const input = document.getElementById('edit_email');
+        const status = document.getElementById('edit_email_availability');
+        if (!input || !status) return;
+
+        input.dataset.availability = state;
+        input.classList.toggle('is-valid', state === 'available' && input.value.trim() !== '');
+        input.classList.toggle('is-invalid', state === 'unavailable');
+        status.className = 'form-text small ' + (
+            state === 'available' ? 'text-success' :
+            state === 'unavailable' ? 'text-danger' :
+            state === 'checking' ? 'text-primary' : 'text-muted'
+        );
+        const icon = state === 'available' ? 'fa-check-circle'
+            : state === 'unavailable' ? 'fa-times-circle'
+            : state === 'checking' ? 'fa-spinner fa-spin'
+            : 'fa-circle-info';
+        status.innerHTML = `<i class="fas ${icon} me-1" aria-hidden="true"></i>${window.escapeHTML(message || '')}`;
+    }
+
+    function checkEditStudentEmailAvailability() {
+        const input = document.getElementById('edit_email');
+        const studentId = document.getElementById('edit_student_id')?.value || '';
+        if (!input) return;
+
+        const email = input.value.trim();
+        if (email !== '' && !input.validity.valid) {
+            setEditEmailAvailability('unavailable', 'Enter a valid email address.');
+            return;
+        }
+
+        if (editEmailCheckController) editEmailCheckController.abort();
+        editEmailCheckController = new AbortController();
+        setEditEmailAvailability('checking', 'Checking email availability...');
+
+        const body = new FormData();
+        body.append('action_fetch', 'student_email_availability');
+        body.append('student_id', studentId);
+        body.append('email', email);
+        const context = document.getElementById('studentsContext')?.value === 'admission' ? '?context=admission' : '';
+
+        fetch('students.php' + context, {
+            method: 'POST',
+            body,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            signal: editEmailCheckController.signal
+        })
+        .then(response => response.json())
+        .then(data => {
+            setEditEmailAvailability(data.available ? 'available' : 'unavailable', data.message || (data.available ? 'Email is available.' : 'Email is already in use.'));
+        })
+        .catch(error => {
+            if (error.name !== 'AbortError') {
+                setEditEmailAvailability('unknown', 'Could not check now. Saving will verify it again.');
+            }
+        });
+    }
 
     // Utility: HTML Escaping
     window.escapeHTML = (str) => {
@@ -56,6 +116,41 @@
 
     bindPercentageAutoCalc('edit_ssc_marks_obtained', 'edit_ssc_total_marks', 'edit_ssc_grade');
 
+    function syncEditSscExamPassedControl(value) {
+        const allowedValues = ['SSC/KHI', 'TSC', 'Ziauddin Board', 'Federal Board', 'O Level', 'Aga Khan Board'];
+        const target = document.getElementById('edit_ssc_exam_passed');
+        const choice = document.getElementById('edit_ssc_exam_passed_choice');
+        const other = document.getElementById('edit_ssc_exam_passed_other');
+        if (!target || !choice) return;
+        if (value !== undefined) target.value = value || '';
+        const currentValue = (target.value || '').trim();
+        const useOther = currentValue !== '' && !allowedValues.includes(currentValue);
+        choice.value = useOther ? 'Other' : currentValue;
+        if (other) {
+            other.value = useOther ? currentValue : '';
+            other.classList.toggle('d-none', choice.value !== 'Other');
+            other.disabled = choice.disabled || choice.value !== 'Other';
+        }
+        target.value = choice.value === 'Other' ? (other?.value || '').trim() : choice.value;
+    }
+
+    document.getElementById('edit_ssc_exam_passed_choice')?.addEventListener('change', function() {
+        const other = document.getElementById('edit_ssc_exam_passed_other');
+        const target = document.getElementById('edit_ssc_exam_passed');
+        const useOther = this.value === 'Other';
+        if (other) {
+            other.value = useOther ? other.value : '';
+            other.classList.toggle('d-none', !useOther);
+            other.disabled = !useOther;
+            if (useOther) other.focus();
+        }
+        if (target) target.value = useOther ? (other?.value || '').trim() : this.value;
+    });
+    document.getElementById('edit_ssc_exam_passed_other')?.addEventListener('input', function() {
+        const target = document.getElementById('edit_ssc_exam_passed');
+        if (target) target.value = this.value.trim();
+    });
+
     let studentLocationData = {
         "Sindh": {
             "Karachi Central": ["Liaquatabad", "North Nazimabad", "Nazimabad", "Gulberg", "New Karachi"],
@@ -100,6 +195,25 @@
             "Kotli": ["Kotli City", "Sehnsa"]
         }
     };
+    function normalizeStudentLocationTree(tree) {
+        const normalized = {};
+        const karachiDistricts = new Set(['Karachi Central', 'Karachi East', 'Karachi South', 'Karachi West', 'Keamari', 'Korangi', 'Malir']);
+        Object.entries(tree || {}).forEach(([province, cities]) => {
+            normalized[province] = normalized[province] || {};
+            Object.entries(cities || {}).forEach(([cityOrDistrict, districtsOrAreas]) => {
+                if (!Array.isArray(districtsOrAreas)) {
+                    normalized[province][cityOrDistrict] = districtsOrAreas;
+                } else if (province === 'Sindh' && karachiDistricts.has(cityOrDistrict)) {
+                    normalized[province].Karachi = normalized[province].Karachi || {};
+                    normalized[province].Karachi[cityOrDistrict] = districtsOrAreas;
+                } else {
+                    normalized[province][cityOrDistrict] = { '': districtsOrAreas };
+                }
+            });
+        });
+        return normalized;
+    }
+    studentLocationData = normalizeStudentLocationTree(studentLocationData);
     let studentLocationDataLoaded = false;
 
     function loadStudentLocationData() {
@@ -116,7 +230,7 @@
             .then(res => res.ok ? res.json() : null)
             .then(data => {
                 if (data && data.status === 'success' && data.locations && Object.keys(data.locations).length) {
-                    studentLocationData = data.locations;
+                    studentLocationData = normalizeStudentLocationTree(data.locations);
                 }
                 return studentLocationData;
             })
@@ -128,6 +242,10 @@
         if (inputs.province) {
             inputs.province.value = '';
             inputs.province.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (inputs.city) {
+            inputs.city.value = '';
+            inputs.city.dispatchEvent(new Event('change', { bubbles: true }));
         }
         if (inputs.district) {
             inputs.district.value = '';
@@ -198,26 +316,32 @@
                         <div class="modal-header">
                             <div>
                                 <h5 class="modal-title mb-1">Select Student Location</h5>
-                                <div class="text-muted small">Step 1: Province / State, Step 2: District / City, Step 3: Area / Town.</div>
+                                <div class="text-muted small">Step 1: Province / State, Step 2: City, Step 3: District (when available), Step 4: Area / Town.</div>
                             </div>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                         <div class="modal-body">
                             <div class="location-picker-current mb-3" id="studentLocationCurrent"></div>
                             <div class="row g-3">
-                                <div class="col-12 col-lg-4">
+                                <div class="col-12 col-md-6 col-xl-3">
                                     <div class="location-picker-panel">
                                         <div class="location-picker-panel-title">Province / State</div>
                                         <div id="studentLocationProvinces" class="location-picker-options"></div>
                                     </div>
                                 </div>
-                                <div class="col-12 col-lg-4">
+                                <div class="col-12 col-md-6 col-xl-3">
                                     <div class="location-picker-panel">
-                                        <div class="location-picker-panel-title">District / City</div>
+                                        <div class="location-picker-panel-title">City</div>
+                                        <div id="studentLocationCities" class="location-picker-options"></div>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-6 col-xl-3">
+                                    <div class="location-picker-panel">
+                                        <div class="location-picker-panel-title">District</div>
                                         <div id="studentLocationDistricts" class="location-picker-options"></div>
                                     </div>
                                 </div>
-                                <div class="col-12 col-lg-4">
+                                <div class="col-12 col-md-6 col-xl-3">
                                     <div class="location-picker-panel">
                                         <div class="location-picker-panel-title">Area / Town</div>
                                         <div id="studentLocationAreas" class="location-picker-options"></div>
@@ -227,13 +351,16 @@
                             <div class="location-picker-manual mt-3">
                                 <div class="location-picker-panel-title border-0 bg-transparent px-0 pt-0">Manual entry if missing from list</div>
                                 <div class="row g-2">
-                                    <div class="col-12 col-md-4">
+                                    <div class="col-12 col-md-6 col-xl-3">
                                         <input type="text" class="form-control rounded-pill" id="studentLocationManualProvince" placeholder="Province / State">
                                     </div>
-                                    <div class="col-12 col-md-4">
-                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualDistrict" placeholder="District / City">
+                                    <div class="col-12 col-md-6 col-xl-3">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualCity" placeholder="City">
                                     </div>
-                                    <div class="col-12 col-md-4">
+                                    <div class="col-12 col-md-6 col-xl-3">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualDistrict" placeholder="District (optional)">
+                                    </div>
+                                    <div class="col-12 col-md-6 col-xl-3">
                                         <input type="text" class="form-control rounded-pill" id="studentLocationManualArea" placeholder="Area / Town">
                                     </div>
                                 </div>
@@ -253,29 +380,31 @@
     }
 
     let activeLocationGroup = 'domicile';
-    let selectedLocation = { province: '', district: '', area: '' };
+    let selectedLocation = { province: '', city: '', district: '', area: '' };
 
     function getLocationInputs(group) {
         const grp = group || 'domicile';
         const maps = {
-            domicile: { province: 'domicile_province', district: 'domicile_district', area: 'domicile_town' },
-            residential: { province: 'residential_province', district: 'residential_city', area: 'residential_area' }
+            domicile: { province: 'domicile_province', city: 'domicile_city', district: 'domicile_district', area: 'domicile_town' },
+            residential: { province: 'residential_province', city: 'residential_city', district: null, area: 'residential_area' }
         };
         const map = maps[grp] || {
             province: `${grp}_province`,
+            city: `${grp}_city`,
             district: `${grp}_district`,
             area: `${grp}_town`
         };
         return {
             province: document.querySelector(`[name="${map.province}"]`),
-            district: document.querySelector(`[name="${map.district}"]`),
+            city: map.city ? document.querySelector(`[name="${map.city}"]`) : null,
+            district: map.district ? document.querySelector(`[name="${map.district}"]`) : null,
             area: document.querySelector(`[name="${map.area}"]`),
             display: document.querySelector(`.js-location-picker[data-location-group="${grp}"]`)
         };
     }
 
     function formatStudentLocation(location) {
-        return [location.province, location.district, location.area].filter(Boolean).join(' / ');
+        return [location.province, location.city, location.district, location.area].filter(Boolean).join(' / ');
     }
 
     function updateLocationDisplay(group) {
@@ -283,6 +412,7 @@
         if (!inputs.display) return;
         const val = formatStudentLocation({
             province: inputs.province?.value || '',
+            city: inputs.city?.value || '',
             district: inputs.district?.value || '',
             area: inputs.area?.value || ''
         });
@@ -299,6 +429,7 @@
         const inputs = getLocationInputs(activeLocationGroup);
         selectedLocation = {
             province: inputs.province?.value || '',
+            city: inputs.city?.value || '',
             district: inputs.district?.value || '',
             area: inputs.area?.value || ''
         };
@@ -320,28 +451,36 @@
 
     function renderStudentLocationPicker() {
         const provincesEl = document.getElementById('studentLocationProvinces');
+        const citiesEl = document.getElementById('studentLocationCities');
         const districtsEl = document.getElementById('studentLocationDistricts');
         const areasEl = document.getElementById('studentLocationAreas');
         const currentEl = document.getElementById('studentLocationCurrent');
-        if (!provincesEl || !districtsEl || !areasEl || !currentEl) return;
+        if (!provincesEl || !citiesEl || !districtsEl || !areasEl || !currentEl) return;
 
         const provinceNames = Object.keys(studentLocationData);
-        const districtNames = selectedLocation.province ? Object.keys(studentLocationData[selectedLocation.province] || {}) : [];
-        const areaNames = selectedLocation.province && selectedLocation.district
-            ? (studentLocationData[selectedLocation.province]?.[selectedLocation.district] || [])
+        const cityNames = selectedLocation.province ? Object.keys(studentLocationData[selectedLocation.province] || {}) : [];
+        const districtMap = selectedLocation.province && selectedLocation.city
+            ? (studentLocationData[selectedLocation.province]?.[selectedLocation.city] || {})
+            : {};
+        const districtNames = Object.keys(districtMap).filter(Boolean);
+        const areaNames = selectedLocation.city
+            ? (districtMap[selectedLocation.district || ''] || [])
             : [];
 
         provincesEl.innerHTML = provinceNames.map(name => optionButton(name, 'province', name === selectedLocation.province)).join('');
+        citiesEl.innerHTML = cityNames.length
+            ? cityNames.map(name => optionButton(name, 'city', name === selectedLocation.city)).join('')
+            : '<div class="location-picker-empty">Select province first.</div>';
         districtsEl.innerHTML = districtNames.length
             ? districtNames.map(name => optionButton(name, 'district', name === selectedLocation.district)).join('')
-            : '<div class="location-picker-empty">Select province first.</div>';
+            : `<div class="location-picker-empty">${selectedLocation.city ? 'No district required for this city.' : 'Select city first.'}</div>`;
         areasEl.innerHTML = areaNames.length
             ? areaNames.map(name => optionButton(name, 'area', name === selectedLocation.area)).join('')
-            : '<div class="location-picker-empty">Select district / city first.</div>';
+            : `<div class="location-picker-empty">${districtNames.length && !selectedLocation.district ? 'Select district first.' : 'Select city first.'}</div>`;
 
         currentEl.innerHTML = `
             <span>${activeLocationGroup === 'residential' ? 'Residential' : 'Domicile'}</span>
-            <strong>${window.escapeHTML([selectedLocation.province, selectedLocation.district, selectedLocation.area].filter(Boolean).join(' / ') || 'Nothing selected')}</strong>
+            <strong>${window.escapeHTML(formatStudentLocation(selectedLocation) || 'Nothing selected')}</strong>
         `;
         syncStudentLocationManualInputs(false);
     }
@@ -349,6 +488,7 @@
     function syncStudentLocationManualInputs(overwriteFocused = true) {
         const fields = {
             province: document.getElementById('studentLocationManualProvince'),
+            city: document.getElementById('studentLocationManualCity'),
             district: document.getElementById('studentLocationManualDistrict'),
             area: document.getElementById('studentLocationManualArea')
         };
@@ -362,6 +502,7 @@
     function readStudentLocationManualInputs() {
         selectedLocation = {
             province: (document.getElementById('studentLocationManualProvince')?.value || '').trim(),
+            city: (document.getElementById('studentLocationManualCity')?.value || '').trim(),
             district: (document.getElementById('studentLocationManualDistrict')?.value || '').trim(),
             area: (document.getElementById('studentLocationManualArea')?.value || '').trim()
         };
@@ -375,7 +516,11 @@
                 const type = option.dataset.locationType;
                 const value = option.dataset.locationValue || '';
                 if (type === 'province') {
-                    selectedLocation = { province: value, district: '', area: '' };
+                    selectedLocation = { province: value, city: '', district: '', area: '' };
+                } else if (type === 'city') {
+                    selectedLocation.city = value;
+                    selectedLocation.district = '';
+                    selectedLocation.area = '';
                 } else if (type === 'district') {
                     selectedLocation.district = value;
                     selectedLocation.area = '';
@@ -394,6 +539,10 @@
                     inputs.province.value = selectedLocation.province;
                     inputs.province.dispatchEvent(new Event('change', { bubbles: true }));
                 }
+                if (inputs.city) {
+                    inputs.city.value = selectedLocation.city;
+                    inputs.city.dispatchEvent(new Event('change', { bubbles: true }));
+                }
                 if (inputs.district) {
                     inputs.district.value = selectedLocation.district;
                     inputs.district.dispatchEvent(new Event('change', { bubbles: true }));
@@ -408,7 +557,7 @@
             }
 
             if (event.target.closest('#studentLocationClear')) {
-                selectedLocation = { province: '', district: '', area: '' };
+                selectedLocation = { province: '', city: '', district: '', area: '' };
                 renderStudentLocationPicker();
                 syncStudentLocationManualInputs();
             }
@@ -461,15 +610,120 @@
     }
 
     // Edit Modal Logic
+    function populateEditSectionOptions(className, selectedSection = '') {
+        const sectionSelect = document.getElementById('edit_section');
+        if (!sectionSelect) return;
+
+        const sections = window.scholarStudentClassSections?.[className] || [];
+        sectionSelect.innerHTML = '<option value="">-- Select Section --</option>';
+        sections.forEach(function(section) {
+            const option = document.createElement('option');
+            option.value = section;
+            option.textContent = 'Section ' + section;
+            sectionSelect.appendChild(option);
+        });
+        sectionSelect.value = sections.includes(selectedSection) ? selectedSection : '';
+    }
+
+    let editRollPreviewTimer = null;
+    function setEditRollHint(message, isError = false) {
+        const hint = document.getElementById('edit_roll_number_hint');
+        if (!hint) return;
+        hint.textContent = message;
+        hint.classList.toggle('text-danger', isError);
+        hint.classList.toggle('text-muted', !isError);
+    }
+
+    function previewEditRollNumber() {
+        const form = document.getElementById('editStudentForm');
+        const rollInput = document.getElementById('edit_roll_no');
+        if (!form || !rollInput || form.dataset.provisional !== '1') return;
+
+        const placement = {
+            admission_form_no: document.getElementById('edit_admission_form_no')?.value.trim() || '',
+            session_id: document.getElementById('edit_session_id')?.value || '',
+            technology_id: document.getElementById('edit_technology_id')?.value || document.getElementById('edit_technology_id_hidden')?.value || '',
+            class_name: document.getElementById('edit_class_name')?.value.trim() || '',
+            section: document.getElementById('edit_section')?.value || '',
+            shift: document.getElementById('edit_shift')?.value || '',
+        };
+        const original = JSON.parse(form.dataset.originalPlacement || '{}');
+        const changed = Object.keys(placement).some(key => placement[key] !== (original[key] || ''));
+        if (!changed) {
+            rollInput.value = form.dataset.originalRoll || '';
+            setEditRollHint('Current official roll number. Change placement to generate an updated preview.');
+            return;
+        }
+        if (Object.values(placement).some(value => !value)) {
+            rollInput.value = '';
+            setEditRollHint('Complete Form No, Session, Program, Class, Section, and Shift to generate the roll number.');
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('action_fetch', 'preview_roll_number');
+        Object.entries(placement).forEach(([key, value]) => fd.append(key, value));
+        fd.append('admission_type', form.dataset.admissionType || 'regular');
+        setEditRollHint('Generating roll number from the updated placement...');
+        fetch('students.php?context=admission', {
+            method: 'POST',
+            body: fd,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status !== 'success') throw new Error(data.message || 'Unable to generate roll number.');
+            rollInput.value = data.roll_no || '';
+            setEditRollHint('Preview generated from Roll Number Settings. The final number is reserved when you save.');
+        })
+        .catch(error => {
+            rollInput.value = '';
+            setEditRollHint(error.message || 'Unable to generate roll number.', true);
+        });
+    }
+
+    function scheduleEditRollPreview() {
+        clearTimeout(editRollPreviewTimer);
+        editRollPreviewTimer = setTimeout(previewEditRollNumber, 200);
+    }
+
+    document.addEventListener('input', function(event) {
+        if (event.target?.id === 'edit_class_name') {
+            populateEditSectionOptions(event.target.value.trim());
+            scheduleEditRollPreview();
+        }
+    });
+
     window.editStudent = function(btn) {
         const data = btn.dataset;
+        const isProvisional = data.provisional === '1';
+        const editForm = document.getElementById('editStudentForm');
+        if (editForm) {
+            editForm.dataset.provisional = isProvisional ? '1' : '0';
+            editForm.dataset.admissionType = data.admissionType || 'regular';
+            editForm.dataset.originalRoll = data.roll || '';
+        }
+        const modalTitle = document.getElementById('editStudentModalTitle');
+        if (modalTitle) {
+            modalTitle.innerHTML = isProvisional
+                ? '<i class="fas fa-clipboard-check me-2 text-primary"></i>Complete Admission Details'
+                : '<i class="fas fa-user-edit me-2 text-primary"></i>Edit Student';
+        }
+        const modalSubmit = document.getElementById('editStudentSubmitButton');
+        if (modalSubmit) modalSubmit.textContent = isProvisional ? 'Save Admission Details' : 'Update Student';
+        const feePlansSection = document.getElementById('editStudentFeePlansSection');
+        if (feePlansSection) feePlansSection.classList.toggle('d-none', isProvisional);
+        const rollInput = document.getElementById('edit_roll_no');
+        if (rollInput) rollInput.readOnly = isProvisional || rollInput.dataset.baseReadonly === '1';
         document.getElementById('edit_student_id').value = data.id;
+        document.getElementById('edit_admission_id').value = data.admissionId || '';
         document.getElementById('edit_roll_no').value = data.roll;
         document.getElementById('edit_name').value = data.name;
         document.getElementById('edit_father_name').value = data.father;
         document.getElementById('edit_father_cnic').value = data.father_cnic || '';
         document.getElementById('edit_father_profession').value = data.father_profession || '';
         document.getElementById('edit_email').value = data.email;
+        checkEditStudentEmailAvailability();
         document.getElementById('edit_phone').value = data.phone;
         document.getElementById('edit_parent_phone').value = data.parent_phone;
         document.getElementById('edit_gender').value = data.gender;
@@ -479,19 +733,33 @@
         if (document.getElementById('edit_place_of_birth')) document.getElementById('edit_place_of_birth').value = data.place_of_birth || '';
         if (document.getElementById('edit_permanent_address')) document.getElementById('edit_permanent_address').value = data.permanent_address || '';
         if (document.getElementById('edit_domicile_province')) document.getElementById('edit_domicile_province').value = data.domicile_province || '';
+        if (document.getElementById('edit_domicile_city')) document.getElementById('edit_domicile_city').value = data.domicile_city || '';
         if (document.getElementById('edit_domicile_district')) document.getElementById('edit_domicile_district').value = data.domicile_district || '';
         if (document.getElementById('edit_domicile_town')) document.getElementById('edit_domicile_town').value = data.domicile_town || '';
         updateLocationDisplay('domicile');
         document.getElementById('edit_cnic').value = data.cnic;
         document.getElementById('edit_religion').value = data.religion || '';
-        document.getElementById('edit_admission_form_no').value = data.admission_form_no || '';
+        if (document.getElementById('edit_admission_form_no')) document.getElementById('edit_admission_form_no').value = data.admission_form_no || '';
         if (document.getElementById('edit_session_id')) document.getElementById('edit_session_id').value = data.session_id || '';
         document.getElementById('edit_class_name').value = data.class;
-        document.getElementById('edit_section').value = data.section;
+        populateEditSectionOptions(data.class || '', data.section || '');
         if (document.getElementById('edit_shift')) document.getElementById('edit_shift').value = data.shift || 'Morning';
         document.getElementById('edit_department_id').value = data.department;
         window.filterTechByDept(data.department, 'editStudentForm');
         document.getElementById('edit_technology_id').value = data.technology;
+        if (editForm) {
+            editForm.dataset.originalPlacement = JSON.stringify({
+                admission_form_no: data.admission_form_no || '',
+                session_id: data.session_id || '',
+                technology_id: data.technology || '',
+                class_name: data.class || '',
+                section: data.section || '',
+                shift: data.shift || 'Morning',
+            });
+        }
+        setEditRollHint(isProvisional
+            ? 'Current official roll number. Change placement to generate an updated preview.'
+            : 'Roll number changes are managed by the admission lifecycle.');
         if (document.getElementById('edit_enrollment_date')) document.getElementById('edit_enrollment_date').value = data.enrollment_date || '';
         document.getElementById('edit_fee_plan_id').value = data.plan;
         if (document.getElementById('edit_concession_type')) document.getElementById('edit_concession_type').value = data.concession || 'None';
@@ -502,11 +770,13 @@
             'ssc_passing_year',
             'ssc_marks_obtained',
             'ssc_total_marks',
-            'ssc_grade'
+            'ssc_grade',
+            'ssc_letter_grade'
         ].forEach(function(field) {
             const input = document.getElementById('edit_' + field);
             if (input) input.value = data[field] || '';
         });
+        syncEditSscExamPassedControl(data.ssc_exam_passed || '');
         [
             'docs_provisional_certificate',
             'docs_marks_sheet',
@@ -536,6 +806,8 @@
         
         // Set Image Preview
         const editPreview = document.getElementById('edit_img_preview');
+        const editImageInput = document.getElementById('edit_image_input');
+        if (editImageInput) editImageInput.value = '';
         const studentImg = btn.dataset.image;
         if (studentImg && studentImg !== 'placeholder.png') {
             editPreview.src = '../api/view_attachment.php?file=' + encodeURIComponent(studentImg);
@@ -557,7 +829,7 @@
         }
 
         // Multiple Fee Plans for Edit Modal
-        if (typeof window.loadEditFeePlans === 'function') {
+        if (!isProvisional && typeof window.loadEditFeePlans === 'function') {
             window.loadEditFeePlans(data.id, data.plan);
         }
     };
@@ -956,10 +1228,27 @@
         const editForm = document.getElementById('editStudentForm');
         if (editForm && !editForm.dataset.ajaxBound) {
             editForm.dataset.ajaxBound = '1';
+            const emailInput = document.getElementById('edit_email');
+            emailInput?.addEventListener('input', function() {
+                clearTimeout(editEmailCheckTimer);
+                setEditEmailAvailability('unknown', this.value.trim() ? 'Waiting to check...' : 'Email is optional.');
+                editEmailCheckTimer = window.setTimeout(checkEditStudentEmailAvailability, 450);
+            });
+            ['edit_admission_form_no', 'edit_session_id', 'edit_department_id', 'edit_technology_id', 'edit_section', 'edit_shift'].forEach(id => {
+                document.getElementById(id)?.addEventListener('change', scheduleEditRollPreview);
+            });
             editForm.addEventListener('submit', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
                 let hasValidationError = false;
+                if (emailInput && (emailInput.dataset.availability === 'unavailable' || !emailInput.validity.valid)) {
+                    hasValidationError = true;
+                    emailInput.classList.add('is-invalid');
+                    if (typeof showToast === 'function') {
+                        showToast('Enter an available student email before saving.', 'error');
+                    }
+                    emailInput.focus();
+                }
                 const feeSelects = editForm.querySelectorAll('.fee-plan-select');
                 const seenFeePlans = new Set();
                 let duplicateFeePlanName = null;
@@ -1048,7 +1337,10 @@
                     submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
                 }
 
-                fetch('students.php', {
+                const editContext = document.getElementById('studentsContext')?.value === 'admission'
+                    ? '?context=admission'
+                    : '';
+                fetch('students.php' + editContext, {
                     method: 'POST',
                     body: new FormData(editForm),
                     headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -1262,6 +1554,8 @@
         addInput('technology', params.get('technology') || document.getElementById('filterTech')?.value || '');
         addInput('concession', params.get('concession') || document.getElementById('concessionFilter')?.value || 'all');
         addInput('academic_record', params.get('academic_record') || document.getElementById('academicRecordFilter')?.value || 'all');
+        addInput('context', params.get('context') || document.querySelector('[data-students-context]')?.dataset.studentsContext || 'academic');
+        addInput('admission_queue', params.get('admission_queue') || '');
         addInput('search_roll', params.get('search_roll') || document.getElementById('searchRoll')?.value || '');
         addInput('limit', 'all');
 
@@ -1295,14 +1589,17 @@
         const sessionVal = document.getElementById('sessionFilter')?.value || '';
         const concessionVal = document.getElementById('concessionFilter')?.value || 'all';
         const academicRecordVal = document.getElementById('academicRecordFilter')?.value || 'all';
+        const admissionQueueVal = document.getElementById('admissionQueueFilter')?.value || '';
         const techFilterEl = document.getElementById('techFilter');
         const techVal = techFilterEl ? techFilterEl.value : (window.USER_TECH_ID || '');
         const searchVal = document.getElementById('liveSearch')?.value.trim() || '';
         const limitVal = document.getElementById('studentLimitFilter')?.value || '24';
         const currentParams = new URLSearchParams(window.location.search || '');
+        const contextVal = document.getElementById('studentsContext')?.value || currentParams.get('context') || 'academic';
         const targetPage = page === null ? (parseInt(currentParams.get('page') || '1', 10) || 1) : page;
         
         const params = new URLSearchParams();
+        if (contextVal && contextVal !== 'academic') params.append('context', contextVal);
         if (classVal) params.append('class', classVal);
         if (sectionVal) params.append('section', sectionVal);
         if (statusVal) params.append('status', statusVal);
@@ -1310,6 +1607,7 @@
         if (techVal) params.append('technology', techVal);
         if (concessionVal && concessionVal !== 'all') params.append('concession', concessionVal);
         if (academicRecordVal && academicRecordVal !== 'all') params.append('academic_record', academicRecordVal);
+        if (admissionQueueVal) params.append('admission_queue', admissionQueueVal);
         if (searchVal) params.append('search_roll', searchVal);
         if (limitVal) params.append('limit', limitVal);
         if (targetPage > 1 && limitVal !== 'all') params.append('page', targetPage);
@@ -1335,11 +1633,11 @@
     window.viewStudentDetails = function(studentToken) {
         const token = encodeURIComponent(studentToken);
         const returnModule = encodeURIComponent(buildStudentsListModuleUrl());
-        const activeGroup = document.querySelector('#sidebarnav .sidebar-link[data-module="students.php"].active')
+        const activeGroup = document.querySelector('#sidebarnav .sidebar-link[data-module^="students.php"].active')
             ?.closest('ul.collapse')
             ?.previousElementSibling
             ?.dataset
-            ?.group || 'admission';
+            ?.group || document.getElementById('studentsContext')?.value || 'academic';
         const moduleUrl = 'student_performance_view.php?student_token=' + token + '&from=students.php&group=' + encodeURIComponent(activeGroup) + '&return=' + returnModule;
         if (typeof loadModule === 'function') {
             loadModule(moduleUrl);
@@ -1631,7 +1929,10 @@
                 submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
             }
 
-            fetch('students.php', {
+            const context = document.getElementById('studentsContext')?.value === 'admission'
+                ? '?context=admission'
+                : '';
+            fetch('students.php' + context, {
                 method: 'POST',
                 body: new FormData(form),
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -2371,14 +2672,17 @@
 
     window.confirmStudentAdmission = function(studentId, studentName) {
         if (!studentId) return;
-        const message = `Confirm final admission for ${studentName || 'this student'}?`;
+        const message = `Confirm final admission for ${studentName || 'this student'}? Required payments and student details will be checked before activation.`;
         const runConfirm = function() {
             const formData = new FormData();
             formData.append('action', 'confirm_admission');
             formData.append('student_id', studentId);
             formData.append('csrf_token', window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value || '');
 
-            fetch('students.php', {
+            const context = document.getElementById('studentsContext')?.value === 'admission'
+                ? '?context=admission'
+                : '';
+            fetch('students.php' + context, {
                 method: 'POST',
                 body: formData,
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -2386,7 +2690,17 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    if (typeof showToast === 'function') showToast('Admission confirmed.', 'success');
+                    const delivery = data.email_delivery?.status || 'skipped';
+                    const messages = {
+                        sent: 'Admission confirmed and account setup email sent.',
+                        queued: 'Admission confirmed and account setup email queued.',
+                        simulated: 'Admission confirmed; email simulation is enabled, so no message was delivered.',
+                        skipped: 'Admission confirmed; email is disabled, so no message was delivered.',
+                        failed: 'Admission confirmed, but the account setup email failed.',
+                    };
+                    const message = messages[delivery] || messages.failed;
+                    if (typeof showToast === 'function') showToast(message, delivery === 'sent' || delivery === 'queued' ? 'success' : 'warning');
+                    window.studentsPageRequestLocked = false;
                     if (typeof window.filterStudents === 'function') window.filterStudents();
                 } else if (typeof showToast === 'function') {
                     showToast(data.message || 'Admission confirmation failed.', 'error');
@@ -2435,6 +2749,24 @@
         const editBtn = e.target.closest('.js-btn-edit-student');
         if (editBtn) {
             window.editStudent(editBtn);
+            return;
+        }
+
+        const admissionQueueBtn = e.target.closest('.js-admission-queue-filter');
+        if (admissionQueueBtn) {
+            const queueInput = document.getElementById('admissionQueueFilter');
+            if (queueInput) queueInput.value = admissionQueueBtn.dataset.admissionQueue || '';
+            window.filterStudents(1);
+            return;
+        }
+
+        const missingDetailsBtn = e.target.closest('.js-btn-edit-missing-details');
+        if (missingDetailsBtn) {
+            const sourceEditBtn = document.getElementById(missingDetailsBtn.dataset.editTarget || '');
+            if (missingDetailsBtn.dataset.missingMessage && typeof window.showToast === 'function') {
+                window.showToast('Still required: ' + missingDetailsBtn.dataset.missingMessage, 'warning');
+            }
+            if (sourceEditBtn) window.editStudent(sourceEditBtn);
             return;
         }
 
@@ -2540,6 +2872,10 @@
             window.toggleSuspendReason();
         }
         if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'studentLimitFilter'].includes(e.target.id)) {
+            if (e.target.id === 'statusFilter') {
+                const queueInput = document.getElementById('admissionQueueFilter');
+                if (queueInput) queueInput.value = '';
+            }
             window.filterStudents(1);
         }
         if (e.target && e.target.id === 'add_image_input') {

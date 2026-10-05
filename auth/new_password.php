@@ -11,9 +11,12 @@ require_once('../includes/email_service.php');
 require_once('../includes/security.php');
 require_once('../includes/AuthService.php');
 
-if (!isset($_SESSION['reset_email']) || !isset($_SESSION['otp_verified']) || $_SESSION['otp_verified'] !== true
+enforceCleanPublicRoute('new_password.php', 'password-reset/new-password');
+
+if (!isset($_SESSION['reset_email'], $_SESSION['reset_user_id'], $_SESSION['reset_institution_id'])
+    || !isset($_SESSION['otp_verified']) || $_SESSION['otp_verified'] !== true
     || (time() - (int)($_SESSION['reset_verified_time'] ?? 0)) > 900) {
-    header("Location: verify_reset_otp.php");
+    header('Location: ' . getAppBaseUrl() . 'password-reset/verify');
     exit;
 }
 
@@ -55,8 +58,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['reset_password'])) {
 }
 
 // Resolve Institution Logo
-$displayLogo = AuthService::getAuthLogoPath($conn, $appBase);
-$displayBrandName = AuthService::getAuthBrandName($conn);
+$resetInstitutionId = (int)($_SESSION['reset_institution_id'] ?? 0);
+$displayLogo = AuthService::getAuthLogoPath($conn, $appBase, $resetInstitutionId);
+$displayBrandName = AuthService::getAuthBrandName($conn, $resetInstitutionId);
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/new_password_layout.php');

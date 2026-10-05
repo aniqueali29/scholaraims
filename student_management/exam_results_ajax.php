@@ -31,7 +31,7 @@ $userId = (int)$_SESSION['user_id'];
 
 // Permission check
 $userRole = $_SESSION['role'] ?? '';
-$canManage = checkPermission('grading') || checkPermission('performance') || checkPermission('student_management') || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'staff', 'teacher'], true);
+$canManage = checkPermission('exam_results') || checkPermission('grading') || checkPermission('performance') || in_array($userRole, ['admin', 'super_admin', 'staff', 'teacher'], true);
 if (!$canManage) {
     http_response_code(403);
     header('Content-Type: application/json');

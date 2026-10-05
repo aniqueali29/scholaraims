@@ -284,7 +284,9 @@ try {
     daybook_assert(abs($summaryA['bank_opening'] - 4950.00) < 0.01, 'Day 2 bank opening includes Day 1 prior movement (4,950.00)');
     daybook_assert(abs($summaryA['bank_closing'] - 4825.00) < 0.01, 'Tenant A bankbook closing balance reconciles across multiple days (4,825.00)');
 
-
+    $liquidityA = $svcA->getLiquiditySummary();
+    daybook_assert(abs($liquidityA['cash_closing_balance'] - 1500.00) < 0.01, 'Dashboard cash liquidity matches the detailed cashbook');
+    daybook_assert(abs($liquidityA['bank_closing_balance'] - 4825.00) < 0.01, 'Dashboard bank liquidity matches the detailed bankbook');
 
     $lateAccount = $svcA->saveAccount([
         'account_code' => 'LATEBANK',

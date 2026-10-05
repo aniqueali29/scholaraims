@@ -68,13 +68,18 @@ if (!defined('CSP_NONCE')) exit;
 
                         <!-- Core Identity Details -->
                         <div class="row g-3">
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="small fw-bold text-slate-700 mb-1">Full Name <span class="text-danger">*</span></label>
                                 <input type="text" name="name" id="edit_name" class="form-control rounded-3" placeholder="e.g. John Doe" required>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="small fw-bold text-slate-700 mb-1">Email Address <span class="text-danger">*</span></label>
                                 <input type="email" name="email" id="edit_email" class="form-control rounded-3" placeholder="name@example.com" autocomplete="off" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Login Username <span class="text-danger">*</span></label>
+                                <input type="text" name="username" id="edit_username" class="form-control rounded-3" placeholder="e.g. habib.rehman" autocomplete="off" minlength="3" maxlength="50" pattern="[A-Za-z0-9._\-]{3,50}" required>
+                                <div class="form-text text-muted small">Used to sign in and included in account emails.</div>
                             </div>
                             <div class="col-md-4">
                                 <label class="small fw-bold text-slate-700 mb-1">Phone Number <span class="text-danger">*</span></label>
@@ -108,7 +113,7 @@ if (!defined('CSP_NONCE')) exit;
                                 <select name="role" id="edit_role" class="form-select rounded-3" required>
                                     <option value="">-- Select Role --</option>
                                     <?php foreach($dynamic_roles as $slug => $name):
-                                        if (in_array($slug, ['super_admin', 'institution_admin'])) continue;
+                                        if (in_array($slug, ['super_admin'])) continue;
                                     ?>
                                         <option value="<?= htmlspecialchars($slug) ?>"><?= htmlspecialchars($name) ?></option>
                                     <?php endforeach; ?>

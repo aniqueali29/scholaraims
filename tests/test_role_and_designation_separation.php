@@ -61,10 +61,10 @@ try {
     $adminAEmail = strtolower($prefix . "admin_a@test.com");
     $adminBEmail = strtolower($prefix . "admin_b@test.com");
 
-    $conn->query("INSERT INTO users (institution_id, name, email, password, role, blocked) VALUES ($instAId, 'Admin A', '$adminAEmail', 'hash', 'institution_admin', 0)");
+    $conn->query("INSERT INTO users (institution_id, name, email, password, role, blocked) VALUES ($instAId, 'Admin A', '$adminAEmail', 'hash', 'super_admin', 0)");
     $adminAId = (int)$conn->insert_id;
 
-    $conn->query("INSERT INTO users (institution_id, name, email, password, role, blocked) VALUES ($instBId, 'Admin B', '$adminBEmail', 'hash', 'institution_admin', 0)");
+    $conn->query("INSERT INTO users (institution_id, name, email, password, role, blocked) VALUES ($instBId, 'Admin B', '$adminBEmail', 'hash', 'super_admin', 0)");
     $adminBId = (int)$conn->insert_id;
 
     // -------------------------------------------------------------------------

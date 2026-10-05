@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+$root = dirname(__DIR__);
+$controller = file_get_contents($root . '/student_management/students.php');
+$table = file_get_contents($root . '/student_management/views/students/student_table.php');
+$modals = file_get_contents($root . '/student_management/views/students/modals.php');
+$toolbar = file_get_contents($root . '/student_management/views/students/modals/bulk_floating_toolbar.php');
+
+if ($controller === false || $table === false || $modals === false || $toolbar === false) {
+    fwrite(STDERR, "Unable to read Admission Students sources.\n");
+    exit(1);
+}
+
+$checks = [
+    'Admission context requires admission lifecycle permission' => str_contains($controller, "\$students_context === 'admission' && !\$can_manage_admissions"),
+    'Credential capability uses dedicated permission' => str_contains($controller, "checkPermission('student_credentials')"),
+    'Performance capability uses dedicated permission' => str_contains($controller, "checkPermission('performance')"),
+    'Physical deletion is administrator-only' => str_contains($controller, '$can_delete_students = $is_student_admin'),
+    'Single delete is guarded server-side' => (bool)preg_match('/\$can_delete_students\s*\?\s*\$studentService->deleteStudent/', $controller),
+    'Bulk delete is guarded server-side' => (bool)preg_match('/\$can_delete_students\s*\?\s*\$studentService->bulkDelete/', $controller),
+    'Bulk status update is guarded server-side' => (bool)preg_match('/\$can_change_student_status\s*\?\s*\$studentService->bulkStatusUpdate/', $controller),
+    'Credential export is guarded server-side' => (bool)preg_match('/\$can_manage_student_credentials\s*\?\s*\$studentService->bulkResetExport/', $controller),
+    'Password reset is guarded server-side' => (bool)preg_match('/\$can_manage_student_credentials\s*\?\s*\$studentService->changePassword/', $controller),
+    'Suspend action is guarded server-side' => (bool)preg_match('/\$can_change_student_status\s*\?\s*\$studentService->suspendAccount/', $controller),
+    'Performance save is guarded server-side' => (bool)preg_match('/\$can_manage_student_performance\s*\?\s*\$studentService->saveBulkPerformanceConfigurable/', $controller),
+    'Password menu is capability-gated' => str_contains($table, 'if (!empty($can_manage_student_credentials))'),
+    'Suspend menu is capability-gated' => str_contains($table, 'if (!empty($can_change_student_status))'),
+    'Sensitive modals are capability-gated' => str_contains($modals, 'if (!empty($can_manage_student_credentials))')
+        && str_contains($modals, 'if (!empty($can_change_student_status))'),
+    'Bulk controls are capability-gated' => str_contains($toolbar, 'if (!empty($can_change_student_status)')
+        && str_contains($toolbar, 'if (!empty($can_delete_students))'),
+];
+
+$failed = 0;
+foreach ($checks as $label => $passed) {
+    echo ($passed ? '[PASS] ' : '[FAIL] ') . $label . PHP_EOL;
+    if (!$passed) {
+        $failed++;
+    }
+}
+
+echo PHP_EOL . (count($checks) - $failed) . ' passed, ' . $failed . ' failed.' . PHP_EOL;
+exit($failed === 0 ? 0 : 1);

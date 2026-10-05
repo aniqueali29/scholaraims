@@ -37,7 +37,7 @@ if (isset($_GET['session_id'])) {
 $inst_tz = $institution['timezone'] ?? 'Asia/Karachi';
 
 // 1. Validate Role Permissions
-$can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
+$can_manage_finance = checkPermission('fee_reports') || checkPermission('finance') || checkPermission('fee_invoices');
 if (!$can_manage_finance) {
     http_response_code(403);
     die("Access Denied: Permission 'finance' or 'fee_invoices' required.");

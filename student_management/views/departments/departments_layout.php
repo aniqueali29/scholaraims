@@ -8,6 +8,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 }
 
 echo '<link rel="stylesheet" href="assets/css/page_header.css?v=' . (file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time()) . '">';
+echo '<link rel="stylesheet" href="assets/css/email_center.css?v=' . getAssetVersion() . '">';
 echo '<link rel="stylesheet" href="assets/css/departments.css?v=' . (file_exists('assets/css/departments.css') ? filemtime('assets/css/departments.css') : getAssetVersion()) . '">';
 
 echo '<div class="sa-module-page">';

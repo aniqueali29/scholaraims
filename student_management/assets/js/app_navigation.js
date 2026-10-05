@@ -111,6 +111,17 @@
         'rollup': 'overview'
       };
 
+      if (fileBaseName === 'dashboard_home') {
+        const requestedView = String(params.get('view') || '');
+        const targetModule = requestedView
+          ? 'dashboard_home.php?view=' + requestedView
+          : 'dashboard_home.php';
+        const viewLink = $('.sidebar-link[data-module="' + targetModule + '"]').first();
+        matched = viewLink.length
+          ? viewLink
+          : $('.sidebar-link[data-module="dashboard_home.php"]').first();
+      }
+
       if (fileBaseName === 'student_performance_view' || fileBaseName === 'student-performance-view') {
         const source = String(params.get('from') || '').replace(/\.php$/i, '').toLowerCase();
         const requestedGroup = String(params.get('group') || '').toLowerCase();
@@ -131,6 +142,23 @@
           matched = $link;
           return false;
         });
+      }
+
+      if (!matched && fileBaseName === 'students') {
+        const requestedContext = String(params.get('context') || params.get('group') || 'academic').toLowerCase();
+        const preferredGroup = requestedContext === 'admission' ? 'admission' : 'academic';
+        $('.sidebar-link[data-module]').each(function () {
+          const $link = $(this);
+          if (getSidebarModuleKey($link.data('module')) !== 'students') return;
+          const group = $link.closest('ul.collapse').prev('a[data-group]').data('group');
+          if (group !== preferredGroup) return;
+          matched = $link;
+          return false;
+        });
+      }
+
+      if (!matched && (fileBaseName === 'provisional_admission' || fileBaseName === 'provisional-admission')) {
+        matched = $('#submenu-admission .sidebar-link[data-module="admission_form_vouchers.php"]').first();
       }
 
       let reportSlug = params.get('report') || params.get('tab');

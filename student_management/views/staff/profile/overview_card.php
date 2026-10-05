@@ -6,11 +6,8 @@
  * - $user: array
  */
 ?>
-<div class="sp-card">
-    <div class="sp-card-title">
-        <i class="fas fa-id-card"></i> Account Overview
-    </div>
-
+<section class="sp-account-summary" aria-label="Account summary">
+    <div class="sp-account-summary-heading">Account overview</div>
     <div class="sp-detail-list">
         <div class="sp-detail-item">
             <div class="sp-detail-icon">
@@ -54,30 +51,5 @@
             </div>
         </div>
 
-        <?php if (!empty($user['phone'])): ?>
-            <div class="sp-detail-item">
-                <div class="sp-detail-icon">
-                    <i class="fas fa-phone"></i>
-                </div>
-                <div class="sp-detail-body">
-                    <div class="sp-detail-label">Phone / WhatsApp</div>
-                    <div class="sp-detail-value"><?= htmlspecialchars($user['phone']) ?></div>
-                </div>
-            </div>
-        <?php endif; ?>
-
-        <?php if (!empty($user['bio'])): ?>
-            <div class="sp-detail-item">
-                <div class="sp-detail-icon">
-                    <i class="fas fa-quote-left"></i>
-                </div>
-                <div class="sp-detail-body">
-                    <div class="sp-detail-label">Professional Bio</div>
-                    <div class="sp-detail-value" style="font-size:0.8rem; font-weight:500; color:var(--sp-muted);">
-                        <?= nl2br(htmlspecialchars($user['bio'])) ?>
-                    </div>
-                </div>
-            </div>
-        <?php endif; ?>
     </div>
-</div>
+</section>

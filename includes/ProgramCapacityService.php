@@ -38,7 +38,8 @@ class ProgramCapacityService {
         int $technologyId,
         ?int $sessionId = null,
         ?int $excludeSubmissionId = null,
-        bool $forUpdate = false
+        bool $forUpdate = false,
+        ?int $excludeStudentId = null
     ): array {
         if ($technologyId <= 0) {
             throw new DomainException('Invalid program specified.');
@@ -102,21 +103,32 @@ class ProgramCapacityService {
             }
         }
 
-        // 3. Count Enrolled non-graduated students in this program and session
+        // 3. Count confirmed seats and unexpired provisional reservations separately.
+        $excludeStudentId = max(0, (int)($excludeStudentId ?? 0));
         $enrStmt = $this->conn->prepare("
-            SELECT COUNT(id) AS cnt
-            FROM students
-            WHERE technology_id = ?
-              AND institution_id = ?
-              AND status <> 'graduated'
-              AND (? <= 0 OR session_id = ?)
+            SELECT
+                COUNT(DISTINCT CASE WHEN sa.status IN ('active', 'frozen') THEN sa.student_id END) AS confirmed_cnt,
+                COUNT(DISTINCT CASE
+                    WHEN sa.status = 'pending_confirmation'
+                      OR (sa.status = 'pending_payment'
+                          AND sa.seat_reserved_until IS NOT NULL
+                          AND sa.seat_reserved_until > CURRENT_TIMESTAMP)
+                    THEN sa.student_id
+                END) AS provisional_cnt
+            FROM student_admissions sa
+            WHERE sa.technology_id = ?
+              AND sa.institution_id = ?
+              AND (? <= 0 OR sa.academic_session_id = ?)
+              AND (? <= 0 OR sa.student_id <> ?)
         ");
         if (!$enrStmt) {
             throw new RuntimeException("Failed to prepare student count: " . $this->conn->error);
         }
-        $enrStmt->bind_param("iiii", $technologyId, $this->institutionId, $targetSessionId, $targetSessionId);
+        $enrStmt->bind_param("iiiiii", $technologyId, $this->institutionId, $targetSessionId, $targetSessionId, $excludeStudentId, $excludeStudentId);
         $enrStmt->execute();
-        $enrolledCount = (int)($enrStmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $admissionCounts = $enrStmt->get_result()->fetch_assoc() ?: [];
+        $enrolledCount = (int)($admissionCounts['confirmed_cnt'] ?? 0);
+        $provisionalCount = (int)($admissionCounts['provisional_cnt'] ?? 0);
         $enrStmt->close();
 
         // 4. Count Reserved approved, unarchived applications without student_id
@@ -138,10 +150,11 @@ class ProgramCapacityService {
         }
         $resStmt->bind_param("iiiiii", $technologyId, $this->institutionId, $targetSessionId, $targetSessionId, $excludeId, $excludeId);
         $resStmt->execute();
-        $reservedCount = (int)($resStmt->get_result()->fetch_assoc()['cnt'] ?? 0);
+        $publicReservationCount = (int)($resStmt->get_result()->fetch_assoc()['cnt'] ?? 0);
         $resStmt->close();
 
         $capacity = (int)($techRow['seat_capacity'] ?? 0);
+        $reservedCount = $provisionalCount + $publicReservationCount;
         $occupancy = $enrolledCount + $reservedCount;
         $isUnlimited = ($capacity === 0);
         $availableSeats = $isUnlimited ? null : max(0, $capacity - $occupancy);
@@ -161,6 +174,8 @@ class ProgramCapacityService {
             'seat_capacity'    => $capacity,
             'enrolled_count'   => $enrolledCount,
             'reserved_count'   => $reservedCount,
+            'provisional_count'=> $provisionalCount,
+            'public_reservation_count' => $publicReservationCount,
             'occupancy'        => $occupancy,
             'available_seats'  => $availableSeats,
             'is_unlimited'     => $isUnlimited,
@@ -182,7 +197,7 @@ class ProgramCapacityService {
                 return false;
             }
             $role = strtolower(trim((string)$_SESSION['role']));
-            if (in_array($role, ['super_admin', 'owner', 'institution_admin', 'admin', 'principal'], true)) {
+            if (in_array($role, ['super_admin', 'owner', 'admin', 'principal'], true)) {
                 return true;
             }
             $perms = $_SESSION['permissions'] ?? [];
@@ -209,7 +224,7 @@ class ProgramCapacityService {
                 $stmt->close();
                 if ($u) {
                     $role = strtolower(trim((string)$u['role']));
-                    if (in_array($role, ['super_admin', 'owner', 'institution_admin', 'admin', 'principal'], true)) {
+                    if (in_array($role, ['super_admin', 'owner', 'admin', 'principal'], true)) {
                         return true;
                     }
                     $perms = array_map('trim', explode(',', (string)($u['permissions'] ?? '')));
@@ -243,10 +258,11 @@ class ProgramCapacityService {
         ?int $excludeSubmissionId = null,
         bool $overrideQuota = false,
         ?string $overrideReason = null,
-        string $userEmail = ''
+        string $userEmail = '',
+        ?int $excludeStudentId = null
     ): array {
         // Enforce concurrency locking with FOR UPDATE
-        $info = $this->getProgramCapacity($technologyId, $sessionId, $excludeSubmissionId, true);
+        $info = $this->getProgramCapacity($technologyId, $sessionId, $excludeSubmissionId, true, $excludeStudentId);
 
         // Check if the submission being processed is already an approved, unenrolled application
         $isPreApproved = false;
@@ -339,13 +355,24 @@ class ProgramCapacityService {
             d.id as department_id,
             d.name as department_name,
             (
-                SELECT COUNT(s.id)
-                FROM students s
-                WHERE s.technology_id = t.id
-                  AND s.institution_id = d.institution_id
-                  AND s.status <> 'graduated'
-                  AND (? <= 0 OR s.session_id = ?)
+                SELECT COUNT(DISTINCT sa.student_id)
+                FROM student_admissions sa
+                WHERE sa.technology_id = t.id
+                  AND sa.institution_id = d.institution_id
+                  AND sa.status IN ('active', 'frozen')
+                  AND (? <= 0 OR sa.academic_session_id = ?)
             ) as enrolled_count,
+            (
+                SELECT COUNT(DISTINCT sa.student_id)
+                FROM student_admissions sa
+                WHERE sa.technology_id = t.id
+                  AND sa.institution_id = d.institution_id
+                  AND (
+                      sa.status = 'pending_confirmation'
+                      OR (sa.status = 'pending_payment' AND sa.seat_reserved_until > CURRENT_TIMESTAMP)
+                  )
+                  AND (? <= 0 OR sa.academic_session_id = ?)
+            ) as provisional_count,
             (
                 SELECT COUNT(r.id)
                 FROM reg_submissions r
@@ -356,7 +383,7 @@ class ProgramCapacityService {
                   AND r.student_id IS NULL
                   AND r.archived_at IS NULL
                   AND (? <= 0 OR r.session_id = ?)
-            ) as reserved_count
+            ) as public_reservation_count
             FROM technologies t
             JOIN departments d ON t.dept_id = d.id
             WHERE d.institution_id = ?
@@ -366,14 +393,15 @@ class ProgramCapacityService {
         if (!$stmt) {
             return [];
         }
-        $stmt->bind_param("iiiii", $targetSessionId, $targetSessionId, $targetSessionId, $targetSessionId, $this->institutionId);
+        $stmt->bind_param("iiiiiii", $targetSessionId, $targetSessionId, $targetSessionId, $targetSessionId, $targetSessionId, $targetSessionId, $this->institutionId);
         $stmt->execute();
         $res = $stmt->get_result();
         $quotas = [];
         while ($row = $res->fetch_assoc()) {
             $cap = (int)$row['seat_capacity'];
             $enrolled = (int)$row['enrolled_count'];
-            $reserved = (int)$row['reserved_count'];
+            $reserved = (int)$row['provisional_count'] + (int)$row['public_reservation_count'];
+            $row['reserved_count'] = $reserved;
             $allocated = $enrolled + $reserved;
             $avail = $cap > 0 ? max(0, $cap - $allocated) : null;
             $occPct = $cap > 0 ? round(($allocated / $cap) * 100, 1) : 0.0;

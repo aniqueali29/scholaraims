@@ -78,7 +78,9 @@
 .ec-metric.kpi-sent .ec-kpi-icon-box { background: var(--ec-success-subtle); color: var(--ec-success); }
 .ec-metric.kpi-failed .ec-kpi-icon-box { background: var(--ec-danger-subtle); color: var(--ec-danger); }
 .ec-metric.kpi-queued .ec-kpi-icon-box { background: var(--ec-warning-subtle); color: var(--ec-warning); }
+.ec-metric.kpi-total .ec-kpi-icon-box { background: var(--ec-primary-subtle); color: var(--ec-primary); }
 .ec-metric.kpi-mode .ec-kpi-icon-box { background: var(--ec-primary-subtle); color: var(--ec-primary); }
+.ec-metric.kpi-info .ec-kpi-icon-box { background: var(--ec-info-subtle); color: var(--ec-info); }
 
 .ec-metric strong {
     display: block;
@@ -411,7 +413,13 @@ select.ec-page-size {
 .ec-status-pending { background: var(--ec-warning-subtle); color: var(--ec-warning); border: 1px solid rgba(217, 119, 6, 0.2); }
 .ec-status-skipped,
 .ec-status-canceled { background: #f3f4f6; color: #4b5563; border: 1px solid #e5e7eb; }
+.ec-status-simulated { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
 .ec-status-processing { background: var(--ec-info-subtle); color: var(--ec-info); border: 1px solid rgba(2, 132, 199, 0.2); }
+.ec-status-provider_accepted,
+.ec-status-delivered { background: var(--ec-info-subtle); color: var(--ec-info); border: 1px solid rgba(2, 132, 199, 0.2); }
+.ec-status-bounced,
+.ec-status-dead_letter,
+.ec-status-uncertain { background: var(--ec-danger-subtle); color: var(--ec-danger); border: 1px solid rgba(225, 29, 72, 0.2); }
 .ec-status-enabled,
 .ec-status-configured { background: var(--ec-success-subtle); color: var(--ec-success); border: 1px solid rgba(5, 150, 105, 0.2); }
 .ec-status-disabled { background: var(--ec-danger-subtle); color: var(--ec-danger); border: 1px solid rgba(225, 29, 72, 0.2); }

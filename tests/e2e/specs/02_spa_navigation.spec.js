@@ -102,7 +102,8 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
   test('02.SPA: Admission Students keeps Admission parent active after reload', async ({ page }) => {
     const admissionToggle = page.locator('#sidebarnav a[data-group="admission"]');
     await admissionToggle.click();
-    await page.locator('#submenu-admission a.sidebar-link[data-module="students.php"]').click();
+    const admissionStudentsLink = page.locator('#submenu-admission a.sidebar-link[href*="students.php?context=admission"]');
+    await admissionStudentsLink.click();
     await expect(page).toHaveURL(/\/students(?:$|\?)/, { timeout: 10000 });
     await expect(page.locator('#module-content')).not.toBeEmpty({ timeout: 15000 });
 
@@ -110,6 +111,66 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     await expect(page.locator('#module-content')).not.toBeEmpty({ timeout: 15000 });
     await expect(admissionToggle).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#sidebarnav a[data-group="academic"]')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('#submenu-admission a.sidebar-link[data-module="students.php"]')).toHaveClass(/active/);
+    await expect(admissionStudentsLink).toHaveClass(/active/);
+  });
+
+  test('02.SPA: Long sidebar user names do not overlap logout', async ({ page }) => {
+    const name = page.locator('.sidebar-user-name');
+    const logout = page.locator('.sidebar-logout-btn');
+
+    await name.evaluate((element) => {
+      element.textContent = 'Engr. Muhammad Akhtar Zafar — Long Account Name';
+    });
+
+    const layout = await page.evaluate(() => {
+      const nameElement = document.querySelector('.sidebar-user-name');
+      const logoutElement = document.querySelector('.sidebar-logout-btn');
+      const nameRect = nameElement.getBoundingClientRect();
+      const logoutRect = logoutElement.getBoundingClientRect();
+      const styles = getComputedStyle(nameElement);
+
+      return {
+        nameRight: nameRect.right,
+        logoutLeft: logoutRect.left,
+        isTruncated: nameElement.scrollWidth > nameElement.clientWidth,
+        overflow: styles.overflow,
+        textOverflow: styles.textOverflow,
+        whiteSpace: styles.whiteSpace,
+      };
+    });
+
+    expect(layout.nameRight).toBeLessThanOrEqual(layout.logoutLeft);
+    expect(layout.isTruncated).toBe(true);
+    expect(layout.overflow).toBe('hidden');
+    expect(layout.textOverflow).toBe('ellipsis');
+    expect(layout.whiteSpace).toBe('nowrap');
+    await expect(logout).toBeVisible();
+  });
+
+  test('02.SPA: Staff access cards are grouped by category', async ({ page }) => {
+    await page.goto('staff-management', { waitUntil: 'domcontentloaded' });
+    const modal = page.locator('#manageAccessModal');
+    await expect(modal).toBeAttached({ timeout: 15000 });
+    await modal.evaluate((element) => {
+      element.style.display = 'block';
+      element.classList.add('show');
+    });
+    await expect(modal).toBeVisible();
+    await expect(modal.locator('.staff-permission-category')).toHaveCount(10);
+    await expect(modal.locator('.staff-access-card')).toHaveCount(65);
+    await expect(modal.locator('.staff-permission-category-title')).toHaveText([
+      'Academic & Learning',
+      'Attendance',
+      'Admissions & Lifecycle',
+      'Exams & Identification',
+      'Library',
+      'Finance & Payroll',
+      'Academic Setup',
+      'Communication',
+      'Administration & Security',
+      'Dashboards',
+    ]);
+    await modal.locator('.staff-permission-jump', { hasText: 'Finance & Payroll' }).click();
+    await expect(modal.locator('.staff-permission-category-title', { hasText: 'Finance & Payroll' })).toBeInViewport();
   });
 });

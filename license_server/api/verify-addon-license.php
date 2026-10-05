@@ -36,7 +36,7 @@ if (!$addonExists || $licenseKey === '' || strlen($licenseKey) > 96 || !filter_v
     addonLicenseResponse('invalid', 'Invalid add-on activation details.', 400);
 }
 
-$stmt = $l_conn->prepare('SELECT id, customer_email, status, expires_at, domain, app_instance_id, institution_id FROM addon_licenses WHERE license_key = ? AND addon_slug = ? LIMIT 1');
+$stmt = $l_conn->prepare('SELECT id, customer_email, status, expires_at, domain, app_instance_id, activation_token, institution_id FROM addon_licenses WHERE license_key = ? AND addon_slug = ? LIMIT 1');
 $stmt->bind_param('ss', $licenseKey, $addonSlug);
 $stmt->execute();
 $license = $stmt->get_result()->fetch_assoc();
@@ -56,7 +56,12 @@ if (!empty($license['expires_at']) && strtotime($license['expires_at']) < time()
 }
 
 if (empty($license['app_instance_id'])) {
-    $stmt = $l_conn->prepare('UPDATE addon_licenses SET domain = ?, app_instance_id = ?, institution_id = ?, activation_date = NOW(), last_check = NOW() WHERE id = ?');
+    $suppliedToken = trim((string)($_POST['activation_token'] ?? ''));
+    $storedToken = (string)($license['activation_token'] ?? '');
+    if ($storedToken === '' || $suppliedToken === '' || !password_verify($suppliedToken, $storedToken)) {
+        addonLicenseResponse('invalid', 'Invalid or missing add-on activation secret. Contact licensing support if this is a legacy key.', 403);
+    }
+    $stmt = $l_conn->prepare('UPDATE addon_licenses SET domain = ?, app_instance_id = ?, institution_id = ?, activation_date = NOW(), last_check = NOW(), activation_token = NULL WHERE id = ?');
     $stmt->bind_param('ssii', $domain, $appInstanceId, $institutionId, $license['id']);
     $stmt->execute();
     $stmt->close();

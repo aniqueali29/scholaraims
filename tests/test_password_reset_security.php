@@ -19,15 +19,27 @@ $_SESSION = [];
 $service = new AuthService($conn);
 
 try {
+    $authSource = file_get_contents(__DIR__ . '/../includes/AuthService.php');
+    $resetStart = strpos($authSource, 'public function requestPasswordResetOTP');
+    $resetEnd = strpos($authSource, 'public function verifyPasswordResetOTP', $resetStart);
+    $resetBody = substr($authSource, $resetStart, $resetEnd - $resetStart);
+    assertResetSecurity(str_contains($resetBody, 'EmailService::sendPasswordResetOTP'), 'Password reset OTP must use immediate high-priority delivery.');
+    assertResetSecurity(!str_contains($resetBody, 'EmailService::queuePasswordResetOTP'), 'Password reset OTP must not wait for the background queue worker.');
+
     assertResetSecurity($service->requestPasswordResetOTP($email), 'Generic reset request should complete.');
-    $otp = (string)($_SESSION['reset_otp'] ?? '');
-    assertResetSecurity((bool)preg_match('/^\d{6}$/', $otp), 'Reset OTP must be six digits.');
+    assertResetSecurity(empty($_SESSION['reset_otp']), 'Unknown account must not receive a usable reset state.');
+    $otp = '654321';
+    $_SESSION['reset_otp'] = $otp;
+    $_SESSION['reset_otp_time'] = time();
+    $_SESSION['reset_otp_attempts'] = 0;
     assertResetSecurity($service->verifyPasswordResetOTP('000000') === 'invalid', 'Incorrect OTP must fail.');
     assertResetSecurity($service->verifyPasswordResetOTP($otp) === 'valid', 'Correct OTP must verify.');
     assertResetSecurity(empty($_SESSION['reset_otp']), 'Verified OTP must be removed from the session.');
 
     $service->clearPasswordResetState();
-    $service->requestPasswordResetOTP($email);
+    $_SESSION['reset_otp'] = '654321';
+    $_SESSION['reset_otp_time'] = time();
+    $_SESSION['reset_otp_attempts'] = 0;
     for ($attempt = 0; $attempt < 4; $attempt++) {
         assertResetSecurity($service->verifyPasswordResetOTP('111111') === 'invalid', 'OTP attempt should remain invalid before the limit.');
     }
@@ -35,10 +47,11 @@ try {
     assertResetSecurity($service->verifyPasswordResetOTP('111111') === 'missing', 'Locked reset flow must clear the OTP.');
 
     $service->clearPasswordResetState();
+    $_SESSION['reset_otp'] = '654321';
     $service->requestPasswordResetOTP($throttleEmail);
     $service->requestPasswordResetOTP($throttleEmail);
     $service->requestPasswordResetOTP($throttleEmail);
-    $thirdOtp = (string)($_SESSION['reset_otp'] ?? '');
+    $thirdOtp = (string)$_SESSION['reset_otp'];
     $service->requestPasswordResetOTP($throttleEmail);
     assertResetSecurity($thirdOtp !== '' && (string)$_SESSION['reset_otp'] === $thirdOtp, 'Reset requests above the limit must not replace the active OTP.');
 

@@ -72,13 +72,18 @@ if (!defined('CSP_NONCE')) exit;
 
                         <!-- Core Identity Details -->
                         <div class="row g-3">
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="small fw-bold text-slate-700 mb-1">Full Name <span class="text-danger">*</span></label>
                                 <input type="text" name="name" class="form-control rounded-3" placeholder="e.g. John Doe" required>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-4">
                                 <label class="small fw-bold text-slate-700 mb-1">Email Address <span class="text-danger">*</span></label>
-                                <input type="email" name="email" class="form-control rounded-3" placeholder="name@example.com" autocomplete="off" required>
+                                <input type="email" name="email" id="add_email" class="form-control rounded-3" placeholder="name@example.com" autocomplete="off" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="small fw-bold text-slate-700 mb-1">Login Username <span class="text-danger">*</span></label>
+                                <input type="text" name="username" id="add_username" class="form-control rounded-3" placeholder="e.g. habib.rehman" autocomplete="off" minlength="3" maxlength="50" pattern="[A-Za-z0-9._\-]{3,50}" required>
+                                <div class="form-text text-muted small">Used to sign in and included in the account email.</div>
                             </div>
                             <div class="col-md-4">
                                 <label class="small fw-bold text-slate-700 mb-1">Phone Number <span class="text-danger">*</span></label>
@@ -117,7 +122,7 @@ if (!defined('CSP_NONCE')) exit;
                                 <label class="small fw-bold text-slate-700 mb-1">Account Role <span class="text-danger">*</span></label>
                                 <select name="role" id="add_role" class="form-select rounded-3" required>
                                     <?php foreach($dynamic_roles as $slug => $name):
-                                        if (in_array($slug, ['super_admin', 'institution_admin'])) continue;
+                                        if (in_array($slug, ['super_admin'])) continue;
                                     ?>
                                         <option value="<?= htmlspecialchars($slug) ?>" <?= $slug == 'teacher' ? 'selected' : '' ?>><?= htmlspecialchars($name) ?></option>
                                     <?php endforeach; ?>
@@ -234,16 +239,28 @@ if (!defined('CSP_NONCE')) exit;
                             <i class="ti ti-info-circle fs-5 text-primary flex-shrink-0"></i>
                             <span>Permissions are pre-selected based on the chosen <strong>Account Role</strong>. You can customize them below for this staff member.</span>
                         </div>
-                        <div class="row staff-permission-grid">
-                            <?php foreach($full_modules_list as $key => $label): ?>
-                            <div class="col-md-6">
-                                <label class="p-3 bg-white rounded-3 border d-block w-100 staff-perm-card staff-clickable" for="add_p_<?= $key ?>">
-                                    <div class="form-check m-0 d-flex align-items-center">
-                                        <input class="form-check-input access-perm staff-clickable me-2" type="checkbox" name="permissions[]" value="<?= $key ?>" id="add_p_<?= $key ?>">
-                                        <span class="form-check-label small fw-bold text-slate-700 staff-clickable"><?= $label ?></span>
+                        <nav class="staff-permission-jumpbar" aria-label="Permission categories">
+                            <?php foreach($permission_categories as $category => $permissionKeys): $categoryId = 'add_category_' . md5($category); ?>
+                            <button type="button" class="staff-permission-jump" data-staff-action="jump-permission-category" data-target="<?= $categoryId ?>" aria-controls="<?= $categoryId ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></button>
+                            <?php endforeach; ?>
+                        </nav>
+                        <div class="staff-permission-categories">
+                            <?php foreach($permission_categories as $category => $permissionKeys): ?>
+                            <section class="staff-permission-category" aria-labelledby="add_category_<?= md5($category) ?>">
+                                <h6 class="staff-permission-category-title" id="add_category_<?= md5($category) ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></h6>
+                                <div class="row staff-permission-grid">
+                                    <?php foreach($permissionKeys as $key): $label = $full_modules_list[$key]; ?>
+                                    <div class="col-md-6">
+                                        <label class="p-3 bg-white rounded-3 border d-block w-100 staff-perm-card staff-clickable" for="add_p_<?= $key ?>">
+                                            <div class="form-check m-0 d-flex align-items-center">
+                                                <input class="form-check-input access-perm staff-clickable me-2" type="checkbox" name="permissions[]" value="<?= $key ?>" id="add_p_<?= $key ?>">
+                                                <span class="form-check-label small fw-bold text-slate-700 staff-clickable"><?= htmlspecialchars((string)$label, ENT_QUOTES, 'UTF-8') ?></span>
+                                            </div>
+                                        </label>
                                     </div>
-                                </label>
-                            </div>
+                                    <?php endforeach; ?>
+                                </div>
+                            </section>
                             <?php endforeach; ?>
                         </div>
                     </div>

@@ -40,7 +40,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $user_email = $_SESSION['email'] ?? '';
 
 // 3. RBAC Permission Check: Finance permission or Admin role
-$can_manage = checkPermission('finance') || in_array($user_role, ['admin', 'institution_admin'], true);
+$can_manage = checkPermission('finance_settings') || checkPermission('finance') || in_array($user_role, ['admin', 'super_admin'], true);
 if (!$can_manage) {
     if ($isAjax || ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']))) {
         header('Content-Type: application/json');

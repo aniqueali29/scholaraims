@@ -108,7 +108,13 @@ $hasExistingDomain = !empty($license['domain']);
 if ($request_type === 'activate') {
     if (!$hasExistingDomain) {
         // First activation on an unassigned license
-        if (!empty($license['activation_token'])) {
+        if (empty($license['activation_token'])) {
+            http_response_code(403);
+            die(json_encode([
+                'status' => 'migration_required',
+                'message' => 'This legacy license needs a support-issued activation secret before it can be assigned.',
+            ]));
+        } else {
             $supplied_token = trim($_POST['activation_token'] ?? '');
             $stored_token = (string)$license['activation_token'];
             $token_valid = false;

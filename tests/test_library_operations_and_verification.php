@@ -40,6 +40,9 @@ $booksToCleanup = [];
 $institutionsToCleanup = [];
 
 try {
+    $_ENV['SMTP_ENABLED'] = 'true';
+    $_ENV['SMTP_LIBRARY'] = 'true';
+    $_ENV['MAIL_MODE'] = 'queue';
     echo "=== Running Phase 4.5 Library Operations & Borrower Boundaries Suite ===\n";
 
     // Setup Tenant A and Tenant B
@@ -578,15 +581,21 @@ try {
     $retWithResv = LibraryService::returnBook($conn, $tenantA, ['transaction_id' => $renewTxId], $adminEmailA, 'ScholarAIMS Test');
     lib_test_assert(($retWithResv['success'] ?? false) === true, "Return failed.");
 
-    // Verify reservation was transitioned to 'notified'
+    // Queue acceptance stages notification but does not start the hold.
     $chkResvNotif = $conn->prepare("SELECT status, expires_at FROM library_reservations WHERE id = ?");
     $chkResvNotif->bind_param("i", $resvId);
     $chkResvNotif->execute();
     $notifRow = $chkResvNotif->get_result()->fetch_assoc();
     $chkResvNotif->close();
-    lib_test_assert($notifRow['status'] === 'notified', "Reservation must transition to 'notified' upon book return.");
-    lib_test_assert(!empty($notifRow['expires_at']), "Hold expiration timestamp must be set.");
-    echo "  [PASS] Reservation transitioned from 'waiting' to 'notified' with hold expiration on return\n";
+    lib_test_assert($notifRow['status'] === 'notifying' && empty($notifRow['expires_at']), "Queue acceptance must not start the reservation hold.");
+    lib_test_assert(MailQueue::recordBusinessAccepted($conn, [
+        'institution_id' => $tenantA,
+        'business_type' => 'library_reservation',
+        'business_id' => $resvId . ':48',
+    ]), "Provider acceptance did not activate the reservation hold.");
+    $notifRow = $conn->query("SELECT status, expires_at FROM library_reservations WHERE id = {$resvId}")->fetch_assoc() ?: [];
+    lib_test_assert(($notifRow['status'] ?? '') === 'notified' && !empty($notifRow['expires_at']), "Provider acceptance must start the reservation hold.");
+    echo "  [PASS] Reservation hold starts only after provider acceptance\n";
 
     // ─────────────────────────────────────────────────────────────────────────
     // CASE 9: Library Analytics & Dashboard Calculations

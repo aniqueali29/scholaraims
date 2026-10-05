@@ -452,6 +452,22 @@
     border: 1px solid rgba(225, 29, 72, 0.2);
 }
 
+.sms-status-pill.provider_accepted,
+.sms-status-pill.delivered {
+    background: var(--sms-info-subtle);
+    color: var(--sms-info);
+    border: 1px solid rgba(2, 132, 199, 0.2);
+}
+
+.sms-status-pill.blocked,
+.sms-status-pill.canceled,
+.sms-status-pill.dead_letter,
+.sms-status-pill.uncertain {
+    background: #f3f4f6;
+    color: #4b5563;
+    border: 1px solid #e5e7eb;
+}
+
 .sms-msg-preview {
     max-width: 100%;
     white-space: nowrap;
@@ -499,14 +515,13 @@
     cursor: pointer;
 }
 
-.sms-col-check { width: 38px; }
 .sms-col-id { width: 54px; }
 .sms-col-recipient { width: 18%; }
 .sms-col-phone { width: 130px; }
 .sms-col-status { width: 108px; }
 .sms-col-message { width: auto; }
 .sms-col-date { width: 118px; }
-.sms-col-actions { width: 74px; }
+.sms-col-actions { width: 64px; }
 
 .sms-message-modal[hidden] {
     display: none;
@@ -683,13 +698,6 @@
         text-transform: uppercase;
         letter-spacing: 0.04em;
         color: var(--sms-text-muted);
-    }
-    .sms-col-check::before {
-        display: none !important;
-    }
-    .sms-col-check {
-        padding-bottom: 0 !important;
-        border-bottom: 0 !important;
     }
     .sms-col-recipient,
     .sms-col-message,

@@ -89,7 +89,7 @@ try {
     }
 }
 
-if (!$is_cli && !checkPermission('sms_monitoring') && !checkPermission('attendance')) {
+if (!$is_cli && !checkPermission('sms_monitoring')) {
     if ($is_ajax) {
         if (ob_get_level()) ob_clean();
         http_response_code(403);
@@ -110,6 +110,13 @@ if (!$settings) {
 
 // ACTION HANDLER: PROCESS QUEUE
 if ($action === 'process_sms_queue') {
+    if (!$is_cli) {
+        if (ob_get_level()) ob_clean();
+        http_response_code(403);
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => 'Queue delivery is handled by the system scheduler.']);
+        exit;
+    }
     set_time_limit(120);
     if (ob_get_level()) ob_clean();
     header('Content-Type: application/json');

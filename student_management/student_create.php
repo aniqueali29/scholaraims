@@ -46,21 +46,19 @@ if (!checkPermission('students')) {
 
 // Restricted roles (teacher / staff / hod / coordinator) can view students but cannot create them.
 $_early_role = strtolower((string)($_SESSION['role'] ?? ''));
-if (in_array($_early_role, ['teacher', 'staff', 'hod', 'coordinator'], true)) {
+$_can_manage_admissions = checkPermission('admission_lifecycle') || in_array($_early_role, ['admin', 'super_admin'], true);
+if (!$_can_manage_admissions || in_array($_early_role, ['teacher', 'staff', 'hod', 'coordinator'], true)) {
     if ($isAjax) {
         header('Content-Type: application/json');
         http_response_code(403);
-        echo json_encode(['status' => 'error', 'message' => 'Access Denied: Your role does not have permission to add students.']);
+        echo json_encode(['status' => 'error', 'message' => 'Access Denied: Only Admissions users can add students.']);
         exit;
     }
-    $_SESSION['error_message'] = "Access Denied: Your role does not have permission to add students.";
+    $_SESSION['error_message'] = "Access Denied: Only Admissions users can add students.";
     header("Location: students");
     exit;
 }
-unset($_early_role);
-
-// Canonical Clean URL Enforcement
-enforceCleanAppRoute('student_create.php');
+unset($_early_role, $_can_manage_admissions);
 
 // Check Institution Approval
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
@@ -88,6 +86,47 @@ $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : 0;
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
+
+// New admissions must enter through the paid voucher and provisional workflow.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    while (ob_get_level()) ob_end_clean();
+    header('Content-Type: application/json');
+    $token = (string)($_POST['csrf_token'] ?? '');
+    if ($token === '' || !hash_equals((string)$_SESSION['csrf_token'], $token)) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Security token mismatch. Please reload the page.']);
+        exit;
+    }
+    http_response_code(409);
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'Direct student creation is disabled. Start from a paid Form Voucher and create a provisional admission.',
+        'redirect_url' => 'admission-form-vouchers',
+    ]);
+    exit;
+}
+
+$voucherRef = substr(trim((string)($_GET['admission_form_no'] ?? '')), 0, 50);
+$targetModule = $voucherRef !== ''
+    ? 'provisional_admission.php?voucher_ref=' . rawurlencode($voucherRef)
+    : 'admission_form_vouchers.php';
+$targetRoute = $voucherRef !== ''
+    ? 'admissions/provisional?voucher_ref=' . rawurlencode($voucherRef)
+    : 'admission-form-vouchers';
+if ($isAjax) {
+    while (ob_get_level()) ob_end_clean();
+    header('Content-Type: application/json');
+    echo json_encode([
+        'status' => 'redirect',
+        'redirect' => $targetModule,
+    ]);
+    exit;
+}
+header('Location: ' . getAppBaseUrl() . $targetRoute);
+exit;
+
+// Canonical Clean URL Enforcement (kept with the legacy implementation below).
+enforceCleanAppRoute('student_create.php');
 
 // Instantiate Service
 $studentService = new StudentService($conn, $institution_id, $active_session_id, $inst_tz);
@@ -134,19 +173,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         }
 
-        $previewSessionId = $active_session_id;
         $postedPreviewSessionId = (int)($_POST['session_id'] ?? 0);
-        if ($postedPreviewSessionId > 0) {
-            $sessionStmt = $conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1");
-            if ($sessionStmt) {
-                $sessionStmt->bind_param("ii", $postedPreviewSessionId, $institution_id);
-                $sessionStmt->execute();
-                if ($sessionStmt->get_result()->fetch_assoc()) {
-                    $previewSessionId = $postedPreviewSessionId;
-                }
-                $sessionStmt->close();
-            }
-        }
+        $previewSessionId = $rollNumberService->resolveSessionId($postedPreviewSessionId, $active_session_id);
 
         $res = $rollNumberService->generateRollNumber([
             'technology_id'  => intval($_POST['technology_id'] ?? 0),

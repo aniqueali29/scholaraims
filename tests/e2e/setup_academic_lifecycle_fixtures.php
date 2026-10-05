@@ -11,69 +11,71 @@ function fail(string $message): void {
 
 function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $like = $prefix . '%';
+    $broadLike = 'E2E_TEST_ACAD_%';
 
     // Delete online classes
-    $stmt = $conn->prepare('DELETE FROM online_classes WHERE institution_id = ? AND (title LIKE ? OR class_name LIKE ?)');
-    $stmt->bind_param('iss', $institutionId, $like, $like);
+    $stmt = $conn->prepare('DELETE FROM online_classes WHERE institution_id = ? AND (title LIKE ? OR class_name LIKE ? OR title LIKE ? OR class_name LIKE ?)');
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
     $stmt->execute();
     $stmt->close();
 
     // Delete homework & submissions
-    $stmt = $conn->prepare('DELETE hs FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id WHERE h.institution_id = ? AND (h.title LIKE ? OR h.class_name LIKE ?)');
-    $stmt->bind_param('iss', $institutionId, $like, $like);
+    $stmt = $conn->prepare('DELETE hs FROM homework_submissions hs JOIN homework h ON hs.homework_id = h.id WHERE h.institution_id = ? AND (h.title LIKE ? OR h.class_name LIKE ? OR h.title LIKE ? OR h.class_name LIKE ?)');
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
     $stmt->execute();
     $stmt->close();
 
-    $stmt = $conn->prepare('DELETE FROM homework WHERE institution_id = ? AND (title LIKE ? OR class_name LIKE ?)');
-    $stmt->bind_param('iss', $institutionId, $like, $like);
+    $stmt = $conn->prepare('DELETE FROM homework WHERE institution_id = ? AND (title LIKE ? OR class_name LIKE ? OR title LIKE ? OR class_name LIKE ?)');
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
     $stmt->execute();
     $stmt->close();
 
     // Delete performance records
-    $stmt = $conn->prepare('DELETE p FROM performance p JOIN assessment_events ae ON p.assessment_event_id = ae.id WHERE p.institution_id = ? AND ae.title LIKE ?');
-    $stmt->bind_param('is', $institutionId, $like);
+    $stmt = $conn->prepare('DELETE p FROM performance p JOIN assessment_events ae ON p.assessment_event_id = ae.id WHERE p.institution_id = ? AND (ae.title LIKE ? OR ae.title LIKE ?)');
+    $stmt->bind_param('iss', $institutionId, $like, $broadLike);
     $stmt->execute();
     $stmt->close();
 
     // Delete assessment events
-    $stmt = $conn->prepare('DELETE FROM assessment_events WHERE institution_id = ? AND title LIKE ?');
-    $stmt->bind_param('is', $institutionId, $like);
+    $stmt = $conn->prepare('DELETE FROM assessment_events WHERE institution_id = ? AND (title LIKE ? OR title LIKE ?)');
+    $stmt->bind_param('iss', $institutionId, $like, $broadLike);
     $stmt->execute();
     $stmt->close();
 
     // Delete grading schemes
-    $stmt = $conn->prepare('DELETE gc FROM grading_categories gc JOIN grading_schemes gs ON gc.scheme_id = gs.id WHERE gs.institution_id = ? AND gs.name LIKE ?');
-    $stmt->bind_param('is', $institutionId, $like);
+    $stmt = $conn->prepare('DELETE gc FROM grading_categories gc JOIN grading_schemes gs ON gc.scheme_id = gs.id WHERE gs.institution_id = ? AND (gs.name LIKE ? OR gs.name LIKE ?)');
+    $stmt->bind_param('iss', $institutionId, $like, $broadLike);
     $stmt->execute();
     $stmt->close();
 
-    $stmt = $conn->prepare('DELETE FROM grading_schemes WHERE institution_id = ? AND name LIKE ?');
-    $stmt->bind_param('is', $institutionId, $like);
+    $stmt = $conn->prepare('DELETE FROM grading_schemes WHERE institution_id = ? AND (name LIKE ? OR name LIKE ?)');
+    $stmt->bind_param('iss', $institutionId, $like, $broadLike);
     $stmt->execute();
     $stmt->close();
 
     // Delete students
-    $stmt = $conn->prepare('DELETE FROM students WHERE institution_id = ? AND class_name LIKE ?');
-    $stmt->bind_param('is', $institutionId, $like);
+    $stmt = $conn->prepare('DELETE FROM students WHERE institution_id = ? AND (class_name LIKE ? OR class_name LIKE ?)');
+    $stmt->bind_param('iss', $institutionId, $like, $broadLike);
     $stmt->execute();
     $stmt->close();
 
     // Delete subjects
-    $stmt = $conn->prepare('DELETE FROM subjects WHERE institution_id = ? AND (subject_name LIKE ? OR class_name LIKE ?)');
-    $stmt->bind_param('iss', $institutionId, $like, $like);
+    $stmt = $conn->prepare('DELETE FROM subjects WHERE institution_id = ? AND (subject_name LIKE ? OR class_name LIKE ? OR subject_name LIKE ? OR class_name LIKE ?)');
+    $stmt->bind_param('issss', $institutionId, $like, $like, $broadLike, $broadLike);
     $stmt->execute();
     $stmt->close();
 
     // Delete technologies
-    $stmt = $conn->prepare('DELETE t FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ? AND t.name LIKE ?');
-    $stmt->bind_param('is', $institutionId, $like);
+    $stmt = $conn->prepare('DELETE t FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ? AND (t.name LIKE ? OR t.name LIKE ?)');
+    $stmt->bind_param('iss', $institutionId, $like, $broadLike);
     $stmt->execute();
     $stmt->close();
 
     // Delete admin logs
     $detailsLike = '%' . $prefix . '%';
-    $stmt = $conn->prepare('DELETE FROM admin_logs WHERE institution_id = ? AND details LIKE ?');
-    $stmt->bind_param('is', $institutionId, $detailsLike);
+    $broadDetailsLike = '%E2E_TEST_ACAD_%';
+    $stmt = $conn->prepare('DELETE FROM admin_logs WHERE institution_id = ? AND (details LIKE ? OR details LIKE ?)');
+    $stmt->bind_param('iss', $institutionId, $detailsLike, $broadDetailsLike);
     $stmt->execute();
     $stmt->close();
 }

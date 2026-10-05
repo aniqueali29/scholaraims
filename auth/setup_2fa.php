@@ -51,7 +51,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message = "Invalid Code. Please try again.";
             }
         } elseif (isset($_POST['disable'])) {
-            if ($authService->toggle2FA($userId, false, $institutionId)) {
+            $currentPassword = (string)($_POST['current_password'] ?? '');
+            $code = trim((string)($_POST['disable_code'] ?? ''));
+            if (!$authService->verifyCurrentPassword($userId, $institutionId, $currentPassword)) {
+                $message = "Current password is incorrect.";
+            } elseif (!$helper->verifyTOTP($current_secret, $code)) {
+                $message = "Authenticator code is invalid.";
+            } elseif ($authService->toggle2FA($userId, false, $institutionId)) {
                 $is_enabled = 0;
                 $new_secret = $helper->generate2FASecret(); // Reset for next time
                 $authService->save2FASecret($userId, $new_secret, $institutionId);

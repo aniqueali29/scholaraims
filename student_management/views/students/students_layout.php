@@ -25,6 +25,7 @@ $studentsJsVersion = getAssetVersion() . '_' . (file_exists($studentsJsFile) ? f
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
+    <link rel="stylesheet" href="assets/vendors/cropperjs/cropper.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo $pageHeaderCssVersion; ?>">
@@ -36,6 +37,7 @@ $studentsJsVersion = getAssetVersion() . '_' . (file_exists($studentsJsFile) ? f
 <?php if ($isAjax): ?>
 <!-- External Module Stylesheets -->
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
+<link rel="stylesheet" href="assets/vendors/cropperjs/cropper.min.css">
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo $pageHeaderCssVersion; ?>">
 <link rel="stylesheet" href="assets/css/students.css?v=<?php echo $studentsCssVersion; ?>">
 <?php endif; ?>
@@ -58,6 +60,7 @@ include(__DIR__ . '/modals.php');
 
 <!-- Dependencies & Module JavaScript -->
 <script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
+<script src="assets/vendors/cropperjs/cropper.min.js"></script>
 <?php if (!$isAjax): ?>
 <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 <?php endif; ?>
@@ -65,6 +68,7 @@ include(__DIR__ . '/modals.php');
 <script nonce="<?php echo CSP_NONCE; ?>">
     window.currentCsrfToken = "<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>";
     window.USER_TECH_ID = "<?php echo $is_restricted_role ? (int)$user_tech_id : ''; ?>";
+    window.scholarStudentClassSections = <?php echo json_encode($class_sections ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
     
     <?php if (!empty($message)): ?>
     (function() {
@@ -93,6 +97,7 @@ include(__DIR__ . '/modals.php');
     <?php endif; ?>
 </script>
 <script src="assets/js/students.js?v=<?php echo $studentsJsVersion; ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+<script src="assets/js/student_photo_edit.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/student_photo_edit.js') ? filemtime(__DIR__ . '/../../assets/js/student_photo_edit.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

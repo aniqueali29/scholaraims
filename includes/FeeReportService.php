@@ -246,7 +246,91 @@ class FeeReportService {
      * @param string|null $boardLabel
      * @return array
      */
-    public static function getPaymentReport($connOrInst, $instOrStart = '', $sessionOrEnd = '', string $filter_preset = 'this_month', string $custom_start = '', string $custom_end = '', ?DateTimeZone $inst_tz = null, ?string $boardLabel = null): array
+    /**
+     * Resolves date range [startDate, endDate] from preset and custom inputs.
+     */
+    public static function resolveDateRange(string $filterPreset = 'this_month', string $customStart = '', string $customEnd = ''): array {
+        $today = date('Y-m-d');
+        if ($filterPreset === 'today') {
+            return [$today, $today];
+        }
+        if ($filterPreset === 'this_week') {
+            return [
+                date('Y-m-d', strtotime('monday this week')),
+                date('Y-m-d', strtotime('sunday this week')),
+            ];
+        }
+        if ($filterPreset === 'this_year') {
+            return [date('Y-01-01'), date('Y-12-31')];
+        }
+        if ($filterPreset === 'custom' && !empty($customStart) && !empty($customEnd)) {
+            return [$customStart, $customEnd];
+        }
+        return [date('Y-m-01'), date('Y-m-t')];
+    }
+
+    /**
+     * Bank Reconciliation status report structure.
+     */
+    public static function getBankReconciliationReport(): array {
+        return [
+            'is_retired'             => true,
+            'status_message'         => 'Automated bank statement scroll reconciliation was retired in ScholarAIMS v4.3.0. Direct bank payments are recorded via Fee Invoices and reconciled in the General Ledger & Daybook.',
+            'total_batches'          => 0,
+            'total_rows'             => 0,
+            'matched_rows'           => 0,
+            'posted_rows'            => 0,
+            'partial_rows'           => 0,
+            'duplicate_rows'         => 0,
+            'unmatched_rows'         => 0,
+            'invalid_rows'           => 0,
+            'exception_rows'         => 0,
+            'total_bank_amount'      => 0.0,
+            'total_posted_amount'    => 0.0,
+            'difference_amount'      => 0.0,
+            'rows'                   => [],
+        ];
+    }
+
+    /**
+     * Dedicated Student Ledger & General Ledger Analytics report.
+     */
+    public static function getLedgerAnalyticsReport(
+        mysqli $conn,
+        int $institutionId,
+        ?int $activeSessionId = null,
+        string $filterPreset = 'this_month',
+        string $customStart = '',
+        string $customEnd = ''
+    ): array {
+        [$startDate, $endDate] = self::resolveDateRange($filterPreset, $customStart, $customEnd);
+
+        require_once __DIR__ . '/DaybookService.php';
+        $daybookService = new DaybookService($conn, $institutionId);
+        $daybookService->ensureDefaultVoucherTypes();
+
+        $trialBalance = $daybookService->getTrialBalance($startDate, $endDate);
+        $cashBook = $daybookService->getCashBook($startDate, $endDate);
+        $bankBook = $daybookService->getBankBook($startDate, $endDate);
+        $voucherSummary = $daybookService->getVoucherSummary($startDate, $endDate);
+        $feeRecon = $daybookService->getFeeCollectionReconciliation($startDate, $endDate, $activeSessionId);
+        $receivableAging = self::getReceivableAgingReport($conn, $institutionId, $activeSessionId);
+
+        return [
+            'start_date'        => $startDate,
+            'end_date'          => $endDate,
+            'filter_preset'     => $filterPreset,
+            'ledger_analytics'  => [
+                'trial_balance'      => $trialBalance,
+                'cash_book'          => $cashBook,
+                'bank_book'          => $bankBook,
+                'voucher_summary'    => $voucherSummary,
+                'fee_reconciliation' => $feeRecon,
+                'receivable_aging'   => $receivableAging,
+            ],
+        ];
+    }
+    public static function getPaymentReport($connOrInst, $instOrStart = '', $sessionOrEnd = '', string $filter_preset = 'this_month', string $custom_start = '', string $custom_end = '', ?DateTimeZone $inst_tz = null, ?string $boardLabel = null, bool $includeLedgerAnalytics = true): array
     {
         if ($connOrInst instanceof mysqli) {
             $conn = $connOrInst;
@@ -271,23 +355,9 @@ class FeeReportService {
         }
 
         // Calculate start_date and end_date from preset if not already resolved
-        $today = date('Y-m-d');
-        if ($filter_preset === 'today') {
-            $startDate = $today;
-            $endDate = $today;
-        } elseif ($filter_preset === 'this_week') {
-            $startDate = date('Y-m-d', strtotime('monday this week'));
-            $endDate = date('Y-m-d', strtotime('sunday this week'));
-        } elseif ($filter_preset === 'this_year') {
-            $startDate = date('Y-01-01');
-            $endDate = date('Y-12-31');
-        } elseif ($filter_preset === 'custom' && !empty($custom_start) && !empty($custom_end)) {
-            $startDate = $custom_start;
-            $endDate = $custom_end;
-        } else {
-            $startDate = date('Y-m-01');
-            $endDate = date('Y-m-t');
-        }
+        [$startDate, $endDate] = self::resolveDateRange($filter_preset, $custom_start, $custom_end);
+        $startTs = $startDate . ' 00:00:00';
+        $endTs   = $endDate . ' 23:59:59';
 
         $result = [
             'summary' => [
@@ -368,7 +438,7 @@ class FeeReportService {
             LEFT JOIN students s ON s.id = i.student_id AND s.institution_id = p.institution_id
             WHERE p.institution_id = ?
               AND p.status = 'captured'
-              AND COALESCE(p.payment_date, DATE(p.created_at)) BETWEEN ? AND ?
+              AND p.payment_date BETWEEN ? AND ?
         ";
         $collParams = [$institutionId, $startDate, $endDate];
         $collTypes = "iss";
@@ -393,9 +463,9 @@ class FeeReportService {
             SELECT SUM(total_amount) AS total_billed
             FROM fee_invoices
             WHERE institution_id = ?
-              AND DATE(created_at) BETWEEN ? AND ?
+              AND created_at >= ? AND created_at <= ?
         ";
-        $billedParams = [$institutionId, $startDate, $endDate];
+        $billedParams = [$institutionId, $startTs, $endTs];
         $billedTypes = "iss";
         if ($active_session_id !== null) {
             $billedSql .= " AND session_id = ?";
@@ -418,9 +488,9 @@ class FeeReportService {
             SELECT SUM(discount_amount) AS total_disc
             FROM fee_invoices
             WHERE institution_id = ?
-              AND DATE(created_at) BETWEEN ? AND ?
+              AND created_at >= ? AND created_at <= ?
         ";
-        $discParams = [$institutionId, $startDate, $endDate];
+        $discParams = [$institutionId, $startTs, $endTs];
         $discTypes = "iss";
         if ($active_session_id !== null) {
             $discSql .= " AND session_id = ?";
@@ -488,7 +558,7 @@ class FeeReportService {
             FROM fee_payments
             WHERE institution_id = ?
               AND status = 'captured'
-              AND COALESCE(payment_date, DATE(created_at)) BETWEEN ? AND ?
+              AND payment_date BETWEEN ? AND ?
         ";
         $pmParams = [$institutionId, $startDate, $endDate];
         $pmTypes = "iss";
@@ -534,9 +604,9 @@ class FeeReportService {
             FROM fee_invoices i
             LEFT JOIN fee_invoice_items it ON i.id = it.invoice_id AND it.institution_id = i.institution_id
             WHERE i.institution_id = ?
-              AND DATE(i.created_at) BETWEEN ? AND ?
+              AND i.created_at >= ? AND i.created_at <= ?
         ";
-        $itemsParams = [$institutionId, $startDate, $endDate];
+        $itemsParams = [$institutionId, $startTs, $endTs];
         $itemsTypes = "iss";
         if ($active_session_id !== null) {
             $itemsSql .= " AND i.session_id = ?";
@@ -807,7 +877,7 @@ class FeeReportService {
             LEFT JOIN academic_sessions sess ON p.session_id = sess.id AND sess.institution_id = p.institution_id
             WHERE p.institution_id = ?
               AND p.status = 'captured'
-              AND COALESCE(p.payment_date, DATE(p.created_at)) BETWEEN ? AND ?
+              AND p.payment_date BETWEEN ? AND ?
         ";
         $plParams = [$institutionId, $startDate, $endDate];
         $plTypes = "iss";
@@ -816,7 +886,7 @@ class FeeReportService {
             $plParams[] = (int)$active_session_id;
             $plTypes .= "i";
         }
-        $payListSql .= " ORDER BY COALESCE(p.payment_date, DATE(p.created_at)) DESC, p.id DESC";
+        $payListSql .= " ORDER BY p.payment_date DESC, p.id DESC";
         $stmt = $conn->prepare($payListSql);
         if ($stmt) {
             $stmt->bind_param($plTypes, ...$plParams);
@@ -882,46 +952,13 @@ class FeeReportService {
         }
 
         // 10. Bank Reconciliation & Bank Scroll Reporting (Phase 2)
-        $bankRecon = [
-            'is_retired'             => true,
-            'status_message'         => 'Automated bank statement scroll reconciliation was retired in ScholarAIMS v4.3.0. Direct bank payments are recorded via Fee Invoices and reconciled in the General Ledger & Daybook.',
-            'total_batches'          => 0,
-            'total_rows'             => 0,
-            'matched_rows'           => 0,
-            'posted_rows'            => 0,
-            'partial_rows'           => 0,
-            'duplicate_rows'         => 0,
-            'unmatched_rows'         => 0,
-            'invalid_rows'           => 0,
-            'exception_rows'         => 0,
-            'total_bank_amount'      => 0.0,
-            'total_posted_amount'    => 0.0,
-            'difference_amount'      => 0.0,
-            'rows'                   => [],
-        ];
-
-        $result['bank_reconciliation'] = $bankRecon;
+        $result['bank_reconciliation'] = self::getBankReconciliationReport();
 
         // 11. General Ledger & Daybook Analytics (Phase 5)
-        require_once __DIR__ . '/DaybookService.php';
-        $daybookService = new DaybookService($conn, $institutionId);
-        $daybookService->ensureDefaultVoucherTypes();
-
-        $trialBalance = $daybookService->getTrialBalance($startDate, $endDate);
-        $cashBook = $daybookService->getCashBook($startDate, $endDate);
-        $bankBook = $daybookService->getBankBook($startDate, $endDate);
-        $voucherSummary = $daybookService->getVoucherSummary($startDate, $endDate);
-        $feeRecon = $daybookService->getFeeCollectionReconciliation($startDate, $endDate, $active_session_id);
-        $receivableAging = self::getReceivableAgingReport($conn, $institutionId, $active_session_id);
-
-        $result['ledger_analytics'] = [
-            'trial_balance'      => $trialBalance,
-            'cash_book'          => $cashBook,
-            'bank_book'          => $bankBook,
-            'voucher_summary'    => $voucherSummary,
-            'fee_reconciliation' => $feeRecon,
-            'receivable_aging'   => $receivableAging,
-        ];
+        if ($includeLedgerAnalytics) {
+            $ledgerData = self::getLedgerAnalyticsReport($conn, $institutionId, $active_session_id, 'custom', $startDate, $endDate);
+            $result['ledger_analytics'] = $ledgerData['ledger_analytics'];
+        }
 
         return $result;
     }

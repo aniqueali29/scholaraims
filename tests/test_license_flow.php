@@ -271,7 +271,12 @@ echo " -> Expired portal license safely rejected.\n";
 echo "\n10. Testing Add-on License Activation\n";
 $l_conn->query("INSERT IGNORE INTO addons (slug, name) VALUES ('sms_pro', 'Pro SMS')");
 $addon_key = 'SAS-DEVTEST-' . strtoupper(bin2hex(random_bytes(4)));
-$l_conn->query("INSERT INTO addon_licenses (license_key, addon_slug, customer_email, status, expires_at) VALUES ('$addon_key', 'sms_pro', '$test_email', 'active', '2030-01-01 00:00:00')");
+$addon_activation_token = 'ACT-DEVTEST-' . strtoupper(bin2hex(random_bytes(4)));
+$addon_activation_hash = password_hash($addon_activation_token, PASSWORD_DEFAULT);
+$stmt = $l_conn->prepare("INSERT INTO addon_licenses (license_key, addon_slug, customer_email, status, expires_at, activation_token) VALUES (?, 'sms_pro', ?, 'active', '2030-01-01 00:00:00', ?)");
+$stmt->bind_param('sss', $addon_key, $test_email, $addon_activation_hash);
+$stmt->execute();
+$stmt->close();
 
 $addon_post = [
     'addon_slug' => 'sms_pro',
@@ -280,6 +285,7 @@ $addon_post = [
     'app_instance_id' => 'SAI-1111-2222',
     'institution_id' => 1,
     'customer_email' => $test_email,
+    'activation_token' => $addon_activation_token,
     'timestamp' => time()
 ];
 curl_setopt($ch, CURLOPT_URL, 'http://localhost/scholaraims/license_server/api/verify-addon-license.php');
@@ -340,7 +346,7 @@ echo " -> Dry-run output verified.\n";
 
 $exp_id = 0;
 if (!$runLiveEmail) {
-    echo "\n12. Live expiry reminder skipped (use --live-email with configured SMTP)\n";
+    echo "\n12. Live expiry reminder skipped (use --live-email with configured license-server Brevo API)\n";
 } else {
     echo "\n12. Verify 14-Day DEV_TEST Expiry Reminder\n";
     $exp_key = 'SAP-DEVTEST-EXP-' . strtoupper(bin2hex(random_bytes(4)));
@@ -348,15 +354,22 @@ if (!$runLiveEmail) {
     $exp_id = $l_conn->insert_id;
 
     $cron_output = shell_exec('c:\\xampp\\php\\php.exe ' . __DIR__ . '/../license_server/cron/expiry_reminders.php');
-    assert_test(strpos($cron_output, 'SUCCESS:') !== false && strpos($cron_output, $test_email) !== false, "First cron run failed to send reminder. Output: $cron_output");
-    echo " -> Reminder sent successfully.\n";
+    assert_test(strpos($cron_output, 'Queued in the license email outbox.') !== false, "First cron run failed to stage reminder. Output: $cron_output");
+    assert_test(strpos($cron_output, $test_email) === false && strpos($cron_output, $exp_key) === false, 'Cron output exposed the recipient or license key.');
+    $worker_output = shell_exec('c:\\xampp\\php\\php.exe ' . __DIR__ . '/../license_server/cron/process_email_outbox.php');
+    $state = $l_conn->query("SELECT status FROM license_email_outbox WHERE license_type='portal' AND license_id={$exp_id} AND message_type='expiry_reminder' LIMIT 1")->fetch_assoc()['status'] ?? '';
+    assert_test(in_array($state, ['provider_accepted', 'delivered'], true), "Reminder provider acceptance failed. Worker: $worker_output");
+    echo " -> Reminder staged and provider accepted.\n";
 
     $cron_output2 = shell_exec('c:\\xampp\\php\\php.exe ' . __DIR__ . '/../license_server/cron/expiry_reminders.php');
-    assert_test(strpos($cron_output2, $test_email) === false, "Idempotency failed! Duplicate reminder sent.");
+    $outboxCount = (int)$l_conn->query("SELECT COUNT(*) c FROM license_email_outbox WHERE license_type='portal' AND license_id={$exp_id} AND message_type='expiry_reminder'")->fetch_assoc()['c'];
+    assert_test($outboxCount === 1, "Idempotency failed! Duplicate reminder staged.");
     echo " -> Idempotency verified. Duplicate blocked.\n";
 }
 
 echo "\nCleaning up...\n";
+$l_conn->query("DELETE FROM license_email_provider_events WHERE message_id IN (SELECT message_id FROM license_email_outbox WHERE license_type='portal' AND license_id IN ($license_id, $exp_id))");
+$l_conn->query("DELETE FROM license_email_outbox WHERE license_type='portal' AND license_id IN ($license_id, $exp_id)");
 $l_conn->query("DELETE FROM license_reminders WHERE license_id IN ($license_id, $exp_id)");
 $l_conn->query("DELETE FROM licenses WHERE email = '$test_email'");
 $l_conn->query("DELETE FROM licenses WHERE email = '$expired_email'");

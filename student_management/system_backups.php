@@ -10,7 +10,7 @@ require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/BackupService.php');
 
-$backupAllowedRoles = ['institution_admin', 'super_admin'];
+$backupAllowedRoles = ['super_admin'];
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (!isset($_SESSION['role']) || !in_array($_SESSION['role'], $backupAllowedRoles, true)) {

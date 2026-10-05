@@ -49,7 +49,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                 $selected_class_label = !empty($selected_class) ? $selected_class : (isset($classes[0]) ? $classes[0] : 'Class');
                 $class_calc_len = max(2, min(18, mb_strlen($selected_class_label)));
 
-                $selected_section_label = !empty($selected_section) ? ('Section ' . $selected_section) : (isset($sections[0]) ? ('Section ' . $sections[0]) : 'Section');
+                $selected_section_label = $selected_section !== '' ? ('Section ' . $selected_section) : 'Common / All Sections';
                 $section_calc_len = max(7, min(14, mb_strlen($selected_section_label)));
 
                 $selected_teacher_label = 'Select Teacher';
@@ -89,6 +89,7 @@ require_once __DIR__ . '/../layout/page_header.php';
 
                         <?php if (!empty($selected_class) && !empty($sections)): ?>
                             <select name="section" class="form-select school-select section-select js-tt-filter" data-filter="section" style="width: calc(<?php echo $section_calc_len; ?>ch + 50px); min-width: 118px; max-width: 140px;" aria-label="Select Section">
+                                <option value="" <?php echo $selected_section === '' ? 'selected' : ''; ?>>Common / All Sections</option>
                                 <?php foreach ($sections as $sec): ?>
                                     <option value="<?php echo htmlspecialchars($sec); ?>" <?php echo $selected_section === $sec ? 'selected' : ''; ?>>Section <?php echo htmlspecialchars($sec); ?></option>
                                 <?php endforeach; ?>

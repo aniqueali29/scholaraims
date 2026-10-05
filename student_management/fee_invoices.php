@@ -17,6 +17,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/FeeService.php');
 require_once('../includes/AdmissionFormVoucherService.php');
 require_once('../includes/PaymentMethodService.php');
+require_once('../includes/Mail/MailConfig.php');
 
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
@@ -50,7 +51,7 @@ $admissionFormVoucherService = new AdmissionFormVoucherService($conn, $instituti
 $paymentMethods = PaymentMethodService::all();
 $sms_settings = $feeService->getFinanceSettings();
 
-$is_email_enabled = !((isset($_ENV['SMTP_ENABLED']) && $_ENV['SMTP_ENABLED'] === 'false') || (isset($_ENV['SMTP_FINANCE']) && $_ENV['SMTP_FINANCE'] === 'false'));
+$is_email_enabled = MailConfig::isEnabled('FINANCE');
 $is_sms_enabled = !empty($sms_settings['enable_sms']) && ($sms_settings['enable_sms_fees'] ?? 1);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
@@ -175,6 +176,7 @@ window.currentLimit = <?php echo (int)$limit; ?>;
 window.institutionName = <?php echo json_encode($institution['institution_name'] ?? 'ScholarAIMS'); ?>;
 window.institutionAddress = <?php echo json_encode($institution['address'] ?? ''); ?>;
 window.institutionLogo = <?php echo json_encode(!empty($institution['logo_path']) ? '../' . ltrim($institution['logo_path'], '/') : ''); ?>;
+window.AUTO_OPEN_PAYMENT_INVOICE_ID = <?php echo max(0, (int)($_GET['open_payment'] ?? 0)); ?>;
 </script>
 <script nonce="<?php echo CSP_NONCE; ?>" src="assets/js/fee_invoices.js?v=<?php echo htmlspecialchars($feeInvoicesJsVersion, ENT_QUOTES, 'UTF-8'); ?>"></script>
 

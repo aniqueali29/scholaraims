@@ -12,6 +12,7 @@ require_once(__DIR__ . '/ModuleService.php');
 require_once(__DIR__ . '/storage_helper.php');
 require_once(__DIR__ . '/EnvLoader.php');
 require_once(__DIR__ . '/app_context.php');
+require_once(__DIR__ . '/SmsService.php');
 
 class DashboardService {
     public static function needsInitialSetup(mysqli $conn, int $institution_id): bool {
@@ -173,53 +174,35 @@ class DashboardService {
      */
     public static function resolveDashboardCapabilities(array $session, array $institution): array {
         $userRole = strtolower($session['role'] ?? 'staff');
-        $isAdmin = in_array($userRole, ['admin', 'super_admin', 'super admin', 'principal', 'headmaster', 'director', 'institution_admin', 'owner'], true) || (($session['permissions'] ?? '') === 'all');
+        $sessionPermissions = $session['permissions'] ?? [];
+        $hasAllPermissions = $sessionPermissions === 'all'
+            || (is_array($sessionPermissions) && in_array('all', $sessionPermissions, true));
+        $isAdmin = in_array($userRole, ['admin', 'super_admin', 'super admin', 'principal', 'headmaster', 'director', 'owner'], true)
+            || $hasAllPermissions;
 
         $canStudents   = $isAdmin || checkPermission('students');
         $canAttendance = $isAdmin || checkPermission('attendance');
         $canFinance    = $isAdmin || checkPermission('finance') || checkPermission('fee_invoices');
         $canHomework   = $isAdmin || checkPermission('homework');
         $canQuizzes    = $isAdmin || checkPermission('quizzes');
+        $canOnlineClasses = $isAdmin || checkPermission('online_classes');
+        $canPerformance = $isAdmin || checkPermission('performance');
         $canLibrary    = $isAdmin || checkPermission('library');
         $canStaff      = $isAdmin || checkPermission('staff_management');
         $canSettings   = $isAdmin || checkPermission('institution_profile') || checkPermission('module_management');
         $canAdmissions = $isAdmin || checkPermission('registration_records') || checkPermission('registration_form');
         $canSms        = $isAdmin || checkPermission('sms_monitoring') || checkPermission('announcements');
 
-        // Granular access checks for the 4 distinct dashboard domains:
-        $canExecutive = $isAdmin 
-            || $canStaff 
-            || checkPermission('role_management') 
-            || $canSettings 
-            || checkPermission('audit_logs') 
-            || checkPermission('system_backup')
-            || checkPermission('analytics');
-
-        $canFaculty = $isAdmin 
-            || in_array($userRole, ['teacher', 'faculty', 'instructor', 'professor', 'hod', 'coordinator'], true) 
-            || $canHomework 
-            || $canQuizzes 
-            || $canAttendance 
-            || checkPermission('subjects') 
-            || checkPermission('timetable') 
-            || checkPermission('performance') 
-            || checkPermission('online_classes');
-
-        $canFinanceView = $isAdmin 
-            || in_array($userRole, ['accountant', 'finance', 'accounts'], true) 
-            || $canFinance;
-
-        $canAdmissionsView = $isAdmin 
-            || in_array($userRole, ['admissions', 'admission_officer', 'registrar', 'registration', 'operator'], true) 
-            || $canAdmissions 
-            || checkPermission('admit_card_builder') 
-            || checkPermission('id_card_builder');
+        $canExecutive = $isAdmin || checkPermission('dashboard_executive');
+        $canFaculty = $isAdmin || checkPermission('dashboard_faculty');
+        $canFinanceView = $isAdmin || checkPermission('dashboard_finance');
+        $canAdmissionsView = $isAdmin || checkPermission('dashboard_admissions');
 
         // Build allowed views list
         $allowedViews = [];
         if ($canExecutive) {
-            $allowedViews['institution_admin'] = [
-                'key'   => 'institution_admin',
+            $allowedViews['super_admin'] = [
+                'key'   => 'super_admin',
                 'label' => 'Executive',
                 'icon'  => 'fa-shield-halved'
             ];
@@ -246,29 +229,18 @@ class DashboardService {
             ];
         }
 
-        // Failsafe: if no views matched, fallback to Executive
-        if (empty($allowedViews)) {
-            $allowedViews['institution_admin'] = [
-                'key'   => 'institution_admin',
-                'label' => 'Executive',
-                'icon'  => 'fa-shield-halved'
-            ];
-        }
-
         // Determine default active view based on user role & access
-        $dashView = 'institution_admin';
-        if (in_array($userRole, ['accountant', 'finance', 'accounts'], true) && isset($allowedViews['finance'])) {
+        $dashView = 'none';
+        if ($isAdmin && isset($allowedViews['super_admin'])) {
+            $dashView = 'super_admin';
+        } elseif (in_array($userRole, ['accountant', 'finance', 'accounts', 'finance_hod'], true) && isset($allowedViews['finance'])) {
             $dashView = 'finance';
-        } elseif (in_array($userRole, ['admissions', 'admission_officer', 'registrar', 'registration', 'operator'], true) && isset($allowedViews['admissions'])) {
+        } elseif (in_array($userRole, ['admissions', 'admission_officer', 'admissions_hod', 'registrar', 'registration', 'operator'], true) && isset($allowedViews['admissions'])) {
             $dashView = 'admissions';
-        } elseif (in_array($userRole, ['teacher', 'faculty', 'instructor', 'professor'], true) && isset($allowedViews['faculty'])) {
+        } elseif (in_array($userRole, ['teacher', 'faculty', 'instructor', 'professor', 'hod', 'coordinator', 'staff'], true) && isset($allowedViews['faculty'])) {
             $dashView = 'faculty';
-        } elseif ($isAdmin && isset($allowedViews['institution_admin'])) {
-            $dashView = 'institution_admin';
-        } else {
-            if (!isset($allowedViews[$dashView])) {
-                $dashView = (string)array_key_first($allowedViews);
-            }
+        } elseif (!empty($allowedViews)) {
+            $dashView = (string)array_key_first($allowedViews);
         }
 
         return [
@@ -279,6 +251,8 @@ class DashboardService {
             'can_finance'    => $canFinance,
             'can_homework'   => $canHomework,
             'can_quizzes'    => $canQuizzes,
+            'can_online_classes' => $canOnlineClasses,
+            'can_performance' => $canPerformance,
             'can_library'    => $canLibrary,
             'can_staff'      => $canStaff,
             'can_settings'   => $canSettings,
@@ -293,26 +267,32 @@ class DashboardService {
      * Fetch chronological operational activity pulse stream across modules
      */
     public static function getActivityPulse(mysqli $conn, int $institution_id, int $active_sess = -1, int $limit = 10): array {
+        $source_limit = max(10, min(100, $limit * 2));
         $pulse_query = "
             (SELECT 'attendance' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('scanned in [', COALESCE(a.status, 'Gate'), ']') as action, CONCAT(a.att_date, ' ', a.checkin_time) as ts
             FROM global_attendance a JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-            WHERE a.institution_id = ? AND a.checkin_time IS NOT NULL AND (? = -1 OR s.session_id = ?))
+            WHERE a.institution_id = ? AND a.checkin_time IS NOT NULL AND (? = -1 OR s.session_id = ?)
+            ORDER BY a.att_date DESC, a.checkin_time DESC LIMIT {$source_limit})
             UNION ALL
             (SELECT 'attendance' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('marked [', a.status, '] for subject') as action, CONCAT(a.date, ' ', a.check_in_time) as ts
             FROM attendance a JOIN students s ON a.student_id = s.id AND s.institution_id = a.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-            WHERE a.institution_id = ? AND a.check_in_time IS NOT NULL AND (? = -1 OR s.session_id = ?))
+            WHERE a.institution_id = ? AND a.check_in_time IS NOT NULL AND (? = -1 OR s.session_id = ?)
+            ORDER BY a.date DESC, a.check_in_time DESC LIMIT {$source_limit})
             UNION ALL
             (SELECT 'quiz' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('submitted quiz: ', q.title) as action, qa.end_time as ts
             FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id JOIN students s ON qa.student_id = s.id AND s.institution_id = q.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-            WHERE qa.status = 'completed' AND q.institution_id = ? AND (? = -1 OR s.session_id = ?))
+            WHERE qa.status = 'completed' AND q.institution_id = ? AND (? = -1 OR s.session_id = ?)
+            ORDER BY qa.end_time DESC LIMIT {$source_limit})
             UNION ALL
             (SELECT 'fee' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('paid ', FORMAT(fp.amount, 0), ' fee') as action, fp.payment_date as ts
             FROM fee_payments fp JOIN students s ON fp.student_id = s.id AND s.institution_id = fp.institution_id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id)
-            WHERE fp.institution_id = ? AND (? = -1 OR s.session_id = ?))
+            WHERE fp.institution_id = ? AND (? = -1 OR s.session_id = ?)
+            ORDER BY fp.payment_date DESC, fp.id DESC LIMIT {$source_limit})
             UNION ALL
             (SELECT 'homework' as type, CONCAT(s.name, ' (', s.class_name, COALESCE(CONCAT(' - ', t.name), ''), ')') as title, CONCAT('submitted homework: ', h.title) as action, hs.submitted_at as ts
             FROM homework_submissions hs JOIN students s ON hs.student_id = s.id LEFT JOIN technologies t ON s.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = s.institution_id) JOIN homework h ON hs.homework_id = h.id AND s.institution_id = h.institution_id
-            WHERE h.institution_id = ? AND (? = -1 OR s.session_id = ?))
+            WHERE h.institution_id = ? AND (? = -1 OR s.session_id = ?)
+            ORDER BY hs.submitted_at DESC LIMIT {$source_limit})
             ORDER BY ts DESC LIMIT " . (int)$limit;
 
         $pulse_stmt = $conn->prepare($pulse_query);
@@ -348,36 +328,14 @@ class DashboardService {
     /**
      * Fetch real-time live dashboard updates (Messaging health, pulse timeline, attendance stats, student count, monthly revenue)
      */
-    public static function getLiveDashboardUpdates(mysqli $conn, int $institution_id, int $active_sess, bool $is_admin): array {
+    public static function getLiveDashboardUpdates(mysqli $conn, int $institution_id, int $active_sess, bool $is_admin, bool $include_storage = false): array {
         $response = ['success' => true, 'total_students' => 0];
 
         // 1. Messaging Health (Restricted to Admins)
         if ($is_admin) {
-            $msg_stmt = $conn->prepare("SELECT
-                SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
-                SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed,
-                SUM(CASE WHEN status = 'sent' AND DATE(processed_at) = CURDATE() THEN 1 ELSE 0 END) as sent,
-                MAX(processed_at) as last_processed
-                FROM sms_queue WHERE institution_id = ?");
-            if ($msg_stmt) {
-                $msg_stmt->bind_param("i", $institution_id);
-                $msg_stmt->execute();
-                $msg_health = $msg_stmt->get_result()->fetch_assoc();
-                $msg_stmt->close();
-
-                $worker_active = false;
-                if (!empty($msg_health['last_processed'])) {
-                    $lp_ts = strtotime($msg_health['last_processed']);
-                    if ($lp_ts !== false && (time() - $lp_ts < 300)) $worker_active = true;
-                }
-
-                $response['messaging'] = [
-                    'pending' => intval($msg_health['pending'] ?? 0),
-                    'failed'  => intval($msg_health['failed'] ?? 0),
-                    'sent'    => intval($msg_health['sent'] ?? 0),
-                    'worker_active' => $worker_active
-                ];
-            }
+            $health = SmsService::queueHealth($conn, $institution_id);
+            $response['messaging'] = $health;
+            $response['messaging']['sent'] = $health['delivered_today'];
         }
 
         // 2. Activity Pulse
@@ -460,6 +418,14 @@ class DashboardService {
                 'pending_dues_formatted' => number_format($pending_dues),
                 'currency_symbol'        => $currency_sym
             ];
+
+            if ($include_storage) {
+                $storage_used = getInstitutionStorageUsage($conn, $institution_id);
+                $response['storage'] = [
+                    'bytes' => $storage_used,
+                    'formatted' => formatBytes($storage_used),
+                ];
+            }
         }
 
         return $response;
@@ -587,26 +553,8 @@ class DashboardService {
         }
 
         // 6. Messaging Health
-        $msg_health = ['pending' => 0, 'failed' => 0, 'sent_today' => 0, 'worker_active' => false];
-        $sms_stmt = $conn->prepare("SELECT
-            SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending,
-            SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed,
-            SUM(CASE WHEN status = 'sent' AND DATE(processed_at) = CURDATE() THEN 1 ELSE 0 END) as sent,
-            MAX(processed_at) as last_processed
-            FROM sms_queue WHERE institution_id = ?");
-        if ($sms_stmt) {
-            $sms_stmt->bind_param("i", $institution_id);
-            $sms_stmt->execute();
-            $sms_row = $sms_stmt->get_result()->fetch_assoc();
-            $sms_stmt->close();
-            $msg_health['pending']    = (int)($sms_row['pending'] ?? 0);
-            $msg_health['failed']     = (int)($sms_row['failed'] ?? 0);
-            $msg_health['sent_today'] = (int)($sms_row['sent'] ?? 0);
-            if (!empty($sms_row['last_processed'])) {
-                $lp_ts = strtotime($sms_row['last_processed']);
-                if ($lp_ts !== false && (time() - $lp_ts < 300)) $msg_health['worker_active'] = true;
-            }
-        }
+        $msg_health = SmsService::queueHealth($conn, $institution_id);
+        $msg_health['sent_today'] = $msg_health['delivered_today'];
 
         // 7. Frequent Absentees (Students with >= 3 absences in past 30 days)
         $frequent_absentees = [];
@@ -663,7 +611,7 @@ class DashboardService {
 
         // 9. Notices / Announcements
         $notices = [];
-        $not_stmt = $conn->prepare("SELECT id, title, content, created_at FROM announcements WHERE institution_id = ? ORDER BY id DESC LIMIT 5");
+        $not_stmt = $conn->prepare("SELECT id, title, message AS content, created_at FROM announcements WHERE institution_id = ? ORDER BY id DESC LIMIT 5");
         if ($not_stmt) {
             $not_stmt->bind_param("i", $institution_id);
             $not_stmt->execute();
@@ -677,7 +625,7 @@ class DashboardService {
         // 10. System Identity, Real Storage & Active Modules
         $license_username     = $institution['institution_name'] ?? 'ScholarAIMS';
         $license_time         = 'Active';
-        $storage_used         = getInstitutionStorageUsage($conn, $institution_id);
+        $storage_used         = 0;
 
         $moduleCatalog        = ModuleService::getModuleCatalog();
         $active_modules_count = 0;
@@ -694,7 +642,8 @@ class DashboardService {
             $app_environment = ucfirst(strtolower($rawEnv));
         }
 
-        $activity_pulse = self::getActivityPulse($conn, $institution_id, $active_sess, 5);
+        // Populated immediately after paint by dashboard_live_updates.php.
+        $activity_pulse = [];
 
         // 11. System Overview Metrics
         $classes_count = 0;
@@ -840,6 +789,7 @@ class DashboardService {
      * Phase 2: Fetch quiz activity and recent attempts for authenticated faculty member
      */
     public static function getTeacherQuizActivity(mysqli $conn, int $institution_id, int $user_id, int $active_sess, int $limit = 6): array {
+        if ($institution_id <= 0 || $user_id <= 0 || $active_sess <= 0) return [];
         $stmt = $conn->prepare("
             SELECT q.id, q.title, q.class_name, q.section, q.start_time, q.end_time, q.total_marks,
                    sub.subject_name,
@@ -851,8 +801,8 @@ class DashboardService {
             WHERE q.institution_id = ?
               AND (q.session_id = ? OR ? = -1)
               AND (
-                  q.technology_id IN (SELECT technology_id FROM timetables WHERE staff_id = ? AND institution_id = ?)
-                  OR q.subject_id IN (SELECT subject_id FROM timetables WHERE staff_id = ? AND institution_id = ?)
+                  q.technology_id IN (SELECT technology_id FROM timetables WHERE staff_id = ? AND institution_id = ? AND session_id = ?)
+                  OR q.subject_id IN (SELECT subject_id FROM timetables WHERE staff_id = ? AND institution_id = ? AND session_id = ?)
               )
             GROUP BY q.id
             ORDER BY (q.end_time >= NOW()) DESC, q.start_time DESC
@@ -861,7 +811,7 @@ class DashboardService {
         if (!$stmt) {
             return [];
         }
-        $stmt->bind_param("iiiiiiii", $institution_id, $active_sess, $active_sess, $user_id, $institution_id, $user_id, $institution_id, $limit);
+        $stmt->bind_param("iiiiiiiiii", $institution_id, $active_sess, $active_sess, $user_id, $institution_id, $active_sess, $user_id, $institution_id, $active_sess, $limit);
         $stmt->execute();
         $quizzes = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
@@ -950,13 +900,13 @@ class DashboardService {
               AND (q.session_id = ? OR ? = -1)
               AND q.end_time >= NOW()
               AND (
-                  q.technology_id IN (SELECT technology_id FROM timetables WHERE staff_id = ? AND institution_id = ?)
-                  OR q.subject_id IN (SELECT subject_id FROM timetables WHERE staff_id = ? AND institution_id = ?)
+                  q.technology_id IN (SELECT technology_id FROM timetables WHERE staff_id = ? AND institution_id = ? AND session_id = ?)
+                  OR q.subject_id IN (SELECT subject_id FROM timetables WHERE staff_id = ? AND institution_id = ? AND session_id = ?)
               )
         ");
         $active_quizzes_count = 0;
         if ($quiz_active_stmt) {
-            $quiz_active_stmt->bind_param("iiiiiii", $institution_id, $active_sess, $active_sess, $user_id, $institution_id, $user_id, $institution_id);
+            $quiz_active_stmt->bind_param("iiiiiiiii", $institution_id, $active_sess, $active_sess, $user_id, $institution_id, $active_sess, $user_id, $institution_id, $active_sess);
             $quiz_active_stmt->execute();
             $active_quizzes_count = (int)($quiz_active_stmt->get_result()->fetch_assoc()['active_count'] ?? 0);
             $quiz_active_stmt->close();
@@ -967,7 +917,7 @@ class DashboardService {
 
         // 5. Notices / Announcements for faculty
         $notices = [];
-        $not_stmt = $conn->prepare("SELECT id, title, content, audience, created_at FROM announcements WHERE institution_id=? AND audience IN ('all', 'teachers', 'staff') ORDER BY created_at DESC LIMIT 5");
+        $not_stmt = $conn->prepare("SELECT id, title, message AS content, audience, created_at FROM announcements WHERE institution_id=? AND audience IN ('all', 'teachers', 'staff') ORDER BY created_at DESC LIMIT 5");
         if ($not_stmt) {
             $not_stmt->bind_param("i", $institution_id);
             $not_stmt->execute();
@@ -1096,13 +1046,14 @@ class DashboardService {
     private static function getFinanceCollectionSummary(mysqli $conn, int $institution_id): array {
         $month_start = date('Y-m-01');
         $today       = date('Y-m-d');
+        $tomorrow    = date('Y-m-d', strtotime('+1 day'));
 
         $s1 = $conn->prepare(
             "SELECT COALESCE(SUM(total_amount),0) AS billed
              FROM fee_invoices
-             WHERE institution_id=? AND DATE(created_at)>=? AND DATE(created_at)<=?"
+             WHERE institution_id=? AND created_at>=? AND created_at<?"
         );
-        $s1->bind_param("iss", $institution_id, $month_start, $today);
+        $s1->bind_param("iss", $institution_id, $month_start, $tomorrow);
         $s1->execute();
         $billed = floatval($s1->get_result()->fetch_assoc()['billed'] ?? 0);
         $s1->close();
@@ -1278,29 +1229,51 @@ class DashboardService {
      * Top-level orchestrator for Admissions & Registration Dashboard
      */
     public static function getAdmissionsMetrics(mysqli $conn, int $institution_id, array $institution): array {
-        // 1. Resolve Active Registration Session
+        require_once __DIR__ . '/AdmissionWorkflowReportService.php';
+
+        // Resolve the academic intake independently from the public registration toggle.
         $activeSessObj = self::getActiveRegistrationSession($conn, $institution_id);
-        $sessionId     = $activeSessObj ? (int)$activeSessObj['id'] : 0;
+        $sessionId     = (int)($institution['active_session_id'] ?? 0);
+        if ($sessionId < 1) {
+            $sessionId = $activeSessObj ? (int)$activeSessObj['id'] : 0;
+        }
         $sessionName   = $activeSessObj['session_name'] ?? ($institution['session_name'] ?? 'Active Campaign');
         $isRegOpen     = !empty($activeSessObj['is_registration_open']) || !empty($institution['is_registration_active']);
 
-        // 2. Fetch Module Workstation Data
-        $kpis       = self::getAdmissionsKpis($conn, $institution_id, $sessionId);
-        $pipeline   = self::getAdmissionsPipelineFunnel($conn, $institution_id, $sessionId);
-        $queue      = self::getAdmissionsReviewQueue($conn, $institution_id, $sessionId, 10);
-        $programs   = self::getAdmissionsProgramBreakdown($conn, $institution_id, $sessionId);
-        $admitCard  = self::getAdmissionsAdmitCardSummary($conn, $institution_id, $sessionId, $institution);
+        $timezoneName = (string)($institution['timezone'] ?? 'Asia/Karachi');
+        try {
+            $timezone = new DateTimeZone($timezoneName);
+        } catch (Throwable $e) {
+            $timezone = new DateTimeZone('Asia/Karachi');
+        }
+
+        $snapshot = null;
+        $snapshotError = null;
+        if ($sessionId > 0) {
+            try {
+                $snapshot = (new AdmissionWorkflowReportService(
+                    $conn,
+                    $institution_id,
+                    $sessionId,
+                    $timezone
+                ))->buildDashboardSnapshot();
+                $sessionName = (string)($snapshot['session']['session_name'] ?? $sessionName);
+            } catch (Throwable $e) {
+                error_log('Admissions dashboard snapshot failed: ' . $e->getMessage());
+                $snapshotError = 'Admission workflow data is temporarily unavailable.';
+            }
+        } else {
+            $snapshotError = 'Create or activate an academic session to view admission operations.';
+        }
 
         return [
             'registration_session'   => $activeSessObj,
             'session_id'             => $sessionId,
             'session_name'           => $sessionName,
             'is_registration_open'   => $isRegOpen,
-            'admissions_kpis'        => $kpis,
-            'admissions_pipeline'    => $pipeline,
-            'review_queue'           => $queue,
-            'program_breakdown'      => $programs,
-            'admit_card_summary'     => $admitCard,
+            'admission_snapshot'     => $snapshot,
+            'admission_snapshot_error' => $snapshotError,
+            'currency'               => (string)($institution['currency_symbol'] ?? 'Rs.'),
         ];
     }
 

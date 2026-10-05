@@ -19,8 +19,6 @@ class StaffPasswordTokenService
             return null;
         }
 
-        self::invalidateOutstanding($conn, $institutionId, $userId);
-
         $token = bin2hex(random_bytes(32));
         $hash = hash('sha256', $token);
         $stmt = $conn->prepare(
@@ -40,10 +38,39 @@ class StaffPasswordTokenService
         }
 
         return [
+            'id' => (int)$conn->insert_id,
             'token' => $token,
             'url' => EmailService::getAppBaseUrl('auth/staff_set_password.php?token=' . urlencode($token)),
             'expires_in' => self::TTL_MINUTES . ' minutes',
         ];
+    }
+
+    public static function finalizeDelivery(mysqli $conn, int $institutionId, int $userId, int $tokenId, bool $accepted): bool
+    {
+        if ($institutionId <= 0 || $userId <= 0 || $tokenId <= 0) {
+            return false;
+        }
+
+        if (!$accepted) {
+            $stmt = $conn->prepare(
+                "DELETE FROM staff_password_tokens
+                 WHERE id = ? AND institution_id = ? AND user_id = ? AND used_at IS NULL"
+            );
+            if (!$stmt) return false;
+            $stmt->bind_param('iii', $tokenId, $institutionId, $userId);
+        } else {
+            $stmt = $conn->prepare(
+                "UPDATE staff_password_tokens
+                 SET used_at = NOW()
+                 WHERE institution_id = ? AND user_id = ? AND used_at IS NULL AND id <> ?"
+            );
+            if (!$stmt) return false;
+            $stmt->bind_param('iii', $institutionId, $userId, $tokenId);
+        }
+
+        $ok = $stmt->execute();
+        $stmt->close();
+        return $ok;
     }
 
     public static function findValid(mysqli $conn, string $token): ?array
@@ -62,7 +89,7 @@ class StaffPasswordTokenService
              WHERE t.token_hash = ?
                AND t.used_at IS NULL
                AND t.expires_at > NOW()
-               AND u.role NOT IN ('super_admin', 'institution_admin')
+               AND u.role NOT IN ('super_admin')
              LIMIT 1"
         );
         if (!$stmt) {
@@ -111,8 +138,26 @@ class StaffPasswordTokenService
             $tokenStmt->execute();
             $tokenStmt->close();
 
+            $delivery = EmailService::sendPasswordChangedResult(
+                (string)$row['email'],
+                $institutionId,
+                [
+                    'business_type' => 'staff_password_token',
+                    'business_id' => (string)$tokenId,
+                    'recipient_owner_type' => 'user',
+                    'recipient_owner_id' => (string)$userId,
+                    'transactional_outbox' => true,
+                ]
+            );
+            if (($delivery['status'] ?? '') === 'failed') {
+                throw new RuntimeException('Password change notice could not be staged for delivery.');
+            }
             $conn->commit();
-            EmailService::sendPasswordChanged((string)$row['email']);
+            try {
+                EmailService::dispatchStagedResult($institutionId, $delivery);
+            } catch (Throwable $e) {
+                error_log('Password change notice dispatch failed after commit: ' . $e->getMessage());
+            }
             return ['success' => true, 'message' => 'Password set successfully. You can now sign in.'];
         } catch (Throwable $e) {
             $conn->rollback();

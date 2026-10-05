@@ -7,6 +7,8 @@
 ob_start();
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/AdmissionReportsService.php';
+require_once __DIR__ . '/../includes/AdmissionsComparisonService.php';
+require_once __DIR__ . '/../includes/AdmissionWorkflowReportService.php';
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
@@ -16,16 +18,20 @@ $active_session_id = isset($institution['active_session_id']) ? (int)$institutio
 $isAjax = isset($_GET['ajax']);
 
 $role = $_SESSION['role'] ?? '';
-$canViewAdmissionReports = checkPermission('students')
+$roleKey = strtolower((string)$role);
+$canViewAdmissionReports = checkPermission('admission_reports')
+    || checkPermission('students')
     || checkPermission('registration_records')
     || checkPermission('fee_invoices')
     || checkPermission('finance')
-    || in_array($role, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
+    || in_array($roleKey, ['admin', 'super_admin', 'accountant', 'admissions', 'admission_officer', 'registrar', 'registration', 'operator'], true);
 
 if (!$canViewAdmissionReports) {
     http_response_code(403);
     die('Access Denied.');
 }
+
+$canManageAdmissions = checkPermission('admission_lifecycle');
 
 try {
     $inst_tz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
@@ -33,42 +39,82 @@ try {
     $inst_tz = new DateTimeZone('Asia/Karachi');
 }
 
-$reportService = new AdmissionReportsService($conn, $institution_id, $active_session_id, $inst_tz);
-$reportData = $reportService->build($_GET);
-$date_from = $reportData['date_from'];
-$date_to = $reportData['date_to'];
-$session_filter = $reportData['session_filter'];
-$technology_filter = $reportData['technology_filter'];
-$status_filter = $reportData['status_filter'];
-$range_filter = $reportData['range_filter'];
-$date_basis = $reportData['date_basis'];
-$funnelKPIs = $reportData['funnelKPIs'];
-$programFunnel = $reportData['programFunnel'];
-$actionableLeads = $reportData['actionableLeads'];
-$actionableTotal = (int)($reportData['actionable_total'] ?? count($actionableLeads));
-$actionableLimit = (int)($reportData['actionable_limit'] ?? 150);
+$reportView = (string)($_GET['report_view'] ?? 'funnel');
+if (!in_array($reportView, ['funnel', 'comparison', 'workflow'], true)) {
+    $reportView = 'funnel';
+}
+$reportValidationError = '';
+$comparisonData = null;
+$comparisonOptions = [];
+$confirmedReportMode = 'comparison';
+$workflowData = null;
+$workflowOptions = [];
 
 $today = (new DateTime('now', $inst_tz))->format('Y-m-d');
 $week_from = (new DateTime('now', $inst_tz))->modify('monday this week')->format('Y-m-d');
 $month_from = (new DateTime('now', $inst_tz))->modify('first day of this month')->format('Y-m-d');
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 
-$sessions = [];
-$stmt = $conn->prepare("SELECT id, session_name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, session_name DESC");
-if ($stmt) {
-    $stmt->bind_param("i", $institution_id);
-    $stmt->execute();
-    $sessions = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $stmt->close();
-}
+if ($reportView === 'comparison') {
+    $comparisonService = new AdmissionsComparisonService($conn, $institution_id, $active_session_id, $inst_tz);
+    $comparisonOptions = $comparisonService->getFilterOptions();
+    $confirmedReportMode = (string)($_GET['report_mode'] ?? 'comparison');
+    if (!in_array($confirmedReportMode, ['single', 'comparison'], true)) {
+        $confirmedReportMode = 'comparison';
+    }
+    try {
+        $comparisonData = $confirmedReportMode === 'single'
+            ? $comparisonService->buildSingleSession($_GET)
+            : $comparisonService->build($_GET);
+    } catch (InvalidArgumentException $e) {
+        $reportValidationError = $e->getMessage();
+        try {
+            $comparisonData = $confirmedReportMode === 'single'
+                ? $comparisonService->buildSingleSession([])
+                : $comparisonService->build([]);
+        } catch (InvalidArgumentException $fallbackError) {
+            $comparisonData = null;
+        }
+    }
+} elseif ($reportView === 'workflow') {
+    $workflowService = new AdmissionWorkflowReportService($conn, $institution_id, $active_session_id, $inst_tz);
+    $workflowOptions = $workflowService->getFilterOptions();
+    try {
+        $workflowData = $workflowService->build($_GET);
+    } catch (InvalidArgumentException $e) {
+        $reportValidationError = $e->getMessage();
+        try {
+            $workflowData = $workflowService->build([]);
+        } catch (InvalidArgumentException $fallbackError) {
+            $workflowData = null;
+        }
+    }
+} else {
+    $reportService = new AdmissionReportsService($conn, $institution_id, $active_session_id, $inst_tz);
+    try {
+        $reportData = $reportService->build($_GET);
+    } catch (InvalidArgumentException $e) {
+        $reportValidationError = $e->getMessage();
+        $reportData = $reportService->build([]);
+    }
+    $date_from = $reportData['date_from'];
+    $date_to = $reportData['date_to'];
+    $session_filter = $reportData['session_filter'];
+    $technology_filter = $reportData['technology_filter'];
+    $status_filter = $reportData['status_filter'];
+    $range_filter = $reportData['range_filter'];
+    $date_basis = $reportData['date_basis'];
+    $funnelKPIs = $reportData['funnelKPIs'];
+    $programFunnel = $reportData['programFunnel'];
+    $actionableLeads = $reportData['actionableLeads'] ?? [];
+    $actionableTotal = (int)($reportData['actionable_total'] ?? count($actionableLeads));
+    $actionableLimit = (int)($reportData['actionable_limit'] ?? 150);
+    $reservationAlerts = $reportData['reservationAlerts'] ?? [];
+    $reservationCounts = $reportData['reservationCounts'] ?? ['expiring' => 0, 'expired' => 0, 'manual_review' => 0];
 
-$technologies = [];
-$stmt = $conn->prepare("SELECT t.id, t.name FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ? ORDER BY t.name ASC");
-if ($stmt) {
-    $stmt->bind_param("i", $institution_id);
-    $stmt->execute();
-    $technologies = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    $stmt->close();
+    $filterOptions = $reportService->getFilterOptions();
+    $sessions = $filterOptions['sessions'];
+    $technologies = $filterOptions['technologies'];
 }
 
 $fmtInt = static fn($value): string => number_format((int)$value);
@@ -82,11 +128,14 @@ $formatReportDate = static function(string $date): string {
     $ts = strtotime($date);
     return $ts ? date('d M Y', $ts) : $date;
 };
-$dateRangeLabel = $date_from === $date_to
-    ? $formatReportDate($date_from)
-    : $formatReportDate($date_from) . ' to ' . $formatReportDate($date_to);
+$dateRangeLabel = '';
+if ($reportView === 'funnel') {
+    $dateRangeLabel = $date_from === $date_to
+        ? $formatReportDate($date_from)
+        : $formatReportDate($date_from) . ' to ' . $formatReportDate($date_to);
+}
 
-if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+if ($reportView === 'funnel' && $reportValidationError === '' && isset($_GET['export']) && $_GET['export'] === 'csv') {
     header('Location: preview?' . http_build_query([
         'source' => 'admission_reports',
         'doc_type' => 'csv',

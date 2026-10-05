@@ -27,9 +27,10 @@ if ($active_sess <= 0) $active_sess = -1;
 $role           = $_SESSION['role'] ?? 'staff';
 
 // 3. RBAC
-$is_admin = in_array($role, ['owner', 'admin', 'institution_admin'], true);
+$is_admin = in_array($role, ['owner', 'admin', 'super_admin'], true);
 
 // 4. Delegate Live Data Fetching to Service Layer
-$response = DashboardService::getLiveDashboardUpdates($conn, $institution_id, $active_sess, $is_admin);
+$include_storage = $is_admin && isset($_GET['include_storage']) && $_GET['include_storage'] === '1';
+$response = DashboardService::getLiveDashboardUpdates($conn, $institution_id, $active_sess, $is_admin, $include_storage);
 
 echo json_encode($response);

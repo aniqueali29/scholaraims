@@ -213,7 +213,7 @@ class BackupService {
         }
 
         $otp = (string)random_int(100000, 999999);
-        $_SESSION['backup_restore_otp'] = [
+        $otpState = [
             'file' => $filename,
             'hash' => password_hash($otp, PASSWORD_DEFAULT),
             'expires' => time() + 300,
@@ -221,20 +221,25 @@ class BackupService {
         ];
         $_SESSION['backup_restore_otp_last_sent'] = time();
 
-        $smtpDisabled = strtolower($_ENV['SMTP_ENABLED'] ?? getenv('SMTP_ENABLED') ?: '') === 'false';
-        $sent = false;
+        $smtpDisabled = !MailConfig::isEnabled('AUTH_SEC');
+        $delivery = ['accepted' => false];
         if (!$smtpDisabled && filter_var($userEmail, FILTER_VALIDATE_EMAIL)) {
-            $sent = EmailService::sendTemplate($institutionId, $userEmail, 'backup_restore_otp', [
+            $delivery = EmailService::sendTemplateResult($institutionId, $userEmail, 'backup_restore_otp', [
                 'filename' => $filename,
                 'otp' => $otp,
                 'expires_in' => '5 minutes',
             ], 'AUTH_SEC', 'high');
         }
+        $sent = !empty($delivery['accepted']);
 
         self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_OTP_SENT', "Restore OTP requested for {$filename}.", $institutionId, $userEmail);
 
+        if ($sent) {
+            $_SESSION['backup_restore_otp'] = $otpState;
+        }
         $response = ['success' => $sent, 'message' => $sent ? 'Restore OTP sent to your account email.' : 'Unable to send restore OTP. Check SMTP settings.'];
         if (!$sent && $smtpDisabled && EnvLoader::allowsDebugOtp()) {
+            $_SESSION['backup_restore_otp'] = $otpState;
             $response['debug_otp'] = $otp;
             $response['success'] = true;
         }

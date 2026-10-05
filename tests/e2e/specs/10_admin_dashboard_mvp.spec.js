@@ -45,6 +45,20 @@ test.describe('Institution Executive / Admin Dashboard MVP — E2E Verification'
     errorMonitor.assertNoErrors('Admin Dashboard MVP initial load');
   });
 
+  test('10.01a: dashboard view switch keeps the sidebar domain in sync', async ({ page }) => {
+    await page.goto('student_management/index.php?module=dashboard_home.php&view=finance', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-dashboard-view="finance"]')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('#submenu-finance [data-module="dashboard_home.php?view=finance"]')).toHaveClass(/active/);
+
+    await page.locator('[data-dashboard-view-switch="admissions"]').click();
+    await expect(page.locator('[data-dashboard-view="admissions"]')).toBeVisible({ timeout: 10000 });
+
+    await expect(page.locator('#submenu-admission [data-module="dashboard_home.php?view=admissions"]')).toHaveClass(/active/);
+    await expect(page.locator('[data-group="admission"]')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('#submenu-finance [data-module="dashboard_home.php?view=finance"]')).not.toHaveClass(/active/);
+    await expect(page.locator('[data-group="finance"]')).not.toHaveClass(/active/);
+  });
+
   test('10.02: Primary 4-column KPI cards render with active values', async ({ page }) => {
     await page.goto('student_management/index.php?module=dashboard_home.php', { waitUntil: 'domcontentloaded' });
     

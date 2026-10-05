@@ -50,7 +50,7 @@ if (in_array($action, $stateChangingActions, true)
 }
 
 $role = $_SESSION['role'] ?? '';
-$isAdmin = in_array($role, ['admin', 'super_admin', 'owner', 'institution_admin', 'principal']);
+$isAdmin = in_array($role, ['admin', 'super_admin', 'owner', 'principal']);
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
 $user_tech_ids = [];

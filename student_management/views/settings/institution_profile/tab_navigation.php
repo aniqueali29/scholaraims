@@ -24,4 +24,9 @@ if (!defined('CSP_NONCE')) exit;
     <button type="button" class="iph-tab-btn <?php echo ($active_tab === 'tab-captcha') ? 'active' : ''; ?>" data-tab="tab-captcha">
         <i class="fas fa-shield-alt iph-icon-purple"></i><span>CAPTCHA</span>
     </button>
+    <?php if (!empty($canManageLoginSecurity)): ?>
+        <button type="button" class="iph-tab-btn <?php echo ($active_tab === 'tab-security-testing') ? 'active' : ''; ?>" data-tab="tab-security-testing">
+            <i class="fas fa-user-shield iph-icon-green"></i><span>Security Testing</span>
+        </button>
+    <?php endif; ?>
 </div>

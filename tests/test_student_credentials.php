@@ -1095,6 +1095,51 @@ try {
     assertTest($missingLogin['success'] === true, "Login succeeded for newly created student account");
     assertTest(($missingLogin['force_password_change'] ?? false) === true, "AuthService flags force_password_change = true for newly created student account");
 
+    // 16.4 Shared family emails must never broaden a password reset to another student account
+    $sharedEmail = "shared_family_{$suffix}@test.invalid";
+    $accountEmailA = "shared_account_a_{$suffix}@test.invalid";
+    $sharedUserA = "shared_a_{$suffix}";
+    $sharedUserB = "shared_b_{$suffix}";
+    $sharedRollA = "25-SHA-{$suffix}";
+    $sharedRollB = "25-SHB-{$suffix}";
+    $sharedOldPassA = 'SharedOldA#2026';
+    $sharedOldPassB = 'SharedOldB#2026';
+    $sharedHashA = password_hash($sharedOldPassA, PASSWORD_DEFAULT);
+    $sharedHashB = password_hash($sharedOldPassB, PASSWORD_DEFAULT);
+
+    $sharedUserStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified) VALUES (?, ?, ?, ?, ?, 'student', 1)");
+    foreach ([
+        ['Shared Email Student A', $accountEmailA, $sharedUserA, $sharedHashA],
+        ['Shared Email Student B', $sharedEmail, $sharedUserB, $sharedHashB],
+    ] as [$sharedName, $accountEmail, $sharedUsername, $sharedHash]) {
+        $sharedUserStmt->bind_param('issss', $instIdA, $sharedName, $accountEmail, $sharedUsername, $sharedHash);
+        $sharedUserStmt->execute();
+    }
+    $sharedUserStmt->close();
+
+    $sharedStudentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, name, roll_no, username, email, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, '10th Grade', 'A', 'active')");
+    $sharedNameA = 'Shared Email Student A';
+    $sharedStudentStmt->bind_param('iissss', $instIdA, $sessIdA, $sharedNameA, $sharedRollA, $sharedUserA, $sharedEmail);
+    $sharedStudentStmt->execute();
+    $sharedStudentIdA = (int)$conn->insert_id;
+    $sharedNameB = 'Shared Email Student B';
+    $sharedStudentStmt->bind_param('iissss', $instIdA, $sessIdA, $sharedNameB, $sharedRollB, $sharedUserB, $sharedEmail);
+    $sharedStudentStmt->execute();
+    $sharedStudentStmt->close();
+
+    $sharedNewPass = 'SharedNewA#2026';
+    $sharedReset = $studentServiceA->changePassword($sharedStudentIdA, $sharedNewPass, 'admin@tenantA.invalid');
+    assertTest(($sharedReset['status'] ?? '') === 'success', 'Password reset succeeds for one student using a shared email');
+    $sharedRows = $conn->query("SELECT username, password FROM users WHERE institution_id = {$instIdA} AND username IN ('{$sharedUserA}', '{$sharedUserB}') ORDER BY username")->fetch_all(MYSQLI_ASSOC);
+    $sharedHashes = array_column($sharedRows, 'password', 'username');
+    assertTest(password_verify($sharedNewPass, $sharedHashes[$sharedUserA] ?? ''), 'Target student account receives the new password');
+    assertTest(password_verify($sharedOldPassB, $sharedHashes[$sharedUserB] ?? ''), 'Sibling account sharing the email keeps its original password');
+
+    // 16.5 Direct Students-page reset must honor the institution minimum length policy
+    $tooShortReset = $studentServiceA->changePassword($sharedStudentIdA, 'Short7', 'admin@tenantA.invalid');
+    assertTest(($tooShortReset['status'] ?? '') === 'error', 'Password reset rejects a password shorter than the institution policy');
+    assertTest(str_contains((string)($tooShortReset['message'] ?? ''), 'at least 8 characters'), 'Password reset reports the configured minimum length');
+
     // --------------------------------------------------------------------------
     // Test Group 11: Front-End AJAX Headers, Form Guard, and Portal Self-Service Enforcement
     // --------------------------------------------------------------------------
@@ -1151,9 +1196,9 @@ try {
     $simMsg = '';
     $simForceChange = false;
     if (!$simForceChange && empty($settingsReloaded['allow_portal_self_service'])) {
-        $simMsg = 'Student self-service password updates are disabled by the institution administrator.';
+        $simMsg = 'Student self-service password updates are disabled by the Super Admin.';
     }
-    assertTest($simMsg === 'Student self-service password updates are disabled by the institution administrator.', "Self-service update is blocked when allow_portal_self_service is 0");
+    assertTest($simMsg === 'Student self-service password updates are disabled by the Super Admin.', "Self-service update is blocked when allow_portal_self_service is 0");
 
     // Restore allow_portal_self_service = 1
     $saveEnabled = $credServiceA->saveSettings([

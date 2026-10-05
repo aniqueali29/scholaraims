@@ -9,9 +9,8 @@
  * - $phone: ?string
  * - $person_email: ?string
  * - $student_id: ?int
- * - $stats: array ['sent' => int, 'failed' => int, 'pending' => int, 'email' => int]
+ * - $stats: array ['delivered' => int, 'accepted' => int, 'failed' => int, 'pending' => int]
  */
-$avatarSrc = $person_avatar ?: '../api/view_attachment.php?file=student_default.png';
 ?>
 <div class="glass-card-premium p-4 mb-4" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
     <div class="d-flex flex-column flex-xl-row align-items-center justify-content-between gap-3">
@@ -19,7 +18,11 @@ $avatarSrc = $person_avatar ?: '../api/view_attachment.php?file=student_default.
         <div class="d-flex flex-column flex-sm-row align-items-center align-items-sm-start gap-3 min-w-0">
             <div class="position-relative flex-shrink-0">
                 <div class="rounded-circle shadow-sm overflow-hidden" style="width: 70px; height: 70px; border: 3px solid #e0e7ff;">
-                    <img src="<?php echo htmlspecialchars($avatarSrc); ?>" alt="<?php echo htmlspecialchars($person_name); ?>" style="width: 100%; height: 100%; object-fit: cover;">
+                    <?php if ($person_avatar): ?>
+                    <img src="<?php echo htmlspecialchars($person_avatar); ?>" alt="<?php echo htmlspecialchars($person_name); ?>" style="width: 100%; height: 100%; object-fit: cover;">
+                    <?php else: ?>
+                    <span class="d-flex w-100 h-100 align-items-center justify-content-center bg-light text-primary" aria-hidden="true"><i class="ti <?php echo htmlspecialchars($report_data['person_icon'] ?? 'ti-user'); ?> fs-2"></i></span>
+                    <?php endif; ?>
                 </div>
                 <div class="position-absolute bottom-0 end-0 bg-success border border-white border-2 rounded-circle" style="width: 16px; height: 16px;"></div>
             </div>
@@ -49,8 +52,8 @@ $avatarSrc = $person_avatar ?: '../api/view_attachment.php?file=student_default.
         <!-- Right: Stat Badges -->
         <div class="d-flex align-items-center gap-2 flex-shrink-0 mt-2 mt-xl-0 ms-xl-auto">
             <div class="stat-badge-premium" style="background: #f0fdf4; border: 1px solid #dcfce7; min-width: 85px; padding: 10px 14px; border-radius: 14px; text-align: center;">
-                <div class="fw-800 fs-4" style="color: #15803d; line-height: 1.1;"><?php echo (int)($stats['sent'] ?? 0); ?></div>
-                <div class="fw-bold mt-1" style="font-size: 0.65rem; color: #15803d; letter-spacing: 0.05em;">SENT</div>
+                <div class="fw-800 fs-4" style="color: #15803d; line-height: 1.1;"><?php echo (int)($stats['delivered'] ?? 0); ?></div>
+                <div class="fw-bold mt-1" style="font-size: 0.65rem; color: #15803d; letter-spacing: 0.05em;">DELIVERED</div>
             </div>
             <div class="stat-badge-premium" style="background: #fef2f2; border: 1px solid #fee2e2; min-width: 85px; padding: 10px 14px; border-radius: 14px; text-align: center;">
                 <div class="fw-800 fs-4" style="color: #b91c1c; line-height: 1.1;"><?php echo (int)($stats['failed'] ?? 0); ?></div>
@@ -61,8 +64,8 @@ $avatarSrc = $person_avatar ?: '../api/view_attachment.php?file=student_default.
                 <div class="fw-bold mt-1" style="font-size: 0.65rem; color: #b45309; letter-spacing: 0.05em;">QUEUED</div>
             </div>
             <div class="stat-badge-premium" style="background: #eff6ff; border: 1px solid #bfdbfe; min-width: 85px; padding: 10px 14px; border-radius: 14px; text-align: center;">
-                <div class="fw-800 fs-4" style="color: #1d4ed8; line-height: 1.1;"><?php echo (int)($stats['email'] ?? 0); ?></div>
-                <div class="fw-bold mt-1" style="font-size: 0.65rem; color: #1d4ed8; letter-spacing: 0.05em;">EMAILS</div>
+                <div class="fw-800 fs-4" style="color: #1d4ed8; line-height: 1.1;"><?php echo (int)($stats['accepted'] ?? 0); ?></div>
+                <div class="fw-bold mt-1" style="font-size: 0.65rem; color: #1d4ed8; letter-spacing: 0.05em;">ACCEPTED</div>
             </div>
         </div>
     </div>

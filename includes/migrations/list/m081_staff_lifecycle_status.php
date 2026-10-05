@@ -7,7 +7,7 @@
  * 3. Backfills existing staff records:
  *    - Staff with `blocked = 1` set to `staff_status = 'inactive'`.
  *    - Staff with `blocked = 0` or NULL set to `staff_status = 'active'`.
- *    - Strictly excludes non-staff roles ('super_admin', 'institution_admin', 'admin', 'owner', 'student').
+ *    - Strictly excludes non-staff roles ('super_admin', 'admin', 'owner', 'student').
  */
 return function(mysqli $conn): bool {
     // 1. Check if column already exists
@@ -35,7 +35,7 @@ return function(mysqli $conn): bool {
     $backfillInactive = "UPDATE users 
         SET staff_status = 'inactive' 
         WHERE blocked = 1 
-          AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')";
+          AND role NOT IN ('super_admin', 'admin', 'owner', 'student')";
     if (!$conn->query($backfillInactive)) {
         error_log("Migration m081 Error backfilling inactive staff: " . $conn->error);
         return false;
@@ -45,7 +45,7 @@ return function(mysqli $conn): bool {
     $backfillActive = "UPDATE users 
         SET staff_status = 'active' 
         WHERE (blocked = 0 OR blocked IS NULL) 
-          AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')";
+          AND role NOT IN ('super_admin', 'admin', 'owner', 'student')";
     if (!$conn->query($backfillActive)) {
         error_log("Migration m081 Error backfilling active staff: " . $conn->error);
         return false;

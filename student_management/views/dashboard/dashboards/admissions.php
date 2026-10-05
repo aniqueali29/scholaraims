@@ -1,33 +1,29 @@
 <?php
-/**
- * View Composition: Admissions & Registration Dashboard (Phase 4)
- * Purpose-built workstation focused exclusively on admissions pipeline, applications, applicant queue & admit cards.
- */
+$snapshotError = $metrics['admission_snapshot_error'] ?? null;
 ?>
-<!-- Admissions 4-Column KPI Cards (Phase 4 MVP) -->
-<?php include(__DIR__ . '/../admissions_kpi_cards.php'); ?>
-
-<!-- Row 1: Admissions Quick Actions (Left) & Applications by Program (Right) - EQUAL HEIGHT -->
-<div class="grid-main" style="margin-bottom: 1.25rem; align-items: stretch;">
-    <div class="db-card" style="margin-bottom: 0; height: 100%;">
-        <?php include(__DIR__ . '/../admissions_quick_actions.php'); ?>
+<div class="admission-dashboard-toolbar">
+    <div>
+        <span class="admission-toolbar-label">Operational overview</span>
+        <strong><?= htmlspecialchars((string)($metrics['session_name'] ?? 'Active Session')) ?></strong>
     </div>
-    <div style="height: 100%;">
-        <?php include(__DIR__ . '/../admissions_program_breakdown.php'); ?>
-    </div>
+    <?php include __DIR__ . '/../admissions_quick_actions.php'; ?>
 </div>
 
-<!-- Row 2: Pipeline Funnel (Left) & Admit Cards & Portal Status (Right) - EQUAL HEIGHT -->
-<div class="grid-main" style="margin-bottom: 1.25rem; align-items: stretch;">
-    <div style="height: 100%;">
-        <?php include(__DIR__ . '/../admissions_pipeline.php'); ?>
-    </div>
-    <div style="height: 100%;">
-        <?php include(__DIR__ . '/../admissions_admit_card_summary.php'); ?>
-    </div>
-</div>
+<?php if ($snapshotError): ?>
+    <div class="alert alert-warning" role="alert"><i class="fas fa-triangle-exclamation me-2"></i><?= htmlspecialchars((string)$snapshotError) ?></div>
+<?php else: ?>
+    <?php include __DIR__ . '/../admissions_kpi_cards.php'; ?>
 
-<!-- Row 3: Pending Applicant Review Queue (Full Width Workstation Table) -->
-<div style="margin-bottom: 1.25rem;">
-    <?php include(__DIR__ . '/../admissions_review_queue.php'); ?>
-</div>
+    <div class="admission-dashboard-primary">
+        <?php include __DIR__ . '/../admissions_pipeline.php'; ?>
+        <?php include __DIR__ . '/../admissions_admit_card_summary.php'; ?>
+    </div>
+
+    <div class="admission-dashboard-section">
+        <?php include __DIR__ . '/../admissions_review_queue.php'; ?>
+    </div>
+
+    <div class="admission-dashboard-section">
+        <?php include __DIR__ . '/../admissions_program_breakdown.php'; ?>
+    </div>
+<?php endif; ?>

@@ -105,6 +105,8 @@ $fee_structs  = $data['fee_structs'];
 $main_logo    = $data['main_logo'];
 $small_logo   = $data['small_logo'];
 $current_logo = $data['current_logo'];
+$id_card_css_version = getAssetVersion() . '-' . (file_exists(__DIR__ . '/assets/css/id_card_builder.css') ? filemtime(__DIR__ . '/assets/css/id_card_builder.css') : '1');
+$id_card_js_version = getAssetVersion() . '-' . (file_exists(__DIR__ . '/assets/js/id_card_builder.js') ? filemtime(__DIR__ . '/assets/js/id_card_builder.js') : '1');
 
 if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -114,13 +116,13 @@ if (!$isAjax): ?>
     <title>Student ID Card Designer | Admin</title>
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
-    <link rel="stylesheet" href="assets/css/id_card_builder.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/id_card_builder.css?v=<?php echo htmlspecialchars($id_card_css_version, ENT_QUOTES, 'UTF-8'); ?>">
 </head>
 <body>
 <?php else: ?>
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
-    <link rel="stylesheet" href="assets/css/id_card_builder.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/id_card_builder.css?v=<?php echo htmlspecialchars($id_card_css_version, ENT_QUOTES, 'UTF-8'); ?>">
 <?php endif; ?>
 
 <div class="sa-module-page id-builder-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
@@ -140,7 +142,7 @@ if (!$isAjax): ?>
 </div>
 
 <style nonce="<?= CSP_NONCE ?>" id="idCardPreviewTheme"></style>
-<script src="assets/js/id_card_builder.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script src="assets/js/id_card_builder.js?v=<?php echo htmlspecialchars($id_card_js_version, ENT_QUOTES, 'UTF-8'); ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

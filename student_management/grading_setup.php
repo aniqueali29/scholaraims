@@ -19,12 +19,12 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax);
 $institution    = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-if ($_SESSION['role'] !== 'admin') {
+if (!checkPermission('grading')) {
     if ($isAjax) {
         http_response_code(403);
-        exit(json_encode(['status' => 'error', 'message' => 'Access Denied. Admins only.']));
+        exit(json_encode(['status' => 'error', 'message' => 'Access Denied. Assessment Setup permission is required.']));
     }
-    $_SESSION['error_message'] = "Access Denied. Grading setup is restricted to administrators.";
+    $_SESSION['error_message'] = "Access Denied. Assessment Setup permission is required.";
     header("Location: dashboard_home.php");
     exit;
 }

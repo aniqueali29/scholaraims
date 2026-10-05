@@ -39,7 +39,7 @@ $userEmail = $_SESSION['email'] ?? '';
 $userRole = $_SESSION['role'] ?? '';
 
 // RBAC Permission Check
-$can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices') || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
+$can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices') || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
 if (!$can_manage_finance) {
     if ($isAjax) {
         header('Content-Type: application/json');

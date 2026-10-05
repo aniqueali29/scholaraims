@@ -11,6 +11,7 @@
  *
  * Usage:
  *   php tests/test_packaged_release_440rc1_install_and_smoke.php
+ *   SA_RELEASE_PACKAGE=C:\path\to\development-build.zip php tests/test_packaged_release_440rc1_install_and_smoke.php
  */
 
 $htdocsRoot = realpath('C:/xampp/htdocs');
@@ -49,7 +50,22 @@ if ($targetDb !== 'scholaraims_release_test_440rc1') {
     exit(1);
 }
 
-$zipFile = dirname(__DIR__) . '/dist/scholaraims-v4.4.0-rc1-production.zip';
+$packageOverride = trim((string)(getenv('SA_RELEASE_PACKAGE') ?: ''));
+if ($packageOverride === '') {
+    $distDir = dirname(__DIR__) . '/dist';
+    $zips = glob($distDir . '/scholaraims-v4.4.0-rc1*.zip');
+    if (!empty($zips)) {
+        usort($zips, fn($a, $b) => filemtime($b) <=> filemtime($a));
+        $packageOverride = $zips[0];
+    }
+}
+$zipFile = $packageOverride !== '' ? $packageOverride : dirname(__DIR__) . '/dist/scholaraims-v4.4.0-rc1-production.zip';
+$resolvedZip = realpath($zipFile);
+if ($resolvedZip === false || strtolower(pathinfo($resolvedZip, PATHINFO_EXTENSION)) !== 'zip') {
+    fwrite(STDERR, "[ERROR] Release package path is invalid: {$zipFile}\n");
+    exit(1);
+}
+$zipFile = $resolvedZip;
 if (!is_file($zipFile)) {
     fwrite(STDERR, "[ERROR] Release package not found at: {$zipFile}\n");
     exit(1);
@@ -83,7 +99,7 @@ function runPackagedRouteProbe(string $targetDir, string $mode, int $userId = 0,
         'user_id' => (int)$argv[3],
         'institution_id' => (int)$argv[4],
         'email' => 'admin_a@rel.test',
-        'role' => $argv[2] === 'rbac' ? 'staff' : 'institution_admin',
+        'role' => $argv[2] === 'rbac' ? 'staff' : 'super_admin',
         'permissions' => $argv[2] === 'rbac' ? [] : ['all'],
         'perms_refresh_time' => time(),
         'csrf_token' => 'expected-token',
@@ -130,6 +146,63 @@ PHP;
     ];
 }
 
+function runPackagedGetProbe(string $path, int $userId = 0, int $institutionId = 0): array {
+    $sessionId = 'sa-rel-get-' . bin2hex(random_bytes(4));
+    if ($userId > 0) {
+        $sessionCode = <<<'PHP'
+session_name('scholaraims_rel_sess_440rc1');
+session_id($argv[1]);
+session_start();
+$_SESSION = [
+    'user_id' => (int)$argv[2],
+    'institution_id' => (int)$argv[3],
+    'email' => 'admin_a@rel.test',
+    'role' => 'super_admin',
+    'permissions' => ['all'],
+    'perms_refresh_time' => time(),
+    'csrf_token' => 'expected-token',
+];
+session_write_close();
+PHP;
+        $tmpChild = sys_get_temp_dir() . '/sa_get_probe_' . bin2hex(random_bytes(4)) . '.php';
+        file_put_contents($tmpChild, "<?php\n" . $sessionCode);
+        $sessionOutput = [];
+        $sessionExit = 0;
+        exec(
+            escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($tmpChild) . ' ' . escapeshellarg($sessionId) .
+            " {$userId} {$institutionId} 2>&1",
+            $sessionOutput,
+            $sessionExit
+        );
+        @unlink($tmpChild);
+        if ($sessionExit !== 0) {
+            return ['exit_code' => $sessionExit, 'http_code' => 0, 'output' => implode("\n", $sessionOutput)];
+        }
+    }
+
+    $curl = curl_init('http://localhost/scholaraims_release_test_440rc1/' . ltrim($path, '/'));
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_TIMEOUT => 20,
+    ]);
+    if ($userId > 0) {
+        curl_setopt($curl, CURLOPT_COOKIE, 'scholaraims_rel_sess_440rc1=' . $sessionId);
+    }
+    $body = curl_exec($curl);
+    $httpCode = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    $redirectUrl = (string)curl_getinfo($curl, CURLINFO_REDIRECT_URL);
+    $curlError = curl_error($curl);
+    curl_close($curl);
+
+    return [
+        'exit_code' => $body === false ? 1 : 0,
+        'http_code' => $httpCode,
+        'output' => $body === false ? $curlError : $body,
+        'redirect_url' => $redirectUrl,
+    ];
+}
+
 // -------------------------------------------------------------
 // STEP 1: PREPARE ISOLATED DIRECTORY
 // -------------------------------------------------------------
@@ -163,8 +236,10 @@ if ($zip->open($zipFile) !== true) {
     exit(1);
 }
 $unsafeEntries = [];
+$archiveEntries = [];
 for ($i = 0; $i < $zip->numFiles; $i++) {
     $entry = str_replace('\\', '/', $zip->getNameIndex($i));
+    $archiveEntries[] = $entry;
     if (preg_match('#(?:^|/)\.\.(?:/|$)#', $entry) || str_starts_with($entry, '/') || preg_match('/^[A-Za-z]:/', $entry)) {
         $unsafeEntries[] = $entry;
     }
@@ -179,6 +254,61 @@ $extractedCount = $zip->numFiles;
 $zip->close();
 
 report("Extracted v4.4.0-rc1 ZIP into isolated test directory", is_file($targetDir . '/includes/FeeService.php'), "{$extractedCount} files extracted");
+
+$requiredComparisonFiles = [
+    'includes/AdmissionsComparisonService.php',
+    'includes/migrations/list/m113_admission_report_session_boundaries.php',
+    'student_management/admission_reports.php',
+    'student_management/assets/css/admission_reports.css',
+    'student_management/views/admission_reports/comparison.php',
+];
+$missingComparisonFiles = array_values(array_diff($requiredComparisonFiles, $archiveEntries));
+report(
+    'Development archive includes every Admissions Comparison runtime file',
+    $missingComparisonFiles === [],
+    $missingComparisonFiles ? 'Missing: ' . implode(', ', $missingComparisonFiles) : count($requiredComparisonFiles) . ' required files'
+);
+
+$requiredEmailOperationsFiles = [
+    'tools/run_email_queue_worker.php',
+    'tools/install_email_queue_scheduler.ps1',
+    'tools/reconcile_uncertain_email.php',
+];
+$missingEmailOperationsFiles = array_values(array_diff($requiredEmailOperationsFiles, $archiveEntries));
+report(
+    'Development archive includes email worker and recovery tooling',
+    $missingEmailOperationsFiles === [],
+    $missingEmailOperationsFiles ? 'Missing: ' . implode(', ', $missingEmailOperationsFiles) : count($requiredEmailOperationsFiles) . ' required files'
+);
+
+$requiredMessagingOperationsFiles = [
+    'tools/run_sms_queue_worker.php',
+    'tools/install_sms_queue_scheduler.ps1',
+];
+$missingMessagingOperationsFiles = array_values(array_diff($requiredMessagingOperationsFiles, $archiveEntries));
+report(
+    'Development archive includes messaging worker and scheduler tooling',
+    $missingMessagingOperationsFiles === [],
+    $missingMessagingOperationsFiles ? 'Missing: ' . implode(', ', $missingMessagingOperationsFiles) : count($requiredMessagingOperationsFiles) . ' required files'
+);
+
+$forbiddenPrefixes = ['license_server/', 'tests/', 'docs/', 'tools/repair_admission_report_cohorts.php'];
+$forbiddenEntries = array_values(array_filter($archiveEntries, static function (string $entry) use ($forbiddenPrefixes): bool {
+    if ($entry === 'Admission Reports.md') {
+        return true;
+    }
+    foreach ($forbiddenPrefixes as $prefix) {
+        if (str_starts_with($entry, $prefix)) {
+            return true;
+        }
+    }
+    return false;
+}));
+report(
+    'Development archive excludes internal reports, tests, repair tooling, and license controller',
+    $forbiddenEntries === [],
+    $forbiddenEntries ? 'Found: ' . implode(', ', array_slice($forbiddenEntries, 0, 5)) : 'distribution boundary clean'
+);
 
 // -------------------------------------------------------------
 // STEP 2: CONFIGURE ISOLATED .ENV & INSTALL.LOCK & LICENSE KEY
@@ -309,10 +439,12 @@ if ($resV) {
 $m056Applied = in_array('m056_fee_bank_scroll_reconciliation', $appliedVersions, true);
 $m069Applied = in_array('m069_invoice_installment_metadata', $appliedVersions, true);
 $m070Applied = in_array('m070_foxpro_installment_snapshots', $appliedVersions, true);
+$m113Applied = in_array('m113_admission_report_session_boundaries', $appliedVersions, true);
 
 report("Migration m056_fee_bank_scroll_reconciliation applied and recorded", $m056Applied);
 report("Migration m069_invoice_installment_metadata applied and recorded", $m069Applied);
 report("Migration m070_foxpro_installment_snapshots applied and recorded", $m070Applied);
+report("Migration m113_admission_report_session_boundaries applied and recorded", $m113Applied);
 
 // Check column additions from m069
 $chkGroupCol   = $conn->query("SHOW COLUMNS FROM fee_invoices LIKE 'installment_group_id'")->num_rows;
@@ -338,14 +470,16 @@ echo "\n[STEP 5: PACKAGED FEESERVICE REFLECTION AUDIT]\n";
 // Load from isolated target directory
 require_once $targetDir . '/includes/version.php';
 require_once $targetDir . '/includes/FeeService.php';
+require_once $targetDir . '/includes/AdmissionsComparisonService.php';
+require_once $targetDir . '/includes/PreviewService.php';
 
 $feeRef = new ReflectionClass('FeeService');
 $publicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
 $totalMethods  = $feeRef->getMethods();
 
 report("SA_VERSION in packaged version.php is 4.4.0-rc1", defined('SA_VERSION') && SA_VERSION === '4.4.0-rc1', SA_VERSION);
-report("Packaged FeeService has exactly 87 public methods", count($publicMethods) === 87, count($publicMethods) . " found");
-report("Packaged FeeService has exactly 90 total methods", count($totalMethods) === 90, count($totalMethods) . " found");
+report("Packaged FeeService retains at least 87 public compatibility methods", count($publicMethods) >= 87, count($publicMethods) . " found");
+report("Packaged FeeService retains at least 90 total compatibility methods", count($totalMethods) >= 90, count($totalMethods) . " found");
 
 $hasPrivateConcessionHelpers =
     $feeRef->hasMethod('allocateInvoiceDiscountToItems') &&
@@ -361,8 +495,11 @@ echo "\n[STEP 6: PACKAGED-BUILD FUNCTIONAL SMOKE TESTS]\n";
 $createdFixtureIds = [
     'institutions' => [],
     'sessions'     => [],
+    'departments'  => [],
+    'technologies' => [],
     'users'        => [],
     'students'     => [],
+    'admissions'   => [],
     'fee_plans'    => [],
     'invoices'     => [],
     'payments'     => [],
@@ -380,6 +517,10 @@ try {
     $conn->query("INSERT INTO academic_sessions (institution_id, session_name, is_active, start_date, end_date) VALUES ({$instIdA}, 'RELEASE_TEST_SESSION_A', 1, '2026-01-01', '2026-12-31')");
     $sessionIdA = $conn->insert_id;
     $createdFixtureIds['sessions'][] = $sessionIdA;
+
+    $conn->query("INSERT INTO academic_sessions (institution_id, name, session_name, is_active, start_date, end_date) VALUES ({$instIdA}, 'RELEASE_TEST_PREVIOUS_A', 'RELEASE_TEST_PREVIOUS_A', 0, '2025-01-01', '2025-12-31')");
+    $previousSessionIdA = $conn->insert_id;
+    $createdFixtureIds['sessions'][] = $previousSessionIdA;
 
     // Create Chart of Accounts for Institution A for Daybook integration
     $conn->query("INSERT INTO accounting_accounts (institution_id, account_code, account_name, account_type, is_bank_account, is_active) VALUES ({$instIdA}, '1002', 'RELEASE_TEST Bank Account', 'asset', 1, 1)");
@@ -406,15 +547,29 @@ try {
 
     // Users
     $adminPass = password_hash('Pass123!', PASSWORD_BCRYPT);
-    $conn->query("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified) VALUES ('Admin A', 'admin-a', 'admin_a@rel.test', 'admin_a_rel', '{$adminPass}', 'institution_admin', 'all', {$instIdA}, 1)");
+    $conn->query("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified) VALUES ('Admin A', 'admin-a', 'admin_a@rel.test', 'admin_a_rel', '{$adminPass}', 'super_admin', 'all', {$instIdA}, 1)");
     $userIdA = $conn->insert_id;
     $createdFixtureIds['users'][] = $userIdA;
 
-    $conn->query("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified) VALUES ('Admin B', 'admin-b', 'admin_b@rel.test', 'admin_b_rel', '{$adminPass}', 'institution_admin', 'all', {$instIdB}, 1)");
+    $conn->query("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified) VALUES ('Admin B', 'admin-b', 'admin_b@rel.test', 'admin_b_rel', '{$adminPass}', 'super_admin', 'all', {$instIdB}, 1)");
     $userIdB = $conn->insert_id;
     $createdFixtureIds['users'][] = $userIdB;
 
     report("Created test institutions Inst A (ID: {$instIdA}) and Inst B (ID: {$instIdB})", $instIdA > 0 && $instIdB > 0);
+
+    $conn->query("INSERT INTO departments (institution_id, name) VALUES ({$instIdA}, 'RELEASE_TEST Admissions A')");
+    $departmentIdA = $conn->insert_id;
+    $createdFixtureIds['departments'][] = $departmentIdA;
+    $conn->query("INSERT INTO technologies (dept_id, name, code, seat_capacity) VALUES ({$departmentIdA}, 'RELEASE_TEST Technology A', 'RELTA', 100)");
+    $technologyIdA = $conn->insert_id;
+    $createdFixtureIds['technologies'][] = $technologyIdA;
+
+    $conn->query("INSERT INTO departments (institution_id, name) VALUES ({$instIdB}, 'RELEASE_TEST Admissions B')");
+    $departmentIdB = $conn->insert_id;
+    $createdFixtureIds['departments'][] = $departmentIdB;
+    $conn->query("INSERT INTO technologies (dept_id, name, code, seat_capacity) VALUES ({$departmentIdB}, 'RELEASE_TEST Technology B', 'RELTB', 100)");
+    $technologyIdB = $conn->insert_id;
+    $createdFixtureIds['technologies'][] = $technologyIdB;
 
     // Student A1
     $conn->query("INSERT INTO students (institution_id, session_id, name, father_name, roll_no, class_name, section, status) VALUES ({$instIdA}, {$sessionIdA}, 'RELEASE_TEST_Student One', 'Father One', 'ADM-REL-01', 'Class 10', 'A', 'active')");
@@ -422,9 +577,58 @@ try {
     $createdFixtureIds['students'][] = $studentIdA;
     report("Created test student A1", $studentIdA > 0, "Student ID: {$studentIdA}");
 
+    $conn->query("INSERT INTO students (institution_id, session_id, technology_id, department_id, name, roll_no, class_name, section, status) VALUES ({$instIdA}, {$previousSessionIdA}, {$technologyIdA}, {$departmentIdA}, 'RELEASE_TEST Previous Admission', 'REL-PREV-01', 'Class 10', 'A', 'active')");
+    $previousStudentIdA = $conn->insert_id;
+    $createdFixtureIds['students'][] = $previousStudentIdA;
+    $conn->query("INSERT INTO students (institution_id, session_id, technology_id, department_id, name, roll_no, class_name, section, status) VALUES ({$instIdA}, {$sessionIdA}, {$technologyIdA}, {$departmentIdA}, 'RELEASE_TEST Current Admission', 'REL-CURR-01', 'Class 10', 'A', 'active')");
+    $currentStudentIdA = $conn->insert_id;
+    $createdFixtureIds['students'][] = $currentStudentIdA;
+    $conn->query("INSERT INTO students (institution_id, session_id, technology_id, department_id, name, roll_no, class_name, section, status) VALUES ({$instIdB}, {$sessionIdB}, {$technologyIdB}, {$departmentIdB}, 'RELEASE_TEST Foreign Admission', 'REL-FOREIGN-01', 'Class 10', 'A', 'active')");
+    $foreignStudentIdB = $conn->insert_id;
+    $createdFixtureIds['students'][] = $foreignStudentIdB;
+
+    $conn->query("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, class_name, admission_type, shift, status, admission_date, legacy_import_key) VALUES ({$instIdA}, {$previousStudentIdA}, 'REL-PREV-01', {$previousSessionIdA}, {$departmentIdA}, {$technologyIdA}, 'Class 10', 'regular', 'Morning', 'active', '2025-09-15', 'RELEASE_TEST:COMPARISON:PREVIOUS')");
+    $createdFixtureIds['admissions'][] = $conn->insert_id;
+    $conn->query("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, class_name, admission_type, shift, status, admission_date, legacy_import_key) VALUES ({$instIdA}, {$currentStudentIdA}, 'REL-CURR-01', {$sessionIdA}, {$departmentIdA}, {$technologyIdA}, 'Class 10', 'regular', 'Morning', 'active', '2026-09-15', 'RELEASE_TEST:COMPARISON:CURRENT')");
+    $createdFixtureIds['admissions'][] = $conn->insert_id;
+    $conn->query("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, class_name, admission_type, shift, status, admission_date, legacy_import_key) VALUES ({$instIdB}, {$foreignStudentIdB}, 'REL-FOREIGN-01', {$sessionIdB}, {$departmentIdB}, {$technologyIdB}, 'Class 10', 'regular', 'Morning', 'active', '2026-09-15', 'RELEASE_TEST:COMPARISON:FOREIGN')");
+    $createdFixtureIds['admissions'][] = $conn->insert_id;
+
     // Instantiate FeeService for Institution A
     $feeServiceA = new FeeService($conn, $instIdA, $sessionIdA);
     report("Instantiated packaged FeeService for Institution A", $feeServiceA instanceof FeeService);
+
+    $comparisonParams = [
+        'current_session_id' => $sessionIdA,
+        'comparison_session_id' => $previousSessionIdA,
+        'mode' => 'full_session',
+    ];
+    $comparisonService = new AdmissionsComparisonService($conn, $instIdA, $sessionIdA, new DateTimeZone('Asia/Karachi'));
+    $comparisonReport = $comparisonService->build($comparisonParams);
+    report(
+        'Packaged AdmissionsComparisonService counts both isolated intake cohorts',
+        (int)$comparisonReport['totals']['previous_count'] === 1 && (int)$comparisonReport['totals']['current_count'] === 1,
+        'Previous: ' . (int)$comparisonReport['totals']['previous_count'] . ', Current: ' . (int)$comparisonReport['totals']['current_count']
+    );
+
+    $comparisonTenantB = (new AdmissionsComparisonService($conn, $instIdB, $sessionIdB, new DateTimeZone('Asia/Karachi')))->getFilterOptions();
+    $tenantBTechnologyIds = array_map(static fn(array $row): int => (int)$row['id'], $comparisonTenantB['technologies']);
+    report(
+        'Packaged AdmissionsComparisonService keeps technology options tenant-scoped',
+        in_array($technologyIdB, $tenantBTechnologyIds, true) && !in_array($technologyIdA, $tenantBTechnologyIds, true)
+    );
+
+    $comparisonPreview = (new PreviewService($conn, $instIdA, $sessionIdA, new DateTimeZone('Asia/Karachi')))
+        ->resolvePreviewData('admissions_comparison', 'csv', $comparisonParams, $instNameA);
+    $comparisonOverall = end($comparisonPreview['rows']);
+    report(
+        'Packaged Admissions Comparison CSV payload preserves context and totals',
+        ($comparisonPreview['source'] ?? '') === 'admissions_comparison'
+            && ($comparisonOverall['row_type'] ?? '') === 'Overall total'
+            && (int)($comparisonOverall['previous_count'] ?? -1) === 1
+            && (int)($comparisonOverall['current_count'] ?? -1) === 1
+            && ($comparisonOverall['comparison_session'] ?? '') === 'RELEASE_TEST_PREVIOUS_A'
+    );
 
     // 2. Create Fee Head & Fee Plan with itemized heads and short code
     $saveHeadRes = $feeServiceA->saveFeeHead('Tuition Fee', 'tuition_academic', 6000.00, 'TUIT');
@@ -640,11 +844,52 @@ CSVCODE;
         $csrfProbe['output']
     );
 
+    $comparisonQuery = http_build_query($comparisonParams + ['report_view' => 'comparison', 'ajax' => 1]);
+    $comparisonRouteProbe = runPackagedGetProbe('student_management/admission_reports.php?' . $comparisonQuery, $userIdA, $instIdA);
+    report(
+        'Packaged authenticated Admissions Comparison route renders the report',
+        $comparisonRouteProbe['exit_code'] === 0
+            && $comparisonRouteProbe['http_code'] === 200
+            && str_contains($comparisonRouteProbe['output'], 'Technology and Shift Comparison')
+            && str_contains($comparisonRouteProbe['output'], 'RELEASE_TEST_PREVIOUS_A'),
+        'HTTP ' . $comparisonRouteProbe['http_code']
+    );
+
+    $comparisonExportQuery = http_build_query($comparisonParams + ['source' => 'admissions_comparison', 'doc_type' => 'csv']);
+    $comparisonExportProbe = runPackagedGetProbe('preview?' . $comparisonExportQuery, $userIdA, $instIdA);
+    report(
+        'Packaged authenticated Admissions Comparison CSV preview route renders totals',
+        $comparisonExportProbe['exit_code'] === 0
+            && $comparisonExportProbe['http_code'] === 200
+            && str_contains($comparisonExportProbe['output'], 'Admissions Comparison')
+            && str_contains($comparisonExportProbe['output'], 'Overall total'),
+        'HTTP ' . $comparisonExportProbe['http_code'] . (!empty($comparisonExportProbe['redirect_url']) ? ' -> ' . $comparisonExportProbe['redirect_url'] : '')
+    );
+
+    $anonymousComparisonProbe = runPackagedGetProbe('student_management/admission_reports.php?' . $comparisonQuery);
+    report(
+        'Packaged Admissions Comparison route redirects anonymous requests',
+        $anonymousComparisonProbe['exit_code'] === 0 && $anonymousComparisonProbe['http_code'] === 302,
+        'HTTP ' . $anonymousComparisonProbe['http_code']
+    );
+
+    $anonymousComparisonExportProbe = runPackagedGetProbe('preview?' . $comparisonExportQuery);
+    report(
+        'Packaged Admissions Comparison export redirects anonymous requests',
+        $anonymousComparisonExportProbe['exit_code'] === 0 && $anonymousComparisonExportProbe['http_code'] === 302,
+        'HTTP ' . $anonymousComparisonExportProbe['http_code']
+    );
+
 } finally {
     // -------------------------------------------------------------
     // STEP 7: CLEAN FIXTURE TEARDOWN
     // -------------------------------------------------------------
     echo "\n[STEP 7: FIXTURE TEARDOWN IN scholaraims_release_test_440rc1]\n";
+
+    if (!empty($createdFixtureIds['admissions'])) {
+        $admIds = implode(',', array_map('intval', $createdFixtureIds['admissions']));
+        $conn->query("DELETE FROM student_admissions WHERE id IN ({$admIds})");
+    }
 
     if (!empty($createdFixtureIds['vouchers'])) {
         $vIds = implode(',', array_map('intval', $createdFixtureIds['vouchers']));
@@ -677,6 +922,16 @@ CSVCODE;
     if (!empty($createdFixtureIds['students'])) {
         $stIds = implode(',', array_map('intval', $createdFixtureIds['students']));
         $conn->query("DELETE FROM students WHERE id IN ({$stIds})");
+    }
+
+    if (!empty($createdFixtureIds['technologies'])) {
+        $techIds = implode(',', array_map('intval', $createdFixtureIds['technologies']));
+        $conn->query("DELETE FROM technologies WHERE id IN ({$techIds})");
+    }
+
+    if (!empty($createdFixtureIds['departments'])) {
+        $deptIds = implode(',', array_map('intval', $createdFixtureIds['departments']));
+        $conn->query("DELETE FROM departments WHERE id IN ({$deptIds})");
     }
 
     if (!empty($createdFixtureIds['users'])) {

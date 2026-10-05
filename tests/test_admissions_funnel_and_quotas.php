@@ -71,6 +71,7 @@ try {
         }
     }
     assert($foundTech !== null && (int)$foundTech['seat_capacity'] === 2, "DepartmentService did not return correct seat_capacity");
+    assert((int)$foundTech['occupancy'] === 0 && (int)$foundTech['available_seats'] === 2, "DepartmentService capacity snapshot does not match the authoritative service");
     echo "[PASS] DepartmentService returns seat_capacity = 2\n";
 
     // 3. Initial Program Seat Quota check
@@ -182,17 +183,19 @@ try {
     $prep = $admissionsService->prepareEnrollment($createdSubIds[0], $createdSessionId);
     assert($prep['success'] === true, "prepareEnrollment failed");
     assert((int)$prep['tech_id'] === $createdTechId, "Expected technology auto-matched to $createdTechId");
+    assert(is_array($prep['applicant_identity'] ?? null), "prepareEnrollment must return a canonical applicant identity payload");
     echo "[PASS] prepareEnrollment() correctly matched program and session\n";
 
     // Complete enrollment for Applicant 1
     $enrollData = [
         'submission_id' => $createdSubIds[0],
         'full_name'     => 'DEV_TEST Student 1',
-        'roll_no'       => 'DEV_TEST_ROLL_1_' . time(),
+        'roll_no'       => '',
         'session_id'    => $createdSessionId,
         'department_id' => $createdDeptId,
         'technology_id' => $createdTechId,
         'class_name'    => '1st Year',
+        'section'       => 'A',
         'gender'        => 'male',
         'email'         => 'dev_test_s1_' . time() . '@test.com'
     ];
@@ -217,6 +220,19 @@ try {
     assert($funnel['stages']['approved'] === 3, "Expected 3 approved, got " . $funnel['stages']['approved']);
     assert($funnel['stages']['enrolled'] === 1, "Expected 1 enrolled, got " . $funnel['stages']['enrolled']);
     assert((float)$funnel['conversions']['approved_to_enrolled'] > 0, "Expected positive yield conversion");
+    $funnelProgram = array_values(array_filter(
+        $funnel['program_breakdown'],
+        fn($row) => (int)$row['technology_id'] === $createdTechId
+    ))[0] ?? null;
+    $authoritativeCapacity = (new ProgramCapacityService($conn, $institutionId, $createdSessionId))
+        ->getProgramCapacity($createdTechId, $createdSessionId);
+    assert($funnelProgram !== null, 'Admissions funnel omitted the test program');
+    foreach (['seat_capacity', 'enrolled_count', 'reserved_count', 'occupancy', 'available_seats'] as $capacityField) {
+        assert(
+            (int)$funnelProgram[$capacityField] === (int)$authoritativeCapacity[$capacityField],
+            "Admissions funnel {$capacityField} diverged from ProgramCapacityService"
+        );
+    }
     assert(!empty($funnel['program_breakdown']), "Expected program breakdown array");
     echo "[PASS] Funnel analytics aggregation and yield calculations verified\n";
 

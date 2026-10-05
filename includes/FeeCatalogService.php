@@ -10,6 +10,7 @@
  */
 
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/AcademicClassService.php';
 
 class FeeCatalogService {
     private mysqli $conn;
@@ -294,6 +295,13 @@ class FeeCatalogService {
         if (!in_array($frequency, ['monthly', 'yearly', 'one-time'], true)) {
             return ['status' => 'error', 'message' => 'Invalid frequency'];
         }
+        if ($className !== null && trim($className) !== '') {
+            $classResolution = (new AcademicClassService($this->conn, $this->institutionId))->resolveForWrite($className);
+            if (!$classResolution['valid']) {
+                return ['status' => 'error', 'message' => $classResolution['message']];
+            }
+            $className = $classResolution['class_name'];
+        }
 
         $this->conn->begin_transaction();
         try {
@@ -331,6 +339,13 @@ class FeeCatalogService {
         if ($amount <= 0 || $amount > 10000000) return ['status' => 'error', 'message' => 'Amount must be between 0 and 10,000,000'];
         $frequency = $frequency === 'one_time' ? 'one-time' : $frequency;
         if (!in_array($frequency, ['monthly', 'yearly', 'one-time'], true)) return ['status' => 'error', 'message' => 'Invalid frequency'];
+        if ($className !== null && trim($className) !== '') {
+            $classResolution = (new AcademicClassService($this->conn, $this->institutionId))->resolveForWrite($className);
+            if (!$classResolution['valid']) {
+                return ['status' => 'error', 'message' => $classResolution['message']];
+            }
+            $className = $classResolution['class_name'];
+        }
 
         $this->conn->begin_transaction();
         try {

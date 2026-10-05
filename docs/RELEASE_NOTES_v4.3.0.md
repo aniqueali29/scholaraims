@@ -18,8 +18,7 @@ ScholarAIMS v4.3.0 is a major stabilization and enterprise-hardening release del
 
 ### Automated Database Migration Runner (`tools/run_database_migrations.php`)
 - Introduces an automated CLI migration runner supporting `--database=<name>` for zero-downtime upgrades and upgrade-copy testing.
-- Tracks applied SQL migrations in `schema_migrations` with transaction atomicity and idempotent re-execution.
-- Executes modular PHP migrations (`includes/migrations/list/`) automatically.
+- Executes and tracks modular PHP migrations from the canonical `includes/migrations/list/` pipeline.
 
 ### Path Containment & Asset Boundary Hardening (`includes/app_context.php`)
 - Replaced fragmented path validation with a unified `resolveSafeBrandingAssetPath()` helper.
@@ -42,10 +41,8 @@ ScholarAIMS v4.3.0 is a major stabilization and enterprise-hardening release del
 
 ## 3. Database Schema Changes & Indexes
 
-### Added SQL Migrations (`migrations/`)
-- `2026_08_14_add_composite_performance_indexes.sql`:
-  - Adds high-performance composite indexes on `attendance`, `timetables`, and `performance` tables.
-  - Adds tracking table `schema_migrations` (`migration`, `applied_at`).
+### Added Database Migrations
+- The original raw SQL index migrations were later consolidated into the canonical modular migration pipeline by `m135_consolidate_legacy_sql_migrations.php`.
 
 ---
 
@@ -68,8 +65,7 @@ ScholarAIMS v4.3.0 is a major stabilization and enterprise-hardening release del
    ```
 3. Verify output confirms:
    ```text
-   Raw SQL migrations are already up to date.
-   Modular PHP schema migrations are already up to date.
+    Modular PHP schema migrations are already up to date.
    ```
 4. Clear browser caches or verify asset cache busting (`?v=20260902_v3`).
 

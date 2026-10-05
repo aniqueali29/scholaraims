@@ -87,7 +87,13 @@ class StudentFeePlanService {
      * Strictly validates assignments against tenant boundaries.
      * Rejects any cross-tenant fee_plan_id (fail-closed).
      */
-    public function validateAssignments(array $assignments): array {
+    public function validateAssignments(
+        array $assignments,
+        ?int $sessionId = null,
+        ?int $departmentId = null,
+        ?int $technologyId = null,
+        ?string $className = null
+    ): array {
         if (empty($assignments)) {
             return ['valid' => true, 'assignments' => []];
         }
@@ -102,8 +108,14 @@ class StudentFeePlanService {
         $placeholders = implode(',', array_fill(0, count($planIds), '?'));
         $types = str_repeat('i', count($planIds)) . 'i';
         $params = array_merge($planIds, [$this->institutionId]);
+        $sessionSql = '';
+        if ($sessionId !== null && $sessionId > 0) {
+            $sessionSql = ' AND (session_id IS NULL OR session_id = ?)';
+            $types .= 'i';
+            $params[] = $sessionId;
+        }
 
-        $stmt = $this->conn->prepare("SELECT id, name, plan_type, total_amount FROM fee_plans WHERE id IN ($placeholders) AND institution_id = ? AND is_active = 1");
+        $stmt = $this->conn->prepare("SELECT id, name, plan_type, total_amount, applies_to_class, department_id, technology_id, session_id FROM fee_plans WHERE id IN ($placeholders) AND institution_id = ? AND is_active = 1{$sessionSql}");
         if (!$stmt) {
             return ['valid' => false, 'message' => 'Database error during fee package validation.'];
         }
@@ -121,8 +133,58 @@ class StudentFeePlanService {
         // Cross-tenant or invalid plan check
         foreach ($planIds as $pid) {
             if (!isset($foundPlans[$pid])) {
-                return ['valid' => false, 'message' => 'Invalid fee package selected. One or more packages are inactive or do not belong to this institution.'];
+                return ['valid' => false, 'message' => 'Invalid fee package selected. One or more packages are inactive, belong to another institution, or do not match the academic session.'];
             }
+
+            $plan = $foundPlans[$pid];
+            if ($departmentId !== null && !empty($plan['department_id']) && (int)$plan['department_id'] !== $departmentId) {
+                return ['valid' => false, 'message' => 'The selected fee package does not apply to this department.'];
+            }
+            if ($technologyId !== null && !empty($plan['technology_id']) && (int)$plan['technology_id'] !== $technologyId) {
+                return ['valid' => false, 'message' => 'The selected fee package does not apply to this technology/program.'];
+            }
+            if ($className !== null && trim($className) !== '' && !empty($plan['applies_to_class']) && strcasecmp(trim((string)$plan['applies_to_class']), trim($className)) !== 0) {
+                return ['valid' => false, 'message' => 'The selected fee package does not apply to this class.'];
+            }
+        }
+
+        if ($technologyId !== null && $technologyId > 0) {
+            $specificStmt = $this->conn->prepare("
+                SELECT id, name
+                FROM fee_plans
+                WHERE institution_id = ?
+                  AND is_active = 1
+                  AND plan_type = ?
+                  AND technology_id = ?
+                  AND (department_id IS NULL OR department_id = ?)
+                  AND (session_id IS NULL OR session_id = ?)
+                  AND (applies_to_class IS NULL OR applies_to_class = '' OR applies_to_class = ?)
+                LIMIT 1
+            ");
+            if (!$specificStmt) {
+                return ['valid' => false, 'message' => 'Database error during technology-specific fee package validation.'];
+            }
+            foreach ($planIds as $pid) {
+                $plan = $foundPlans[$pid];
+                if (!empty($plan['technology_id'])) {
+                    continue;
+                }
+                $planType = (string)$plan['plan_type'];
+                $effectiveDepartmentId = (int)($departmentId ?? 0);
+                $effectiveSessionId = (int)($sessionId ?? 0);
+                $effectiveClassName = trim((string)$className);
+                $specificStmt->bind_param('isiiis', $this->institutionId, $planType, $technologyId, $effectiveDepartmentId, $effectiveSessionId, $effectiveClassName);
+                $specificStmt->execute();
+                $specificPlan = $specificStmt->get_result()->fetch_assoc();
+                if ($specificPlan) {
+                    $specificStmt->close();
+                    return [
+                        'valid' => false,
+                        'message' => 'A technology-specific fee package is configured for this admission. Select "' . (string)$specificPlan['name'] . '" instead of the generic package.'
+                    ];
+                }
+            }
+            $specificStmt->close();
         }
 
         // Strict duplicate fee_plan_id rejection
@@ -770,7 +832,14 @@ class StudentFeePlanService {
         $stmt = $this->conn->prepare("SELECT fi.id, fi.consumer_number, fi.title, fi.total_amount, fi.due_date, fi.token, s.name, s.roll_no, COALESCE(NULLIF(u.email, ''), s.email) AS student_email
                                       FROM fee_invoices fi
                                       JOIN students s ON fi.student_id = s.id AND s.institution_id = fi.institution_id
-                                      LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username) AND u.institution_id = fi.institution_id
+                                      LEFT JOIN users u ON u.id = (
+                                          SELECT u2.id FROM users u2
+                                          WHERE u2.institution_id = fi.institution_id
+                                            AND u2.role = 'student'
+                                            AND u2.username IN (s.username, s.roll_no)
+                                          ORDER BY (u2.username = s.username) DESC, u2.id DESC
+                                          LIMIT 1
+                                      )
                                       WHERE fi.id IN ($placeholders) AND fi.institution_id = ?
                                       ORDER BY fi.due_date ASC, fi.id ASC");
         if (!$stmt) {
@@ -808,7 +877,8 @@ class StudentFeePlanService {
             : EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode($tokens[0] ?? ''));
 
         try {
-            $sent = EmailService::sendFeeInvoice(
+            $delivery = EmailService::sendFeeInvoice(
+                $this->institutionId,
                 $invoices[0]['student_email'],
                 $invoices[0]['name'],
                 implode(' + ', array_unique($titles)),
@@ -817,12 +887,17 @@ class StudentFeePlanService {
                 implode(', ', $ids),
                 $institution['institution_name'] ?? 'Your Institution',
                 $invoices[0]['roll_no'] ?? 'N/A',
-                $invoiceUrl
+                $invoiceUrl,
+                ['business_type' => 'fee_invoice_bundle', 'business_id' => implode(',', array_map('intval', $targetIds))]
             );
-            return $sent ? 1 : 0;
+            if (empty($delivery['accepted'])) {
+                return 0;
+            }
+            return 1;
         } catch (Throwable $e) {
             error_log("Deferred invoice bundle notification failed: " . $e->getMessage());
             return 0;
         }
     }
+
 }

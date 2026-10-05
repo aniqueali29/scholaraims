@@ -306,6 +306,32 @@ body.doc-preview-body {
     line-height: 1.15;
 }
 
+.report-detail-grid {
+    display: grid;
+    gap: 6px 14px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 10px 0 14px;
+}
+
+.report-detail-grid > div {
+    border-bottom: 1px solid #dce4ef;
+    display: grid;
+    gap: 2px;
+    padding: 5px 0;
+}
+
+.report-detail-grid span {
+    color: var(--preview-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.report-detail-grid strong {
+    color: #172033;
+    font-size: 0.78rem;
+}
+
 .text-positive {
     color: #047857 !important;
 }
@@ -318,6 +344,32 @@ body.doc-preview-body {
     border: 1px solid #dce4ef;
     border-radius: 8px;
     overflow: hidden;
+    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-width: thin;
+}
+
+.report-table-card::-webkit-scrollbar,
+.preview-toolbar > .mx-auto::-webkit-scrollbar {
+    height: 6px;
+}
+
+.report-table-card::-webkit-scrollbar-track,
+.preview-toolbar > .mx-auto::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.report-table-card::-webkit-scrollbar-thumb,
+.preview-toolbar > .mx-auto::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+}
+
+.report-table-card::-webkit-scrollbar-thumb:hover,
+.preview-toolbar > .mx-auto::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+    background-clip: padding-box;
 }
 
 .invoice-report-table {
@@ -348,6 +400,21 @@ body.doc-preview-body {
 
 .invoice-report-table tbody tr:nth-child(even) {
     background: #fbfdff;
+}
+
+.preview-source-admissions_comparison .invoice-report-table .report-overall-total {
+    background: #dbeafe;
+    border-top: 2px solid #2563eb;
+    color: #0f2f63;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.preview-source-admissions_comparison .invoice-report-table .report-overall-total td {
+    background: #dbeafe;
+    border-bottom: 0;
+    padding-bottom: 8px;
+    padding-top: 8px;
 }
 
 .invoice-report-table tfoot td {
@@ -411,6 +478,29 @@ body.doc-preview-body {
     justify-content: space-between;
     margin-top: 24px;
     padding-top: 14px;
+}
+
+.report-signatures {
+    break-inside: avoid;
+    display: grid;
+    gap: 28px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 42px 0 12px;
+}
+
+.report-signatures > div {
+    text-align: center;
+}
+
+.report-signatures span {
+    border-top: 1px solid #475569;
+    display: block;
+    margin-bottom: 6px;
+}
+
+.report-signatures strong {
+    font-size: 0.72rem;
+    font-weight: 600;
 }
 
 .csv-preview-container {
@@ -565,6 +655,174 @@ body.doc-preview-body {
     @page {
         margin: 10mm;
         size: landscape;
+    }
+
+    @page admissions-comparison {
+        margin: 5mm;
+        size: A4 landscape;
+    }
+
+    @page admission-workflow {
+        margin: 7mm;
+        size: A4 landscape;
+    }
+
+    .preview-source-admission_workflow .doc-paper-sheet {
+        page: admission-workflow;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table {
+        font-size: 0.58rem;
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table th,
+    .preview-source-admission_workflow .invoice-report-table td {
+        overflow-wrap: anywhere;
+        padding: 3px 4px;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table thead {
+        display: table-header-group;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table tr {
+        break-inside: avoid;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table .col-narrow { width: 4%; }
+    .preview-source-admission_workflow .invoice-report-table .col-reference { width: 10%; }
+    .preview-source-admission_workflow .invoice-report-table .col-candidate { width: 14%; }
+    .preview-source-admission_workflow .invoice-report-table .col-program_shift { width: 17%; }
+    .preview-source-admission_workflow .invoice-report-table .col-stage { width: 13%; }
+    .preview-source-admission_workflow .invoice-report-table .col-payment_state { width: 17%; }
+    .preview-source-admission_workflow .invoice-report-table .col-hold_deadline { width: 15%; }
+    .preview-source-admission_workflow .invoice-report-table .col-next_action { width: 10%; }
+
+    .preview-source-admissions_comparison .doc-paper-sheet {
+        break-inside: avoid;
+        page: admissions-comparison;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-header {
+        gap: 10px;
+        padding-bottom: 4px;
+    }
+
+    .preview-source-admissions_comparison .report-logo {
+        height: 26px;
+        padding: 2px;
+        transform: none;
+        width: 26px;
+    }
+
+    .preview-source-admissions_comparison .report-kicker {
+        font-size: 0.54rem;
+        margin-bottom: 1px;
+    }
+
+    .preview-source-admissions_comparison .report-title {
+        font-size: 1.05rem;
+        line-height: 1.05;
+        margin-bottom: 1px;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-header p,
+    .preview-source-admissions_comparison .report-meta strong {
+        font-size: 0.6rem;
+        line-height: 1.1;
+    }
+
+    .preview-source-admissions_comparison .report-meta {
+        gap: 1px 6px;
+        min-width: 160px;
+        padding-top: 0;
+    }
+
+    .preview-source-admissions_comparison .report-meta span,
+    .preview-source-admissions_comparison .report-detail-grid span,
+    .preview-source-admissions_comparison .report-summary-grid span {
+        font-size: 0.5rem;
+        line-height: 1;
+    }
+
+    .preview-source-admissions_comparison .report-detail-grid {
+        gap: 2px 8px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        margin: 3px 0 4px;
+    }
+
+    .preview-source-admissions_comparison .report-detail-grid > div {
+        gap: 1px;
+        padding: 2px 0;
+    }
+
+    .preview-source-admissions_comparison .report-detail-grid strong {
+        font-size: 0.58rem;
+        line-height: 1.05;
+    }
+
+    .preview-source-admissions_comparison .report-summary-grid {
+        gap: 3px;
+        margin: 3px 0 4px;
+    }
+
+    .preview-source-admissions_comparison .report-summary-grid > div {
+        min-height: 0;
+        padding: 3px 5px;
+    }
+
+    .preview-source-admissions_comparison .report-summary-grid strong {
+        font-size: 0.64rem;
+        line-height: 1;
+    }
+
+    .preview-source-admissions_comparison .report-table-card {
+        border-radius: 0;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-table {
+        font-size: 0.56rem;
+        line-height: 1;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-table th,
+    .preview-source-admissions_comparison .invoice-report-table td {
+        font-size: 0.56rem;
+        line-height: 1;
+        padding: 1.5px 3px;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-table .report-overall-total,
+    .preview-source-admissions_comparison .invoice-report-table .report-overall-total td {
+        font-size: 0.66rem;
+        font-weight: 700;
+        padding-bottom: 3px;
+        padding-top: 3px;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-table .col-narrow {
+        width: 24px;
+    }
+
+    .preview-source-admissions_comparison .report-signatures {
+        gap: 18px;
+        margin: 24px 0 3px;
+    }
+
+    .preview-source-admissions_comparison .report-signatures span {
+        margin-bottom: 2px;
+    }
+
+    .preview-source-admissions_comparison .report-signatures strong,
+    .preview-source-admissions_comparison .invoice-report-footer {
+        font-size: 0.54rem;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-footer {
+        margin-top: 3px;
+        padding-top: 3px;
     }
 
     .preview-toolbar,
@@ -733,6 +991,8 @@ body.doc-preview-body {
         justify-content: flex-start;
         overflow-x: auto;
         padding-bottom: 2px;
+        scrollbar-color: #cbd5e1 transparent;
+        scrollbar-width: thin;
     }
 
     .preview-toolbar > .ms-auto {

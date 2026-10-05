@@ -80,6 +80,21 @@ $b_color = $config['border_color']      ?? '#000000';
 $sig_h   = $config['signature_height']  ?? 30;
 $l_bg    = $config['logo_bg_color']      ?? '#ffffff';
 $l_bg_s  = (bool)($config['show_logo_bg'] ?? true);
+$show_watermark = (bool)($config['show_watermark'] ?? true);
+$watermark_size = max(80, min(220, (int)($config['watermark_size'] ?? 145)));
+$watermark_opacity = max(1, min(20, (int)($config['watermark_opacity'] ?? 12)));
+$card_height = max(320, min(480, (int)($config['card_height'] ?? 358)));
+$card_width = max(440, min(600, (int)($config['card_width'] ?? 480)));
+$printable_width = 200 * (96 / 25.4);
+$printable_height = 287 * (96 / 25.4);
+$width_scale = ($printable_width - (1 * 96 / 25.4)) / (2 * $card_width);
+$height_scale = ($printable_height - (3 * 96 / 25.4)) / (4 * $card_height);
+$card_print_scale = max(0.24, min(0.68, $width_scale * 0.97, $height_scale * 0.97));
+$card_print_width = round($card_width * $card_print_scale, 1);
+$card_print_height = round($card_height * $card_print_scale, 1);
+$card_print_bundle_width = round(($card_print_width * 2) + (1 * 96 / 25.4), 1);
+$card_print_margin_right = round(($card_width * $card_print_scale) - $card_width, 1);
+$card_print_margin_bottom = round(($card_height * $card_print_scale) - $card_height, 1);
 $b_terms = $config['back_terms'] ?? '';
 $b_footer = $config['back_footer_text'] ?? 'Scannable Security Card';
 $show_b_blood = (bool)($config['show_back_blood'] ?? true);
@@ -87,8 +102,10 @@ $show_b_sess  = (bool)($config['show_back_session'] ?? true);
 $show_b_dates = (bool)($config['show_back_dates'] ?? true);
 $show_b_addr  = (bool)($config['show_back_address'] ?? true);
 $show_b_phone = (bool)($config['show_back_phone'] ?? true);
+$show_student_phone = (bool)($config['show_student_phone'] ?? $show_b_phone);
+$show_parent_phone = (bool)($config['show_parent_phone'] ?? $show_b_phone);
 $show_b_fees  = (isset($config['show_back_fees']) && (int)$config['show_back_fees'] === 1);
-$exp_m        = (int)($config['expiry_months'] ?? 24);
+$exp_m        = (int)($config['expiry_months'] ?? 12);
 $fee_filter   = $_POST['fee_filter'] ?? '';
 $b_ftr_bg     = $config['back_footer_bg_color'] ?? $hdr_bg;
 $b_ftr_tx     = $config['back_footer_text_color'] ?? $hdr_txt;
@@ -99,13 +116,8 @@ $small_logo_p = !empty($institution['logo_small_path']) ? '../' . $institution['
 $logo_to_use  = ($l_style === 'small') ? $small_logo_p : $main_logo_p;
 $logo_b64     = b64img($logo_to_use);
 $sig_b64      = b64img(!empty($config['signature_path']) ? '../' . $config['signature_path'] : '');
-
-if ($show_b_fees) {
-    foreach ($students as &$stItem) {
-        $stItem['fee_status'] = IdCardService::getStudentFeeStatus($conn, (int)$stItem['id'], $inst_id, $fee_filter);
-    }
-    unset($stItem);
-}
+$website_text = trim((string)($config['website_text'] ?? '')) ?: trim((string)($institution['website'] ?? ''));
+$college_no_text = trim((string)($config['college_no_text'] ?? '')) ?: trim((string)($institution['phone'] ?? ''));
 
 // 5. Render Layout Shell
 require_once(__DIR__ . '/views/students/id_card/id_card_print_layout.php');

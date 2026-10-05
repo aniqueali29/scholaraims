@@ -625,6 +625,21 @@ body.modal-open {
     width: 28px;
 }
 
+.tech-action-menu .dropdown-menu-premium {
+    min-width: 180px;
+}
+
+.tech-action-menu .dropdown-item-premium.text-danger:hover,
+.tech-action-menu .dropdown-item-premium.text-danger:focus {
+    background: #dc2626;
+    color: #ffffff !important;
+}
+
+.tech-action-menu .dropdown-item-premium.text-danger:hover i,
+.tech-action-menu .dropdown-item-premium.text-danger:focus i {
+    color: #ffffff !important;
+}
+
 .tech-pill:hover .btn-action-dim,
 .tech-pill .btn-action-dim:focus-visible {
     opacity: 1;

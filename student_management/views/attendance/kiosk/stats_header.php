@@ -117,8 +117,5 @@ renderPageHeader([
                 </span>
             </span>
         </div>
-        <button type="button" class="btn btn-sm btn-warning rounded-pill py-1 px-3 fw-bold text-white shadow-sm" data-global-attendance-action="process-sms-queue" id="btnProcessSms">
-            <i class="fas fa-play small me-1"></i> Send Queue
-        </button>
     </div>
 </div>

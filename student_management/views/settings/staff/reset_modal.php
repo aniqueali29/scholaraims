@@ -13,9 +13,26 @@ if (!defined('CSP_NONCE')) exit;
                 <input type="hidden" name="csrf_token" value="<?= $_SESSION['csrf_token'] ?>">
                 <input type="hidden" name="id" id="reset_staff_id">
                 <div class="modal-body p-4 pt-0">
-                    <p class="text-muted small mb-0">This will disable the current staff password and email a secure one-time link so the staff member can set a new password.</p>
+                    <div class="btn-group w-100 mb-3" role="group" aria-label="Password reset method">
+                        <input type="radio" class="btn-check" name="reset_mode" id="reset_mode_link" value="link" checked>
+                        <label class="btn btn-outline-primary" for="reset_mode_link"><i class="ti ti-mail-forward me-1"></i>Email Reset Link</label>
+                        <input type="radio" class="btn-check" name="reset_mode" id="reset_mode_direct" value="direct">
+                        <label class="btn btn-outline-primary" for="reset_mode_direct"><i class="ti ti-key me-1"></i>Set Password Now</label>
+                    </div>
+                    <p class="text-muted small mb-0" id="resetPasswordHelp">This will disable the current password and email a secure one-time link to the staff member.</p>
+                    <div class="d-none mt-3" id="directPasswordFields">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="staff_new_password">New Password</label>
+                            <input type="password" class="form-control" id="staff_new_password" name="new_password" minlength="8" maxlength="1024" autocomplete="new-password" placeholder="Minimum 8 characters">
+                        </div>
+                        <div>
+                            <label class="form-label fw-semibold" for="staff_confirm_password">Confirm Password</label>
+                            <input type="password" class="form-control" id="staff_confirm_password" name="confirm_password" minlength="8" maxlength="1024" autocomplete="new-password" placeholder="Re-enter the new password">
+                        </div>
+                        <p class="text-muted small mt-2 mb-0">The password will become active immediately and will not be sent by email.</p>
+                    </div>
                 </div>
-                <div class="modal-footer p-4 pt-0 border-top-0"><button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fw-bold">Send Reset Link</button></div>
+                <div class="modal-footer p-4 pt-0 border-top-0"><button type="submit" id="resetPasswordSubmit" class="btn btn-primary w-100 rounded-pill py-2 fw-bold">Send Reset Link</button></div>
             </form>
         </div>
     </div>
@@ -23,16 +40,12 @@ if (!defined('CSP_NONCE')) exit;
 
 <!-- Success Password Display Modal -->
 <div class="modal fade" id="passwordDisplayModal" tabindex="-1" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-dialog modal-dialog-centered staff-result-dialog">
         <div class="modal-content modal-card modal-card-soft shadow-lg border-0">
-            <div class="modal-body p-4 text-center">
-                <div class="staff-success-icon mb-3"><i class="ti ti-circle-check-filled"></i></div>
-                <h4 class="fw-bold mb-1" id="pwdModalTitle">Operation Success</h4>
-                <p class="text-muted small" id="pwdModalDesc">Credential updated successfully.</p>
-                <div class="p-3 bg-light rounded-4 border my-4">
-                    <div class="h3 fw-bold mb-0 staff-email-title"><i class="ti ti-mail-check me-2"></i>Email Sent</div>
-                    <div class="small text-muted mt-2">Secure password link sent to staff email</div>
-                </div>
+            <div class="modal-body staff-result-body text-center">
+                <div class="staff-success-icon"><i class="ti ti-check"></i></div>
+                <h4 class="staff-result-title" id="pwdModalTitle">Operation Successful</h4>
+                <p class="staff-result-message" id="pwdModalDesc">Credentials updated successfully.</p>
                 <button type="button" id="pwdModalCloseBtn" class="btn btn-primary w-100 rounded-pill py-2 fw-bold" data-bs-dismiss="modal">Close</button>
             </div>
         </div>

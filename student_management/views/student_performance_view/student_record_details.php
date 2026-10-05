@@ -15,6 +15,7 @@ $dateField = static function (string $key) use ($student): string {
 $locationField = static function () use ($student): string {
     $parts = array_filter([
         trim((string)($student['domicile_province'] ?? '')),
+        trim((string)($student['domicile_city'] ?? '')),
         trim((string)($student['domicile_district'] ?? '')),
         trim((string)($student['domicile_town'] ?? '')),
     ]);
@@ -23,7 +24,7 @@ $locationField = static function () use ($student): string {
 $docChecks = [
     'docs_provisional_certificate' => 'Provisional Certificate',
     'docs_marks_sheet' => 'Marks Sheet',
-    'docs_photographs' => 'Photographs',
+    'docs_photographs' => '4 x Photographs',
     'docs_cnic_bform' => 'CNIC / Form-B',
     'docs_migration_certificate' => 'Migration Certificate',
 ];
@@ -56,7 +57,8 @@ $detailGroups = [
         'Passing Year' => $field('ssc_passing_year'),
         'Marks Obtained' => $field('ssc_marks_obtained'),
         'Total Marks' => $field('ssc_total_marks'),
-        'Grade / Division / %' => $field('ssc_grade'),
+        'Percentage' => $field('ssc_grade'),
+        'Grade' => $field('ssc_letter_grade'),
     ],
 ];
 ?>

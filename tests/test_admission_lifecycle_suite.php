@@ -4,10 +4,11 @@
  * TARGET: `scholaraims_lifecycle_test` ONLY
  */
 
-$targetDb = 'scholaraims_lifecycle_test';
+$targetDb = getenv('LIFECYCLE_TEST_DB') ?: 'scholaraims_lifecycle_test';
 $conn = new mysqli('localhost', 'root', '', $targetDb);
 if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error . "\n");
+    fwrite(STDERR, "Missing isolated lifecycle database. Run: php tests/run_admission_lifecycle_matrix.php\n");
+    exit(1);
 }
 
 // Security Guard
@@ -417,3 +418,4 @@ if ($allPassed) {
     echo ">>> WARNING: Some tests failed! Review above output. <<<\n";
 }
 echo "===============================================================================\n";
+exit($allPassed ? 0 : 1);

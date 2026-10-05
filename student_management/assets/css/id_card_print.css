@@ -20,7 +20,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
 .qr-fallback-icon, .is-hidden { display: none !important; }
 .sig-inner { height: var(--sig-h, 30px); display: flex; align-items: flex-end; justify-content: center; }
 .sig-img { height: 100%; object-fit: contain; }
-.back-address-row { margin-top: 5px; }
+.back-address-row { margin-top: 2px; }
 .fee-status-row { margin-top: 5px; display: flex; align-items: center; gap: 5px; }
 .fee-status-label { font-size: 0.72rem; }
 .fee-payable-note { font-size: 0.65rem; color: #64748b; font-style: italic; }
@@ -32,15 +32,15 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
 }
 .btn-print:hover { opacity: .85; }
 
-.canvas { padding: 36px 20px 80px; display: flex; justify-content: center; }
-.id-grid { display: grid; grid-template-columns: repeat(auto-fill, 480px); gap: 32px; justify-content: center; }
+.canvas { padding: 36px 20px 80px; display: flex; flex-direction: column; align-items: center; gap: 32px; }
+.id-grid { display: flex; flex-direction: column; gap: 32px; align-items: center; }
+.card-bundle { display: flex; gap: 32px; justify-content: center; }
 
 /* ── CARD SHELL ──
-   Reference card ratio ≈ 1.55:1 → 480 × 320px on screen
-   At print: 85.6mm × 54mm (CR-80)
+   Horizontal card extended by 1cm: 480 × 358px on screen
 */
 .id-card {
-    width: 480px; height: 320px;
+    width: var(--card-width, 480px); height: var(--card-height, 358px);
     background: var(--card-bg, #f0f4f8);
     border-radius: 18px;
     overflow: hidden;
@@ -75,7 +75,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
 
 .watermark {
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    width: 160px; height: 160px; opacity: .2; pointer-events: none;
+    width: var(--wm-size, 145px); height: var(--wm-size, 145px); opacity: var(--wm-opacity, .12); pointer-events: none;
 }
 .watermark img { width: 100%; height: 100%; object-fit: contain; }
 
@@ -108,10 +108,10 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
     font-family: 'Raleway', sans-serif;
     font-size: .9rem; font-weight: 700; color: #0f172a;
     letter-spacing: .04em; text-transform: uppercase;
-    margin-bottom: 12px; line-height: 1;
+    margin-bottom: 8px; line-height: 1;
 }
 .info-row {
-    display: flex; align-items: baseline; margin-bottom: 7px; font-size: .75rem;
+    display: flex; align-items: baseline; margin-bottom: 5px; font-size: .75rem;
 }
 .info-lbl { font-family: 'Nunito Sans', sans-serif; color: var(--acc-color, #1a2e6e); font-weight: 400; width: 100px; flex-shrink: 0; }
 .info-val { font-family: 'Nunito Sans', sans-serif; color: #0f172a; font-weight: 700; font-size: .82rem; }
@@ -153,7 +153,7 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
     display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
 .foot-address {
-    font-size: .52rem; font-weight: 600; color: var(--ftr-txt, #ffffff);
+    font-size: .58rem; font-weight: 600; color: var(--ftr-txt, #ffffff);
     text-align: center; letter-spacing: .02em; line-height: 1.3;
 }
 .foot-address small {
@@ -162,31 +162,38 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
 
 /* ── 4. BACK SIDE ── */
 .id-card-back {
-    width: 480px; height: 320px;
+    width: var(--card-width, 480px); height: var(--card-height, 358px);
     background: #ffffff;
     border-radius: 18px;
     overflow: hidden;
     display: flex; flex-direction: column;
     box-shadow: 0 20px 60px rgba(0,0,0,.14);
     position: relative;
-    padding: 24px;
+    padding: 18px 24px;
 }
-.back-hdr { font-size: 1rem; font-weight: 800; color: var(--hdr-bg, #1a2e6e); border-bottom: 2px solid var(--hdr-bg, #1a2e6e); padding-bottom: 6px; margin-bottom: 8px; text-transform: uppercase; font-family: 'Raleway', sans-serif; }
-.back-terms { font-size: 0.8rem; color: #475569; line-height: 1.6; white-space: pre-line; flex-grow: 1; font-family: 'Nunito Sans', sans-serif; }
-.back-info-box { margin: 5px 0; display: flex; flex-direction: column; gap: 3px; }
-.back-info-row { font-size: 0.72rem; color: #334155; }
-.back-info-lbl { font-weight: 700; color: var(--acc-color, #1a2e6e); }
-.back-flex { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0; }
+.back-hdr { font-size: 1rem; font-weight: 800; color: var(--hdr-bg, #1a2e6e); border-bottom: 2px solid var(--hdr-bg, #1a2e6e); padding-bottom: 4px; margin-bottom: 7px; text-transform: uppercase; font-family: 'Raleway', sans-serif; }
+.back-section-hdr { font-size: .84rem; font-weight: 800; color: var(--hdr-bg, #1a2e6e); margin: 8px 0 4px; padding-top: 5px; border-top: 1px solid #e2e8f0; font-family: 'Raleway', sans-serif; }
+.back-terms { font-size: .78rem; color: #475569; line-height: 1.45; white-space: pre-line; font-family: 'Nunito Sans', sans-serif; }
+.back-info-box { display: flex; flex-direction: column; gap: 5px; font-size: .76rem; color: #334155; }
+.back-info-lbl { font-weight: 800; color: var(--acc-color, #1a2e6e); white-space: nowrap; }
+.back-detail-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.back-detail-pair, .back-detail-wide { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 5px; min-width: 0; }
+.back-detail-wide { grid-template-columns: 52px minmax(0, 1fr); }
+.back-detail-value { min-width: 0; overflow-wrap: anywhere; }
+.back-links-row { display: grid; grid-template-columns: repeat(2, minmax(0, 170px)); justify-content: center; gap: 24px; margin-top: auto; padding: 7px 0 8px; border-top: 1px solid #e2e8f0; }
+.back-link-item { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; text-align: center; }
+.back-links-row span { font-size: .68rem; color: #64748b; font-weight: 700; }
+.back-links-row strong { color: #1e293b; font-size: .76rem; overflow-wrap: anywhere; }
 .back-blood-lbl { font-size: 0.65rem; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 0.05em; }
 .back-blood-val { font-size: 1.1rem; font-weight: 800; color: #dc2626; }
 .back-phone-val { font-size: 1.1rem; font-weight: 700; color: var(--hdr-bg, #1a2e6e); }
 .back-foot { 
     height: 30px; background: var(--b-ftr-bg, #1a2e6e); 
-    margin: auto -24px -24px -24px; padding: 0 24px;
+    margin: 0 -24px -18px; padding: 0 24px;
     display: flex; align-items: center; justify-content: center; flex-shrink: 0; 
     border-bottom-left-radius: 14px; border-bottom-right-radius: 14px;
 }
-.back-foot-text { font-size: 0.65rem; color: var(--b-ftr-tx, #ffffff); letter-spacing: 0.15em; font-weight: 700; text-transform: uppercase; }
+.back-foot-text { font-size: 0.68rem; color: var(--b-ftr-tx, #ffffff); letter-spacing: 0.15em; font-weight: 700; text-transform: uppercase; }
 .back-watermark { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 140px; opacity: 0.05; pointer-events: none; }
 
 /* Fee Status Badges */
@@ -201,34 +208,48 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
         margin: 5mm;
     }
 
-    body { background: #fff; }
+    html,
+    body {
+        width: 200mm;
+        margin: 0;
+        background: #fff;
+    }
     .toolbar { display: none !important; }
 
     .canvas {
         padding: 0;
         display: block;
+        width: 200mm;
+        margin: 0 auto;
     }
 
     .id-grid {
-        display: flex;
-        flex-direction: column;
-        gap: 2mm;
+        display: grid;
+        grid-auto-rows: var(--card-print-height);
+        align-content: start;
         align-items: center;
-        width: 100%;
+        justify-items: center;
+        row-gap: 2mm;
+        width: 200mm;
+        height: 287mm;
+        padding-top: 6mm;
+        page-break-inside: avoid;
+        break-inside: avoid-page;
     }
 
-    /* ── THE TRICK ──
-       scale(0.68) → card renders at ~326×217px ≈ 86mm × 57mm
-       → fits TWO cards side-by-side on A4 portrait comfortably.
-    */
+    .id-grid + .id-grid {
+        page-break-before: always;
+        break-before: page;
+    }
+
+    /* Keep the designer dimensions proportional on paper. */
     .id-card, .id-card-back {
-        width: 480px !important;
-        height: 320px !important;
-        transform: scale(0.68);
+        width: var(--card-width, 480px) !important;
+        height: var(--card-height, 358px) !important;
+        transform: scale(var(--card-print-scale, 0.68));
         transform-origin: top left;
-        /* visual width = 326.4px, height = 217.6px */
-        margin-right:  calc(480px * 0.68 - 480px); /* -153.6px */
-        margin-bottom: calc(320px * 0.68 - 320px); /* -102.4px */
+        margin-right: var(--card-print-margin-right, -153.6px);
+        margin-bottom: var(--card-print-margin-bottom, -114.6px);
         border-radius: 14px !important;
         box-shadow: none !important;
         border: .1px #1e293b solid !important;
@@ -241,9 +262,13 @@ body { font-family: 'Nunito Sans', sans-serif; background: #dde3ef; -webkit-prin
     .card-bundle {
         display: flex;
         gap: 1mm;
+        width: var(--card-print-bundle-width);
+        height: var(--card-print-height);
+        justify-self: center;
         page-break-inside: avoid;
         break-inside: avoid;
-        margin-bottom: 2mm;
+        margin-bottom: 0;
         justify-content: center;
     }
+
 }

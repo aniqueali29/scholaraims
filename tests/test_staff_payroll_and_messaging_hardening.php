@@ -288,14 +288,14 @@ try {
     sp_assert(($retryResA['success'] ?? false) === true, "retryFailedMessages failed for Tenant A");
     sp_assert(($retryResA['retried'] ?? 0) >= 1, "Tenant A retried count should be >= 1");
 
-    // Verify Tenant A message is now pending and attempts reset to 0
+    // Verify Tenant A message enters the typed retry state without erasing history.
     $chkQ = $conn->prepare("SELECT status, attempts, error_message FROM sms_queue WHERE id = ?");
     $chkQ->bind_param('i', $smsQueueIdA);
     $chkQ->execute();
     $qStateA = $chkQ->get_result()->fetch_assoc();
     $chkQ->close();
-    sp_assert($qStateA['status'] === 'pending', "Tenant A message was not re-queued to 'pending'");
-    sp_assert((int)$qStateA['attempts'] === 0, "Tenant A attempts counter was not reset to 0");
+    sp_assert($qStateA['status'] === 'retry', "Tenant A message was not moved to 'retry'");
+    sp_assert((int)$qStateA['attempts'] === 3, "Tenant A attempts history was not preserved");
     sp_assert($qStateA['error_message'] === null, "Tenant A error_message was not cleared");
 
     // Verify Tenant B message remains 'failed' (strict tenant boundary)
@@ -319,7 +319,7 @@ try {
     $chkCanceled->execute();
     $canceledState = $chkCanceled->get_result()->fetch_assoc()['status'] ?? '';
     $chkCanceled->close();
-    sp_assert($canceledState === 'failed', "Canceled message was improperly resurrected by retryFailedMessages!");
+    sp_assert($canceledState === 'canceled', "Canceled message was improperly resurrected by retryFailedMessages!");
 
     // Assert controller integration via executeDebugAction: requeue on a canceled message fails
     $debugRes = SmsService::executeDebugAction($conn, $tenantA, 'requeue', ['id' => $smsQueueIdA], ['id' => $tenantA], $emailA);
@@ -329,7 +329,7 @@ try {
     // 13. Email Center Queue Retry & Cancel Tenant Boundary
     // -------------------------------------------------------------------------
     echo "[Case 13] Testing Email Center queue retry & cancel tenant boundary...\n";
-    $eStmt = $conn->prepare("INSERT INTO email_queue (institution_id, recipient, subject, template_key, body_html, status, attempts, last_error, scheduled_at) VALUES (?, 'staff_a@test.com', 'Salary Notice', 'general', '<p>Salary</p>', 'failed', 3, 'Connection refused', NOW())");
+    $eStmt = $conn->prepare("INSERT INTO email_queue (message_id, institution_id, recipient, subject, template_key, body_html, status, attempts, last_error, scheduled_at) VALUES (UUID(), ?, 'staff_a@test.com', 'Salary Notice', 'general', '<p>Salary</p>', 'failed', 1, 'Connection refused', NOW())");
     $eStmt->bind_param('i', $tenantA);
     $eStmt->execute();
     $emailQueueIdA = (int)$eStmt->insert_id;

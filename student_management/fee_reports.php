@@ -92,7 +92,7 @@ $institution['session_name'] = $active_session_name;
 // Centralized academic class / year options from configured setup with fallback
 $class_year_options = FeeReportService::getClassYearOptions($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null);
 
-$can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
+$can_manage_finance = checkPermission('fee_reports') || checkPermission('finance') || checkPermission('fee_invoices');
 if (!$can_manage_finance) {
     if (isset($_GET['ajax']) || isset($_POST['ajax'])) {
         header('Content-Type: application/json');
@@ -309,7 +309,7 @@ $board_label = ExamPolicyService::resolveBoardLabel($conn, (int)$institution_id)
 
 // Strictly conditional data retrieval: only execute queries required by the active report
 if ($active_report === 'overview') {
-    $report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label);
+    $report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label, false);
     extract($report);
     $finance_overview = $overviewService->getFinanceOverviewReport([
         'filter'     => $filter_preset,
@@ -317,8 +317,31 @@ if ($active_report === 'overview') {
         'end_date'   => $custom_end,
         'session_id' => $active_session_id,
     ]);
-} elseif (in_array($active_report, ['payments', 'defaulters', 'fee-heads', 'student-ledger', 'reconciliation'], true)) {
-    $report = FeeService::getPaymentReport($conn, $institution_id, $active_session_id, $filter_preset, $custom_start, $custom_end, $inst_tz, $board_label);
+} elseif ($active_report === 'student-ledger') {
+    $ledger_data = FeeReportService::getLedgerAnalyticsReport(
+        $conn,
+        (int)$institution_id,
+        $active_session_id ? (int)$active_session_id : null,
+        $filter_preset,
+        $custom_start,
+        $custom_end
+    );
+    extract($ledger_data);
+} elseif ($active_report === 'reconciliation') {
+    [$start_date, $end_date] = FeeReportService::resolveDateRange($filter_preset, $custom_start, $custom_end);
+    $bank_reconciliation = FeeReportService::getBankReconciliationReport();
+} elseif (in_array($active_report, ['payments', 'defaulters', 'fee-heads'], true)) {
+    $report = FeeService::getPaymentReport(
+        $conn,
+        $institution_id,
+        $active_session_id,
+        $filter_preset,
+        $custom_start,
+        $custom_end,
+        $inst_tz,
+        $board_label,
+        false
+    );
     extract($report);
 
     // Granular filters & instant search for Payment Register

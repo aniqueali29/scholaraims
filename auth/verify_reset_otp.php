@@ -3,14 +3,16 @@ require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 require_once('../includes/AuthService.php');
+enforceCleanPublicRoute('verify_reset_otp.php', 'password-reset/verify');
 if (!isset($_SESSION['reset_email']) || !isset($_SESSION['reset_otp'])) {
-    header("Location: reset_pass.php");
+    header('Location: ' . getAppBaseUrl() . 'password-reset');
     exit;
 }
 
 $appBase = getAppBaseUrl();
-$displayLogo = AuthService::getAuthLogoPath($conn, $appBase);
-$displayBrandName = AuthService::getAuthBrandName($conn);
+$resetInstitutionId = (int)($_SESSION['reset_institution_id'] ?? 0);
+$displayLogo = AuthService::getAuthLogoPath($conn, $appBase, $resetInstitutionId ?: null);
+$displayBrandName = AuthService::getAuthBrandName($conn, $resetInstitutionId ?: null);
 $user_email = $_SESSION['reset_email'];
 $message = "";
 $message_type = "";
@@ -29,7 +31,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['verify'])) {
     } else {
         $result = (new AuthService($conn))->verifyPasswordResetOTP(trim((string)($_POST['otp'] ?? '')));
         if ($result === 'valid') {
-            header("Location: new_password.php");
+            header('Location: ' . $appBase . 'password-reset/new-password');
             exit;
         }
 
@@ -89,7 +91,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['verify'])) {
                   </div>
                   <button type="submit" name="verify" class="btn btn-primary w-100 fs-5 mb-4">Verify</button>
                   <div class="d-flex align-items-center justify-content-center">
-                    <a class="text-primary fw-bold" href="reset_pass.php">Resend OTP</a>
+                    <a class="text-primary fw-bold" href="<?php echo htmlspecialchars($appBase . 'password-reset', ENT_QUOTES, 'UTF-8'); ?>">Resend OTP</a>
                   </div>
                 </form>
               </div>

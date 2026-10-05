@@ -4,6 +4,7 @@
 config/license.key
 config/backup_recovery.key
 config/addon_entitlements.key
+config/addon_entitlements/
 install/install.lock
 
 # Strix security audit logs & runs

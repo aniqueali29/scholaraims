@@ -18,7 +18,7 @@ class SessionService {
      * Verify if the given user role is an authorized administrator.
      */
     public static function isAdminRole(string $role): bool {
-        return in_array($role, ['admin', 'super_admin', 'institution_admin'], true);
+        return in_array($role, ['admin', 'super_admin'], true);
     }
 
     /**
@@ -303,26 +303,27 @@ class SessionService {
         $chk->close();
 
         $otp = random_int(100000, 999999);
-        $_SESSION['delete_session_otp'] = [
+        $otpState = [
             'code'              => $otp,
             'target_session_id' => $sessionId,
             'expires'           => time() + 300,
             'attempts'          => 0
         ];
 
-        $emailSent = false;
+        $delivery = ['accepted' => false];
         try {
-            $emailSent = EmailService::sendSessionDeleteOTP($userEmail, $otp);
+            $delivery = EmailService::sendSessionDeleteOTPResult($userEmail, $otp, $institutionId);
         } catch (Throwable $e) {
             error_log("Session OTP Send Error: " . $e->getMessage());
         }
 
-        if ($emailSent) {
+        if (!empty($delivery['accepted'])) {
+            $_SESSION['delete_session_otp'] = $otpState;
             return ['success' => true, 'message' => 'OTP sent to ' . $userEmail];
         } elseif (EnvLoader::allowsDebugOtp()) {
+            $_SESSION['delete_session_otp'] = $otpState;
             return ['success' => true, 'message' => 'OTP sent (Simulated)', 'debug_otp' => $otp];
         } else {
-            unset($_SESSION['delete_session_otp']);
             return ['success' => false, 'message' => 'Could not send OTP. Please contact support.', 'code' => 500];
         }
     }

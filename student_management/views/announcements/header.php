@@ -8,7 +8,7 @@ ob_start();
 ?>
 <div class="pro-search-box">
     <i class="fas fa-search pro-search-icon"></i>
-    <input type="text" id="announcementSearch" class="form-control pro-search-input shadow-none" placeholder="Search announcements...">
+    <input type="search" id="announcementSearch" class="form-control pro-search-input shadow-none" placeholder="Search announcements..." value="<?php echo htmlspecialchars($searchQuery ?? '', ENT_QUOTES, 'UTF-8'); ?>" maxlength="100" autocomplete="off">
     <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><i class="ti ti-x fas fa-times"></i></button>
 </div>
 <?php

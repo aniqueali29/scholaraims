@@ -34,7 +34,7 @@ $staffStmt = $conn->prepare("
     SELECT id
     FROM users
     WHERE institution_id = ?
-      AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+      AND role NOT IN ('super_admin', 'admin', 'owner', 'student')
     ORDER BY id ASC
     LIMIT 2
 ");

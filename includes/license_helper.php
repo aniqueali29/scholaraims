@@ -325,10 +325,15 @@ class LicenseHelper {
     public static function getLicenseData() {
         if (!file_exists(self::$license_file)) return null;
         $storage = json_decode(file_get_contents(self::$license_file), true);
-        if (!$storage) return null;
+        if (!$storage || !isset($storage['payload'], $storage['signature'])) return null;
 
-        $combined = base64_decode($storage['payload']);
+        $expectedSignature = hash_hmac('sha256', (string)$storage['payload'], self::getLocalKey());
+        if (!hash_equals($expectedSignature, (string)$storage['signature'])) return null;
+
+        $combined = base64_decode((string)$storage['payload'], true);
+        if ($combined === false) return null;
         $ivlen = openssl_cipher_iv_length('aes-256-cbc');
+        if (strlen($combined) <= $ivlen) return null;
         $iv = substr($combined, 0, $ivlen);
         $encrypted = substr($combined, $ivlen);
         $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::getLocalKey(), 0, $iv);

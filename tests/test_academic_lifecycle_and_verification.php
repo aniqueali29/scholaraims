@@ -95,7 +95,7 @@ try {
 
     // Users: Admin & Teacher
     $uNameA = 'acad_admin_' . strtolower($suffix);
-    $rAdmin = 'institution_admin'; $nameAdmin = 'Admin User ' . $suffix;
+    $rAdmin = 'super_admin'; $nameAdmin = 'Admin User ' . $suffix;
     $stmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role, name, blocked) VALUES (?, ?, ?, 'hash', ?, ?, 0)");
     $stmt->bind_param('issss', $tenantA, $uNameA, $emailA, $rAdmin, $nameAdmin);
     $stmt->execute();

@@ -9,10 +9,27 @@
 class DaybookService {
     private mysqli $conn;
     private int $institutionId;
+    private array $openingBalancesCache = [];
 
     public function __construct(mysqli $conn, int $institutionId) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
+    }
+
+    public function getUnpostedVoucherIds(): array {
+        $stmt = $this->conn->prepare("SELECT id FROM accounting_vouchers WHERE institution_id = ? AND status != 'posted'");
+        if (!$stmt) {
+            return [];
+        }
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $ids = [];
+        while ($row = $res->fetch_row()) {
+            $ids[] = (int)$row[0];
+        }
+        $stmt->close();
+        return $ids;
     }
 
     public function saveAccount(array $data): array {
@@ -452,45 +469,100 @@ class DaybookService {
     }
 
     public function getOpeningBalances(?string $beforeDate = null): array {
-        $stmt = $this->conn->prepare("
-            SELECT
-                COALESCE(SUM(CASE WHEN is_cash_account = 1 THEN opening_balance ELSE 0 END), 0) AS cash_opening,
-                COALESCE(SUM(CASE WHEN is_bank_account = 1 THEN opening_balance ELSE 0 END), 0) AS bank_opening
-            FROM accounting_accounts
-            WHERE institution_id = ? AND (? = '' OR DATE(created_at) <= ?)
-        ");
-        $dateScope = (string)($beforeDate ?? '');
-        $stmt->bind_param('iss', $this->institutionId, $dateScope, $dateScope);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc() ?: [];
-        $stmt->close();
-
-        $cashOpening = (float)($row['cash_opening'] ?? 0);
-        $bankOpening = (float)($row['bank_opening'] ?? 0);
-
-        if ($beforeDate !== null && $beforeDate !== '') {
-            $stmt = $this->conn->prepare("
-                SELECT
-                    COALESCE(SUM(CASE WHEN a.is_cash_account = 1 THEN (e.debit - e.credit) ELSE 0 END), 0) AS prior_cash_net,
-                    COALESCE(SUM(CASE WHEN a.is_bank_account = 1 THEN (e.debit - e.credit) ELSE 0 END), 0) AS prior_bank_net
-                FROM accounting_ledger_entries e
-                INNER JOIN accounting_accounts a ON a.id = e.account_id AND a.institution_id = e.institution_id
-                INNER JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
-                WHERE e.institution_id = ? AND e.entry_date < ? AND v.status = 'posted'
-            ");
-            $stmt->bind_param('is', $this->institutionId, $beforeDate);
-            $stmt->execute();
-            $priorRow = $stmt->get_result()->fetch_assoc() ?: [];
-            $stmt->close();
-
-            $cashOpening += (float)($priorRow['prior_cash_net'] ?? 0);
-            $bankOpening += (float)($priorRow['prior_bank_net'] ?? 0);
+        $cacheKey = (string)($beforeDate ?? '');
+        if (isset($this->openingBalancesCache[$cacheKey])) {
+            return $this->openingBalancesCache[$cacheKey];
         }
 
-        return [
+        $accStmt = $this->conn->prepare("
+            SELECT id, opening_balance, is_cash_account, is_bank_account
+            FROM accounting_accounts
+            WHERE institution_id = ? AND (? = '' OR DATE(created_at) <= ?) AND (is_cash_account = 1 OR is_bank_account = 1)
+        ");
+        $dateScope = (string)($beforeDate ?? '');
+        $accStmt->bind_param('iss', $this->institutionId, $dateScope, $dateScope);
+        $accStmt->execute();
+        $accRes = $accStmt->get_result();
+
+        $cashOpening = 0.0;
+        $bankOpening = 0.0;
+        $cashAccIds = [];
+        $bankAccIds = [];
+        while ($acc = $accRes->fetch_assoc()) {
+            if (!empty($acc['is_cash_account'])) {
+                $cashOpening += (float)$acc['opening_balance'];
+                $cashAccIds[] = (int)$acc['id'];
+            }
+            if (!empty($acc['is_bank_account'])) {
+                $bankOpening += (float)$acc['opening_balance'];
+                $bankAccIds[] = (int)$acc['id'];
+            }
+        }
+        $accStmt->close();
+
+        if ($beforeDate !== null && $beforeDate !== '') {
+            $targetIds = array_unique(array_merge($cashAccIds, $bankAccIds));
+            if (!empty($targetIds)) {
+                $unpostedIds = $this->getUnpostedVoucherIds();
+                $ph = implode(',', array_fill(0, count($targetIds), '?'));
+
+                if (empty($unpostedIds)) {
+                    $sql = "
+                        SELECT account_id, COALESCE(SUM(debit - credit), 0) AS net_movement
+                        FROM accounting_ledger_entries FORCE INDEX (idx_entries_inst_acc_date_cover)
+                        WHERE institution_id = ? AND entry_date < ? AND account_id IN ($ph)
+                        GROUP BY account_id
+                    ";
+                    $types = 'is' . str_repeat('i', count($targetIds));
+                    $params = array_merge([$this->institutionId, $beforeDate], $targetIds);
+                } elseif (count($unpostedIds) <= 100) {
+                    $uph = implode(',', array_fill(0, count($unpostedIds), '?'));
+                    $sql = "
+                        SELECT account_id, COALESCE(SUM(debit - credit), 0) AS net_movement
+                        FROM accounting_ledger_entries FORCE INDEX (idx_entries_inst_acc_date_cover)
+                        WHERE institution_id = ? AND entry_date < ? AND account_id IN ($ph) AND voucher_id NOT IN ($uph)
+                        GROUP BY account_id
+                    ";
+                    $types = 'is' . str_repeat('i', count($targetIds) + count($unpostedIds));
+                    $params = array_merge([$this->institutionId, $beforeDate], $targetIds, $unpostedIds);
+                } else {
+                    $sql = "
+                        SELECT e.account_id, COALESCE(SUM(e.debit - e.credit), 0) AS net_movement
+                        FROM accounting_ledger_entries e
+                        JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
+                        WHERE e.institution_id = ? AND e.entry_date < ? AND e.account_id IN ($ph) AND v.status = 'posted'
+                        GROUP BY e.account_id
+                    ";
+                    $types = 'is' . str_repeat('i', count($targetIds));
+                    $params = array_merge([$this->institutionId, $beforeDate], $targetIds);
+                }
+
+                $stmt = $this->conn->prepare($sql);
+                if ($stmt) {
+                    $stmt->bind_param($types, ...$params);
+                    $stmt->execute();
+                    $res = $stmt->get_result();
+                    while ($r = $res->fetch_assoc()) {
+                        $aid = (int)$r['account_id'];
+                        $net = (float)$r['net_movement'];
+                        if (in_array($aid, $cashAccIds, true)) {
+                            $cashOpening += $net;
+                        }
+                        if (in_array($aid, $bankAccIds, true)) {
+                            $bankOpening += $net;
+                        }
+                    }
+                    $stmt->close();
+                }
+            }
+        }
+
+        $result = [
             'cash' => round($cashOpening, 2),
             'bank' => round($bankOpening, 2),
         ];
+        $this->openingBalancesCache[$cacheKey] = $result;
+        return $result;
     }
 
     public function getAccounts(?string $accountType = null): array {
@@ -522,20 +594,29 @@ class DaybookService {
 
     public function getRecentVouchers(int $limit = 50, ?string $date = null): array {
         $limit = max(1, min(200, $limit));
+        $dateFilter = ($date !== null && $date !== '') ? ' AND voucher_date = ?' : '';
         $sql = "SELECT v.*, vt.label AS voucher_type_label, vt.prefix,
-                       COALESCE(SUM(e.debit), 0) AS total_amount
-                FROM accounting_vouchers v
+                       COALESCE((
+                           SELECT SUM(e.debit)
+                           FROM accounting_ledger_entries e
+                           WHERE e.institution_id = v.institution_id
+                             AND e.voucher_id = v.id
+                       ), 0) AS total_amount
+                FROM (
+                    SELECT *
+                    FROM accounting_vouchers
+                    WHERE institution_id = ?{$dateFilter}
+                    ORDER BY voucher_date DESC, id DESC
+                    LIMIT ?
+                ) v
                 JOIN accounting_voucher_types vt ON vt.id = v.voucher_type_id AND vt.institution_id = v.institution_id
-                LEFT JOIN accounting_ledger_entries e ON e.voucher_id = v.id AND e.institution_id = v.institution_id
-                WHERE v.institution_id = ?";
+                ORDER BY v.voucher_date DESC, v.id DESC";
         $params = [$this->institutionId];
         $types = 'i';
         if ($date !== null && $date !== '') {
-            $sql .= " AND v.voucher_date = ?";
             $params[] = $date;
             $types .= 's';
         }
-        $sql .= " GROUP BY v.id ORDER BY v.voucher_date DESC, v.id DESC LIMIT ?";
         $params[] = $limit;
         $types .= 'i';
         $stmt = $this->conn->prepare($sql);
@@ -544,6 +625,48 @@ class DaybookService {
         $vouchers = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         return $vouchers;
+    }
+
+    /**
+     * Return dashboard liquidity totals without materializing complete books.
+     */
+    public function getLiquiditySummary(): array {
+        $opening = $this->getOpeningBalances();
+        $stmt = $this->conn->prepare("
+            SELECT
+                COALESCE(SUM(CASE WHEN a.is_cash_account = 1 THEN e.debit ELSE 0 END), 0) AS cash_receipts,
+                COALESCE(SUM(CASE WHEN a.is_cash_account = 1 THEN e.credit ELSE 0 END), 0) AS cash_payments,
+                COALESCE(SUM(CASE WHEN a.is_bank_account = 1 THEN e.debit ELSE 0 END), 0) AS bank_receipts,
+                COALESCE(SUM(CASE WHEN a.is_bank_account = 1 THEN e.credit ELSE 0 END), 0) AS bank_payments
+            FROM accounting_ledger_entries e
+            JOIN accounting_accounts a
+              ON a.id = e.account_id
+             AND a.institution_id = e.institution_id
+            JOIN accounting_vouchers v
+              ON v.id = e.voucher_id
+             AND v.institution_id = e.institution_id
+             AND v.status = 'posted'
+            WHERE e.institution_id = ?
+              AND (a.is_cash_account = 1 OR a.is_bank_account = 1)
+        ");
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $movement = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+
+        $cashReceipts = (float)($movement['cash_receipts'] ?? 0);
+        $cashPayments = (float)($movement['cash_payments'] ?? 0);
+        $bankReceipts = (float)($movement['bank_receipts'] ?? 0);
+        $bankPayments = (float)($movement['bank_payments'] ?? 0);
+
+        return [
+            'cash_receipts' => round($cashReceipts, 2),
+            'cash_payments' => round($cashPayments, 2),
+            'cash_closing_balance' => round((float)($opening['cash'] ?? 0) + $cashReceipts - $cashPayments, 2),
+            'bank_receipts' => round($bankReceipts, 2),
+            'bank_payments' => round($bankPayments, 2),
+            'bank_closing_balance' => round((float)($opening['bank'] ?? 0) + $bankReceipts - $bankPayments, 2),
+        ];
     }
 
     public function getVoucherDetails(int $voucherId): ?array {
@@ -831,6 +954,111 @@ class DaybookService {
         ];
 
         return $this->postVoucher($typeCode, $paymentDate, $entries, $narration, $createdBy, 'fee_payment', $paymentId);
+    }
+
+    public function postAdmissionFormCollectionVoucher(int $formVoucherId, ?int $createdBy = null, bool $manageTransaction = true): array {
+        if ($formVoucherId <= 0) {
+            return ['success' => false, 'message' => 'Invalid admission form voucher ID.'];
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT id, voucher_no, candidate_name, amount, paid_amount, payment_method, paid_at
+            FROM admission_form_vouchers
+            WHERE id = ? AND institution_id = ? AND status = 'paid'
+            LIMIT 1
+        ");
+        $stmt->bind_param('ii', $formVoucherId, $this->institutionId);
+        $stmt->execute();
+        $formVoucher = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$formVoucher) {
+            return ['success' => false, 'message' => 'Paid admission form voucher not found.'];
+        }
+
+        $amount = round((float)($formVoucher['paid_amount'] ?: $formVoucher['amount']), 2);
+        if ($amount <= 0) {
+            return ['success' => false, 'message' => 'Admission form payment amount must be greater than zero.'];
+        }
+
+        require_once __DIR__ . '/PaymentMethodService.php';
+        $method = PaymentMethodService::normalize((string)($formVoucher['payment_method'] ?? 'cash'));
+        $isBank = PaymentMethodService::isBankMethod($method);
+        $debitAccount = $isBank
+            ? ($this->resolveSystemAccount('fee_bank') ?: $this->resolveSystemAccount('bank'))
+            : ($this->resolveSystemAccount('fee_cash') ?: $this->resolveSystemAccount('cash'));
+        if (!$debitAccount) {
+            return [
+                'success' => false,
+                'setup_missing' => true,
+                'message' => ($isBank ? 'Bank' : 'Cash') . ' account not configured in Chart of Accounts.',
+            ];
+        }
+
+        $creditAccount = $this->resolveSystemAccount('fee_income');
+        if (!$creditAccount) {
+            return ['success' => false, 'setup_missing' => true, 'message' => 'Fee income account not configured in Chart of Accounts.'];
+        }
+
+        $this->ensureDefaultVoucherTypes();
+        $typeCode = $isBank ? 'BRV' : 'CRV';
+        $methodLabel = PaymentMethodService::label($method);
+        $voucherNo = (string)$formVoucher['voucher_no'];
+        $candidate = trim((string)$formVoucher['candidate_name']);
+        $paidAt = substr((string)($formVoucher['paid_at'] ?? ''), 0, 10);
+        $paymentDate = DateTime::createFromFormat('Y-m-d', $paidAt) ? $paidAt : date('Y-m-d');
+        $entries = [
+            [
+                'account_id' => (int)$debitAccount['id'],
+                'debit' => $amount,
+                'credit' => 0.00,
+                'description' => "Admission form collection ({$methodLabel}) - {$voucherNo}",
+            ],
+            [
+                'account_id' => (int)$creditAccount['id'],
+                'debit' => 0.00,
+                'credit' => $amount,
+                'description' => "Admission form fee revenue - {$voucherNo}",
+            ],
+        ];
+        $narration = "Admission form fee received ({$methodLabel}) for {$voucherNo}" . ($candidate !== '' ? " - {$candidate}" : '');
+
+        return $this->postVoucher($typeCode, $paymentDate, $entries, $narration, $createdBy, 'admission_form_voucher', $formVoucherId, $manageTransaction);
+    }
+
+    public function voidAdmissionFormCollectionVoucher(int $formVoucherId, ?string $reason = null): array {
+        if ($formVoucherId <= 0) {
+            return ['success' => false, 'message' => 'Invalid admission form voucher ID.'];
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT id, voucher_no, status, description
+            FROM accounting_vouchers
+            WHERE institution_id = ? AND source_module = 'admission_form_voucher' AND source_id = ?
+            LIMIT 1
+        ");
+        $stmt->bind_param('ii', $this->institutionId, $formVoucherId);
+        $stmt->execute();
+        $voucher = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$voucher) {
+            return ['success' => true, 'action' => 'none', 'message' => 'No accounting voucher was posted for this form collection.'];
+        }
+        if ($voucher['status'] === 'void') {
+            return ['success' => true, 'already_voided' => true, 'voucher_no' => $voucher['voucher_no']];
+        }
+
+        $auditNote = $reason ? ' [VOIDED: ' . trim($reason) . ']' : ' [VOIDED]';
+        $description = trim((string)($voucher['description'] ?? '') . $auditNote);
+        $voucherId = (int)$voucher['id'];
+        $upd = $this->conn->prepare("UPDATE accounting_vouchers SET status = 'void', description = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = 'posted'");
+        $upd->bind_param('sii', $description, $voucherId, $this->institutionId);
+        $ok = $upd->execute();
+        $changed = $upd->affected_rows === 1;
+        $upd->close();
+
+        return $ok && $changed
+            ? ['success' => true, 'action' => 'voided', 'voucher_id' => $voucherId, 'voucher_no' => $voucher['voucher_no']]
+            : ['success' => false, 'message' => 'Failed to void the admission form accounting voucher.'];
     }
 
     public function voidFeePaymentVoucher(int $paymentId, ?string $reason = null): array {
@@ -1132,69 +1360,195 @@ class DaybookService {
 
         // 2. Fetch prior activity before $startDate if $startDate is provided
         $priorMap = [];
+        $unpostedIds = $this->getUnpostedVoucherIds();
         if ($startDate !== null) {
-            $priorStmt = $this->conn->prepare("
-                SELECT e.account_id,
-                       COALESCE(SUM(e.debit), 0) AS prior_debit,
-                       COALESCE(SUM(e.credit), 0) AS prior_credit
-                FROM accounting_ledger_entries e
-                JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
-                WHERE e.institution_id = ?
-                  AND v.status = 'posted'
-                  AND e.entry_date < ?
-                GROUP BY e.account_id
-            ");
-            if ($priorStmt) {
-                $priorStmt->bind_param('is', $this->institutionId, $startDate);
-                $priorStmt->execute();
-                $pRes = $priorStmt->get_result();
-                while ($pRow = $pRes->fetch_assoc()) {
-                    $priorMap[(int)$pRow['account_id']] = [
-                        'debit'  => (float)$pRow['prior_debit'],
-                        'credit' => (float)$pRow['prior_credit']
-                    ];
+            if (empty($unpostedIds)) {
+                $priorStmt = $this->conn->prepare("
+                    SELECT e.account_id,
+                           COALESCE(SUM(e.debit), 0) AS prior_debit,
+                           COALESCE(SUM(e.credit), 0) AS prior_credit
+                    FROM accounting_ledger_entries e FORCE INDEX (idx_entries_inst_acc_date_cover)
+                    WHERE e.institution_id = ?
+                      AND e.entry_date < ?
+                    GROUP BY e.account_id
+                ");
+                if ($priorStmt) {
+                    $priorStmt->bind_param('is', $this->institutionId, $startDate);
+                    $priorStmt->execute();
+                    $pRes = $priorStmt->get_result();
+                    while ($pRow = $pRes->fetch_assoc()) {
+                        $priorMap[(int)$pRow['account_id']] = [
+                            'debit'  => (float)$pRow['prior_debit'],
+                            'credit' => (float)$pRow['prior_credit']
+                        ];
+                    }
+                    $priorStmt->close();
                 }
-                $priorStmt->close();
+            } elseif (count($unpostedIds) <= 100) {
+                $uph = implode(',', array_fill(0, count($unpostedIds), '?'));
+                $priorStmt = $this->conn->prepare("
+                    SELECT e.account_id,
+                           COALESCE(SUM(e.debit), 0) AS prior_debit,
+                           COALESCE(SUM(e.credit), 0) AS prior_credit
+                    FROM accounting_ledger_entries e FORCE INDEX (idx_entries_inst_acc_date_cover)
+                    WHERE e.institution_id = ?
+                      AND e.entry_date < ?
+                      AND e.voucher_id NOT IN ($uph)
+                    GROUP BY e.account_id
+                ");
+                if ($priorStmt) {
+                    $types = 'is' . str_repeat('i', count($unpostedIds));
+                    $params = array_merge([$this->institutionId, $startDate], $unpostedIds);
+                    $priorStmt->bind_param($types, ...$params);
+                    $priorStmt->execute();
+                    $pRes = $priorStmt->get_result();
+                    while ($pRow = $pRes->fetch_assoc()) {
+                        $priorMap[(int)$pRow['account_id']] = [
+                            'debit'  => (float)$pRow['prior_debit'],
+                            'credit' => (float)$pRow['prior_credit']
+                        ];
+                    }
+                    $priorStmt->close();
+                }
+            } else {
+                $priorStmt = $this->conn->prepare("
+                    SELECT e.account_id,
+                           COALESCE(SUM(e.debit), 0) AS prior_debit,
+                           COALESCE(SUM(e.credit), 0) AS prior_credit
+                    FROM accounting_ledger_entries e
+                    JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
+                    WHERE e.institution_id = ?
+                      AND v.status = 'posted'
+                      AND e.entry_date < ?
+                    GROUP BY e.account_id
+                ");
+                if ($priorStmt) {
+                    $priorStmt->bind_param('is', $this->institutionId, $startDate);
+                    $priorStmt->execute();
+                    $pRes = $priorStmt->get_result();
+                    while ($pRow = $pRes->fetch_assoc()) {
+                        $priorMap[(int)$pRow['account_id']] = [
+                            'debit'  => (float)$pRow['prior_debit'],
+                            'credit' => (float)$pRow['prior_credit']
+                        ];
+                    }
+                    $priorStmt->close();
+                }
             }
         }
 
         // 3. Fetch period activity between $startDate and $endDate
         $periodMap = [];
-        $pSql = "
-            SELECT e.account_id,
-                   COALESCE(SUM(e.debit), 0) AS period_debit,
-                   COALESCE(SUM(e.credit), 0) AS period_credit
-            FROM accounting_ledger_entries e
-            JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
-            WHERE e.institution_id = ?
-              AND v.status = 'posted'
-        ";
-        $pParams = [$this->institutionId];
-        $pTypes = "i";
-        if ($startDate !== null) {
-            $pSql .= " AND e.entry_date >= ?";
-            $pParams[] = $startDate;
-            $pTypes .= "s";
-        }
-        if ($endDate !== null) {
-            $pSql .= " AND e.entry_date <= ?";
-            $pParams[] = $endDate;
-            $pTypes .= "s";
-        }
-        $pSql .= " GROUP BY e.account_id";
-
-        $pStmt = $this->conn->prepare($pSql);
-        if ($pStmt) {
-            $pStmt->bind_param($pTypes, ...$pParams);
-            $pStmt->execute();
-            $curRes = $pStmt->get_result();
-            while ($cRow = $curRes->fetch_assoc()) {
-                $periodMap[(int)$cRow['account_id']] = [
-                    'debit'  => (float)$cRow['period_debit'],
-                    'credit' => (float)$cRow['period_credit']
-                ];
+        if (empty($unpostedIds)) {
+            $pSql = "
+                SELECT e.account_id,
+                       COALESCE(SUM(e.debit), 0) AS period_debit,
+                       COALESCE(SUM(e.credit), 0) AS period_credit
+                FROM accounting_ledger_entries e FORCE INDEX (idx_entries_inst_acc_date_cover)
+                WHERE e.institution_id = ?
+            ";
+            $pParams = [$this->institutionId];
+            $pTypes = "i";
+            if ($startDate !== null) {
+                $pSql .= " AND e.entry_date >= ?";
+                $pParams[] = $startDate;
+                $pTypes .= "s";
             }
-            $pStmt->close();
+            if ($endDate !== null) {
+                $pSql .= " AND e.entry_date <= ?";
+                $pParams[] = $endDate;
+                $pTypes .= "s";
+            }
+            $pSql .= " GROUP BY e.account_id";
+
+            $pStmt = $this->conn->prepare($pSql);
+            if ($pStmt) {
+                $pStmt->bind_param($pTypes, ...$pParams);
+                $pStmt->execute();
+                $curRes = $pStmt->get_result();
+                while ($cRow = $curRes->fetch_assoc()) {
+                    $periodMap[(int)$cRow['account_id']] = [
+                        'debit'  => (float)$cRow['period_debit'],
+                        'credit' => (float)$cRow['period_credit']
+                    ];
+                }
+                $pStmt->close();
+            }
+        } elseif (count($unpostedIds) <= 100) {
+            $uph = implode(',', array_fill(0, count($unpostedIds), '?'));
+            $pSql = "
+                SELECT e.account_id,
+                       COALESCE(SUM(e.debit), 0) AS period_debit,
+                       COALESCE(SUM(e.credit), 0) AS period_credit
+                FROM accounting_ledger_entries e FORCE INDEX (idx_entries_inst_acc_date_cover)
+                WHERE e.institution_id = ?
+            ";
+            $pParams = [$this->institutionId];
+            $pTypes = "i";
+            if ($startDate !== null) {
+                $pSql .= " AND e.entry_date >= ?";
+                $pParams[] = $startDate;
+                $pTypes .= "s";
+            }
+            if ($endDate !== null) {
+                $pSql .= " AND e.entry_date <= ?";
+                $pParams[] = $endDate;
+                $pTypes .= "s";
+            }
+            $pSql .= " AND e.voucher_id NOT IN ($uph) GROUP BY e.account_id";
+            $pParams = array_merge($pParams, $unpostedIds);
+            $pTypes .= str_repeat('i', count($unpostedIds));
+
+            $pStmt = $this->conn->prepare($pSql);
+            if ($pStmt) {
+                $pStmt->bind_param($pTypes, ...$pParams);
+                $pStmt->execute();
+                $curRes = $pStmt->get_result();
+                while ($cRow = $curRes->fetch_assoc()) {
+                    $periodMap[(int)$cRow['account_id']] = [
+                        'debit'  => (float)$cRow['period_debit'],
+                        'credit' => (float)$cRow['period_credit']
+                    ];
+                }
+                $pStmt->close();
+            }
+        } else {
+            $pSql = "
+                SELECT e.account_id,
+                       COALESCE(SUM(e.debit), 0) AS period_debit,
+                       COALESCE(SUM(e.credit), 0) AS period_credit
+                FROM accounting_ledger_entries e
+                JOIN accounting_vouchers v ON v.id = e.voucher_id AND v.institution_id = e.institution_id
+                WHERE e.institution_id = ?
+                  AND v.status = 'posted'
+            ";
+            $pParams = [$this->institutionId];
+            $pTypes = "i";
+            if ($startDate !== null) {
+                $pSql .= " AND e.entry_date >= ?";
+                $pParams[] = $startDate;
+                $pTypes .= "s";
+            }
+            if ($endDate !== null) {
+                $pSql .= " AND e.entry_date <= ?";
+                $pParams[] = $endDate;
+                $pTypes .= "s";
+            }
+            $pSql .= " GROUP BY e.account_id";
+
+            $pStmt = $this->conn->prepare($pSql);
+            if ($pStmt) {
+                $pStmt->bind_param($pTypes, ...$pParams);
+                $pStmt->execute();
+                $curRes = $pStmt->get_result();
+                while ($cRow = $curRes->fetch_assoc()) {
+                    $periodMap[(int)$cRow['account_id']] = [
+                        'debit'  => (float)$cRow['period_debit'],
+                        'credit' => (float)$cRow['period_credit']
+                    ];
+                }
+                $pStmt->close();
+            }
         }
 
         // 4. Calculate starting, period, and closing balances per account

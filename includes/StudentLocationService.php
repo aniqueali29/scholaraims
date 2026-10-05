@@ -1,7 +1,7 @@
 <?php
 /**
  * StudentLocationService
- * Local admission location master data for Province -> District -> Area.
+ * Local admission location master data for Province -> City -> District -> Area.
  */
 
 class StudentLocationService
@@ -19,10 +19,10 @@ class StudentLocationService
     {
         $this->seedDefaultsIfEmpty();
         $stmt = $this->conn->prepare("
-            SELECT id, province, district, area, is_active
+            SELECT id, province, city, district, area, is_active
             FROM student_location_options
             WHERE institution_id = ?
-            ORDER BY province ASC, district ASC, area ASC
+            ORDER BY province ASC, city ASC, district ASC, area ASC
         ");
         if (!$stmt) {
             return [];
@@ -43,17 +43,20 @@ class StudentLocationService
                 continue;
             }
             $province = trim((string)$row['province']);
+            $city = trim((string)$row['city']);
             $district = trim((string)$row['district']);
             $area = trim((string)$row['area']);
-            if ($province === '' || $district === '' || $area === '') {
+            if ($province === '' || $city === '' || $area === '') {
                 continue;
             }
-            $tree[$province][$district][] = $area;
+            $tree[$province][$city][$district][] = $area;
         }
 
-        foreach ($tree as $province => $districts) {
-            foreach ($districts as $district => $areas) {
-                $tree[$province][$district] = array_values(array_unique($areas));
+        foreach ($tree as $province => $cities) {
+            foreach ($cities as $city => $districts) {
+                foreach ($districts as $district => $areas) {
+                    $tree[$province][$city][$district] = array_values(array_unique($areas));
+                }
             }
         }
         return $tree;
@@ -62,26 +65,55 @@ class StudentLocationService
     public function create(array $data): array
     {
         $province = substr(trim((string)($data['province'] ?? '')), 0, 100);
+        $city = substr(trim((string)($data['city'] ?? '')), 0, 100);
         $district = substr(trim((string)($data['district'] ?? '')), 0, 100);
         $area = substr(trim((string)($data['area'] ?? '')), 0, 150);
 
-        if ($province === '' || $district === '' || $area === '') {
-            return ['ok' => false, 'message' => 'Province, district/city, and area/town are required.'];
+        if ($province === '' || $city === '' || $area === '') {
+            return ['ok' => false, 'message' => 'Province, city, and area/town are required. District is optional.'];
         }
 
         $stmt = $this->conn->prepare("
-            INSERT INTO student_location_options (institution_id, province, district, area, is_active)
-            VALUES (?, ?, ?, ?, 1)
+            INSERT INTO student_location_options (institution_id, province, city, district, area, is_active)
+            VALUES (?, ?, ?, ?, ?, 1)
             ON DUPLICATE KEY UPDATE is_active = 1, updated_at = CURRENT_TIMESTAMP
         ");
         if (!$stmt) {
             return ['ok' => false, 'message' => 'Unable to prepare location save.'];
         }
-        $stmt->bind_param('isss', $this->institutionId, $province, $district, $area);
+        $stmt->bind_param('issss', $this->institutionId, $province, $city, $district, $area);
         $ok = $stmt->execute();
         $stmt->close();
 
         return ['ok' => $ok, 'message' => $ok ? 'Location saved.' : 'Unable to save location.'];
+    }
+
+    public function update(int $id, array $data): array
+    {
+        $province = substr(trim((string)($data['province'] ?? '')), 0, 100);
+        $city = substr(trim((string)($data['city'] ?? '')), 0, 100);
+        $district = substr(trim((string)($data['district'] ?? '')), 0, 100);
+        $area = substr(trim((string)($data['area'] ?? '')), 0, 150);
+        if ($id <= 0 || $province === '' || $city === '' || $area === '') {
+            return ['ok' => false, 'message' => 'Province, city, and area/town are required. District is optional.'];
+        }
+
+        $stmt = $this->conn->prepare("
+            UPDATE student_location_options
+            SET province = ?, city = ?, district = ?, area = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND institution_id = ?
+        ");
+        if (!$stmt) {
+            return ['ok' => false, 'message' => 'Unable to prepare location update.'];
+        }
+        $stmt->bind_param('ssssii', $province, $city, $district, $area, $id, $this->institutionId);
+        try {
+            $ok = $stmt->execute();
+        } catch (Throwable $e) {
+            $ok = false;
+        }
+        $stmt->close();
+        return ['ok' => $ok, 'message' => $ok ? 'Location updated.' : 'Unable to update location. It may duplicate another row.'];
     }
 
     public function setActive(int $id, bool $active): bool
@@ -113,15 +145,15 @@ class StudentLocationService
 
         $defaults = self::defaultRows();
         $stmt = $this->conn->prepare("
-            INSERT IGNORE INTO student_location_options (institution_id, province, district, area, is_active)
-            VALUES (?, ?, ?, ?, 1)
+            INSERT IGNORE INTO student_location_options (institution_id, province, city, district, area, is_active)
+            VALUES (?, ?, ?, ?, ?, 1)
         ");
         if (!$stmt) {
             return;
         }
         foreach ($defaults as $row) {
-            [$province, $district, $area] = $row;
-            $stmt->bind_param('isss', $this->institutionId, $province, $district, $area);
+            [$province, $city, $district, $area] = $row;
+            $stmt->bind_param('issss', $this->institutionId, $province, $city, $district, $area);
             $stmt->execute();
         }
         $stmt->close();
@@ -129,7 +161,7 @@ class StudentLocationService
 
     public static function defaultRows(): array
     {
-        return [
+        $rows = [
             ['Sindh', 'Karachi Central', 'Liaquatabad'],
             ['Sindh', 'Karachi Central', 'Nazimabad'],
             ['Sindh', 'Karachi Central', 'North Nazimabad'],
@@ -200,5 +232,12 @@ class StudentLocationService
             ['Gilgit-Baltistan', 'Gilgit', 'Gilgit City'],
             ['Azad Jammu and Kashmir', 'Muzaffarabad', 'Muzaffarabad City'],
         ];
+        $karachiDistricts = ['Karachi Central', 'Karachi East', 'Karachi South', 'Karachi West', 'Keamari', 'Korangi', 'Malir'];
+        return array_map(static function(array $row) use ($karachiDistricts): array {
+            [$province, $districtOrCity, $area] = $row;
+            return in_array($districtOrCity, $karachiDistricts, true)
+                ? [$province, 'Karachi', $districtOrCity, $area]
+                : [$province, $districtOrCity, '', $area];
+        }, $rows);
     }
 }

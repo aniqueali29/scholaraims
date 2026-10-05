@@ -1672,6 +1672,11 @@ table td {
   border-color: #e2e8f0;
 }
 
+.sidebar-profile-link {
+  min-width: 0;
+  overflow: hidden;
+}
+
 .sidebar-user-avatar {
   position: relative;
   width: 32px;
@@ -1700,6 +1705,9 @@ table td {
 }
 
 .sidebar-user-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   line-height: 1.2;
 }
 
@@ -1727,6 +1735,7 @@ table td {
   transition: all 0.15s ease;
   font-size: 15px;
   flex-shrink: 0;
+  margin-left: 8px;
 }
 
 .sidebar-logout-btn:hover {

@@ -174,6 +174,64 @@ body {
 }
 
 /* ── Modal Customization ─────────────────────────────────────── */
+#newAnnouncementModal {
+    overflow: hidden;
+}
+#newAnnouncementModal .announcement-dialog {
+    width: min(1080px, calc(100vw - 32px));
+    max-width: none;
+    height: calc(100dvh - 32px);
+    margin: 16px auto;
+}
+#newAnnouncementModal .modal-content {
+    max-height: 100%;
+    overflow: hidden;
+}
+#newAnnouncementModal form {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+}
+#newAnnouncementModal .modal-body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+#newAnnouncementModal .modal-footer {
+    flex: 0 0 auto;
+    padding: 14px var(--sa-modal-body-x) 18px;
+    background: #fff;
+}
+.announcement-delivery-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--sa-control-border);
+    border-radius: var(--sa-card-radius);
+    background: var(--sa-control-bg-soft);
+}
+.announcement-delivery-panel legend {
+    float: none;
+    width: auto;
+    margin: 0 0 10px;
+    padding: 0;
+    color: var(--text-main);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+.announcement-channel-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+.announcement-channel-option {
+    min-width: 0;
+}
+.announcement-phone-options {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--sa-control-border);
+}
 .modal-content {
     border-radius: var(--sa-modal-radius);
     border: none;
@@ -259,8 +317,10 @@ body {
 
 /* ── Mobile Responsive Modal ─────────────────────────────────── */
 @media (max-width: 768px) {
-    .modal-dialog {
-        margin: 10px;
+    #newAnnouncementModal .announcement-dialog {
+        width: calc(100vw - 20px);
+        height: calc(100dvh - 20px);
+        margin: 10px auto;
     }
     .modal-content {
         border-radius: 16px;
@@ -293,5 +353,8 @@ body {
         width: 50px;
         height: 50px;
         font-size: 1.2rem;
+    }
+    .announcement-channel-grid {
+        grid-template-columns: 1fr;
     }
 }

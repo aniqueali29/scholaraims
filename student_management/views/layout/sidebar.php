@@ -10,12 +10,15 @@ $sidebarUserAvatar = !empty($profilePicView) ? $profilePicView : '../assets/imag
 // ---------------------------------------------------------
 
 // 1. Dashboard
-$show_dashboard = true;
+$show_dashboard = checkPermission('dashboard_executive')
+    || checkPermission('dashboard_faculty')
+    || checkPermission('dashboard_finance')
+    || checkPermission('dashboard_admissions');
 
 // 2. Academic
 $can_see_students = isModuleEnabled('students', $institution) && checkPermission('students');
 $can_add_students  = $can_see_students && !in_array(strtolower((string)($_SESSION['role'] ?? '')), ['teacher', 'staff', 'hod', 'coordinator'], true);
-$can_see_promotion = isModuleEnabled('students', $institution) && (checkPermission('promotion_management') || in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'institution_admin', 'super_admin'], true));
+$can_see_promotion = isModuleEnabled('students', $institution) && (checkPermission('promotion_management') || in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'super_admin'], true));
 $can_see_departments = isModuleEnabled('departments', $institution) && checkPermission('departments');
 $can_see_manage_classes = isModuleEnabled('manage_classes', $institution) && checkPermission('manage_classes');
 $can_see_subjects = isModuleEnabled('subjects', $institution) && checkPermission('subjects');
@@ -23,11 +26,15 @@ $can_see_timetable = isModuleEnabled('timetable', $institution) && (checkPermiss
 $show_academic = ($can_see_students || $can_see_departments || $can_see_manage_classes || $can_see_subjects || $can_see_timetable);
 
 // 3. Attendance
-$can_see_attendance = isModuleEnabled('attendance', $institution) && checkPermission('attendance');
-$show_attendance = $can_see_attendance;
+$has_attendance_module = isModuleEnabled('attendance', $institution);
+$can_see_attendance = $has_attendance_module && checkPermission('attendance');
+$can_see_attendance_records = $has_attendance_module && (checkPermission('attendance_records') || checkPermission('attendance'));
+$can_see_attendance_scanning = $has_attendance_module && (checkPermission('attendance_scanning') || checkPermission('attendance'));
+$can_see_attendance_scan_records = $has_attendance_module && (checkPermission('attendance_scan_records') || checkPermission('attendance'));
+$show_attendance = $can_see_attendance || $can_see_attendance_records || $can_see_attendance_scanning || $can_see_attendance_scan_records;
 
 // 4. Learning & Performance
-$can_see_grading = isModuleEnabled('academics', $institution) && (($_SESSION['role'] ?? '') === 'admin');
+$can_see_grading = isModuleEnabled('academics', $institution) && checkPermission('grading');
 $can_see_performance = isModuleEnabled('performance', $institution) && checkPermission('performance');
 $can_see_homework = isModuleEnabled('academics', $institution) && checkPermission('homework');
 $can_see_online_classes = isModuleEnabled('academics', $institution) && checkPermission('online_classes');
@@ -36,15 +43,15 @@ $show_learning = ($can_see_grading || $can_see_performance || $can_see_homework 
 
 // 5. Finance & Accounts
 $has_finance_module = isModuleEnabled('finance', $institution);
-$can_see_finance_dashboard = $has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true));
-$can_see_fees = $has_finance_module && checkPermission('finance');
-$can_see_expenses = $has_finance_module && checkPermission('finance');
+$can_see_finance_dashboard = $has_finance_module && checkPermission('dashboard_finance');
+$can_see_fees = $has_finance_module && (checkPermission('fee_management') || checkPermission('finance'));
+$can_see_expenses = $has_finance_module && (checkPermission('expense_management') || checkPermission('finance'));
 $can_see_invoices = $has_finance_module && checkPermission('fee_invoices');
-$can_see_fee_reports = $has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices'));
-$can_see_payroll = $has_finance_module && (checkPermission('finance') || checkPermission('staff_management') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin']));
-$can_see_daybook = $has_finance_module && (checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'accountant']));
-$can_see_finance_settings = $has_finance_module && (checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin']));
-$can_see_finance_help = $has_finance_module && ($can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || in_array($_SESSION['role'] ?? '', ['super_admin', 'admin', 'institution_admin', 'accountant', 'staff'], true));
+$can_see_fee_reports = $has_finance_module && (checkPermission('fee_reports') || checkPermission('finance') || checkPermission('fee_invoices'));
+$can_see_payroll = $has_finance_module && checkPermission('payroll');
+$can_see_daybook = $has_finance_module && (checkPermission('accounting_daybook') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant']));
+$can_see_finance_settings = $has_finance_module && (checkPermission('finance_settings') || checkPermission('finance') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin']));
+$can_see_finance_help = $has_finance_module && (checkPermission('finance_help') || checkPermission('dashboard_finance') || checkPermission('finance') || checkPermission('fee_invoices'));
 $show_finance = ($can_see_finance_dashboard || $can_see_fees || $can_see_expenses || $can_see_invoices || $can_see_fee_reports || $can_see_payroll || $can_see_daybook || $can_see_finance_settings || $can_see_finance_help);
 
 // 6. Online Admissions
@@ -53,44 +60,49 @@ $can_see_registration_form = isModuleEnabled('registration', $institution) && ch
 $show_online_admissions = ($can_see_registration_records || $can_see_registration_form);
 
 // 6a. Admission Operations
-$can_see_admission_directory = $can_see_students;
-$can_see_admission_students = $can_add_students;
-$can_see_admission_vouchers = $has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true));
-$can_see_admission_collect = $can_see_admission_vouchers || $can_see_admission_students;
-$can_see_admission_reports = $can_see_admission_students || $can_see_admission_vouchers || $can_see_registration_records || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
-$can_see_admission_locations = $can_see_admission_students || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true);
-$show_admission = ($can_see_admission_directory || $can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_collect || $can_see_admission_reports || $can_see_admission_locations);
+$can_see_admission_directory = $can_see_students && checkPermission('admission_lifecycle');
+$can_see_admission_students = $can_add_students && (checkPermission('admission_lifecycle') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true));
+$can_see_admission_vouchers = checkPermission('admission_intake') || ($has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant'], true)));
+$can_see_admission_collect = checkPermission('admission_collect_fees') || $can_see_admission_vouchers || $can_see_admission_students;
+$can_see_admission_reports = checkPermission('admission_reports') || $can_see_admission_students || $can_see_admission_vouchers || $can_see_registration_records || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant'], true);
+$can_see_admission_locations = checkPermission('admission_locations') || $can_see_admission_students || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true);
+$can_see_admissions_dashboard = checkPermission('dashboard_admissions');
+$show_admission = ($can_see_admissions_dashboard || $can_see_admission_directory || $can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_collect || $can_see_admission_reports || $can_see_admission_locations);
 
 // 7. Exams & IDs
-$can_see_roll_numbers = (checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true));
+$can_see_roll_numbers = (checkPermission('roll_number_settings') || checkPermission('admit_card_builder') || checkPermission('students') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true));
 $can_see_admit_cards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder');
-$can_see_exam_results = (checkPermission('grading') || checkPermission('performance') || checkPermission('student_management') || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin', 'staff', 'teacher'], true));
+$can_see_exam_results = (checkPermission('exam_results') || checkPermission('grading') || checkPermission('performance'));
 $can_see_id = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
-$can_see_qr = isModuleEnabled('qr_generator', $institution);
+$can_see_qr = isModuleEnabled('qr_generator', $institution) && (checkPermission('qr_generator') || checkPermission('id_card_builder'));
 $show_identity = ($can_see_roll_numbers || $can_see_admit_cards || $can_see_exam_results || $can_see_id || $can_see_qr);
 
 // 8. Library
 $has_library_module = isModuleEnabled('library', $institution);
-$can_see_library_admin = $has_library_module && (checkPermission('library') || in_array($_SESSION['role'] ?? '', ['super_admin', 'owner', 'institution_admin', 'admin']));
-$can_see_staff_library = $has_library_module;
-$show_library = ($can_see_library_admin || $can_see_staff_library);
+$has_all_library_access = checkPermission('library') || in_array($_SESSION['role'] ?? '', ['super_admin', 'owner', 'admin']);
+$can_see_library_analytics = $has_library_module && (checkPermission('library_analytics') || $has_all_library_access);
+$can_see_library_books = $has_library_module && (checkPermission('library_books') || $has_all_library_access);
+$can_see_library_transactions = $has_library_module && (checkPermission('library_transactions') || $has_all_library_access);
+$can_see_library_audit = $has_library_module && (checkPermission('library_audit') || $has_all_library_access);
+$can_see_staff_library = $has_library_module && (checkPermission('staff_library') || checkPermission('library'));
+$show_library = ($can_see_library_analytics || $can_see_library_books || $can_see_library_transactions || $can_see_library_audit || $can_see_staff_library);
 
 // 9. Communication
 $can_see_announcements = isModuleEnabled('announcements', $institution) && checkPermission('announcements');
-$can_see_comm_logs = isModuleEnabled('communication_logs', $institution) && (checkPermission('announcements') || checkPermission('sms_monitoring'));
-$can_see_email_center = isModuleEnabled('email_center', $institution) && checkPermission('institution_profile');
+$can_see_comm_logs = isModuleEnabled('communication_logs', $institution) && (checkPermission('communication_logs') || checkPermission('announcements') || checkPermission('sms_monitoring'));
+$can_see_email_center = isModuleEnabled('email_center', $institution) && checkPermission('email_administration');
 $can_see_sms_monitor = isModuleEnabled('sms_monitoring', $institution) && checkPermission('sms_monitoring');
 $show_communication = ($can_see_announcements || $can_see_comm_logs || $can_see_email_center || $can_see_sms_monitor);
 
 // 10. Settings & Administration
-$can_see_profile = isset($_SESSION['role']) && $_SESSION['role'] !== 'institution_admin';
+$can_see_profile = isset($_SESSION['role']) && $_SESSION['role'] !== 'super_admin';
 $can_see_inst_profile = checkPermission('institution_profile');
 $can_see_staff_mgmt = checkPermission('staff_management');
-$can_see_role_mgmt = in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin']);
+$can_see_role_mgmt = in_array($_SESSION['role'] ?? '', ['super_admin']);
 $can_see_module_mgmt = checkPermission('module_management');
-$is_inst_admin = ($_SESSION['role'] ?? '') === 'institution_admin';
+$is_inst_admin = ($_SESSION['role'] ?? '') === 'super_admin';
 $can_see_audit_logs = checkPermission('audit_logs');
-$can_see_student_credentials = ($is_inst_admin || in_array($_SESSION['role'] ?? '', ['admin', 'institution_admin', 'super_admin'], true) || checkPermission('student_credentials'));
+$can_see_student_credentials = ($is_inst_admin || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true) || checkPermission('student_credentials'));
 $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_student_credentials || $can_see_promotion);
 ?>
     <!-- Sidebar Start -->
@@ -163,7 +175,7 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-academic">
                   <?php if ($can_see_students): ?>
                     <li class="sidebar-item">
-                      <a class="sidebar-link" href="students.php" data-module="students.php">
+                      <a class="sidebar-link" href="students.php?context=academic" data-module="students.php?context=academic">
                         <span><i class="ti ti-users"></i></span>
                         <span class="hide-menu">Students</span>
                       </a>
@@ -223,18 +235,24 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                         <span class="hide-menu">Subject Attendance</span>
                       </a>
                     </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_attendance_records): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="attendance_records.php" data-module="attendance_records.php">
                         <span><i class="ti ti-history"></i></span>
                         <span class="hide-menu">Subject Att. Records</span>
                       </a>
                     </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_attendance_scanning): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="global_attendance.php" data-module="global_attendance.php">
                         <span><i class="ti ti-scan"></i></span>
                         <span class="hide-menu">Card Scanning Att.</span>
                       </a>
                     </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_attendance_scan_records): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="global_attendance_records.php" data-module="global_attendance_records.php">
                         <span><i class="ti ti-list-check"></i></span>
@@ -319,27 +337,27 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                   <i class="ti ti-chevron-right submenu-arrow"></i>
                 </a>
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-admission">
-                  <?php if ($can_see_admission_directory): ?>
+                  <?php if ($can_see_admissions_dashboard): ?>
                     <li class="sidebar-item">
-                      <a class="sidebar-link" href="students.php" data-module="students.php">
-                        <span><i class="ti ti-users"></i></span>
-                        <span class="hide-menu">Students</span>
+                      <a class="sidebar-link" href="dashboard.php?view=admissions" data-module="dashboard_home.php?view=admissions">
+                        <span><i class="ti ti-dashboard"></i></span>
+                        <span class="hide-menu">Admissions Dashboard</span>
                       </a>
                     </li>
                   <?php endif; ?>
-                  <?php if ($can_see_admission_students): ?>
+                  <?php if ($can_see_admission_directory): ?>
                     <li class="sidebar-item">
-                      <a class="sidebar-link" href="students/create" data-module="student_create.php">
-                        <span><i class="ti ti-user-plus"></i></span>
-                        <span class="hide-menu">Add Student</span>
+                      <a class="sidebar-link" href="students.php?context=admission" data-module="students.php?context=admission">
+                        <span><i class="ti ti-users"></i></span>
+                        <span class="hide-menu">Students</span>
                       </a>
                     </li>
                   <?php endif; ?>
                   <?php if ($can_see_admission_vouchers): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="admission_form_vouchers.php" data-module="admission_form_vouchers.php">
-                        <span><i class="ti ti-file-invoice"></i></span>
-                        <span class="hide-menu">Form Vouchers</span>
+                        <span><i class="ti ti-clipboard-list"></i></span>
+                        <span class="hide-menu">Admission Intake</span>
                       </a>
                     </li>
                   <?php endif; ?>
@@ -577,25 +595,31 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                   <i class="ti ti-chevron-right submenu-arrow"></i>
                 </a>
                 <ul aria-expanded="false" class="collapse first-level" id="submenu-library">
-                  <?php if ($can_see_library_admin): ?>
+                  <?php if ($can_see_library_analytics): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="library_analytics.php" data-module="library_analytics.php">
                         <span><i class="ti ti-chart-pie"></i></span>
                         <span class="hide-menu">Library Analytics</span>
                       </a>
                     </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_library_books): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="library_books.php" data-module="library_books.php">
                         <span><i class="ti ti-books"></i></span>
                         <span class="hide-menu">Book Inventory</span>
                       </a>
                     </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_library_transactions): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="library_transactions.php" data-module="library_transactions.php">
                         <span><i class="ti ti-arrows-exchange"></i></span>
                         <span class="hide-menu">Book Transactions</span>
                       </a>
                     </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_library_audit): ?>
                     <li class="sidebar-item">
                       <a class="sidebar-link" href="library_audit.php" data-module="library_audit.php">
                         <span><i class="ti ti-clipboard-check"></i></span>
@@ -771,7 +795,7 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
       <!-- Sidebar Pinned Footer -->
       <div class="sidebar-footer">
         <div class="sidebar-footer-user d-flex align-items-center justify-content-between">
-          <a href="staff_profile.php" data-module="staff_profile.php" class="js-load-module d-flex align-items-center gap-2 text-decoration-none min-w-0 flex-grow-1" title="View Profile">
+          <a href="staff_profile.php" data-module="staff_profile.php" class="sidebar-profile-link js-load-module d-flex align-items-center gap-2 text-decoration-none min-w-0 flex-grow-1" title="View Profile">
             <div class="sidebar-user-avatar">
               <img src="<?php echo htmlspecialchars($sidebarUserAvatar, ENT_QUOTES, 'UTF-8'); ?>" alt="Avatar" class="rounded-circle" width="34" height="34" />
               <span class="sidebar-status-indicator" title="Online"></span>

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/AcademicClassService.php';
 /**
  * StudentCredentialService.php
  * Centralized Domain Service for Student Credentials, Password Structure,
@@ -580,19 +581,18 @@ class StudentCredentialService {
                 $syncS->close();
             }
 
-            // Check if user account exists (prefer username match first, then email match)
+            // Username is the canonical student-to-portal-account link. Email may be shared by siblings.
             $u_find = $this->conn->prepare("
-                SELECT id FROM users 
-                WHERE institution_id = ? AND role = 'student'
-                  AND ((username = ? AND ? != '') OR (email = ? AND ? != ''))
-                ORDER BY (CASE WHEN username = ? AND ? != '' THEN 0 ELSE 1 END) ASC
+                SELECT id FROM users
+                WHERE institution_id = ?
+                  AND role = 'student'
+                  AND username = ?
                 LIMIT 1
             ");
             if (!$u_find) {
                 throw new RuntimeException('Failed to prepare user lookup.');
             }
-            $email = trim((string)($student['email'] ?? ''));
-            $u_find->bind_param("issssss", $this->institutionId, $username, $username, $email, $email, $username, $username);
+            $u_find->bind_param("is", $this->institutionId, $username);
             if (!$u_find->execute()) {
                 throw new RuntimeException('Failed to lookup student user account.');
             }
@@ -674,7 +674,8 @@ class StudentCredentialService {
             ];
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['status' => 'error', 'message' => 'Password reset failed: ' . $e->getMessage()];
+            error_log('Student password reset failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Password reset failed. Please try again or contact an administrator.'];
         }
     }
 
@@ -1035,7 +1036,8 @@ class StudentCredentialService {
             ];
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['status' => 'error', 'message' => 'Batch credential reset failed: ' . $e->getMessage()];
+            error_log('Student batch credential reset failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Batch credential reset failed. Please try again or contact an administrator.'];
         }
     }
 
@@ -1156,14 +1158,16 @@ class StudentCredentialService {
             $techQuery->close();
         }
 
-        $classList = [];
-        $classQuery = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' ORDER BY class_name ASC");
-        if ($classQuery) {
-            $classQuery->bind_param("i", $this->institutionId);
-            $classQuery->execute();
-            $cRes = $classQuery->get_result();
-            while ($r = $cRes->fetch_assoc()) $classList[] = $r['class_name'];
-            $classQuery->close();
+        $configured = (new AcademicClassService($this->conn, $this->institutionId))->getActiveClasses();
+        $classList = array_column($configured, 'class_name');
+        if (!$classList) {
+            $classQuery = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' ORDER BY class_name ASC");
+            if ($classQuery) {
+                $classQuery->bind_param('i', $this->institutionId);
+                $classQuery->execute();
+                $classList = array_column($classQuery->get_result()->fetch_all(MYSQLI_ASSOC), 'class_name');
+                $classQuery->close();
+            }
         }
 
         $sectionList = [];

@@ -17,9 +17,11 @@ require_once __DIR__ . '/../layout/page_header.php';
                 <i class="fas fa-list"></i><span class="d-none d-xl-inline ms-2">Table</span>
             </button>
         </div>
-        <a href="students/create" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm js-btn-load-module" data-module="student_create.php" style="min-width: 130px;">
-            <i class="fas fa-user-plus me-2"></i>Add Student
+        <?php if (!empty($can_access_admission_form)): ?>
+        <a href="admission-form-vouchers" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm js-btn-load-module" data-module="admission_form_vouchers.php" style="min-width: 150px;">
+            <i class="fas fa-clipboard-list me-2"></i>Admission Intake
         </a>
+        <?php endif; ?>
         <div class="dropdown">
             <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
                 <i class="fas fa-file-export me-2"></i>Export
@@ -56,9 +58,40 @@ require_once __DIR__ . '/../layout/page_header.php';
         </div>
     <?php endif; ?>
 
+    <?php if (($students_context ?? 'academic') === 'admission'): ?>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 admission-queue-filters" aria-label="Admission work queues">
+        <?php
+        $queueOptions = [
+            'awaiting_payment' => ['Awaiting Payments', 'fa-receipt'],
+            'details_missing' => ['Details Missing', 'fa-clipboard-list'],
+            'ready' => ['Ready to Confirm', 'fa-check-circle'],
+            'confirmed' => ['Confirmed', 'fa-user-check'],
+        ];
+        foreach ($queueOptions as $queueKey => [$queueLabel, $queueIcon]):
+            $queueActive = ($admission_queue_filter ?? '') === $queueKey;
+        ?>
+        <button type="button"
+            class="btn btn-sm <?php echo $queueActive ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3 js-admission-queue-filter"
+            data-admission-queue="<?php echo htmlspecialchars($queueKey, ENT_QUOTES, 'UTF-8'); ?>"
+            aria-pressed="<?php echo $queueActive ? 'true' : 'false'; ?>">
+            <i class="fas <?php echo htmlspecialchars($queueIcon, ENT_QUOTES, 'UTF-8'); ?> me-1"></i>
+            <?php echo htmlspecialchars($queueLabel, ENT_QUOTES, 'UTF-8'); ?>
+            <span class="badge <?php echo $queueActive ? 'bg-white text-primary' : 'bg-secondary-subtle text-secondary'; ?> ms-1"><?php echo (int)($admission_queue_counts[$queueKey] ?? 0); ?></span>
+        </button>
+        <?php endforeach; ?>
+        <?php if (($admission_queue_filter ?? '') !== ''): ?>
+        <button type="button" class="btn btn-sm btn-link text-secondary js-admission-queue-filter" data-admission-queue="" title="Clear admission queue filter">
+            <i class="fas fa-times"></i><span class="visually-hidden">Clear queue filter</span>
+        </button>
+        <?php endif; ?>
+    </div>
+    <?php endif; ?>
+
     <!-- Student Filter Toolbar (One Row Responsive) -->
     <form id="bulkForm" method="POST" action="students.php" data-ajax-self="1">
     <div class="student-filter-bar mb-4">
+        <input type="hidden" id="studentsContext" value="<?php echo htmlspecialchars($students_context ?? 'academic', ENT_QUOTES, 'UTF-8'); ?>">
+        <input type="hidden" id="admissionQueueFilter" value="<?php echo htmlspecialchars($admission_queue_filter ?? '', ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="action" value="bulk_delete">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
 
@@ -95,8 +128,10 @@ require_once __DIR__ . '/../layout/page_header.php';
 
                 <select id="statusFilter" class="filter-select" aria-label="Filter by student status">
                     <option value="active" <?php echo $status_filter === 'active' ? 'selected' : ''; ?>>Active</option>
+                    <?php if (($students_context ?? 'academic') === 'admission'): ?>
                     <option value="pending_payment" <?php echo $status_filter === 'pending_payment' ? 'selected' : ''; ?>>Pending Payment</option>
                     <option value="pending_confirmation" <?php echo $status_filter === 'pending_confirmation' ? 'selected' : ''; ?>>Pending Confirmation</option>
+                    <?php endif; ?>
                     <option value="suspended" <?php echo $status_filter === 'suspended' ? 'selected' : ''; ?>>Suspended</option>
                     <option value="graduated" <?php echo $status_filter === 'graduated' ? 'selected' : ''; ?>>Graduated</option>
                     <option value="all" <?php echo $status_filter === 'all' ? 'selected' : ''; ?>>All Students</option>

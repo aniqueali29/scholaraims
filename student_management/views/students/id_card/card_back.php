@@ -6,46 +6,53 @@
 ?>
 <!-- Back Side -->
 <div class="id-card-back">
-    <h4 class="back-hdr">Important Instructions</h4>
-    <div class="back-terms"><?= htmlspecialchars($b_terms) ?></div>
-
+    <h4 class="back-hdr"><?= htmlspecialchars($config['back_details_heading'] ?? 'IMPORTANT Details') ?></h4>
     <div class="back-info-box">
-        <?php if ($show_b_sess): ?>
-            <div class="back-info-row"><span class="back-info-lbl">Academic Session:</span> <?= htmlspecialchars($s['session_name'] ?? 'N/A') ?></div>
-        <?php endif; ?>
-        
         <?php if ($show_b_dates): 
             $c_date = !empty($s['created_at']) ? $s['created_at'] : date('Y-m-d');
         ?>
-            <div class="back-info-row"><span class="back-info-lbl">Issued:</span> <?= htmlspecialchars(date('M d, Y', strtotime($c_date)), ENT_QUOTES, 'UTF-8') ?> | <span class="back-info-lbl">Expires:</span> <?= htmlspecialchars(date('M d, Y', strtotime($c_date . " + $exp_m months")), ENT_QUOTES, 'UTF-8') ?></div>
+            <div class="back-detail-group back-date-row">
+                <div class="back-detail-pair">
+                    <span class="back-info-lbl"><?= htmlspecialchars($config['issue_date_label'] ?? 'Date Issue') ?></span>
+                    <span class="back-detail-value"><?= htmlspecialchars(date('m/Y', strtotime($c_date)), ENT_QUOTES, 'UTF-8') ?></span>
+                </div>
+                <div class="back-detail-pair">
+                    <span class="back-info-lbl"><?= htmlspecialchars($config['validity_label'] ?? 'Valid up to') ?></span>
+                    <span class="back-detail-value"><?= htmlspecialchars(date('m/Y', strtotime($c_date . " + $exp_m months")), ENT_QUOTES, 'UTF-8') ?></span>
+                </div>
+            </div>
         <?php endif; ?>
 
-        <?php if ($show_b_addr): ?>
-            <div class="back-info-row back-address-row"><span class="back-info-lbl">Resident Address:</span> <?= htmlspecialchars($s['address'] ?? 'N/A') ?></div>
-        <?php endif; ?>
-    </div>
-
-    <?php 
-    if ($show_b_fees): 
-        $feeStat = $s['fee_status'] ?? ['payable' => 0, 'paid' => 0, 'label' => 'N/A', 'class' => 'f-paid'];
-        $payable = (float)($feeStat['payable'] ?? 0);
-        $fLabel  = $feeStat['label'] ?? 'N/A';
-        $fClass  = $feeStat['class'] ?? 'f-paid';
-    ?>
-    <div class="fee-status-row">
-        <span class="back-info-lbl fee-status-label">Fee Status:</span>
-        <span class="f-badge <?= $fClass ?>"><?= $fLabel ?></span>
-        <span class="fee-payable-note">(Rs. <?= number_format($payable) ?>)</span>
-    </div>
-    <?php endif; ?>
-
-    <div class="back-flex">
-        <?php if ($show_b_phone): ?>
-        <div class="back-contact-wrap">
-            <div class="back-blood-lbl">Contact Number</div>
-            <div class="back-phone-val"><?= htmlspecialchars($s['phone'] ?: '—') ?></div>
+        <?php if ($show_student_phone || $show_parent_phone): ?>
+        <div class="back-detail-group back-phone-row">
+            <?php if ($show_student_phone): ?>
+            <div class="back-detail-pair">
+                <span class="back-info-lbl"><?= htmlspecialchars($config['student_phone_label'] ?? 'Phone Cell') ?></span>
+                <span class="back-detail-value"><?= htmlspecialchars($s['phone'] ?: '—') ?></span>
+            </div>
+            <?php endif; ?>
+            <?php if ($show_parent_phone): ?>
+            <div class="back-detail-pair">
+                <span class="back-info-lbl"><?= htmlspecialchars($config['parent_phone_label'] ?? 'Parent Cell') ?></span>
+                <span class="back-detail-value"><?= htmlspecialchars($s['parent_phone'] ?: '—') ?></span>
+            </div>
+            <?php endif; ?>
         </div>
         <?php endif; ?>
+        <?php if ($show_b_addr): ?>
+            <div class="back-detail-wide back-address-row">
+                <span class="back-info-lbl"><?= htmlspecialchars($config['address_label'] ?? 'Address') ?></span>
+                <span class="back-detail-value"><?= htmlspecialchars($s['address'] ?? 'N/A') ?></span>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <h4 class="back-section-hdr"><?= htmlspecialchars($config['terms_heading'] ?? 'Instructions / Terms') ?></h4>
+    <div class="back-terms"><?= htmlspecialchars($b_terms) ?></div>
+
+    <div class="back-links-row">
+        <div class="back-link-item"><span><?= htmlspecialchars($config['website_label'] ?? 'Website Link') ?></span><strong><?= htmlspecialchars($website_text ?: '—') ?></strong></div>
+        <div class="back-link-item"><span><?= htmlspecialchars($config['college_no_label'] ?? 'College No') ?></span><strong><?= htmlspecialchars($college_no_text ?: '—') ?></strong></div>
     </div>
 
     <div class="back-foot">

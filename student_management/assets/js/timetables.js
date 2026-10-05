@@ -27,6 +27,7 @@
     var copyModalInstance = null;
     var currentActiveClass = '';
     var contextSlotId = null;
+    var contextSlotData = null;
 
     function escapeHtml(value) {
         return String(value ?? '')
@@ -53,10 +54,20 @@
 
     // View Switching
     window.switchView = function(mode) {
+        const cfg = window.TIMETABLE_CONFIG || {};
+        const params = new URLSearchParams({
+            view: mode,
+            class: cfg.selectedClass || '',
+            section: cfg.selectedSection || '',
+            technology: cfg.selectedTechnology || 0,
+            teacher: cfg.selectedTeacher || 0,
+            day: cfg.availabilityDay || ''
+        });
+        const target = 'timetables.php?' + params.toString();
         if (typeof loadModule === 'function') {
-            loadModule('timetables.php?view=' + mode);
+            loadModule(target);
         } else {
-            window.location.href = 'timetables.php?view=' + mode;
+            window.location.href = target;
         }
     };
 
@@ -67,7 +78,8 @@
         let cls = urlParams.get('class') || window.TIMETABLE_CONFIG?.selectedClass || '';
         let teacher = urlParams.get('teacher') || window.TIMETABLE_CONFIG?.selectedTeacher || '';
         let day = urlParams.get('day') || window.TIMETABLE_CONFIG?.availabilityDay || '';
-        let section = urlParams.get('section') || window.TIMETABLE_CONFIG?.selectedSection || '';
+        const sectionParam = urlParams.get('section');
+        let section = sectionParam !== null ? sectionParam : (window.TIMETABLE_CONFIG?.selectedSection || '');
         let technology = urlParams.get('technology') || window.TIMETABLE_CONFIG?.selectedTechnology || '0';
 
         const params = new URLSearchParams({
@@ -265,7 +277,8 @@
         
         let classFound = false;
         optgroups.forEach(group => {
-            const classMatches = group.label.toLowerCase().includes(className.toLowerCase());
+            const groupClass = group.label.replace(/^Class\s+/i, '').trim().toLowerCase();
+            const classMatches = groupClass === className.trim().toLowerCase();
             if (classMatches) {
                 group.style.display = 'block';
                 classFound = true;
@@ -312,6 +325,11 @@
                     group.style.display = 'none';
                 }
             });
+        }
+
+        const selectedOption = subSelect.selectedOptions[0];
+        if (selectedOption && selectedOption.disabled) {
+            subSelect.value = '';
         }
     }
 
@@ -597,32 +615,16 @@
     }
 
     function handleContextCopy() {
-        if (!contextSlotId) return;
+        if (!contextSlotId || !contextSlotData) return;
         closeContextMenu();
-        
-        const fd = new FormData();
-        fd.append('action', 'duplicate_slot');
-        fd.append('id', contextSlotId);
-        fd.append('csrf_token', window.TIMETABLE_CONFIG?.csrfToken || '');
-
-        const loader = document.getElementById('timetable-loading');
-        if (loader) loader.style.display = 'flex';
-        
-        fetch('timetables.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
-            if (loader) loader.style.display = 'none';
-            if (d.status === 'success') {
-                if (typeof showToast === 'function') showToast(d.message, 'success');
-                refreshCurrentView();
-            } else {
-                if (typeof showToast === 'function') showToast(d.message, 'error');
-            }
-        })
-        .catch(e => {
-            if (loader) loader.style.display = 'none';
-            if (typeof showToast === 'function') showToast('Network error', 'error');
-        });
+        editSlot({ ...contextSlotData, id: 0 });
+        document.getElementById('slotId').value = 0;
+        document.getElementById('modalTitle').innerText = 'Copy Slot';
+        const delBtn = document.getElementById('delBtn');
+        if (delBtn) delBtn.style.display = 'none';
+        const repeatContainer = document.getElementById('repeatContainer');
+        if (repeatContainer) repeatContainer.style.display = 'block';
+        checkConflicts();
     }
 
     // Event Delegation
@@ -637,7 +639,8 @@
             const urlParams = new URLSearchParams(window.location.search);
             let view = urlParams.get('view') || window.TIMETABLE_CONFIG?.viewMode || 'class';
             let cls = urlParams.get('class') || window.TIMETABLE_CONFIG?.selectedClass || '';
-            let sec = urlParams.get('section') || window.TIMETABLE_CONFIG?.selectedSection || '';
+            const sectionParam = urlParams.get('section');
+            let sec = sectionParam !== null ? sectionParam : (window.TIMETABLE_CONFIG?.selectedSection || '');
             let tech = urlParams.get('technology') || window.TIMETABLE_CONFIG?.selectedTechnology || '0';
             let teacher = urlParams.get('teacher') || window.TIMETABLE_CONFIG?.selectedTeacher || '0';
 
@@ -651,6 +654,7 @@
                 if (parseInt(tech, 10) > 0) printFields.technology = tech;
             } else if (view === 'teacher') {
                 if (parseInt(teacher, 10) > 0) printFields.teacher = teacher;
+                if (parseInt(tech, 10) > 0) printFields.technology = tech;
             }
 
             let basePath = window.location.pathname;
@@ -805,6 +809,11 @@
                 card.addEventListener('contextmenu', function(e) {
                     e.preventDefault();
                     contextSlotId = this.getAttribute('data-id');
+                    try {
+                        contextSlotData = JSON.parse(this.getAttribute('data-json') || 'null');
+                    } catch (error) {
+                        contextSlotData = null;
+                    }
                     const menu = document.getElementById('tt-context-menu');
                     if (!menu) return;
                     menu.style.display = 'block';

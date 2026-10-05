@@ -24,7 +24,7 @@ $institution_id = (int)$institution['id'];
 $user_role = $_SESSION['role'] ?? '';
 
 // Permission check
-$can_manage = checkPermission('admit_card_builder') || checkPermission('student_management') || checkPermission('students') || in_array($user_role, ['admin', 'institution_admin', 'super_admin'], true);
+$can_manage = checkPermission('roll_number_settings') || checkPermission('admit_card_builder') || checkPermission('students') || in_array($user_role, ['admin', 'super_admin'], true);
 if (!$can_manage) {
     if ($isAjax) {
         header('Content-Type: application/json');

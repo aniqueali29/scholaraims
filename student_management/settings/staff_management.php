@@ -59,6 +59,7 @@ $role_default_designations = $overview['role_default_designations'] ?? [];
 $available_designations    = $overview['available_designations'] ?? [];
 $designation_master_list   = $overview['designation_master_list'] ?? [];
 $full_modules_list         = $overview['full_modules_list'];
+$permission_categories     = $overview['permission_categories'];
 $filters                   = $overview['filters'];
 $filters['status']         = $overview['filters']['status'] ?? ($filters['status'] ?? 'active');
 

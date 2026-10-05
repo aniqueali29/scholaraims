@@ -55,20 +55,41 @@ $needs_initial_setup = !empty($capabilities['is_admin'])
 // Access-controlled view switcher support with fail-closed validation
 if (!empty($_GET['view'])) {
     $reqView = strtolower(trim((string)$_GET['view']));
-    if ($reqView === 'executive') $reqView = 'institution_admin';
+    if ($reqView === 'executive') $reqView = 'super_admin';
     if (!empty($capabilities['allowed_views']) && isset($capabilities['allowed_views'][$reqView])) {
         $capabilities['dashboard_view'] = $reqView;
     }
 }
 
+if (($capabilities['dashboard_view'] ?? 'none') === 'none') {
+    http_response_code(403);
+    echo '<div class="alert alert-warning m-4" role="alert">'
+        . '<h4 class="alert-heading">Dashboard access not assigned</h4>'
+        . '<p class="mb-0">Your account can use its assigned modules, but no dashboard workspace has been granted. Contact a super administrator.</p>'
+        . '</div>';
+    exit;
+}
+
 if ($capabilities['dashboard_view'] === 'faculty') {
     $metrics = DashboardService::getFacultyMetrics($conn, $institution_id, $institution, $user_id, $active_sess);
 } elseif ($capabilities['dashboard_view'] === 'finance') {
-    $metrics = DashboardService::getFinanceMetrics($conn, $institution_id, $institution);
+    $financeMode = trim($_GET['mode'] ?? 'executive');
+    if (!in_array($financeMode, ['executive', 'desk'], true)) {
+        $financeMode = 'executive';
+    }
 
-    // Instantiate Executive Overview Services for Two-Mode Finance Dashboard
-    require_once('../includes/FinanceOverviewService.php');
-    require_once('../includes/DaybookService.php');
+    $metrics = [
+        'currency' => $institution['currency_symbol'] ?? 'Rs.',
+        'financeMode' => $financeMode,
+    ];
+
+    if ($financeMode === 'desk') {
+        $metrics = array_merge($metrics, DashboardService::getFinanceMetrics($conn, $institution_id, $institution));
+    } else {
+        // The executive and cashier workspaces have independent datasets. Loading
+        // only the selected workspace keeps the dashboard request bounded.
+        require_once('../includes/FinanceOverviewService.php');
+        require_once('../includes/DaybookService.php');
 
     $inst_tz_name = $institution['timezone'] ?? 'Asia/Karachi';
     try {
@@ -106,35 +127,28 @@ if ($capabilities['dashboard_view'] === 'faculty') {
 
     // Retrieve Executive Rollup Metrics
     $execReport = $overviewService->getFinanceOverviewReport($filters);
-    $execTodayCollections = $overviewService->getTodayFeeCollections();
-    $execMonthlyTrends = $overviewService->getMonthlyFinancialTrends(6);
+    $execTodayCollections = 0.0;
+    $execMonthlyTrends = ['labels' => [], 'inflows' => [], 'outflows' => [], 'net' => []];
 
     // Retrieve Real-time Liquidity & Book Balances
-    $cashBook = $daybookService->getCashBook();
-    $bankBook = $daybookService->getBankBook();
-    $cashClosingBalance = (float)($cashBook['closing_balance'] ?? 0.0);
-    $bankClosingBalance = (float)($bankBook['closing_balance'] ?? 0.0);
+    $cashClosingBalance = 0.0;
+    $bankClosingBalance = 0.0;
 
     // Retrieve Recent General Ledger Vouchers (Limit 10)
     $recentVouchers = $daybookService->getRecentVouchers(10);
-
-    // Resolve Initial Finance Mode: executive vs desk
-    $financeMode = trim($_GET['mode'] ?? 'executive');
-    if (!in_array($financeMode, ['executive', 'desk'], true)) {
-        $financeMode = 'executive';
-    }
 
     // Merge into $metrics so extract($metrics) unpacks all variables cleanly
     $metrics['execReport']            = $execReport;
     $metrics['execTodayCollections']  = $execTodayCollections;
     $metrics['execMonthlyTrends']     = $execMonthlyTrends;
-    $metrics['cashBook']              = $cashBook;
-    $metrics['bankBook']              = $bankBook;
+    $metrics['liquidityReady']        = false;
+    $metrics['execDeferred']          = true;
     $metrics['cashClosingBalance']    = $cashClosingBalance;
     $metrics['bankClosingBalance']    = $bankClosingBalance;
     $metrics['recentVouchers']        = $recentVouchers;
     $metrics['financeMode']           = $financeMode;
     $metrics['currentPreset']         = $preset;
+    }
 } elseif ($capabilities['dashboard_view'] === 'admissions') {
     $metrics = DashboardService::getAdmissionsMetrics($conn, $institution_id, $institution);
 } else {

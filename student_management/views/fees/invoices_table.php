@@ -3,6 +3,7 @@
  * ScholarAIMS - Invoices Table and Pagination Partial
  */
 if (!defined('CSP_NONCE')) exit;
+$can_manage_admissions = !empty($can_manage_admissions);
 $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId = null, bool $isLastChild = false) use ($is_email_enabled, $is_sms_enabled) {
     $st_cls = 'st-' . htmlspecialchars($inv['status'] ?? '', ENT_QUOTES, 'UTF-8');
     $consumer_ref = htmlspecialchars($inv['consumer_number'] ?? '—', ENT_QUOTES, 'UTF-8');
@@ -131,7 +132,7 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
             </tr>
     <?php
 };
-$renderAdmissionVoucherRow = function(array $row) {
+$renderAdmissionVoucherRow = function(array $row) use ($can_manage_admissions) {
     $status = strtolower((string)($row['status'] ?? 'unpaid'));
     $statusClass = $status === 'paid' ? 'st-paid' : ($status === 'cancelled' ? 'st-cancelled' : 'st-unpaid');
     $dueTs = strtotime((string)($row['due_date'] ?? ''));
@@ -197,8 +198,8 @@ $renderAdmissionVoucherRow = function(array $row) {
                             <button type="button" class="btn btn-sm btn-white text-success border rounded-circle shadow-sm btn-action-sm invoice-btn-pay" data-fee-action="collect-admission-voucher" data-ref="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" title="Collect Form Fee">
                                 <i class="fas fa-hand-holding-usd"></i><span class="invoice-btn-label">Collect</span>
                             </button>
-                        <?php elseif ($status === 'paid' && !$isLinked): ?>
-                            <a class="btn btn-sm btn-white text-primary border rounded-circle shadow-sm btn-action-sm" href="<?php echo htmlspecialchars('student_create.php?admission_form_no=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars('student_create.php?admission_form_no=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" title="Use for Admission">
+                        <?php elseif ($status === 'paid' && !$isLinked && $can_manage_admissions): ?>
+                            <a class="btn btn-sm btn-white text-primary border rounded-circle shadow-sm btn-action-sm" href="<?php echo htmlspecialchars('admissions/provisional?voucher_ref=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars('provisional_admission.php?voucher_ref=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" title="Start Provisional Admission">
                                 <i class="fas fa-user-plus"></i><span class="invoice-btn-label">Use</span>
                             </a>
                         <?php endif; ?>

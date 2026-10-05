@@ -30,17 +30,24 @@ if (!function_exists('getAbsoluteAppBaseUrl')) {
             : (string)($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ($_ENV['PUBLIC_APP_URL'] ?? getenv('PUBLIC_APP_URL') ?: ''));
 
         if ($configured !== '') {
+            if (preg_match('/[\x00-\x1F\x7F]/', $configured)) {
+                throw new RuntimeException('Configured application URL contains control characters.');
+            }
+            $parts = parse_url($configured);
+            $scheme = strtolower((string)($parts['scheme'] ?? ''));
+            $environment = strtolower(trim((string)($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: '')));
+            $isDevelopment = in_array($environment, ['development', 'dev', 'local', 'test', 'testing'], true);
+            if (!is_array($parts) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])
+                || !in_array($scheme, $isDevelopment ? ['http', 'https'] : ['https'], true)) {
+                throw new RuntimeException('APP_URL must be an absolute trusted HTTPS URL.');
+            }
             $base = rtrim($configured, '/');
         } else {
-            $isHttps = (
-                (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off') ||
-                (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443) ||
-                (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') ||
-                (!empty($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower((string)$_SERVER['HTTP_X_FORWARDED_SSL']) === 'on')
-            );
-            $scheme = $isHttps ? 'https' : 'http';
-            $host = $_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? 'localhost';
-            $base = $scheme . '://' . $host . rtrim(getAppBaseUrl(), '/');
+            $environment = strtolower(trim((string)($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: '')));
+            if (!in_array($environment, ['development', 'dev', 'local', 'test', 'testing'], true)) {
+                throw new RuntimeException('APP_URL is required for absolute application links.');
+            }
+            $base = 'http://localhost' . rtrim(getAppBaseUrl(), '/');
         }
 
         return $path === '' ? $base : $base . '/' . ltrim($path, '/');
@@ -89,6 +96,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'fee_invoices'              => 'invoices',
             'admission_form_vouchers'   => 'admission-form-vouchers',
             'admission_collect_fees'     => 'admission-collect-fees',
+            'provisional_admission'      => 'admissions/provisional',
             'admission_reports'         => 'admission-reports',
             'student_locations'         => 'admission-locations',
             'fee_reports'               => 'fee-reports',
@@ -268,5 +276,30 @@ if (!function_exists('enforceCleanAppRoute')) {
         }
 
         return;
+    }
+}
+
+if (!function_exists('enforceCleanPublicRoute')) {
+    function enforceCleanPublicRoute(string $legacyScript, string $cleanRoute): void
+    {
+        if (PHP_SAPI === 'cli' || defined('STDIN')
+            || strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+            return;
+        }
+
+        $visiblePath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
+        if (basename($visiblePath) !== $legacyScript) {
+            return;
+        }
+
+        $query = $_GET;
+        $target = getAppBaseUrl() . ltrim($cleanRoute, '/');
+        if ($query) {
+            $target .= '?' . http_build_query($query);
+        }
+        if (!headers_sent()) {
+            header('Location: ' . $target, true, 302);
+            exit;
+        }
     }
 }

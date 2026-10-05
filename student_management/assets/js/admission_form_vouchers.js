@@ -1,6 +1,9 @@
 (function () {
   'use strict';
 
+  if (window.__admissionFormVouchersInitialized) return;
+  window.__admissionFormVouchersInitialized = true;
+
   function currentVoucherModule() {
     return window.currentModule || 'admission_form_vouchers.php';
   }
@@ -31,6 +34,55 @@
         if (typeof window.showToast === 'function') {
           window.showToast('Unable to update voucher. Please try again.', 'danger');
         }
+      });
+  }
+
+  function provisionalModal() {
+    return document.getElementById('provisionalAdmissionModal');
+  }
+
+  function provisionalModalBody() {
+    var modal = provisionalModal();
+    return modal && modal.querySelector('[data-provisional-modal-body]');
+  }
+
+  function renderProvisionalModal(html) {
+    var body = provisionalModalBody();
+    if (!body) return;
+    body.innerHTML = html;
+    if (typeof window.initProvisionalAdmission === 'function') {
+      window.initProvisionalAdmission(body);
+    }
+
+    var result = body.querySelector('[data-provisional-admission]');
+    if (result && result.dataset.resultStatus === 'success') {
+      provisionalModal().dataset.shouldRefresh = '1';
+      var message = result.querySelector('.alert-success');
+      if (message && typeof window.showToast === 'function') {
+        window.showToast(message.textContent.trim(), 'success');
+      }
+    }
+  }
+
+  function loadProvisionalModal(voucherRef) {
+    var modal = provisionalModal();
+    var body = provisionalModalBody();
+    if (!modal || !body || !window.bootstrap) return;
+
+    modal.dataset.shouldRefresh = '0';
+    body.innerHTML = '<div class="d-flex justify-content-center align-items-center py-5 text-muted"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading admission details...</div>';
+    window.bootstrap.Modal.getOrCreateInstance(modal).show();
+
+    fetch('provisional_admission.php?ajax=1&modal=1&voucher_ref=' + encodeURIComponent(voucherRef), {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Unable to load provisional admission.');
+        return response.text();
+      })
+      .then(renderProvisionalModal)
+      .catch(function () {
+        body.innerHTML = '<div class="alert alert-danger mb-0">Unable to load provisional admission. Please close this window and try again.</div>';
       });
   }
 
@@ -94,6 +146,13 @@
   }, true);
 
   document.addEventListener('click', function (event) {
+    var provisionalButton = event.target.closest('.js-open-provisional-modal');
+    if (provisionalButton) {
+      event.preventDefault();
+      loadProvisionalModal(provisionalButton.dataset.voucherRef || '');
+      return;
+    }
+
     var clearBtn = event.target.closest('.btn-search-clear');
     if (!clearBtn) return;
 
@@ -112,4 +171,50 @@
       }
     }, 0);
   }, true);
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!form || !form.classList || !form.classList.contains('js-provisional-admission-form')) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    var submitButton = form.querySelector('button[type="submit"]');
+    var submitButtonHtml = submitButton ? submitButton.innerHTML : '';
+    if (submitButton) {
+      submitButton.style.minWidth = submitButton.offsetWidth + 'px';
+      submitButton.disabled = true;
+      submitButton.setAttribute('aria-busy', 'true');
+      submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span><span>Processing...</span>';
+    }
+    var data = new FormData(form);
+    fetch('provisional_admission.php?ajax=1&modal=1', {
+      method: 'POST',
+      body: data,
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    })
+      .then(function (response) {
+        if (!response.ok) throw new Error('Unable to save provisional admission.');
+        return response.text();
+      })
+      .then(renderProvisionalModal)
+      .catch(function () {
+        if (submitButton) {
+          submitButton.disabled = false;
+          submitButton.removeAttribute('aria-busy');
+          submitButton.style.minWidth = '';
+          submitButton.innerHTML = submitButtonHtml;
+        }
+        if (typeof window.showToast === 'function') {
+          window.showToast('Unable to save provisional admission. Please try again.', 'danger');
+        }
+      });
+  }, true);
+
+  document.addEventListener('hidden.bs.modal', function (event) {
+    if (!event.target || event.target.id !== 'provisionalAdmissionModal') return;
+    if (event.target.dataset.shouldRefresh === '1' && typeof window.loadModule === 'function') {
+      window.loadModule(currentVoucherModule(), null, false);
+    }
+  });
 })();

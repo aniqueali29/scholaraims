@@ -49,7 +49,7 @@ try {
         'id' => $staffId,
         'name' => $name,
         'email' => $email,
-        'role' => 'institution_admin',
+        'role' => 'super_admin',
     ], null, $actor);
     staff_assert(($forgedUpdate['success'] ?? true) === false, 'Privileged role was accepted during staff update.');
 

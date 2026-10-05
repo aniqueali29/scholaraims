@@ -162,7 +162,7 @@ class BackupHelper {
      */
     public static function downloadBackup($filename, $token) {
         if (session_status() === PHP_SESSION_NONE) session_start();
-        $allowedRoles = ['institution_admin', 'super_admin'];
+        $allowedRoles = ['super_admin'];
         if (empty($_SESSION['user_id']) || empty($_SESSION['role']) || !in_array($_SESSION['role'], $allowedRoles)) {
             http_response_code(403);
             die("Access Denied: Administrative privileges required.");

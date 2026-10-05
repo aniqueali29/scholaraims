@@ -9,6 +9,7 @@
   let smsIti = null;
   let intlTelInputPromise = null;
   let recipientSearchRequest = null;
+  let composeRequestKey = '';
 
   function appUrl(path) {
     return window.SAUrls ? window.SAUrls.appPath(path) : '../' + String(path || '').replace(/^\/+/, '');
@@ -70,6 +71,9 @@
   }
 
   function openComposeSmsModal() {
+    composeRequestKey = (window.crypto && typeof window.crypto.randomUUID === 'function')
+      ? window.crypto.randomUUID()
+      : Date.now().toString(36) + Math.random().toString(36).slice(2);
     const overlay = $('#composeSmsOverlay');
     overlay.addClass('is-open');
 
@@ -98,7 +102,7 @@
     }
 
     $('#smsMessageContent').val('').focus();
-    $('#emailSubjectInput').val('New Notification from ScholarAims');
+    $('#emailSubjectInput').val('New Notification from ScholarAIMS');
     $('#emailAddressInput').val('');
     $('#charCount').text('0 characters');
     $('#smsSearchSuggestions').hide();
@@ -191,6 +195,7 @@
         student_id: sid,
         email: email,
         subject: subject,
+        idempotency_key: composeRequestKey,
         csrf_token: csrfToken
       },
       dataType: 'json',
@@ -201,9 +206,7 @@
             window.showToast('Success! Message queued for delivery.', 'success');
           }
           closeComposeSmsModal();
-          if (typeof window.processSMSQueue === 'function') {
-            window.processSMSQueue(true); // Force process immediately
-          }
+          composeRequestKey = '';
         } else {
           const errMsg = (res && res.message) ? res.message : 'Unable to send message';
           notify(errMsg, 'error');

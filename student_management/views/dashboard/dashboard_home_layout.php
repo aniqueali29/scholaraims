@@ -38,31 +38,31 @@ if (!$isAjax): ?>
 <?php endif; ?>
 
 <div class="sa-module-page db-wrap"
-     data-dashboard-view="<?= htmlspecialchars($capabilities['dashboard_view'] ?? 'institution_admin') ?>"
+     data-dashboard-view="<?= htmlspecialchars($capabilities['dashboard_view'] ?? 'super_admin') ?>"
      data-needs-initial-setup="<?= !empty($needs_initial_setup) ? '1' : '0' ?>">
     <!-- Role-Aware Welcome Header Banner Partial -->
     <?php include(__DIR__ . '/header.php'); ?>
 
     <!-- Role-Specific Dashboard Composition -->
     <?php
-    $dashView = $capabilities['dashboard_view'] ?? 'institution_admin';
+    $dashView = $capabilities['dashboard_view'] ?? 'super_admin';
     $viewFile = match($dashView) {
         'faculty'    => __DIR__ . '/dashboards/faculty.php',
         'finance'    => __DIR__ . '/dashboards/finance.php',
         'admissions' => __DIR__ . '/dashboards/admissions.php',
         'general'    => __DIR__ . '/dashboards/general.php',
-        default      => __DIR__ . '/dashboards/institution_admin.php',
+        default      => __DIR__ . '/dashboards/super_admin.php',
     };
     if (file_exists($viewFile)) {
         include($viewFile);
     } else {
-        include(__DIR__ . '/dashboards/institution_admin.php');
+        include(__DIR__ . '/dashboards/super_admin.php');
     }
     ?>
 </div>
 
 <!-- Initial Setup Wizard Modal Partial (Admin Only) -->
-<?php if (($capabilities['dashboard_view'] ?? '') === 'institution_admin'): ?>
+<?php if (($capabilities['dashboard_view'] ?? '') === 'super_admin'): ?>
     <?php include(__DIR__ . '/setup_wizard_modal.php'); ?>
 <?php endif; ?>
 

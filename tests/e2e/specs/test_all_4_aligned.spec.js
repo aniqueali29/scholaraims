@@ -13,7 +13,7 @@ test('Capture All 4 Aligned Dashboards', async ({ page }) => {
   const auth = new AuthHelper(page);
   await auth.login(creds.admin.email, creds.admin.password);
 
-  const views = ['institution_admin', 'faculty', 'finance', 'admissions'];
+  const views = ['super_admin', 'faculty', 'finance', 'admissions'];
   for (const v of views) {
     await page.goto(`student_management/index.php?module=dashboard_home.php&view=${v}`, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('.welcome-banner', { timeout: 10000 });

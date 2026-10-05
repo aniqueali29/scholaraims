@@ -7,6 +7,9 @@
         <button class="navbar-toggler navbar-toggler align-self-center" type="button" data-toggle="minimize">
             <i class="fas fa-bars"></i>
         </button>
+        <button class="navbar-toggler navbar-toggler-right d-lg-none align-self-center" type="button" data-toggle="offcanvas" aria-label="Open navigation">
+            <i class="fas fa-bars"></i>
+        </button>
 
         <ul class="navbar-nav navbar-nav-right align-items-center">
             <li class="nav-item dropdown portal-notifications">
@@ -17,14 +20,14 @@
                 <div class="dropdown-menu dropdown-menu-end navbar-dropdown portal-notification-menu">
                     <div class="portal-notification-heading">
                         <span>Notifications</span>
-                        <button type="button" class="portal-notification-mark-all<?php echo $studentNotificationUnreadCount > 0 ? '' : ' d-none'; ?>" title="Mark all as read"><i class="fas fa-check-double"></i><span>Mark all read</span></button>
+                        <button type="button" class="portal-notification-mark-all<?php echo $studentNotificationUnreadCount > $studentAnnouncementUnreadCount ? '' : ' d-none'; ?>" title="Mark other notifications as read"><i class="fas fa-check-double"></i><span>Mark others read</span></button>
                     </div>
                     <div class="portal-notification-list">
                         <?php if (!$studentNotifications): ?>
                             <div class="portal-notification-empty">You are all caught up.</div>
                         <?php else: ?>
                             <?php foreach ($studentNotifications as $notice): ?>
-                            <a class="portal-notification-item<?php echo empty($notice['is_read']) ? ' is-unread' : ''; ?>" href="#<?php echo htmlspecialchars($notice['route'], ENT_QUOTES); ?>" data-notification-id="<?php echo (int)$notice['id']; ?>">
+                            <a class="portal-notification-item<?php echo empty($notice['is_read']) ? ' is-unread' : ''; ?>" href="#<?php echo htmlspecialchars($notice['route'], ENT_QUOTES); ?>" data-notification-id="<?php echo (int)$notice['id']; ?>" data-notification-source="<?php echo htmlspecialchars($notice['source_type'], ENT_QUOTES); ?>">
                                 <span class="portal-notification-icon"><i class="fas <?php echo $notice['source_type'] === 'quiz' ? 'fa-clipboard-question' : ($notice['source_type'] === 'online_class' ? 'fa-video' : ($notice['source_type'] === 'announcement' ? 'fa-bullhorn' : 'fa-book-open')); ?>"></i></span>
                                 <span class="portal-notification-copy">
                                     <strong><?php echo htmlspecialchars($notice['title']); ?></strong>
@@ -62,8 +65,5 @@
                 </div>
             </li>
         </ul>
-        <button class="navbar-toggler navbar-toggler-right d-lg-none align-self-center" type="button" data-toggle="offcanvas">
-            <i class="fas fa-bars"></i>
-        </button>
     </div>
 </nav>

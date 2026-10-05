@@ -13,6 +13,9 @@ require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/StaffPasswordTokenService.php');
 require_once(__DIR__ . '/student_security_helpers.php');
 require_once(__DIR__ . '/audit_helpers.php');
+require_once(__DIR__ . '/AdmissionApplicantIdentity.php');
+require_once(__DIR__ . '/AcademicClassService.php');
+require_once(__DIR__ . '/ProgramCapacityService.php');
 
 class AdmissionsService {
     private mysqli $conn;
@@ -25,49 +28,6 @@ class AdmissionsService {
         $this->institutionId = $institutionId;
         $this->activeSessionId = $activeSessionId;
         $this->currentUserId = $currentUserId;
-    }
-
-    private function normalizeConfiguredSection(string $className, string $section): string {
-        $section = trim($section);
-        $configured = [];
-
-        $stmt = $this->conn->prepare("
-            SELECT section
-            FROM academic_class_sections
-            WHERE institution_id = ?
-              AND class_name = ?
-              AND is_active = 1
-              AND section IS NOT NULL
-              AND section != ''
-            ORDER BY section ASC
-        ");
-        if ($stmt) {
-            $stmt->bind_param('is', $this->institutionId, $className);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $configured[] = trim((string)$row['section']);
-            }
-            $stmt->close();
-        }
-
-        if (empty($configured)) {
-            return $section !== '' ? $section : 'A';
-        }
-
-        foreach ($configured as $allowed) {
-            if (strcasecmp($allowed, $section) === 0) {
-                return $allowed;
-            }
-        }
-
-        foreach ($configured as $allowed) {
-            if (strcasecmp($allowed, 'A') === 0) {
-                return $allowed;
-            }
-        }
-
-        return $configured[0];
     }
 
     /**
@@ -291,21 +251,12 @@ class AdmissionsService {
             }
             $stmt->close();
 
-            $email = '';
-            $name = 'Applicant';
+            $identity = $this->loadApplicantIdentity($submissionId);
+            $email = $identity['email'];
+            $name = $identity['name'] !== '' ? $identity['name'] : 'Applicant';
             $reasonText = $reason ?: 'Not specified';
 
             if ($status === 'rejected') {
-                $q_stmt = $this->conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ? AND field_name IN ('email', 'full_name', 'name')");
-                $q_stmt->bind_param("i", $submissionId);
-                $q_stmt->execute();
-                $q = $q_stmt->get_result();
-                while ($rd = $q->fetch_assoc()) {
-                    if ($rd['field_name'] == 'email') $email = $rd['field_value'];
-                    if (strpos($rd['field_name'], 'name') !== false) $name = $rd['field_value'];
-                }
-                $q_stmt->close();
-
                 logAdminAction($this->conn, $this->institutionId, $userEmail, "ADMISSION_STATUS_UPDATE", "Rejected admission application ID: $submissionId (Applicant: $name) for reason: $reasonText");
             } else {
                 logAdminAction($this->conn, $this->institutionId, $userEmail, "ADMISSION_STATUS_UPDATE", "Updated admission application ID: $submissionId status to: $status");
@@ -314,18 +265,28 @@ class AdmissionsService {
             if ($status === 'rejected' && $reasonText !== 'Not specified') $activityMessage .= ' Reason: ' . $reasonText;
             $this->recordActivity($submissionId, 'status', $activityMessage, $userEmail);
 
-            $this->conn->commit();
-
-            // Dispatch notification safely after commit
+            $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No rejection email was required.'];
             if ($status === 'rejected' && !empty($email)) {
-                try {
-                    EmailService::sendApplicationRejected($email, $name, $reasonText);
-                } catch (Throwable $e) {
-                    error_log("Failed to send rejection email: " . $e->getMessage());
+                $emailDelivery = EmailService::sendApplicationRejected(
+                    $this->institutionId,
+                    $email,
+                    $name,
+                    $reasonText,
+                    [
+                        'transactional_outbox' => true,
+                        'business_type' => 'snapshot',
+                        'business_id' => 'admission-rejection-' . $submissionId,
+                    ]
+                );
+                if (($emailDelivery['status'] ?? '') === 'failed') {
+                    throw new RuntimeException('Rejection email could not be staged for delivery.');
                 }
             }
 
-            return ['success' => true];
+            $this->conn->commit();
+            $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
+
+            return ['success' => true, 'email_delivery' => $emailDelivery];
         } catch (DomainException | InvalidArgumentException $e) {
             $this->conn->rollback();
             $validationMsg = $e->getMessage();
@@ -423,6 +384,19 @@ class AdmissionsService {
         $progStmt->execute();
         $programBreakdown = $progStmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $progStmt->close();
+        $capacityService = new ProgramCapacityService($this->conn, $this->institutionId, $this->activeSessionId);
+        $capacitySessionId = !empty($filters['session_id']) ? (int)$filters['session_id'] : $this->activeSessionId;
+        foreach ($programBreakdown as &$programRow) {
+            $technologyId = (int)($programRow['technology_id'] ?? 0);
+            if ($technologyId <= 0) {
+                continue;
+            }
+            $capacity = $capacityService->getProgramCapacity($technologyId, $capacitySessionId);
+            foreach (['seat_capacity', 'enrolled_count', 'reserved_count', 'occupancy', 'available_seats', 'is_unlimited', 'is_full', 'is_near_full', 'occupancy_pct', 'can_register'] as $field) {
+                $programRow[$field] = $capacity[$field];
+            }
+        }
+        unset($programRow);
 
         return [
             'stages' => [
@@ -689,37 +663,12 @@ class AdmissionsService {
         $rawTechId = (int)($submission['technology_id'] ?? 0);
         $techId = $this->resolveSubmissionTechnology($submissionId, $rawTechId > 0 ? $rawTechId : null);
         if ($techId && $techId > 0) {
-            $tqStmt = $this->conn->prepare("
-                SELECT t.id, t.name, t.seat_capacity,
-                    (SELECT COUNT(id) FROM students WHERE technology_id = t.id AND session_id = ? AND institution_id = ? AND status <> 'graduated') as enrolled_count,
-                    (SELECT COUNT(r.id) FROM reg_submissions r JOIN academic_sessions rsess ON r.session_id = rsess.id WHERE r.technology_id = t.id AND r.session_id = ? AND rsess.institution_id = ? AND r.status = 'approved' AND r.student_id IS NULL AND r.archived_at IS NULL) as reserved_count
-                FROM technologies t
-                JOIN departments d ON t.dept_id = d.id
-                WHERE t.id = ? AND d.institution_id = ?
-            ");
             $sessId = (int)($submission['session_id'] ?? 0);
-            $tqStmt->bind_param("iiiiii", $sessId, $this->institutionId, $sessId, $this->institutionId, $techId, $this->institutionId);
-            $tqStmt->execute();
-            $tqRow = $tqStmt->get_result()->fetch_assoc();
-            $tqStmt->close();
-            if ($tqRow) {
-                $cap = (int)$tqRow['seat_capacity'];
-                $enr = (int)$tqRow['enrolled_count'];
-                $resCount = (int)$tqRow['reserved_count'];
-                $allocated = $enr + $resCount;
-                $avail = $cap > 0 ? max(0, $cap - $allocated) : null;
-                $programQuota = [
-                    'technology_id'   => (int)$tqRow['id'],
-                    'technology_name' => $tqRow['name'],
-                    'seat_capacity'   => $cap,
-                    'enrolled_count'  => $enr,
-                    'reserved_count'  => $resCount,
-                    'allocated_seats' => $allocated,
-                    'available_seats' => $avail,
-                    'occupancy_pct'   => $cap > 0 ? round(($allocated / $cap) * 100, 1) : 0.0,
-                    'is_at_capacity'  => $cap > 0 && $allocated >= $cap,
-                ];
-            }
+            $capacity = (new ProgramCapacityService($this->conn, $this->institutionId, $sessId > 0 ? $sessId : $this->activeSessionId))
+                ->getProgramCapacity($techId, $sessId > 0 ? $sessId : null);
+            $programQuota = $capacity;
+            $programQuota['allocated_seats'] = $capacity['occupancy'];
+            $programQuota['is_at_capacity'] = $capacity['is_full'];
         }
 
         $activity = [];
@@ -777,6 +726,7 @@ class AdmissionsService {
             $data[$key] = $r['field_value'];
         }
         $data_stmt->close();
+        $identity = $this->loadApplicantIdentity($submissionId);
 
         // Match Department explicitly if provided
         $dept_id = 0;
@@ -912,24 +862,8 @@ class AdmissionsService {
             $t_stmt->close();
         }
 
-        $classes = [];
-        $c_stmt = $this->conn->prepare("
-            SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != ''
-            UNION
-            SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != ''
-            UNION
-            SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' AND status = 'active'
-            UNION
-            SELECT DISTINCT class_name FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 AND class_name != ''
-            ORDER BY class_name
-        ");
-        if ($c_stmt) {
-            $c_stmt->bind_param("iiii", $this->institutionId, $this->institutionId, $this->institutionId, $this->institutionId);
-            $c_stmt->execute();
-            $class_res = $c_stmt->get_result();
-            while ($r = $class_res->fetch_assoc()) $classes[] = $r['class_name'];
-            $c_stmt->close();
-        }
+        $classChoices = (new AcademicClassService($this->conn, $this->institutionId))->getClassChoicesWithLegacy($activeSessionId, true);
+        $classes = array_column($classChoices, 'class_name');
 
         // Suggested Roll No: Year + Count
         $year = date('Y');
@@ -945,12 +879,14 @@ class AdmissionsService {
             'success'           => true,
             'submission'        => $sub,
             'data'              => $data,
+            'applicant_identity'=> $identity,
             'tech_id'           => $tech_id,
             'dept_id'           => $dept_id,
             'sessions'          => $sessions,
             'depts'             => $depts,
             'techs'             => $techs,
             'classes'           => $classes,
+            'class_choices'     => $classChoices,
             'suggested_roll'    => $suggested_roll,
             'active_session_id' => $activeSessionId ?: ($this->activeSessionId ?? 0),
             'tech_matched_key'  => $matched_key,
@@ -980,7 +916,17 @@ class AdmissionsService {
         $tech_id        = intval($data['technology_id'] ?? 0);
         $sess_id        = intval($data['session_id'] ?? 0);
         $class_name     = trim($data['class_name'] ?? 'N/A');
-        $section        = $this->normalizeConfiguredSection($class_name, (string)($data['section'] ?? 'A'));
+        $classService = new AcademicClassService($this->conn, $this->institutionId);
+        $classResolution = $classService->resolveForWrite($class_name);
+        if (!$classResolution['valid']) {
+            return ['success' => false, 'message' => $classResolution['message']];
+        }
+        $class_name = $classResolution['class_name'];
+        $sectionResolution = $classService->resolveSectionForWrite($class_name, (string)($data['section'] ?? ''));
+        if (!$sectionResolution['valid']) {
+            return ['success' => false, 'message' => $sectionResolution['message'], 'available_sections' => $sectionResolution['available_sections']];
+        }
+        $section = $sectionResolution['section'];
         $gender         = in_array($data['gender'] ?? '', ['male', 'female', 'other']) ? $data['gender'] : 'male';
         $dob            = !empty($data['dob']) ? $data['dob'] : date('Y-m-d');
         $father_name    = trim($data['father_name'] ?? '');
@@ -1042,15 +988,16 @@ class AdmissionsService {
                 FROM academic_sessions sess
                 JOIN departments d ON d.id = ? AND d.institution_id = sess.institution_id
                 JOIN technologies t ON t.id = ? AND t.dept_id = d.id
-                WHERE sess.id = ? AND sess.institution_id = ?
+                WHERE sess.id = ? AND sess.institution_id = ? AND sess.is_active = 1
                 LIMIT 1
+                FOR UPDATE
             ");
             $scopeCheck->bind_param('iiii', $dept_id, $tech_id, $sess_id, $this->institutionId);
             $scopeCheck->execute();
             $scopeValid = $scopeCheck->get_result()->num_rows === 1;
             $scopeCheck->close();
             if (!$scopeValid) {
-                throw new Exception('The selected session, department, or program is invalid.');
+                throw new Exception('The selected active session, department, or program is invalid.');
             }
 
             // Seat capacity verification
@@ -1245,20 +1192,23 @@ class AdmissionsService {
             }
 
             $this->recordActivity($sub_id, 'enrolled', "Student record created with roll number: $roll_no.", $userEmail);
-
-            $this->conn->commit();
-
-            // Send Application Approved Email
-            $email_sent = false;
+            $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No applicant email address.'];
             if (!empty($email)) {
-                try {
-                    $token = StaffPasswordTokenService::issue($this->conn, $this->institutionId, $user_id, StaffPasswordTokenService::PURPOSE_SETUP);
-                    if ($token) {
-                        $email_sent = EmailService::sendApplicationApproved($email, $name, $username, $token['url'], $token['expires_in']);
-                    }
-                } catch (Throwable $e) {
-                    error_log("Failed to send approval email: " . $e->getMessage());
+                $emailDelivery = EmailService::stageSecureIntentResult(
+                    $this->institutionId,
+                    $email,
+                    'admission_approved',
+                    $user_id
+                );
+                if (($emailDelivery['status'] ?? '') === 'failed') {
+                    throw new RuntimeException('Admission approval email could not be staged for delivery.');
                 }
+            }
+            $this->conn->commit();
+            try {
+                $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
+            } catch (Throwable $e) {
+                error_log('Admission approval intent dispatch failed after commit: ' . $e->getMessage());
             }
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "ADMISSION_ENROLL_COMPLETE", "Completed enrollment for applicant: $name (Roll: $roll_no) (Username: $username)");
@@ -1268,7 +1218,8 @@ class AdmissionsService {
                 'student_id' => $student_id,
                 'user_id'    => $user_id,
                 'username'   => $username,
-                'email_sent' => $email_sent
+                'email_sent' => in_array(($emailDelivery['status'] ?? ''), ['provider_accepted', 'delivered'], true),
+                'email_delivery' => $emailDelivery,
             ];
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -1292,6 +1243,33 @@ class AdmissionsService {
         $found = $stmt->get_result()->num_rows > 0;
         $stmt->close();
         return $found;
+    }
+
+    private function loadApplicantIdentity(int $submissionId): array
+    {
+        $values = [];
+        $stmt = $this->conn->prepare("SELECT field_name, field_value FROM reg_submission_data WHERE submission_id = ?");
+        if ($stmt) {
+            $stmt->bind_param('i', $submissionId);
+            $stmt->execute();
+            foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+                $values[$row['field_name']] = $row['field_value'];
+            }
+            $stmt->close();
+        }
+
+        $fields = [];
+        $stmt = $this->conn->prepare("SELECT f.field_name, f.field_type FROM reg_form_fields f JOIN reg_form_steps s ON s.id = f.step_id WHERE s.inst_id = ?");
+        if ($stmt) {
+            $stmt->bind_param('i', $this->institutionId);
+            $stmt->execute();
+            foreach ($stmt->get_result()->fetch_all(MYSQLI_ASSOC) as $row) {
+                $fields[$row['field_name']] = $row;
+            }
+            $stmt->close();
+        }
+
+        return AdmissionApplicantIdentity::resolve($values, $fields);
     }
 
     private function recordActivity(int $submissionId, string $type, string $message, string $actorEmail): bool {

@@ -69,17 +69,19 @@ if ($action === 'cleanup') {
     exit(0);
 }
 
-$roll = 'E2E-' . substr(hash('sha256', $prefix), 0, 12);
-$name = $prefix . 'Student_With_A_Very_Long_Name';
-$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, 'E2E Responsive Class', 'A', 'active')");
-$stmt->bind_param('iiss', $institutionId, $sessionId, $roll, $name);
-if (!$stmt->execute()) fail('Could not create invoice student fixture.');
-$studentId = (int)$stmt->insert_id;
-$stmt->close();
-
 $ids = [];
+$firstStudentId = 0;
 $statuses = ['unpaid', 'partial', 'paid', 'overdue', 'installments', 'unpaid', 'partial', 'unpaid'];
 for ($i = 1; $i <= 8; $i++) {
+    $roll = 'E2E-' . substr(hash('sha256', $prefix . '_' . $i), 0, 12);
+    $name = $prefix . sprintf('Student_%02d_With_A_Very_Long_Name', $i);
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, 'E2E Responsive Class', 'A', 'active')");
+    $stmt->bind_param('iiss', $institutionId, $sessionId, $roll, $name);
+    if (!$stmt->execute()) fail('Could not create invoice student fixture.');
+    $sId = (int)$stmt->insert_id;
+    if ($i === 1) $firstStudentId = $sId;
+    $stmt->close();
+
     $title = $prefix . sprintf('%02d_Long_Invoice_Title_For_Responsive_Pagination', $i);
     $dueDate = date('Y-m-d', strtotime('+' . $i . ' days'));
     $total = 9999990 + $i;
@@ -88,10 +90,12 @@ for ($i = 1; $i <= 8; $i++) {
     $consumer = 'E2E-RSP-' . sprintf('%02d', $i);
     $token = hash('sha256', $prefix . $i);
     $stmt = $conn->prepare('INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status, consumer_number, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $stmt->bind_param('iiissddsss', $institutionId, $sessionId, $studentId, $title, $dueDate, $total, $paid, $status, $consumer, $token);
+    $stmt->bind_param('iiissddsss', $institutionId, $sessionId, $sId, $title, $dueDate, $total, $paid, $status, $consumer, $token);
     if (!$stmt->execute()) fail('Could not create invoice fixture.');
     $ids[] = (int)$stmt->insert_id;
     $stmt->close();
 }
+
+$studentId = $firstStudentId;
 
 echo json_encode(['institutionId' => $institutionId, 'sessionId' => $sessionId, 'studentId' => $studentId, 'invoiceIds' => $ids]) . PHP_EOL;

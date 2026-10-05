@@ -142,7 +142,7 @@
         });
     }
 
-    function updateDashboardLiveStats() {
+    function updateDashboardLiveStats(includeStorage = false) {
         if (typeof currentModule !== 'undefined' && !currentModule.includes('dashboard_home.php')) {
             if (window.dashboardPoller) {
                 clearInterval(window.dashboardPoller);
@@ -151,8 +151,12 @@
             return;
         }
         
-        $.get('../api/dashboard_live_updates.php', function(res) {
+        $.get('../api/dashboard_live_updates.php', includeStorage ? { include_storage: 1 } : {}, function(res) {
             if (!res || !res.success) return;
+
+            if (res.storage && $('#count_storage_used').length) {
+                $('#count_storage_used').text(res.storage.formatted || '0 B');
+            }
             
             // Messaging Health
             if ($('#count_pending_sms').length && res.messaging) {
@@ -401,7 +405,7 @@
         initQuickActionToggles();
         // Detect dashboard view from a server-rendered data attribute
         const dbWrap = document.querySelector('[data-dashboard-view]');
-        const dashView = dbWrap ? dbWrap.getAttribute('data-dashboard-view') : 'institution_admin';
+        const dashView = dbWrap ? dbWrap.getAttribute('data-dashboard-view') : 'super_admin';
 
         if (dbWrap && dbWrap.dataset.needsInitialSetup === '1') {
             const setupModal = document.getElementById('setupWizardModal');
@@ -416,7 +420,8 @@
 
             // Live telemetry polling — admin view only
             if (window.dashboardPoller) clearInterval(window.dashboardPoller);
-            setTimeout(updateDashboardLiveStats, 600);
+            // Keep storage/activity telemetry off the navigation critical path.
+            setTimeout(() => updateDashboardLiveStats(true), 1000);
             window.dashboardPoller = setInterval(updateDashboardLiveStats, 10000);
         } else {
             // Faculty, Finance & Admissions views: no admin telemetry polling.

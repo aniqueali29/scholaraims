@@ -101,6 +101,25 @@
 
     bindPercentageAutoCalc('create_ssc_marks_obtained', 'create_ssc_total_marks', 'create_ssc_grade');
 
+    function syncSscExamPassedControl() {
+        const choice = document.getElementById('create_ssc_exam_passed_choice');
+        const target = document.getElementById('create_ssc_exam_passed');
+        const other = document.getElementById('create_ssc_exam_passed_other');
+        if (!choice || !target) return;
+        const useOther = choice.value === 'Other';
+        if (other) {
+            other.classList.toggle('d-none', !useOther);
+            other.disabled = choice.disabled || !useOther;
+        }
+        target.value = useOther ? (other?.value || '').trim() : choice.value;
+    }
+
+    const createExamPassedChoice = document.getElementById('create_ssc_exam_passed_choice');
+    const createExamPassedOther = document.getElementById('create_ssc_exam_passed_other');
+    createExamPassedChoice?.addEventListener('change', syncSscExamPassedControl);
+    createExamPassedOther?.addEventListener('input', syncSscExamPassedControl);
+    syncSscExamPassedControl();
+
     function selectFirstRealOption(select) {
         if (!select || select.value) return;
         const first = Array.from(select.options).find(opt => opt.value && !opt.disabled && !opt.hidden);
@@ -1099,6 +1118,7 @@
             }
 
             // 6b. Validate Previous Academic Record (Required unless marked pending)
+            syncSscExamPassedControl();
             const isSkippedPending = !!(skipAcadCheckbox && skipAcadCheckbox.checked) || (acadStatusInput && acadStatusInput.value === 'pending');
             const examPassedInput = form.querySelector('[name="ssc_exam_passed"]');
             const examBoardInput = form.querySelector('[name="ssc_board"]');
@@ -1291,7 +1311,7 @@
             // Loading state
             const originalBtnHtml = submitBtn.innerHTML;
             submitBtn.disabled = true;
-            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Registering...';
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Generating challans...';
             const shouldPrintGenerated = !!form.querySelector('input[name="print_generated_invoices"]:checked');
             const printWindow = shouldPrintGenerated ? window.open('', 'scholaraims_generated_invoices') : null;
 
@@ -1343,9 +1363,9 @@
                     }
                     // Redirect to students list
                     if (typeof window.loadModule === 'function') {
-                        window.loadModule('students.php');
+                        window.loadModule('students.php?context=admission&status=pending_payment');
                     } else {
-                        window.location.href = 'students';
+                        window.location.href = 'students?context=admission&status=pending_payment';
                     }
                 } else {
                     if (printWindow) printWindow.close();

@@ -55,7 +55,7 @@ $empCheck = $conn->query("
     FROM users
     WHERE institution_id = $institutionId
       AND (employment_type IS NULL OR employment_type = '' OR employment_type NOT IN ('full_time','part_time','contract'))
-      AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+      AND role NOT IN ('super_admin', 'admin', 'owner', 'student')
 ");
 $empFixCount = $empCheck ? (int)$empCheck->fetch_assoc()['cnt'] : 0;
 echo "1. Invalid/Blank employment_type staff records to normalize: $empFixCount\n";
@@ -66,7 +66,7 @@ $deptCheck = $conn->query("
     FROM users
     WHERE institution_id = $institutionId
       AND (department_id IS NULL OR department_id = 0)
-      AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+      AND role NOT IN ('super_admin', 'admin', 'owner', 'student')
 ");
 $deptFixCount = $deptCheck ? (int)$deptCheck->fetch_assoc()['cnt'] : 0;
 
@@ -111,7 +111,7 @@ if ($dbfFile && $defaultDeptId) {
         JOIN users u ON a.staff_id = u.id AND u.institution_id = a.institution_id
         WHERE a.institution_id = ?
           AND a.legacy_code_type = 'SUPCODE'
-          AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+          AND u.role NOT IN ('super_admin', 'admin', 'owner', 'student')
     ");
     $staffBySupcode = [];
     if ($aliasStmt) {
@@ -170,7 +170,7 @@ try {
         SET employment_type = 'full_time'
         WHERE institution_id = $institutionId
           AND (employment_type IS NULL OR employment_type = '' OR employment_type NOT IN ('full_time','part_time','contract'))
-          AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+          AND role NOT IN ('super_admin', 'admin', 'owner', 'student')
     ");
     echo "-> Normalized employment_type for $empFixCount users.\n";
 
@@ -181,7 +181,7 @@ try {
             SET department_id = ?
             WHERE institution_id = ?
               AND (department_id IS NULL OR department_id = 0)
-              AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+              AND role NOT IN ('super_admin', 'admin', 'owner', 'student')
         ");
         $uStmt->bind_param("ii", $defaultDeptId, $institutionId);
         $uStmt->execute();

@@ -170,9 +170,11 @@ try {
     $instDataA = ['id' => $tenantA, 'institution_name' => $nameA];
 
     $staffEmail1 = "faculty1_" . strtolower($suffix) . "@scholaraims.test";
+    $staffUsername1 = "faculty1_" . strtolower($suffix);
     $staffPayload1 = [
         'name'            => 'Professor Alan ' . $suffix,
         'email'           => $staffEmail1,
+        'username'        => $staffUsername1,
         'role'            => 'teacher',
         'phone'           => '03001234567',
         'department_tech' => $deptA . '|' . $techA,
@@ -186,12 +188,23 @@ try {
     scc_assert(($createStaffRes1['success'] ?? false) === true, "Staff creation failed: " . ($createStaffRes1['message'] ?? ''));
     $staffA1 = (int)$createStaffRes1['user_id'];
     scc_assert($staffA1 > 0, "Created staff ID was 0");
+    scc_assert(($createStaffRes1['username'] ?? '') === $staffUsername1, "Created staff response did not return the selected username");
+    $usernameStmt = $conn->prepare("SELECT username FROM users WHERE id = ? AND institution_id = ?");
+    $usernameStmt->bind_param('ii', $staffA1, $tenantA);
+    $usernameStmt->execute();
+    scc_assert(($usernameStmt->get_result()->fetch_assoc()['username'] ?? '') === $staffUsername1, "Selected staff username was not persisted");
+    $usernameStmt->close();
 
     // Email Uniqueness Guard
     $dupEmailPayload = $staffPayload1;
     $dupEmailPayload['name'] = 'Another Faculty';
     $dupEmailRes = $staffService->createStaff($tenantA, $dupEmailPayload, null, $emailA, $instDataA);
     scc_assert(($dupEmailRes['success'] ?? true) === false, "Allowed creating staff with duplicate email");
+
+    $dupUsernamePayload = $staffPayload1;
+    $dupUsernamePayload['email'] = "duplicate_username_" . strtolower($suffix) . "@scholaraims.test";
+    $dupUsernameRes = $staffService->createStaff($tenantA, $dupUsernamePayload, null, $emailA, $instDataA);
+    scc_assert(($dupUsernameRes['success'] ?? true) === false, "Allowed creating staff with duplicate username");
 
     // Invalid Role Guard
     $invalidRolePayload = $staffPayload1;
@@ -228,15 +241,47 @@ try {
     scc_assert((int)$foundToken['user_id'] === $staffA1, "Token user_id mismatch");
     scc_assert($foundToken['purpose'] === StaffPasswordTokenService::PURPOSE_SETUP, "Token purpose mismatch");
 
-    // Invalidation upon issuing new token (single outstanding token rule)
+    // A replacement remains alongside the old token until delivery outcome is known.
     $tokenRes2 = StaffPasswordTokenService::issue($conn, $tenantA, $staffA1, StaffPasswordTokenService::PURPOSE_RESET);
     scc_assert($tokenRes2 !== null && $tokenRes2['token'] !== $tokenRes1['token'], "Failed to issue second token");
 
     $oldTokenCheck = StaffPasswordTokenService::findValid($conn, $tokenRes1['token']);
-    scc_assert($oldTokenCheck === null, "Old outstanding token was not invalidated when a new token was issued");
+    scc_assert($oldTokenCheck !== null, "Issuing an undelivered replacement invalidated the old token");
 
-    $newTokenCheck = StaffPasswordTokenService::findValid($conn, $tokenRes2['token']);
+    scc_assert(
+        StaffPasswordTokenService::finalizeDelivery($conn, $tenantA, $staffA1, (int)$tokenRes2['id'], false),
+        "Failed replacement token could not be discarded"
+    );
+    scc_assert(StaffPasswordTokenService::findValid($conn, $tokenRes1['token']) !== null, "Failed replacement did not preserve the old token");
+    scc_assert(StaffPasswordTokenService::findValid($conn, $tokenRes2['token']) === null, "Failed replacement token remained valid");
+
+    $tokenRes3 = StaffPasswordTokenService::issue($conn, $tenantA, $staffA1, StaffPasswordTokenService::PURPOSE_RESET);
+    scc_assert($tokenRes3 !== null, "Failed to issue accepted replacement token");
+    scc_assert(
+        StaffPasswordTokenService::finalizeDelivery($conn, $tenantA, $staffA1, (int)$tokenRes3['id'], true),
+        "Accepted replacement token could not be finalized"
+    );
+    scc_assert(StaffPasswordTokenService::findValid($conn, $tokenRes1['token']) === null, "Accepted replacement did not retire the old token");
+
+    $newTokenCheck = StaffPasswordTokenService::findValid($conn, $tokenRes3['token']);
     scc_assert($newTokenCheck !== null && $newTokenCheck['purpose'] === StaffPasswordTokenService::PURPOSE_RESET, "New reset token is invalid");
+
+    $shortPassword = $staffService->resetPassword($tenantA, $staffA1, $emailA, $instDataA, 'short');
+    scc_assert(($shortPassword['success'] ?? true) === false, "Direct staff password accepted fewer than 8 characters");
+
+    $directPassword = 'E2E_Direct_' . $suffix . '!';
+    $directReset = $staffService->resetPassword($tenantA, $staffA1, $emailA, $instDataA, $directPassword);
+    scc_assert(($directReset['success'] ?? false) === true && ($directReset['mode'] ?? '') === 'direct', "Administrator could not set a direct staff password");
+    $passwordStmt = $conn->prepare("SELECT password FROM users WHERE id = ? AND institution_id = ?");
+    $passwordStmt->bind_param('ii', $staffA1, $tenantA);
+    $passwordStmt->execute();
+    $storedPassword = (string)($passwordStmt->get_result()->fetch_assoc()['password'] ?? '');
+    $passwordStmt->close();
+    scc_assert(password_verify($directPassword, $storedPassword), "Direct staff password was not stored as a valid hash");
+    scc_assert(StaffPasswordTokenService::findValid($conn, $tokenRes3['token']) === null, "Direct password update did not invalidate outstanding reset links");
+
+    $crossTenantReset = $staffService->resetPassword($tenantB, $staffA1, $emailB, $instDataA, 'E2E_Foreign_Pass!');
+    scc_assert(($crossTenantReset['success'] ?? true) === false, "Foreign tenant changed a staff password");
 
     // -------------------------------------------------------------------------
     // 5. Staff Account Blocking & Authorization Guard
@@ -346,13 +391,14 @@ try {
 
     // Process Queue for Tenant A using simulated dummy settings
     $dummySettings = [
+        'enable_sms'        => 1,
         'messaging_service' => 'twilio',
         'twilio_sid'        => 'AC_TEST_DUMMY',
         'twilio_token'      => 'AUTH_TEST_DUMMY',
         'twilio_phone'      => '+15005550006'
     ];
     $processRes = SmsService::processSmsQueue($conn, $tenantA, $dummySettings, 5);
-    scc_assert(($processRes['success'] ?? false) === true, "Process SMS queue failed");
+    scc_assert((int)($processRes['batch_size'] ?? 0) === 1, "Process SMS queue did not claim the expected tenant row");
 
     // Verify Tenant A queue item transitioned from pending (it attempted, status sent or failed depending on mock network)
     $qCheckStmt = $conn->prepare("SELECT status, attempts FROM sms_queue WHERE id = ?");
@@ -360,7 +406,7 @@ try {
     $qCheckStmt->execute();
     $itemA = $qCheckStmt->get_result()->fetch_assoc();
     $qCheckStmt->close();
-    scc_assert($itemA['status'] !== 'pending', "Tenant A message remained pending after queue processing");
+    scc_assert(!in_array($itemA['status'], ['pending', 'processing'], true), "Tenant A message remained unprocessed after queue processing");
     scc_assert((int)$itemA['attempts'] > 0, "Attempts counter was not incremented");
 
     // Strict Cross-Tenant Guard: Tenant B message MUST still be strictly 'pending' and untouched
@@ -377,7 +423,7 @@ try {
     // -------------------------------------------------------------------------
     echo "[Case 9] Testing Academic Session Lifecycle & Ownership...\n";
     $sessNameA = "Academic Year " . $suffix;
-    $createSessRes = SessionService::createSession($conn, $tenantA, $sessNameA, $emailA, 'institution_admin');
+    $createSessRes = SessionService::createSession($conn, $tenantA, $sessNameA, $emailA, 'super_admin');
     scc_assert(($createSessRes['success'] ?? false) === true, "Failed to create academic session: " . ($createSessRes['message'] ?? ''));
 
     // Verify Session Listing and resolve ID
@@ -457,12 +503,23 @@ try {
     // Fetch profile data
     $instProfile = $instService->getProfileData($tenantA, 'tab-sms');
     scc_assert(!empty($instProfile['sms_settings']), "Missing SMS configuration in profile");
-    $rawTokenInDb = $instProfile['sms_settings']['twilio_token'] ?? '';
+    scc_assert(!array_key_exists('twilio_token', $instProfile['sms_settings']), "Encrypted Twilio token leaked into profile view data");
+    scc_assert(!empty($instProfile['sms_settings']['twilio_token_configured']), "Profile did not report the configured token state");
+    $rawTokenInDb = (string)($conn->query("SELECT twilio_token FROM global_attendance_settings WHERE institution_id={$tenantA}")->fetch_assoc()['twilio_token'] ?? '');
     scc_assert($rawTokenInDb !== 'SuperSecretTwilioToken12345', "Twilio token was stored in plaintext!");
     
     // Verify cryptographic reversibility via SecurityHelper
     $decryptedToken = SecurityHelper::decrypt($rawTokenInDb);
     scc_assert($decryptedToken === 'SuperSecretTwilioToken12345', "Decrypted token did not match original secret");
+
+    // Blank replacement-only secret fields must preserve the encrypted credential.
+    $smsConfigData['twilio_token'] = '';
+    $upSmsBlankRes = $instService->updateSmsSettings($tenantA, $smsConfigData, $emailA, false);
+    scc_assert(($upSmsBlankRes['success'] ?? false) === true, "Failed to save messaging settings with a blank replacement token");
+    $instProfileAfterBlank = $instService->getProfileData($tenantA, 'tab-sms');
+    scc_assert(!array_key_exists('twilio_token', $instProfileAfterBlank['sms_settings']), "Encrypted Twilio token leaked after blank replacement");
+    $tokenAfterBlank = (string)($conn->query("SELECT twilio_token FROM global_attendance_settings WHERE institution_id={$tenantA}")->fetch_assoc()['twilio_token'] ?? '');
+    scc_assert($tokenAfterBlank === $rawTokenInDb, "Blank Twilio token input replaced the saved encrypted credential");
 
     // -------------------------------------------------------------------------
     // 12. Safe Staff Deletion & Cascade Cleanliness

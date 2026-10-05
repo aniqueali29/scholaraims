@@ -74,7 +74,7 @@ try {
     $conn->query("UPDATE institutions SET active_session_id = {$sessB} WHERE id = {$tenantB}");
 
     // Admin User for Tenant A
-    $stmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'institution_admin')");
+    $stmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'super_admin')");
     $uNameA = 'admin_att_' . strtolower($suffix);
     $stmt->bind_param('iss', $tenantA, $uNameA, $emailA);
     $stmt->execute();
@@ -293,7 +293,7 @@ try {
         'working_days'     => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun'
     ];
 
-    $scanRes1 = $serviceA->processKioskScan($roll1, $today, $kioskSettings, 'institution_admin');
+    $scanRes1 = $serviceA->processKioskScan($roll1, $today, $kioskSettings, 'super_admin');
     att_test_assert(($scanRes1['success'] ?? false) === true, "First kiosk scan failed: " . ($scanRes1['message'] ?? ''));
     att_test_assert(($scanRes1['checkin'] ?? false) === true, "Scan was not marked as checkin.");
 
@@ -307,7 +307,7 @@ try {
     att_test_assert($gaRow['status'] === 'present', "global_attendance status is not present.");
 
     // Re-scan same student immediately: must detect already checked in (anti-duplicate)
-    $scanRes2 = $serviceA->processKioskScan($roll1, $today, $kioskSettings, 'institution_admin');
+    $scanRes2 = $serviceA->processKioskScan($roll1, $today, $kioskSettings, 'super_admin');
     att_test_assert(($scanRes2['success'] ?? false) === true, "Second scan failed completely.");
     att_test_assert(($scanRes2['already'] ?? false) === true, "Second scan did not trigger anti-duplicate 'already' response.");
     echo "  [PASS] Kiosk scan created global_attendance checkin and throttle guard prevented duplicate checkin\n";
@@ -329,6 +329,19 @@ try {
     $logStmt->close();
     att_test_assert($logId > 0, "Could not find global_attendance log for student A2.");
 
+    $attendanceMessageUuid = sprintf('%08x-%04x-4%03x-a%03x-%012x', random_int(1, 0x7fffffff), 3, 3, 3, random_int(1, 0x7fffffff));
+    $attendanceBusinessId = $studentA2 . ':' . $today . ':absence';
+    $queueStmt = $conn->prepare(
+        "INSERT INTO sms_queue
+         (message_uuid,institution_id,student_id,source,business_type,business_id,phone_number,message,messaging_mode,status,scheduled_at)
+         VALUES (?,?,?,'attendance','attendance',?,'+923001234567','DEV_TEST attendance deletion','sms','pending',NOW())"
+    );
+    $queueStmt->bind_param('siis', $attendanceMessageUuid, $tenantA, $studentA2, $attendanceBusinessId);
+    $queueStmt->execute();
+    $attendanceQueueId = (int)$queueStmt->insert_id;
+    $queueStmt->close();
+    att_test_assert($attendanceQueueId > 0, 'Pending attendance notification fixture was created.');
+
     // Delete attendance log
     $delLog = $serviceA->deleteAttendanceLog($logId, $emailA);
     att_test_assert(($delLog['success'] ?? false) === true, "deleteAttendanceLog failed: " . ($delLog['message'] ?? ''));
@@ -340,6 +353,11 @@ try {
     $delRemaining = $chkDel->get_result()->num_rows;
     $chkDel->close();
     att_test_assert($delRemaining === 0, "Deleted log record still present in global_attendance.");
+    $canceledQueue = $conn->query("SELECT status,safe_error_code FROM sms_queue WHERE id={$attendanceQueueId}")->fetch_assoc();
+    att_test_assert(
+        ($canceledQueue['status'] ?? '') === 'canceled' && ($canceledQueue['safe_error_code'] ?? '') === 'ATTENDANCE_LOG_REMOVED',
+        'Attendance deletion cancels matching outbox work without erasing delivery evidence.'
+    );
     echo "  [PASS] Bulk absentee engine marked non-checked-in students absent, and deleteAttendanceLog cleared record safely\n";
 
     // -----------------------------------------------------------------
@@ -353,6 +371,14 @@ try {
     $stmt->execute();
     $qrSubjId = (int)$conn->insert_id;
     $stmt->close();
+
+    $forgedQrRejected = false;
+    try {
+        $serviceA->createQrSession('Wrong Class', $sectionA, $qrSubjId, 0, 'localhost', '/student_management');
+    } catch (Throwable $e) {
+        $forgedQrRejected = str_contains($e->getMessage(), 'requested class');
+    }
+    att_test_assert($forgedQrRejected, 'QR creation accepted a class unrelated to the subject mapping.');
 
     $qrSession = $serviceA->createQrSession($className, $sectionA, $qrSubjId, 0, 'localhost', '/student_management');
     att_test_assert(($qrSession['success'] ?? false) === true, "createQrSession failed");
@@ -384,7 +410,28 @@ try {
     // Tenant B student attempts to scan Tenant A's QR session
     $foreignQr = AttendanceService::markQRAttendance($conn, $qrToken, $studentB1, 0, $tenantB, $sessB);
     att_test_assert(($foreignQr['success'] ?? true) === false, "Cross-tenant QR scan was accepted for foreign student.");
-    echo "  [PASS] QR session created, marked attendance, prevented replay duplicate, and rejected cross-tenant scans\n";
+
+    $liveStats = $serviceA->getQrSessionStats($qrToken);
+    att_test_assert(($liveStats['success'] ?? false) === true, 'Live QR statistics could not be loaded.');
+    att_test_assert((int)($liveStats['stats']['total'] ?? 0) === 4, 'QR statistics did not use the active Section A session roster.');
+    $otherSessionService = new AttendanceService($conn, $tenantA, $sessA2, $adminUserA);
+    $foreignSessionStats = $otherSessionService->getQrSessionStats($qrToken);
+    att_test_assert(($foreignSessionStats['success'] ?? true) === false, 'QR statistics were exposed to another academic session.');
+
+    $crossSessionInsert = $conn->prepare("INSERT INTO attendance
+        (institution_id, session_id, class_name, section, student_id, date, subject_id, status, marked_by, remarks)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'present', ?, 'Cross-session identity test')");
+    $crossSessionInsert->bind_param('iissisii', $tenantA, $sessA2, $className, $sectionA, $studentA1, $today, $qrSubjId, $adminUserA);
+    att_test_assert($crossSessionInsert->execute(), 'Database attendance identity still blocks the same student/subject/date in another academic session.');
+    $crossSessionInsert->close();
+
+    $expireQr = $conn->prepare('UPDATE attendance_sessions SET expires_at = DATE_SUB(NOW(), INTERVAL 1 SECOND) WHERE token = ? AND institution_id = ?');
+    $expireQr->bind_param('si', $qrToken, $tenantA);
+    $expireQr->execute();
+    $expireQr->close();
+    $expiredStats = $serviceA->getQrSessionStats($qrToken);
+    att_test_assert(($expiredStats['success'] ?? true) === false, 'Expired QR statistics remained accessible.');
+    echo "  [PASS] QR scope, roster statistics, expiry, session isolation, anti-replay, and tenant isolation were enforced\n";
 
     // -----------------------------------------------------------------
     // CASE 8: Attendance Export Data Integrity

@@ -24,7 +24,7 @@
 .sp-hero-card {
     background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 50%, #6366f1 100%);
     border-radius: 22px;
-    padding: 32px 36px;
+    padding: 24px 32px;
     position: relative;
     overflow: hidden;
     margin-bottom: 26px;
@@ -162,17 +162,54 @@
     letter-spacing: 0.4px;
 }
 
-/* ── 3-Column Studio Grid ────────────────────────────────────── */
+/* ── Profile summary and two-column workspace ───────────────── */
+.sp-account-summary {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    align-items: center;
+    gap: 20px;
+    padding: 16px 22px;
+    margin-bottom: 22px;
+    background: var(--sp-surface);
+    border: 1px solid var(--sp-border);
+    border-radius: 12px;
+    box-shadow: var(--sp-shadow);
+}
+
+.sp-account-summary-heading {
+    color: var(--sp-muted);
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+}
+
+.sp-account-summary .sp-detail-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 14px 24px;
+}
+
+.sp-account-summary .sp-detail-item {
+    align-items: center;
+}
+
 .sp-studio-grid {
     display: grid;
-    grid-template-columns: 1fr 1.5fr 1.2fr;
+    grid-template-columns: minmax(0, 1.2fr) minmax(360px, 0.9fr);
     gap: 22px;
     align-items: start;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1050px) {
     .sp-studio-grid {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
+    }
+}
+
+@media (max-width: 850px) {
+    .sp-account-summary {
+        grid-template-columns: 1fr;
+        gap: 12px;
     }
 }
 

@@ -51,9 +51,47 @@ try {
     $otherSessionId = (int)$conn->insert_id;
     $otherSession->close();
 
+    $departmentName = 'E2E Attendance Department ' . $suffix;
+    $department = $conn->prepare('INSERT INTO departments (institution_id, name) VALUES (?, ?)');
+    $department->bind_param('is', $institutionId, $departmentName);
+    $department->execute();
+    $departmentId = (int)$conn->insert_id;
+    $department->close();
+
+    $technology = $conn->prepare('INSERT INTO technologies (dept_id, name, code) VALUES (?, ?, ?), (?, ?, ?)');
+    $techOneName = 'E2E Attendance Tech A ' . $suffix;
+    $techTwoName = 'E2E Attendance Tech B ' . $suffix;
+    $techOneCode = 'ATA' . $suffix;
+    $techTwoCode = 'ATB' . $suffix;
+    $technology->bind_param('ississ', $departmentId, $techOneName, $techOneCode, $departmentId, $techTwoName, $techTwoCode);
+    $technology->execute();
+    $technologyId = (int)$technology->insert_id;
+    $otherTechnologyId = $technologyId + 1;
+    $technology->close();
+
+    $classSetup = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+    $mainClass = 'E2E Test';
+    $otherClass = 'Other Class';
+    foreach ([[$institutionId, $mainClass], [$institutionId, $otherClass], [$otherInstitutionId, $mainClass]] as [$classInstitutionId, $configuredClass]) {
+        $classSetup->bind_param('is', $classInstitutionId, $configuredClass);
+        attendance_assert($classSetup->execute(), "Failed to configure {$configuredClass}.");
+    }
+    $classSetup->close();
+    $sectionSetup = $conn->prepare('INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, ?, 1)');
+    foreach (['A', 'B'] as $configuredSection) {
+        $sectionSetup->bind_param('iss', $institutionId, $mainClass, $configuredSection);
+        attendance_assert($sectionSetup->execute(), "Failed to configure section {$configuredSection}.");
+    }
+    $sectionA = 'A';
+    $sectionSetup->bind_param('iss', $institutionId, $otherClass, $sectionA);
+    attendance_assert($sectionSetup->execute(), 'Failed to configure Other Class section A.');
+    $sectionSetup->bind_param('iss', $otherInstitutionId, $mainClass, $sectionA);
+    attendance_assert($sectionSetup->execute(), 'Failed to configure foreign class section A.');
+    $sectionSetup->close();
+
     $subjectName = 'E2E Attendance ' . $suffix;
-    $subject = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section) VALUES (?, ?, 'E2E Test', 'A')");
-    $subject->bind_param('is', $institutionId, $subjectName);
+    $subject = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id) VALUES (?, ?, 'E2E Test', 'A', ?)");
+    $subject->bind_param('isi', $institutionId, $subjectName, $technologyId);
     $subject->execute();
     $subjectId = (int)$conn->insert_id;
     $subject->close();
@@ -66,18 +104,49 @@ try {
     $foreignSubject->close();
 
     $rollNo = 'E2E-ATT-' . $suffix;
-    $student = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, 'Test Attendance Student', 'E2E Test', 'A', 'active')");
-    $student->bind_param('iis', $institutionId, $sessionId, $rollNo);
+    $student = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, technology_id, status) VALUES (?, ?, ?, 'Test Attendance Student', 'E2E Test', 'A', ?, 'active')");
+    $student->bind_param('iisi', $institutionId, $sessionId, $rollNo, $technologyId);
     $student->execute();
     $studentId = (int)$conn->insert_id;
     $student->close();
 
     $otherRollNo = 'E2E-ATT-OTHER-' . $suffix;
-    $otherStudent = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, 'Other Session Student', 'E2E Test', 'A', 'active')");
-    $otherStudent->bind_param('iis', $institutionId, $otherSessionId, $otherRollNo);
+    $otherStudent = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, technology_id, status) VALUES (?, ?, ?, 'Other Session Student', 'E2E Test', 'A', ?, 'active')");
+    $otherStudent->bind_param('iisi', $institutionId, $otherSessionId, $otherRollNo, $technologyId);
     $otherStudent->execute();
     $otherStudentId = (int)$conn->insert_id;
     $otherStudent->close();
+
+    $cohortStudent = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, technology_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'active')");
+    $wrongSectionRoll = 'E2E-ATT-SEC-' . $suffix;
+    $wrongSectionName = 'Wrong Section Student';
+    $wrongSectionClass = 'E2E Test';
+    $wrongSection = 'B';
+    $cohortStudent->bind_param('iissssi', $institutionId, $sessionId, $wrongSectionRoll, $wrongSectionName, $wrongSectionClass, $wrongSection, $technologyId);
+    $cohortStudent->execute();
+    $wrongSectionId = (int)$conn->insert_id;
+
+    $wrongClassRoll = 'E2E-ATT-CLS-' . $suffix;
+    $wrongClassName = 'Wrong Class Student';
+    $wrongClass = 'Other Class';
+    $rightSection = 'A';
+    $cohortStudent->bind_param('iissssi', $institutionId, $sessionId, $wrongClassRoll, $wrongClassName, $wrongClass, $rightSection, $technologyId);
+    $cohortStudent->execute();
+    $wrongClassId = (int)$conn->insert_id;
+
+    $wrongTechRoll = 'E2E-ATT-TEC-' . $suffix;
+    $wrongTechName = 'Wrong Technology Student';
+    $rightClass = 'E2E Test';
+    $cohortStudent->bind_param('iissssi', $institutionId, $sessionId, $wrongTechRoll, $wrongTechName, $rightClass, $rightSection, $otherTechnologyId);
+    $cohortStudent->execute();
+    $wrongTechnologyStudentId = (int)$conn->insert_id;
+
+    $remainingRoll = 'E2E-ATT-REM-' . $suffix;
+    $remainingName = 'Remaining Attendance Student';
+    $cohortStudent->bind_param('iissssi', $institutionId, $sessionId, $remainingRoll, $remainingName, $rightClass, $rightSection, $technologyId);
+    $cohortStudent->execute();
+    $remainingStudentId = (int)$conn->insert_id;
+    $cohortStudent->close();
 
     $service = new AttendanceService($conn, $institutionId, $sessionId, 0);
     $date = date('Y-m-d');
@@ -99,11 +168,58 @@ try {
     $wrongSession = $service->markAttendanceBatch($date, $subjectId, [$otherStudentId => 'present']);
     attendance_assert(($wrongSession['success'] ?? true) === false, 'A student from another session was accepted.');
 
+    $wrongSectionResult = $service->markAttendanceBatch($date, $subjectId, [$wrongSectionId => 'present']);
+    attendance_assert(($wrongSectionResult['success'] ?? true) === false, 'A student from another section was accepted.');
+
+    $wrongClassResult = $service->markAttendanceBatch($date, $subjectId, [$wrongClassId => 'present']);
+    attendance_assert(($wrongClassResult['success'] ?? true) === false, 'A student from another class was accepted.');
+
+    $wrongTechnologyResult = $service->markAttendanceBatch($date, $subjectId, [$wrongTechnologyStudentId => 'present']);
+    attendance_assert(($wrongTechnologyResult['success'] ?? true) === false, 'A student from another technology was accepted.');
+
+    $individualMatch = $service->markIndividual($studentId, 'excused', 'Individual scope check', $date, $subjectId);
+    attendance_assert(($individualMatch['success'] ?? false) === true, 'Valid individual attendance was rejected.');
+    attendance_assert(($individualMatch['new_status'] ?? '') === 'excused', 'Individual attendance did not return the applied status.');
+
+    foreach ([
+        'session' => $otherStudentId,
+        'section' => $wrongSectionId,
+        'class' => $wrongClassId,
+        'technology' => $wrongTechnologyStudentId,
+    ] as $scope => $invalidStudentId) {
+        $individualInvalid = $service->markIndividual($invalidStudentId, 'present', '', $date, $subjectId);
+        attendance_assert(($individualInvalid['success'] ?? true) === false, "Individual attendance accepted a student from the wrong {$scope} scope.");
+    }
+
+    $individualNoSubject = $service->markIndividual($studentId, 'present', '', $date, 0);
+    attendance_assert(($individualNoSubject['success'] ?? true) === false, 'Individual attendance accepted an empty subject.');
+
+    $wrongScopeRejected = false;
+    try {
+        $service->markRemainingAbsent($date, $subjectId, 'Other Class', 'A', $technologyId);
+    } catch (Throwable $e) {
+        $wrongScopeRejected = str_contains($e->getMessage(), 'requested class');
+    }
+    attendance_assert($wrongScopeRejected, 'Mark remaining absent accepted a class unrelated to the subject.');
+
+    $remainingMarked = $service->markRemainingAbsent($date, $subjectId, 'E2E Test', 'A', $technologyId);
+    attendance_assert($remainingMarked === 1, 'Mark remaining absent did not use the subject cohort.');
+    $remainingRecord = $conn->prepare('SELECT status FROM attendance WHERE institution_id = ? AND session_id = ? AND student_id = ? AND subject_id = ? AND date = ?');
+    $remainingRecord->bind_param('iiiis', $institutionId, $sessionId, $remainingStudentId, $subjectId, $date);
+    $remainingRecord->execute();
+    $remainingStatus = $remainingRecord->get_result()->fetch_assoc()['status'] ?? '';
+    $remainingRecord->close();
+    attendance_assert($remainingStatus === 'absent', 'Mark remaining absent did not create the expected attendance record.');
+
     echo "Attendance batch check passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
     $exitCode = 1;
 } finally {
+    if ($institutionId > 0) {
+        $conn->query("DELETE FROM attendance WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM students WHERE institution_id = {$institutionId}");
+    }
     foreach ([[$institutionId, $subjectId], [$otherInstitutionId, $foreignSubjectId]] as [$instId, $subId]) {
         if ($subId > 0) {
             $deleteSubject = $conn->prepare('DELETE FROM subjects WHERE id = ? AND institution_id = ?');
@@ -114,10 +230,23 @@ try {
     }
     foreach ([$institutionId, $otherInstitutionId] as $instId) {
         if ($instId > 0) {
+            $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$instId}");
+            $conn->query("DELETE FROM academic_class_aliases WHERE institution_id = {$instId}");
+            $conn->query("DELETE FROM academic_classes WHERE institution_id = {$instId}");
+            $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$instId}");
+            $conn->query("DELETE t FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = {$instId}");
+            $conn->query("DELETE FROM departments WHERE institution_id = {$instId}");
             $deleteInstitution = $conn->prepare('DELETE FROM institutions WHERE id = ?');
             $deleteInstitution->bind_param('i', $instId);
             $deleteInstitution->execute();
             $deleteInstitution->close();
+        }
+    }
+    foreach (array_filter([$institutionId, $otherInstitutionId]) as $instId) {
+        $remaining = (int)$conn->query("SELECT COUNT(*) FROM institutions WHERE id = " . (int)$instId)->fetch_row()[0];
+        if ($remaining !== 0) {
+            fwrite(STDERR, "FAIL: attendance teardown left institution {$instId}.\n");
+            $exitCode = 1;
         }
     }
 }

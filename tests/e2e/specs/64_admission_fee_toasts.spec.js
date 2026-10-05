@@ -19,12 +19,17 @@ test.describe('Admission fee workflow toasts', () => {
     const unique = `E2E Toast Voucher ${Date.now()}`;
 
     await page.goto('student_management/index.php?module=admission_form_vouchers.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('h4:has-text("Admission Form Vouchers")')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('h4:has-text("Admission Intake")')).toBeVisible({ timeout: 10000 });
 
-    const createForm = page.locator('form', { has: page.locator('input[name="candidate_name"]') }).first();
+    await page.locator('[data-bs-target="#issueFormVoucherModal"]').click();
+    const createModal = page.locator('#issueFormVoucherModal');
+    await expect(createModal).toBeVisible({ timeout: 5000 });
+
+    const createForm = createModal.locator('form');
     await createForm.locator('input[name="candidate_name"]').fill(unique);
     await createForm.locator('input[name="father_name"]').fill('E2E Toast Father');
     await createForm.locator('input[name="phone"]').fill('03001234567');
+    await createForm.locator('input[name="email"]').fill(`toast_${Date.now()}@example.com`);
 
     const program = createForm.locator('select[name="technology_id"]');
     if (await program.isVisible().catch(() => false)) {
@@ -36,7 +41,7 @@ test.describe('Admission fee workflow toasts', () => {
       }
     }
 
-    await page.getByRole('button', { name: /create voucher/i }).click();
+    await createForm.locator('button[type="submit"]').click();
 
     await expect(page.locator('.toast:has-text("Admission form voucher created")')).toBeVisible({ timeout: 10000 });
     await expect(page.locator('.sa-module-page > .alert.alert-success, .sa-module-page > .alert.alert-danger')).toHaveCount(0);
@@ -72,13 +77,9 @@ test.describe('Admission fee workflow toasts', () => {
     await expect(paidRow).toContainText(/Paid [A-Z][a-z]{2} \d{2}, \d{4}/);
   });
 
-  test('Student create previous academic marks auto-calculate percentage', async ({ page }) => {
+  test('Legacy Add Student route cannot bypass the provisional workflow', async ({ page }) => {
     await page.goto('student_management/index.php?module=student_create.php', { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('#create_ssc_marks_obtained')).toBeVisible({ timeout: 10000 });
-
-    await page.locator('#create_ssc_marks_obtained').fill('657');
-    await page.locator('#create_ssc_total_marks').fill('1100');
-
-    await expect(page.locator('#create_ssc_grade')).toHaveValue('59.73');
+    await expect(page).toHaveURL(/admission-form-vouchers|admission_form_vouchers\.php/, { timeout: 10000 });
+    await expect(page.locator('#createStudentForm')).toHaveCount(0);
   });
 });

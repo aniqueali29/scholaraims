@@ -55,7 +55,7 @@ The packager automatically:
   - Active `.env` and `.env.tmp.*` local files (retains clean `.env.example`)
   - `config/license.key`, `config/backup_recovery.key`, and `install/install.lock`
   - `license_server/` (central licensing controller)
-  - Runtime upload contents and customer backup archives while retaining security stubs such as `uploads/.htaccess` and `storage/backups/.htaccess`
+  - Runtime upload contents, root/database backups, generated exports, and customer backup archives while retaining security stubs such as `uploads/.htaccess` and `storage/backups/.htaccess`
   - Internal audit notes, test logs, and Markdown documentation (`issue.md`, `walkthrough.md`, `RELEASE_CHECKLIST.md`, etc.)
   - Internal release and rotation tooling
 
@@ -81,3 +81,51 @@ The packager automatically:
    - `APP_URL=https://your-domain/scholaraims` (Standardizes outbound links in emails)
    - `COOKIE_SECURE=true` (When deployed behind HTTPS/TLS)
    - `APP_KEY=<random-64-char-hex>`
+
+5. **Email Queue Worker**:
+   Configure one durable scheduler to run the packaged worker every minute. This is required when `MAIL_MODE=queue` and provides recovery for transient failures from synchronous high-priority admission mail.
+
+   Linux cron example:
+   ```bash
+   * * * * * /usr/bin/php /var/www/html/scholaraims/tools/run_email_queue_worker.php 100 --daemon >> /var/log/scholaraims-email.log 2>&1
+   ```
+
+   Windows installation:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\install_email_queue_scheduler.ps1
+   ```
+
+8. **Install the SMS/WhatsApp queue worker** (required whenever messaging is enabled):
+   ```bash
+   * * * * * /usr/bin/php /var/www/html/scholaraims/tools/run_sms_queue_worker.php 10 --daemon >> /var/log/scholaraims-messaging.log 2>&1
+   ```
+   On Windows/XAMPP, run once as an administrator:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\install_sms_queue_scheduler.ps1
+   ```
+   Confirm `sms_worker_heartbeats.heartbeat_at` remains newer than 120 seconds;
+   message delivery must not depend on an open browser session.
+
+   Confirm Email Center reports `Worker healthy`. The runner uses a database singleton
+   lock, writes a heartbeat every poll, releases ownership deterministically, recovers stale
+   message leases, and retries only classified transient failures.
+
+6. **Uncertain Email Reconciliation**:
+   An `uncertain` email must never be retried blindly. After verifying its outcome
+   in Brevo, reconcile it from a protected server shell:
+   ```powershell
+   C:\xampp\php\php.exe tools\reconcile_uncertain_email.php --institution=1 --message=<application-uuid> --outcome=delivered --provider-id=<brevo-message-id> --evidence="Brevo event reference and timestamp" --operator=<active-admin-email>
+   ```
+   Supported outcomes are `provider_accepted`, `delivered`, `bounced`, and
+   `dead_letter`. Positive/provider outcomes require the Brevo message ID.
+
+7. **Email Provider Events**:
+   - Set `BREVO_WEBHOOK_TOKEN` to a unique random deployment secret. Never reuse an SMTP credential.
+   - Configure Brevo's transactional webhook to POST over HTTPS to
+     `https://your-domain/scholaraims/api/email_provider_webhook.php` with
+     `Authorization: Bearer <BREVO_WEBHOOK_TOKEN>`.
+   - Subscribe to request/sent, delivered, deferred, soft bounce, hard bounce, blocked,
+     invalid, spam complaint, and unsubscribe events.
+   - Send one controlled message and confirm its immutable application message ID moves
+     from provider accepted to delivered (or the matching failure state) in Email Center.
+     Replaying the same webhook event must not create a second provider-event record.

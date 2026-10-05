@@ -36,7 +36,7 @@ try {
     }
     
     $GLOBALS['institution'] = $check['institution'];
-    if (!checkPermission('attendance')) {
+    if (!checkPermission('attendance_records') && !checkPermission('attendance')) {
         ob_clean(); echo json_encode(['success' => false, 'message' => 'Forbidden: Insufficient privileges']); exit;
     }
 
@@ -194,7 +194,13 @@ try {
             break;
 
         case 'get_timetable_suggestion':
-            $res = $attendanceService->getTimetableSuggestion(trim($_POST['class_name'] ?? ''), trim($_POST['section'] ?? ''), trim($_POST['day_of_week'] ?? ''), trim($_POST['current_time'] ?? ''));
+            $res = $attendanceService->getTimetableSuggestion(
+                trim($_POST['class_name'] ?? ''),
+                trim($_POST['section'] ?? ''),
+                trim($_POST['day_of_week'] ?? ''),
+                trim($_POST['current_time'] ?? ''),
+                intval($_POST['technology_id'] ?? $_POST['technology'] ?? 0)
+            );
             ob_clean(); echo json_encode($res);
             break;
 

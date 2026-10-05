@@ -288,6 +288,7 @@
 
     async function submitOnlineClass(event) {
         event.preventDefault();
+        event.stopPropagation();
         const form = event.currentTarget;
         const button = document.getElementById('scheduleOnlineClassButton');
         if (!form.reportValidity() || !button || button.dataset.submitting === '1') return;

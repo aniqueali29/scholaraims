@@ -1,6 +1,6 @@
 <?php
 /**
- * Admission Form Vouchers
+ * Admission Intake
  * Pre-admission form fee vouchers created before student registration.
  */
 
@@ -11,6 +11,7 @@ include('../connection/db_config.php');
 require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/AdmissionFormVoucherService.php');
+require_once('../includes/ProvisionalAdmissionService.php');
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
@@ -19,10 +20,13 @@ $institution_id = (int)$institution['id'];
 $active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 
 $can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
+$can_view_intake = checkPermission('admission_intake');
 $userRole = strtolower((string)($_SESSION['role'] ?? ''));
+$can_manage_admissions = checkPermission('admission_lifecycle')
+    || in_array($userRole, ['admin', 'super_admin'], true);
 $can_revert_paid_vouchers = checkPermission('finance')
-    || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
-if (!$can_manage_finance) {
+    || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
+if (!$can_view_intake && !$can_manage_finance && !$can_manage_admissions) {
     http_response_code(403);
     die('Access Denied.');
 }
@@ -38,6 +42,7 @@ try {
 }
 
 $service = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
+$provisionalService = new ProvisionalAdmissionService($conn, $institution_id, $active_session_id, $inst_tz);
 $notice = $_SESSION['admission_form_voucher_notice'] ?? null;
 unset($_SESSION['admission_form_voucher_notice']);
 $currentUserEmail = (string)($_SESSION['email'] ?? $_SESSION['username'] ?? 'system');
@@ -49,7 +54,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $notice = ['status' => 'error', 'message' => 'Invalid security token. Please refresh and try again.'];
     } else {
         $action = trim((string)($_POST['action'] ?? ''));
-        if ($action === 'create_voucher') {
+        if (in_array($action, ['create_voucher', 'cancel_voucher', 'delete_unpaid_voucher'], true) && !$can_manage_finance) {
+            $notice = ['status' => 'error', 'message' => 'Finance permission is required for this form voucher action.'];
+        } elseif ($action === 'create_voucher') {
             $notice = $service->create($_POST, $currentUserEmail);
         } elseif ($action === 'cancel_voucher') {
             $notice = $service->cancel((int)($_POST['id'] ?? 0), $currentUserEmail);
@@ -83,14 +90,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $filters = [
     'q' => $_GET['q'] ?? '',
     'status' => $_GET['status'] ?? 'all',
+    'admission_stage' => $_GET['admission_stage'] ?? 'all',
     'session_id' => $_GET['session_id'] ?? '',
     'technology_id' => $_GET['technology_id'] ?? '',
     'date_from' => $_GET['date_from'] ?? '',
     'date_to' => $_GET['date_to'] ?? '',
 ];
+try {
+    $provisionalService->expireStaleReservations($currentUserEmail, (int)($_SESSION['user_id'] ?? 0));
+} catch (Throwable $e) {
+    error_log('Admission Intake reservation expiry sweep failed: ' . $e->getMessage());
+}
 $page = max(1, (int)($_GET['page'] ?? 1));
 $limit = max(10, min(100, (int)($_GET['limit'] ?? 25)));
 $totalRows = $service->count($filters);
+$stageSummary = $service->getStageSummary($filters);
 $totalPages = max(1, (int)ceil($totalRows / $limit));
 if ($page > $totalPages) {
     $page = $totalPages;
@@ -105,6 +119,7 @@ $buildPageUrl = function (int $targetPage) use ($filters, $limit): string {
         'session_id' => trim((string)($filters['session_id'] ?? '')),
         'technology_id' => trim((string)($filters['technology_id'] ?? '')),
         'status' => trim((string)($filters['status'] ?? 'all')),
+        'admission_stage' => trim((string)($filters['admission_stage'] ?? 'all')),
         'date_from' => trim((string)($filters['date_from'] ?? '')),
         'date_to' => trim((string)($filters['date_to'] ?? '')),
         'limit' => $limit,
@@ -112,12 +127,33 @@ $buildPageUrl = function (int $targetPage) use ($filters, $limit): string {
     ], static fn($v) => $v !== '' && $v !== null);
     return 'admission_form_vouchers.php?' . http_build_query($query);
 };
+$buildStageUrl = function (string $stage) use ($filters, $limit): string {
+    $query = array_filter([
+        'q' => trim((string)($filters['q'] ?? '')),
+        'session_id' => trim((string)($filters['session_id'] ?? '')),
+        'technology_id' => trim((string)($filters['technology_id'] ?? '')),
+        'status' => trim((string)($filters['status'] ?? 'all')),
+        'admission_stage' => $stage,
+        'date_from' => trim((string)($filters['date_from'] ?? '')),
+        'date_to' => trim((string)($filters['date_to'] ?? '')),
+        'limit' => $limit,
+    ], static fn($v) => $v !== '' && $v !== null);
+    return 'admission_form_vouchers.php?' . http_build_query($query);
+};
+$stageCards = [
+    'all' => ['label' => 'All Records', 'icon' => 'fa-layer-group', 'count' => $stageSummary['total'] ?? 0],
+    'ready_fee_setup' => ['label' => 'Ready for Fee Setup', 'icon' => 'fa-user-plus', 'count' => $stageSummary['ready_fee_setup'] ?? 0],
+    'pending_payment' => ['label' => 'Admission Fees Pending', 'icon' => 'fa-file-invoice-dollar', 'count' => $stageSummary['pending_payment'] ?? 0],
+    'pending_confirmation' => ['label' => 'Ready to Confirm', 'icon' => 'fa-circle-check', 'count' => $stageSummary['pending_confirmation'] ?? 0],
+    'converted' => ['label' => 'Confirmed', 'icon' => 'fa-user-check', 'count' => $stageSummary['converted'] ?? 0],
+];
 $exportParams = [
     'source' => 'admission_form_vouchers',
     'q' => trim((string)($filters['q'] ?? '')),
     'session_id' => trim((string)($filters['session_id'] ?? '')),
     'technology_id' => trim((string)($filters['technology_id'] ?? '')),
     'status' => trim((string)($filters['status'] ?? 'all')),
+    'admission_stage' => trim((string)($filters['admission_stage'] ?? 'all')),
     'date_from' => trim((string)($filters['date_from'] ?? '')),
     'date_to' => trim((string)($filters['date_to'] ?? '')),
 ];
@@ -133,7 +169,7 @@ if (empty($_GET['ajax'])):
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Admission Form Vouchers - ScholarAIMS</title>
+    <title>Admission Intake - ScholarAIMS</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
@@ -148,12 +184,17 @@ if (empty($_GET['ajax'])):
     <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
         <div>
             <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
-                <i class="fas fa-file-signature text-primary"></i>
-                <span>Admission Form Vouchers</span>
+                <i class="fas fa-clipboard-list text-primary"></i>
+                <span>Admission Intake</span>
             </h4>
-            <div class="text-muted small">Issue, print, and convert admission form fee vouchers before the student profile exists.</div>
+            <div class="text-muted small">Issue admission forms, track payments, reserve seats, and start provisional admissions.</div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mt-md-0">
+            <?php if ($can_manage_finance): ?>
+                <button type="button" class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#issueFormVoucherModal">
+                    <i class="fas fa-file-circle-plus me-1"></i> Issue Form Voucher
+                </button>
+            <?php endif; ?>
             <div class="dropdown">
                 <button class="btn btn-outline-success rounded-pill px-4 dropdown-toggle" type="button" id="btnVoucherExport" data-bs-toggle="dropdown" aria-expanded="false">
                     <i class="fas fa-file-export me-1"></i> Export
@@ -179,75 +220,32 @@ if (empty($_GET['ajax'])):
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm rounded-4 mb-4">
-        <div class="card-body p-4">
-            <form method="post" action="admission_form_vouchers.php" class="row g-3 align-items-end">
-                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-                <input type="hidden" name="action" value="create_voucher">
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold text-muted">Candidate Name</label>
-                    <input type="text" name="candidate_name" class="form-control rounded-pill" required placeholder="Student name">
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-bold text-muted">Father Name</label>
-                    <input type="text" name="father_name" class="form-control rounded-pill" placeholder="Father / guardian">
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-bold text-muted">Phone</label>
-                    <input type="text" name="phone" class="form-control rounded-pill" placeholder="03xxxxxxxxx">
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-bold text-muted">Amount</label>
-                    <input type="number" class="form-control rounded-pill bg-light" value="<?php echo htmlspecialchars(number_format($admission_form_fee_default, 2, '.', ''), ENT_QUOTES, 'UTF-8'); ?>" min="1" max="100000" step="0.01" readonly aria-readonly="true">
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-bold text-muted">Due Date</label>
-                    <input type="date" name="due_date" class="form-control rounded-pill" value="<?php echo htmlspecialchars($today, ENT_QUOTES, 'UTF-8'); ?>">
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold text-muted">Session</label>
-                    <select name="session_id" class="form-select rounded-pill">
-                        <?php foreach ($options['sessions'] as $session): ?>
-                            <option value="<?php echo (int)$session['id']; ?>" <?php echo (int)$session['id'] === (int)$active_session_id ? 'selected' : ''; ?>>
-                                <?php echo htmlspecialchars($session['session_name'], ENT_QUOTES, 'UTF-8'); ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-bold text-muted">Technology / Program</label>
-                    <select name="technology_id" class="form-select rounded-pill" required>
-                        <option value="">Select technology/program</option>
-                        <?php foreach ($options['technologies'] as $tech): ?>
-                            <option value="<?php echo (int)$tech['id']; ?>"><?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label small fw-bold text-muted">Note</label>
-                    <input type="text" name="notes" class="form-control rounded-pill" placeholder="Optional">
-                </div>
-                <div class="col-md-2 d-grid">
-                    <button class="btn btn-primary rounded-pill fw-semibold" type="submit">
-                        <i class="fas fa-plus me-1"></i> Create Voucher
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <nav class="admission-intake-stage-nav" aria-label="Admission workflow stages">
+        <?php foreach ($stageCards as $stageKey => $stageCard): ?>
+            <?php $stageUrl = $buildStageUrl($stageKey); ?>
+            <a href="<?php echo htmlspecialchars($stageUrl, ENT_QUOTES, 'UTF-8'); ?>"
+               data-module="<?php echo htmlspecialchars($stageUrl, ENT_QUOTES, 'UTF-8'); ?>"
+               class="admission-intake-stage-card <?php echo (string)$filters['admission_stage'] === $stageKey ? 'is-active' : ''; ?>"
+               <?php echo (string)$filters['admission_stage'] === $stageKey ? 'aria-current="page"' : ''; ?>>
+                <span class="admission-intake-stage-card-icon"><i class="fas <?php echo htmlspecialchars($stageCard['icon'], ENT_QUOTES, 'UTF-8'); ?>"></i></span>
+                <span class="admission-intake-stage-card-label"><?php echo htmlspecialchars($stageCard['label'], ENT_QUOTES, 'UTF-8'); ?></span>
+                <strong><?php echo (int)$stageCard['count']; ?></strong>
+            </a>
+        <?php endforeach; ?>
+    </nav>
 
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
-        <div class="card-body p-4 pb-2">
-            <form method="get" action="admission_form_vouchers.php" class="row g-3 align-items-end">
-                <div class="col-md-2">
-                    <label class="form-label small fw-bold text-muted">Search</label>
+    <div class="card border-0 shadow-sm rounded-3 overflow-hidden admission-intake-card">
+        <div class="card-body admission-intake-filter-panel">
+            <form method="get" action="admission_form_vouchers.php" class="admission-intake-filters">
+                <div class="admission-intake-filter admission-intake-filter-search">
+                    <label class="form-label small fw-bold text-muted">Search candidate or voucher</label>
                     <div class="position-relative">
-                        <input type="text" name="q" value="<?php echo htmlspecialchars((string)$filters['q'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control rounded-pill search-input-clearable" placeholder="Voucher, name, father, phone">
+                        <input type="text" name="q" value="<?php echo htmlspecialchars((string)$filters['q'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control search-input-clearable" placeholder="Voucher, PA reference, candidate, phone">
                     </div>
                 </div>
-                <div class="col-md-2">
+                <div class="admission-intake-filter admission-intake-filter-session">
                     <label class="form-label small fw-bold text-muted">Session</label>
-                    <select name="session_id" class="form-select rounded-pill">
+                    <select name="session_id" class="form-select">
                         <option value="">All Sessions</option>
                         <?php foreach ($options['sessions'] as $session): ?>
                             <option value="<?php echo (int)$session['id']; ?>" <?php echo (int)$filters['session_id'] === (int)$session['id'] ? 'selected' : ''; ?>>
@@ -256,9 +254,9 @@ if (empty($_GET['ajax'])):
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="admission-intake-filter admission-intake-filter-program">
                     <label class="form-label small fw-bold text-muted">Program</label>
-                    <select name="technology_id" class="form-select rounded-pill">
+                    <select name="technology_id" class="form-select">
                         <option value="">All Programs</option>
                         <?php foreach ($options['technologies'] as $tech): ?>
                             <option value="<?php echo (int)$tech['id']; ?>" <?php echo (int)$filters['technology_id'] === (int)$tech['id'] ? 'selected' : ''; ?>>
@@ -267,39 +265,59 @@ if (empty($_GET['ajax'])):
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-2">
-                    <label class="form-label small fw-bold text-muted">Status</label>
-                    <select name="status" class="form-select rounded-pill">
+                <div class="admission-intake-filter admission-intake-filter-status">
+                    <label class="form-label small fw-bold text-muted">Form Status</label>
+                    <select name="status" class="form-select">
                         <?php foreach (['all' => 'All Status', 'unpaid' => 'Unpaid', 'paid' => 'Paid', 'cancelled' => 'Cancelled'] as $value => $label): ?>
                             <option value="<?php echo $value; ?>" <?php echo (string)$filters['status'] === $value ? 'selected' : ''; ?>><?php echo $label; ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-1">
+                <div class="admission-intake-filter admission-intake-filter-stage">
+                    <label class="form-label small fw-bold text-muted">Admission Stage</label>
+                    <select name="admission_stage" class="form-select">
+                        <?php foreach ([
+                            'all' => 'All Stages',
+                            'ready_fee_setup' => 'Ready for Fee Setup',
+                            'waitlisted' => 'Waitlisted',
+                            'pending_payment' => 'Admission Fees Pending',
+                            'pending_confirmation' => 'Ready to Confirm',
+                            'converted' => 'Confirmed',
+                            'expired' => 'Expired',
+                        ] as $value => $label): ?>
+                            <option value="<?php echo $value; ?>" <?php echo (string)$filters['admission_stage'] === $value ? 'selected' : ''; ?>><?php echo $label; ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="admission-intake-filter admission-intake-filter-date admission-intake-filter-from">
                     <label class="form-label small fw-bold text-muted">From</label>
-                    <input type="date" name="date_from" value="<?php echo htmlspecialchars((string)$filters['date_from'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control rounded-pill">
+                    <input type="date" name="date_from" value="<?php echo htmlspecialchars((string)$filters['date_from'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control">
                 </div>
-                <div class="col-md-1">
+                <div class="admission-intake-filter admission-intake-filter-date admission-intake-filter-to">
                     <label class="form-label small fw-bold text-muted">To</label>
-                    <input type="date" name="date_to" value="<?php echo htmlspecialchars((string)$filters['date_to'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control rounded-pill">
+                    <input type="date" name="date_to" value="<?php echo htmlspecialchars((string)$filters['date_to'], ENT_QUOTES, 'UTF-8'); ?>" class="form-control">
                 </div>
-                <div class="col-md-1">
-                    <label class="form-label small fw-bold text-muted">Limit</label>
-                    <select name="limit" class="form-select rounded-pill">
+                <div class="admission-intake-filter admission-intake-filter-limit">
+                    <label class="form-label small fw-bold text-muted">Rows</label>
+                    <select name="limit" class="form-select">
                         <?php foreach ([25, 50, 100] as $limitOption): ?>
                             <option value="<?php echo $limitOption; ?>" <?php echo $limit === $limitOption ? 'selected' : ''; ?>><?php echo $limitOption; ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-1 d-grid gap-2">
-                    <button class="btn btn-outline-primary rounded-pill fw-semibold" type="submit">Filter</button>
+                <div class="admission-intake-filter-actions">
+                    <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php" class="btn btn-light border fw-semibold">
+                        <i class="fas fa-rotate-left me-1"></i> Reset
+                    </a>
+                    <button class="btn btn-primary fw-semibold" type="submit">
+                        <i class="fas fa-filter me-1"></i> Apply Filters
+                    </button>
                 </div>
             </form>
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 small text-muted">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 admission-intake-results-meta small text-muted">
                 <div>
                     Showing <?php echo empty($rows) ? 0 : (($page - 1) * $limit + 1); ?>-<?php echo min($totalRows, $page * $limit); ?>
                     of <?php echo (int)$totalRows; ?> vouchers
-                    <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php" class="ms-2 text-decoration-none">Reset</a>
                 </div>
                 <?php if ($totalRows > 0): ?>
                     <div>Page <?php echo (int)$page; ?> of <?php echo (int)$totalPages; ?></div>
@@ -311,24 +329,71 @@ if (empty($_GET['ajax'])):
             <table class="table align-middle mb-0">
                 <thead class="table-light">
                     <tr>
-                        <th>Voucher</th>
+                        <th>Form Voucher</th>
                         <th>Candidate</th>
                         <th>Session / Program</th>
-                        <th>Linked Student</th>
-                        <th>Issue / Due</th>
-                        <th class="text-end">Amount</th>
-                        <th>Status</th>
-                        <th class="text-end">Action</th>
+                        <th>Admission Record</th>
+                        <th class="text-end">Form Voucher Fee</th>
+                        <th>Admission Stage</th>
+                        <th class="text-end admission-intake-action-column">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($rows)): ?>
-                        <tr><td colspan="8" class="text-center text-muted py-5">No admission form vouchers found.</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-5">No admission intake records found.</td></tr>
                     <?php endif; ?>
                     <?php foreach ($rows as $row): ?>
-                        <?php $status = strtolower((string)$row['status']); ?>
+                        <?php
+                            $status = strtolower((string)$row['status']);
+                            $workflowStatus = strtolower((string)($row['workflow_status'] ?? 'form_issued'));
+                            $isProvisional = $workflowStatus === 'provisional' && !empty($row['student_id']);
+                            $provisionalPaymentComplete = $isProvisional && !empty($row['provisional_payment_complete']);
+                            $requirementsConfigured = $isProvisional && !empty($row['provisional_requirements_configured']);
+                            $admissionFeePaid = $isProvisional && !empty($row['provisional_admission_paid']);
+                            $tuitionFirstPaid = $isProvisional && !empty($row['provisional_tuition_first_paid']);
+                            $nextRequiredInvoice = $isProvisional && is_array($row['provisional_next_invoice'] ?? null)
+                                ? $row['provisional_next_invoice']
+                                : null;
+                            $nextRequiredAmount = $nextRequiredInvoice
+                                ? max(0, (float)($nextRequiredInvoice['total_amount'] ?? 0) - (float)($nextRequiredInvoice['paid_amount'] ?? 0))
+                                : 0.0;
+                            $linkedStudentStatus = strtolower((string)($row['linked_student_status'] ?? ''));
+                            $reservationUntil = trim((string)($row['seat_reserved_until'] ?? ''));
+                            $reservationExpired = $isProvisional
+                                && $linkedStudentStatus === 'pending_payment'
+                                && $reservationUntil !== ''
+                                && strtotime($reservationUntil) <= time();
+                            $provisionalChallanTokens = $isProvisional && is_array($row['provisional_challan_tokens'] ?? null)
+                                ? $row['provisional_challan_tokens']
+                                : [];
+                            $provisionalChallanUrl = $provisionalChallanTokens
+                                ? getAppBaseUrl() . (count($provisionalChallanTokens) > 1
+                                    ? 'print-bulk-challans?tokens=' . rawurlencode(implode(',', $provisionalChallanTokens))
+                                    : 'print-challan?token=' . rawurlencode((string)$provisionalChallanTokens[0]))
+                                : '';
+                            $admissionRecordUrl = !empty($row['student_id'])
+                                ? 'students.php?' . http_build_query([
+                                    'context' => 'admission',
+                                    'status' => 'all',
+                                    'search_roll' => (string)($row['linked_roll_no'] ?? ''),
+                                ])
+                                : '';
+                            $workflowLabels = [
+                                'form_issued' => 'Form Issued',
+                                'form_paid' => 'Ready for Fee Setup',
+                                'waitlisted' => 'Waitlisted',
+                                'provisional' => 'Seat Reserved - Payment Pending',
+                                'converted' => 'Admission Confirmed',
+                                'expired' => 'Expired',
+                                'cancelled' => 'Cancelled',
+                            ];
+                        ?>
                         <tr>
-                            <td class="fw-bold font-monospace"><?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?></td>
+                            <td class="admission-intake-voucher-column">
+                                <div class="fw-bold font-monospace admission-intake-voucher-no"><?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                <div class="small text-muted mt-1">Issued <?php echo htmlspecialchars(date('M d, Y', strtotime((string)$row['issue_date'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                                <div class="small text-muted">Due <?php echo htmlspecialchars(date('M d, Y', strtotime((string)$row['due_date'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                            </td>
                             <td>
                                 <div class="fw-semibold text-dark"><?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?></div>
                                 <div class="small text-muted"><?php echo htmlspecialchars(trim((string)$row['father_name'] . ' ' . (string)$row['phone']), ENT_QUOTES, 'UTF-8'); ?></div>
@@ -341,48 +406,117 @@ if (empty($_GET['ajax'])):
                                 <?php if (!empty($row['student_id'])): ?>
                                     <div class="fw-semibold text-dark"><?php echo htmlspecialchars((string)($row['linked_student_name'] ?? 'Linked student'), ENT_QUOTES, 'UTF-8'); ?></div>
                                     <div class="small text-muted font-monospace"><?php echo htmlspecialchars((string)($row['linked_roll_no'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <?php if ($isProvisional): ?>
+                                    <span class="badge rounded-pill text-bg-light border text-primary mt-1">Provisional record</span>
+                                    <?php endif; ?>
                                 <?php else: ?>
                                     <span class="badge rounded-pill text-bg-light border text-muted">Pending admission</span>
                                 <?php endif; ?>
                             </td>
-                            <td>
-                                <div><?php echo htmlspecialchars(date('M d, Y', strtotime((string)$row['issue_date'])), ENT_QUOTES, 'UTF-8'); ?></div>
-                                <div class="small text-muted">Due <?php echo htmlspecialchars(date('M d, Y', strtotime((string)$row['due_date'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                            <td class="admission-intake-form-fee text-end">
+                                <div class="fw-bold"><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)$row['amount'], 2); ?></div>
+                                <span class="badge rounded-pill mt-1 <?php echo $status === 'paid' ? 'text-bg-success' : ($status === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning'); ?>">
+                                    <?php echo strtoupper(htmlspecialchars($status, ENT_QUOTES, 'UTF-8')); ?>
+                                </span>
                                 <?php if ($status === 'paid' && !empty($row['paid_at'])): ?>
                                     <div class="small text-success">Paid <?php echo htmlspecialchars(date('M d, Y h:i A', strtotime((string)$row['paid_at'])), ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php endif; ?>
                             </td>
-                            <td class="text-end fw-bold"><?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)$row['amount'], 2); ?></td>
-                            <td>
-                                <span class="badge rounded-pill <?php echo $status === 'paid' ? 'text-bg-success' : ($status === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning'); ?>">
-                                    <?php echo strtoupper(htmlspecialchars($status, ENT_QUOTES, 'UTF-8')); ?>
+                            <td class="admission-intake-stage">
+                                <?php if ($isProvisional): ?>
+                                <span class="badge rounded-pill <?php echo $reservationExpired ? 'text-bg-danger' : ($provisionalPaymentComplete ? 'text-bg-success' : 'text-bg-warning'); ?>">
+                                    <?php echo $reservationExpired ? 'HOLD EXPIRED - REVIEW' : ($provisionalPaymentComplete ? 'READY TO CONFIRM' : 'ADMISSION FEES PENDING'); ?>
                                 </span>
+                                <div class="admission-intake-payment-checks mt-2" aria-label="Required admission payment progress">
+                                    <span class="<?php echo $admissionFeePaid ? 'text-success' : 'text-danger'; ?>">
+                                        <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-circle-xmark'; ?>"></i> Admission fee
+                                    </span>
+                                    <span class="<?php echo $tuitionFirstPaid ? 'text-success' : 'text-danger'; ?>">
+                                        <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : 'fa-circle-xmark'; ?>"></i> <?php echo $nextRequiredInvoice && strtolower((string)($nextRequiredInvoice['billing_mode'] ?? '')) === 'one_time' ? 'Tuition fee' : 'First tuition installment'; ?>
+                                    </span>
+                                </div>
+                                <?php if (!$requirementsConfigured): ?>
+                                    <div class="small text-danger mt-1">Required fee packages are incomplete.</div>
+                                <?php elseif (!$provisionalPaymentComplete && $nextRequiredInvoice): ?>
+                                    <div class="small text-muted mt-1">
+                                        Next: <?php echo htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($nextRequiredAmount, 2); ?>
+                                        <?php if (!empty($nextRequiredInvoice['due_date'])): ?>
+                                            due <?php echo htmlspecialchars(date('M d, Y', strtotime((string)$nextRequiredInvoice['due_date'])), ENT_QUOTES, 'UTF-8'); ?>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if ($linkedStudentStatus === 'pending_payment' && $reservationUntil !== ''): ?>
+                                    <div class="small <?php echo $reservationExpired ? 'text-danger fw-semibold' : 'text-muted'; ?> mt-1">
+                                        <i class="fas <?php echo $reservationExpired ? 'fa-triangle-exclamation' : 'fa-hourglass-half'; ?> me-1"></i>
+                                        <?php echo $reservationExpired
+                                            ? (($admissionFeePaid || $tuitionFirstPaid) ? 'Partial payment received; manual review required.' : 'Seat hold expired.')
+                                            : 'Seat hold until ' . htmlspecialchars(date('M d, Y h:i A', strtotime($reservationUntil)), ENT_QUOTES, 'UTF-8'); ?>
+                                    </div>
+                                <?php elseif ($provisionalPaymentComplete): ?>
+                                    <div class="small text-primary mt-1">Continue admission details and final confirmation.</div>
+                                <?php endif; ?>
+                                <?php else: ?>
+                                <span class="badge rounded-pill <?php echo $status === 'paid' ? 'text-bg-success' : ($status === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning'); ?>">
+                                    <?php echo htmlspecialchars($workflowLabels[$workflowStatus] ?? ucfirst($workflowStatus), ENT_QUOTES, 'UTF-8'); ?>
+                                </span>
+                                <?php if ($workflowStatus === 'waitlisted' && !empty($row['waitlisted_at'])): ?>
+                                    <div class="small text-warning">Queue #<?php echo (int)($row['waitlist_position'] ?? 0); ?> since <?php echo htmlspecialchars(date('M d, h:i A', strtotime((string)$row['waitlisted_at'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                                <?php endif; ?>
+                                <?php endif; ?>
                             </td>
-                            <td class="text-end">
-                                <?php if ($status === 'paid' && empty($row['student_id'])): ?>
-                                    <a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="<?php echo htmlspecialchars('student_create.php?admission_form_no=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars('student_create.php?admission_form_no=' . rawurlencode((string)$row['voucher_no']), ENT_QUOTES, 'UTF-8'); ?>" title="Create admission from this paid voucher">
-                                        <i class="fas fa-user-plus me-1"></i> Admit
+                            <td class="text-end admission-intake-action-column">
+                                <div class="admission-intake-row-actions">
+                                <?php if ($status === 'paid' && empty($row['student_id']) && $can_manage_admissions): ?>
+                                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2 js-open-provisional-modal" data-voucher-ref="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" title="Reserve a seat and prepare admission fee challans">
+                                        <i class="fas fa-user-clock me-1"></i> <?php echo $workflowStatus === 'waitlisted' ? 'Offer Seat' : 'Create Admission'; ?>
+                                    </button>
+                                <?php elseif ($isProvisional && $provisionalPaymentComplete && $admissionRecordUrl !== '' && $can_manage_admissions): ?>
+                                    <a class="btn btn-sm btn-primary rounded-pill px-3" href="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <i class="fas fa-arrow-right me-1"></i> Continue Admission
+                                    </a>
+                                <?php elseif ($isProvisional && $provisionalChallanUrl !== ''): ?>
+                                    <a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="<?php echo htmlspecialchars($provisionalChallanUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="View the required admission fee challans">
+                                        <i class="fas fa-file-invoice-dollar me-1"></i> View Challans
+                                    </a>
+                                <?php elseif ($admissionRecordUrl !== '' && $can_manage_admissions): ?>
+                                    <a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>">
+                                        <i class="fas fa-arrow-up-right-from-square me-1"></i> View Admission
                                     </a>
                                 <?php endif; ?>
-                                <a class="btn btn-sm btn-outline-secondary rounded-circle" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$row['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" title="Print">
-                                    <i class="fas fa-print"></i>
-                                </a>
-                                <?php if ($status === 'unpaid' && empty($row['student_id'])): ?>
-                                    <form method="post" action="admission_form_vouchers.php" class="d-inline js-voucher-confirm" data-confirm-title="Delete Unpaid Voucher" data-confirm-message="Delete this unpaid voucher permanently? Use this only for mistaken entries.">
-                                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-                                        <input type="hidden" name="action" value="delete_unpaid_voucher">
-                                        <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
-                                        <button class="btn btn-sm btn-outline-danger rounded-circle" type="submit" title="Delete unpaid voucher">
-                                            <i class="fas fa-trash-alt"></i>
-                                        </button>
-                                    </form>
-                                <?php endif; ?>
-                                <?php if ($status === 'paid' && empty($row['student_id']) && $can_revert_paid_vouchers): ?>
-                                    <div class="dropdown d-inline-block">
-                                        <button class="btn btn-sm btn-outline-secondary rounded-circle" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="More actions">
-                                            <i class="fas fa-ellipsis-v"></i>
-                                        </button>
-                                        <div class="dropdown-menu dropdown-menu-end shadow-sm p-3" style="min-width: 260px;">
+
+                                <div class="dropdown d-inline-block admission-intake-actions-dropdown">
+                                    <button class="btn btn-sm btn-outline-secondary rounded-circle" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' data-bs-auto-close="outside" aria-expanded="false" title="More actions" aria-label="More actions for <?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                                        <i class="fas fa-ellipsis-v"></i>
+                                    </button>
+                                    <div class="dropdown-menu dropdown-menu-end shadow-sm admission-intake-actions-menu">
+                                        <?php if ($provisionalChallanUrl !== '' && (!$isProvisional || $provisionalPaymentComplete)): ?>
+                                            <a class="dropdown-item" href="<?php echo htmlspecialchars($provisionalChallanUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">
+                                                <i class="fas fa-file-invoice-dollar me-2 text-primary"></i>View Fee Challans
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($admissionRecordUrl !== '' && $can_manage_admissions && !$provisionalPaymentComplete): ?>
+                                            <a class="dropdown-item" href="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars($admissionRecordUrl, ENT_QUOTES, 'UTF-8'); ?>">
+                                                <i class="fas fa-arrow-up-right-from-square me-2 text-primary"></i>Open Admission
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($status !== 'cancelled'): ?>
+                                            <a class="dropdown-item" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$row['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">
+                                                <i class="fas fa-print me-2 text-secondary"></i>Print Original Form
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($status === 'unpaid' && empty($row['student_id'])): ?>
+                                            <form method="post" action="admission_form_vouchers.php" class="js-voucher-confirm" data-confirm-title="Delete Unpaid Voucher" data-confirm-message="Delete this unpaid voucher permanently? Use this only for mistaken entries.">
+                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <input type="hidden" name="action" value="delete_unpaid_voucher">
+                                                <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
+                                                <button class="dropdown-item text-danger" type="submit">
+                                                    <i class="fas fa-trash-alt me-2"></i>Delete Unpaid Voucher
+                                                </button>
+                                            </form>
+                                        <?php endif; ?>
+                                        <?php if ($status === 'paid' && empty($row['student_id']) && $can_revert_paid_vouchers): ?>
+                                            <div class="dropdown-divider"></div>
+                                            <div class="p-3 admission-intake-correction-menu">
                                             <div class="small fw-bold text-muted mb-2">Admin correction</div>
                                             <form method="post" action="admission_form_vouchers.php" class="js-voucher-revert" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
@@ -395,9 +529,11 @@ if (empty($_GET['ajax'])):
                                                     <i class="fas fa-undo me-1"></i> Revert to Unpaid
                                                 </button>
                                             </form>
-                                        </div>
+                                            </div>
+                                        <?php endif; ?>
                                     </div>
-                                <?php endif; ?>
+                                </div>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -426,9 +562,109 @@ if (empty($_GET['ajax'])):
     </div>
 </div>
 
+<?php if ($can_manage_finance): ?>
+<div class="modal fade" id="issueFormVoucherModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="issueFormVoucherModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" action="admission_form_vouchers.php">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="action" value="create_voucher">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="issueFormVoucherModalLabel">
+                            <i class="fas fa-file-circle-plus text-primary me-2"></i>Issue Form Voucher
+                        </h5>
+                        <div class="small text-muted mt-1">Enter the candidate details to create an admission form voucher.</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Candidate Name</label>
+                            <input type="text" name="candidate_name" class="form-control rounded-pill" required placeholder="Student name">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Father Name</label>
+                            <input type="text" name="father_name" class="form-control rounded-pill" placeholder="Father / guardian">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Phone</label>
+                            <input type="text" name="phone" class="form-control rounded-pill" placeholder="03xxxxxxxxx">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Candidate Email</label>
+                            <input type="email" name="email" class="form-control rounded-pill" required placeholder="student@example.com">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-muted">Amount</label>
+                            <input type="number" class="form-control rounded-pill bg-light" value="<?php echo htmlspecialchars(number_format($admission_form_fee_default, 2, '.', ''), ENT_QUOTES, 'UTF-8'); ?>" min="1" max="100000" step="0.01" readonly aria-readonly="true">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small fw-bold text-muted">Due Date</label>
+                            <input type="date" name="due_date" class="form-control rounded-pill" value="<?php echo htmlspecialchars($today, ENT_QUOTES, 'UTF-8'); ?>">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Session</label>
+                            <select name="session_id" class="form-select rounded-pill">
+                                <?php foreach ($options['sessions'] as $session): ?>
+                                    <option value="<?php echo (int)$session['id']; ?>" <?php echo (int)$session['id'] === (int)$active_session_id ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars($session['session_name'], ENT_QUOTES, 'UTF-8'); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-muted">Technology / Program</label>
+                            <select name="technology_id" class="form-select rounded-pill" required>
+                                <option value="">Select technology/program</option>
+                                <?php foreach ($options['technologies'] as $tech): ?>
+                                    <option value="<?php echo (int)$tech['id']; ?>"><?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Note</label>
+                            <input type="text" name="notes" class="form-control rounded-pill" placeholder="Optional">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-primary rounded-pill px-4 fw-semibold" type="submit">
+                        <i class="fas fa-file-circle-plus me-1"></i> Issue Form Voucher
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<div class="modal fade" id="provisionalAdmissionModal" tabindex="-1" aria-labelledby="provisionalAdmissionModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title fw-bold" id="provisionalAdmissionModalLabel">
+                        <i class="fas fa-user-clock text-primary me-2"></i>Reserve Seat &amp; Generate Fee Challans
+                    </h5>
+                    <div class="small text-muted mt-1">Set the placement and fee plan for this paid admission form.</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4" data-provisional-modal-body>
+                <div class="d-flex justify-content-center align-items-center py-5 text-muted">
+                    <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                    Loading admission details...
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <?php if (empty($_GET['ajax'])): ?>
 <?php include('../includes/toast_notifications.php'); ?>
-<script src="assets/js/admission_form_vouchers.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 <?php endif; ?>
 <?php if ($notice): ?>
 <script nonce="<?php echo CSP_NONCE; ?>">

@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/StudentNotificationService.php';
+require_once __DIR__ . '/AcademicClassService.php';
 
 class OnlineClassService {
     private $conn;
@@ -24,6 +25,11 @@ class OnlineClassService {
      * Get distinct classes
      */
     public function getClasses(): array {
+        $configured = (new AcademicClassService($this->conn, $this->institution_id))->getActiveClasses();
+        if ($configured) {
+            return array_column($configured, 'class_name');
+        }
+
         $classes = [];
         $sql = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active'";
         $params = [$this->institution_id];
@@ -59,8 +65,12 @@ class OnlineClassService {
             SELECT DISTINCT class_name, section, department_id, technology_id FROM students
             WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
             UNION
-            SELECT DISTINCT class_name, section, department_id, technology_id FROM timetables
-            WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
+            SELECT DISTINCT t.class_name, t.section, d.id AS department_id, t.technology_id
+            FROM timetables t
+            JOIN technologies tech ON tech.id = t.technology_id
+            JOIN departments d ON d.id = tech.dept_id AND d.institution_id = t.institution_id
+            WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1)
+              AND t.section IS NOT NULL AND t.section != ''
         ";
         $cs_stmt = $this->conn->prepare($cs_sql);
         if ($cs_stmt) {
@@ -370,6 +380,12 @@ class OnlineClassService {
         $technologyId = !empty($parts[1]) ? (int)$parts[1] : null;
 
         if ($className !== 'All') {
+            $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($className);
+            if (!$classResolution['valid']) {
+                return ['success' => false, 'message' => $classResolution['message']];
+            }
+            $className = $classResolution['class_name'];
+
             $sql = "SELECT 1 FROM students WHERE institution_id = ? AND status = 'active' AND class_name = ?";
             $params = [$this->institution_id, $className];
             $types = 'is';

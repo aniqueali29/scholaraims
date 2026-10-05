@@ -10,11 +10,14 @@ function enrollment_assert(bool $condition, string $message): void {
 }
 
 $suffix = bin2hex(random_bytes(4));
-$reference = 'E2E_TEST_ENROLL_' . strtoupper($suffix);
+$reference = 'E2EENR_' . strtoupper($suffix);
 $rollNo = '';
 $username = '';
 $submissionId = 0;
+$inactiveSubmissionId = 0;
+$inactiveSessionId = 0;
 $studentId = 0;
+$academicClassId = 0;
 $className = 'E2E Test Class ' . strtoupper($suffix);
 $exitCode = 0;
 
@@ -38,14 +41,34 @@ try {
     $programStmt->close();
     enrollment_assert(is_array($program), 'No department and technology are available for the enrollment check.');
 
+    $classStmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+    $classStmt->bind_param('is', $institutionId, $className);
+    $classStmt->execute();
+    $academicClassId = (int)$classStmt->insert_id;
+    $classStmt->close();
+
     $sectionStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, 'A', 1), (?, ?, 'B', 1)");
     $sectionStmt->bind_param('isis', $institutionId, $className, $institutionId, $className);
     $sectionStmt->execute();
     $sectionStmt->close();
 
+    $inactiveSessionName = 'E2E_TEST_INACTIVE_' . strtoupper($suffix);
+    $inactiveSessionStmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, start_date, end_date, is_active) VALUES (?, ?, '2024-01-01', '2024-12-31', 0)");
+    $inactiveSessionStmt->bind_param('is', $institutionId, $inactiveSessionName);
+    $inactiveSessionStmt->execute();
+    $inactiveSessionId = (int)$inactiveSessionStmt->insert_id;
+    $inactiveSessionStmt->close();
+
+    $inactiveReference = $reference . '_I';
+    $inactiveSubmissionStmt = $conn->prepare("INSERT INTO reg_submissions (session_id, reference_id, status, document_status) VALUES (?, ?, 'approved', 'verified')");
+    $inactiveSubmissionStmt->bind_param('is', $inactiveSessionId, $inactiveReference);
+    enrollment_assert($inactiveSubmissionStmt->execute(), 'Failed to create inactive-session submission fixture.');
+    $inactiveSubmissionId = (int)$inactiveSubmissionStmt->insert_id;
+    $inactiveSubmissionStmt->close();
+
     $submissionStmt = $conn->prepare("INSERT INTO reg_submissions (session_id, reference_id, status, document_status) VALUES (?, ?, 'approved', 'verified')");
     $submissionStmt->bind_param('is', $sessionId, $reference);
-    $submissionStmt->execute();
+    enrollment_assert($submissionStmt->execute(), 'Failed to create enrollment submission fixture.');
     $submissionId = (int)$submissionStmt->insert_id;
     $submissionStmt->close();
 
@@ -57,6 +80,20 @@ try {
     $fieldStmt->close();
 
     $service = new AdmissionsService($conn, $institutionId, $sessionId);
+    $invalidSectionResult = $service->completeEnrollment([
+        'submission_id' => $submissionId,
+        'full_name' => $fieldValue,
+        'session_id' => $sessionId,
+        'department_id' => (int)$program['department_id'],
+        'technology_id' => (int)$program['technology_id'],
+        'class_name' => $className,
+        'section' => 'M',
+        'shift' => 'Morning',
+        'gender' => 'other',
+    ], 'E2E_TEST_automation@example.invalid', []);
+    enrollment_assert(($invalidSectionResult['success'] ?? true) === false, 'Enrollment silently reassigned an invalid section.');
+    enrollment_assert(($invalidSectionResult['available_sections'] ?? []) === ['A', 'B'], 'Invalid-section response did not return configured choices.');
+
     $result = $service->completeEnrollment([
         'submission_id' => $submissionId,
         'roll_no' => '',
@@ -65,7 +102,7 @@ try {
         'department_id' => (int)$program['department_id'],
         'technology_id' => (int)$program['technology_id'],
         'class_name' => $className,
-        'section' => 'M',
+        'section' => 'A',
         'shift' => 'Morning',
         'gender' => 'other',
     ], 'E2E_TEST_automation@example.invalid', []);
@@ -83,7 +120,7 @@ try {
     enrollment_assert((bool)$student, 'Enrollment did not create the student record.');
     $rollNo = (string)($student['roll_no'] ?? '');
     enrollment_assert($rollNo !== '', 'Enrollment did not generate a roll number.');
-    enrollment_assert(($student['section'] ?? '') === 'A', 'Enrollment saved shift code as student section instead of configured Section A.');
+    enrollment_assert(($student['section'] ?? '') === 'A', 'Enrollment did not preserve the selected configured section.');
     enrollment_assert(($student['shift'] ?? '') === 'Morning', 'Enrollment did not preserve the student shift separately.');
     $studentStmt->close();
 
@@ -94,7 +131,7 @@ try {
         $admission = $admissionStmt->get_result()->fetch_assoc();
         $admissionStmt->close();
         if ($admission) {
-            enrollment_assert(($admission['section'] ?? '') === 'A', 'Enrollment saved shift code as admission section instead of configured Section A.');
+            enrollment_assert(($admission['section'] ?? '') === 'A', 'Enrollment did not preserve the selected section on the admission.');
             enrollment_assert(($admission['shift'] ?? '') === 'Morning', 'Enrollment did not preserve the admission shift separately.');
         }
     }
@@ -112,6 +149,21 @@ try {
     enrollment_assert(($statusStmt->get_result()->fetch_assoc()['status'] ?? '') === 'enrolled', 'Enrollment did not close the submission lifecycle.');
     $statusStmt->close();
 
+    $inactiveResult = $service->completeEnrollment([
+        'submission_id' => $inactiveSubmissionId,
+        'full_name' => 'E2E_TEST Inactive Session ' . strtoupper($suffix),
+        'session_id' => $inactiveSessionId,
+        'department_id' => (int)$program['department_id'],
+        'technology_id' => (int)$program['technology_id'],
+        'class_name' => $className,
+        'section' => 'A',
+        'shift' => 'Morning',
+        'gender' => 'other',
+    ], 'E2E_TEST_automation@example.invalid', []);
+    enrollment_assert(($inactiveResult['success'] ?? true) === false, 'Enrollment accepted an inactive academic session.');
+    $inactiveStatus = $conn->query("SELECT status, student_id FROM reg_submissions WHERE id = {$inactiveSubmissionId}")->fetch_assoc();
+    enrollment_assert(($inactiveStatus['status'] ?? '') === 'approved' && empty($inactiveStatus['student_id']), 'Inactive-session rejection mutated the application.');
+
     echo "Admissions enrollment check passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
@@ -124,11 +176,21 @@ try {
         $deleteAudit->execute();
         $deleteAudit->close();
     }
+    if ($inactiveSubmissionId > 0) {
+        $deleteInactiveSubmission = $conn->prepare('DELETE FROM reg_submissions WHERE id = ?');
+        $deleteInactiveSubmission->bind_param('i', $inactiveSubmissionId);
+        $deleteInactiveSubmission->execute();
+        $deleteInactiveSubmission->close();
+    }
     if ($username !== '') {
         $deleteUser = $conn->prepare('DELETE FROM users WHERE username = ?');
         $deleteUser->bind_param('s', $username);
         $deleteUser->execute();
         $deleteUser->close();
+    }
+    if ($studentId > 0) {
+        $conn->query("DELETE FROM student_admission_status_history WHERE admission_id IN (SELECT id FROM student_admissions WHERE student_id = {$studentId})");
+        $conn->query("DELETE FROM student_admissions WHERE student_id = {$studentId}");
     }
     if ($rollNo !== '') {
         $deleteStudent = $conn->prepare('DELETE FROM students WHERE roll_no = ?');
@@ -142,11 +204,37 @@ try {
         $deleteSections->execute();
         $deleteSections->close();
     }
+    if ($academicClassId > 0) {
+        $deleteClass = $conn->prepare('DELETE FROM academic_classes WHERE id = ? AND institution_id = ?');
+        $deleteClass->bind_param('ii', $academicClassId, $institutionId);
+        $deleteClass->execute();
+        $deleteClass->close();
+    }
     if ($submissionId > 0) {
         $deleteSubmission = $conn->prepare('DELETE FROM reg_submissions WHERE id = ?');
         $deleteSubmission->bind_param('i', $submissionId);
         $deleteSubmission->execute();
         $deleteSubmission->close();
+    }
+    if ($inactiveSessionId > 0) {
+        $deleteInactiveSession = $conn->prepare('DELETE FROM academic_sessions WHERE id = ?');
+        $deleteInactiveSession->bind_param('i', $inactiveSessionId);
+        $deleteInactiveSession->execute();
+        $deleteInactiveSession->close();
+    }
+    foreach ([
+        ['students', $studentId],
+        ['academic_classes', $academicClassId],
+        ['academic_sessions', $inactiveSessionId],
+        ['reg_submissions', $submissionId],
+        ['reg_submissions', $inactiveSubmissionId],
+    ] as [$table, $id]) {
+        if ($id <= 0) continue;
+        $remaining = (int)$conn->query("SELECT COUNT(*) FROM `{$table}` WHERE id = " . (int)$id)->fetch_row()[0];
+        if ($remaining !== 0) {
+            fwrite(STDERR, "FAIL: {$table} teardown left fixture id {$id}.\n");
+            $exitCode = 1;
+        }
     }
 }
 

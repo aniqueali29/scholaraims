@@ -5,22 +5,16 @@
 <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
 
 <?php
-$smtpEnabled = (($_ENV['SMTP_ENABLED'] ?? 'true') === 'true');
-$mailHost = trim((string)($_ENV['MAIL_HOST'] ?? ''));
-$mailFrom = trim((string)($_ENV['MAIL_FROM'] ?? ''));
-$mailUser = trim((string)($_ENV['MAIL_USER'] ?? ''));
-$emailSettingIssues = [];
+require_once dirname(__DIR__, 3) . '/includes/Mail/MailConfig.php';
+$smtp = MailConfig::smtp();
+$smtpEnabled = MailConfig::isEnabled();
+$mailHost = $smtp['host'];
+$mailFrom = $smtp['from'];
+$mailUser = $smtp['user'];
+$mailMode = MailConfig::mode();
+$emailSettingIssues = MailConfig::smtpValidationErrors();
 if (!$smtpEnabled) {
     $emailSettingIssues[] = 'SMTP is disabled';
-}
-if ($mailHost === '') {
-    $emailSettingIssues[] = 'MAIL_HOST is missing';
-}
-if ($mailFrom === '') {
-    $emailSettingIssues[] = 'MAIL_FROM is missing';
-}
-if ($mailUser === '') {
-    $emailSettingIssues[] = 'MAIL_USER is missing';
 }
 ?>
 
@@ -29,18 +23,14 @@ if ($mailUser === '') {
      data-smtp-status="<?php echo $smtpEnabled ? 'Enabled' : 'Disabled'; ?>"
      data-mail-host="<?php echo htmlspecialchars($mailHost !== '' ? $mailHost : 'Not set'); ?>"
      data-mail-from="<?php echo htmlspecialchars($mailFrom !== '' ? $mailFrom : 'Not set'); ?>"
-     data-mail-mode="<?php echo htmlspecialchars($_ENV['MAIL_MODE'] ?? 'sync'); ?>">
+     data-mail-mode="<?php echo htmlspecialchars($mailMode); ?>">
     <?php ob_start(); ?>
         <span class="sa-page-meta-item"><b><?php echo htmlspecialchars($institution['institution_name'] ?? 'Institution'); ?></b></span>
-        <span class="sa-page-meta-item">Host:<b><?php echo htmlspecialchars($_ENV['MAIL_HOST'] ?? 'MAIL HOST NOT SET'); ?></b></span>
-        <span class="sa-page-meta-item">SMTP:<b><?php echo (($_ENV['SMTP_ENABLED'] ?? 'true') === 'true') ? 'Enabled' : 'Disabled'; ?></b></span>
-        <span class="sa-page-meta-item">Mode:<b><?php echo strtoupper(htmlspecialchars($_ENV['MAIL_MODE'] ?? 'sync')); ?></b></span>
+        <span class="sa-page-meta-item">Host:<b><?php echo htmlspecialchars($mailHost !== '' ? $mailHost : 'MAIL HOST NOT SET'); ?></b></span>
+        <span class="sa-page-meta-item">SMTP:<b><?php echo $smtpEnabled ? 'Enabled' : 'Disabled'; ?></b></span>
+        <span class="sa-page-meta-item">Mode:<b><?php echo strtoupper(htmlspecialchars($mailMode)); ?></b></span>
     <?php $emailCenterMeta = ob_get_clean(); ?>
     <?php ob_start(); ?>
-        <button type="button" class="btn btn-outline-primary rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2" id="ecTestSettingsBtn">
-            <i class="fas fa-paper-plane"></i>
-            <span>Test Email</span>
-        </button>
         <button type="button" class="btn btn-outline-danger rounded-pill px-3 px-md-4 py-2 text-nowrap shadow-sm d-inline-flex align-items-center gap-2" id="ecRetryFailedBtn">
             <i class="fas fa-rotate-right"></i>
             <span>Retry Failed</span>
@@ -68,32 +58,32 @@ if ($mailUser === '') {
     <?php endif; ?>
 
     <section class="ec-metrics">
-        <div class="ec-metric kpi-sent">
-            <div class="ec-kpi-icon-box"><i class="fas fa-circle-check"></i></div>
+        <div class="ec-metric kpi-total">
+            <div class="ec-kpi-icon-box"><i class="fas fa-layer-group"></i></div>
             <div>
-                <strong id="ecMetricSent"><?php echo (int)($overview['logs']['sent'] ?? 0); ?></strong>
-                <span>Sent Emails</span>
-            </div>
-        </div>
-        <div class="ec-metric kpi-failed">
-            <div class="ec-kpi-icon-box"><i class="fas fa-circle-xmark"></i></div>
-            <div>
-                <strong id="ecMetricFailed"><?php echo (int)($overview['logs']['failed'] ?? 0); ?></strong>
-                <span>Delivery Failed</span>
+                <strong id="ecMetricTotal"><?php echo array_sum(array_map('intval', $overview['lifecycle'] ?? [])); ?></strong>
+                <span>Total Emails</span>
             </div>
         </div>
         <div class="ec-metric kpi-queued">
             <div class="ec-kpi-icon-box"><i class="fas fa-clock"></i></div>
             <div>
-                <strong id="ecMetricQueued"><?php echo (int)($overview['queue']['pending'] ?? 0); ?></strong>
+                <strong id="ecMetricQueued"><?php echo (int)($overview['lifecycle']['pending'] ?? 0); ?></strong>
                 <span>Pending Emails</span>
             </div>
         </div>
-        <div class="ec-metric kpi-mode">
-            <div class="ec-kpi-icon-box"><i class="fas fa-layer-group"></i></div>
+        <div class="ec-metric kpi-sent">
+            <div class="ec-kpi-icon-box"><i class="fas fa-circle-check"></i></div>
             <div>
-                <strong><?php echo htmlspecialchars($_ENV['MAIL_MODE'] ?? 'sync'); ?></strong>
-                <span>Delivery Mode</span>
+                <strong id="ecMetricSent"><?php echo (int)($overview['lifecycle']['delivered'] ?? 0); ?></strong>
+                <span>Delivered Emails</span>
+            </div>
+        </div>
+        <div class="ec-metric kpi-failed">
+            <div class="ec-kpi-icon-box"><i class="fas fa-circle-xmark"></i></div>
+            <div>
+                <strong id="ecMetricFailed"><?php echo (int)(($overview['lifecycle']['failed'] ?? 0) + ($overview['lifecycle']['dead_letter'] ?? 0) + ($overview['lifecycle']['bounced'] ?? 0) + ($overview['lifecycle']['uncertain'] ?? 0)); ?></strong>
+                <span>Failed Emails</span>
             </div>
         </div>
     </section>
@@ -110,6 +100,7 @@ if ($mailUser === '') {
                     <button type="button" class="ec-tab" data-ec-status-filter="failed" aria-selected="false">Failed</button>
                     <button type="button" class="ec-tab" data-ec-status-filter="sent" aria-selected="false">Sent</button>
                     <button type="button" class="ec-tab" data-ec-status-filter="pending" aria-selected="false">Pending</button>
+                    <button type="button" class="ec-tab" data-ec-status-filter="simulated" aria-selected="false">Simulated</button>
                 </div>
             </div>
             <div class="ec-toolbar">

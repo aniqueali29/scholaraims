@@ -81,9 +81,10 @@ try {
         [$institutionIds[1], $invoiceIds[1], $studentIds[1], 88888.00, 'captured', $today],
     ];
 
-    $payStmt = $conn->prepare("INSERT INTO fee_payments (institution_id, invoice_id, student_id, amount, payment_method, transaction_ref, payment_date, status, created_at) VALUES (?, ?, ?, ?, 'Cash', 'E2E_PAY', ?, ?, ?)");
-    foreach ($payData as [$tId, $iId, $sId, $amt, $st, $pDate]) {
-        $payStmt->bind_param('iiidsss', $tId, $iId, $sId, $amt, $pDate, $st, $now);
+    $payStmt = $conn->prepare("INSERT INTO fee_payments (institution_id, invoice_id, student_id, amount, payment_method, transaction_ref, payment_date, status, created_at) VALUES (?, ?, ?, ?, 'Cash', ?, ?, ?, ?)");
+    foreach ($payData as $index => [$tId, $iId, $sId, $amt, $st, $pDate]) {
+        $transactionRef = "E2E_PAY_{$suffix}_{$index}";
+        $payStmt->bind_param('iiidssss', $tId, $iId, $sId, $amt, $transactionRef, $pDate, $st, $now);
         dashboard_assert($payStmt->execute(), 'Could not insert test payment.');
         $paymentIds[] = (int)$payStmt->insert_id;
     }
@@ -103,7 +104,7 @@ try {
 
     // 4. Executive Admin Initial Server Render Metrics check:
     $instData = ['id' => $institutionIds[0], 'active_session_id' => -1];
-    $execMetrics = DashboardService::getExecutiveAdminMetrics($conn, $institutionIds[0], $instData, 'institution_admin', 0);
+    $execMetrics = DashboardService::getExecutiveAdminMetrics($conn, $institutionIds[0], $instData, 'super_admin', 0);
     dashboard_assert(abs(floatval($execMetrics['monthly_revenue'] ?? 0) - 4000.00) < 0.01, 'Executive initial metrics monthly revenue did not equal 4,000: got ' . ($execMetrics['monthly_revenue'] ?? 'null'));
     dashboard_assert(abs(floatval($execMetrics['pending_dues'] ?? 0) - 6000.00) < 0.01, 'Executive initial metrics pending dues did not equal 6,000: got ' . ($execMetrics['pending_dues'] ?? 'null'));
 

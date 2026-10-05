@@ -13,6 +13,16 @@ Note: this file is the security review/history document. Use `issue.md` for the 
 
 ## Findings
 
+### [RESOLVED] P1 - Customer Administrator Role Naming and Permission-State Ambiguity
+
+Status: **Resolved in current working tree**
+
+Resolution:
+- The customer portal now uses one canonical highest tenant role, `super_admin`, throughout installation, authentication, services, views, tests, and database records.
+- Upgrade migration `m116_super_admin_role_migration.php` converts existing customer administrator users, role definitions, and designation recommendations without changing the separate licensing-controller hierarchy (`owner`, `admin`, `support`).
+- Staff permission storage now distinguishes `NULL` (inherit role permissions) from an empty string (explicitly deny all module access). Sidebar visibility and protected controllers use the same effective-permission rules.
+- The portal `super_admin` remains tenant-scoped by `institution_id`; the rename does not grant central licensing or cross-tenant authority.
+
 ### [RESOLVED] P1 - License HMAC Secret Is Shared With Customer App
 
 Status: **Resolved & Verified**
@@ -361,7 +371,7 @@ Location:
 - Missing per-directory guards: `migrations/`, `includes/`, `docs/` have no `.htaccess`
 
 Issue:
-The two server configs diverge. Because this product ships/runs on Apache (XAMPP), the IIS-only denials do not apply. The repo-root Markdown docs — including this very `security.md`, plus `issue.md` and `production.md` — and `migrations/*.sql` are therefore directly downloadable, e.g. `GET /scholaraims/security.md` or `GET /scholaraims/migrations/2026_08_14_add_composite_performance_indexes.sql`. The general clean-URL fallback (`.htaccess:111-114`) only rewrites dot-free single segments, so real files with extensions are served as static content. (`config/`, `storage/`, `uploads/` are individually protected by their own `.htaccess` and are not exposed.)
+The two server configs diverged. Because this product ships/runs on Apache (XAMPP), the IIS-only denials did not apply. Repo-root Markdown documents and the former raw `migrations/*.sql` files could therefore be downloaded directly. The raw SQL migration folder has since been removed and its required changes consolidated into the protected modular migration pipeline. Repo-root documentation remains excluded from production packages and denied by the root Apache configuration.
 
 Impact: Disclosure of the internal security review (attack surface map, resolved/known issues), remaining-work plan, production runbook, and database schema — a significant reconnaissance aid.
 
@@ -607,7 +617,7 @@ Captured here for completeness; the canonical work queue for these is `issue.md`
 - 69 files repeat the same 6-file bootstrap `require_once` chain (with varying order) — extract a single bootstrap/front-controller include.
 - Hardcoded `+05:00` / `Asia/Karachi` timezone in ~27 places; other magic numbers (upload size, throttle defaults) inline at call sites — centralize in config.
 - Raw superglobal access across ~97 files with no shared request/validation layer.
-- Two migration systems coexist (`includes/migrations/list/m001–m065` PHP runner + `migrations/*.sql`); `license_server/migrations/` uses historical numbering (`001_` then `01_`…`10_`, with `05` intentionally absent/reserved). Do not rename applied migration files without a controller migration replay plan.
+- The customer portal now uses one canonical migration system under `includes/migrations/list/`. The independently deployed `license_server/migrations/` retains its own historical SQL numbering and must not be mixed with the portal pipeline.
 
 ---
 

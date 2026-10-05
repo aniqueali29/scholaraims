@@ -32,10 +32,6 @@ $inst_name      = htmlspecialchars((string)($institution['institution_name'] ?? 
     
     <div class="sms-header-actions">
         <?php if ($pending_count > 0): ?>
-            <!-- Process Queue Immediately Trigger -->
-            <button type="button" class="btn-sms-action btn-sms-outline-secondary" id="btnTriggerProcess">
-                <i class="fas fa-play text-primary"></i> Process Queue
-            </button>
         <?php endif; ?>
 
         <?php if ($failed_count > 0): ?>
@@ -58,12 +54,12 @@ $inst_name      = htmlspecialchars((string)($institution['institution_name'] ?? 
             </button>
         </form>
 
-        <!-- Clear History -->
-        <form method="POST" class="d-inline js-sms-action-form" data-confirm="Are you sure you want to permanently clear all sent and failed message history?">
+        <!-- Redact History -->
+        <form method="POST" class="d-inline js-sms-action-form" data-confirm="Redact phone numbers and message content from completed history? Delivery records and audit evidence will remain.">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
             <input type="hidden" name="action" value="clear_history">
-            <button type="submit" class="btn-sms-action btn-sms-outline-danger" title="Clear sent and failed message logs">
-                <i class="fas fa-trash-can"></i> Clear History
+            <button type="submit" class="btn-sms-action btn-sms-outline-danger" title="Redact sensitive content while retaining delivery records">
+                <i class="fas fa-user-shield"></i> Redact History
             </button>
         </form>
     </div>

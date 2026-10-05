@@ -46,11 +46,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $messageType = 'error';
                 } else {
                     $key = newAddonKey($addon_slug);
+                    $rawActivationToken = 'ACT-' . strtoupper(bin2hex(random_bytes(6)));
+                    $hashedActivationToken = password_hash($rawActivationToken, PASSWORD_DEFAULT);
                     $expiryValue = $expires !== '' ? $expires . ' 23:59:59' : null;
-                    $stmt = $l_conn->prepare('INSERT INTO addon_licenses (license_key, addon_slug, customer_email, expires_at) VALUES (?, ?, ?, ?)');
-                    $stmt->bind_param('ssss', $key, $addon_slug, $email, $expiryValue);
+                    $stmt = $l_conn->prepare('INSERT INTO addon_licenses (license_key, addon_slug, customer_email, expires_at, activation_token) VALUES (?, ?, ?, ?, ?)');
+                    $stmt->bind_param('sssss', $key, $addon_slug, $email, $expiryValue, $hashedActivationToken);
                     if ($stmt->execute()) {
-                        $message = htmlspecialchars($addonData['name']) . ' key issued: ' . htmlspecialchars($key);
+                        $message = htmlspecialchars($addonData['name']) . ' key issued: ' . htmlspecialchars($key) . ' | Activation Secret: ' . htmlspecialchars($rawActivationToken) . ' (shown once)';
                         log_admin_activity($l_conn, 'addon_license_issued', $addonData['name'] . ' key issued for ' . $email);
                     } else { 
                         $message = 'Could not issue the add-on key.'; 
@@ -64,12 +66,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($id) {
             if ($action === 'delete') $stmt = $l_conn->prepare('DELETE FROM addon_licenses WHERE id = ?');
-            elseif ($action === 'reset') $stmt = $l_conn->prepare('UPDATE addon_licenses SET domain = NULL, app_instance_id = NULL, institution_id = NULL WHERE id = ?');
+            elseif ($action === 'reset') {
+                $rawActivationToken = 'ACT-' . strtoupper(bin2hex(random_bytes(6)));
+                $hashedActivationToken = password_hash($rawActivationToken, PASSWORD_DEFAULT);
+                $stmt = $l_conn->prepare('UPDATE addon_licenses SET domain = NULL, app_instance_id = NULL, institution_id = NULL, activation_date = NULL, last_check = NULL, activation_token = ? WHERE id = ?');
+                $stmt->bind_param('si', $hashedActivationToken, $id);
+            }
             else { $status = $action === 'block' ? 'blocked' : 'active'; $stmt = $l_conn->prepare('UPDATE addon_licenses SET status = ? WHERE id = ?'); $stmt->bind_param('si', $status, $id); }
-            if ($action === 'delete' || $action === 'reset') $stmt->bind_param('i', $id);
+            if ($action === 'delete') $stmt->bind_param('i', $id);
             $stmt->execute(); $stmt->close();
             if ($action === 'delete') $message = 'Add-on key deleted.';
-            elseif ($action === 'reset') $message = 'Add-on key assignment reset.';
+            elseif ($action === 'reset') $message = 'Add-on key assignment reset. New Activation Secret: ' . htmlspecialchars($rawActivationToken) . ' (shown once)';
             else $message = 'Add-on key updated.';
             log_admin_activity($l_conn, 'addon_license_' . $action, 'Add-on key id ' . $id);
         } else {

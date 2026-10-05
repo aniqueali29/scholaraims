@@ -14,6 +14,7 @@ $suffix = strtoupper(bin2hex(random_bytes(4)));
 $institutionIds = [];
 $sessionIds = [];
 $exitCode = 0;
+$originalSmtpEnabled = getenv('SMTP_ENABLED');
 
 try {
     foreach (['one', 'two'] as $label) {
@@ -59,11 +60,39 @@ try {
     $duplicate = SessionService::createSession($conn, $firstInstitutionId, 'E2E Session 0 ' . $suffix, 'E2E_TEST_automation@example.invalid', 'admin');
     session_assert(($duplicate['success'] ?? true) === false, 'Duplicate session name was accepted.');
 
+    $_SESSION['delete_session_otp'] = [
+        'code' => 654321,
+        'target_session_id' => $firstSessionId,
+        'expires' => time() + 300,
+        'attempts' => 0,
+    ];
+    putenv('SMTP_ENABLED=false');
+    $_ENV['SMTP_ENABLED'] = 'false';
+    $failedResend = SessionService::sendDeleteOtp(
+        $conn,
+        $firstInstitutionId,
+        $firstSessionId,
+        'e2e-session-admin-' . strtolower($suffix) . '@example.invalid',
+        'admin'
+    );
+    session_assert(empty($failedResend['success']), 'Disabled SMTP must not report session-delete OTP delivery.');
+    session_assert(
+        (int)($_SESSION['delete_session_otp']['code'] ?? 0) === 654321,
+        'Failed session-delete OTP resend invalidated the last usable code.'
+    );
+
     echo "Session ownership checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
     $exitCode = 1;
 } finally {
+    if ($originalSmtpEnabled === false) {
+        putenv('SMTP_ENABLED');
+        unset($_ENV['SMTP_ENABLED']);
+    } else {
+        putenv('SMTP_ENABLED=' . $originalSmtpEnabled);
+        $_ENV['SMTP_ENABLED'] = $originalSmtpEnabled;
+    }
     foreach ($institutionIds as $institutionId) {
         $stmt = $conn->prepare('UPDATE institutions SET active_session_id = NULL WHERE id = ?');
         $stmt->bind_param('i', $institutionId);

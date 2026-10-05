@@ -6,7 +6,7 @@ $defaultClassStart = (new DateTimeImmutable('now'))->modify('+15 minutes');
 ?>
 <div class="modal fade" id="addClassModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <form action="online_classes.php?ajax=1" method="POST" id="addOnlineClassForm" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+        <form action="online_classes.php?ajax=1" method="POST" id="addOnlineClassForm" data-ajax-self="true" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <input type="hidden" name="action" value="add_online_class">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token ?? ($_SESSION['csrf_token'] ?? '')); ?>">
             

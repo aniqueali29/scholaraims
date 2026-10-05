@@ -25,6 +25,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <link rel="stylesheet" href="assets/css/style.css">
       <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
       <link rel="stylesheet" href="assets/css/student_portal_shell.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/announcement_popup.css?v=<?php echo getAssetVersion(); ?>">
       <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
    </head>
    <body data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>" data-asset-version="<?php echo htmlspecialchars(getAssetVersion(), ENT_QUOTES); ?>" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>">
@@ -53,6 +54,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
       <?php include __DIR__ . '/force_password_change_modal.php'; ?>
       <?php include __DIR__ . '/self_service_password_modal.php'; ?>
+      <?php if (empty($forcePasswordChange)): ?>
+      <?php include __DIR__ . '/../shared/announcement_popup.php'; ?>
+      <?php endif; ?>
 
       <!-- plugins:js -->
       <script src="assets/vendors/js/vendor.bundle.base.js"></script>
@@ -63,6 +67,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <script src="assets/js/todolist.js"></script>
       <script src="assets/js/app_urls.js?v=<?php echo getAssetVersion(); ?>"></script>
       <script src="assets/js/student_portal_shell.js?v=<?php echo getAssetVersion(); ?>"></script>
+      <?php if (empty($forcePasswordChange)): ?>
+      <script src="assets/js/announcement_popup.js?v=<?php echo getAssetVersion(); ?>"></script>
+      <?php endif; ?>
       <?php if (!empty($_SESSION['portal_toast']) && empty($forcePasswordChange)): ?>
       <script nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
       document.addEventListener('DOMContentLoaded', function() {

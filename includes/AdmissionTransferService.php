@@ -9,6 +9,8 @@ require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/RollNumberService.php';
 require_once __DIR__ . '/FeeCatalogService.php';
 require_once __DIR__ . '/url_helpers.php';
+require_once __DIR__ . '/AcademicClassService.php';
+require_once __DIR__ . '/ProgramCapacityService.php';
 
 class AdmissionTransferService {
     private mysqli $conn;
@@ -135,11 +137,19 @@ class AdmissionTransferService {
     }
 
     public function getPendingShiftTransferForAdmission(int $admissionId, bool $forUpdate = false): ?array {
+        return $this->getPendingTransferForAdmission($admissionId, 'shift', $forUpdate);
+    }
+
+    public function getPendingTechnologyTransferForAdmission(int $admissionId, bool $forUpdate = false): ?array {
+        return $this->getPendingTransferForAdmission($admissionId, 'technology', $forUpdate);
+    }
+
+    private function getPendingTransferForAdmission(int $admissionId, string $transferType, bool $forUpdate = false): ?array {
         $sql = "
             SELECT r.*, i.token, i.consumer_number, i.status AS invoice_status, i.total_amount, i.paid_amount
             FROM student_transfer_requests r
             LEFT JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id
-            WHERE r.institution_id = ? AND r.admission_id = ? AND r.transfer_type = 'shift' AND r.status = 'pending_payment'
+            WHERE r.institution_id = ? AND r.admission_id = ? AND r.transfer_type = ? AND r.status = 'pending_payment'
             ORDER BY r.id DESC
             LIMIT 1
         " . ($forUpdate ? " FOR UPDATE" : "");
@@ -147,7 +157,7 @@ class AdmissionTransferService {
         if (!$stmt) {
             return null;
         }
-        $stmt->bind_param("ii", $this->institutionId, $admissionId);
+        $stmt->bind_param("iis", $this->institutionId, $admissionId, $transferType);
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -157,6 +167,30 @@ class AdmissionTransferService {
         }
 
         return null;
+    }
+
+    public function getPendingTransferForInvoice(int $invoiceId): ?array {
+        if ($invoiceId <= 0) {
+            return null;
+        }
+
+        $stmt = $this->conn->prepare("
+            SELECT r.*, i.token, i.consumer_number, i.status AS invoice_status, i.total_amount, i.paid_amount
+            FROM student_transfer_requests r
+            LEFT JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id
+            WHERE r.institution_id = ? AND r.invoice_id = ? AND r.status = 'pending_payment'
+            ORDER BY r.id DESC
+            LIMIT 1
+        ");
+        if (!$stmt) {
+            return null;
+        }
+        $stmt->bind_param("ii", $this->institutionId, $invoiceId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        return $row ? $this->decorateTransferRequest($row) : null;
     }
 
     private function findUnlinkedPendingShiftInvoice(?int $studentId = null, ?int $admissionId = null, bool $forUpdate = false): ?array {
@@ -374,16 +408,188 @@ class AdmissionTransferService {
         return $request;
     }
 
-    public function completePaidShiftTransferForInvoice(int $invoiceId, int $userId, string $userEmail): array {
+    private function completeTechnologyTransferRequest(int $requestId, int $userId, string $userEmail): ?array {
+        $reqStmt = $this->conn->prepare("
+            SELECT *
+            FROM student_transfer_requests
+            WHERE id = ? AND institution_id = ? AND transfer_type = 'technology' AND status = 'pending_payment'
+            LIMIT 1
+            FOR UPDATE
+        ");
+        if (!$reqStmt) {
+            throw new Exception('Failed to prepare pending technology transfer lookup: ' . $this->conn->error);
+        }
+        $reqStmt->bind_param("ii", $requestId, $this->institutionId);
+        $reqStmt->execute();
+        $request = $reqStmt->get_result()->fetch_assoc();
+        $reqStmt->close();
+        if (!$request) {
+            return null;
+        }
+
+        $admissionId = (int)$request['admission_id'];
+        $studentId = (int)$request['student_id'];
+        $newTechId = (int)($request['new_technology_id'] ?? 0);
+        $newDeptId = (int)($request['new_department_id'] ?? 0);
+        $oldTechId = (int)($request['old_technology_id'] ?? 0);
+        $oldDeptId = (int)($request['old_department_id'] ?? 0);
+        $effectiveDate = (string)$request['effective_date'];
+        $reason = (string)($request['reason'] ?? 'Technology Transfer');
+        $remarks = trim((string)($request['remarks'] ?? ''));
+
+        if ($newTechId <= 0 || $newDeptId <= 0) {
+            throw new Exception('Pending technology transfer target is incomplete.');
+        }
+
+        $admStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ? FOR UPDATE");
+        if (!$admStmt) {
+            throw new Exception('Failed to prepare admission lookup: ' . $this->conn->error);
+        }
+        $admStmt->bind_param("ii", $admissionId, $this->institutionId);
+        $admStmt->execute();
+        $currentAdm = $admStmt->get_result()->fetch_assoc();
+        $admStmt->close();
+        if (!$currentAdm) {
+            throw new Exception('Admission record not found for pending technology transfer.');
+        }
+
+        $capacityService = new ProgramCapacityService(
+            $this->conn,
+            $this->institutionId,
+            (int)$currentAdm['academic_session_id']
+        );
+        $capacityService->assertAndLockSeat(
+            $newTechId,
+            (int)$currentAdm['academic_session_id'],
+            null,
+            false,
+            null,
+            $userEmail
+        );
+
+        $actualOldTechId = (int)$currentAdm['technology_id'];
+        if ($newTechId === $actualOldTechId) {
+            throw new Exception('The student is already enrolled in the selected technology.');
+        }
+
+        $oldRollNumber = (string)$currentAdm['roll_number'];
+        $historyOldRollNumber = (string)($request['old_roll_number'] ?? $oldRollNumber);
+        $newRollNumber = trim((string)($request['new_roll_number'] ?? ''));
+        if ($newRollNumber === '') {
+            $newRollNumber = $oldRollNumber;
+        }
+
+        if ($newRollNumber !== $oldRollNumber && $this->isRollCollision($newRollNumber, $studentId, (int)$currentAdm['academic_session_id'], $admissionId)) {
+            throw new Exception("Roll number '$newRollNumber' is already assigned.");
+        }
+
+        $completionRemarks = $remarks;
+        if ($completionRemarks === '' || stripos($completionRemarks, 'Requested technology transfer') === 0) {
+            $completionRemarks = "Paid voucher collected. Technology transfer applied.";
+            if ($newRollNumber !== $historyOldRollNumber) {
+                $completionRemarks .= " Roll changed from {$historyOldRollNumber} to {$newRollNumber}.";
+            }
+        }
+
+        $updAdm = $this->conn->prepare("
+            UPDATE student_admissions
+            SET technology_id = ?, department_id = ?, roll_number = ?, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND institution_id = ?
+        ");
+        $updAdm->bind_param("iisiii", $newTechId, $newDeptId, $newRollNumber, $userId, $admissionId, $this->institutionId);
+        if (!$updAdm->execute()) {
+            throw new Exception("Failed to update admission technology: " . $updAdm->error);
+        }
+        $updAdm->close();
+
+        $updStu = $this->conn->prepare("
+            UPDATE students
+            SET technology_id = ?, department_id = ?, roll_no = ?
+            WHERE id = ? AND institution_id = ?
+        ");
+        $updStu->bind_param("iisii", $newTechId, $newDeptId, $newRollNumber, $studentId, $this->institutionId);
+        if (!$updStu->execute()) {
+            throw new Exception("Failed to sync student technology: " . $updStu->error);
+        }
+        $updStu->close();
+
+        $histStmt = $this->conn->prepare("
+            INSERT INTO `student_admission_status_history` (
+                `institution_id`, `student_id`, `admission_id`,
+                `action_type`, `status_before`, `status_after`,
+                `effective_date`, `reason`, `remarks`,
+                `old_roll_number`, `new_roll_number`,
+                `old_department_id`, `new_department_id`,
+                `old_technology_id`, `new_technology_id`,
+                `changed_by_user_id`
+            ) VALUES (?, ?, ?, 'transfer_technology', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $curStatus = $currentAdm['status'];
+        $histStmt->bind_param(
+            "iiisssssssiiiii",
+            $this->institutionId, $studentId, $admissionId,
+            $curStatus, $curStatus,
+            $effectiveDate, $reason, $completionRemarks,
+            $historyOldRollNumber, $newRollNumber,
+            $oldDeptId, $newDeptId,
+            $oldTechId, $newTechId,
+            $userId
+        );
+        if (!$histStmt->execute()) {
+            throw new Exception("Failed to record technology transfer history: " . $histStmt->error);
+        }
+        $histStmt->close();
+
+        if ($newRollNumber !== $historyOldRollNumber) {
+            $rollHistStmt = $this->conn->prepare("
+                INSERT INTO `student_admission_roll_history` (
+                    `institution_id`, `student_id`, `admission_id`,
+                    `old_roll_number`, `new_roll_number`, `change_type`,
+                    `effective_date`, `reason`, `remarks`,
+                    `changed_by_user_id`
+                ) VALUES (?, ?, ?, ?, ?, 'technology transfer', ?, ?, ?, ?)
+            ");
+            $rollHistStmt->bind_param(
+                "iiisssssi",
+                $this->institutionId, $studentId, $admissionId,
+                $historyOldRollNumber, $newRollNumber,
+                $effectiveDate, $reason, $completionRemarks,
+                $userId
+            );
+            if (!$rollHistStmt->execute()) {
+                throw new Exception("Failed to record roll history: " . $rollHistStmt->error);
+            }
+            $rollHistStmt->close();
+        }
+
+        $done = $this->conn->prepare("
+            UPDATE student_transfer_requests
+            SET status = 'completed', completed_by_user_id = ?, completed_at = NOW()
+            WHERE id = ? AND institution_id = ?
+        ");
+        $done->bind_param("iii", $userId, $requestId, $this->institutionId);
+        if (!$done->execute()) {
+            throw new Exception("Failed to complete technology transfer request: " . $done->error);
+        }
+        $done->close();
+
+        if ($userEmail !== '') {
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "TECHNOLOGY_TRANSFER_COMPLETED", "Completed paid technology transfer request #$requestId for student ID #$studentId.");
+        }
+
+        return $request;
+    }
+
+    public function completePaidTransferForInvoice(int $invoiceId, int $userId, string $userEmail): array {
         if ($invoiceId <= 0) {
             return ['status' => 'noop'];
         }
 
         $stmt = $this->conn->prepare("
-            SELECT r.id
+            SELECT r.id, r.transfer_type
             FROM student_transfer_requests r
             JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id
-            WHERE r.institution_id = ? AND r.invoice_id = ? AND r.transfer_type = 'shift'
+            WHERE r.institution_id = ? AND r.invoice_id = ? AND r.transfer_type IN ('shift', 'technology')
               AND r.status = 'pending_payment' AND i.status = 'paid'
             LIMIT 1
         ");
@@ -399,8 +605,35 @@ class AdmissionTransferService {
             return ['status' => 'noop'];
         }
 
-        $request = $this->completeShiftTransferRequest((int)$row['id'], $userId, $userEmail);
+        if (($row['transfer_type'] ?? '') === 'technology') {
+            try {
+                $request = $this->completeTechnologyTransferRequest((int)$row['id'], $userId, $userEmail);
+            } catch (DomainException $e) {
+                return [
+                    'status' => 'capacity_blocked',
+                    'request_id' => (int)$row['id'],
+                    'message' => $e->getMessage(),
+                ];
+            }
+        } else {
+            $request = $this->completeShiftTransferRequest((int)$row['id'], $userId, $userEmail);
+        }
         return $request ? ['status' => 'success', 'request_id' => (int)$row['id']] : ['status' => 'noop'];
+    }
+
+    public function getTransferTypeForInvoice(int $invoiceId): ?string {
+        if ($invoiceId <= 0) return null;
+        $stmt = $this->conn->prepare("SELECT transfer_type FROM student_transfer_requests WHERE institution_id = ? AND invoice_id = ? AND transfer_type IN ('shift', 'technology') LIMIT 1");
+        if (!$stmt) return null;
+        $stmt->bind_param('ii', $this->institutionId, $invoiceId);
+        $stmt->execute();
+        $type = $stmt->get_result()->fetch_assoc()['transfer_type'] ?? null;
+        $stmt->close();
+        return is_string($type) ? $type : null;
+    }
+
+    public function completePaidShiftTransferForInvoice(int $invoiceId, int $userId, string $userEmail): array {
+        return $this->completePaidTransferForInvoice($invoiceId, $userId, $userEmail);
     }
 
     /**
@@ -466,37 +699,19 @@ class AdmissionTransferService {
                 ];
             }
 
-            // Authoritative fee calculation and override permission verification
+            // Authoritative fee calculation. Technology transfer fee is set from Finance settings.
             $instStmt = $this->conn->prepare("SELECT lifecycle_technology_transfer_fee FROM institutions WHERE id = ?");
-            $configuredFee = 0.0;
+            $configuredFee = 3000.0;
             if ($instStmt) {
                 $instStmt->bind_param("i", $this->institutionId);
                 $instStmt->execute();
                 $instRow = $instStmt->get_result()->fetch_assoc();
                 $instStmt->close();
-                $configuredFee = isset($instRow['lifecycle_technology_transfer_fee']) ? floatval($instRow['lifecycle_technology_transfer_fee']) : 0.0;
+                $configuredFee = isset($instRow['lifecycle_technology_transfer_fee']) ? floatval($instRow['lifecycle_technology_transfer_fee']) : 3000.0;
             }
             $configuredFee = $this->getTransferTemplateAmount('technology', $configuredFee);
 
-            $canOverrideFee = !empty($data['can_override_fee']);
             $feeToCharge = $configuredFee;
-            $isFeeOverridden = false;
-
-            if (isset($data['transfer_fee']) && $data['transfer_fee'] !== null && $data['transfer_fee'] !== '' && is_numeric($data['transfer_fee'])) {
-                $requestedFee = max(0, floatval($data['transfer_fee']));
-                if (abs($requestedFee - $configuredFee) > 0.009) {
-                    if (!$canOverrideFee) {
-                        $this->conn->rollback();
-                        return [
-                            'success' => false,
-                            'error' => 'FORBIDDEN_FEE_OVERRIDE',
-                            'message' => 'Permission required to override or waive technology transfer fee.'
-                        ];
-                    }
-                    $feeToCharge = $requestedFee;
-                    $isFeeOverridden = true;
-                }
-            }
 
             // If new roll number is not explicitly supplied, generate one using RollNumberService if policy dictates
             if ($newRollNumber === '') {
@@ -512,8 +727,22 @@ class AdmissionTransferService {
                 if (!empty($genResult['roll_no'])) {
                     $newRollNumber = $genResult['roll_no'];
                 } else {
-                    $newRollNumber = $oldRollNumber; // Keep existing if generation not available
+                    $this->conn->rollback();
+                    return [
+                        'success' => false,
+                        'error' => 'ROLL_GENERATION_FAILED',
+                        'message' => $genResult['message'] ?? 'Unable to generate roll number for the selected technology. Please check roll number settings.'
+                    ];
                 }
+            }
+
+            if ($newRollNumber === $oldRollNumber) {
+                $this->conn->rollback();
+                return [
+                    'success' => false,
+                    'error' => 'ROLL_GENERATION_UNCHANGED',
+                    'message' => 'Roll number settings generated the existing roll number. Please enter a new roll number or update the roll number pattern for technology transfers.'
+                ];
             }
 
             // Check if new roll conflicts with someone else
@@ -524,82 +753,28 @@ class AdmissionTransferService {
                 }
             }
 
-            // 1. Update student_admissions
-            $updAdm = $this->conn->prepare("
-                UPDATE student_admissions 
-                SET technology_id = ?, department_id = ?, roll_number = ?, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND institution_id = ?
-            ");
-            $updAdm->bind_param("iisiii", $newTechId, $newDeptId, $newRollNumber, $userId, $admissionId, $this->institutionId);
-            if (!$updAdm->execute()) {
-                throw new Exception("Failed to update admission technology: " . $updAdm->error);
+            $pending = $this->getPendingTechnologyTransferForAdmission($admissionId, true);
+            if ($pending) {
+                $this->conn->rollback();
+                return [
+                    'success' => false,
+                    'error' => 'PENDING_TECHNOLOGY_TRANSFER',
+                    'message' => 'A technology transfer is already pending payment for this student.',
+                    'pending_transfer' => $pending,
+                    'voucher_created' => !empty($pending['invoice_id']),
+                    'voucher_print_url' => $pending['voucher_print_url'] ?? null,
+                    'invoice_id' => $pending['invoice_id'] ?? null,
+                    'consumer_number' => $pending['consumer_number'] ?? null,
+                ];
             }
-            $updAdm->close();
 
-            // 2. Sync profile in students table
-            $updStu = $this->conn->prepare("
-                UPDATE students 
-                SET technology_id = ?, department_id = ?, roll_no = ?
-                WHERE id = ? AND institution_id = ?
-            ");
-            $updStu->bind_param("iisii", $newTechId, $newDeptId, $newRollNumber, $studentId, $this->institutionId);
-            if (!$updStu->execute()) {
-                throw new Exception("Failed to sync student technology: " . $updStu->error);
-            }
-            $updStu->close();
-
-            // 3. Record status history
-            $histStmt = $this->conn->prepare("
-                INSERT INTO `student_admission_status_history` (
-                    `institution_id`, `student_id`, `admission_id`,
-                    `action_type`, `status_before`, `status_after`,
-                    `effective_date`, `reason`, `remarks`,
-                    `old_roll_number`, `new_roll_number`,
-                    `old_department_id`, `new_department_id`,
-                    `old_technology_id`, `new_technology_id`,
-                    `changed_by_user_id`
-                ) VALUES (?, ?, ?, 'transfer_technology', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ");
-            $curStatus = $currentAdm['status'];
-            $histStmt->bind_param(
-                "iiisssssssiiiii",
-                $this->institutionId, $studentId, $admissionId,
-                $curStatus, $curStatus,
-                $effectiveDate, $reason, $remarks,
-                $oldRollNumber, $newRollNumber,
-                $oldDeptId, $newDeptId,
-                $oldTechId, $newTechId,
-                $userId
-            );
-            if (!$histStmt->execute()) {
-                throw new Exception("Failed to record status history: " . $histStmt->error);
-            }
-            $histStmt->close();
-
-            // 4. Record roll history if roll changed
-            if ($newRollNumber !== $oldRollNumber) {
-                $rollHistStmt = $this->conn->prepare("
-                    INSERT INTO `student_admission_roll_history` (
-                        `institution_id`, `student_id`, `admission_id`,
-                        `old_roll_number`, `new_roll_number`, `change_type`,
-                        `effective_date`, `reason`, `remarks`,
-                        `changed_by_user_id`
-                    ) VALUES (?, ?, ?, ?, ?, 'technology transfer', ?, ?, ?, ?)
-                ");
-                $rollHistStmt->bind_param(
-                    "iiisssssi",
-                    $this->institutionId, $studentId, $admissionId,
-                    $oldRollNumber, $newRollNumber,
-                    $effectiveDate, $reason, $remarks,
-                    $userId
-                );
-                if (!$rollHistStmt->execute()) {
-                    throw new Exception("Failed to record roll history: " . $rollHistStmt->error);
+            if ($remarks === '') {
+                $remarks = "Requested technology transfer. Payment voucher must be collected before applying transfer.";
+                if ($newRollNumber !== $oldRollNumber) {
+                    $remarks .= " Requested roll change from {$oldRollNumber} to {$newRollNumber}.";
                 }
-                $rollHistStmt->close();
             }
 
-            // 5. Generate one-time lifecycle fee invoice if transfer fee > 0
             $voucherData = null;
             if ($feeToCharge > 0) {
                 require_once __DIR__ . '/FeeInvoiceService.php';
@@ -619,11 +794,74 @@ class AdmissionTransferService {
                 $voucherData = $invRes;
             }
 
-            if ($isFeeOverridden && !empty($userEmail)) {
-                logAdminAction($this->conn, $this->institutionId, $userEmail, "TRANSFER_FEE_OVERRIDE", "Technology transfer fee overridden from Rs. $configuredFee to Rs. $feeToCharge for student ID #$studentId");
+            $invoiceId = $voucherData !== null ? (int)$voucherData['invoice_id'] : null;
+            $requestStmt = $this->conn->prepare("
+                INSERT INTO student_transfer_requests (
+                    institution_id, student_id, admission_id, invoice_id, transfer_type,
+                    old_department_id, new_department_id, old_technology_id, new_technology_id,
+                    old_roll_number, new_roll_number,
+                    effective_date, reason, remarks, status, requested_by_user_id
+                ) VALUES (?, ?, ?, ?, 'technology', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_payment', ?)
+            ");
+            if (!$requestStmt) {
+                throw new Exception("Failed to prepare technology transfer request: " . $this->conn->error);
+            }
+            $requestStmt->bind_param(
+                "iiiiiiiisssssi",
+                $this->institutionId,
+                $studentId,
+                $admissionId,
+                $invoiceId,
+                $oldDeptId,
+                $newDeptId,
+                $oldTechId,
+                $newTechId,
+                $oldRollNumber,
+                $newRollNumber,
+                $effectiveDate,
+                $reason,
+                $remarks,
+                $userId
+            );
+            if (!$requestStmt->execute()) {
+                throw new Exception("Failed to create technology transfer request: " . $requestStmt->error);
+            }
+            $requestId = (int)$requestStmt->insert_id;
+            $requestStmt->close();
+
+            $histStmt = $this->conn->prepare("
+                INSERT INTO `student_admission_status_history` (
+                    `institution_id`, `student_id`, `admission_id`,
+                    `action_type`, `status_before`, `status_after`,
+                    `effective_date`, `reason`, `remarks`,
+                    `old_roll_number`, `new_roll_number`,
+                    `old_department_id`, `new_department_id`,
+                    `old_technology_id`, `new_technology_id`,
+                    `changed_by_user_id`
+                ) VALUES (?, ?, ?, 'transfer_technology_request', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $curStatus = $currentAdm['status'];
+            $histStmt->bind_param(
+                "iiisssssssiiiii",
+                $this->institutionId, $studentId, $admissionId,
+                $curStatus, $curStatus,
+                $effectiveDate, $reason, $remarks,
+                $oldRollNumber, $newRollNumber,
+                $oldDeptId, $newDeptId,
+                $oldTechId, $newTechId,
+                $userId
+            );
+            if (!$histStmt->execute()) {
+                throw new Exception("Failed to record technology transfer request history: " . $histStmt->error);
+            }
+            $histStmt->close();
+
+            if ($feeToCharge <= 0) {
+                $this->completeTechnologyTransferRequest($requestId, $userId, $userEmail);
             }
 
             $this->conn->commit();
+            $isPending = $feeToCharge > 0;
             $res = [
                 'success' => true,
                 'admission_id' => $admissionId,
@@ -631,7 +869,11 @@ class AdmissionTransferService {
                 'new_technology_id' => $newTechId,
                 'new_roll_number' => $newRollNumber,
                 'voucher_created' => ($voucherData !== null),
-                'message' => 'Technology transfer completed successfully.' . ($voucherData !== null ? ' Fee voucher generated.' : '')
+                'transfer_pending' => $isPending,
+                'request_id' => $requestId,
+                'message' => $isPending
+                    ? 'Technology transfer request recorded. Collect the generated voucher before the technology is applied.'
+                    : 'Technology transfer completed successfully.'
             ];
             if ($voucherData !== null) {
                 $res['voucher_token'] = $voucherData['token'];
@@ -852,7 +1094,7 @@ class AdmissionTransferService {
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Conversion from Direct 2nd Year to Regular';
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
         $newRollNumber = !empty($data['new_roll_number']) ? trim($data['new_roll_number']) : '';
-        $newClassName = !empty($data['class_name']) ? trim($data['class_name']) : 'First Year';
+        $newClassName = !empty($data['class_name']) ? trim($data['class_name']) : '';
 
         $admStmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ?");
         $admStmt->bind_param("ii", $admissionId, $this->institutionId);
@@ -863,6 +1105,12 @@ class AdmissionTransferService {
         if (!$oldAdm) {
             return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
         }
+
+        $classResolution = (new AcademicClassService($this->conn, $this->institutionId))->resolveForWrite($newClassName);
+        if (!$classResolution['valid']) {
+            return ['success' => false, 'error' => 'INVALID_CLASS', 'message' => $classResolution['message']];
+        }
+        $newClassName = $classResolution['class_name'];
 
         $studentId = (int)$oldAdm['student_id'];
         $oldRollNumber = $oldAdm['roll_number'];
@@ -905,10 +1153,10 @@ class AdmissionTransferService {
             $newAdmStmt = $this->conn->prepare("
                 INSERT INTO `student_admissions` (
                     `institution_id`, `student_id`, `roll_number`, `admission_form_no`,
-                    `academic_session_id`, `department_id`, `technology_id`,
+                    `academic_session_id`, `department_id`, `technology_id`, `academic_class_id`,
                     `class_name`, `section`, `admission_type`, `shift`, `status`,
                     `admission_date`, `previous_admission_id`, `legacy_import_key`, `remarks`, `created_by_user_id`
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular', ?, 'active', ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'regular', ?, 'active', ?, ?, ?, ?, ?)
             ");
 
             $prevAdmId = $admissionId;
@@ -919,11 +1167,12 @@ class AdmissionTransferService {
             $deptId = $oldAdm['department_id'];
             $techId = $oldAdm['technology_id'];
             $section = $oldAdm['section'];
+            $academicClassId = $classResolution['academic_class_id'];
 
             $newAdmStmt->bind_param(
-                "iissiiissssissi",
+                "iissiiiissssissi",
                 $this->institutionId, $studentId, $newRollNumber, $formNo,
-                $sessionId, $deptId, $techId,
+                $sessionId, $deptId, $techId, $academicClassId,
                 $newClassName, $section, $newShift,
                 $effectiveDate, $prevAdmId, $legacyImportKey, $newRemarks, $userId
             );

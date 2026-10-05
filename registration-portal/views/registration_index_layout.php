@@ -45,11 +45,11 @@ $assetVer = function_exists('getAssetVersion') ? getAssetVersion() : '1.0';
             <aside class="sidebar">
                 <div class="brand">
                     <?php if (!empty($logoPath)): ?>
-                        <img src="<?php echo htmlspecialchars($logoPath); ?>" alt="Logo" class="institute-logo">
+                        <img src="<?php echo htmlspecialchars($logoPath); ?>" alt="<?php echo htmlspecialchars($institutionName); ?>" class="institute-logo">
                     <?php else: ?>
                         <i class="fa-solid fa-graduation-cap logo-icon"></i>
+                        <h2><?php echo htmlspecialchars($institutionName); ?></h2>
                     <?php endif; ?>
-                    <h2><?php echo htmlspecialchars($institutionName); ?></h2>
                 </div>
 
                 <ul class="progress-steps">

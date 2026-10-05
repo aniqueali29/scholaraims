@@ -5,17 +5,27 @@
  */
 ?>
 <!-- Floating Bulk Action Toolbar -->
+<?php if (!empty($can_change_student_status) || !empty($can_manage_student_performance) || !empty($can_delete_students)): ?>
 <div id="bulkFloatingToolbar">
+    <?php if (!empty($can_change_student_status)): ?>
     <button type="button" id="floatBtnStatus" class="btn btn-warning btn-sm rounded-pill px-4">
         <i class="fas fa-user-shield me-1"></i> Status
     </button>
+    <?php endif; ?>
+    <?php if (!empty($can_manage_student_performance)): ?>
     <button type="button" id="floatBtnPerf" class="btn btn-primary btn-sm rounded-pill px-4">
         <i class="fas fa-chart-line me-1"></i> <span id="floatPerfText">Marks Entry</span>
     </button>
+    <?php endif; ?>
+    <?php if (!empty($can_delete_students)): ?>
     <button type="button" id="floatBtnDelete" class="btn btn-danger btn-sm rounded-pill px-4">
         <i class="fas fa-trash-alt me-1"></i> <span id="floatDeleteText">Delete (0)</span>
     </button>
+    <?php endif; ?>
 </div>
+<?php endif; ?>
 
 <!-- Hidden Submit Button for Actual Delete Form Submission -->
+<?php if (!empty($can_delete_students)): ?>
 <button type="submit" id="bulkDeleteBtn" class="d-none" form="bulkForm"></button>
+<?php endif; ?>

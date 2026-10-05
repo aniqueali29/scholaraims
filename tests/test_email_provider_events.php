@@ -1,0 +1,133 @@
+<?php
+
+define('SUPPRESS_ERROR_HANDLER', true);
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/email_service.php';
+require_once __DIR__ . '/../includes/Mail/MailProviderEventService.php';
+
+function assertProviderEvent(bool $condition, string $message): void
+{
+    if (!$condition) throw new RuntimeException($message);
+}
+
+$institution = $conn->query("SELECT id FROM institutions WHERE approval_status = 'approved' ORDER BY id LIMIT 1")->fetch_assoc();
+$institutionId = (int)($institution['id'] ?? 0);
+assertProviderEvent($institutionId > 0, 'An approved institution is required.');
+
+$suffix = bin2hex(random_bytes(6));
+$recipient = "e2e_provider_{$suffix}@example.invalid";
+$messageId = MailLogger::newMessageId();
+$queueId = 0;
+
+try {
+    $webhookToken = str_repeat('a', 32);
+    assertProviderEvent(MailProviderEventService::authenticateBearer('Bearer ' . $webhookToken, $webhookToken), 'Valid bearer token was rejected.');
+    assertProviderEvent(!MailProviderEventService::authenticateBearer('Bearer wrong', $webhookToken), 'Invalid bearer token was accepted.');
+    assertProviderEvent(!MailProviderEventService::authenticateBearer('Bearer short-secret', 'short-secret'), 'Weak webhook secret was accepted.');
+    assertProviderEvent(!MailProviderEventService::authenticateBearer('', ''), 'Missing webhook secret failed open.');
+
+    $queued = MailQueue::enqueueResult($conn, [
+        'message_id' => $messageId,
+        'institution_id' => $institutionId,
+        'recipient' => $recipient,
+        'subject' => 'E2E provider event ' . $suffix,
+        'template_key' => 'custom_notification',
+        'body_html' => '<p>E2E provider event</p>',
+        'channel' => 'GENERAL',
+        'business_type' => 'snapshot',
+        'business_id' => $suffix,
+        'idempotency_key' => 'E2E_TEST_PROVIDER_' . $suffix,
+    ]);
+    assertProviderEvent(!empty($queued['accepted']) && ($queued['message_id'] ?? '') === $messageId, 'Lifecycle queue fixture was not created.');
+    $queueId = (int)$conn->insert_id;
+
+    $duplicate = MailQueue::enqueueResult($conn, [
+        'message_id' => MailLogger::newMessageId(),
+        'institution_id' => $institutionId,
+        'recipient' => $recipient,
+        'subject' => 'E2E duplicate provider event ' . $suffix,
+        'template_key' => 'custom_notification',
+        'body_html' => '<p>E2E duplicate</p>',
+        'business_type' => 'snapshot',
+        'business_id' => $suffix,
+        'idempotency_key' => 'E2E_TEST_PROVIDER_' . $suffix,
+    ]);
+    assertProviderEvent(!empty($duplicate['accepted']) && !empty($duplicate['duplicate']) && ($duplicate['message_id'] ?? '') === $messageId, 'Idempotent enqueue did not resolve the existing message.');
+
+    $conn->query("UPDATE email_queue SET status = 'sent', sent_at = NOW() WHERE id = {$queueId}");
+    $payload = [
+        'id' => 'E2E_EVENT_' . $suffix,
+        'event' => 'delivered',
+        'email' => $recipient,
+        'message-id' => '<20261002.123456789@smtp-relay.brevo.com>',
+        'X-Mailin-custom' => "scholaraims_message_id:{$messageId}",
+        'ts_event' => time(),
+    ];
+    $raw = json_encode($payload, JSON_UNESCAPED_SLASHES);
+    $recorded = MailProviderEventService::ingestBrevo($conn, $payload, $raw);
+    assertProviderEvent(($recorded['status'] ?? '') === 'recorded', 'Delivered provider event was not recorded.');
+    $replay = MailProviderEventService::ingestBrevo($conn, $payload, $raw);
+    assertProviderEvent(($replay['status'] ?? '') === 'duplicate', 'Webhook replay was not idempotent.');
+
+    $row = $conn->query("SELECT status, provider_message_id, delivered_at FROM email_queue WHERE id = {$queueId}")->fetch_assoc();
+    assertProviderEvent(($row['status'] ?? '') === 'delivered' && !empty($row['delivered_at']), 'Delivered lifecycle state was not applied.');
+    assertProviderEvent(($row['provider_message_id'] ?? '') === '<20261002.123456789@smtp-relay.brevo.com>', 'Provider message identity was not persisted.');
+
+    $lateSent = $payload;
+    $lateSent['id'] = 'E2E_EVENT_LATE_' . $suffix;
+    $lateSent['event'] = 'sent';
+    $lateRaw = json_encode($lateSent, JSON_UNESCAPED_SLASHES);
+    assertProviderEvent(!empty(MailProviderEventService::ingestBrevo($conn, $lateSent, $lateRaw)['success']), 'Late provider event was rejected.');
+    $state = $conn->query("SELECT status FROM email_queue WHERE id = {$queueId}")->fetch_assoc()['status'] ?? '';
+    assertProviderEvent($state === 'delivered', 'Out-of-order sent event regressed delivered state.');
+
+    $unsubscribe = $payload;
+    $unsubscribe['id'] = 'E2E_EVENT_UNSUB_' . $suffix;
+    $unsubscribe['event'] = 'unsubscribed';
+    $unsubscribeRaw = json_encode($unsubscribe, JSON_UNESCAPED_SLASHES);
+    assertProviderEvent(!empty(MailProviderEventService::ingestBrevo($conn, $unsubscribe, $unsubscribeRaw)['success']), 'Unsubscribe event was rejected.');
+    $state = $conn->query("SELECT status, compliance_status FROM email_queue WHERE id = {$queueId}")->fetch_assoc();
+    assertProviderEvent(($state['status'] ?? '') === 'delivered', 'Unsubscribe corrupted historical delivery state.');
+    assertProviderEvent(($state['compliance_status'] ?? '') === 'unsubscribed', 'Unsubscribe compliance state was not recorded.');
+    assertProviderEvent(!empty(MailSuppression::check($conn, $institutionId, $recipient, false)['suppressed']), 'Unsubscribed recipient remained eligible for normal email.');
+    assertProviderEvent(empty(MailSuppression::check($conn, $institutionId, $recipient, true)['suppressed']), 'Unsubscribe incorrectly blocked essential security email.');
+
+    $complaint = $payload;
+    $complaint['id'] = 'E2E_EVENT_SPAM_' . $suffix;
+    $complaint['event'] = 'spam';
+    $complaintRaw = json_encode($complaint, JSON_UNESCAPED_SLASHES);
+    assertProviderEvent(!empty(MailProviderEventService::ingestBrevo($conn, $complaint, $complaintRaw)['success']), 'Spam complaint event was rejected.');
+    $state = $conn->query("SELECT status, compliance_status FROM email_queue WHERE id = {$queueId}")->fetch_assoc();
+    assertProviderEvent(($state['status'] ?? '') === 'delivered', 'Spam complaint corrupted historical delivery state.');
+    assertProviderEvent(($state['compliance_status'] ?? '') === 'complained', 'Spam complaint compliance state was not recorded.');
+    assertProviderEvent(!empty(MailSuppression::check($conn, $institutionId, $recipient, true)['suppressed']), 'Complaint did not block essential email.');
+
+    $wrongRecipient = $payload;
+    $wrongRecipient['id'] = 'E2E_EVENT_WRONG_' . $suffix;
+    $wrongRecipient['email'] = 'wrong_' . $recipient;
+    $wrongRaw = json_encode($wrongRecipient, JSON_UNESCAPED_SLASHES);
+    $unknown = MailProviderEventService::ingestBrevo($conn, $wrongRecipient, $wrongRaw);
+    assertProviderEvent(($unknown['status'] ?? '') === 'unknown_message', 'Recipient mismatch was allowed to update a message lifecycle.');
+
+    $malformed = $payload;
+    $malformed['id'] = 'E2E_EVENT_MALFORMED_' . $suffix;
+    $malformed['X-Mailin-custom'] = 'scholaraims_message_id:not-a-uuid';
+    $malformedRaw = json_encode($malformed, JSON_UNESCAPED_SLASHES);
+    $invalid = MailProviderEventService::ingestBrevo($conn, $malformed, $malformedRaw);
+    assertProviderEvent(($invalid['status'] ?? '') === 'invalid', 'Malformed custom correlation data was accepted.');
+
+    $legacy = $payload;
+    $legacy['id'] = 'E2E_EVENT_LEGACY_' . $suffix;
+    unset($legacy['X-Mailin-custom']);
+    $legacy['message-id'] = "<{$messageId}@smtp.example.test>";
+    $legacyRaw = json_encode($legacy, JSON_UNESCAPED_SLASHES);
+    assertProviderEvent(!empty(MailProviderEventService::ingestBrevo($conn, $legacy, $legacyRaw)['success']), 'Legacy RFC Message-ID correlation stopped working.');
+
+    echo "Email provider event checks passed.\n";
+} finally {
+    $escaped = $conn->real_escape_string($messageId);
+    $escapedRecipient = $conn->real_escape_string($recipient);
+    $conn->query("DELETE FROM email_provider_events WHERE message_id = '{$escaped}' AND institution_id = {$institutionId}");
+    $conn->query("DELETE FROM email_suppressions WHERE institution_id = {$institutionId} AND recipient = '{$escapedRecipient}'");
+    if ($queueId > 0) $conn->query("DELETE FROM email_queue WHERE id = {$queueId}");
+}

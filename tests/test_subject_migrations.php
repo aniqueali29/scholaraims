@@ -20,7 +20,7 @@
 // =============================================================================
 if (isset($argv[1]) && $argv[1] === '--child-run') {
     $targetDb = $argv[2] ?? '';
-    if (!preg_match('/^scholaraims_mig_test_[0-9a-f]{8}$/', $targetDb)) {
+    if (!preg_match('/^scholaraims_(?:mig|fresh)_test_[0-9a-f]{8}$/', $targetDb)) {
         fwrite(STDERR, "Unsafe target database rejected in child-run mode\n");
         exit(50);
     }
@@ -105,7 +105,7 @@ try {
         $migrationCount++;
         $v = pathinfo($f, PATHINFO_FILENAME);
         $migrationNumber = substr($v, 0, 4);
-        if ($migrationNumber < 'm024' || $migrationNumber > 'm031') {
+        if (($migrationNumber < 'm024' || $migrationNumber > 'm031') && $v !== 'm163_subject_catalog') {
             $seedStmt->bind_param("ss", $v, $f);
             $seedStmt->execute();
             $seededCount++;
@@ -113,7 +113,7 @@ try {
     }
     $seedStmt->close();
 
-    mig_assert($seededCount === $migrationCount - 8, "Seeded unrelated migrations outside the m024-m031 test window");
+    mig_assert($seededCount === $migrationCount - 9, "Seeded unrelated migrations outside the subject migration test window");
 
     // Create base tables
     $testConn->query("CREATE TABLE institutions (
@@ -350,6 +350,34 @@ try {
 
     $freshConn = new mysqli($servername, $username, $password, $testDbFresh);
 
+    $classIdentityTypes = $freshConn->query("
+        SELECT table_name, column_name, column_type
+        FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND (table_name, column_name) IN (
+              ('academic_classes', 'id'),
+              ('student_admissions', 'academic_class_id')
+          )
+        ORDER BY table_name, column_name
+    ")->fetch_all(MYSQLI_ASSOC);
+    mig_assert(
+        count($classIdentityTypes) === 2
+        && $classIdentityTypes[0]['column_type'] === 'int(11)'
+        && $classIdentityTypes[1]['column_type'] === 'int(11)',
+        'Fresh schema keeps academic class foreign-key columns type-compatible'
+    );
+
+    $classIdentityFk = $freshConn->query("
+        SELECT 1
+        FROM information_schema.table_constraints
+        WHERE constraint_schema = DATABASE()
+          AND table_name = 'student_admissions'
+          AND constraint_name = 'fk_sa_academic_class'
+          AND constraint_type = 'FOREIGN KEY'
+        LIMIT 1
+    ");
+    mig_assert($classIdentityFk && $classIdentityFk->num_rows === 1, 'Fresh schema creates the academic class foreign key');
+
     // =========================================================================
     // PART 5: Exact Schema & Index Equivalence Verification
     // =========================================================================
@@ -381,10 +409,10 @@ try {
     $freshCols = $stmtFr->get_result()->fetch_all(MYSQLI_ASSOC);
     $stmtFr->close();
 
-    mig_assert(count($upgradedCols) === 15, "Upgraded subjects table has exactly 15 columns");
-    mig_assert(count($freshCols) === 15, "Fresh subjects table has exactly 15 columns");
+    mig_assert(count($upgradedCols) === 16, "Upgraded subjects table has exactly 16 columns");
+    mig_assert(count($freshCols) === 16, "Fresh subjects table has exactly 16 columns");
 
-    for ($c = 0; $c < 15; $c++) {
+    for ($c = 0; $c < 16; $c++) {
         $u = $upgradedCols[$c];
         $f = $freshCols[$c];
         mig_assert($u['COLUMN_NAME'] === $f['COLUMN_NAME'], "Column #$c name matches ({$f['COLUMN_NAME']})");
@@ -423,12 +451,35 @@ try {
     mig_assert(count($freshIdxs) === 12, "Fresh subjects table has exactly 12 index entries");
     mig_assert($upgradedIdxs === $freshIdxs, "Index composition, column sequence, and uniqueness match 100% exactly between upgraded and fresh schemas");
 
+    $freshConn->close();
+    $freshMigrationCmd = escapeshellarg($phpBinary) . ' ' . escapeshellarg(__FILE__) . ' --child-run ' . escapeshellarg($testDbFresh);
+    $freshMigrationOutput = [];
+    exec($freshMigrationCmd, $freshMigrationOutput, $freshMigrationExit);
+    if ($freshMigrationExit !== 0) {
+        echo "Fresh migration output: " . implode("\n", $freshMigrationOutput) . "\n";
+    }
+    mig_assert($freshMigrationExit === 0, 'Installer-style fresh schema migration pipeline completes successfully');
+    $freshConn = new mysqli($servername, $username, $password, $testDbFresh);
+
+    $coreClassTables = ['students', 'student_admissions', 'subjects', 'timetables', 'attendance', 'attendance_sessions', 'fee_structures', 'homework', 'quizzes', 'online_classes'];
+    $quotedCoreTables = "'" . implode("','", $coreClassTables) . "'";
+    $identityColumnCount = (int)$freshConn->query("SELECT COUNT(*) AS total FROM information_schema.columns WHERE table_schema = DATABASE() AND column_name = 'academic_class_id' AND table_name IN ({$quotedCoreTables})")->fetch_assoc()['total'];
+    mig_assert($identityColumnCount === count($coreClassTables), 'Fresh install creates canonical class IDs on all ten core academic tables');
+    $identityTriggerCount = (int)$freshConn->query("SELECT COUNT(*) AS total FROM information_schema.triggers WHERE trigger_schema = DATABASE() AND trigger_name LIKE '%class_identity'")->fetch_assoc()['total'];
+    mig_assert($identityTriggerCount === count($coreClassTables) * 2, 'Fresh install creates insert/update class identity guards on all core tables');
+    $aliasTableExists = $freshConn->query("SHOW TABLES LIKE 'academic_class_aliases'");
+    mig_assert($aliasTableExists && $aliasTableExists->num_rows === 1, 'Fresh install creates the academic class alias registry');
+
     // =========================================================================
     // PART 6: Immediate Subject Creation on Fresh Database
     // =========================================================================
     echo "\n--- Part 6: Testing Immediate Subject Creation on Fresh Schema ---\n";
-    $freshConn->query("INSERT INTO institutions (id, name, email, institution_code) VALUES (1, 'Fresh Inst', 'fresh@inst.com', 'INST01')");
+    mig_assert(
+        $freshConn->query("INSERT INTO institutions (id, institution_name, email, institution_code) VALUES (1, 'Fresh Inst', 'fresh@inst.com', 'INST01')") === true,
+        'Fresh schema accepts the institution fixture'
+    );
     $freshConn->query("INSERT INTO users (id, institution_id, name, email, role, password) VALUES (10, 1, 'Fresh Teacher', 'teacher@fresh.com', 'teacher', 'hash')");
+    mig_assert($freshConn->query("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (1, 'Grade 10', 1, 1, 1)") === true, 'Fresh schema accepts canonical class setup');
 
     $stmt = $freshConn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section, code, subject_type, credit_hours, weekly_periods, teacher_id, is_archived) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     if (!$stmt) {
@@ -456,12 +507,18 @@ try {
     mig_assert((int)$freshSub['weekly_periods'] === 5, "Fresh subject weekly_periods correctly persisted");
     mig_assert((int)$freshSub['teacher_id'] === 10, "Fresh subject teacher_id correctly persisted");
     mig_assert((int)$freshSub['is_archived'] === 0, "Fresh subject is_archived correctly persisted");
+    mig_assert((int)$freshSub['academic_class_id'] > 0, 'Fresh subject stores canonical academic class identity');
 
-    // Test duplicate unique code rejection within same tenant
-    $dupStmt = $freshConn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section, code) VALUES (?, 'CS Duplicate Code', 'Grade 11', 'A', ?)");
+    // Catalog owns subject-code uniqueness; academic mappings may reuse the catalog code.
+    $catalogStmt = $freshConn->prepare("INSERT INTO subject_catalog (institution_id, subject_name, code) VALUES (?, 'Computer Science', ?)");
+    $catalogStmt->bind_param("is", $instId, $code);
+    mig_assert($catalogStmt->execute() === true, "Fresh install schema accepts a unique subject catalog code");
+    $catalogStmt->close();
+
+    $dupStmt = $freshConn->prepare("INSERT INTO subject_catalog (institution_id, subject_name, code) VALUES (?, 'CS Duplicate Code', ?)");
     $dupStmt->bind_param("is", $instId, $code);
     $dupResult = $dupStmt->execute();
-    mig_assert($dupResult === false, "Fresh install schema rejects duplicate subject code within same tenant");
+    mig_assert($dupResult === false, "Fresh install schema rejects duplicate catalog code within same tenant");
     $dupStmt->close();
 
     echo "\n--- ALL MIGRATION & FRESH-INSTALL SCHEMA TESTS PASSED SUCCESSFULLY ---\n";

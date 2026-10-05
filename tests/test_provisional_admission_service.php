@@ -1,0 +1,653 @@
+<?php
+/**
+ * Provisional admission transaction and last-seat boundary checks.
+ */
+
+define('SUPPRESS_ERROR_HANDLER', true);
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/AdmissionFormVoucherService.php';
+require_once __DIR__ . '/../includes/ProvisionalAdmissionService.php';
+require_once __DIR__ . '/../includes/AdmissionPaymentGateService.php';
+require_once __DIR__ . '/../includes/StudentService.php';
+require_once __DIR__ . '/../includes/StudentFeePlanService.php';
+require_once __DIR__ . '/../includes/FeePaymentService.php';
+require_once __DIR__ . '/../includes/AdmissionReportsService.php';
+
+$passed = 0;
+$failed = 0;
+function provisionalAssert(bool $condition, string $message): void {
+    global $passed, $failed;
+    if ($condition) {
+        $passed++;
+        echo "[PASS] {$message}\n";
+        return;
+    }
+    $failed++;
+    echo "[FAIL] {$message}\n";
+}
+
+$suffix = strtoupper(bin2hex(random_bytes(4)));
+$institutionId = 0;
+$otherInstitutionId = 0;
+$sessionId = 0;
+$otherSessionId = 0;
+$departmentId = 0;
+$technologyId = 0;
+$classId = 0;
+$sectionId = 0;
+$planIds = [];
+$voucherIds = [];
+$studentIds = [];
+$email = "dev_test_provisional_{$suffix}@example.invalid";
+$previousSmtpEnabled = $_ENV['SMTP_ENABLED'] ?? null;
+
+try {
+    $_ENV['SMTP_ENABLED'] = 'false';
+    $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+    $institutionName = "DEV_TEST_Provisional_{$suffix}";
+    $stmt->bind_param('ss', $institutionName, $email);
+    $stmt->execute();
+    $institutionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $otherInstitutionName = "DEV_TEST_Provisional_Other_{$suffix}";
+    $otherEmail = "dev_test_provisional_other_{$suffix}@example.invalid";
+    $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+    $stmt->bind_param('ss', $otherInstitutionName, $otherEmail);
+    $stmt->execute();
+    $otherInstitutionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $otherSessionName = "DEV_TEST_Other_Session_{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+    $stmt->bind_param('iss', $otherInstitutionId, $otherSessionName, $otherSessionName);
+    $stmt->execute();
+    $otherSessionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $sessionName = "DEV_TEST_Session_{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+    $stmt->bind_param('iss', $institutionId, $sessionName, $sessionName);
+    $stmt->execute();
+    $sessionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
+    $stmt->bind_param('ii', $sessionId, $institutionId);
+    $stmt->execute();
+    $stmt->close();
+
+    $departmentName = "DEV_TEST_Department_{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO departments (institution_id, name) VALUES (?, ?)");
+    $stmt->bind_param('is', $institutionId, $departmentName);
+    $stmt->execute();
+    $departmentId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $technologyName = "DEV_TEST_Technology_{$suffix}";
+    $technologyCode = 'PV' . substr($suffix, 0, 6);
+    $stmt = $conn->prepare("INSERT INTO technologies (dept_id, name, code, seat_capacity) VALUES (?, ?, ?, 1)");
+    $stmt->bind_param('iss', $departmentId, $technologyName, $technologyCode);
+    $stmt->execute();
+    $technologyId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $className = "DEV_TEST_Class_{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 1, 1)");
+    $stmt->bind_param('is', $institutionId, $className);
+    $stmt->execute();
+    $classId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $section = 'A';
+    $stmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, ?, 1)");
+    $stmt->bind_param('iss', $institutionId, $className, $section);
+    $stmt->execute();
+    $sectionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO global_attendance_settings (institution_id, provisional_seat_hold_hours) VALUES (?, 48)");
+    $stmt->bind_param('i', $institutionId);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES (?, ?, ?, ?, 1)");
+    $admissionName = "DEV_TEST_Admission_{$suffix}";
+    $admissionType = 'admission';
+    $admissionAmount = 1000.00;
+    $stmt->bind_param('issd', $institutionId, $admissionName, $admissionType, $admissionAmount);
+    $stmt->execute();
+    $admissionPlanId = (int)$stmt->insert_id;
+    $planIds[] = $admissionPlanId;
+
+    $tuitionName = "DEV_TEST_Tuition_{$suffix}";
+    $tuitionType = 'tuition';
+    $tuitionAmount = 12000.00;
+    $stmt->bind_param('issd', $institutionId, $tuitionName, $tuitionType, $tuitionAmount);
+    $stmt->execute();
+    $tuitionPlanId = (int)$stmt->insert_id;
+    $planIds[] = $tuitionPlanId;
+    $stmt->close();
+
+    $otherSessionPlanName = "DEV_TEST_Other_Session_Tuition_{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, plan_type, total_amount, is_active) VALUES (?, ?, ?, 'tuition', 12000, 1)");
+    $stmt->bind_param('iis', $institutionId, $otherSessionId, $otherSessionPlanName);
+    $stmt->execute();
+    $otherSessionPlanId = (int)$stmt->insert_id;
+    $planIds[] = $otherSessionPlanId;
+    $stmt->close();
+
+    $item = $conn->prepare("INSERT INTO fee_plan_items (plan_id, label, amount, sort_order) VALUES (?, ?, ?, 1)");
+    $admissionLabel = 'Admission Fee';
+    $item->bind_param('isd', $admissionPlanId, $admissionLabel, $admissionAmount);
+    $item->execute();
+    $tuitionLabel = 'Tuition Fee';
+    $item->bind_param('isd', $tuitionPlanId, $tuitionLabel, $tuitionAmount);
+    $item->execute();
+    $item->close();
+
+    $passwordHash = password_hash('DEV_TEST_only', PASSWORD_DEFAULT);
+    $roleUsers = [
+        ['Admissions Operator', "dev_test_admissions_{$suffix}@example.invalid", 'staff', 'admission_lifecycle'],
+        ['Finance Operator', "dev_test_finance_{$suffix}@example.invalid", 'accountant', 'finance'],
+        ['Academic HOD', "dev_test_hod_{$suffix}@example.invalid", 'hod', 'students'],
+        ['Super Admin', "dev_test_admin_{$suffix}@example.invalid", 'admin', 'all'],
+    ];
+    $roleStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role, permissions, is_verified) VALUES (?, ?, ?, ?, ?, ?, 1)");
+    foreach ($roleUsers as [$roleName, $roleEmail, $role, $permissions]) {
+        $roleStmt->bind_param('isssss', $institutionId, $roleName, $roleEmail, $passwordHash, $role, $permissions);
+        $roleStmt->execute();
+    }
+    $roleStmt->close();
+
+    $sessionRole = $_SESSION['role'] ?? null;
+    unset($_SESSION['role']);
+    $roleCapacityService = new ProgramCapacityService($conn, $institutionId, $sessionId);
+    provisionalAssert(!$roleCapacityService->canUserOverride($roleUsers[0][1]), 'Admissions role cannot override seat capacity');
+    provisionalAssert(!$roleCapacityService->canUserOverride($roleUsers[1][1]), 'Finance role cannot override seat capacity');
+    provisionalAssert(!$roleCapacityService->canUserOverride($roleUsers[2][1]), 'Academic HOD role cannot override seat capacity');
+    provisionalAssert($roleCapacityService->canUserOverride($roleUsers[3][1]), 'Administrator role can override seat capacity');
+    if ($sessionRole !== null) {
+        $_SESSION['role'] = $sessionRole;
+    }
+
+    $voucherService = new AdmissionFormVoucherService($conn, $institutionId, $sessionId);
+    $provisionalService = new ProvisionalAdmissionService($conn, $institutionId, $sessionId);
+    $makeVoucher = function(string $name) use ($voucherService, $technologyId, $sessionId, $email, &$voucherIds): array {
+        $result = $voucherService->create([
+            'candidate_name' => $name,
+            'father_name' => 'DEV_TEST Father',
+            'phone' => '03001234567',
+            'email' => 'dev_test_candidate_' . strtolower(preg_replace('/[^a-z0-9]+/i', '_', $name)) . '@example.invalid',
+            'technology_id' => $technologyId,
+            'session_id' => $sessionId,
+        ], $email);
+        if (($result['status'] ?? '') === 'success') {
+            $voucherIds[] = (int)$result['id'];
+        }
+        return $result;
+    };
+    $payload = function(string $voucherNo) use ($className, $section, $admissionPlanId, $tuitionPlanId): array {
+        return [
+            'voucher_ref' => $voucherNo,
+            'class_name' => $className,
+            'section' => $section,
+            'shift' => 'Morning',
+            'admission_type' => 'regular',
+            'fee_plan_assignments' => [
+                ['fee_plan_id' => $admissionPlanId, 'billing_mode' => 'one_time', 'first_due_date' => date('Y-m-d')],
+                ['fee_plan_id' => $tuitionPlanId, 'billing_mode' => 'installments', 'installment_count' => 3, 'first_due_date' => date('Y-m-d')],
+            ],
+        ];
+    };
+
+    $firstVoucher = $makeVoucher("DEV_TEST Candidate One {$suffix}");
+    provisionalAssert(($firstVoucher['status'] ?? '') === 'success', 'Created the first admission form voucher');
+    $unpaidResult = $provisionalService->createFromPaidVoucher($payload((string)$firstVoucher['voucher_no']), $email);
+    provisionalAssert(($unpaidResult['status'] ?? '') === 'error', 'Unpaid form voucher cannot create a provisional admission');
+
+    $paidResult = $voucherService->markPaid((int)$firstVoucher['id'], $email);
+    provisionalAssert(($paidResult['status'] ?? '') === 'success', 'Admission form voucher payment moves the workflow forward');
+    provisionalAssert(($paidResult['email_delivery']['status'] ?? '') === 'skipped', 'Disabled form-payment receipt is reported as skipped');
+    $workflow = (string)($conn->query("SELECT workflow_status FROM admission_form_vouchers WHERE id = " . (int)$firstVoucher['id'])->fetch_assoc()['workflow_status'] ?? '');
+    provisionalAssert($workflow === 'form_paid', 'Paid form voucher is marked form_paid');
+    $wrongSessionPayload = $payload((string)$firstVoucher['voucher_no']);
+    $wrongSessionPayload['fee_plan_assignments'][1]['fee_plan_id'] = $otherSessionPlanId;
+    $wrongSessionResult = $provisionalService->createFromPaidVoucher($wrongSessionPayload, $email);
+    provisionalAssert(($wrongSessionResult['status'] ?? '') === 'error' && str_contains(strtolower((string)($wrongSessionResult['message'] ?? '')), 'session'), 'Provisional admission rejects a fee package from another academic session');
+    $workflowAfterWrongPlan = (string)($conn->query("SELECT workflow_status FROM admission_form_vouchers WHERE id = " . (int)$firstVoucher['id'])->fetch_assoc()['workflow_status'] ?? '');
+    provisionalAssert($workflowAfterWrongPlan === 'form_paid', 'Session-mismatched package rejection leaves the paid voucher reusable');
+
+    $concurrentConn = new mysqli($servername, $username, $password, $dbname);
+    $concurrentConn->query('SET SESSION innodb_lock_wait_timeout = 1');
+    $conn->begin_transaction();
+    (new ProgramCapacityService($conn, $institutionId, $sessionId))->assertAndLockSeat($technologyId, $sessionId, null, false, null, $email);
+    $concurrentAttempt = (new ProvisionalAdmissionService($concurrentConn, $institutionId, $sessionId))->createFromPaidVoucher($payload((string)$firstVoucher['voucher_no']), $email);
+    $conn->rollback();
+    $concurrentConn->close();
+    provisionalAssert(
+        ($concurrentAttempt['status'] ?? '') === 'error'
+        && (str_contains(strtolower((string)($concurrentAttempt['message'] ?? '')), 'lock wait')
+            || str_contains(strtolower((string)($concurrentAttempt['message'] ?? '')), 'timeout')),
+        'Concurrent provisional request waits on the locked last-seat scope'
+    );
+
+    $created = $provisionalService->createFromPaidVoucher($payload((string)$firstVoucher['voucher_no']), $email);
+    if (($created['status'] ?? '') !== 'success') {
+        echo '[INFO] Provisional creation error: ' . (string)($created['message'] ?? 'Unknown error') . "\n";
+    }
+    provisionalAssert(($created['status'] ?? '') === 'success', 'Paid form voucher creates a provisional admission');
+    if (($created['status'] ?? '') === 'success') {
+        $studentIds[] = (int)$created['student_id'];
+    }
+
+    $studentId = (int)($created['student_id'] ?? 0);
+    $student = $conn->query("SELECT roll_no, username, status, email FROM students WHERE institution_id = {$institutionId} AND id = {$studentId}")->fetch_assoc() ?: [];
+    provisionalAssert(str_starts_with((string)($student['roll_no'] ?? ''), 'PA-'), 'Provisional reference is stored without assigning an official roll');
+    provisionalAssert(empty($student['username']) && ($student['status'] ?? '') === 'pending_payment', 'Provisional student has no login and remains pending payment');
+    provisionalAssert(filter_var($student['email'] ?? '', FILTER_VALIDATE_EMAIL) !== false, 'Candidate email is copied to the provisional student');
+
+    $pendingFilters = ['q' => (string)$firstVoucher['voucher_no'], 'admission_stage' => 'pending_payment'];
+    $listedVoucherRows = $voucherService->list($pendingFilters, 1, 25);
+    $listedVoucher = $listedVoucherRows[0] ?? [];
+    provisionalAssert($voucherService->count($pendingFilters) === 1, 'Admission Intake stage filter finds the pending initial-payment record');
+    $pendingSummary = $voucherService->getStageSummary(['q' => (string)$firstVoucher['voucher_no']]);
+    provisionalAssert(
+        ($pendingSummary['total'] ?? 0) === 1 && ($pendingSummary['pending_payment'] ?? 0) === 1,
+        'Admission Intake stage summary counts the pending admission once'
+    );
+    provisionalAssert(
+        ($listedVoucher['workflow_status'] ?? '') === 'provisional'
+        && empty($listedVoucher['provisional_payment_complete'])
+        && empty($listedVoucher['provisional_admission_paid'])
+        && empty($listedVoucher['provisional_tuition_first_paid'])
+        && !empty($listedVoucher['provisional_next_invoice'])
+        && !empty($listedVoucher['seat_reserved_until']),
+        'Admission Intake lists the reserved seat as a provisional admission pending payment'
+    );
+    provisionalAssert(
+        ($listedVoucher['provisional_challan_tokens'] ?? []) === ($created['challan_tokens'] ?? []),
+        'Admission Intake exposes the required provisional challans for reprinting'
+    );
+
+    $admission = $conn->query("SELECT provisional_reference, seat_reserved_at, seat_reserved_until, status FROM student_admissions WHERE institution_id = {$institutionId} AND student_id = {$studentId}")->fetch_assoc() ?: [];
+    $holdSeconds = strtotime((string)($admission['seat_reserved_until'] ?? '')) - strtotime((string)($admission['seat_reserved_at'] ?? ''));
+    provisionalAssert(($admission['status'] ?? '') === 'pending_payment' && $holdSeconds === 48 * 3600, 'Seat is reserved for the configured 48 hours');
+
+    $invoiceRows = $conn->query("SELECT consumer_number, due_date FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$studentId} ORDER BY id");
+    $invoiceRefs = [];
+    $firstDueDates = [];
+    while ($invoiceRows && ($row = $invoiceRows->fetch_assoc())) {
+        $invoiceRefs[] = (string)$row['consumer_number'];
+        $firstDueDates[] = (string)$row['due_date'];
+    }
+    provisionalAssert(count($invoiceRefs) === 4, 'Admission fee and three tuition installment challans are generated');
+    provisionalAssert(!array_filter($invoiceRefs, fn(string $ref): bool => !str_starts_with($ref, (string)$created['provisional_reference'] . '_')), 'Every challan reference uses the provisional reference');
+    provisionalAssert(count($created['challan_tokens'] ?? []) === 2, 'Initial print bundle contains only admission fee and tuition installment #1');
+    provisionalAssert(($created['email_delivery']['status'] ?? '') === 'skipped', 'Disabled provisional reservation email is reported as skipped');
+    $emailedInvoiceCount = (int)($conn->query("SELECT COUNT(*) AS cnt FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$studentId} AND email_sent = 1")->fetch_assoc()['cnt'] ?? -1);
+    provisionalAssert($emailedInvoiceCount === 0, 'Generated admission invoices are not marked emailed when delivery is skipped');
+    $expectedFirstDueDate = substr((string)($admission['seat_reserved_until'] ?? ''), 0, 10);
+    provisionalAssert(count(array_filter($firstDueDates, fn(string $date): bool => $date === $expectedFirstDueDate)) === 2, 'Admission and first tuition challans use the configured seat-hold deadline date');
+
+    $conn->begin_transaction();
+    $conn->query("UPDATE student_fee_plan_assignments SET billing_mode = 'one_time', installment_count = NULL WHERE institution_id = {$institutionId} AND student_id = {$studentId} AND fee_plan_id = {$tuitionPlanId}");
+    $oneTimeInvoice = (int)($conn->query("SELECT id FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$studentId} AND fee_plan_id = {$tuitionPlanId} ORDER BY id LIMIT 1")->fetch_assoc()['id'] ?? 0);
+    $conn->query("UPDATE fee_invoices SET fee_plan_id = NULL WHERE institution_id = {$institutionId} AND student_id = {$studentId} AND fee_plan_id = {$tuitionPlanId} AND id <> {$oneTimeInvoice}");
+    $conn->query("UPDATE fee_invoices SET installment_no = NULL, installment_count = NULL, paid_amount = total_amount, status = 'paid' WHERE institution_id = {$institutionId} AND student_id = {$studentId} AND (fee_plan_id = {$admissionPlanId} OR id = {$oneTimeInvoice})");
+    $oneTimeEligibility = (new AdmissionPaymentGateService($conn, $institutionId))->getEligibility($studentId);
+    provisionalAssert(!empty($oneTimeEligibility['eligible']) && count($oneTimeEligibility['tuition_first_invoices'] ?? []) === 1, 'Pay-at-once tuition invoice satisfies the admission payment gate');
+    $conn->rollback();
+
+    $otherVoucherService = new AdmissionFormVoucherService($conn, $otherInstitutionId, $otherSessionId);
+    $otherProvisionalService = new ProvisionalAdmissionService($conn, $otherInstitutionId, $otherSessionId);
+    $otherStudentService = new StudentService($conn, $otherInstitutionId, $otherSessionId);
+    provisionalAssert(($otherVoucherService->findByRef((string)$firstVoucher['voucher_no'])['status'] ?? '') === 'error', 'Cross-tenant form voucher reference is rejected');
+    provisionalAssert(($otherVoucherService->markPaid((int)$firstVoucher['id'], $otherEmail)['status'] ?? '') === 'error', 'Cross-tenant form voucher ID cannot be paid');
+    provisionalAssert(($otherProvisionalService->createFromPaidVoucher($payload((string)$firstVoucher['voucher_no']), $otherEmail)['status'] ?? '') === 'error', 'Cross-tenant voucher cannot create a provisional admission');
+    $firstInvoiceId = (int)($conn->query("SELECT id FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$studentId} ORDER BY id LIMIT 1")->fetch_assoc()['id'] ?? 0);
+    $crossTenantPayment = (new FeePaymentService($conn, $otherInstitutionId, $otherSessionId))->recordPayment($firstInvoiceId, 1.00, 'cash', 0, $otherEmail, ['institution_name' => $otherInstitutionName]);
+    provisionalAssert(($crossTenantPayment['status'] ?? '') === 'error', 'Cross-tenant invoice ID cannot receive payment');
+    provisionalAssert(($otherStudentService->confirmAdmission($studentId, 0, $otherEmail)['status'] ?? '') === 'error', 'Cross-tenant student ID cannot be confirmed');
+
+    $detailsService = new StudentService($conn, $institutionId, $sessionId);
+    $detailsUpdate = $detailsService->updateStudent([
+        'student_id' => $studentId,
+        'roll_no' => 'HACK-ROLL',
+        'name' => 'Dev Test Candidate One',
+        'father_name' => 'DEV_TEST Father',
+        'phone' => '03001234567',
+        'class_name' => $className,
+        'section' => $section,
+        'shift' => 'Morning',
+        'technology_id' => $technologyId,
+        'session_id' => $sessionId,
+        'admission_form_no' => (string)$firstVoucher['voucher_no'],
+        'enrollment_date' => date('Y-m-d'),
+        'fee_plan_id' => $tuitionPlanId,
+    ], [], null, false, $email, true);
+    if (($detailsUpdate['status'] ?? '') !== 'success') {
+        echo '[INFO] Detail update error: ' . (string)($detailsUpdate['message'] ?? 'Unknown error') . "\n";
+    }
+    provisionalAssert(($detailsUpdate['status'] ?? '') === 'success', 'Admissions can update provisional candidate details');
+    $preservedReference = (string)($conn->query("SELECT roll_no FROM students WHERE id = {$studentId} AND institution_id = {$institutionId}")->fetch_assoc()['roll_no'] ?? '');
+    $assignmentCount = (int)($conn->query("SELECT COUNT(*) AS cnt FROM student_fee_plan_assignments WHERE student_id = {$studentId} AND institution_id = {$institutionId} AND status = 'active'")->fetch_assoc()['cnt'] ?? 0);
+    provisionalAssert($preservedReference === (string)$created['provisional_reference'] && $assignmentCount === 2, 'Detail completion cannot replace provisional reference or fee packages');
+
+    $duplicate = $provisionalService->createFromPaidVoucher($payload((string)$firstVoucher['voucher_no']), $email);
+    provisionalAssert(($duplicate['status'] ?? '') === 'error', 'The same paid form voucher cannot be converted twice');
+
+    $secondVoucher = $makeVoucher("DEV_TEST Candidate Two {$suffix}");
+    provisionalAssert(($secondVoucher['status'] ?? '') === 'success', 'Created a second form voucher for the last-seat test');
+    $voucherService->markPaid((int)$secondVoucher['id'], $email);
+    $secondAttempt = $provisionalService->createFromPaidVoucher($payload((string)$secondVoucher['voucher_no']), $email);
+    if (($secondAttempt['status'] ?? '') !== 'error') {
+        echo '[INFO] Last-seat response: ' . json_encode($secondAttempt) . "\n";
+    }
+    provisionalAssert(($secondAttempt['status'] ?? '') === 'error' && str_contains(strtolower((string)($secondAttempt['message'] ?? '')), 'capacity'), 'Second candidate cannot take the already reserved final seat');
+
+    $secondWorkflow = (string)($conn->query("SELECT workflow_status FROM admission_form_vouchers WHERE id = " . (int)$secondVoucher['id'])->fetch_assoc()['workflow_status'] ?? '');
+    provisionalAssert($secondWorkflow === 'form_paid', 'Failed last-seat attempt leaves the second paid voucher reusable for waitlist or alternate placement');
+    $waitlisted = $provisionalService->joinWaitlist((string)$secondVoucher['voucher_no'], $email);
+    provisionalAssert(($waitlisted['status'] ?? '') === 'success', 'Paid candidate can join the waitlist when capacity is full');
+    $waitlistRow = $conn->query("SELECT workflow_status, waitlisted_at, student_id FROM admission_form_vouchers WHERE id = " . (int)$secondVoucher['id'])->fetch_assoc() ?: [];
+    provisionalAssert(($waitlistRow['workflow_status'] ?? '') === 'waitlisted' && !empty($waitlistRow['waitlisted_at']) && empty($waitlistRow['student_id']), 'Waitlist stores deterministic queue time without reserving a student seat');
+    $waitlistListing = $voucherService->list(['session_id' => $sessionId, 'technology_id' => $technologyId]);
+    $listedWaitlist = array_values(array_filter($waitlistListing, static fn(array $row): bool => (int)$row['id'] === (int)$secondVoucher['id']));
+    provisionalAssert((int)($listedWaitlist[0]['waitlist_position'] ?? 0) === 1, 'Voucher list exposes deterministic waitlist position');
+
+    $conn->query("UPDATE technologies SET seat_capacity = 2 WHERE id = {$technologyId}");
+    $skipVoucher = $makeVoucher("DEV_TEST Queue Skip Candidate {$suffix}");
+    $voucherService->markPaid((int)$skipVoucher['id'], $email);
+    $skipAttempt = $provisionalService->createFromPaidVoucher($payload((string)$skipVoucher['voucher_no']), $email);
+    provisionalAssert(($skipAttempt['status'] ?? '') === 'error' && str_contains(strtolower((string)($skipAttempt['message'] ?? '')), 'waitlisted candidate'), 'A newer paid form cannot skip the first waitlisted candidate');
+    $promoted = $provisionalService->createFromPaidVoucher($payload((string)$secondVoucher['voucher_no']), $email);
+    $promotedStudentId = (int)($promoted['student_id'] ?? 0);
+    if ($promotedStudentId > 0) {
+        $studentIds[] = $promotedStudentId;
+        $conn->query("UPDATE student_admissions SET seat_reserved_until = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR) WHERE institution_id = {$institutionId} AND student_id = {$promotedStudentId}");
+    }
+    provisionalAssert(($promoted['status'] ?? '') === 'success', 'First waitlisted candidate can accept the released seat');
+    $promotedExpiry = $provisionalService->expireStaleReservations($email);
+    provisionalAssert(in_array($promotedStudentId, $promotedExpiry['expired_student_ids'] ?? [], true), 'Unpaid promoted candidate can expire and release the seat normally');
+
+    $conn->query("
+        UPDATE fee_invoices fi
+        JOIN fee_plans fp ON fp.id = fi.fee_plan_id AND fp.institution_id = fi.institution_id
+        SET fi.status = 'paid', fi.paid_amount = fi.total_amount
+        WHERE fi.institution_id = {$institutionId}
+          AND fi.student_id = {$studentId}
+          AND (fp.plan_type = 'admission' OR (fp.plan_type = 'tuition' AND fi.installment_no = 1))
+    ");
+    $profile = $conn->prepare("
+        UPDATE students SET
+            student_image = 'DEV_TEST_provisional_photo.jpg',
+            father_cnic = '42101-1234567-1', gender = 'Male', dob = '2008-01-02',
+            cnic = '42101-7654321-2', parent_phone = '03007654321',
+            address = 'DEV_TEST Address', nationality = 'Pakistani',
+            previous_academic_record_status = 'complete', ssc_exam_passed = 'Matric',
+            ssc_board = 'DEV_TEST Board', ssc_roll_no = 'DEV123',
+            ssc_passing_year = '2025', ssc_marks_obtained = '800', ssc_total_marks = '1100',
+            docs_marks_sheet = 1, docs_photographs = 1, docs_cnic_bform = 1
+        WHERE id = ? AND institution_id = ?
+    ");
+    $profile->bind_param('ii', $studentId, $institutionId);
+    $profile->execute();
+    $profile->close();
+
+    $paymentGate = new AdmissionPaymentGateService($conn, $institutionId);
+    $reconciled = $paymentGate->reconcile($studentId, 0, $email);
+    provisionalAssert(($reconciled['status'] ?? '') === 'advanced', 'Both required payments move the provisional student to details/confirmation stage');
+    $paidRoll = (string)($conn->query("SELECT roll_no FROM students WHERE institution_id = {$institutionId} AND id = {$studentId}")->fetch_assoc()['roll_no'] ?? '');
+    provisionalAssert($paidRoll !== '' && !str_starts_with($paidRoll, 'PA-'), 'Payment confirmation assigns the official roll before admission details are completed');
+    $provisionalReferenceSql = $conn->real_escape_string((string)$created['provisional_reference']);
+    $conn->query("UPDATE students SET roll_no = '{$provisionalReferenceSql}', old_roll_no = '' WHERE institution_id = {$institutionId} AND id = {$studentId}");
+    $conn->query("UPDATE student_admissions SET roll_number = '{$provisionalReferenceSql}' WHERE institution_id = {$institutionId} AND student_id = {$studentId} AND status = 'pending_confirmation'");
+    $conn->query("DELETE FROM student_admission_roll_history WHERE institution_id = {$institutionId} AND student_id = {$studentId}");
+    $legacyRepair = $paymentGate->reconcile($studentId, 0, $email);
+    $paidRoll = (string)($conn->query("SELECT roll_no FROM students WHERE institution_id = {$institutionId} AND id = {$studentId}")->fetch_assoc()['roll_no'] ?? '');
+    provisionalAssert(($legacyRepair['status'] ?? '') === 'roll_repaired' && !str_starts_with($paidRoll, 'PA-'), 'Already-paid details-missing records receive an official roll on reconciliation');
+    $paidFilters = ['q' => (string)$firstVoucher['voucher_no'], 'admission_stage' => 'pending_confirmation'];
+    $paidVoucherRows = $voucherService->list($paidFilters, 1, 25);
+    $paidVoucher = $paidVoucherRows[0] ?? [];
+    provisionalAssert($voucherService->count($paidFilters) === 1, 'Admission Intake stage filter finds the required-fees-paid record');
+    $paidSummary = $voucherService->getStageSummary(['q' => (string)$firstVoucher['voucher_no']]);
+    provisionalAssert(
+        ($paidSummary['total'] ?? 0) === 1 && ($paidSummary['pending_confirmation'] ?? 0) === 1,
+        'Admission Intake stage summary moves the paid admission to ready-to-confirm'
+    );
+    provisionalAssert(
+        !empty($paidVoucher['provisional_payment_complete'])
+        && !empty($paidVoucher['provisional_admission_paid'])
+        && !empty($paidVoucher['provisional_tuition_first_paid'])
+        && ($paidVoucher['linked_student_status'] ?? '') === 'pending_confirmation',
+        'Admission Intake exposes required-fee completion without implying that every tuition installment is paid'
+    );
+
+    $studentService = new StudentService($conn, $institutionId, $sessionId);
+
+    $originalStudentEmail = (string)($conn->query("SELECT email FROM students WHERE institution_id = {$institutionId} AND id = {$studentId}")->fetch_assoc()['email'] ?? '');
+    $duplicatePortalEmail = (string)$roleUsers[3][1];
+    $duplicateEmailStmt = $conn->prepare("UPDATE students SET email = ? WHERE institution_id = ? AND id = ?");
+    $duplicateEmailStmt->bind_param('sii', $duplicatePortalEmail, $institutionId, $studentId);
+    $duplicateEmailStmt->execute();
+    $duplicateEmailStmt->close();
+
+    $duplicateEmailAvailability = $studentService->checkPortalEmailAvailability($duplicatePortalEmail, $studentId);
+    provisionalAssert(
+        empty($duplicateEmailAvailability['available'])
+        && str_contains(strtolower((string)($duplicateEmailAvailability['message'] ?? '')), 'another portal account'),
+        'Admission detail email check detects an existing portal account'
+    );
+
+    $duplicateEmailConfirmation = $studentService->confirmAdmission($studentId, 0, $email);
+    provisionalAssert(
+        ($duplicateEmailConfirmation['status'] ?? '') === 'error'
+        && str_contains(strtolower((string)($duplicateEmailConfirmation['message'] ?? '')), 'already used by another portal account')
+        && str_contains(strtolower((string)($duplicateEmailConfirmation['message'] ?? '')), 'different email'),
+        'Duplicate portal email returns actionable confirmation guidance'
+    );
+    $unchangedAfterEmailConflict = $conn->query("SELECT roll_no, username, status FROM students WHERE institution_id = {$institutionId} AND id = {$studentId}")->fetch_assoc() ?: [];
+    provisionalAssert(
+        ($unchangedAfterEmailConflict['status'] ?? '') === 'pending_confirmation'
+        && (string)($unchangedAfterEmailConflict['roll_no'] ?? '') === $paidRoll
+        && empty($unchangedAfterEmailConflict['username']),
+        'Duplicate portal email rolls back confirmation without partial student changes'
+    );
+
+    $restoreEmailStmt = $conn->prepare("UPDATE students SET email = ? WHERE institution_id = ? AND id = ?");
+    $restoreEmailStmt->bind_param('sii', $originalStudentEmail, $institutionId, $studentId);
+    $restoreEmailStmt->execute();
+    $restoreEmailStmt->close();
+
+    $availableEmailCheck = $studentService->checkPortalEmailAvailability($originalStudentEmail, $studentId);
+    provisionalAssert(!empty($availableEmailCheck['available']), 'Admission detail email check accepts a unique student email');
+
+    $confirmed = $studentService->confirmAdmission($studentId, 0, $email);
+    if (($confirmed['status'] ?? '') !== 'success') {
+        echo '[INFO] Confirmation error: ' . (string)($confirmed['message'] ?? 'Unknown error') . "\n";
+    }
+    provisionalAssert(($confirmed['status'] ?? '') === 'success', 'Complete paid provisional admission can be confirmed');
+    provisionalAssert(($confirmed['email_delivery']['status'] ?? '') === 'skipped', 'Disabled final admission email is reported as skipped');
+    provisionalAssert(str_contains((string)($confirmed['email_delivery']['message'] ?? ''), 'SMTP disabled'), 'Final confirmation applied the disabled secure-mail policy');
+    provisionalAssert(!array_key_exists('initial_password', $confirmed), 'Final admission response does not expose a plaintext password');
+    $escapedUsername = $conn->real_escape_string((string)($confirmed['username'] ?? ''));
+    $setupTokenCount = (int)($conn->query("SELECT COUNT(*) AS cnt FROM staff_password_tokens t JOIN users u ON u.id = t.user_id AND u.institution_id = t.institution_id WHERE t.institution_id = {$institutionId} AND u.username = '{$escapedUsername}' AND t.used_at IS NULL")->fetch_assoc()['cnt'] ?? 0);
+    provisionalAssert($setupTokenCount === 0, 'Disabled final-confirmation delivery does not create a setup token');
+
+    $finalStudent = $conn->query("SELECT roll_no, username, status FROM students WHERE institution_id = {$institutionId} AND id = {$studentId}")->fetch_assoc() ?: [];
+    provisionalAssert(($finalStudent['status'] ?? '') === 'active' && (string)($finalStudent['roll_no'] ?? '') === $paidRoll, 'Final confirmation preserves the official roll assigned after payment');
+    provisionalAssert(!empty($finalStudent['username']), 'Final confirmation creates the student portal username');
+    $userCount = (int)($conn->query("SELECT COUNT(*) AS cnt FROM users WHERE institution_id = {$institutionId} AND username = '" . $conn->real_escape_string((string)($finalStudent['username'] ?? '')) . "'")->fetch_assoc()['cnt'] ?? 0);
+    provisionalAssert($userCount === 1, 'Exactly one student login exists after confirmation');
+    $finalWorkflow = (string)($conn->query("SELECT workflow_status FROM admission_form_vouchers WHERE id = " . (int)$firstVoucher['id'])->fetch_assoc()['workflow_status'] ?? '');
+    provisionalAssert($finalWorkflow === 'converted', 'Final confirmation marks the paid form voucher converted');
+    $rollHistoryCount = (int)($conn->query("SELECT COUNT(*) AS cnt FROM student_admission_roll_history WHERE institution_id = {$institutionId} AND student_id = {$studentId}")->fetch_assoc()['cnt'] ?? 0);
+    provisionalAssert($rollHistoryCount === 1, 'Official roll assignment is recorded once in roll history');
+
+    $conn->query("UPDATE technologies SET seat_capacity = 2 WHERE id = {$technologyId}");
+    $expiryVoucher = $makeVoucher("DEV_TEST Expiry Candidate {$suffix}");
+    $voucherService->markPaid((int)$expiryVoucher['id'], $email);
+    $expiryCreated = $provisionalService->createFromPaidVoucher($payload((string)$expiryVoucher['voucher_no']), $email);
+    $expiryStudentId = (int)($expiryCreated['student_id'] ?? 0);
+    if ($expiryStudentId > 0) {
+        $studentIds[] = $expiryStudentId;
+        $conn->query("UPDATE student_admissions SET seat_reserved_until = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR) WHERE institution_id = {$institutionId} AND student_id = {$expiryStudentId}");
+    }
+    $conn->query("UPDATE technologies SET seat_capacity = 1 WHERE id = {$technologyId}");
+    $expiredInvoice = $conn->query("SELECT id, total_amount FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$expiryStudentId} ORDER BY id LIMIT 1")->fetch_assoc() ?: [];
+    $latePayment = (new FeePaymentService($conn, $institutionId, $sessionId))->recordPayment(
+        (int)($expiredInvoice['id'] ?? 0),
+        (float)($expiredInvoice['total_amount'] ?? 0),
+        'cash',
+        0,
+        $email,
+        ['institution_name' => $institutionName]
+    );
+    provisionalAssert(($latePayment['status'] ?? '') === 'error' && str_contains(strtolower((string)($latePayment['message'] ?? '')), 'capacity'), 'Late payment is blocked when an expired seat has been taken');
+
+    $conn->query("UPDATE technologies SET seat_capacity = 2 WHERE id = {$technologyId}");
+    $renewedPayment = (new FeePaymentService($conn, $institutionId, $sessionId))->recordPayment(
+        (int)($expiredInvoice['id'] ?? 0),
+        (float)($expiredInvoice['total_amount'] ?? 0),
+        'cash',
+        0,
+        $email,
+        ['institution_name' => $institutionName]
+    );
+    provisionalAssert(($renewedPayment['status'] ?? '') === 'success', 'Late payment renews an expired hold when capacity remains available');
+    provisionalAssert(($renewedPayment['email_delivery']['status'] ?? '') === 'skipped', 'Disabled admission payment receipt is reported as skipped');
+    $renewedHold = $conn->query("SELECT CASE WHEN seat_reserved_until > CURRENT_TIMESTAMP THEN 1 ELSE 0 END AS is_active FROM student_admissions WHERE institution_id = {$institutionId} AND student_id = {$expiryStudentId} ORDER BY id DESC LIMIT 1")->fetch_assoc() ?: [];
+    provisionalAssert((int)($renewedHold['is_active'] ?? 0) === 1, 'Late payment renewal uses the configured seat-hold period');
+
+    $conn->query("UPDATE student_admissions SET seat_reserved_until = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR) WHERE institution_id = {$institutionId} AND student_id = {$expiryStudentId}");
+    $manualReviewResult = $provisionalService->expireStaleReservations($email);
+    provisionalAssert(in_array($expiryStudentId, $manualReviewResult['manual_review_student_ids'] ?? [], true), 'Expired reservation with a required payment is retained for manual review');
+    $manualReviewStatus = (string)($conn->query("SELECT status FROM student_admissions WHERE institution_id = {$institutionId} AND student_id = {$expiryStudentId} ORDER BY id DESC LIMIT 1")->fetch_assoc()['status'] ?? '');
+    provisionalAssert($manualReviewStatus === 'pending_payment', 'Manual-review candidate is not silently expired after receiving money');
+
+    $unpaidExpiryVoucher = $makeVoucher("DEV_TEST Unpaid Expiry Candidate {$suffix}");
+    $voucherService->markPaid((int)$unpaidExpiryVoucher['id'], $email);
+    $unpaidExpiryCreated = $provisionalService->createFromPaidVoucher($payload((string)$unpaidExpiryVoucher['voucher_no']), $email);
+    $unpaidExpiryStudentId = (int)($unpaidExpiryCreated['student_id'] ?? 0);
+    if ($unpaidExpiryStudentId > 0) {
+        $studentIds[] = $unpaidExpiryStudentId;
+        $conn->query("UPDATE student_admissions SET seat_reserved_until = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR) WHERE institution_id = {$institutionId} AND student_id = {$unpaidExpiryStudentId}");
+    }
+    $expiryResult = $provisionalService->expireStaleReservations($email);
+    provisionalAssert(in_array($unpaidExpiryStudentId, $expiryResult['expired_student_ids'] ?? [], true), 'Expired unpaid provisional reservation is released lazily');
+    $expiredRow = $conn->query("SELECT s.status AS student_status, sa.status AS admission_status, v.workflow_status FROM students s JOIN student_admissions sa ON sa.student_id = s.id AND sa.institution_id = s.institution_id JOIN admission_form_vouchers v ON v.student_id = s.id AND v.institution_id = s.institution_id WHERE s.id = {$unpaidExpiryStudentId} AND s.institution_id = {$institutionId}")->fetch_assoc() ?: [];
+    provisionalAssert(($expiredRow['student_status'] ?? '') === 'inactive' && ($expiredRow['admission_status'] ?? '') === 'expired' && ($expiredRow['workflow_status'] ?? '') === 'expired', 'Expiry synchronizes student, admission, and voucher workflow states');
+    $activeExpiredInvoices = (int)($conn->query("SELECT COUNT(*) AS cnt FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$unpaidExpiryStudentId} AND status IN ('unpaid', 'overdue')")->fetch_assoc()['cnt'] ?? -1);
+    provisionalAssert($activeExpiredInvoices === 0, 'Expiry cancels zero-paid provisional receivables');
+    $cancelledExpiredInvoices = (int)($conn->query("SELECT COUNT(*) AS cnt FROM fee_invoices WHERE institution_id = {$institutionId} AND student_id = {$unpaidExpiryStudentId} AND status = 'cancelled'")->fetch_assoc()['cnt'] ?? 0);
+    provisionalAssert($cancelledExpiredInvoices > 0, 'Expired provisional challans retain cancelled audit records');
+    $activeExpiredAssignments = (int)($conn->query("SELECT COUNT(*) AS cnt FROM student_fee_plan_assignments WHERE institution_id = {$institutionId} AND student_id = {$unpaidExpiryStudentId} AND status = 'active'")->fetch_assoc()['cnt'] ?? -1);
+    provisionalAssert($activeExpiredAssignments === 0, 'Expiry deactivates provisional fee-plan assignments');
+    $capacityAfterExpiry = (new ProgramCapacityService($conn, $institutionId, $sessionId))->getProgramCapacity($technologyId, $sessionId);
+    provisionalAssert((int)($capacityAfterExpiry['occupancy'] ?? -1) === 1, 'Expired reservation no longer consumes program capacity');
+
+    $reservationReport = (new AdmissionReportsService($conn, $institutionId, $sessionId))->build([
+        'session_id' => $sessionId,
+        'technology_id' => $technologyId,
+    ]);
+    $manualReviewIds = array_map('intval', array_column(array_filter(
+        $reservationReport['reservationAlerts'] ?? [],
+        static fn(array $row): bool => ($row['reservation_state'] ?? '') === 'manual_review'
+    ), 'student_id'));
+    $expiredAlertIds = array_map('intval', array_column(array_filter(
+        $reservationReport['reservationAlerts'] ?? [],
+        static fn(array $row): bool => in_array(($row['reservation_state'] ?? ''), ['expired', 'expired_unprocessed'], true)
+    ), 'student_id'));
+    provisionalAssert(in_array($expiryStudentId, $manualReviewIds, true), 'Admission report flags expired paid reservation for manual review');
+    provisionalAssert(in_array($unpaidExpiryStudentId, $expiredAlertIds, true), 'Admission report lists expired unpaid reservation');
+
+    $scopedPlanName = "DEV_TEST_Scoped_Admission_{$suffix}";
+    $scopedPlanAmount = 26000.00;
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, department_id, technology_id, applies_to_class, name, plan_type, total_amount, is_active) VALUES (?, ?, ?, ?, ?, ?, 'admission', ?, 1)");
+    $stmt->bind_param('iiiissd', $institutionId, $sessionId, $departmentId, $technologyId, $className, $scopedPlanName, $scopedPlanAmount);
+    $stmt->execute();
+    $scopedPlanId = (int)$stmt->insert_id;
+    $planIds[] = $scopedPlanId;
+    $stmt->close();
+
+    $feePlanService = new StudentFeePlanService($conn, $institutionId, $sessionId);
+    $genericAssignment = [['fee_plan_id' => $admissionPlanId, 'billing_mode' => 'one_time']];
+    $scopedAssignment = [['fee_plan_id' => $scopedPlanId, 'billing_mode' => 'one_time']];
+    $genericValidation = $feePlanService->validateAssignments($genericAssignment, $sessionId, $departmentId, $technologyId, $className);
+    provisionalAssert(($genericValidation['valid'] ?? true) === false, 'Generic package is rejected when a matching technology-specific package exists');
+    $scopedValidation = $feePlanService->validateAssignments($scopedAssignment, $sessionId, $departmentId, $technologyId, $className);
+    provisionalAssert(($scopedValidation['valid'] ?? false) === true, 'Matching technology-specific package is accepted');
+    $wrongTechnologyValidation = $feePlanService->validateAssignments($scopedAssignment, $sessionId, $departmentId, $technologyId + 999999, $className);
+    provisionalAssert(($wrongTechnologyValidation['valid'] ?? true) === false, 'Technology-specific package is rejected for a different technology');
+    $contextFreeValidation = $feePlanService->validateAssignments($scopedAssignment);
+    provisionalAssert(($contextFreeValidation['valid'] ?? false) === true, 'Context-free legacy validation remains backward compatible');
+
+    $provisionalController = file_get_contents(__DIR__ . '/../student_management/provisional_admission.php');
+    $provisionalLayout = file_get_contents(__DIR__ . '/../student_management/views/admissions/provisional_admission_layout.php');
+    $provisionalJs = file_get_contents(__DIR__ . '/../student_management/assets/js/provisional_admission.js');
+    provisionalAssert(
+        $provisionalController !== false
+        && str_contains($provisionalController, "\$_GET['action'] ?? '') === 'capacity'")
+        && str_contains($provisionalController, "\$capacityVoucher['voucher']['session_id']"),
+        'Capacity lookup endpoint binds alternate-program checks to the voucher session'
+    );
+    provisionalAssert(
+        $provisionalLayout !== false
+        && str_contains($provisionalLayout, 'data-capacity-url=')
+        && str_contains($provisionalLayout, 'id="provisionalCapacityValue"'),
+        'Provisional modal exposes a live capacity target and scoped endpoint URL'
+    );
+    provisionalAssert(
+        $provisionalJs !== false
+        && str_contains($provisionalJs, "technologySelect.addEventListener('change', function ()")
+        && str_contains($provisionalJs, 'refreshCapacity();')
+        && str_contains($provisionalJs, 'info.available_seats')
+        && str_contains($provisionalJs, 'refreshFeePlanOptions'),
+        'Changing Technology refreshes capacity and filters fee packages by academic scope'
+    );
+} finally {
+    if ($previousSmtpEnabled === null) {
+        unset($_ENV['SMTP_ENABLED']);
+    } else {
+        $_ENV['SMTP_ENABLED'] = $previousSmtpEnabled;
+    }
+    if ($institutionId > 0) {
+        $conn->query("DELETE FROM student_admission_status_history WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM student_admission_roll_history WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM student_admission_refunds WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM student_admissions WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM fee_payments WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM student_fee_plan_assignments WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM admission_form_vouchers WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM email_queue WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM email_logs WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM staff_password_tokens WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM students WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM users WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM roll_number_sequences WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN (SELECT id FROM fee_plans WHERE institution_id = {$institutionId})");
+        $conn->query("DELETE FROM fee_plans WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM technologies WHERE dept_id = {$departmentId}");
+        $conn->query("DELETE FROM departments WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM global_attendance_settings WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM admin_logs WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM institutions WHERE id = {$institutionId}");
+    }
+    if ($otherInstitutionId > 0) {
+        $conn->query("DELETE FROM email_queue WHERE institution_id = {$otherInstitutionId}");
+        $conn->query("DELETE FROM email_logs WHERE institution_id = {$otherInstitutionId}");
+        $conn->query("DELETE FROM staff_password_tokens WHERE institution_id = {$otherInstitutionId}");
+        $conn->query("DELETE FROM admin_logs WHERE institution_id = {$otherInstitutionId}");
+        $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$otherInstitutionId}");
+        $conn->query("DELETE FROM institutions WHERE id = {$otherInstitutionId}");
+    }
+}
+
+echo "\n{$passed} passed, {$failed} failed.\n";
+exit($failed > 0 ? 1 : 0);

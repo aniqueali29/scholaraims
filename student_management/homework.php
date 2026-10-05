@@ -44,7 +44,7 @@ $csrf_token = $_SESSION['csrf_token'];
 
 // User Roles & Assigned Technologies
 $user_role = strtolower($_SESSION['role'] ?? '');
-$admin_roles = ['admin', 'owner', 'super_admin', 'institution_admin'];
+$admin_roles = ['admin', 'owner', 'super_admin'];
 $is_admin = in_array($user_role, $admin_roles, true);
 $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);

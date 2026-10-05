@@ -14,7 +14,7 @@ return function(mysqli $conn): bool {
         WHERE (employment_type IS NULL
            OR employment_type = ''
            OR employment_type NOT IN ('full_time', 'part_time', 'contract'))
-          AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')";
+          AND role NOT IN ('super_admin', 'admin', 'owner', 'student')";
     if (!$conn->query($normSql)) {
         error_log("Migration m079 Error normalizing staff employment_type: " . $conn->error);
         return false;
@@ -53,7 +53,7 @@ return function(mysqli $conn): bool {
             }
 
             if ($defaultDeptId) {
-                $uStmt = $conn->prepare("UPDATE users SET department_id = ? WHERE institution_id = ? AND (department_id IS NULL OR department_id = 0) AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+                $uStmt = $conn->prepare("UPDATE users SET department_id = ? WHERE institution_id = ? AND (department_id IS NULL OR department_id = 0) AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
                 if ($uStmt) {
                     $uStmt->bind_param("ii", $defaultDeptId, $instId);
                     $uStmt->execute();

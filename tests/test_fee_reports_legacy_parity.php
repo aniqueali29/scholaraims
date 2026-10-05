@@ -279,7 +279,7 @@ try {
     $pStmt2->close();
 
     // Payment 3 in Tenant 2: Cash, Rs. 999.00, Recorded by Cashier 2
-    $invT2Stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status, created_at) VALUES (?, ?, ?, 'T2 Invoice (Inst 1/2)', '2026-09-20', 999.00, 999.00, 'paid', NOW())");
+    $invT2Stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status, created_at) VALUES (?, ?, ?, 'T2 Invoice (Inst 1/2)', '2026-09-20', 999.00, 999.00, 'paid', '2026-09-05 12:00:00')");
     $invT2Stmt->bind_param('iii', $t2Id, $s2Id, $stud2Id);
     $invT2Stmt->execute();
     $invT2Id = (int)$conn->insert_id;

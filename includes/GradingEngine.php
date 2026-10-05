@@ -10,7 +10,7 @@ class GradingEngine {
         if (isset(self::$tableExistsCache[$table])) {
             return self::$tableExistsCache[$table];
         }
-        $stmt = $conn->prepare("SHOW TABLES LIKE ?");
+        $stmt = $conn->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1");
         if (!$stmt) {
             return self::$tableExistsCache[$table] = false;
         }

@@ -11,6 +11,8 @@ require_once __DIR__ . '/cli_only.php';
 
 $root = dirname(__DIR__);
 require_once $root . '/connection/db_config.php';
+require_once $root . '/includes/email_service.php';
+require_once $root . '/includes/SmsService.php';
 
 echo "=================================================================\n";
 echo " SCHOLARAIMS PRODUCTION READINESS & REALITY AUDIT\n";
@@ -220,6 +222,99 @@ reportCheck(
     empty($missingUploadGuards),
     "Upload and add-on script execution deny rules verified across Apache and Nginx configs.",
     "Missing upload/add-on execution deny rules in: " . implode(', ', $missingUploadGuards)
+);
+
+// 12. Email queue worker packaging and runtime health
+$workerPath = $root . '/tools/run_email_queue_worker.php';
+$installerPath = $root . '/tools/install_email_queue_scheduler.ps1';
+$packageBuilder = file_get_contents($root . '/tools/build_release_package.php');
+$packageManifest = str_replace('\\.', '.', (string)$packageBuilder);
+$workerPackaged = is_file($workerPath)
+    && is_file($installerPath)
+    && $packageBuilder !== false
+    && strpos($packageManifest, 'run_email_queue_worker.php') !== false
+    && strpos($packageManifest, 'install_email_queue_scheduler.ps1') !== false;
+$installerSource = file_get_contents($installerPath);
+$workerSource = file_get_contents($workerPath);
+$workerPackaged = $workerPackaged
+    && $installerSource !== false
+    && strpos($installerSource, '-AllowStartIfOnBatteries') !== false
+    && strpos($installerSource, '-DontStopIfGoingOnBatteries') !== false
+    && strpos($installerSource, '3 --daemon') !== false
+    && strpos($installerSource, 'New-TimeSpan -Minutes 8') !== false
+    && $workerSource !== false
+    && strpos($workerSource, '$daemonWindowSeconds = 45') !== false;
+$workerRuntimeHealthy = true;
+$workerFailure = 'Packaged email worker or scheduler installer is missing.';
+if ($workerPackaged && MailConfig::mode() === 'queue') {
+    $workerHealth = MailQueue::workerHealth($conn);
+    $workerRuntimeHealthy = !empty($workerHealth['healthy'])
+        && (int)($workerHealth['heartbeat_age_seconds'] ?? PHP_INT_MAX) <= 120;
+    $workerFailure = 'MAIL_MODE=queue requires a healthy worker heartbeat within 120 seconds.';
+}
+reportCheck(
+    "12. EMAIL QUEUE WORKER READINESS",
+    $workerPackaged && $workerRuntimeHealthy,
+    MailConfig::mode() === 'queue'
+        ? "Packaged scheduler assets and a current queue-worker heartbeat are verified."
+        : "Packaged scheduler assets are verified; runtime heartbeat is not required outside queue mode.",
+    $workerFailure
+);
+
+// 13. Brevo delivery-event authentication readiness
+$smtp = MailConfig::smtp();
+$usesBrevo = str_contains(strtolower((string)($smtp['host'] ?? '')), 'brevo')
+    || str_contains(strtolower((string)($smtp['host'] ?? '')), 'sendinblue');
+$requiresBrevoEvents = MailConfig::isEnabled() && MailConfig::mode() !== 'log' && $usesBrevo;
+$webhookToken = MailConfig::value('BREVO_WEBHOOK_TOKEN');
+$webhookReady = !$requiresBrevoEvents
+    || (strlen($webhookToken) >= 32 && !preg_match('/[\x00-\x20\x7f]/', $webhookToken));
+reportCheck(
+    "13. EMAIL PROVIDER EVENT READINESS",
+    $webhookReady,
+    $requiresBrevoEvents
+        ? "Brevo webhook authentication is configured with a deployment-owned secret."
+        : "Brevo webhook authentication is not required for the current mail transport/mode.",
+    "Enabled Brevo delivery requires a BREVO_WEBHOOK_TOKEN of at least 32 non-whitespace characters."
+);
+
+// 14. Messaging queue worker packaging and runtime health
+$smsWorkerPath = $root . '/tools/run_sms_queue_worker.php';
+$smsInstallerPath = $root . '/tools/install_sms_queue_scheduler.ps1';
+$smsWorkerSource = is_file($smsWorkerPath) ? file_get_contents($smsWorkerPath) : false;
+$smsInstallerSource = is_file($smsInstallerPath) ? file_get_contents($smsInstallerPath) : false;
+$footerSource = file_get_contents($root . '/student_management/views/layout/app_footer.php');
+$smsDebugSource = file_get_contents($root . '/student_management/assets/js/sms_debug.js');
+$smsWorkerPackaged = is_file($smsWorkerPath)
+    && is_file($smsInstallerPath)
+    && $packageBuilder !== false
+    && strpos($packageManifest, 'run_sms_queue_worker.php') !== false
+    && strpos($packageManifest, 'install_sms_queue_scheduler.ps1') !== false
+    && $smsWorkerSource !== false
+    && strpos($smsWorkerSource, 'dueInstitutionIds') !== false
+    && strpos($smsWorkerSource, 'heartbeatWorker') !== false
+    && strpos($smsWorkerSource, '$daemonWindowSeconds = 45') !== false
+    && $smsInstallerSource !== false
+    && strpos($smsInstallerSource, 'run_sms_queue_worker.php') !== false
+    && strpos((string)$footerSource, 'app_sms_worker.js') === false
+    && strpos((string)$smsDebugSource, 'process_sms_queue') === false;
+$smsEnabledResult = $conn->query("SELECT 1 FROM global_attendance_settings WHERE enable_sms = 1 LIMIT 1");
+$smsDeliveryEnabled = $smsEnabledResult && (bool)$smsEnabledResult->fetch_row();
+$smsWorkerHealthy = true;
+$smsWorkerFailure = 'Packaged messaging worker/scheduler is missing or browser dispatch is still enabled.';
+if ($smsWorkerPackaged && $smsDeliveryEnabled) {
+    $smsHealth = SmsService::workerHealth($conn);
+    $smsWorkerHealthy = !empty($smsHealth['healthy'])
+        && (int)($smsHealth['heartbeat_age_seconds'] ?? PHP_INT_MAX) <= 120;
+    $smsWorkerFailure = 'Enabled messaging requires a healthy worker heartbeat within 120 seconds.';
+}
+reportCheck(
+    "14. MESSAGING QUEUE WORKER READINESS",
+    $smsWorkerPackaged && $smsWorkerHealthy,
+    $smsDeliveryEnabled
+        ? "Packaged scheduler assets, browser-worker removal, and a current messaging heartbeat are verified."
+        : "Packaged scheduler assets and browser-worker removal are verified; heartbeat is not required while messaging is disabled.",
+    $smsWorkerFailure
 );
 
 echo "=================================================================\n";

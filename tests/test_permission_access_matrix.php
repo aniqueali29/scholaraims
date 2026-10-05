@@ -3,9 +3,9 @@
  * ScholarAIMS - Permission Access Matrix & Module Authorization Test Suite
  * 
  * Verifies:
- * 1. Catalog parity between RoleService and StaffService (26 permissions).
- * 2. 8 System Roles default permission profiles.
- * 3. Runtime checkPermission() behavior across all 26 individual permissions.
+ * 1. Catalog parity between RoleService and StaffService.
+ * 2. System role default permission profiles.
+ * 3. Runtime checkPermission() behavior across all individual permissions.
  * 4. Administrator and Principal 'all' access enforcement.
  * 5. Fail-closed security for student and unauthorized roles.
  * 6. Multi-tenant custom role database-backed permission resolution.
@@ -35,9 +35,31 @@ echo "--- Case 1: Module Catalog & Parity Verification ---\n";
 $roleCatalog = RoleService::getModuleCatalog();
 $staffCatalog = StaffService::FULL_MODULES_LIST;
 
-matrix_assert(count($roleCatalog) === 26, "RoleService contains exactly 26 module permissions (found: " . count($roleCatalog) . ")");
-matrix_assert(count($staffCatalog) === 26, "StaffService contains exactly 26 module permissions (found: " . count($staffCatalog) . ")");
+matrix_assert(count($roleCatalog) === 66, "RoleService contains exactly 66 assignable permissions (found: " . count($roleCatalog) . ")");
+matrix_assert(count($staffCatalog) === 66, "StaffService contains exactly 66 assignable permissions (found: " . count($staffCatalog) . ")");
 matrix_assert(isset($roleCatalog['override_seat_capacity']), "Seat-capacity override is assignable through the role catalog");
+matrix_assert(isset($roleCatalog['admission_lifecycle']), "Admission lifecycle is assignable through the role catalog");
+matrix_assert(isset($roleCatalog['admission_intake']), "Admission Intake is independently assignable");
+matrix_assert(isset($roleCatalog['admission_collect_fees']), "Admission Collect Fees is independently assignable");
+matrix_assert(isset($roleCatalog['admission_reports']), "Admission Reports is independently assignable");
+matrix_assert(isset($roleCatalog['admission_locations']), "Admission Locations is independently assignable");
+foreach ([
+    'attendance_records', 'attendance_scanning', 'attendance_scan_records',
+    'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help',
+    'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
+    'communication_logs', 'roll_number_settings', 'exam_results',
+] as $pagePermission) {
+    matrix_assert(isset($roleCatalog[$pagePermission]), "Page permission '$pagePermission' is independently assignable");
+}
+matrix_assert(isset($roleCatalog['dashboard_admissions']), "Admissions Dashboard is independently assignable");
+matrix_assert(isset($roleCatalog['dashboard_finance']), "Finance Dashboard is independently assignable");
+matrix_assert(isset($roleCatalog['grading']), "Assessment Setup is independently assignable");
+matrix_assert(isset($roleCatalog['payroll']), "Payroll is independently assignable");
+matrix_assert(isset($roleCatalog['timetable_manage']), "Timetable management is independently assignable");
+matrix_assert(isset($roleCatalog['promotion_management']), "Promotion Management is independently assignable");
+matrix_assert(isset($roleCatalog['qr_generator']), "Bulk QR Generator is independently assignable");
+matrix_assert(isset($roleCatalog['transfer_student']), "Student transfer actions are independently assignable");
+matrix_assert($roleCatalog === $staffCatalog, "Role and staff authorization screens use the same canonical catalog");
 
 foreach ($roleCatalog as $key => $label) {
     matrix_assert(isset($staffCatalog[$key]), "StaffService includes permission key '$key'");
@@ -47,17 +69,20 @@ foreach ($roleCatalog as $key => $label) {
 // --- Case 2: System Roles Default Permissions ---
 echo "--- Case 2: System Roles Default Permissions Profiles ---\n";
 $systemRoles = RoleService::getSystemRolesMap();
-matrix_assert(count($systemRoles) === 8, "Exactly 8 system roles defined (found: " . count($systemRoles) . ")");
+matrix_assert(count($systemRoles) === 11, "Exactly 11 system roles defined (found: " . count($systemRoles) . ")");
 
 $expectedSystemPerms = [
     'admin'       => 'all',
     'principal'   => 'all',
-    'teacher'     => 'students,attendance,homework,performance,online_classes,quizzes',
-    'staff'       => 'students,attendance',
-    'hod'         => 'students,attendance,manage_classes,subjects',
-    'coordinator' => 'students,attendance,timetable,subjects',
-    'accountant'  => 'finance,fee_invoices,audit_logs',
-    'operator'    => 'students,attendance,registration_records'
+    'teacher'     => 'dashboard_faculty,students,attendance,homework,performance,online_classes,quizzes',
+    'staff'       => 'dashboard_faculty,students,attendance',
+    'hod'         => 'dashboard_faculty,students,attendance,manage_classes,subjects',
+    'coordinator' => 'dashboard_faculty,students,attendance,timetable,timetable_manage,subjects',
+    'accountant'  => 'dashboard_finance,finance,fee_invoices,payroll,audit_logs',
+    'finance_hod' => 'dashboard_finance,finance,fee_invoices,payroll,audit_logs',
+    'operator'    => 'dashboard_admissions,students,registration_records',
+    'admission_officer' => 'dashboard_admissions,students,registration_records,admission_lifecycle',
+    'admissions_hod' => 'dashboard_admissions,students,registration_records,admission_lifecycle,override_seat_capacity'
 ];
 
 foreach ($expectedSystemPerms as $slug => $expected) {
@@ -98,7 +123,13 @@ matrix_assert(checkPermission('edit_past_attendance') === false, "Staff without 
 $_SESSION['permissions'][] = 'edit_past_attendance';
 matrix_assert(checkPermission('edit_past_attendance') === true, "Staff with explicit edit_past_attendance is granted access");
 
-// D. Test Student Role Fail-Closed
+// Action permissions are authorized independently from institution feature modules.
+// Only the parent `timetable` feature is module-configurable.
+$_SESSION['role'] = 'coordinator';
+$_SESSION['permissions'] = ['timetable', 'timetable_manage'];
+matrix_assert(checkPermission('timetable_manage') === true, "Coordinator with explicit timetable_manage can perform timetable actions");
+
+// E. Test Student Role Fail-Closed
 $_SESSION['role'] = 'student';
 $_SESSION['permissions'] = ['all']; // even if malformed with 'all'
 foreach (array_keys($roleCatalog) as $permKey) {
@@ -112,6 +143,8 @@ $prefix = 'PERM_TEST_' . time() . '_';
 $conn->query("INSERT INTO institutions (institution_name, email, approval_status, plan_type, currency_symbol) VALUES ('{$prefix}Inst', '{$prefix}@test.com', 'approved', 'pro', 'Rs.')");
 $testTenantId = (int)$conn->insert_id;
 matrix_assert($testTenantId > 0, "Created temporary test institution (ID: $testTenantId)");
+$staffService = new StaffService($conn);
+matrix_assert($staffService->getRolePermissions($testTenantId, 'admin') === array_keys($staffCatalog), "Admin role defaults expand all canonical permissions for account creation");
 
 $customSlug = 'academic_reg';
 $customRoleRes = RoleService::createRole($conn, $testTenantId, 'Academic Registrar', $customSlug, 'admin@test.com', 'Registrar Officer');
@@ -129,6 +162,54 @@ matrix_assert($roleId > 0, "Retrieved custom role ID: $roleId");
 $permsToAssign = ['registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'students'];
 $updRes = RoleService::updatePermissions($conn, $testTenantId, $roleId, $permsToAssign, 'admin@test.com', 'Senior Registrar');
 matrix_assert(($updRes['success'] ?? false) === true, "Updated permissions for custom role");
+
+// A NULL user override inherits the role and the access modal must display
+// those effective permissions instead of misleadingly showing every box empty.
+$inheritEmail = strtolower($prefix) . 'inherit@test.local';
+$inheritPassword = password_hash('DEV_TEST_password', PASSWORD_DEFAULT);
+$uStmt = $conn->prepare("INSERT INTO users (name, email, password, role, institution_id, permissions, is_verified) VALUES ('Inherited Permission Test', ?, ?, ?, ?, NULL, 1)");
+$uStmt->bind_param('sssi', $inheritEmail, $inheritPassword, $customSlug, $testTenantId);
+$uStmt->execute();
+$inheritUserId = (int)$conn->insert_id;
+$uStmt->close();
+
+$inheritDetails = $staffService->getStaffDetails($testTenantId, $inheritUserId);
+matrix_assert(($inheritDetails['success'] ?? false) === true, "Inherited-permission staff account can be loaded");
+matrix_assert(($inheritDetails['data']['permissions_inherited'] ?? false) === true, "Access modal marks role-derived permissions as inherited");
+matrix_assert(in_array('students', $inheritDetails['data']['permissions'] ?? [], true), "Access modal displays inherited role permissions as checked");
+
+// An empty user-specific permission value must deny all instead of inheriting
+// the permissions assigned to the user's role.
+$denyEmail = strtolower($prefix) . 'deny@test.local';
+$denyPassword = password_hash('DEV_TEST_password', PASSWORD_DEFAULT);
+$emptyPermissions = '';
+$uStmt = $conn->prepare("INSERT INTO users (name, email, password, role, institution_id, permissions, is_verified) VALUES ('Explicit Deny Test', ?, ?, ?, ?, ?, 1)");
+$uStmt->bind_param('sssis', $denyEmail, $denyPassword, $customSlug, $testTenantId, $emptyPermissions);
+$uStmt->execute();
+$denyUserId = (int)$conn->insert_id;
+$uStmt->close();
+
+$_SESSION['user_id'] = $denyUserId;
+$_SESSION['institution_id'] = $testTenantId;
+$_SESSION['role'] = $customSlug;
+$_SESSION['permissions'] = ['students'];
+$_SESSION['perms_refresh_time'] = time() + 3600;
+unset($GLOBALS['request_perms_refreshed']);
+matrix_assert(checkPermission('students') === false, "Explicit deny-all replaces stale active-session access on the next request");
+
+$instStmt = $conn->prepare("SELECT * FROM institutions WHERE id = ?");
+$instStmt->bind_param('i', $testTenantId);
+$instStmt->execute();
+$institution = $instStmt->get_result()->fetch_assoc();
+$instStmt->close();
+$userData = ['name' => 'Explicit Deny Test', 'role' => $customSlug];
+$profilePicView = '';
+ob_start();
+include __DIR__ . '/../student_management/views/layout/sidebar.php';
+$denySidebar = ob_get_clean();
+matrix_assert(!str_contains($denySidebar, 'data-module="dashboard_home.php"'), "Deny-all account has no dashboard navigation entry");
+matrix_assert(!str_contains($denySidebar, 'data-module="students.php?context=academic"'), "Deny-all account has no Students navigation entry");
+matrix_assert(!str_contains($denySidebar, 'data-group="academic"'), "Deny-all account has no empty Academic module group");
 
 // Verify in DB
 $rStmt = $conn->prepare("SELECT permissions, default_designation FROM roles WHERE id = ? AND institution_id = ?");

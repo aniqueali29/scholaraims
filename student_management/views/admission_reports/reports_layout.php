@@ -1,7 +1,7 @@
 <?php
 /**
  * ScholarAIMS - Admission Reports Presentation Shell
- * Admission Conversion Funnel layout aligned with admission_form_vouchers.php
+ * Admission voucher reporting layout aligned with admission_form_vouchers.php
  */
 defined('APP_SECURE') or define('APP_SECURE', true);
 $isPaymentBasis = ($date_basis ?? 'issue') === 'payment';
@@ -16,66 +16,18 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admission Form Reports - ScholarAIMS</title>
+    <title>Admission Reports - ScholarAIMS</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
-    <style nonce="<?php echo htmlspecialchars(CSP_NONCE, ENT_QUOTES, 'UTF-8'); ?>">
-        .sa-report-table th,
-        .sa-report-table td {
-            padding-top: 0.85rem !important;
-            padding-bottom: 0.85rem !important;
-            padding-left: 1rem !important;
-            padding-right: 1rem !important;
-        }
-        .sa-report-table th:first-child,
-        .sa-report-table td:first-child {
-            padding-left: 1.5rem !important;
-        }
-        .sa-report-table th:last-child,
-        .sa-report-table td:last-child {
-            padding-right: 1.5rem !important;
-        }
-        .sa-kpi-subtext {
-            font-size: 0.72rem;
-            line-height: 1.2;
-        }
-        .sa-kpi-value {
-            font-size: 1.15rem;
-            line-height: 1.15;
-        }
-    </style>
+    <link rel="stylesheet" href="assets/css/admission_reports.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body class="bg-light">
 <?php include __DIR__ . '/../../../includes/layout/nav.php'; ?>
 <?php else: ?>
-    <style nonce="<?php echo htmlspecialchars(CSP_NONCE, ENT_QUOTES, 'UTF-8'); ?>">
-        .sa-report-table th,
-        .sa-report-table td {
-            padding-top: 0.85rem !important;
-            padding-bottom: 0.85rem !important;
-            padding-left: 1rem !important;
-            padding-right: 1rem !important;
-        }
-        .sa-report-table th:first-child,
-        .sa-report-table td:first-child {
-            padding-left: 1.5rem !important;
-        }
-        .sa-report-table th:last-child,
-        .sa-report-table td:last-child {
-            padding-right: 1.5rem !important;
-        }
-        .sa-kpi-subtext {
-            font-size: 0.72rem;
-            line-height: 1.2;
-        }
-        .sa-kpi-value {
-            font-size: 1.15rem;
-            line-height: 1.15;
-        }
-    </style>
+    <link rel="stylesheet" href="assets/css/admission_reports.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
 <div class="sa-module-page finance-container">
@@ -84,17 +36,18 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
         <div>
             <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
                 <i class="fas fa-chart-line text-primary"></i>
-                <span>Admission Form Reports</span>
+                <span>Admission Reports</span>
             </h4>
-            <div class="text-muted small">Form voucher conversion funnel: track form sales, revenue, real admissions, and pending follow-ups.</div>
+            <div class="text-muted small">Review admission form activity and compare actual student intake by session.</div>
         </div>
         <div class="page-actions d-flex flex-wrap gap-2 mt-3 mt-md-0">
             <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php" class="btn btn-outline-primary rounded-pill px-4">
-                <i class="fas fa-file-signature me-1"></i> Form Vouchers
+                <i class="fas fa-clipboard-list me-1"></i> Admission Intake
             </a>
             <a href="students.php" data-module="students.php" class="btn btn-primary rounded-pill px-4">
                 <i class="fas fa-users me-1"></i> Admissions
             </a>
+            <?php if ($reportView === 'funnel'): ?>
             <?php
             $previewParams = [
                 'source' => 'admission_reports',
@@ -124,25 +77,135 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                     </li>
                 </ul>
             </div>
+            <?php elseif ($reportView === 'comparison' && !empty($comparisonData['metadata'])): ?>
+            <?php
+            $comparisonPreviewParams = array_merge($comparisonData['filters'] ?? [], [
+                'source' => 'admissions_comparison',
+                'report_mode' => $confirmedReportMode,
+            ]);
+            ?>
+            <div class="dropdown">
+                <button class="btn btn-outline-success rounded-pill px-4 dropdown-toggle" type="button" id="btnConfirmedAdmissionsExport" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="fas fa-file-export me-1"></i> Export
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="btnConfirmedAdmissionsExport">
+                    <li>
+                        <a href="preview?<?php echo $e(http_build_query($comparisonPreviewParams + ['doc_type' => 'pdf'])); ?>" target="scholaraims_admissions_comparison_preview" class="dropdown-item">
+                            <i class="fas fa-file-pdf me-2 text-danger"></i> PDF Preview
+                        </a>
+                    </li>
+                    <li>
+                        <a href="preview?<?php echo $e(http_build_query($comparisonPreviewParams + ['doc_type' => 'csv'])); ?>" target="scholaraims_admissions_comparison_preview" class="dropdown-item">
+                            <i class="fas fa-file-csv me-2 text-success"></i> CSV Preview
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            <?php elseif ($reportView === 'workflow' && !empty($workflowData)): ?>
+            <?php
+            $workflowFilters = $workflowData['filters'] ?? [];
+            $workflowPreviewParams = [
+                'source' => 'admission_workflow',
+                'session_id' => $workflowFilters['session_id'] ?? 0,
+                'technology_id' => $workflowFilters['technology_id'] ?? 0,
+                'stage' => $workflowFilters['stage'] ?? 'all',
+                'hold_state' => $workflowFilters['hold_state'] ?? 'all',
+                'shift' => $workflowFilters['shift'] ?? 'all',
+                'admission_type' => $workflowFilters['admission_type'] ?? 'all',
+                'search' => $workflowFilters['search'] ?? '',
+            ];
+            ?>
+            <div class="dropdown">
+                <button class="btn btn-outline-success rounded-pill px-4 dropdown-toggle" type="button" id="btnAdmissionWorkflowExport" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="fas fa-file-export me-1"></i> Export
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="btnAdmissionWorkflowExport">
+                    <li>
+                        <a href="preview?<?php echo $e(http_build_query($workflowPreviewParams + ['doc_type' => 'pdf'])); ?>" target="scholaraims_admission_workflow_preview" class="dropdown-item">
+                            <i class="fas fa-file-pdf me-2 text-danger"></i> PDF Preview
+                        </a>
+                    </li>
+                    <li>
+                        <a href="preview?<?php echo $e(http_build_query($workflowPreviewParams + ['doc_type' => 'csv'])); ?>" target="scholaraims_admission_workflow_preview" class="dropdown-item">
+                            <i class="fas fa-file-csv me-2 text-success"></i> CSV Preview
+                        </a>
+                    </li>
+                </ul>
+            </div>
+            <?php endif; ?>
         </div>
     </div>
 
-    <!-- Filter Card (Matches admission_form_vouchers.php style & fully responsive) -->
-    <div class="card border-0 shadow-sm rounded-4 mb-4">
-        <div class="card-body p-4">
-            <form method="get" action="admission_reports.php" class="row g-3 align-items-end" id="admissionReportFilters" data-default-from="<?php echo $e($month_from); ?>" data-default-to="<?php echo $e($today); ?>">
+    <nav class="admission-report-tabs" aria-label="Admission report views">
+        <a href="admission_reports.php?report_view=funnel"
+           data-module="admission_reports.php?report_view=funnel"
+           class="admission-report-tab <?php echo $reportView === 'funnel' ? 'active' : ''; ?>"
+           <?php echo $reportView === 'funnel' ? 'aria-current="page"' : ''; ?>>
+            <i class="fas fa-filter-circle-dollar" aria-hidden="true"></i>
+            <span>Form Vouchers</span>
+        </a>
+        <a href="admission_reports.php?report_view=comparison"
+           data-module="admission_reports.php?report_view=comparison"
+           class="admission-report-tab <?php echo $reportView === 'comparison' ? 'active' : ''; ?>"
+           <?php echo $reportView === 'comparison' ? 'aria-current="page"' : ''; ?>>
+            <i class="fas fa-chart-column" aria-hidden="true"></i>
+            <span>Confirmed Admissions</span>
+        </a>
+        <a href="admission_reports.php?report_view=workflow"
+           data-module="admission_reports.php?report_view=workflow"
+           class="admission-report-tab <?php echo $reportView === 'workflow' ? 'active' : ''; ?>"
+           <?php echo $reportView === 'workflow' ? 'aria-current="page"' : ''; ?>>
+            <i class="fas fa-list-check" aria-hidden="true"></i>
+            <span>Admission Workflow</span>
+        </a>
+    </nav>
+
+    <?php if ($reportView === 'funnel'): ?>
+    <section class="comparison-context funnel-context" aria-label="Form voucher scope">
+        <div>
+            <span>Reporting period</span>
+            <strong><?php echo $e($dateRangeLabel); ?></strong>
+            <small>Inclusive date range</small>
+        </div>
+        <div>
+            <span>Date basis</span>
+            <strong><?php echo $date_basis === 'payment' ? 'Voucher payment date' : 'Voucher issue date'; ?></strong>
+            <small>Controls which activity falls in the period</small>
+        </div>
+        <div>
+            <span>Report scope</span>
+            <strong>Form voucher activity</strong>
+            <small>Voucher activity, not total institutional admissions</small>
+        </div>
+    </section>
+
+    <?php if (!empty($reportValidationError)): ?>
+        <div class="alert alert-danger shadow-sm" role="alert">
+            <i class="fas fa-circle-exclamation me-2"></i><?php echo $e($reportValidationError); ?>
+        </div>
+    <?php endif; ?>
+
+    <section class="comparison-filter-panel funnel-filter-panel" aria-labelledby="funnelFilterHeading">
+        <div class="comparison-section-heading">
+            <div>
+                <h5 id="funnelFilterHeading">Form Voucher Filters</h5>
+                <p>Review issued forms, payments, conversions, and pending follow-up.</p>
+            </div>
+            <span class="comparison-scope-tag"><i class="fas fa-receipt" aria-hidden="true"></i> Form activity</span>
+        </div>
+            <form method="get" action="admission_reports.php" class="funnel-filter-grid" id="admissionReportFilters" data-default-from="<?php echo $e($month_from); ?>" data-default-to="<?php echo $e($today); ?>">
                 <input type="hidden" name="range" value="<?php echo $e($range_filter); ?>">
-                <div class="col-6 col-md-4 col-xl-2">
-                    <label class="form-label small fw-bold text-muted"><?php echo $date_basis === 'payment' ? 'Payment Date From' : 'Issue Date From'; ?></label>
-                    <input type="date" name="date_from" value="<?php echo $e($date_from); ?>" class="form-control rounded-pill">
+                <div class="comparison-field">
+                    <label><?php echo $date_basis === 'payment' ? 'Payment Date From' : 'Issue Date From'; ?></label>
+                    <input type="date" name="date_from" value="<?php echo $e($date_from); ?>" class="form-control">
                 </div>
-                <div class="col-6 col-md-4 col-xl-2">
-                    <label class="form-label small fw-bold text-muted"><?php echo $date_basis === 'payment' ? 'Payment Date To' : 'Issue Date To'; ?></label>
-                    <input type="date" name="date_to" value="<?php echo $e($date_to); ?>" class="form-control rounded-pill">
+                <div class="comparison-field">
+                    <label><?php echo $date_basis === 'payment' ? 'Payment Date To' : 'Issue Date To'; ?></label>
+                    <input type="date" name="date_to" value="<?php echo $e($date_to); ?>" class="form-control">
                 </div>
-                <div class="col-12 col-md-4 col-xl-2">
-                    <label class="form-label small fw-bold text-muted">Session</label>
-                    <select name="session_id" class="form-select rounded-pill">
+                <div class="comparison-field">
+                    <label>Session</label>
+                    <select name="session_id" class="form-select">
                         <option value="0">All Sessions</option>
                         <?php foreach ($sessions as $session): ?>
                             <option value="<?php echo (int)$session['id']; ?>" <?php echo $session_filter === (int)$session['id'] ? 'selected' : ''; ?>>
@@ -151,9 +214,9 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-12 col-md-6 col-xl-2">
-                    <label class="form-label small fw-bold text-muted">Program</label>
-                    <select name="technology_id" class="form-select rounded-pill">
+                <div class="comparison-field">
+                    <label>Program</label>
+                    <select name="technology_id" class="form-select">
                         <option value="0">All Programs</option>
                         <?php foreach ($technologies as $technology): ?>
                             <option value="<?php echo (int)$technology['id']; ?>" <?php echo $technology_filter === (int)$technology['id'] ? 'selected' : ''; ?>>
@@ -162,14 +225,14 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-6 col-md-3 col-xl-2">
-                    <label class="form-label small fw-bold text-muted">Status</label>
-                    <select name="status" class="form-select rounded-pill">
+                <div class="comparison-field">
+                    <label>Status</label>
+                    <select name="status" class="form-select">
                         <?php 
                         $statusOptions = [
                             'all' => 'All Status',
                             'pending_admission' => 'Form Sold - Pending Admission',
-                            'admitted' => 'Admitted',
+                            'admitted' => 'Converted to Admission',
                             'unpaid' => 'Unpaid',
                             'cancelled' => 'Cancelled',
                         ];
@@ -180,112 +243,142 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-6 col-md-3 col-xl-1">
-                    <label class="form-label small fw-bold text-muted">Date Basis</label>
-                    <select name="date_basis" class="form-select rounded-pill">
+                <div class="comparison-field">
+                    <label>Date Basis</label>
+                    <select name="date_basis" class="form-select">
                         <option value="issue" <?php echo $date_basis === 'issue' ? 'selected' : ''; ?>>Issue Date</option>
                         <option value="payment" <?php echo $date_basis === 'payment' ? 'selected' : ''; ?>>Payment Date</option>
                     </select>
                 </div>
-                <div class="col-6 col-md-3 col-xl-1 d-grid">
-                    <button type="submit" class="btn btn-primary rounded-pill fw-semibold">Apply</button>
+                <div class="comparison-filter-action">
+                    <button type="submit" class="btn btn-primary" data-report-submit><i class="fas fa-filter" aria-hidden="true"></i><span>Apply</span></button>
                 </div>
             </form>
-            <div class="d-flex flex-wrap gap-2 mt-3 pt-3 border-top">
-                <a class="btn btn-sm <?php echo $range_filter === 'today' ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3" href="admission_reports.php?date_from=<?php echo $e($today); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&date_basis=<?php echo $e($date_basis); ?>&range=today" data-admission-report-range="today" data-date-from="<?php echo $e($today); ?>" data-date-to="<?php echo $e($today); ?>">Today</a>
-                <a class="btn btn-sm <?php echo $range_filter === 'week' ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3" href="admission_reports.php?date_from=<?php echo $e($week_from); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&date_basis=<?php echo $e($date_basis); ?>&range=week" data-admission-report-range="week" data-date-from="<?php echo $e($week_from); ?>" data-date-to="<?php echo $e($today); ?>">This Week</a>
-                <a class="btn btn-sm <?php echo $range_filter === 'month' ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3" href="admission_reports.php?date_from=<?php echo $e($month_from); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&date_basis=<?php echo $e($date_basis); ?>&range=month" data-admission-report-range="month" data-date-from="<?php echo $e($month_from); ?>" data-date-to="<?php echo $e($today); ?>">This Month</a>
+            <div class="funnel-quick-ranges" aria-label="Quick reporting periods">
+                <span>Quick range</span>
+                <a class="btn btn-sm <?php echo $range_filter === 'today' ? 'btn-primary' : 'btn-outline-secondary'; ?>" href="admission_reports.php?date_from=<?php echo $e($today); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&date_basis=<?php echo $e($date_basis); ?>&range=today" data-admission-report-range="today" data-date-from="<?php echo $e($today); ?>" data-date-to="<?php echo $e($today); ?>">Today</a>
+                <a class="btn btn-sm <?php echo $range_filter === 'week' ? 'btn-primary' : 'btn-outline-secondary'; ?>" href="admission_reports.php?date_from=<?php echo $e($week_from); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&date_basis=<?php echo $e($date_basis); ?>&range=week" data-admission-report-range="week" data-date-from="<?php echo $e($week_from); ?>" data-date-to="<?php echo $e($today); ?>">This Week</a>
+                <a class="btn btn-sm <?php echo $range_filter === 'month' ? 'btn-primary' : 'btn-outline-secondary'; ?>" href="admission_reports.php?date_from=<?php echo $e($month_from); ?>&date_to=<?php echo $e($today); ?>&session_id=<?php echo (int)$session_filter; ?>&technology_id=<?php echo (int)$technology_filter; ?>&status=<?php echo $e($status_filter); ?>&date_basis=<?php echo $e($date_basis); ?>&range=month" data-admission-report-range="month" data-date-from="<?php echo $e($month_from); ?>" data-date-to="<?php echo $e($today); ?>">This Month</a>
+            </div>
+    </section>
+
+    <section class="comparison-summary funnel-summary" aria-label="Form voucher summary">
+        <div class="comparison-summary-item">
+            <span><?php echo $e($basisIssuedLabel); ?></span>
+            <strong><?php echo $fmtInt($funnelKPIs['forms_issued']); ?></strong>
+            <small>
+                <?php if ($status_filter === 'all'): ?>
+                    Unpaid: <?php echo $fmtInt($funnelKPIs['unpaid_ghosted']); ?><?php echo ($funnelKPIs['unpaid_overdue'] ?? 0) > 0 ? ' · Overdue: ' . $fmtInt($funnelKPIs['unpaid_overdue']) : ''; ?><?php echo $funnelKPIs['cancelled_vouchers'] > 0 ? ' · Cancelled: ' . $fmtInt($funnelKPIs['cancelled_vouchers']) : ''; ?>
+                <?php else: ?>
+                    Filtered: <?php echo $e($statusLabel($status_filter)); ?>
+                <?php endif; ?>
+            </small>
+        </div>
+        <div class="comparison-summary-item">
+            <span>Forms sold</span>
+            <strong><?php echo $fmtInt($funnelKPIs['forms_sold']); ?></strong>
+            <small><?php echo $e($basisSoldSubtext); ?></small>
+        </div>
+        <div class="comparison-summary-item positive">
+            <span>Form revenue</span>
+            <strong><?php echo $e($currency); ?> <?php echo $fmtMoney($funnelKPIs['form_revenue']); ?></strong>
+            <small><?php echo $e($basisRevenueSubtext); ?></small>
+        </div>
+        <div class="comparison-summary-item current">
+            <span>Forms converted</span>
+            <strong><?php echo $fmtInt($funnelKPIs['admissions_confirmed']); ?></strong>
+            <small>Linked in the same session</small>
+        </div>
+        <div class="comparison-summary-item">
+            <span>Conversion rate</span>
+            <strong><?php echo $funnelKPIs['conversion_rate']; ?>%</strong>
+            <small><?php echo $status_filter === 'all' ? 'Converted from sold forms' : 'Overall period rate'; ?></small>
+        </div>
+        <div class="comparison-summary-item attention">
+            <span>Pending follow-up</span>
+            <strong><?php echo $fmtInt($funnelKPIs['pending_followup']); ?></strong>
+            <small>Paid, not admitted</small>
+        </div>
+    </section>
+
+    <?php if (!empty($reservationAlerts)): ?>
+    <section class="comparison-table-panel funnel-table-panel">
+        <div class="comparison-table-heading">
+            <div>
+                <h6 class="fw-bold mb-1">Reservation Attention</h6>
+                <div class="text-muted small">Provisional seats expiring within 24 hours and records requiring follow-up.</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <span class="badge text-bg-warning rounded-pill px-3"><?php echo $fmtInt($reservationCounts['expiring']); ?> expiring</span>
+                <span class="badge text-bg-danger rounded-pill px-3"><?php echo $fmtInt($reservationCounts['expired']); ?> expired</span>
+                <span class="badge text-bg-info rounded-pill px-3"><?php echo $fmtInt($reservationCounts['manual_review']); ?> manual review</span>
             </div>
         </div>
-    </div>
+        <div class="table-responsive">
+            <table class="table align-middle mb-0 sa-report-table comparison-table funnel-table">
+                <thead class="table-light">
+                    <tr>
+                        <th>Candidate</th>
+                        <th>Reference</th>
+                        <th>Program</th>
+                        <th>Reservation</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($reservationAlerts as $alert): ?>
+                        <?php
+                            $reservationState = (string)$alert['reservation_state'];
+                            $reservationLabel = match ($reservationState) {
+                                'manual_review' => 'Manual Review',
+                                'expiring' => 'Expiring',
+                                default => 'Expired',
+                            };
+                            $reservationBadge = match ($reservationState) {
+                                'manual_review' => 'text-bg-info',
+                                'expiring' => 'text-bg-warning',
+                                default => 'text-bg-danger',
+                            };
+                            $reviewModule = 'students.php?context=admission&search=' . rawurlencode((string)$alert['provisional_reference']);
+                        ?>
+                        <tr>
+                            <td class="fw-semibold"><?php echo $e($alert['candidate_name']); ?></td>
+                            <td>
+                                <div class="font-monospace fw-bold"><?php echo $e($alert['provisional_reference']); ?></div>
+                                <div class="small text-muted"><?php echo $e($alert['voucher_no']); ?></div>
+                            </td>
+                            <td><?php echo $e($alert['program_name']); ?></td>
+                            <td>
+                                <span class="badge rounded-pill <?php echo $reservationBadge; ?>"><?php echo $reservationLabel; ?></span>
+                                <?php if (!empty($alert['seat_reserved_until'])): ?>
+                                    <div class="small text-muted mt-1"><?php echo $e(date('d M Y h:i A', strtotime((string)$alert['seat_reserved_until']))); ?></div>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-end">
+                                <a class="btn btn-sm btn-outline-primary rounded-pill px-3" href="<?php echo $e($reviewModule); ?>" data-module="<?php echo $e($reviewModule); ?>">Review</a>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <?php endif; ?>
 
-    <!-- 6 Normal, Compact KPI Cards in a Single Row on Desktop -->
-    <div class="row g-3 mb-4">
-        <!-- 1: Forms Issued / Paid Voucher Rows -->
-        <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;"><?php echo $e($basisIssuedLabel); ?></div>
-                    <div class="sa-kpi-value fw-bold text-dark my-1"><?php echo $fmtInt($funnelKPIs['forms_issued']); ?></div>
-                    <div class="text-muted text-truncate sa-kpi-subtext">
-                        <?php if ($status_filter === 'all'): ?>
-                            Unpaid: <?php echo $fmtInt($funnelKPIs['unpaid_ghosted']); ?><?php echo ($funnelKPIs['unpaid_overdue'] ?? 0) > 0 ? ' · Overdue: ' . $fmtInt($funnelKPIs['unpaid_overdue']) : ''; ?><?php echo $funnelKPIs['cancelled_vouchers'] > 0 ? ' · Cancelled: ' . $fmtInt($funnelKPIs['cancelled_vouchers']) : ''; ?>
-                        <?php else: ?>
-                            Filtered: <?php echo $e($statusLabel($status_filter)); ?>
-                        <?php endif; ?>
+    <!-- Voucher report tables -->
+    <div class="funnel-report-tables">
+        <!-- 1. Form Sales & Funnel Summary -->
+        <div class="funnel-report-section">
+            <section class="comparison-table-panel funnel-table-panel">
+                <div class="comparison-table-heading">
+                    <div>
+                        <h5>Form Voucher Status Summary</h5>
+                        <p>Status breakdown and form fee collection.</p>
                     </div>
                 </div>
-            </div>
-        </div>
-
-        <!-- 2: Forms Sold -->
-        <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Forms Sold</div>
-                    <div class="sa-kpi-value fw-bold text-dark my-1"><?php echo $fmtInt($funnelKPIs['forms_sold']); ?></div>
-                    <div class="text-muted text-truncate sa-kpi-subtext"><?php echo $e($basisSoldSubtext); ?></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 3: Form Revenue -->
-        <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Form Revenue</div>
-                    <div class="sa-kpi-value fw-bold text-success my-1"><?php echo $e($currency); ?> <?php echo $fmtMoney($funnelKPIs['form_revenue']); ?></div>
-                    <div class="text-muted text-truncate sa-kpi-subtext"><?php echo $e($basisRevenueSubtext); ?></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 4: Admissions Confirmed -->
-        <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Admissions Confirmed</div>
-                    <div class="sa-kpi-value fw-bold text-primary my-1"><?php echo $fmtInt($funnelKPIs['admissions_confirmed']); ?></div>
-                    <div class="text-muted text-truncate sa-kpi-subtext">Enrolled students</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 5: Conversion Rate -->
-        <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Conversion Rate</div>
-                    <div class="sa-kpi-value fw-bold text-dark my-1"><?php echo $funnelKPIs['conversion_rate']; ?>%</div>
-                    <div class="text-muted text-truncate sa-kpi-subtext"><?php echo $status_filter === 'all' ? 'Admitted from sold forms' : 'Overall period rate'; ?></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 6: Pending Follow-up -->
-        <div class="col-6 col-md-4 col-xl-2">
-            <div class="card border-0 shadow-sm rounded-4 h-100">
-                <div class="card-body p-3">
-                    <div class="text-muted text-uppercase fw-semibold" style="font-size: 0.68rem; letter-spacing: 0.03em;">Pending Follow-up</div>
-                    <div class="sa-kpi-value fw-bold text-warning my-1"><?php echo $fmtInt($funnelKPIs['pending_followup']); ?></div>
-                    <div class="text-muted text-truncate sa-kpi-subtext">Paid, not admitted</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Essential, Relevant Tables (Clean with padded row sides) -->
-    <div class="row g-4 mb-4">
-        <!-- 1. Form Sales & Funnel Summary -->
-        <div class="col-12 col-xl-5">
-            <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
-                <div class="card-header bg-white border-0 px-4 pt-4 pb-2">
-                    <h6 class="fw-bold mb-1">Form Sales &amp; Funnel Summary</h6>
-                    <div class="text-muted small">Status breakdown and form fee collection.</div>
-                </div>
                 <div class="table-responsive">
-                    <table class="table align-middle mb-0 sa-report-table">
-                        <thead class="table-light">
+                    <table class="table align-middle mb-0 sa-report-table comparison-table voucher-status-table">
+                        <thead>
                             <tr>
                                 <th>Status</th>
                                 <th class="text-end">Count</th>
@@ -342,19 +435,21 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                         </tfoot>
                     </table>
                 </div>
-            </div>
+            </section>
         </div>
 
         <!-- 2. Program-wise Form Sales vs Admissions -->
-        <div class="col-12 col-xl-7">
-            <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
-                <div class="card-header bg-white border-0 px-4 pt-4 pb-2">
-                    <h6 class="fw-bold mb-1">Form Sales by Program</h6>
-                    <div class="text-muted small">Use this for answers like: Today, Artificial Intelligence forms issued, sold, revenue, and admissions.</div>
+        <div class="funnel-report-section">
+            <section class="comparison-table-panel funnel-table-panel">
+                <div class="comparison-table-heading">
+                    <div>
+                        <h5>Form Sales by Program</h5>
+                        <p>Forms issued, sold, unpaid, converted, and collected by program.</p>
+                    </div>
                 </div>
                 <div class="table-responsive">
-                    <table class="table align-middle mb-0 sa-report-table">
-                        <thead class="table-light">
+                    <table class="table align-middle mb-0 sa-report-table comparison-table program-funnel-table">
+                        <thead>
                             <tr>
                                 <th>Program</th>
                                 <th class="text-end"><?php echo $e($basisIssuedLabel); ?></th>
@@ -368,7 +463,7 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                         </thead>
                         <tbody>
                             <?php if (empty($programFunnel)): ?>
-                                <tr><td colspan="8" class="text-center text-muted py-4">No program data found for selected filters.</td></tr>
+                                <tr><td colspan="8" class="text-center text-muted py-4">No program data found for selected filters. Try All Sessions if the voucher belongs to another intake.</td></tr>
                             <?php endif; ?>
                             <?php 
                             $progIssuedSum = 0;
@@ -423,31 +518,33 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                         <?php endif; ?>
                     </table>
                 </div>
-            </div>
+            </section>
         </div>
 
-        <!-- 3. Actionable Leads / Recent Vouchers (Full Width) -->
-        <div class="col-12">
-            <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
-                <div class="card-header bg-white border-0 px-4 pt-4 pb-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <!-- Actionable Leads List -->
+        <div class="funnel-report-section">
+            <section class="comparison-table-panel actionable-leads-panel" aria-labelledby="actionableLeadsTitle">
+                <div class="comparison-table-heading">
                     <div>
-                        <h6 class="fw-bold mb-1">Actionable Leads / Recent Vouchers</h6>
-                        <div class="text-muted small">Sorted with pending admission follow-ups first for immediate administrative action.</div>
+                        <h5 id="actionableLeadsTitle">Actionable Admission Form Leads</h5>
+                        <p>Sorted with pending admission follow-ups first for immediate administrative action.</p>
                     </div>
-                    <div class="text-muted small">
+                    <div class="comparison-table-actions">
+                        <span>
                         <?php if ($actionableTotal > count($actionableLeads)): ?>
-                            Showing first <?php echo $fmtInt(count($actionableLeads)); ?> of <?php echo $fmtInt($actionableTotal); ?> records
+                            First <?php echo $fmtInt(count($actionableLeads)); ?> of <?php echo $fmtInt($actionableTotal); ?> rows
                         <?php else: ?>
-                            Showing <?php echo $fmtInt(count($actionableLeads)); ?> records
+                            <?php echo $fmtInt(count($actionableLeads)); ?> rows
                         <?php endif; ?>
+                        </span>
                     </div>
                 </div>
                 <div class="table-responsive">
-                    <table class="table align-middle mb-0 sa-report-table">
-                        <thead class="table-light">
+                    <table class="table align-middle mb-0 comparison-table actionable-leads-table">
+                        <thead>
                             <tr>
-                                <th>Candidate Name</th>
-                                <th>Phone</th>
+                                <th>Candidate</th>
+                                <th>Contact</th>
                                 <th>Program</th>
                                 <th>Voucher No</th>
                                 <th>Status</th>
@@ -458,34 +555,33 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                         </thead>
                         <tbody>
                             <?php if (empty($actionableLeads)): ?>
-                                <tr><td colspan="8" class="text-center text-muted py-5">No admission form vouchers found for selected filters.</td></tr>
+                                <tr><td colspan="8" class="text-center text-muted py-5">No admission form vouchers found for selected filters. Try All Sessions if the voucher belongs to another intake.</td></tr>
                             <?php endif; ?>
                             <?php foreach ($actionableLeads as $lead): ?>
                                 <tr>
                                     <td>
                                         <div class="fw-semibold text-dark"><?php echo $e($lead['candidate_name']); ?></div>
-                                        <?php if (!empty($lead['father_name'])): ?>
-                                            <div class="small text-muted">S/O <?php echo $e($lead['father_name']); ?></div>
+                                        <div class="small text-muted">Father: <?php echo $e($lead['father_name'] ?: 'N/A'); ?></div>
+                                    </td>
+                                    <td>
+                                        <div><?php echo $e($lead['phone'] ?: 'N/A'); ?></div>
+                                        <?php if (!empty($lead['email'])): ?>
+                                            <div class="small text-muted"><?php echo $e($lead['email']); ?></div>
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <?php if (!empty($lead['phone'])): ?>
-                                            <a href="tel:<?php echo $e(preg_replace('/[^0-9+]/', '', (string)$lead['phone'])); ?>" class="text-decoration-none text-dark fw-medium d-inline-flex align-items-center gap-1">
-                                                <i class="fas fa-phone text-primary small"></i>
-                                                <span><?php echo $e($lead['phone']); ?></span>
-                                            </a>
-                                        <?php else: ?>
-                                            <span class="text-muted small">—</span>
+                                        <div class="fw-semibold text-dark"><?php echo $e($lead['program_name'] ?: 'General'); ?></div>
+                                        <?php if (!empty($lead['class_name']) || !empty($lead['section'])): ?>
+                                            <div class="small text-muted"><?php echo $e(trim((string)($lead['class_name'] ?? '') . ' ' . (string)($lead['section'] ?? ''))); ?></div>
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <span class="badge bg-light text-dark border"><?php echo $e($lead['program_name']); ?></span>
+                                        <span class="badge bg-light text-dark border font-monospace px-2 py-1">
+                                            <?php echo $e($lead['voucher_no'] ?: ('ID #' . $lead['id'])); ?>
+                                        </span>
                                     </td>
                                     <td>
-                                        <span class="font-monospace fw-bold text-secondary"><?php echo $e($lead['voucher_no'] ?: '#' . $lead['id']); ?></span>
-                                    </td>
-                                    <td>
-                                        <span class="badge rounded-pill <?php echo $statusBadge($lead['funnel_status']); ?> px-3 py-1">
+                                        <span class="badge rounded-pill <?php echo $statusBadge($lead['funnel_status']); ?>">
                                             <?php echo $e($statusLabel($lead['funnel_status'])); ?>
                                         </span>
                                         <?php if (!empty($lead['linked_roll_no'])): ?>
@@ -519,7 +615,7 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                                             ?>
                                             <?php if (in_array((string)$lead['funnel_status'], ['unpaid', 'unpaid_due', 'unpaid_overdue'], true)): ?>
                                                 <a class="btn btn-sm btn-outline-success rounded-pill px-2" href="<?php echo $e($collectUrl); ?>" data-module="<?php echo $e($collectUrl); ?>">Collect</a>
-                                            <?php elseif ($lead['funnel_status'] === 'pending_admission' && !empty($lead['voucher_no'])): ?>
+                                            <?php elseif ($lead['funnel_status'] === 'pending_admission' && !empty($lead['voucher_no']) && !empty($canManageAdmissions)): ?>
                                                 <a class="btn btn-sm btn-outline-primary rounded-pill px-2" href="<?php echo $e($admitUrl); ?>" data-module="<?php echo $e($admitUrl); ?>">Admit</a>
                                             <?php elseif ($lead['funnel_status'] === 'admitted' && $studentUrl !== ''): ?>
                                                 <a class="btn btn-sm btn-outline-primary rounded-pill px-2" href="<?php echo $e($studentUrl); ?>" data-module="<?php echo $e($studentUrl); ?>">Student</a>
@@ -534,19 +630,28 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                         </tbody>
                     </table>
                 </div>
-            </div>
+            </section>
         </div>
     </div>
+    <?php elseif ($reportView === 'comparison'): ?>
+        <?php require __DIR__ . '/comparison.php'; ?>
+    <?php else: ?>
+        <?php require __DIR__ . '/workflow.php'; ?>
+    <?php endif; ?>
 </div>
 
 <script nonce="<?php echo htmlspecialchars(CSP_NONCE, ENT_QUOTES, 'UTF-8'); ?>">
 (function () {
-    const form = document.getElementById('admissionReportFilters');
-    if (!form) return;
-
-    const openReport = function () {
+    const openReport = function (form) {
         const params = new URLSearchParams(new FormData(form));
         const url = 'admission_reports.php?' + params.toString();
+        form.setAttribute('aria-busy', 'true');
+        const submitButton = form.querySelector('[data-report-submit], button[type="submit"]');
+        if (submitButton) {
+            submitButton.disabled = true;
+            const icon = submitButton.querySelector('i');
+            if (icon) icon.className = 'fas fa-spinner fa-spin';
+        }
         if (typeof window.loadModule === 'function') {
             window.loadModule(url);
         } else {
@@ -554,34 +659,65 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
         }
     };
 
-    form.addEventListener('submit', function (event) {
-        event.preventDefault();
-        event.stopPropagation();
-        openReport();
-    });
-
-    form.querySelectorAll('input[name="date_from"], input[name="date_to"]').forEach(function (input) {
-        input.addEventListener('change', function () {
-            if (form.elements.range) {
-                form.elements.range.value = '';
-            }
-        });
-    });
-
-    document.querySelectorAll('[data-admission-report-range]').forEach(function (button) {
-        button.addEventListener('click', function (event) {
+    const funnelForm = document.getElementById('admissionReportFilters');
+    if (funnelForm) {
+        funnelForm.addEventListener('submit', function (event) {
             event.preventDefault();
-            const selectedRange = button.dataset.admissionReportRange || '';
-            const currentRange = form.elements.range ? form.elements.range.value : '';
-            const isUnselecting = currentRange === selectedRange;
-            form.elements.date_from.value = isUnselecting ? (form.dataset.defaultFrom || form.elements.date_from.value) : (button.dataset.dateFrom || form.elements.date_from.value);
-            form.elements.date_to.value = isUnselecting ? (form.dataset.defaultTo || form.elements.date_to.value) : (button.dataset.dateTo || form.elements.date_to.value);
-            if (form.elements.range) {
-                form.elements.range.value = isUnselecting ? '' : selectedRange;
-            }
-            openReport();
+            event.stopPropagation();
+            openReport(funnelForm);
         });
-    });
+
+        funnelForm.querySelectorAll('input[name="date_from"], input[name="date_to"]').forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (funnelForm.elements.range) {
+                    funnelForm.elements.range.value = '';
+                }
+            });
+        });
+
+        document.querySelectorAll('[data-admission-report-range]').forEach(function (button) {
+            button.addEventListener('click', function (event) {
+                event.preventDefault();
+                const selectedRange = button.dataset.admissionReportRange || '';
+                const currentRange = funnelForm.elements.range ? funnelForm.elements.range.value : '';
+                const isUnselecting = currentRange === selectedRange;
+                funnelForm.elements.date_from.value = isUnselecting ? (funnelForm.dataset.defaultFrom || funnelForm.elements.date_from.value) : (button.dataset.dateFrom || funnelForm.elements.date_from.value);
+                funnelForm.elements.date_to.value = isUnselecting ? (funnelForm.dataset.defaultTo || funnelForm.elements.date_to.value) : (button.dataset.dateTo || funnelForm.elements.date_to.value);
+                if (funnelForm.elements.range) {
+                    funnelForm.elements.range.value = isUnselecting ? '' : selectedRange;
+                }
+                openReport(funnelForm);
+            });
+        });
+    }
+
+    const comparisonForm = document.getElementById('admissionsComparisonFilters');
+    if (comparisonForm) {
+        const mode = comparisonForm.elements.mode;
+        const asOf = comparisonForm.elements.as_of_date;
+        const syncMode = function () {
+            if (!mode || !asOf) return;
+            const isFullSession = mode.value === 'full_session';
+            asOf.disabled = isFullSession;
+            document.getElementById('comparisonAsOfField')?.classList.toggle('opacity-50', isFullSession);
+        };
+        if (mode) mode.addEventListener('change', syncMode);
+        syncMode();
+        comparisonForm.addEventListener('submit', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            openReport(comparisonForm);
+        });
+    }
+
+    const workflowForm = document.getElementById('admissionWorkflowFilters');
+    if (workflowForm) {
+        workflowForm.addEventListener('submit', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            openReport(workflowForm);
+        });
+    }
 })();
 </script>
 

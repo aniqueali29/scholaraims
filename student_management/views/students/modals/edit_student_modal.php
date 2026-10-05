@@ -3,189 +3,87 @@
  * Edit Student Profile Modal View Partial
  * Part of the ScholarAIMS ERP Modularization Architecture
  */
+$admissionEditDisabled = empty($can_access_admission_form) ? 'disabled' : '';
+$admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
 ?>
 <!-- Edit Student Modal -->
-<div class="modal fade" id="editStudentModal" tabindex="-1">
+<div class="modal fade" id="editStudentModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-pro modal-xl">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title"><i class="fas fa-user-edit me-2 text-primary"></i>Edit Student</h5>
+                <h5 class="modal-title" id="editStudentModalTitle"><i class="fas fa-user-edit me-2 text-primary"></i>Edit Student</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <form method="POST" id="editStudentForm" enctype="multipart/form-data" data-ajax-self="1">
                     <input type="hidden" name="action" value="update_student">
                     <input type="hidden" name="student_id" id="edit_student_id">
+                    <input type="hidden" name="admission_id" id="edit_admission_id">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
 
-                    <div class="row g-3">
-                        <div class="col-12 mb-2">
-                            <div class="student-photo-upload-box d-flex align-items-center gap-3 p-2 rounded-3 border bg-light">
-                                <div class="position-relative flex-shrink-0">
-                                    <img id="edit_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm student-photo-preview" alt="Student Photo">
-                                    <label for="edit_image_input" class="btn btn-primary position-absolute bottom-0 end-0 rounded-circle p-0 d-flex align-items-center justify-content-center student-photo-btn" title="Update Photo">
-                                        <i class="fas fa-camera"></i>
-                                    </label>
+                    <div class="row g-3 admission-details-form">
+                        <div class="col-12"><div class="admission-details-section-title"><i class="fas fa-id-card text-success"></i><div><strong>Personal Details</strong><span>Student identity, contact, address, and photograph</span></div></div></div>
+                        <div class="col-12 col-lg-4">
+                            <div class="student-photo-upload-box admission-photo-box">
+                                <img id="edit_img_preview" src="assets/img/student_default.png" class="student-photo-preview" alt="Student Photo">
+                                <input type="file" name="student_image" id="edit_image_input" class="d-none" accept="image/jpeg,image/png,image/webp">
+                                <div class="d-grid gap-2 w-100">
+                                    <label for="edit_image_input" class="btn btn-outline-primary btn-sm"><i class="fas fa-upload me-1"></i>Upload Photo</label>
+                                    <button type="button" id="btnOpenEditStudentCamera" class="btn btn-primary btn-sm"><i class="fas fa-video me-1"></i>Live Photo</button>
                                 </div>
-                                <div class="flex-grow-1 min-w-0">
-                                    <label class="form-label-pro mb-1 d-block text-truncate">Update Photograph</label>
-                                    <input type="file" name="student_image" id="edit_image_input" class="d-none" accept="image/*">
-                                    <div class="form-text x-small text-muted mt-1">
-                                        Click the <i class="fas fa-camera text-primary mx-1"></i> icon to select a new photo.<br>
-                                        JPG/PNG/WEBP • Max 2MB
-                                    </div>
-                                </div>
+                                <small class="text-muted">JPG, PNG or WEBP. Maximum 2 MB.</small>
                             </div>
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Roll Number</label>
-                            <input type="text" class="form-control-pro" name="roll_no" id="edit_roll_no" required>
+                        <div class="col-12 col-lg-8">
+                            <div class="row g-3">
+                                <div class="col-md-6"><label class="form-label-pro">Student Name</label><input type="text" class="form-control-pro" name="name" id="edit_name" required></div>
+                                <div class="col-md-6"><label class="form-label-pro">Gender</label><select class="form-select rounded-3" name="gender" id="edit_gender"><option value="">Select...</option><option value="Male">Male</option><option value="Female">Female</option><option value="Other">Other</option></select></div>
+                                <div class="col-md-6"><label class="form-label-pro">Date of Birth</label><input type="date" class="form-control-pro" name="dob" id="edit_dob"></div>
+                                <div class="col-md-6"><label class="form-label-pro">CNIC / B-Form</label><input type="text" class="form-control-pro" name="cnic" id="edit_cnic"></div>
+                                <div class="col-md-6"><label class="form-label-pro">Religion</label><select class="form-select rounded-3" name="religion" id="edit_religion"><option value="">Select Religion...</option><option value="Islam">Islam</option><option value="Christianity">Christianity</option><option value="Hinduism">Hinduism</option><option value="Sikhism">Sikhism</option><option value="Other">Other</option></select></div>
+                                <?php if (!empty($can_access_admission_form)): ?>
+                                <div class="col-md-6"><label class="form-label-pro">Nationality</label><input type="text" class="form-control-pro" name="nationality" id="edit_nationality" placeholder="e.g. Pakistani"></div>
+                                <div class="col-md-6"><label class="form-label-pro">Place of Birth</label><input type="text" class="form-control-pro" name="place_of_birth" id="edit_place_of_birth" placeholder="City / town"></div>
+                                <?php endif; ?>
+                                <div class="col-md-6">
+                                    <label class="form-label-pro" for="edit_email">Email Address</label>
+                                    <input type="email" class="form-control-pro" name="email" id="edit_email" aria-describedby="edit_email_availability">
+                                    <div id="edit_email_availability" class="form-text small" role="status" aria-live="polite"></div>
+                                </div>
+                                <div class="col-md-6"><label class="form-label-pro">Student Phone</label><input type="tel" class="form-control-pro phone-input" name="phone" id="edit_phone"></div>
+                                <?php if (!empty($can_access_admission_form)): ?>
+                                <div class="col-md-6"><label class="form-label-pro">Domicile Location</label><input type="text" class="form-control-pro js-location-picker" data-location-group="domicile" id="edit_domicile_location_display" placeholder="Click to select province, city, district, and area/town" readonly><input type="hidden" name="domicile_province" id="edit_domicile_province"><input type="hidden" name="domicile_city" id="edit_domicile_city"><input type="hidden" name="domicile_district" id="edit_domicile_district"><input type="hidden" name="domicile_town" id="edit_domicile_town"></div>
+                                <?php endif; ?>
+                            </div>
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Student Name</label>
-                            <input type="text" class="form-control-pro" name="name" id="edit_name" required>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Father Name</label>
-                            <input type="text" class="form-control-pro" name="father_name" id="edit_father_name">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Father CNIC</label>
-                            <input type="text" class="form-control-pro" name="father_cnic" id="edit_father_cnic">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Father Profession</label>
-                            <input type="text" class="form-control-pro" name="father_profession" id="edit_father_profession">
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Class</label>
-                            <input type="text" class="form-control-pro" name="class_name" id="edit_class_name">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Section</label>
-                            <input type="text" class="form-control-pro" name="section" id="edit_section" placeholder="e.g. A">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Shift</label>
-                            <select class="form-select rounded-3" name="shift" id="edit_shift">
-                                <option value="Morning">Morning</option>
-                                <option value="Evening">Evening</option>
-                                <option value="Weekend">Weekend</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Gender</label>
-                            <select class="form-select rounded-3" name="gender" id="edit_gender">
-                                <option value="">Select...</option>
-                                <option value="Male">Male</option>
-                                <option value="Female">Female</option>
-                                <option value="Other">Other</option>
-                            </select>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Date of Birth</label>
-                            <input type="date" class="form-control-pro" name="dob" id="edit_dob">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Nationality</label>
-                            <input type="text" class="form-control-pro" name="nationality" id="edit_nationality" placeholder="e.g. Pakistani">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Place of Birth</label>
-                            <input type="text" class="form-control-pro" name="place_of_birth" id="edit_place_of_birth" placeholder="City / town">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">CNIC / ID Card</label>
-                            <input type="text" class="form-control-pro" name="cnic" id="edit_cnic">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Religion</label>
-                            <select class="form-control-pro" name="religion" id="edit_religion">
-                                <option value="">Select Religion...</option>
-                                <option value="Islam">Islam</option>
-                                <option value="Christianity">Christianity</option>
-                                <option value="Hinduism">Hinduism</option>
-                                <option value="Sikhism">Sikhism</option>
-                                <option value="Other">Other</option>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Admission / Form No</label>
-                            <input type="text" class="form-control-pro" name="admission_form_no" id="edit_admission_form_no" placeholder="Paid Form Voucher No">
-                            <div class="form-text small">Changing this must match a paid Form Voucher.</div>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Academic Session</label>
-                            <select class="form-select rounded-3" name="session_id" id="edit_session_id">
-                                <?php foreach ($sessions as $s): ?>
-                                    <option value="<?php echo (int)$s['id']; ?>">
-                                        <?php echo htmlspecialchars($s['name'], ENT_QUOTES, 'UTF-8'); ?><?php echo !empty($s['is_active']) ? ' (Active)' : ''; ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Email Address</label>
-                            <input type="email" class="form-control-pro" name="email" id="edit_email">
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Student Phone</label>
-                            <input type="tel" class="form-control-pro phone-input" name="phone" id="edit_phone">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Parent Phone</label>
-                            <input type="tel" class="form-control-pro phone-input" name="parent_phone" id="edit_parent_phone">
-                        </div>
-                        <div class="col-md-4<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
-                            <label class="form-label-pro">Program Group</label>
-                            <select class="form-select rounded-3" name="department_id" id="edit_department_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
-                                <option value="">-- Select Dept --</option>
-                                <?php foreach ($all_departments as $dept): ?>
-                                    <option value="<?php echo $dept['id']; ?>"><?php echo htmlspecialchars($dept['name']); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-
-                        <div class="col-md-8<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
-                            <label class="form-label-pro">Technology / Program</label>
-                            <select class="form-select rounded-3" name="technology_id" id="edit_technology_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
-                                <option value="">-- Select Technology --</option>
-                                <?php foreach ($all_technologies as $tech): ?>
-                                    <option value="<?php echo $tech['id']; ?>" data-dept="<?php echo $tech['dept_id']; ?>"><?php echo htmlspecialchars($tech['tech_name']); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <?php if ($is_restricted_role): ?>
-                            <input type="hidden" name="department_id" id="edit_department_id_hidden">
-                            <input type="hidden" name="technology_id" id="edit_technology_id_hidden">
+                        <div class="col-12"><label class="form-label-pro">Residential Address</label><input type="text" class="form-control-pro" name="address" id="edit_address"></div>
+                        <?php if (!empty($can_access_admission_form)): ?>
+                        <div class="col-12"><label class="form-label-pro">Permanent Address</label><input type="text" class="form-control-pro" name="permanent_address" id="edit_permanent_address"></div>
                         <?php endif; ?>
-                        <div class="col-md-4">
-                            <label class="form-label-pro">Enrollment Date</label>
-                            <input type="date" class="form-control-pro" name="enrollment_date" id="edit_enrollment_date">
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label-pro">Residential Address</label>
-                            <input type="text" class="form-control-pro" name="address" id="edit_address">
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label-pro">Domicile Location</label>
-                            <input type="text" class="form-control-pro js-location-picker" data-location-group="domicile" id="edit_domicile_location_display" placeholder="Click to select province, district/city, and area/town" readonly>
-                            <input type="hidden" name="domicile_province" id="edit_domicile_province">
-                            <input type="hidden" name="domicile_district" id="edit_domicile_district">
-                            <input type="hidden" name="domicile_town" id="edit_domicile_town">
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label-pro">Permanent Address</label>
-                            <input type="text" class="form-control-pro" name="permanent_address" id="edit_permanent_address">
-                        </div>
-                        <div class="col-12">
-                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-2 pb-1 border-top">
+
+                        <div class="col-12"><div class="admission-details-section-title"><i class="fas fa-user-shield text-primary"></i><div><strong>Father / Guardian Details</strong><span>Guardian identity and contact information</span></div></div></div>
+                        <div class="col-md-6"><label class="form-label-pro">Father / Guardian Name</label><input type="text" class="form-control-pro" name="father_name" id="edit_father_name"></div>
+                        <div class="col-md-6"><label class="form-label-pro">Father CNIC</label><input type="text" class="form-control-pro" name="father_cnic" id="edit_father_cnic"></div>
+                        <div class="col-md-6"><label class="form-label-pro">Father Profession</label><input type="text" class="form-control-pro" name="father_profession" id="edit_father_profession"></div>
+                        <div class="col-md-6"><label class="form-label-pro">Parent / Guardian Phone</label><input type="tel" class="form-control-pro phone-input" name="parent_phone" id="edit_parent_phone"></div>
+
+                        <div class="col-12"><div class="admission-details-section-title"><i class="fas fa-graduation-cap text-primary"></i><div><strong>Academic Placement &amp; Enrollment</strong><span>Complete placement in order; the roll number is generated last</span></div></div></div>
+                        <?php if (!empty($can_access_admission_form)): ?><div class="col-md-6 col-lg-3"><label class="form-label-pro">Admission / Form No</label><input type="text" class="form-control-pro" name="admission_form_no" id="edit_admission_form_no" placeholder="Paid Form Voucher No"><div class="form-text small">Must match the paid Form Voucher.</div></div><?php endif; ?>
+                        <div class="col-md-6 col-lg-3"><label class="form-label-pro">Academic Session</label><select class="form-select rounded-3" name="session_id" id="edit_session_id" <?php echo $admissionEditDisabled; ?>><?php foreach ($sessions as $s): ?><option value="<?php echo (int)$s['id']; ?>"><?php echo htmlspecialchars($s['name'], ENT_QUOTES, 'UTF-8'); ?><?php echo !empty($s['is_active']) ? ' (Active)' : ''; ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-6 col-lg-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>"><label class="form-label-pro">Program Group</label><select class="form-select rounded-3" name="department_id" id="edit_department_id" <?php if ($is_restricted_role || empty($can_access_admission_form)) echo 'disabled'; ?>><option value="">-- Select Dept --</option><?php foreach ($all_departments as $dept): ?><option value="<?php echo $dept['id']; ?>"><?php echo htmlspecialchars($dept['name']); ?></option><?php endforeach; ?></select></div>
+                        <div class="col-md-6 col-lg-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>"><label class="form-label-pro">Technology / Program</label><select class="form-select rounded-3" name="technology_id" id="edit_technology_id" <?php if ($is_restricted_role || empty($can_access_admission_form)) echo 'disabled'; ?>><option value="">-- Select Technology --</option><?php foreach ($all_technologies as $tech): ?><option value="<?php echo $tech['id']; ?>" data-dept="<?php echo $tech['dept_id']; ?>"><?php echo htmlspecialchars($tech['tech_name']); ?></option><?php endforeach; ?></select></div>
+                        <?php if ($is_restricted_role): ?><input type="hidden" name="department_id" id="edit_department_id_hidden"><input type="hidden" name="technology_id" id="edit_technology_id_hidden"><?php endif; ?>
+                        <div class="col-md-3"><label class="form-label-pro">Class</label><input type="text" class="form-control-pro" name="class_name" id="edit_class_name" <?php echo $admissionEditReadOnly; ?>></div>
+                        <div class="col-md-3"><label class="form-label-pro">Section</label><select class="form-select rounded-3" name="section" id="edit_section" <?php echo $admissionEditDisabled; ?>><option value="">-- Select Section --</option></select></div>
+                        <div class="col-md-3"><label class="form-label-pro">Shift</label><select class="form-select rounded-3" name="shift" id="edit_shift" <?php echo $admissionEditDisabled; ?>><option value="Morning">Morning</option><option value="Evening">Evening</option><option value="Weekend">Weekend</option></select></div>
+                        <div class="col-md-3"><label class="form-label-pro">Enrollment Date</label><input type="date" class="form-control-pro" name="enrollment_date" id="edit_enrollment_date" <?php echo $admissionEditDisabled; ?>></div>
+                        <div class="col-12"><label class="form-label-pro">Roll Number</label><input type="text" class="form-control-pro" name="roll_no" id="edit_roll_no" required readonly data-base-readonly="<?php echo empty($can_access_admission_form) ? '1' : '0'; ?>"><div class="form-text small" id="edit_roll_number_hint">Generated from the final session, technology, class, section, and shift selection.</div></div>
+                        <?php if (!empty($can_access_admission_form)): ?>
+                        <div class="col-12<?php echo empty($can_access_admission_form) ? ' d-none' : ''; ?>">
+                            <div class="admission-details-section-title justify-content-between flex-wrap">
                                 <div class="d-flex align-items-center gap-2">
                                     <i class="fas fa-certificate text-info"></i>
-                                    <span class="fw-bold text-dark">Previous Academic Record</span>
+                                    <div><strong>Previous Academic Record</strong><span>Qualifying examination and marks information</span></div>
                                     <span id="edit_academic_record_status_badge" class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-0 small d-none">
                                         <i class="fas fa-clock me-1"></i>Pending
                                     </span>
@@ -216,7 +114,18 @@
                                 <div class="row g-2" id="edit_academic_record_fields">
                                     <div class="col-md-3">
                             <label class="form-label-pro">Exam Passed</label>
-                            <input type="text" class="form-control-pro" name="ssc_exam_passed" id="edit_ssc_exam_passed" placeholder="SSC / TSC">
+                            <input type="hidden" name="ssc_exam_passed" id="edit_ssc_exam_passed">
+                            <select class="form-select rounded-3 js-ssc-exam-passed-choice" id="edit_ssc_exam_passed_choice" data-target="edit_ssc_exam_passed" data-other="edit_ssc_exam_passed_other">
+                                <option value="">Select Exam Passed...</option>
+                                <option value="SSC/KHI">SSC/KHI</option>
+                                <option value="TSC">TSC</option>
+                                <option value="Ziauddin Board">Ziauddin Board</option>
+                                <option value="Federal Board">Federal Board</option>
+                                <option value="O Level">O Level</option>
+                                <option value="Aga Khan Board">Aga Khan Board</option>
+                                <option value="Other">Other</option>
+                            </select>
+                            <input type="text" class="form-control-pro mt-2 d-none" id="edit_ssc_exam_passed_other" placeholder="Enter exam passed">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label-pro">Exam Level</label>
@@ -243,28 +152,37 @@
                             <input type="text" class="form-control-pro" name="ssc_total_marks" id="edit_ssc_total_marks" placeholder="Total">
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label-pro">Grade / Division / %</label>
-                            <input type="text" class="form-control-pro" name="ssc_grade" id="edit_ssc_grade" placeholder="Grade, division, or percentage">
+                            <label class="form-label-pro">Percentage</label>
+                            <input type="text" class="form-control-pro" name="ssc_grade" id="edit_ssc_grade" placeholder="Percentage">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label-pro">Grade</label>
+                            <select class="form-select rounded-3" name="ssc_letter_grade" id="edit_ssc_letter_grade">
+                                <option value="">Select Grade...</option>
+                                <?php foreach (['A++', 'A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'E', 'F', 'U'] as $gradeOption): ?>
+                                    <option value="<?php echo $gradeOption; ?>"><?php echo $gradeOption; ?></option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                                 </div>
                             </div>
                         </div>
-                        <div class="col-12">
-                            <div class="d-flex align-items-center gap-2 pt-2 pb-1 border-top">
+                        <div class="col-12 admission-documents-section">
+                            <div class="admission-details-section-title">
                                 <i class="fas fa-clipboard-check text-warning"></i>
-                                <span class="fw-bold text-dark">Documents Submitted</span>
+                                <div><strong>Documents Submitted</strong><span>Mark each document received by the admission office</span></div>
                             </div>
                             <div class="row g-2 align-items-stretch">
                                 <?php
                                 $editDocChecks = [
                                     'docs_provisional_certificate' => 'Provisional certificate',
                                     'docs_marks_sheet' => 'Marks sheet',
-                                    'docs_photographs' => 'Photographs',
+                                    'docs_photographs' => '4 x Photographs',
                                     'docs_cnic_bform' => 'Student CNIC / Form-B / birth certificate / parent CNIC',
                                     'docs_migration_certificate' => 'Migration certificate',
                                 ];
                                 foreach ($editDocChecks as $field => $label):
-                                    $docColClass = ($field === 'docs_cnic_bform') ? 'col-12 col-lg-6' : 'col-12 col-md-6 col-lg-3';
+                                    $docColClass = 'col-12 col-md-6 col-xl';
                                 ?>
                                     <div class="<?php echo $docColClass; ?>">
                                         <div class="form-check rounded-3 border bg-light bg-opacity-50 px-3 py-2 h-100 d-flex align-items-center gap-2">
@@ -275,6 +193,13 @@
                                 <?php endforeach; ?>
                             </div>
                         </div>
+                        <?php endif; ?>
+                        <div class="col-12">
+                            <div class="admission-details-section-title">
+                                <i class="fas fa-clock-rotate-left text-secondary"></i>
+                                <div><strong>Record Information</strong><span>System timestamps for this student profile</span></div>
+                            </div>
+                        </div>
                         <div class="col-md-6">
                             <label class="form-label-pro">Created At</label>
                             <input type="text" class="form-control-pro" id="edit_created_at" readonly disabled>
@@ -283,7 +208,7 @@
                             <label class="form-label-pro">Last Updated</label>
                             <input type="text" class="form-control-pro" id="edit_updated_at" readonly disabled>
                         </div>
-                        <div class="col-12">
+                        <div class="col-12" id="editStudentFeePlansSection">
                             <div class="fee-plans-builder-card mb-3">
                                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom border-light-subtle">
                                     <div class="d-flex align-items-center gap-2">
@@ -349,7 +274,38 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" form="editStudentForm" class="btn-modal-save">Update Student</button>
+                <button type="submit" form="editStudentForm" class="btn-modal-save" id="editStudentSubmitButton">Update Student</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="editStudentCameraModal" tabindex="-1" data-bs-backdrop="static" data-bs-keyboard="false" aria-labelledby="editStudentCameraModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content student-camera-modal">
+            <div class="modal-header">
+                <h5 class="modal-title" id="editStudentCameraModalLabel"><i class="fas fa-camera me-2 text-primary"></i>Take Student Photo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="editStudentCameraError" class="alert alert-warning d-none mb-3"></div>
+                <div class="student-camera-quality student-camera-quality-neutral mb-2" aria-live="polite">
+                    <span class="student-camera-quality-title">Position face inside frame</span>
+                    <span class="student-camera-quality-detail">Keep the face centered with clear light.</span>
+                </div>
+                <div id="editStudentCameraStage" class="student-camera-stage">
+                    <video id="editStudentCameraVideo" class="student-camera-video" autoplay playsinline muted></video>
+                    <img id="editStudentCameraCropImage" class="student-camera-crop d-none" alt="Captured student photo">
+                    <div class="student-camera-guide" aria-hidden="true"></div>
+                </div>
+            </div>
+            <div class="modal-footer d-flex flex-wrap justify-content-between gap-2">
+                <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" id="btnRetakeEditStudentPhoto" class="btn btn-outline-primary rounded-pill d-none"><i class="fas fa-rotate-left me-1"></i>Retake</button>
+                    <button type="button" id="btnCaptureEditStudentPhoto" class="btn btn-primary rounded-pill"><i class="fas fa-camera me-1"></i>Capture</button>
+                    <button type="button" id="btnUseEditStudentPhoto" class="btn btn-success rounded-pill d-none"><i class="fas fa-check me-1"></i>Use Photo</button>
+                </div>
             </div>
         </div>
     </div>

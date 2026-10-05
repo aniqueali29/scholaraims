@@ -48,7 +48,7 @@ View Partials & UI Components (student_management/views/*, auth/views/*)
    - Supports seamless client-side navigation (`window.loadModule()`), top-loading progress indicator, browser history pushState, and dynamic module reinitialization without full page reloads.
 4. **Multi-Tenant Model**:
    - Every database query strictly filters by `institution_id` to enforce complete institutional boundary isolation.
-   - Super-admin and customer-admin roles are partitioned from cross-tenant data.
+   - `super_admin` is the highest customer-portal role and remains strictly scoped to one `institution_id`; it has no cross-tenant or licensing-controller authority.
 5. **Database Schema & Migrations**:
    - Canonical fresh-install schema: `install/schema.sql`.
    - Upgrade migration pipeline: `includes/migrations/list/m*.php` managed via `tools/run_database_migrations.php`.
@@ -86,11 +86,12 @@ Customer Node C ──┘
 ```
 
 1. **Independent Controller**: The `license_server/` application is an independent controller hosted centrally at `https://scholaraims.pro/`. It is **never** included in customer release packages.
-2. **Deterministic Endpoint Resolution**:
+2. **Separate Account Hierarchies**: A customer installation creates one portal `super_admin` for its institution. The central licensing controller separately uses `owner`, `admin`, and `support`; those accounts are not portal users and never inherit portal permissions.
+3. **Deterministic Endpoint Resolution**:
    - **Explicit Override** (development/testbeds only): `LICENSE_VERIFY_URL` or `LICENSE_SERVER_URL` in `.env`.
    - **Production Default**: `https://scholaraims.pro/api/verify-license.php`.
    - **No Hostname Detection**: The portal hostname (`localhost`, `127.0.0.1`, LAN IP, domain) **never** triggers a local controller fallback.
-3. **Single Authority & Outages**:
+4. **Single Authority & Outages**:
    - Only one authoritative licensing endpoint is contacted per installation.
    - If the remote licensing authority is temporarily unreachable, the portal relies on local encrypted cache (`config/license.key`, AES-256-CBC + HMAC-SHA256) and grace periods; it never attempts alternate or fallback endpoints.
 

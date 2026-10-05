@@ -105,6 +105,8 @@
         if (form) form.reset();
         var roleEl = document.getElementById('add_role');
         if (roleEl) roleEl.dataset.userModified = 'false';
+        var usernameEl = document.getElementById('add_username');
+        if (usernameEl) usernameEl.dataset.userModified = 'false';
         var hintEl = document.getElementById('add_role_rec_hint');
         if (hintEl) hintEl.classList.add('d-none');
         _modAdd = bootstrap.Modal.getOrCreateInstance(document.getElementById('addStaffModal'));
@@ -134,13 +136,14 @@
                 if (typeof showToast === 'function') showToast("Staff member added successfully!", "success");
                 
                 const email = formData.get('email') || 'staff email';
+                const username = data.username || formData.get('username') || '';
                 var titleEl = document.getElementById('pwdModalTitle');
                 var descEl = document.getElementById('pwdModalDesc');
                 if (titleEl) titleEl.innerText = 'Account Created';
                 if (descEl) {
                     descEl.innerText = data.email_sent
-                        ? 'A secure password setup link has been sent to ' + email
-                        : 'Account created, but the setup email was not delivered. Check Email Center logs and SMTP settings.';
+                        ? 'Username: ' + username + '. A secure password setup link has been sent to ' + email
+                        : 'Account created with username ' + username + ', but the setup email was not delivered. Check Email Center logs and SMTP settings.';
                 }
                 var pwdModal = new bootstrap.Modal(document.getElementById('passwordDisplayModal'));
                 var closeBtn = document.getElementById('pwdModalCloseBtn');
@@ -187,6 +190,7 @@
                 setVal('edit_staff_id', staff.id);
                 setVal('edit_name', staff.name);
                 setVal('edit_email', staff.email);
+                setVal('edit_username', staff.username);
                 if (typeof setEditStaffPhone === 'function') setEditStaffPhone(staff.phone || '');
                 setVal('edit_role', staff.role);
                 const editRoleEl = document.getElementById('edit_role');
@@ -298,6 +302,12 @@
                         var el = document.getElementById('acc_p_' + p);
                         if(el) el.checked = true;
                     });
+                }
+                var accessRule = document.getElementById('staffAccessRule');
+                if (accessRule) {
+                    accessRule.innerHTML = staff.permissions_inherited
+                        ? '<strong>Inherited access:</strong> Checked boxes are the current <span class="fw-bold">role defaults</span>. Change them and save to create a custom authorization.'
+                        : '<strong>Custom access:</strong> Checked boxes are assigned directly to this account. Saving with every box unchecked gives <span class="fw-bold">no module access</span>.';
                 }
                 new bootstrap.Modal(document.getElementById('manageAccessModal')).show();
             } else {
@@ -509,7 +519,31 @@
     function resetStaffPassword(id) {
         var staffIdEl = document.getElementById('reset_staff_id');
         if (staffIdEl) staffIdEl.value = id;
+        syncResetPasswordMode('link');
         new bootstrap.Modal(document.getElementById('resetPasswordModal')).show();
+    }
+
+    function syncResetPasswordMode(mode) {
+        var direct = mode === 'direct';
+        var linkRadio = document.getElementById('reset_mode_link');
+        var directRadio = document.getElementById('reset_mode_direct');
+        var fields = document.getElementById('directPasswordFields');
+        var help = document.getElementById('resetPasswordHelp');
+        var submit = document.getElementById('resetPasswordSubmit');
+        var inputs = fields ? fields.querySelectorAll('input[type="password"]') : [];
+        if (linkRadio) linkRadio.checked = !direct;
+        if (directRadio) directRadio.checked = direct;
+        if (fields) fields.classList.toggle('d-none', !direct);
+        inputs.forEach(input => {
+            input.required = direct;
+            if (!direct) input.value = '';
+        });
+        if (help) {
+            help.textContent = direct
+                ? 'Set a new password immediately for this staff account.'
+                : 'This will disable the current password and email a secure one-time link to the staff member.';
+        }
+        if (submit) submit.textContent = direct ? 'Set New Password' : 'Send Reset Link';
     }
 
     function submitResetPassword(e) {
@@ -519,6 +553,7 @@
         var formData = new FormData(form);
         formData.append('action', 'reset_password');
         formData.append('csrf_token', getCsrf(form));
+        var resetMode = formData.get('reset_mode') || 'link';
         
         var btn = form.querySelector('[type=submit]');
         var orig = btn ? btn.innerHTML : '';
@@ -526,17 +561,6 @@
             btn.disabled = true;
             btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Resetting…';
         }
-
-        const kickEmailQueue = () => {
-            const queueData = new FormData();
-            queueData.append('action', 'process_email_queue');
-            queueData.append('csrf_token', getCsrf(form));
-            fetch('settings/save_staff.php', {
-                method: 'POST',
-                body: queueData,
-                headers: {'X-Requested-With': 'XMLHttpRequest'}
-            }).catch(err => console.error('Email queue dispatch failed:', err));
-        };
 
         fetch('settings/save_staff.php', { method: 'POST', body: formData, headers: {'X-Requested-With': 'XMLHttpRequest'} })
         .then(r => r.json())
@@ -548,18 +572,19 @@
                     btn.innerHTML = orig;
                 }
                 form.reset();
-                if (data.email_sent) {
-                    kickEmailQueue();
-                }
-                
                 if (typeof showToast === 'function') showToast("Password reset successfully.", "success");
                 var titleEl = document.getElementById('pwdModalTitle');
                 var descEl = document.getElementById('pwdModalDesc');
-                if (titleEl) titleEl.innerText = 'Password Reset';
-                if (descEl) {
-                    descEl.innerText = data.email_sent
-                        ? 'The old password has been disabled and a secure reset link was emailed to the staff member.'
-                        : 'The old password was disabled, but the reset email was not delivered. Check Email Center logs and SMTP settings.';
+                if (resetMode === 'direct') {
+                    if (titleEl) titleEl.innerText = 'Password Updated';
+                    if (descEl) descEl.innerText = 'The new password is active and older reset links are no longer valid.';
+                } else {
+                    if (titleEl) titleEl.innerText = data.email_sent ? 'Reset Link Sent' : 'Password Disabled';
+                    if (descEl) {
+                        descEl.innerText = data.email_sent
+                            ? 'The old password has been disabled and a secure reset link was emailed to the staff member.'
+                            : 'The old password was disabled, but the reset email was not delivered. Check Email Center logs and SMTP settings.';
+                    }
                 }
                 new bootstrap.Modal(document.getElementById('passwordDisplayModal')).show();
             } else {
@@ -690,12 +715,13 @@
                 if (data.success && data.permissions) {
                     var container = document.querySelector(containerSelector);
                     if (!container) return;
-                    container.querySelectorAll('.form-check-input').forEach(cb => {
+                    container.querySelectorAll('input.access-perm').forEach(cb => {
                         cb.checked = data.permissions.includes(cb.value);
                     });
                 }
             });
         }
+        window.syncRolePermissions = syncRolePermissions;
 
         function getRoleDefaultTitle(roleSlug) {
             if (!roleSlug) return '';
@@ -730,7 +756,7 @@
         const addRoleEl = document.getElementById('add_role');
         if (addRoleEl) {
             addRoleEl.addEventListener('change', function() {
-                applyRolePermissions(this.value, 'addStaffForm');
+                syncRolePermissions(this.value, '#addStaffForm');
                 handleRoleChange('add_role', 'add_designation');
             });
         }
@@ -819,31 +845,6 @@
     window.submitResetPassword = submitResetPassword;
     window.filterTechOptions = filterTechOptions;
     window.previewStaffAvatar = previewAvatar;
-
-    const roleDefaultPermissions = {
-        'teacher': ['students', 'attendance', 'performance', 'homework', 'online_classes', 'quizzes', 'subjects', 'timetable'],
-        'accountant': ['finance', 'fee_invoices'],
-        'staff': ['students', 'attendance', 'registration_records', 'id_card_builder'],
-        'hod': ['students', 'attendance', 'performance', 'homework', 'quizzes', 'registration_records', 'departments', 'manage_classes', 'subjects', 'timetable', 'announcements'],
-        'coordinator': ['students', 'attendance', 'performance', 'homework', 'quizzes', 'registration_records', 'manage_classes', 'subjects', 'timetable', 'announcements'],
-        'operator': ['registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'announcements'],
-        'admin': ['students', 'attendance', 'performance', 'homework', 'online_classes', 'quizzes', 'registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'finance', 'fee_invoices', 'departments', 'manage_classes', 'subjects', 'timetable', 'announcements', 'staff_management']
-    };
-
-    function applyRolePermissions(role, containerId) {
-        if (!role || !roleDefaultPermissions[role]) return;
-        
-        const perms = roleDefaultPermissions[role];
-        const container = document.getElementById(containerId);
-        if (!container) return;
-
-        container.querySelectorAll('input.access-perm').forEach(cb => cb.checked = false);
-        
-        perms.forEach(p => {
-            const cb = container.querySelector(`input.access-perm[value="${p}"]`);
-            if (cb) cb.checked = true;
-        });
-    }
 
     if (!window.staffManagementDelegatedEventsBound) {
         window.staffManagementDelegatedEventsBound = true;
@@ -960,6 +961,8 @@
                 document.querySelectorAll('.access-perm').forEach(cb => {
                     cb.checked = el.dataset.checked === '1';
                 });
+            } else if (action === 'jump-permission-category') {
+                document.getElementById(el.dataset.target || '')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
 
         });
@@ -975,7 +978,26 @@
             else if (action === 'reset-password') window.submitResetPassword(e);
         });
 
+        document.addEventListener('input', function(e) {
+            if (e.target && e.target.id === 'add_username') {
+                e.target.dataset.userModified = 'true';
+            }
+            if (e.target && e.target.id === 'add_email') {
+                var usernameEl = document.getElementById('add_username');
+                if (usernameEl && usernameEl.dataset.userModified !== 'true') {
+                    usernameEl.value = (e.target.value.split('@')[0] || '')
+                        .toLowerCase()
+                        .replace(/[^a-z0-9._-]+/g, '.')
+                        .replace(/^[._-]+|[._-]+$/g, '')
+                        .slice(0, 50);
+                }
+            }
+        });
+
         document.addEventListener('change', function(e) {
+            if (e.target && e.target.name === 'reset_mode') {
+                syncResetPasswordMode(e.target.value);
+            }
             if (e.target && e.target.id === 'add_role') {
                 e.target.dataset.userModified = 'true';
                 var hint = document.getElementById('add_role_rec_hint');
@@ -991,7 +1013,7 @@
                 if (recRole && rEl) {
                     if (rEl.dataset.userModified !== 'true') {
                         rEl.value = recRole;
-                        applyRolePermissions(recRole, 'addStaffForm');
+                        window.syncRolePermissions?.(recRole, '#addStaffForm');
                         if (hint) hint.classList.add('d-none');
                     } else if (rEl.value !== recRole) {
                         if (hint && hintLink) {

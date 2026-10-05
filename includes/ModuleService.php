@@ -133,13 +133,16 @@ class ModuleService {
     public static function getParentModuleMap(): array {
         return [
             'fee_invoices'         => 'finance',
+            'payroll'              => 'finance',
             'homework'             => 'academics',
             'quizzes'              => 'academics',
             'online_classes'       => 'academics',
+            'grading'              => 'academics',
             'registration_form'    => 'registration',
             'registration_records' => 'registration',
             'admit_card_builder'   => 'admit_cards',
             'id_card_builder'      => 'id_cards',
+            'promotion_management' => 'students',
             'departments'          => 'core_setup',
             'manage_classes'       => 'core_setup',
             'subjects'             => 'core_setup',

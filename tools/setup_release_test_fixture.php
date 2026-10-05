@@ -51,7 +51,7 @@ try {
     $stmt->close();
 
     if ($existing) {
-        $stmt = $conn->prepare("UPDATE users SET password = ?, role = 'institution_admin', permissions = ?, institution_id = 1, is_verified = 1, blocked = 0, two_factor_enabled = 0 WHERE id = ?");
+        $stmt = $conn->prepare("UPDATE users SET password = ?, role = 'super_admin', permissions = ?, institution_id = 1, is_verified = 1, blocked = 0, two_factor_enabled = 0 WHERE id = ?");
         $stmt->bind_param('ssi', $hash, $permissions, $existing['id']);
         $stmt->execute();
         $stmt->close();
@@ -59,7 +59,7 @@ try {
     } else {
         $name = 'Release Test Administrator';
         $username = 'release_admin';
-        $stmt = $conn->prepare("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified, blocked, two_factor_enabled) VALUES (?, ?, ?, ?, ?, 'institution_admin', ?, 1, 1, 0, 0)");
+        $stmt = $conn->prepare("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified, blocked, two_factor_enabled) VALUES (?, ?, ?, ?, ?, 'super_admin', ?, 1, 1, 0, 0)");
         $stmt->bind_param('ssssss', $name, $username, $email, $username, $hash, $permissions);
         $stmt->execute();
         $stmt->close();

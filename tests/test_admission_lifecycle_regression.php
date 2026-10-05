@@ -10,13 +10,14 @@
  * 5. Fee invoice generation & admission-awareness
  * 6. Academic structure (sessions, departments, technologies, classes, sections)
  * 7. Online admissions compatibility
- * 8. Base student count integrity (615 Inst 1 students, 740 total)
+ * 8. Isolated fixture integrity without dependence on live row counts
  */
 
-$targetDb = 'scholaraims_lifecycle_test';
+$targetDb = getenv('LIFECYCLE_TEST_DB') ?: 'scholaraims_lifecycle_test';
 $conn = new mysqli('localhost', 'root', '', $targetDb);
 if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error . "\n");
+    fwrite(STDERR, "Missing isolated lifecycle database. Run: php tests/run_admission_lifecycle_matrix.php\n");
+    exit(1);
 }
 
 $currentDb = $conn->query("SELECT DATABASE()")->fetch_row()[0];
@@ -44,18 +45,25 @@ $totalCount = (int)$conn->query("SELECT COUNT(*) FROM students")->fetch_row()[0]
 $admInst1Count = (int)$conn->query("SELECT COUNT(*) FROM student_admissions WHERE institution_id = 1")->fetch_row()[0];
 $admTotalCount = (int)$conn->query("SELECT COUNT(*) FROM student_admissions")->fetch_row()[0];
 
-$r1Pass = ($inst1Count >= 615 && $totalCount >= 740 && $admInst1Count >= 615);
+$r1Pass = ($inst1Count > 0 && $totalCount >= $inst1Count && $admInst1Count > 0 && $admTotalCount >= $admInst1Count);
 recordRegression("R1: Base Student Profile Parity", $r1Pass, "Inst 1: $inst1Count (Admissions: $admInst1Count), Total: $totalCount");
 
 // 2. StudentService Pagination & Listing
 require_once __DIR__ . '/../includes/StudentService.php';
 $studentSvc = new StudentService($conn, 1);
 $pageResult = $studentSvc->getStudentsPaginated(['status' => 'all', 'limit' => 24, 'page' => 1], [], false);
-$r2Pass = (!empty($pageResult['students']) && $pageResult['total'] >= 615);
+$r2Pass = (!empty($pageResult['students']) && $pageResult['total'] > 0);
 recordRegression("R2: Student Listing & Pagination", $r2Pass, "Fetched " . count($pageResult['students']) . " records, Total: " . $pageResult['total']);
 
 // 3. Student Search by Current Roll & Name
 $firstStu = $pageResult['students'][0];
+foreach ($pageResult['students'] as $s) {
+    $hasAdm = $conn->query("SELECT 1 FROM student_admissions WHERE student_id = " . (int)$s['id'] . " LIMIT 1")->fetch_row();
+    if ($hasAdm) {
+        $firstStu = $s;
+        break;
+    }
+}
 $searchRes = $studentSvc->getStudentsPaginated(['search_roll' => $firstStu['roll_no'], 'status' => 'all'], [], false);
 $foundByRoll = false;
 foreach ($searchRes['students'] as $s) {
@@ -121,3 +129,4 @@ if ($allPass) {
     echo ">>> WARNING: Some regression checks failed! <<<\n";
 }
 echo "===============================================================================\n";
+exit($allPass ? 0 : 1);

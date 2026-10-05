@@ -93,7 +93,7 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 
-    const isAdmin = <?php echo in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'institution_admin']) ? 'true' : 'false'; ?>;
+    const isAdmin = <?php echo in_array($_SESSION['role'] ?? '', ['admin', 'super_admin']) ? 'true' : 'false'; ?>;
     const AJAX_URL = '<?php echo $basePath; ?>student_management/session_manager_ajax.php';
     const ALL_TIME_ID = -1;
 

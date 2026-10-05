@@ -23,6 +23,11 @@ $user_id = (int)$_SESSION['user_id'];
 $institution = requireInstitutionApproval($conn);
 $inst_id = (int)$institution['id'];
 
+if (!checkPermission('staff_library') && !checkPermission('library')) {
+    http_response_code(403);
+    die('Access Denied. Library permission is required.');
+}
+
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
 // Fetch Library Data via Service Layer

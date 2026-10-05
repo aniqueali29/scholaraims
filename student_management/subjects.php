@@ -66,6 +66,7 @@ $can_manage_subjects = $user_role !== 'teacher';
 $dropdownData       = $timetableService->getSubjectDropdownData($user_id, $user_role);
 $is_restricted_role = $dropdownData['is_restricted_role'];
 $user_tech_ids      = $dropdownData['user_tech_ids'];
+$can_manage_catalog = $can_manage_subjects && !$is_restricted_role;
 $all_technologies   = $dropdownData['all_technologies'];
 $all_sections       = $dropdownData['all_sections'];
 $all_classes        = $dropdownData['all_classes'];
@@ -89,8 +90,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
 
         if ($action === 'add_subject') {
             $resp = $timetableService->addSubject($user_id, $user_email, $_POST, $is_restricted_role, $user_tech_ids);
-        } elseif ($action === 'clone_subjects') {
-            $resp = $timetableService->cloneSubjectScope($_POST, $user_email, $is_restricted_role, $user_tech_ids);
+        } elseif ($action === 'add_catalog_subject') {
+            $resp = $can_manage_catalog
+                ? $timetableService->addSubjectCatalog($_POST, $user_email)
+                : ['status' => 'error', 'message' => 'Only administrators can create global catalog subjects.'];
         } elseif ($action === 'import_subjects') {
             $resp = $timetableService->importSubjectsCsv($_FILES['subjects_csv'] ?? [], $user_email, $is_restricted_role, $user_tech_ids);
         } elseif ($action === 'update_subject') {
@@ -140,13 +143,16 @@ if ($section_filter !== '' && !in_array($section_filter, $filter_sections, true)
 }
 
 $subjects = $timetableService->getSubjectsList([
-    'class'      => $class_filter,
-    'section'    => $section_filter,
+    'class' => $class_filter,
+    'section' => $section_filter,
     'technology' => $technology_filter,
-    'search'     => $search_filter,
-    'archive'    => $archive_filter,
+    'search' => $search_filter,
+    'archive' => $archive_filter,
     'assigned_teacher' => $assigned_teacher_filter,
 ], $is_restricted_role, $user_tech_ids);
+$subject_catalog = $timetableService->getSubjectCatalog();
+$subject_catalog_total = count($subject_catalog);
+$subject_stats = $timetableService->summarizeSubjects($subjects);
 
 $subject_export_url = getAppBaseUrl() . 'student_management/subjects.php?' . http_build_query(array_filter([
     'class' => $class_filter,
@@ -157,7 +163,6 @@ $subject_export_url = getAppBaseUrl() . 'student_management/subjects.php?' . htt
     'assigned_teacher' => $assigned_teacher_filter === -1 ? 'unassigned' : ($assigned_teacher_filter ?: null),
     'export' => 'csv',
 ], static fn($value) => $value !== null && $value !== ''));
-
 if (($_GET['export'] ?? '') === 'csv') {
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: text/csv; charset=utf-8');
@@ -168,9 +173,9 @@ if (($_GET['export'] ?? '') === 'csv') {
         $value = (string)($value ?? '');
         return preg_match('/^[=+\-@]/', $value) ? "'" . $value : $value;
     };
-    fputcsv($out, ['Subject', 'Code', 'Class', 'Section', 'Program', 'Program ID', 'Type', 'Credit Hours', 'Weekly Periods', 'Teacher', 'Teacher ID', 'Status']);
+    fputcsv($out, ['Subject', 'Code', 'Class', 'Section', 'Program', 'Program Code', 'Type', 'Credit Hours', 'Weekly Periods', 'Teacher Email']);
     foreach ($subjects as $subject) {
-        fputcsv($out, array_map($csvSafe, [$subject['subject_name'], $subject['code'], $subject['class_name'], $subject['section'], $subject['tech_name'], $subject['technology_id'], $subject['subject_type'], $subject['credit_hours'], $subject['weekly_periods'], $subject['teacher_name'], $subject['teacher_id'], !empty($subject['is_archived']) ? 'Archived' : 'Active']));
+        fputcsv($out, array_map($csvSafe, [$subject['subject_name'], $subject['code'], $subject['class_name'], $subject['section'], $subject['tech_name'], $subject['tech_code'], $subject['subject_type'], $subject['credit_hours'], $subject['weekly_periods'], $subject['teacher_email']]));
     }
     fclose($out);
     exit;

@@ -28,6 +28,8 @@ $collectionRate     = ($totalBilled > 0) ? round(($totalCollected / $totalBilled
 $cashClosingBalance = (float)($cashClosingBalance ?? 0.0);
 $bankClosingBalance = (float)($bankClosingBalance ?? 0.0);
 $totalReserves      = $cashClosingBalance + $bankClosingBalance;
+$liquidityReady     = (bool)($liquidityReady ?? false);
+$execDeferred      = (bool)($execDeferred ?? false);
 
 $donutLabels        = [];
 $donutData          = [];
@@ -170,7 +172,7 @@ $financeMode        = $financeMode ?? 'executive';
                     </div>
                     <div class="fd-hero-footer">
                         <span>Billed: <?= $curr ?> <?= number_format($totalBilled, 0) ?></span>
-                        <span>Today: <?= $curr ?> <?= number_format($todayCollections, 0) ?></span>
+                        <span id="count_exec_today_collections">Today: <?= $execDeferred ? 'Calculating...' : $curr . ' ' . number_format($todayCollections, 0) ?></span>
                     </div>
                 </div>
 
@@ -183,8 +185,8 @@ $financeMode        = $financeMode ?? 'executive';
                             <span>Available</span>
                         </span>
                     </div>
-                    <div class="fd-hero-value text-dark">
-                        <?= $curr ?> <?= number_format($totalReserves, 2) ?>
+                    <div class="fd-hero-value text-dark" id="count_total_reserves">
+                        <?= $liquidityReady ? $curr . ' ' . number_format($totalReserves, 2) : 'Calculating...' ?>
                     </div>
                     <div class="fd-hero-footer">
                         <span><i class="ti ti-cash text-success"></i> Cash: <?= $curr ?> <?= number_format($cashClosingBalance, 0) ?></span>
@@ -292,7 +294,7 @@ $financeMode        = $financeMode ?? 'executive';
                             </div>
                         </div>
                         <div class="fd-liquidity-balance">
-                            <?= $curr ?> <?= number_format($cashClosingBalance, 2) ?>
+                            <span id="count_cash_balance"><?= $liquidityReady ? $curr . ' ' . number_format($cashClosingBalance, 2) : 'Calculating...' ?></span>
                         </div>
                     </div>
 
@@ -308,7 +310,7 @@ $financeMode        = $financeMode ?? 'executive';
                             </div>
                         </div>
                         <div class="fd-liquidity-balance">
-                            <?= $curr ?> <?= number_format($bankClosingBalance, 2) ?>
+                            <span id="count_bank_balance"><?= $liquidityReady ? $curr . ' ' . number_format($bankClosingBalance, 2) : 'Calculating...' ?></span>
                         </div>
                     </div>
 
@@ -524,9 +526,25 @@ $financeMode        = $financeMode ?? 'executive';
     const panelExec    = document.getElementById('financeModeExecutive');
     const panelDesk    = document.getElementById('financeModeDesk');
     const execControls = document.getElementById('execControlsWrap');
+    const dashboardRoot = document.querySelector('.finance-dashboard-unified');
 
     function setFinanceMode(mode, updateUrl = true) {
         if (!panelExec || !panelDesk) return;
+
+        const currentMode = dashboardRoot?.dataset.currentFinanceMode || 'executive';
+        if (mode !== currentMode) {
+            try {
+                localStorage.setItem('scholaraims_finance_mode', mode);
+            } catch(e) {}
+
+            const target = 'dashboard_home.php?view=finance&mode=' + encodeURIComponent(mode);
+            if (typeof window.loadModule === 'function') {
+                window.loadModule(target);
+            } else {
+                window.location.href = target;
+            }
+            return;
+        }
 
         if (mode === 'desk') {
             if (btnDesk) btnDesk.classList.add('active');
@@ -577,20 +595,29 @@ $financeMode        = $financeMode ?? 'executive';
         try {
             const savedMode = localStorage.getItem('scholaraims_finance_mode');
             if (savedMode === 'desk' || savedMode === 'executive') {
-                setFinanceMode(savedMode, false);
+                setFinanceMode(savedMode, true);
             }
         } catch(e) {}
     }
 
     // 2. Executive Charts Initializer
-    function initExecCharts() {
+    function initExecCharts(trendOverride = null) {
         if (typeof Chart === 'undefined') return;
+
+        const trendData = trendOverride || <?= json_encode($monthlyTrends) ?>;
 
         // Cashflow Area Chart
         const cashflowCanvas = document.getElementById('cashflowTrendChart');
         if (cashflowCanvas) {
             const existing = Chart.getChart(cashflowCanvas);
             if (existing) {
+                if (trendOverride) {
+                    existing.data.labels = trendData.labels || [];
+                    existing.data.datasets[0].data = trendData.inflows || [];
+                    existing.data.datasets[1].data = trendData.outflows || [];
+                    existing.data.datasets[2].data = trendData.net || [];
+                    existing.update();
+                }
                 existing.resize();
             } else {
                 const ctx1 = cashflowCanvas.getContext('2d');
@@ -605,11 +632,11 @@ $financeMode        = $financeMode ?? 'executive';
                 new Chart(ctx1, {
                     type: 'line',
                     data: {
-                        labels: <?= json_encode($monthlyTrends['labels'] ?? []) ?>,
+                        labels: trendData.labels || [],
                         datasets: [
                             {
                                 label: 'Inflows (Collections)',
-                                data: <?= json_encode($monthlyTrends['inflows'] ?? []) ?>,
+                                data: trendData.inflows || [],
                                 borderColor: '#10b981',
                                 backgroundColor: gradeInflow,
                                 borderWidth: 2.5,
@@ -620,7 +647,7 @@ $financeMode        = $financeMode ?? 'executive';
                             },
                             {
                                 label: 'Outflows (Expenses + Payroll)',
-                                data: <?= json_encode($monthlyTrends['outflows'] ?? []) ?>,
+                                data: trendData.outflows || [],
                                 borderColor: '#ef4444',
                                 backgroundColor: gradeOutflow,
                                 borderWidth: 2.5,
@@ -631,7 +658,7 @@ $financeMode        = $financeMode ?? 'executive';
                             },
                             {
                                 label: 'Net Operating Cashflow',
-                                data: <?= json_encode($monthlyTrends['net'] ?? []) ?>,
+                                data: trendData.net || [],
                                 borderColor: '#6366f1',
                                 borderWidth: 2,
                                 borderDash: [5, 5],
@@ -732,9 +759,26 @@ $financeMode        = $financeMode ?? 'executive';
     }
 
     setTimeout(() => {
-        if (panelExec && panelExec.classList.contains('active')) {
+        if (panelExec && panelExec.classList.contains('active')
+            && typeof currentModule !== 'undefined'
+            && currentModule.includes('dashboard_home.php')) {
             initExecCharts();
+            $.get('../api/finance_dashboard_live.php', function(response) {
+                if (!response || !response.success || !response.liquidity) return;
+                const currency = response.currency || 'Rs.';
+                const cash = Number(response.liquidity.cash_closing_balance || 0);
+                const bank = Number(response.liquidity.bank_closing_balance || 0);
+                const money = value => currency + ' ' + value.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2
+                });
+                $('#count_cash_balance').text(money(cash));
+                $('#count_bank_balance').text(money(bank));
+                $('#count_total_reserves').text(money(cash + bank));
+                $('#count_exec_today_collections').text('Today: ' + money(Number(response.today_collections || 0)));
+                if (response.monthly_trends) initExecCharts(response.monthly_trends);
+            });
         }
-    }, 120);
+    }, 750);
 })();
 </script>

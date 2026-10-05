@@ -47,15 +47,15 @@
         <!-- Hero Banner Partial -->
         <?php include(__DIR__ . '/profile/hero_banner.php'); ?>
 
-        <!-- 3-Column Studio Grid -->
+        <!-- Account summary -->
+        <?php include(__DIR__ . '/profile/overview_card.php'); ?>
+
+        <!-- Profile and security workspace -->
         <div class="sp-studio-grid">
-            <div class="sp-col">
-                <?php include(__DIR__ . '/profile/overview_card.php'); ?>
-            </div>
-            <div class="sp-col">
+            <div class="sp-profile-column">
                 <?php include(__DIR__ . '/profile/edit_profile_form.php'); ?>
             </div>
-            <div class="sp-col">
+            <div class="sp-security-column">
                 <?php include(__DIR__ . '/profile/security_card.php'); ?>
                 <?php include(__DIR__ . '/profile/permissions_card.php'); ?>
             </div>

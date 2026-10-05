@@ -495,7 +495,7 @@ $idxCheck = $mysqli->query("SHOW INDEX FROM fee_payments WHERE Key_name = 'uq_in
 if (!$idxCheck || $idxCheck->num_rows === 0) {
     fwrite(STDERR, "\n[GATE 3 FAIL] Unique index 'uq_inst_txref' is missing from fee_payments.\n");
     fwrite(STDERR, "  Apply it first: php tools/run_database_migrations.php --database={$targetDb}\n");
-    fwrite(STDERR, "  Migration file: migrations/2026_09_22_add_fee_payments_import_unique_key.sql\n");
+    fwrite(STDERR, "  Required migration: m135_consolidate_legacy_sql_migrations\n");
     exit(1);
 }
 echo "  [OK] uq_inst_txref index present on fee_payments.\n";
@@ -952,7 +952,7 @@ try {
     // FoxPro transaction_ref values always begin with 'ADM-P-', 'OF1-P-', or 'OF2-P-'.
     // This NEVER touches invoices or payments created by the live ScholarAIMS application.
     // The required unique index (uq_inst_txref) is deployed via:
-    //   migrations/2026_09_22_add_fee_payments_import_unique_key.sql
+    //   includes/migrations/list/m135_consolidate_legacy_sql_migrations.php
     // Run: php tools/run_database_migrations.php --database=scholaraims_migration_test
     queryFailClosed($mysqli, "DELETE fp FROM fee_payments fp WHERE fp.institution_id = {$institutionId} AND fp.transaction_ref REGEXP '^(ADM-P|OF1-P|OF2-P)-'", 'Stage 3 FoxPro payment cleanup');
     queryFailClosed($mysqli, "DELETE FROM fee_orphan_counter_receipts WHERE institution_id = {$institutionId}", 'Stage 3 orphan cleanup');

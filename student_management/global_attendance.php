@@ -26,7 +26,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
 // 3. Permission Check
-if (!checkPermission('attendance')) {
+if (!checkPermission('attendance_scanning') && !checkPermission('attendance_scan_records') && !checkPermission('attendance')) {
     if ($isAjax) {
         header('Content-Type: application/json');
         echo json_encode(['success' => false, 'message' => 'Unauthorized']);
@@ -60,7 +60,7 @@ if (!$d_val || $d_val->format('Y-m-d') !== $selected_date) {
 }
 
 // Lazy Absentee Automation Trigger (Background)
-$is_admin = in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'institution_admin']);
+$is_admin = in_array($_SESSION['role'] ?? '', ['admin', 'super_admin']);
 $force_cron = ($is_admin && isset($_GET['force_cron']) && $_GET['force_cron'] == 1);
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && !$isAjax && !empty($settings['auto_mark_absent'])) {
     if ($attendanceService->triggerAutomatedAbsents($settings, $selected_date, $force_cron)) {

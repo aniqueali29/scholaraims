@@ -72,6 +72,8 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     const suffix = Date.now().toString().slice(-6);
     const staffName = `E2E_SCC_UI_Create_${suffix}`;
     const editedName = `${staffName}_Edited`;
+    const username = `e2e.staff.${suffix}`;
+    const editedUsername = `${username}.edited`;
 
     await page.goto('student_management/index.php?module=settings/staff_management.php', { waitUntil: 'domcontentloaded' });
     await assertStillOnStaffManagement(page);
@@ -81,6 +83,8 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     await expect(addModal).toBeVisible({ timeout: 10000 });
     await addModal.locator('input[name="name"]').fill(staffName);
     await addModal.locator('input[name="email"]').fill(`${staffName.toLowerCase()}@scholaraims.test`);
+    await expect(addModal.locator('#add_username')).not.toHaveValue('');
+    await addModal.locator('#add_username').fill(username);
     await addModal.locator('#add_staff_phone').fill('+923001234567');
     await addModal.locator('#add_role').selectOption('staff');
     await addModal.locator('#add_staff_status').selectOption('active');
@@ -98,7 +102,9 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     await openRowAction(page, staffName, 'edit-staff');
     const editModal = page.locator('#editStaffModal');
     await expect(editModal).toBeVisible({ timeout: 10000 });
+    await expect(editModal.locator('#edit_username')).toHaveValue(username);
     await editModal.locator('#edit_name').fill(editedName);
+    await editModal.locator('#edit_username').fill(editedUsername);
     await editModal.locator('#edit_role').selectOption('staff');
     await editModal.locator('#edit_department_tech').selectOption(`${fixture.department_id}|0`);
     await editModal.locator('#edit_tech_select').selectOption(String(fixture.technology_id));
@@ -122,8 +128,17 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     await openRowAction(page, editedName, 'reset-password');
     const resetModal = page.locator('#resetPasswordModal');
     await expect(resetModal).toBeVisible({ timeout: 10000 });
+    await expect(resetModal.locator('#reset_mode_link')).toBeChecked();
+    await resetModal.locator('label[for="reset_mode_direct"]').click();
+    await expect(resetModal.locator('#directPasswordFields')).toBeVisible();
+    await resetModal.locator('#staff_new_password').fill(`E2E_Direct_${suffix}!`);
+    await resetModal.locator('#staff_confirm_password').fill(`E2E_Direct_${suffix}!`);
+    await expect(resetModal.locator('#resetPasswordSubmit')).toHaveText('Set New Password');
     await resetModal.locator('button[type="submit"]').click();
     await expect(passwordModal).toBeVisible({ timeout: 15000 });
+    await expect(passwordModal.locator('#pwdModalTitle')).toHaveText('Password Updated');
+    await expect(passwordModal.locator('#pwdModalDesc')).toContainText('older reset links are no longer valid');
+    await expect(passwordModal.locator('#pwdResultTitle')).toHaveCount(0);
     await assertStillOnStaffManagement(page);
     await page.locator('#pwdModalCloseBtn').click();
     await assertStillOnStaffManagement(page);

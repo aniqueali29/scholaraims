@@ -612,8 +612,8 @@ try {
     $publicMethods  = $rcFee->getMethods(ReflectionMethod::IS_PUBLIC);
     $privateMethods = $rcFee->getMethods(ReflectionMethod::IS_PRIVATE);
 
-    p210_assert(count($publicMethods) === 87, "FeeService maintains STRICTLY 87 public methods (Actual: " . count($publicMethods) . ")");
-    p210_assert(count($allMethods) === 90, "FeeService maintains STRICTLY 90 total methods (Actual: " . count($allMethods) . ")");
+    p210_assert(count($publicMethods) === 89, "FeeService maintains STRICTLY 89 public methods (Actual: " . count($publicMethods) . ")");
+    p210_assert(count($allMethods) === 92, "FeeService maintains STRICTLY 92 total methods (Actual: " . count($allMethods) . ")");
     p210_assert(count($privateMethods) === 3, "FeeService defines STRICTLY 3 private methods (Actual: " . count($privateMethods) . ")");
 
     $expectedPrivate = ['allocateInvoiceDiscountToItems', 'calculateConcessionAmount', 'getActiveConcessionPolicyForPlan'];

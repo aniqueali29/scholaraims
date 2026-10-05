@@ -41,12 +41,6 @@ $roleLabel  = ucfirst(str_replace('_', ' ', $user['role'] ?? 'Staff'));
                     </span>
                 <?php endif; ?>
 
-                <?php if (!empty($user['dept_name'])): ?>
-                    <span class="sp-hero-chip">
-                        <i class="fas fa-building-columns"></i> <?= htmlspecialchars($user['dept_name']) ?>
-                    </span>
-                <?php endif; ?>
-
                 <span class="sp-hero-chip">
                     <i class="fas fa-calendar-alt"></i> Member since <?= htmlspecialchars($joinedDate) ?>
                 </span>

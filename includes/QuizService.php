@@ -10,6 +10,7 @@
 require_once __DIR__ . '/SecurityHelper.php';
 require_once __DIR__ . '/app_context.php';
 require_once __DIR__ . '/StudentNotificationService.php';
+require_once __DIR__ . '/AcademicClassService.php';
 
 class QuizService {
     private mysqli $conn;
@@ -214,6 +215,10 @@ class QuizService {
             if ($class_name === '' || $title === '' || $subject_id <= 0 || $duration < 1 || $duration > 480 || $passing_percentage < 1 || $passing_percentage > 100 || strtotime($end_time) <= strtotime($start_time)) {
                 throw new Exception('Invalid quiz details.');
             }
+            $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($class_name);
+            if (!$classResolution['valid']) throw new Exception($classResolution['message']);
+            $class_name = $classResolution['class_name'];
+            $quizData['class_name'] = $class_name;
             if (!$edit_id && strtotime($start_time) <= time()) {
                 throw new Exception('Quiz start time must be in the future.');
             }
@@ -885,6 +890,9 @@ class QuizService {
      * Retrieve active class names for institution
      */
     public function getClasses(): array {
+        $configured = (new AcademicClassService($this->conn, $this->institution_id))->getActiveClasses();
+        if ($configured) return array_column($configured, 'class_name');
+
         $classes = [];
         $stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active'");
         if ($stmt) {
@@ -917,6 +925,9 @@ class QuizService {
         $departmentId = !empty($data['department_id']) ? (int)$data['department_id'] : null;
         $technologyId = !empty($data['technology_id']) ? (int)$data['technology_id'] : null;
         if ($className === '') return ['success' => false, 'message' => 'Select a class first.'];
+        $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($className);
+        if (!$classResolution['valid']) return ['success' => false, 'message' => $classResolution['message']];
+        $className = $classResolution['class_name'];
 
         if ($technologyId) {
             $stmt = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? AND (? IS NULL OR d.id = ?) LIMIT 1');
@@ -1096,6 +1107,9 @@ class QuizService {
      * Get distinct active class names for filter dropdowns.
      */
     public function getActiveClassNames(): array {
+        $configured = (new AcademicClassService($this->conn, $this->institution_id))->getActiveClasses();
+        if ($configured) return array_column($configured, 'class_name');
+
         $classes = [];
         $stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active' ORDER BY class_name ASC");
         if ($stmt) {

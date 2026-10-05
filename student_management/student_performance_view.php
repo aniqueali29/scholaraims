@@ -11,9 +11,6 @@ include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/PerformanceService.php');
 require_once('../includes/AttachmentService.php');
-require_once('../includes/StudentService.php');
-require_once('../includes/DepartmentService.php');
-require_once('../includes/LifecycleFeature.php');
 
 $isAjax = isset($_GET['ajax']);
 
@@ -62,27 +59,6 @@ if (!$dossier) {
     }
     die("Student record error.");
 }
-
-// 4b. Shared student edit modal options
-$active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
-$inst_tz_name = $institution['timezone'] ?? 'Asia/Karachi';
-try {
-    $inst_tz = new DateTimeZone($inst_tz_name);
-} catch (Exception $e) {
-    $inst_tz = new DateTimeZone('Asia/Karachi');
-}
-$user_role = strtolower($_SESSION['role'] ?? '');
-$user_id = (int)($_SESSION['user_id'] ?? 0);
-$is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator'], true);
-$user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
-$user_tech_id = !empty($user_tech_ids) ? (int)$user_tech_ids[0] : 0;
-$studentService = new StudentService($conn, $institution_id, $active_session_id, $inst_tz);
-$filterOptions = $studentService->getFilterOptions($user_tech_ids, $is_restricted_role);
-$all_technologies = $filterOptions['technologies'] ?? [];
-$all_departments = $filterOptions['departments'] ?? [];
-$all_fee_plans = $filterOptions['fee_plans'] ?? [];
-$sessions = $filterOptions['sessions'] ?? [];
-$lifecycleAvailable = LifecycleFeature::isAvailable($conn);
 
 // 5. Resolve Return Context
 $back_module = 'students.php';

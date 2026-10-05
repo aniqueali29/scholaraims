@@ -9,19 +9,45 @@
  *   class_name         = '1st'
  *   section            = 'A'
  *   attendance_pct     = '80%' (8 of 10 days)
- *   pending_homework   = 'E2E Quantum Physics Assignment'
- *   active_quiz        = 'E2E Midterm Quiz 2026'
- *   fee_invoice        = 'Spring Term Tuition Fee 2026' (Rs. 5,500)
- *   announcement       = 'E2E Campus Spring Festival Announcement'
+ *   pending_homework   = 'E2E_TEST_STUDENT_DASHBOARD_HOMEWORK'
+ *   active_quiz        = 'E2E_TEST_STUDENT_DASHBOARD_QUIZ'
+ *   fee_invoice        = 'E2E_TEST_Student_Tuition' (Rs. 5,500)
+ *   announcement       = 'E2E_TEST_STUDENT_DASHBOARD_ANNOUNCEMENT'
  */
 'use strict';
 const { test, expect } = require('@playwright/test');
+const { execFileSync } = require('child_process');
+const path = require('path');
 const { ErrorMonitor } = require('../helpers/error-monitor');
 const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
 
 const credentials = getTestCredentials();
+const fixtureScript = path.resolve(__dirname, '../setup_e2e_student_fixtures.php');
+const phpBinary = process.env.PHP_BINARY || 'C:\\xampp\\php\\php.exe';
+const fixturePrefix = 'E2E_TEST_STUDENT_DASHBOARD';
+
+function runFixture(action) {
+  const output = execFileSync(
+    phpBinary,
+    [fixtureScript, action, credentials.student.email, fixturePrefix],
+    { encoding: 'utf8' }
+  ).trim();
+  const result = JSON.parse(output);
+  if (result.status !== 'success') {
+    throw new Error(`Student fixture ${action} failed: ${output}`);
+  }
+  return result;
+}
 
 test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', () => {
+
+  test.beforeAll(() => {
+    runFixture('setup');
+  });
+
+  test.afterAll(() => {
+    runFixture('cleanup');
+  });
 
   test.beforeEach(async ({ page }) => {
     if (!credentials.student?.email || !credentials.student?.password) {
@@ -224,7 +250,7 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     const hwCard = page.locator('.m-card').filter({ hasText: 'Pending Assignments' }).first();
     await expect(hwCard).toBeVisible();
 
-    await expect(hwCard).toContainText('E2E Quantum Physics Assignment');
+    await expect(hwCard).toContainText('E2E_TEST_STUDENT_DASHBOARD_HOMEWORK');
     await expect(hwCard.locator('button').filter({ hasText: 'Solve Now' })).toBeVisible();
   });
 
@@ -261,7 +287,7 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
     const noticeCard = page.locator('.m-card').filter({ hasText: 'Notice Board' }).first();
     await expect(noticeCard).toBeVisible();
 
-    await expect(noticeCard).toContainText('E2E Campus Spring Festival Announcement');
+    await expect(noticeCard).toContainText('E2E_TEST_STUDENT_DASHBOARD_ANNOUNCEMENT');
   });
 
   // ──────────────────────────────────────────────────────────────────────────

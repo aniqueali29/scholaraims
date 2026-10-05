@@ -33,9 +33,10 @@ test.describe('Lifecycle pending shift transfer modal', () => {
     const errorMonitor = new ErrorMonitor(page);
     await new AuthHelper(page).login(credentials.admin.email, credentials.admin.password);
 
-    await page.goto(`student_management/students.php?search_roll=${encodeURIComponent(fixture.roll)}`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`student_management/students.php?context=admission&search_roll=${encodeURIComponent(fixture.roll)}`, { waitUntil: 'domcontentloaded' });
     await page.waitForLoadState('networkidle').catch(() => {});
 
+    await page.locator(`#studentActionsMenu${fixture.studentId}`).click();
     const lifecycleButton = page.locator(`.js-btn-lifecycle[data-student-id="${fixture.studentId}"]`).first();
     await expect(lifecycleButton).toBeVisible({ timeout: 10000 });
     await lifecycleButton.click();

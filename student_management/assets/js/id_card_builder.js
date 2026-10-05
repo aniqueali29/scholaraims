@@ -117,6 +117,11 @@
         if (el) el.classList.toggle('is-hidden', !visible);
     }
 
+    function setText(id, value) {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value || '';
+    }
+
     function safeColor(value, fallback) {
         return /^#[a-f0-9]{3}([a-f0-9]{3})?$/i.test(value || '') ? value : fallback;
     }
@@ -141,6 +146,9 @@
             #pvLogoBox i{color:${values.headerBg}}
             #pvCardFront{background:${values.cardBg};border:${border}}
             #pvCardBack{border:${border}}
+            .pv-scale-box,#pvCardContainer,.pv-side{width:${values.cardWidth}px;height:${values.cardHeight}px}
+            .pv-wrapper{--card-preview-height:${values.cardHeight}px;--card-preview-68:${Math.ceil(values.cardHeight * 0.68 + 26)}px;--card-preview-58:${Math.ceil(values.cardHeight * 0.58 + 22)}px;--card-preview-48:${Math.ceil(values.cardHeight * 0.48 + 20)}px;--card-preview-42:${Math.ceil(values.cardHeight * 0.42 + 20)}px}
+            #pvWatermark{width:${values.watermarkSize}px;height:${values.watermarkSize}px;opacity:${values.watermarkOpacity / 100}}
             #backHdr{color:${values.headerBg};border-color:${values.headerBg}}
             .back-contact-phone{color:${values.headerBg}}
             #backFoot{background:${values.backFooterBg}}
@@ -194,7 +202,6 @@
         const pvCardBack = document.getElementById('pvCardBack');
         const pvHeader = document.getElementById('pvHeader');
         const pvTitle = document.getElementById('pvTitle');
-        const pvValidLabel = document.getElementById('pvValidLabel');
         const pvFooter = document.getElementById('pvFooter');
         const pvSig = document.getElementById('pvSig');
         const pvPhotoCol = document.getElementById('pvPhotoCol');
@@ -208,11 +215,13 @@
         setVisible(pvPhotoCol, !!fd.get('show_photo'));
         setVisible(pvQrCol, !!fd.get('show_qr'));
         setVisible(pvLogoBox, !!fd.get('show_logo'));
-        setVisible(pvWatermark, !!fd.get('show_logo'));
+        setVisible(pvWatermark, !!fd.get('show_logo') && !!fd.get('show_watermark'));
 
         setVisible(document.getElementById('pvRollRow'), !!fd.get('show_roll'));
+        setVisible(document.getElementById('pvFatherRow'), !!fd.get('show_father_name'));
         setVisible(document.getElementById('pvDeptRow'), !!fd.get('show_department'));
         setVisible(document.getElementById('pvProgRow'), !!fd.get('show_program'));
+        setVisible(document.getElementById('pvSessionRow'), !!fd.get('show_front_session'));
 
         // Logo Swap
         const logoImg = document.getElementById('pvLogoImg');
@@ -226,37 +235,50 @@
 
         // Text Front
         if (pvTitle) pvTitle.innerText = fd.get('card_title') || '';
-        if (pvValidLabel) pvValidLabel.innerText = fd.get('validity_label') || '';
         if (pvFooter) pvFooter.innerText = fd.get('footer_text') || '';
         if (pvSig) pvSig.innerText = fd.get('signature_label') || '';
+        setText('pvRollLabel', fd.get('roll_label'));
+        setText('pvFatherLabel', fd.get('father_label'));
+        setText('pvProgramGroupLabel', fd.get('program_group_label'));
+        setText('pvTechnologyLabel', fd.get('technology_label'));
+        setText('pvSessionLabel', fd.get('session_label'));
 
         // Text Back
         const pvBackTerms = document.getElementById('pvBackTerms');
         if (pvBackTerms) pvBackTerms.innerText = fd.get('back_terms') || '';
-        setVisible(document.getElementById('pvBackSessRow'), !!fd.get('show_back_session'));
+        setText('backHdr', fd.get('back_details_heading'));
+        setText('pvIssueDateLabel', fd.get('issue_date_label'));
+        setText('pvValidLabel', fd.get('validity_label'));
+        setText('pvAddressLabel', fd.get('address_label'));
+        setText('pvStudentPhoneLabel', fd.get('student_phone_label'));
+        setText('pvParentPhoneLabel', fd.get('parent_phone_label'));
+        setText('pvTermsHeading', fd.get('terms_heading'));
+        setText('pvWebsiteLabel', fd.get('website_label'));
+        setText('pvWebsiteText', fd.get('website_text'));
+        setText('pvCollegeNoLabel', fd.get('college_no_label'));
+        setText('pvCollegeNoText', fd.get('college_no_text'));
 
         // Dynamic Expiry Calculation for Preview
-        const expMonths = parseInt(fd.get('expiry_months') || 24);
+        const expMonths = parseInt(fd.get('expiry_months') || 12);
         const issueDate = new Date();
         const expiryDate = new Date();
         expiryDate.setMonth(issueDate.getMonth() + expMonths);
 
         const formatDate = (date) => {
-            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-            return months[date.getMonth()] + ' ' + date.getDate() + ', ' + date.getFullYear();
+            return String(date.getMonth() + 1).padStart(2, '0') + '/' + date.getFullYear();
         };
-
-        const pvBackDateRow = document.getElementById('pvBackDateRow');
-        if (pvBackDateRow) {
-            pvBackDateRow.innerHTML = `Issued: ${formatDate(issueDate)} | Expires: ${formatDate(expiryDate)}`;
-        }
+        setText('pvIssueDateValue', formatDate(issueDate));
+        setText('pvValidDateValue', formatDate(expiryDate));
 
         setVisible(document.getElementById('pvBackDateRow'), !!fd.get('show_back_dates'));
         setVisible(document.getElementById('pvBackAddrRow'), !!fd.get('show_back_address'));
-        setVisible(document.getElementById('pvBackPhone'), !!fd.get('show_back_phone'));
-        setVisible(document.getElementById('pvBackFeesRow'), !!fd.get('show_back_fees'));
+        const showStudentPhone = !!fd.get('show_student_phone');
+        const showParentPhone = !!fd.get('show_parent_phone');
+        setVisible(document.getElementById('pvBackPhone'), showStudentPhone || showParentPhone);
+        setVisible(document.getElementById('pvStudentPhoneBlock'), showStudentPhone);
+        setVisible(document.getElementById('pvParentPhoneBlock'), showParentPhone);
         const feeFilterCont = document.getElementById('feeFilterContainer');
-        setVisible(feeFilterCont, !!fd.get('show_back_fees'));
+        setVisible(feeFilterCont, false);
 
         const pvBackFooterText = document.getElementById('pvBackFooterText');
         if (pvBackFooterText) pvBackFooterText.innerText = fd.get('back_footer_text') || '';
@@ -274,6 +296,10 @@
             backFooterBg: safeColor(fd.get('back_footer_bg_color'), '#1e3a8a'),
             backFooterText: safeColor(fd.get('back_footer_text_color'), '#ffffff'),
             signatureHeight: Math.max(10, Math.min(100, parseInt(fd.get('signature_height') || 30, 10))),
+            watermarkSize: Math.max(80, Math.min(220, parseInt(fd.get('watermark_size') || 145, 10))),
+            watermarkOpacity: Math.max(1, Math.min(20, parseInt(fd.get('watermark_opacity') || 12, 10))),
+            cardHeight: Math.max(320, Math.min(480, parseInt(fd.get('card_height') || 358, 10))),
+            cardWidth: Math.max(440, Math.min(600, parseInt(fd.get('card_width') || 480, 10))),
             showBorder: !!fd.get('show_border'),
             showLogoBg: !!fd.get('show_logo_bg')
         });
@@ -314,6 +340,22 @@
         if (target.name === 'signature_height') {
             const sigHVal = document.getElementById('sigHVal');
             if (sigHVal) sigHVal.innerText = target.value + 'px';
+        }
+        if (target.name === 'watermark_size') {
+            const value = document.getElementById('watermarkSizeVal');
+            if (value) value.innerText = target.value + 'px';
+        }
+        if (target.name === 'watermark_opacity') {
+            const value = document.getElementById('watermarkOpacityVal');
+            if (value) value.innerText = target.value + '%';
+        }
+        if (target.name === 'card_height') {
+            const value = document.getElementById('cardHeightVal');
+            if (value) value.innerText = target.value + 'px';
+        }
+        if (target.name === 'card_width') {
+            const value = document.getElementById('cardWidthVal');
+            if (value) value.innerText = target.value + 'px';
         }
 
         if (target.type === 'color') {
@@ -377,6 +419,18 @@
         const sigHVal = document.getElementById('sigHVal');
         const sigRange = form.querySelector('[name="signature_height"]');
         if (sigHVal && sigRange) sigHVal.innerText = sigRange.value + 'px';
+        const watermarkSize = form.querySelector('[name="watermark_size"]');
+        const watermarkOpacity = form.querySelector('[name="watermark_opacity"]');
+        const watermarkSizeVal = document.getElementById('watermarkSizeVal');
+        const watermarkOpacityVal = document.getElementById('watermarkOpacityVal');
+        const cardHeight = form.querySelector('[name="card_height"]');
+        const cardHeightVal = document.getElementById('cardHeightVal');
+        const cardWidth = form.querySelector('[name="card_width"]');
+        const cardWidthVal = document.getElementById('cardWidthVal');
+        if (watermarkSize && watermarkSizeVal) watermarkSizeVal.innerText = watermarkSize.value + 'px';
+        if (watermarkOpacity && watermarkOpacityVal) watermarkOpacityVal.innerText = watermarkOpacity.value + '%';
+        if (cardHeight && cardHeightVal) cardHeightVal.innerText = cardHeight.value + 'px';
+        if (cardWidth && cardWidthVal) cardWidthVal.innerText = cardWidth.value + 'px';
 
         updatePreview();
     });

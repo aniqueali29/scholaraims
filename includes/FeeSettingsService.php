@@ -64,6 +64,8 @@ class FeeSettingsService {
             'late_fee_apply_on_print' => 0,
             'admission_collect_form_vouchers_enabled' => 1,
             'admission_collect_shift_transfer_enabled' => 1,
+            'provisional_admission_enabled' => 1,
+            'provisional_seat_hold_hours' => 72,
         ];
         $stmt = $this->conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
         $stmt->bind_param("i", $this->institutionId);
@@ -99,7 +101,7 @@ class FeeSettingsService {
         }
 
         $gasRow = [];
-        $gasStmt = $this->conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
+        $gasStmt = $this->conn->prepare("SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, provisional_admission_enabled, provisional_seat_hold_hours FROM global_attendance_settings WHERE institution_id = ?");
         if ($gasStmt) {
             $gasStmt->bind_param("i", $this->institutionId);
             $gasStmt->execute();
@@ -134,6 +136,12 @@ class FeeSettingsService {
         $admission_collect_shift_transfer_enabled = array_key_exists('admission_collect_shift_transfer_enabled', $params)
             ? (int)(bool)$params['admission_collect_shift_transfer_enabled']
             : (int)($gasRow['admission_collect_shift_transfer_enabled'] ?? 1);
+        $provisional_admission_enabled = array_key_exists('provisional_admission_enabled', $params)
+            ? (int)(bool)$params['provisional_admission_enabled']
+            : (int)($gasRow['provisional_admission_enabled'] ?? 1);
+        $provisional_seat_hold_hours = array_key_exists('provisional_seat_hold_hours', $params)
+            ? max(1, min(720, (int)$params['provisional_seat_hold_hours']))
+            : max(1, min(720, (int)($gasRow['provisional_seat_hold_hours'] ?? 72)));
 
         $bank_name = array_key_exists('bank_name', $params) ? trim((string)$params['bank_name']) : ($instRow['bank_name'] ?? '');
         $account_title = array_key_exists('account_title', $params) ? trim((string)$params['account_title']) : ($instRow['account_title'] ?? '');
@@ -161,7 +169,7 @@ class FeeSettingsService {
             : (float)($instRow['lifecycle_shift_transfer_fee'] ?? 3000.00);
         $tech_transfer_fee = array_key_exists('lifecycle_technology_transfer_fee', $params)
             ? max(0, floatval($params['lifecycle_technology_transfer_fee']))
-            : (float)($instRow['lifecycle_technology_transfer_fee'] ?? 0.00);
+            : (float)($instRow['lifecycle_technology_transfer_fee'] ?? 3000.00);
 
         // Logo upload handling
         $voucher_logo_url = null;
@@ -194,13 +202,13 @@ class FeeSettingsService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, late_fee_enabled=?, late_fee_apply_on_print=?, admission_collect_form_vouchers_enabled=?, admission_collect_shift_transfer_enabled=? WHERE institution_id=?");
-                $upd->bind_param("isissdiiiiii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, late_fee_enabled=?, late_fee_apply_on_print=?, admission_collect_form_vouchers_enabled=?, admission_collect_shift_transfer_enabled=?, provisional_admission_enabled=?, provisional_seat_hold_hours=? WHERE institution_id=?");
+                $upd->bind_param("isissdiiiiiiii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("iisissdiiiii", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, provisional_admission_enabled, provisional_seat_hold_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("iisissdiiiiiii", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours);
                 $ins->execute();
                 $ins->close();
             }
@@ -285,6 +293,7 @@ class FeeSettingsService {
      * Updates ONLY challan print columns and late fee penalty rules without touching banking details or SMS configuration.
      */
     public function saveChallanPrintSettings(array $params): array {
+        $currentSettings = $this->getFinanceSettings();
         $challan_instructions = trim($params['challan_instructions'] ?? $params['challan_notes'] ?? '');
         $challan_copy_labels = trim($params['challan_copy_labels'] ?? "Bank Copy\nOffice Copy\nStudent/Cust File Copy\nStudent/Customer Copy");
         $challan_line_padding = isset($params['challan_line_padding']) ? max(0, min(20, intval($params['challan_line_padding']))) : 1;
@@ -300,6 +309,12 @@ class FeeSettingsService {
         $late_fee_apply_on_print = !empty($params['late_fee_apply_on_print']) ? 1 : 0;
         $admission_collect_form_vouchers_enabled = !empty($params['admission_collect_form_vouchers_enabled']) ? 1 : 0;
         $admission_collect_shift_transfer_enabled = !empty($params['admission_collect_shift_transfer_enabled']) ? 1 : 0;
+        $provisional_admission_enabled = array_key_exists('provisional_admission_enabled', $params)
+            ? (int)(bool)$params['provisional_admission_enabled']
+            : (int)($currentSettings['provisional_admission_enabled'] ?? 1);
+        $provisional_seat_hold_hours = array_key_exists('provisional_seat_hold_hours', $params)
+            ? max(1, min(720, (int)$params['provisional_seat_hold_hours']))
+            : max(1, min(720, (int)($currentSettings['provisional_seat_hold_hours'] ?? 72)));
 
         $this->conn->begin_transaction();
         try {
@@ -313,13 +328,13 @@ class FeeSettingsService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ?, admission_collect_form_vouchers_enabled = ?, admission_collect_shift_transfer_enabled = ? WHERE institution_id = ?");
-                $upd->bind_param("sdiiiiii", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ?, admission_collect_form_vouchers_enabled = ?, admission_collect_shift_transfer_enabled = ?, provisional_admission_enabled = ?, provisional_seat_hold_hours = ? WHERE institution_id = ?");
+                $upd->bind_param("sdiiiiiiii", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("isdiiiii", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, provisional_admission_enabled, provisional_seat_hold_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("isdiiiiiii", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours);
                 $ins->execute();
                 $ins->close();
             }
@@ -348,14 +363,14 @@ class FeeSettingsService {
     public function getLifecycleTransferFees(): array {
         $stmt = $this->conn->prepare("SELECT lifecycle_shift_transfer_fee, lifecycle_technology_transfer_fee FROM institutions WHERE id = ?");
         if (!$stmt) {
-            return ['shift_transfer_fee' => 3000.00, 'technology_transfer_fee' => 0.00];
+            return ['shift_transfer_fee' => 3000.00, 'technology_transfer_fee' => 3000.00];
         }
         $stmt->bind_param("i", $this->institutionId);
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc() ?: [];
         $stmt->close();
         $shiftFallback = isset($row['lifecycle_shift_transfer_fee']) ? (float)$row['lifecycle_shift_transfer_fee'] : 3000.00;
-        $techFallback = isset($row['lifecycle_technology_transfer_fee']) ? (float)$row['lifecycle_technology_transfer_fee'] : 0.00;
+        $techFallback = isset($row['lifecycle_technology_transfer_fee']) ? (float)$row['lifecycle_technology_transfer_fee'] : 3000.00;
 
         require_once __DIR__ . '/FeeCatalogService.php';
         $catalog = new FeeCatalogService($this->conn, $this->institutionId);

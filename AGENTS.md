@@ -12,6 +12,9 @@
 | **[AGENTS.md](file:///c:/xampp/htdocs/scholaraims/AGENTS.md)** | **Mandatory entry point**: Core development rules, constraints, and baseline standards. |
 | **[docs/PROJECT_CONTEXT.md](file:///c:/xampp/htdocs/scholaraims/docs/PROJECT_CONTEXT.md)** | **Architecture & System Model**: Product status, tenant isolation, services, licensing, and security baseline. |
 | **[docs/DEVELOPMENT_WORKFLOW.md](file:///c:/xampp/htdocs/scholaraims/docs/DEVELOPMENT_WORKFLOW.md)** | **Implementation Standard**: Step-by-step feature protocol, migrations, testing tiers, and reporting format. |
+| **[email_issues.md](file:///c:/xampp/htdocs/scholaraims/email_issues.md)** | **Mandatory Email Standard**: Active email issue register, centralized delivery flow, prohibited bypasses, and required tests for every email-related change. |
+| **[sms_issues.md](file:///c:/xampp/htdocs/scholaraims/sms_issues.md)** | **Mandatory SMS/WhatsApp Standard**: Active messaging issue register, centralized outbox flow, gateway security, delivery lifecycle, and required tests. |
+| **[communication_issues.md](file:///c:/xampp/htdocs/scholaraims/communication_issues.md)** | **Mandatory Unified Communication Standard**: Cross-channel authorization, privacy, lifecycle, queue, provider, monitoring, and deployment issue register with remediation guidance. |
 | **[issue.md](file:///c:/xampp/htdocs/scholaraims/issue.md)** | **Actionable Issue Tracker**: Current active bug/enhancement backlog (resolved items remain historical). |
 | **[security.md](file:///c:/xampp/htdocs/scholaraims/security.md)** | **Security Reference**: Detailed threat model, cryptographic standards, upload validation, and audit history. |
 | **[optimized.md](file:///c:/xampp/htdocs/scholaraims/optimized.md)** | **Modular Architecture Reference**: Domain service layer breakdown, database indexing, and query optimizations. |
@@ -73,3 +76,43 @@ Production Package (dist/scholaraims-v{VERSION}-production.zip)
 ### 7. Stable Baseline Rule
 - When asked to build a new feature, do **not** restart modernization, refactor unrelated modules, or declare the project finished.
 - Implement the requested feature cleanly on top of the verified baseline, run proportional tests, and update the baseline safely.
+
+### 8. Mandatory Email Delivery Standard
+- Before adding or changing an email service, sender, template, notification, queue,
+  worker, scheduled task, or provider integration, read and follow `email_issues.md`.
+- All application email must use the centralized delivery policy and respect System
+  Email Mode. Feature code must not call SMTP/provider transports or queue storage directly.
+- GUI-installed portals store installation email transport settings in protected global
+  settings, editable only by the installer-created `super_admin`; credentials must be
+  encrypted with `APP_KEY` and never redisplayed or logged. `MAIL_CONFIG_LOCKED=true`
+  reserves transport configuration for managed deployment environments.
+- Email work is incomplete until tenant scope, transactional outbox behavior, delivery
+  states, secret redaction, worker operation, retry policy, and the mandatory email test
+  matrix are verified.
+
+### 9. Mandatory SMS and WhatsApp Delivery Standard
+- Before adding or changing an SMS/WhatsApp sender, template, queue producer, worker,
+  scheduled task, gateway, callback, report, or messaging setting, read and follow
+  `sms_issues.md`.
+- All SMS and WhatsApp messages must use the centralized messaging policy and durable
+  outbox. Feature code must not write `sms_queue`, call Twilio/SMS Gate directly, or
+  trigger queue processing from browser workflows.
+- Messaging work is incomplete until tenant scope, event toggles, consent/suppression,
+  E.164 normalization, idempotency, atomic claims, retry/dead-letter behavior, provider
+  acceptance versus final delivery, secret redaction, autonomous worker operation,
+  retention, and the mandatory messaging test matrix are verified.
+
+### 10. Mandatory Unified Communication Standard
+- Before changing any cross-channel composer, recipient search, notification, monitor,
+  provider callback, queue worker, scheduler, or shared communication UI, read and follow
+  `communication_issues.md` together with the relevant channel-specific register.
+- Monitoring permissions are read-only. Sending, retrying, canceling, redacting,
+  configuring credentials, and running live provider tests require separate explicit
+  permissions enforced by the server.
+- Contact data is returned only to roles with an explicit business need. Shared search
+  endpoints must not expose phone or email fields merely because a role can find a student.
+- Provider acceptance is never reported as final delivery. Cross-channel status names,
+  health indicators, retries, and reports must preserve the full delivery lifecycle.
+- Communication work is incomplete until authorization, tenant scope, CSRF, throttling,
+  idempotency, immutable dispatch identity, autonomous workers, provider reconciliation,
+  secret redaction, and proportional regression tests are verified.

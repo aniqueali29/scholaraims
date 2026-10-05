@@ -34,6 +34,9 @@
                         <option value="coordinator">Coordinator (Academic / Program Coordinator)</option>
                         <option value="accountant">Accountant (Finance & Fee Accounts)</option>
                         <option value="operator">Operator (Data Entry / Admission Records)</option>
+                        <option value="admission_officer">Admissions Officer</option>
+                        <option value="admissions_hod">Head of Admissions</option>
+                        <option value="finance_hod">Head of Finance</option>
                         <option value="admin">Admin (Institutional Administrator)</option>
                         <option value="principal">Principal (Executive Head)</option>
                         <?php if (!empty($roles)): ?>

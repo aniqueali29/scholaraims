@@ -1749,4 +1749,23 @@ window.FinanceModule = window.FinanceModule || {};
             document.getElementById('invoiceSearch').setSelectionRange(searchVal.length, searchVal.length);
         }
     }
+
+    const autoOpenPaymentId = Number(window.AUTO_OPEN_PAYMENT_INVOICE_ID || 0);
+    if (autoOpenPaymentId > 0) {
+        window.AUTO_OPEN_PAYMENT_INVOICE_ID = 0;
+        const paymentButton = Array.from(document.querySelectorAll('.invoice-btn-pay[data-invoice]')).find(button => {
+            try {
+                return Number(JSON.parse(button.dataset.invoice || '{}').id || 0) === autoOpenPaymentId;
+            } catch (_) {
+                return false;
+            }
+        });
+        if (paymentButton) {
+            try {
+                window.openPaymentModal(JSON.parse(paymentButton.dataset.invoice || '{}'));
+            } catch (_) {
+                if (typeof showToast === 'function') showToast('Unable to open this invoice for payment.', 'error');
+            }
+        }
+    }
 })(window.FinanceModule);

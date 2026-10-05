@@ -68,6 +68,13 @@ try {
     timetable_assert($programBSubjectStmt->execute(), 'Could not create section-scoping subject fixture.');
     $programBSubjectId = (int)$programBSubjectStmt->insert_id;
     $programBSubjectStmt->close();
+    $programBOnlyClass = 'E2E Program B Only ' . $suffix;
+    $programBOnlySubject = 'E2E Program B Exclusive ' . $suffix;
+    $programBOnlyStmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name, section, technology_id) VALUES (?, ?, ?, ?, ?)');
+    $programBOnlyStmt->bind_param('isssi', $firstInstitutionId, $programBOnlySubject, $programBOnlyClass, $sectionB, $technologyIds[1]);
+    timetable_assert($programBOnlyStmt->execute(), 'Could not create program-specific class fixture.');
+    $programBOnlySubjectId = (int)$programBOnlyStmt->insert_id;
+    $programBOnlyStmt->close();
     foreach ([$firstInstitutionId, $secondInstitutionId] as $index => $institutionId) {
         $subjectName = 'E2E Subject ' . $institutionId;
         $subjectStmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name) VALUES (?, ?, ?)');
@@ -87,17 +94,43 @@ try {
         $staffStmt->close();
     }
     $subjectIds[] = $programBSubjectId;
+    $subjectIds[] = $programBOnlySubjectId;
+
+    $scopeSubject = $conn->prepare('UPDATE subjects SET technology_id = ?, section = ? WHERE id = ? AND institution_id = ?');
+    $scopeSubject->bind_param('isii', $technologyIds[0], $sectionA, $subjectIds[0], $firstInstitutionId);
+    timetable_assert($scopeSubject->execute(), 'Could not scope the timetable subject to Program A.');
+    $scopeSubject->close();
+
+    $assignTeacher = $conn->prepare('INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)');
+    $assignTeacher->bind_param('ii', $staffIds[0], $technologyIds[0]);
+    timetable_assert($assignTeacher->execute(), 'Could not assign the timetable teacher to Program A.');
+    $assignTeacher->close();
 
     $service = new TimetableService($conn, $firstInstitutionId, $sessionId);
-    timetable_assert($service->getSectionsForClass($className, false, [], $technologyIds[0]) === ['A'], 'Program A timetable leaked Program B section choices.');
-    timetable_assert($service->getSectionsForClass($className, false, [], $technologyIds[1]) === ['B'], 'Program B timetable omitted its subject section.');
+    $globalSection = 'G-' . substr($suffix, 0, 4);
+    $globalSectionStmt = $conn->prepare('INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, ?, 1)');
+    $globalSectionStmt->bind_param('iss', $firstInstitutionId, $className, $globalSection);
+    timetable_assert($globalSectionStmt->execute(), 'Could not create global section regression fixture.');
+    $globalSectionStmt->close();
+    $globalClass = 'E2E Global Class ' . $suffix;
+    $globalClassResult = $service->createClassSection($globalClass, 'A', 99);
+    timetable_assert(($globalClassResult['status'] ?? '') === 'success', 'Could not create global class regression fixture.');
+    $programASections = $service->getSectionsForClass($className, false, [], $technologyIds[0]);
+    $programBSections = $service->getSectionsForClass($className, false, [], $technologyIds[1]);
+    timetable_assert($programASections === ['A', $globalSection], 'Program A section choices were incorrect: ' . json_encode($programASections));
+    timetable_assert($programBSections === ['B', $globalSection], 'Program B section choices were incorrect: ' . json_encode($programBSections));
+    $programADashboard = $service->getTimetableDashboardData(['technology' => $technologyIds[0]], $staffIds[0], 'super_admin');
+    timetable_assert(in_array($globalClass, $programADashboard['classes'], true), 'Program A class dropdown omitted a globally configured class.');
+    timetable_assert(!in_array($programBOnlyClass, $programADashboard['classes'], true), 'Program A class dropdown leaked a Program B-only class.');
     $teacherOptions = array_map('intval', array_column($service->getFilterOptions()['staff'], 'id'));
     timetable_assert(in_array($staffIds[0], $teacherOptions, true), 'Teacher role was omitted from timetable teacher options.');
     $base = [
         'class_name' => $className,
+        'section' => $sectionA,
         'day' => 'Monday',
         'start_time' => '09:00',
         'end_time' => '10:00',
+        'technology_id' => $technologyIds[0],
     ];
 
     $foreignSubject = $service->saveSlot(0, 'E2E_TEST', $base + ['subject_id' => $subjectIds[1], 'staff_id' => $staffIds[0]]);
@@ -109,6 +142,15 @@ try {
     $unscopedRestricted = $service->saveSlot(0, 'E2E_TEST', $base + ['subject_id' => $subjectIds[0]], true, []);
     timetable_assert(($unscopedRestricted['status'] ?? '') === 'error', 'Restricted user without program access was allowed to save a timetable slot.');
 
+    $foreignSection = $service->saveSlot(0, 'E2E_TEST', array_merge($base, ['section' => $sectionB, 'subject_id' => $subjectIds[0]]));
+    timetable_assert(($foreignSection['status'] ?? '') === 'error', 'Program A accepted a section owned only by Program B.');
+
+    $invalidTime = $service->saveSlot(0, 'E2E_TEST', array_merge($base, ['start_time' => 'tomorrow', 'subject_id' => $subjectIds[0]]));
+    timetable_assert(($invalidTime['status'] ?? '') === 'error', 'A non-clock time passed timetable validation.');
+
+    $previewForeignClass = $service->checkSlotConflicts(array_merge($base, ['class_name' => 'Foreign Class', 'subject_id' => $subjectIds[0]]));
+    timetable_assert(($previewForeignClass['status'] ?? '') === 'error', 'Conflict preview accepted a subject from a different class.');
+
     $defaultTeacher = $conn->prepare('UPDATE subjects SET teacher_id = ? WHERE id = ? AND institution_id = ?');
     $defaultTeacher->bind_param('iii', $staffIds[0], $subjectIds[0], $firstInstitutionId);
     timetable_assert($defaultTeacher->execute(), 'Could not assign the default subject teacher.');
@@ -117,7 +159,8 @@ try {
     $subjectOptions = $service->getFilterOptions()['subjects'];
     $subjectOption = array_values(array_filter($subjectOptions, static fn(array $subject): bool => (int)$subject['id'] === $subjectIds[0]))[0] ?? null;
     timetable_assert((int)($subjectOption['teacher_id'] ?? 0) === $staffIds[0], 'Timetable subject options omitted the default teacher.');
-    timetable_assert($service->getFilterOptions($staffIds[0], 'teacher')['subjects'] === [], 'Restricted user without program access could see timetable subjects.');
+    $assignedSubjects = array_map('intval', array_column($service->getFilterOptions($staffIds[0], 'teacher')['subjects'], 'id'));
+    timetable_assert(in_array($subjectIds[0], $assignedSubjects, true), 'Program-assigned teacher could not see the assigned timetable subject.');
 
     $valid = $service->saveSlot(0, 'E2E_TEST', $base + ['subject_id' => $subjectIds[0]]);
     timetable_assert(($valid['status'] ?? '') === 'success', 'Valid timetable slot failed: ' . ($valid['message'] ?? 'Unknown error'));
@@ -128,6 +171,9 @@ try {
     $savedTeacherId = (int)($savedSlot->get_result()->fetch_assoc()['staff_id'] ?? 0);
     $savedSlot->close();
     timetable_assert($savedTeacherId === $staffIds[0], 'New timetable slot did not inherit the subject default teacher.');
+
+    $archiveScheduled = $service->setSubjectArchiveStatus($subjectIds[0], true, 'E2E_TEST');
+    timetable_assert(($archiveScheduled['status'] ?? '') === 'error', 'A subject used by the current timetable was archived.');
 
     $slotIdStmt = $conn->prepare('SELECT id FROM timetables WHERE institution_id = ? AND subject_id = ? ORDER BY id DESC LIMIT 1');
     $slotIdStmt->bind_param('ii', $firstInstitutionId, $subjectIds[0]);
@@ -168,8 +214,23 @@ try {
         $deleteStudents->bind_param($types, ...$institutionIds);
         $deleteStudents->execute();
         $deleteStudents->close();
+
+        $deleteSections = $conn->prepare("DELETE FROM academic_class_sections WHERE institution_id IN ($placeholders)");
+        $deleteSections->bind_param($types, ...$institutionIds);
+        $deleteSections->execute();
+        $deleteSections->close();
+
+        $deleteClasses = $conn->prepare("DELETE FROM academic_classes WHERE institution_id IN ($placeholders)");
+        $deleteClasses->bind_param($types, ...$institutionIds);
+        $deleteClasses->execute();
+        $deleteClasses->close();
     }
     foreach ($staffIds as $staffId) {
+        $stmt = $conn->prepare('DELETE FROM user_technologies WHERE user_id = ?');
+        $stmt->bind_param('i', $staffId);
+        $stmt->execute();
+        $stmt->close();
+
         $stmt = $conn->prepare('DELETE FROM users WHERE id = ?');
         $stmt->bind_param('i', $staffId);
         $stmt->execute();
@@ -184,6 +245,18 @@ try {
     if ($sessionId > 0) {
         $stmt = $conn->prepare('DELETE FROM academic_sessions WHERE id = ?');
         $stmt->bind_param('i', $sessionId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    foreach ($technologyIds as $technologyId) {
+        $stmt = $conn->prepare('DELETE FROM technologies WHERE id = ?');
+        $stmt->bind_param('i', $technologyId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    if (!empty($departmentId)) {
+        $stmt = $conn->prepare('DELETE FROM departments WHERE id = ?');
+        $stmt->bind_param('i', $departmentId);
         $stmt->execute();
         $stmt->close();
     }

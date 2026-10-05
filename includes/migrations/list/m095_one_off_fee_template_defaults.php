@@ -1,7 +1,7 @@
 <?php
 /**
  * Migration: m095_one_off_fee_template_defaults
- * Seeds admission form and shift transfer fees as normal one-off templates.
+ * Seeds admission form and lifecycle transfer fees as normal one-off templates.
  */
 
 return function(mysqli $conn): bool {
@@ -9,7 +9,7 @@ return function(mysqli $conn): bool {
         return false;
     }
 
-    $institutions = $conn->query("SELECT id, registration_fee, lifecycle_shift_transfer_fee FROM institutions");
+    $institutions = $conn->query("SELECT id, registration_fee, lifecycle_shift_transfer_fee, lifecycle_technology_transfer_fee FROM institutions");
     if (!$institutions) {
         return false;
     }
@@ -42,11 +42,15 @@ return function(mysqli $conn): bool {
         $institutionId = (int)$institution['id'];
         $formFee = max(1.0, (float)($institution['registration_fee'] ?? 1000.00));
         $shiftFee = max(0.0, (float)($institution['lifecycle_shift_transfer_fee'] ?? 3000.00));
+        $technologyFee = max(0.0, (float)($institution['lifecycle_technology_transfer_fee'] ?? 3000.00));
 
         if (!$seedTemplate($institutionId, 'Admission Form Fee', $formFee, 'Admission', 'Default admission form voucher fee')) {
             return false;
         }
         if ($shiftFee > 0 && !$seedTemplate($institutionId, 'Shift Transfer Fee', $shiftFee, 'Transfer', 'Default voucher generated when a student changes shift')) {
+            return false;
+        }
+        if ($technologyFee > 0 && !$seedTemplate($institutionId, 'Technology Transfer Fee', $technologyFee, 'Transfer', 'Default voucher generated when a student changes technology')) {
             return false;
         }
     }

@@ -22,7 +22,7 @@ class AdmissionReportsService {
     public static function statusLabel(string $stage): string {
         return match ($stage) {
             'pending_admission' => 'Form Sold - Pending Admission',
-            'admitted' => 'Admitted',
+            'admitted' => 'Converted to Admission',
             'unpaid' => 'Unpaid',
             'unpaid_due' => 'Unpaid - Due',
             'unpaid_overdue' => 'Overdue / Ghosted',
@@ -43,15 +43,42 @@ class AdmissionReportsService {
         };
     }
 
-    public function build(array $params): array {
-        $todayObj = new DateTime('now', $this->timezone);
-        $dateTo = $this->safeDate((string)($params['date_to'] ?? $todayObj->format('Y-m-d')), $todayObj->format('Y-m-d'));
-        $dateFrom = $this->safeDate((string)($params['date_from'] ?? (new DateTime($dateTo, $this->timezone))->modify('first day of this month')->format('Y-m-d')), $dateTo);
-        if ($dateFrom > $dateTo) {
-            [$dateFrom, $dateTo] = [$dateTo, $dateFrom];
+    public function getFilterOptions(): array {
+        $sessions = [];
+        $stmt = $this->conn->prepare("SELECT id, session_name, is_active FROM academic_sessions WHERE institution_id = ? ORDER BY is_active DESC, session_name DESC");
+        if ($stmt) {
+            $stmt->bind_param('i', $this->institutionId);
+            $stmt->execute();
+            $sessions = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
         }
 
-        $sessionId = (int)($params['session_id'] ?? ($this->activeSessionId ?: 0));
+        $technologies = [];
+        $stmt = $this->conn->prepare("SELECT t.id, t.name FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ? ORDER BY t.name ASC");
+        if ($stmt) {
+            $stmt->bind_param('i', $this->institutionId);
+            $stmt->execute();
+            $technologies = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+        }
+        return ['sessions' => $sessions, 'technologies' => $technologies];
+    }
+
+    public function build(array $params): array {
+        $todayObj = new DateTime('now', $this->timezone);
+        $dateTo = $this->strictDate(
+            (string)($params['date_to'] ?? $todayObj->format('Y-m-d')),
+            'Date To'
+        );
+        $dateFrom = $this->strictDate(
+            (string)($params['date_from'] ?? (new DateTime($dateTo, $this->timezone))->modify('first day of this month')->format('Y-m-d')),
+            'Date From'
+        );
+        if ($dateFrom > $dateTo) {
+            throw new InvalidArgumentException('Date From cannot be after Date To.');
+        }
+
+        $sessionId = (int)($params['session_id'] ?? 0);
         $technologyId = (int)($params['technology_id'] ?? 0);
         $status = trim((string)($params['status'] ?? 'all'));
         $validStatuses = ['all', 'pending_admission', 'admitted', 'unpaid', 'cancelled'];
@@ -183,6 +210,7 @@ class AdmissionReportsService {
                 v.candidate_name,
                 v.father_name,
                 v.phone,
+                v.email,
                 v.amount,
                 v.paid_amount,
                 v.status AS raw_status,
@@ -193,6 +221,8 @@ class AdmissionReportsService {
                 CASE WHEN td.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name,
                 s.roll_no AS linked_roll_no,
                 s.username AS linked_username,
+                s.class_name,
+                s.section,
                 sa.status AS admission_status,
                 CASE
                     WHEN v.status = 'cancelled' THEN 'cancelled'
@@ -217,6 +247,69 @@ class AdmissionReportsService {
             $types . 'i',
             array_merge($binds, [$limit])
         );
+
+        $reservationWhere = [
+            'sa.institution_id = ?',
+            'sa.provisional_reference IS NOT NULL',
+            "sa.status IN ('pending_payment', 'expired')",
+            "(sa.status = 'expired' OR sa.seat_reserved_until <= DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 24 HOUR))",
+        ];
+        $reservationTypes = 'i';
+        $reservationBinds = [$this->institutionId];
+        if ($sessionId > 0) {
+            $reservationWhere[] = 'sa.academic_session_id = ?';
+            $reservationTypes .= 'i';
+            $reservationBinds[] = $sessionId;
+        }
+        if ($technologyId > 0) {
+            $reservationWhere[] = 'sa.technology_id = ?';
+            $reservationTypes .= 'i';
+            $reservationBinds[] = $technologyId;
+        }
+        $reservationAlerts = $this->fetchAll(
+            "SELECT sa.id AS admission_id, sa.student_id, sa.provisional_reference,
+                    sa.status AS admission_status, sa.seat_reserved_until,
+                    s.name AS candidate_name, v.voucher_no, t.name AS program_name,
+                    CASE
+                        WHEN sa.status = 'expired' THEN 'expired'
+                        WHEN sa.seat_reserved_until <= CURRENT_TIMESTAMP
+                         AND EXISTS (
+                            SELECT 1 FROM fee_payments p
+                            WHERE p.institution_id = sa.institution_id
+                              AND p.student_id = sa.student_id
+                              AND p.status = 'captured'
+                         ) THEN 'manual_review'
+                        WHEN sa.seat_reserved_until <= CURRENT_TIMESTAMP THEN 'expired_unprocessed'
+                        ELSE 'expiring'
+                    END AS reservation_state
+             FROM student_admissions sa
+             JOIN students s ON s.id = sa.student_id AND s.institution_id = sa.institution_id
+             LEFT JOIN admission_form_vouchers v ON v.student_id = sa.student_id AND v.institution_id = sa.institution_id
+             LEFT JOIN technologies t ON t.id = sa.technology_id
+             LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = sa.institution_id
+             WHERE " . implode(' AND ', $reservationWhere) . "
+             ORDER BY
+                CASE
+                    WHEN sa.status = 'expired' THEN 1
+                    WHEN sa.seat_reserved_until <= CURRENT_TIMESTAMP THEN 2
+                    ELSE 3
+                END,
+                sa.seat_reserved_until,
+                sa.id",
+            $reservationTypes,
+            $reservationBinds
+        );
+        $reservationCounts = ['expiring' => 0, 'expired' => 0, 'manual_review' => 0];
+        foreach ($reservationAlerts as $alert) {
+            $state = (string)($alert['reservation_state'] ?? '');
+            if ($state === 'expiring') {
+                $reservationCounts['expiring']++;
+            } elseif ($state === 'manual_review') {
+                $reservationCounts['manual_review']++;
+            } else {
+                $reservationCounts['expired']++;
+            }
+        }
 
         $displayFormsIssued = $status === 'all'
             ? (int)($funnelRaw['active_forms_issued'] ?? 0)
@@ -251,12 +344,21 @@ class AdmissionReportsService {
             ],
             'programFunnel' => $programFunnel,
             'actionableLeads' => $actionableLeads,
+            'reservationAlerts' => $reservationAlerts,
+            'reservationCounts' => $reservationCounts,
         ];
     }
 
-    private function safeDate(string $date, string $fallback): string {
-        $dt = DateTime::createFromFormat('Y-m-d', trim($date), $this->timezone);
-        return $dt ? $dt->format('Y-m-d') : $fallback;
+    private function strictDate(string $date, string $label): string {
+        $value = trim($date);
+        $dt = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $this->timezone);
+        $errors = DateTimeImmutable::getLastErrors();
+        $hasErrors = is_array($errors)
+            && ((int)$errors['warning_count'] > 0 || (int)$errors['error_count'] > 0);
+        if (!$dt || $hasErrors || $dt->format('Y-m-d') !== $value) {
+            throw new InvalidArgumentException("{$label} must be a valid date in YYYY-MM-DD format.");
+        }
+        return $value;
     }
 
     private function confirmedExpr(): string {
@@ -275,6 +377,7 @@ class AdmissionReportsService {
                     FROM student_admissions sa2
                     WHERE sa2.institution_id = v.institution_id
                       AND sa2.student_id = v.student_id
+                      AND sa2.academic_session_id = v.session_id
                     ORDER BY CASE sa2.status
                         WHEN 'active' THEN 1
                         WHEN 'frozen' THEN 2

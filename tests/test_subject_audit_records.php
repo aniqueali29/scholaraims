@@ -38,7 +38,6 @@ try {
     $suffix = strtoupper(bin2hex(random_bytes(4)));
     $auditEmail = strtolower($fixturePrefix . $suffix) . '@example.invalid';
     $sourceClass = $fixturePrefix . 'SRC_' . $suffix;
-    $targetClass = $fixturePrefix . 'DST_' . $suffix;
     $importClass = $fixturePrefix . 'CSV_' . $suffix;
     $initialName = $fixturePrefix . 'CREATE_' . $suffix;
     $updatedName = $fixturePrefix . 'UPDATED_' . $suffix;
@@ -81,16 +80,6 @@ try {
     audit_assert($service->setSubjectArchiveStatus($sourceId, true, $auditEmail)['status'] === 'success', 'Archive failed.');
     audit_assert($service->setSubjectArchiveStatus($sourceId, false, $auditEmail)['status'] === 'success', 'Restore failed.');
 
-    $clone = $service->cloneSubjectScope([
-        'source_class' => $sourceClass,
-        'source_section' => '',
-        'source_technology' => $technologyId,
-        'target_class' => $targetClass,
-        'target_section' => '',
-        'target_technology' => $technologyId,
-    ], $auditEmail, false, []);
-    audit_assert($clone['status'] === 'success', $clone['message']);
-
     $csvPath = tempnam(sys_get_temp_dir(), 'sa_subject_audit_');
     audit_assert($csvPath !== false, 'Unable to create import fixture.');
     $csv = "\xEF\xBB\xBFSubject,Code,Class,Section,Program ID,Type,Credit Hours,Weekly Periods,Teacher ID\n";
@@ -106,12 +95,12 @@ try {
     audit_assert($import['status'] === 'success', $import['message']);
 
     $find = $conn->prepare('SELECT id FROM subjects WHERE institution_id = ? AND class_name = ? AND subject_name = ? LIMIT 1');
-    $find->bind_param('iss', $institutionId, $targetClass, $updatedName);
+    $find->bind_param('iss', $institutionId, $importClass, $importName);
     $find->execute();
-    $cloneId = (int)($find->get_result()->fetch_assoc()['id'] ?? 0);
+    $importId = (int)($find->get_result()->fetch_assoc()['id'] ?? 0);
     $find->close();
-    audit_assert($cloneId > 0, 'Cloned subject was not found.');
-    audit_assert($service->deleteSubject($cloneId, $auditEmail)['status'] === 'success', 'Normal deletion failed.');
+    audit_assert($importId > 0, 'Imported subject was not found.');
+    audit_assert($service->deleteSubject($importId, $auditEmail)['status'] === 'success', 'Normal deletion failed.');
     audit_assert($service->forceDeleteSubject($sourceId, $auditEmail)['status'] === 'success', 'Force deletion failed.');
 
     $logs = $conn->prepare('SELECT action, details FROM admin_logs WHERE institution_id = ? AND admin_email = ? ORDER BY id');
@@ -120,7 +109,7 @@ try {
     $records = $logs->get_result()->fetch_all(MYSQLI_ASSOC);
     $logs->close();
     $actions = array_column($records, 'action');
-    foreach (['SUBJECT_ADD', 'SUBJECT_UPDATE', 'SUBJECT_ARCHIVE', 'SUBJECT_RESTORE', 'SUBJECT_CLONE', 'SUBJECT_IMPORT', 'SUBJECT_DELETE', 'SUBJECT_FORCE_DELETE'] as $action) {
+    foreach (['SUBJECT_ADD', 'SUBJECT_UPDATE', 'SUBJECT_ARCHIVE', 'SUBJECT_RESTORE', 'SUBJECT_IMPORT', 'SUBJECT_DELETE', 'SUBJECT_FORCE_DELETE'] as $action) {
         audit_assert(in_array($action, $actions, true), "$action audit record is missing.");
     }
     $updateDetails = array_column(array_filter($records, static fn(array $record): bool => $record['action'] === 'SUBJECT_UPDATE'), 'details');

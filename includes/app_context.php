@@ -478,11 +478,17 @@ function checkPermission($module) {
     // Note: Some modules/actions are core or sub-permissions and shouldn't be blocked if not in the global modules list
     $core_modules = [
         'students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management',
-        'institution_profile', 'audit_logs', 'edit_past_attendance', 'module_management',
+        'institution_profile', 'email_administration', 'audit_logs', 'edit_past_attendance', 'module_management',
+        'attendance_records', 'attendance_scanning', 'attendance_scan_records',
+        'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help',
+        'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
+        'communication_logs', 'roll_number_settings', 'exam_results',
         'student_credentials', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
+        'admission_intake', 'admission_collect_fees', 'admission_reports', 'admission_locations',
         'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
         'transfer_student', 'issue_refund', 'reinstate_admission', 'override_seat_capacity',
-        'promotion_management'
+        'promotion_management', 'dashboard_executive', 'dashboard_faculty',
+        'dashboard_finance', 'dashboard_admissions', 'timetable_manage'
     ];
     if (!in_array($module, $core_modules)) {
         $inst = $GLOBALS['institution'] ?? null;
@@ -504,9 +510,9 @@ function checkPermission($module) {
         }
     }
 
-    // Refresh permissions dynamically to reflect live changes (with 60s TTL)
-    $should_refresh = !isset($_SESSION['permissions']) || empty($_SESSION['perms_refresh_time']) || (time() - $_SESSION['perms_refresh_time'] > 60);
-    if (isset($_SESSION['user_id']) && ($conn instanceof mysqli && !$conn->connect_error) && !isset($GLOBALS['request_perms_refreshed']) && $should_refresh) {
+    // Refresh once per request so an administrator's access changes take effect
+    // on the target account's very next navigation/API request.
+    if (isset($_SESSION['user_id']) && ($conn instanceof mysqli && !$conn->connect_error) && !isset($GLOBALS['request_perms_refreshed'])) {
         $sessInstId = !empty($_SESSION['institution_id']) ? (int)$_SESSION['institution_id'] : 0;
         if ($sessInstId > 0) {
             $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ? AND institution_id = ?");
@@ -529,11 +535,13 @@ function checkPermission($module) {
                 $inst_id = $row['institution_id'];
 
                 // 2025 Standard: Super admins and Institution heads bypass granular checks
-                if (!in_array($_SESSION['role'], ['super_admin', 'owner', 'institution_admin'])) {
+                if (!in_array($_SESSION['role'], ['super_admin', 'owner'])) {
                     
                     // 1. PRIORITY 1: User-Specific Overrides (Granular fine-tuning)
-                    if (!empty($row['permissions'])) {
-                         $_SESSION['permissions'] = explode(',', $row['permissions']);
+                    if ($row['permissions'] !== null) {
+                         // NULL inherits from the role; an empty string is an
+                         // explicit deny-all user override.
+                         $_SESSION['permissions'] = array_values(array_filter(array_map('trim', explode(',', (string)$row['permissions']))));
                     } else {
                         // 2. PRIORITY 2: Centralized Dynamic Roles Table
                         $r_stmt = $conn->prepare("SELECT permissions FROM roles WHERE role_slug = ? AND institution_id = ?");
@@ -568,7 +576,7 @@ function checkPermission($module) {
     $role = $_SESSION['role'];
 
     // Platform Owners & Root Admins Bypass All
-    if (in_array($role, ['super_admin', 'owner', 'institution_admin'])) {
+    if (in_array($role, ['super_admin', 'owner'])) {
         return true;
     }
 

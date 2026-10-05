@@ -10,6 +10,7 @@ require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/sms_helper.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/SmsService.php');
+require_once(__DIR__ . '/../includes/database_rate_limiter.php');
 
 header('Content-Type: application/json');
 
@@ -36,12 +37,27 @@ if (!$institutionCheck['approved']) {
 $institution = $institutionCheck['institution'];
 $GLOBALS['institution'] = $institution;
 
-if (!checkPermission('announcements') && !checkPermission('sms_monitoring')) {
+if (!checkPermission('announcements')) {
     http_response_code(403);
-    exit(json_encode(['status' => 'error', 'message' => 'Messaging permission required']));
+    exit(json_encode(['status' => 'error', 'message' => 'Announcement sending permission required']));
 }
 
 $institution_id = (int)($institution['id'] ?? ($_SESSION['institution_id'] ?? 0));
+
+$rateLimit = (new DatabaseRateLimiter($conn))->check(
+    $institution_id . ':' . (int)($_SESSION['user_id'] ?? 0),
+    'custom_communication_send',
+    20,
+    300
+);
+if (empty($rateLimit['allowed'])) {
+    http_response_code(429);
+    exit(json_encode([
+        'status' => 'error',
+        'message' => 'Too many communication requests. Please wait before trying again.',
+        'retry_after' => (int)($rateLimit['reset_in'] ?? 300),
+    ]));
+}
 
 // Delegate Tag Parsing, Email/SMS Dispatch to Service Layer
 $result = SmsService::sendCustomMessage($conn, $institution_id, $_POST);

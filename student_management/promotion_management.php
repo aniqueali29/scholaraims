@@ -40,7 +40,7 @@ $email = (string)($_SESSION['email'] ?? '');
 $user_role = strtolower((string)($_SESSION['role'] ?? ''));
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 
-$is_admin_role = in_array($user_role, ['admin', 'institution_admin', 'super_admin', 'owner'], true);
+$is_admin_role = in_array($user_role, ['admin', 'super_admin', 'owner'], true);
 $is_restricted_role = !$is_admin_role;
 
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);

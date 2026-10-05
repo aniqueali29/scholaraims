@@ -127,6 +127,9 @@ try {
     test_assert(strpos($qCheck['message'], 'Fee Alert:') !== false, "Message contains formatted fee template");
     test_assert($qCheck['phone_number'] === '+923162439395', "Recipient phone is normalized to +923162439395");
     $createdQueueIds[] = (int)$qCheck['id'];
+    $duplicateNotice = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings);
+    $invoiceQueueCount = (int)$conn->query("SELECT COUNT(*) AS total FROM sms_queue WHERE institution_id={$testInstitutionId} AND business_type='fee_invoice' AND business_id='{$validInvoiceId}'")->fetch_assoc()['total'];
+    test_assert(($duplicateNotice['status'] ?? '') === 'success' && $invoiceQueueCount === 1, 'Repeated fee notice submission is idempotent');
 
     echo "--- Step 6: Testing Attendance Queue Empty-Phone Guard ---\n";
     // Invoke triggerSmsQueue via Reflection to test the guard directly

@@ -19,6 +19,7 @@ $dossierDate = static function (string $key) use ($student): string {
 $dossierLocation = static function () use ($student): string {
     $parts = array_filter([
         trim((string)($student['domicile_province'] ?? '')),
+        trim((string)($student['domicile_city'] ?? '')),
         trim((string)($student['domicile_district'] ?? '')),
         trim((string)($student['domicile_town'] ?? '')),
     ]);
@@ -55,13 +56,14 @@ $printDetailGroups = [
         'Passing Year' => $dossierField('ssc_passing_year'),
         'Marks Obtained' => $dossierField('ssc_marks_obtained'),
         'Total Marks' => $dossierField('ssc_total_marks'),
-        'Grade / Division / %' => $dossierField('ssc_grade'),
+        'Percentage' => $dossierField('ssc_grade'),
+        'Grade' => $dossierField('ssc_letter_grade'),
     ],
 ];
 $printDocChecks = [
     'docs_provisional_certificate' => 'Provisional Certificate',
     'docs_marks_sheet' => 'Marks Sheet',
-    'docs_photographs' => 'Photographs',
+    'docs_photographs' => '4 x Photographs',
     'docs_cnic_bform' => 'CNIC / Form-B',
     'docs_migration_certificate' => 'Migration Certificate',
 ];

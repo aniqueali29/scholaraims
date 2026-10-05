@@ -33,6 +33,7 @@ require_once __DIR__ . '/FeeReportService.php';
 require_once __DIR__ . '/FeeInvoiceService.php';
 require_once __DIR__ . '/FeePaymentService.php';
 require_once __DIR__ . '/FinanceOverviewService.php';
+require_once __DIR__ . '/AcademicClassService.php';
 
 class FeeService {
     private mysqli $conn;
@@ -1032,14 +1033,16 @@ class FeeService {
         }
 
         // Classes List
-        $class_list = [];
-        $c_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name IS NOT NULL AND class_name != '' ORDER BY class_name ASC");
-        if ($c_stmt) {
-            $c_stmt->bind_param("i", $this->institutionId);
-            $c_stmt->execute();
-            $c_res = $c_stmt->get_result();
-            while ($row = $c_res->fetch_assoc()) $class_list[] = $row['class_name'];
-            $c_stmt->close();
+        $configured = (new AcademicClassService($this->conn, $this->institutionId))->getActiveClasses();
+        $class_list = array_column($configured, 'class_name');
+        if (!$class_list) {
+            $c_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name IS NOT NULL AND class_name != '' ORDER BY class_name ASC");
+            if ($c_stmt) {
+                $c_stmt->bind_param('i', $this->institutionId);
+                $c_stmt->execute();
+                $class_list = array_column($c_stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'class_name');
+                $c_stmt->close();
+            }
         }
 
         $expenses = [];
@@ -1181,9 +1184,9 @@ class FeeService {
     // SECTION 9: Financial Reporting (FeeReportService)
     // =========================================================================
 
-    public static function getPaymentReport($connOrInst, $instOrStart = '', $sessionOrEnd = '', string $filter_preset = 'this_month', string $custom_start = '', string $custom_end = '', ?DateTimeZone $inst_tz = null, ?string $boardLabel = null): array
+    public static function getPaymentReport($connOrInst, $instOrStart = '', $sessionOrEnd = '', string $filter_preset = 'this_month', string $custom_start = '', string $custom_end = '', ?DateTimeZone $inst_tz = null, ?string $boardLabel = null, bool $includeLedgerAnalytics = true): array
     {
-        return FeeReportService::getPaymentReport($connOrInst, $instOrStart, $sessionOrEnd, $filter_preset, $custom_start, $custom_end, $inst_tz, $boardLabel);
+        return FeeReportService::getPaymentReport($connOrInst, $instOrStart, $sessionOrEnd, $filter_preset, $custom_start, $custom_end, $inst_tz, $boardLabel, $includeLedgerAnalytics);
     }
 
     /**

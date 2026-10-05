@@ -65,7 +65,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
                   <button type="submit" name="reset_password" class="btn btn-primary w-100 fs-5 mb-4">Update Password</button>
                   <div class="d-flex align-items-center justify-content-center">
-                    <a class="text-primary fw-bold" href="login.php">Back to Login</a>
+                    <a class="text-primary fw-bold" href="<?php echo htmlspecialchars($appBase . 'login', ENT_QUOTES, 'UTF-8'); ?>">Back to Login</a>
                   </div>
                 </form>
               </div>
@@ -93,7 +93,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       setupToggle('#togglePassword1', '#new_password');
       setupToggle('#togglePassword2', '#confirm_password');
       <?php if (!empty($redirectToLogin)): ?>
-      setTimeout(function(){ window.location.href = 'login.php'; }, 2000);
+      setTimeout(function(){ window.location.href = <?php echo json_encode($appBase . 'login'); ?>; }, 2000);
       <?php endif; ?>
   </script>
 </body>

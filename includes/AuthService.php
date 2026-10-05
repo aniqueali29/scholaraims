@@ -11,6 +11,8 @@ if (!defined('SCHOLARAIMS_ROOT')) {
 require_once(__DIR__ . '/SecurityHelper.php');
 require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/EnvLoader.php');
+require_once(__DIR__ . '/RolePermissionCatalog.php');
+require_once(__DIR__ . '/InstitutionService.php');
 
 class AuthService {
     private mysqli $conn;
@@ -309,7 +311,7 @@ class AuthService {
         }
 
         // Staff Lifecycle Guard: Inactive or Left staff cannot log in (evaluated after password to prevent status enumeration)
-        if (!in_array($db_role, ['super_admin', 'institution_admin', 'admin', 'owner', 'student'], true) && in_array($staff_status, ['inactive', 'left'], true)) {
+        if (!in_array($db_role, ['super_admin', 'admin', 'owner', 'student'], true) && in_array($staff_status, ['inactive', 'left'], true)) {
             return ['success' => false, 'error' => "Your staff account is not active. Please contact administration."];
         }
 
@@ -318,21 +320,18 @@ class AuthService {
             return ['success' => false, 'error' => "Your account has been suspended. Please contact your School/Institute Admin.$reason_msg<br>"];
         }
 
-        if ($is_verified != 1) {
+        if ($is_verified != 1 && !InstitutionService::isLoginVerificationBypassActive($this->conn, (int)$institution_id)) {
             return ['success' => false, 'error' => "Account not verified. Please check your email."];
         }
 
         // 2FA Check
         $two_factor_is_active = $two_factor_enabled ?? 0;
-        if (in_array($db_role, ['admin', 'institution_admin', 'super_admin', 'teacher']) && $two_factor_is_active == 1) {
-            return [
-                'success' => true,
-                'require_2fa' => true,
-                'user_id' => $id
-            ];
-        }
+        $requires_two_factor = in_array($db_role, ['admin', 'super_admin', 'teacher'], true)
+            && (int)$two_factor_is_active === 1;
 
-        $security->logActivity($id, $db_email, 'Login', 'User logged in successfully.');
+        if (!$requires_two_factor) {
+            $security->logActivity($id, $db_email, 'Login', 'User logged in successfully.');
+        }
 
         // Student Role Resolution
         $is_student = false;
@@ -345,7 +344,7 @@ class AuthService {
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
                     if (($stu_row['status'] ?? '') === 'pending_payment') {
-                        return ['success' => false, 'error' => 'Admission is pending first fee payment. Please pay the generated invoice to activate portal access.'];
+                        return ['success' => false, 'error' => 'Admission is pending the admission fee and tuition installment #1.'];
                     }
                     if (($stu_row['status'] ?? '') === 'pending_confirmation') {
                         return ['success' => false, 'error' => 'Admission payment is received. Portal access will open after final admission confirmation.'];
@@ -365,7 +364,7 @@ class AuthService {
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
                     if (($stu_row['status'] ?? '') === 'pending_payment') {
-                        return ['success' => false, 'error' => 'Admission is pending first fee payment. Please pay the generated invoice to activate portal access.'];
+                        return ['success' => false, 'error' => 'Admission is pending the admission fee and tuition installment #1.'];
                     }
                     if (($stu_row['status'] ?? '') === 'pending_confirmation') {
                         return ['success' => false, 'error' => 'Admission payment is received. Portal access will open after final admission confirmation.'];
@@ -384,9 +383,11 @@ class AuthService {
 
         // Permissions Resolution (aligned with app_context.php)
         $parsed_permissions = [];
-        if (in_array($final_role, ['super_admin', 'owner', 'institution_admin', 'admin'], true)) {
+        if (in_array($final_role, ['super_admin', 'owner', 'admin'], true)) {
             $parsed_permissions = ['all'];
-        } elseif ($permissions !== null && $permissions !== '') {
+        } elseif ($permissions !== null) {
+            // NULL means inherit from the role. An empty string is an explicit
+            // user-level deny-all override saved by Module Authorization Control.
             $parsed_permissions = array_values(array_filter(array_map('trim', explode(',', $permissions))));
         } else {
             // Priority 2: Centralized Dynamic Roles Table (roles.permissions)
@@ -406,15 +407,7 @@ class AuthService {
 
             // Priority 3: Hardcoded Fallback Platform Defaults
             if (empty($parsed_permissions)) {
-                if (in_array($final_role, ['staff', 'teacher', 'hod', 'coordinator'], true)) {
-                    $parsed_permissions = ['students', 'attendance', 'performance', 'subjects', 'homework', 'quizzes', 'online_classes', 'announcements'];
-                } elseif ($final_role === 'accountant') {
-                    $parsed_permissions = ['finance', 'fee_invoices'];
-                } elseif ($final_role === 'operator') {
-                    $parsed_permissions = ['registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'announcements'];
-                } else {
-                    $parsed_permissions = []; // Fail-closed! Custom roles without configured permissions NEVER receive 'all'
-                }
+                $parsed_permissions = RolePermissionCatalog::permissionsForRole($final_role);
             }
         }
 
@@ -448,7 +441,7 @@ class AuthService {
 
         return [
             'success'             => true,
-            'require_2fa'         => false,
+            'require_2fa'         => $requires_two_factor,
             'user_id'             => $id,
             'email'               => $db_email,
             'username'            => $db_username,
@@ -467,10 +460,10 @@ class AuthService {
     /**
      * Get 2FA secret and status for user
      */
-    public function get2FAStatus(int $userId): array {
-        $stmt = $this->conn->prepare("SELECT two_factor_enabled, two_factor_secret FROM users WHERE id = ?");
+    public function get2FAStatus(int $userId, int $institutionId): array {
+        $stmt = $this->conn->prepare("SELECT two_factor_enabled, two_factor_secret FROM users WHERE id = ? AND institution_id = ?");
         if (!$stmt) return ['enabled' => 0, 'secret' => ''];
-        $stmt->bind_param("i", $userId);
+        $stmt->bind_param("ii", $userId, $institutionId);
         $stmt->execute();
         $res = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -483,10 +476,10 @@ class AuthService {
     /**
      * Save 2FA secret
      */
-    public function save2FASecret(int $userId, string $secret): bool {
-        $upd = $this->conn->prepare("UPDATE users SET two_factor_secret = ? WHERE id = ?");
+    public function save2FASecret(int $userId, string $secret, int $institutionId): bool {
+        $upd = $this->conn->prepare("UPDATE users SET two_factor_secret = ? WHERE id = ? AND institution_id = ?");
         if (!$upd) return false;
-        $upd->bind_param("si", $secret, $userId);
+        $upd->bind_param("sii", $secret, $userId, $institutionId);
         $res = $upd->execute();
         $upd->close();
         return $res;
@@ -495,19 +488,29 @@ class AuthService {
     /**
      * Toggle 2FA state (enable/disable)
      */
-    public function toggle2FA(int $userId, bool $enable): bool {
+    public function toggle2FA(int $userId, bool $enable, int $institutionId): bool {
         if ($enable) {
-            $upd = $this->conn->prepare("UPDATE users SET two_factor_enabled = 1 WHERE id = ?");
+            $upd = $this->conn->prepare("UPDATE users SET two_factor_enabled = 1 WHERE id = ? AND institution_id = ?");
             if (!$upd) return false;
-            $upd->bind_param("i", $userId);
+            $upd->bind_param("ii", $userId, $institutionId);
         } else {
-            $upd = $this->conn->prepare("UPDATE users SET two_factor_enabled = 0, two_factor_secret = NULL WHERE id = ?");
+            $upd = $this->conn->prepare("UPDATE users SET two_factor_enabled = 0, two_factor_secret = NULL WHERE id = ? AND institution_id = ?");
             if (!$upd) return false;
-            $upd->bind_param("i", $userId);
+            $upd->bind_param("ii", $userId, $institutionId);
         }
         $res = $upd->execute();
         $upd->close();
         return $res;
+    }
+
+    public function verifyCurrentPassword(int $userId, int $institutionId, string $password): bool {
+        $stmt = $this->conn->prepare("SELECT password FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 LIMIT 1");
+        if (!$stmt) return false;
+        $stmt->bind_param('ii', $userId, $institutionId);
+        $stmt->execute();
+        $hash = (string)($stmt->get_result()->fetch_assoc()['password'] ?? '');
+        $stmt->close();
+        return $hash !== '' && password_verify($password, $hash);
     }
 
     /**
@@ -527,25 +530,29 @@ class AuthService {
             return true;
         }
 
-        $check_query = $this->conn->prepare("SELECT id FROM users WHERE email = ?");
-        if (!$check_query) return false;
-        $check_query->bind_param("s", $email);
-        $check_query->execute();
-        $check_query->store_result();
-        $exists = ($check_query->num_rows > 0);
-        $check_query->close();
+        $account = $this->resolveUniqueAccountByEmail($email);
+
+        if (!$account) {
+            return true;
+        }
 
         $otp = (string)random_int(100000, 999999);
-        $_SESSION['reset_otp'] = $otp;
-        $_SESSION['reset_otp_time'] = time();
-        $_SESSION['reset_email'] = $email;
-        $_SESSION['reset_otp_attempts'] = 0;
-        unset($_SESSION['otp_verified'], $_SESSION['reset_verified_time']);
-
-        if ($exists) {
-            return EmailService::queuePasswordResetOTP($email, $otp);
+        $delivery = EmailService::sendPasswordResetOTPResult($email, $otp, (int)$account['institution_id'], [
+            'business_type' => 'user_password_reset',
+            'business_id' => (string)$account['id'],
+            'recipient_owner_type' => 'user',
+            'recipient_owner_id' => (string)$account['id'],
+        ]);
+        if (!empty($delivery['accepted'])) {
+            $_SESSION['reset_otp'] = $otp;
+            $_SESSION['reset_otp_time'] = time();
+            $_SESSION['reset_email'] = $email;
+            $_SESSION['reset_otp_attempts'] = 0;
+            $_SESSION['reset_user_id'] = (int)$account['id'];
+            $_SESSION['reset_institution_id'] = (int)$account['institution_id'];
+            unset($_SESSION['otp_verified'], $_SESSION['reset_verified_time']);
         }
-        return true;
+        return !empty($delivery['accepted']);
     }
 
     /**
@@ -585,6 +592,8 @@ class AuthService {
     public function clearPasswordResetState(): void {
         unset(
             $_SESSION['reset_email'],
+            $_SESSION['reset_user_id'],
+            $_SESSION['reset_institution_id'],
             $_SESSION['reset_otp'],
             $_SESSION['reset_otp_time'],
             $_SESSION['reset_otp_attempts'],
@@ -604,67 +613,193 @@ class AuthService {
         if (!self::isValidPassword($new_password)) {
             return false;
         }
-        $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
-        $update_query = $this->conn->prepare("UPDATE users SET password = ? WHERE email = ?");
-        if (!$update_query) return false;
-        $update_query->bind_param("ss", $hashed_password, $email);
-        $res = $update_query->execute();
-        $update_query->close();
-
-        if ($res) {
-            EmailService::sendPasswordChanged($email);
+        $userId = (int)($_SESSION['reset_user_id'] ?? 0);
+        $institutionId = (int)($_SESSION['reset_institution_id'] ?? 0);
+        $email = strtolower(trim($email));
+        if ($userId <= 0 || $institutionId <= 0 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return false;
         }
-        return $res;
+        try {
+            $this->conn->begin_transaction();
+            $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+            $update_query = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ? AND institution_id = ? AND email = ?");
+            if (!$update_query) throw new RuntimeException('Unable to prepare password update.');
+            $update_query->bind_param("siis", $hashed_password, $userId, $institutionId, $email);
+            $res = $update_query->execute() && $update_query->affected_rows === 1;
+            $update_query->close();
+            if (!$res) {
+                $this->conn->rollback();
+                return false;
+            }
+            $delivery = EmailService::sendPasswordChangedResult($email, $institutionId, [
+                'business_type' => 'user_password_reset',
+                'business_id' => (string)$userId,
+                'recipient_owner_type' => 'user',
+                'recipient_owner_id' => (string)$userId,
+                'transactional_outbox' => true,
+            ]);
+            if (($delivery['status'] ?? '') === 'failed') {
+                throw new RuntimeException('Password change notice could not be staged for delivery.');
+            }
+            $this->conn->commit();
+            try {
+                EmailService::dispatchStagedResult($institutionId, $delivery);
+            } catch (Throwable $e) {
+                error_log('Password change notice dispatch failed after commit: ' . $e->getMessage());
+            }
+            return true;
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Password reset completion failed: ' . $e->getMessage());
+            return false;
+        }
     }
 
     /**
      * Resend account verification email link
      */
     public function resendVerificationLink(string $email): array {
+        $neutral = [
+            'success' => true,
+            'message' => 'If an unverified account matches that address, a new verification link will be sent.',
+            'type' => 'info',
+        ];
+        $email = strtolower(trim($email));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return ['success' => false, 'message' => "Invalid email format.", 'type' => "danger"];
+            return $neutral;
         }
 
-        $sql = "SELECT id, is_verified FROM users WHERE email = ?";
-        $stmt = $this->conn->prepare($sql);
-        if (!$stmt) {
-            return ['success' => false, 'message' => "Database error.", 'type' => "danger"];
+        $security = new SecurityHelper($this->conn);
+        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+        if (!$security->checkRateLimit('verification_resend_email', $email, 3, 900)
+            || !$security->checkRateLimit('verification_resend_ip', $ip, 10, 900)) {
+            return $neutral;
         }
 
-        $stmt->bind_param("s", $email);
+        $account = $this->resolveUniqueAccountByEmail($email);
+        if (!$account || (int)$account['is_verified'] === 1) {
+            return $neutral;
+        }
+
+        $id = (int)$account['id'];
+        $institutionId = (int)$account['institution_id'];
+        try {
+            $delivery = MailService::stageSecureIntentResult($institutionId, $email, 'auth_verify', $id);
+            MailService::dispatchStagedResult($institutionId, $delivery);
+        } catch (Throwable $e) {
+            error_log('Verification resend failed: ' . $e->getMessage());
+        }
+
+        return $neutral;
+    }
+
+    public function verifyEmailToken(string $token): bool {
+        if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+            return false;
+        }
+        $tokenHash = hash('sha256', $token);
+        $stmt = $this->conn->prepare(
+            "SELECT u.id, u.institution_id, u.email, u.name, t.id AS secure_token_id
+             FROM staff_password_tokens t
+             JOIN users u ON u.id = t.user_id AND u.institution_id = t.institution_id
+             WHERE t.token_hash = ? AND t.purpose = 'verify' AND t.used_at IS NULL
+               AND t.expires_at > NOW() AND u.is_verified = 0 LIMIT 2"
+        );
+        if (!$stmt) return false;
+        $stmt->bind_param('s', $tokenHash);
         $stmt->execute();
-        $stmt->store_result();
-
-        if ($stmt->num_rows != 1) {
-            $stmt->close();
-            return ['success' => false, 'message' => "No account found with that email address.", 'type' => "danger"];
-        }
-
-        $id = $is_verified = null;
-        $stmt->bind_result($id, $is_verified);
-        $stmt->fetch();
+        $result = $stmt->get_result();
+        $secureToken = $result->num_rows === 1;
+        $account = $secureToken ? $result->fetch_assoc() : null;
         $stmt->close();
-
-        if ($is_verified == 1) {
-            return ['success' => true, 'message' => "This account is already verified. Please <a href='login.php'>login</a>.", 'type' => "info"];
+        if (!$account) {
+            $stmt = $this->conn->prepare(
+                'SELECT id, institution_id, email, name FROM users WHERE verification_token = ? AND is_verified = 0 LIMIT 2'
+            );
+            if (!$stmt) return false;
+            $stmt->bind_param('s', $token);
+            $stmt->execute();
+            $result = $stmt->get_result();
+            if ($result->num_rows !== 1) {
+                $stmt->close();
+                return false;
+            }
+            $account = $result->fetch_assoc();
+            $stmt->close();
         }
 
-        $new_token = bin2hex(random_bytes(32));
-        $update_sql = "UPDATE users SET verification_token = ? WHERE id = ?";
-        $update_stmt = $this->conn->prepare($update_sql);
-        if (!$update_stmt) {
-            return ['success' => false, 'message' => "Database error updating token.", 'type' => "danger"];
+        $id = (int)$account['id'];
+        $institutionId = (int)$account['institution_id'];
+        try {
+            $this->conn->begin_transaction();
+            $updateSql = $secureToken
+                ? 'UPDATE users SET is_verified = 1, verification_token = NULL WHERE id = ? AND institution_id = ? AND is_verified = 0'
+                : 'UPDATE users SET is_verified = 1, verification_token = NULL WHERE id = ? AND institution_id = ? AND verification_token = ?';
+            $update = $this->conn->prepare($updateSql);
+            if (!$update) throw new RuntimeException('Unable to prepare email verification.');
+            if ($secureToken) {
+                $update->bind_param('ii', $id, $institutionId);
+            } else {
+                $update->bind_param('iis', $id, $institutionId, $token);
+            }
+            $verified = $update->execute() && $update->affected_rows === 1;
+            $update->close();
+            if (!$verified) {
+                $this->conn->rollback();
+                return false;
+            }
+            if ($secureToken) {
+                $secureTokenId = (int)$account['secure_token_id'];
+                $consume = $this->conn->prepare(
+                    "UPDATE staff_password_tokens SET used_at = NOW()
+                     WHERE id = ? AND institution_id = ? AND user_id = ? AND purpose = 'verify' AND used_at IS NULL"
+                );
+                if (!$consume) throw new RuntimeException('Unable to consume verification token.');
+                $consume->bind_param('iii', $secureTokenId, $institutionId, $id);
+                $consumed = $consume->execute() && $consume->affected_rows === 1;
+                $consume->close();
+                if (!$consumed) throw new RuntimeException('Verification token was already consumed.');
+            }
+            $delivery = EmailService::sendWelcomeEmailResult(
+                (string)$account['email'],
+                (string)$account['name'],
+                $institutionId,
+                [
+                    'business_type' => 'email_verification',
+                    'business_id' => (string)$id,
+                    'recipient_owner_type' => 'user',
+                    'recipient_owner_id' => (string)$id,
+                    'transactional_outbox' => true,
+                ]
+            );
+            if (($delivery['status'] ?? '') === 'failed') {
+                throw new RuntimeException('Welcome email could not be staged for delivery.');
+            }
+            $this->conn->commit();
+            try {
+                EmailService::dispatchStagedResult($institutionId, $delivery);
+            } catch (Throwable $e) {
+                error_log('Welcome email dispatch failed after commit: ' . $e->getMessage());
+            }
+            return true;
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Email verification failed: ' . $e->getMessage());
+            return false;
         }
+    }
 
-        $update_stmt->bind_param("si", $new_token, $id);
-        $exec_res = $update_stmt->execute();
-        $update_stmt->close();
-
-        if ($exec_res && EmailService::sendVerificationLink($email, $new_token)) {
-            return ['success' => true, 'message' => "A new verification link has been sent to <strong>" . htmlspecialchars($email) . "</strong>. Please check your inbox (and spam folder).", 'type' => "success"];
-        }
-
-        return ['success' => false, 'message' => "Failed to send verification email. Please try again later or contact support.", 'type' => "danger"];
+    private function resolveUniqueAccountByEmail(string $email): ?array {
+        $stmt = $this->conn->prepare(
+            'SELECT id, institution_id, is_verified FROM users WHERE email = ? LIMIT 2'
+        );
+        if (!$stmt) return null;
+        $stmt->bind_param('s', $email);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $account = $result->num_rows === 1 ? $result->fetch_assoc() : null;
+        $stmt->close();
+        return $account ?: null;
     }
 
     private static function getEnvValue(string $key, string $default = ''): string {

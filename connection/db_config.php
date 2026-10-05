@@ -65,4 +65,10 @@ if (!defined('APP_ENCRYPTION_KEY')) {
     }
     define('APP_ENCRYPTION_KEY', $appKey);
 }
+
+// GUI-installed portals keep installation email settings in encrypted database
+// storage. Managed deployments may force environment-only configuration with
+// MAIL_CONFIG_LOCKED=true.
+require_once(__DIR__ . '/../includes/Mail/MailConfig.php');
+MailConfig::bootstrap($conn);
 ?>

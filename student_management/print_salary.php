@@ -11,9 +11,8 @@ require_once('../includes/app_context.php');
 require_once('../includes/StaffService.php');
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Unauthorized');
-$user_role = $_SESSION['role'] ?? '';
-$allowedRoles = ['admin', 'institution_admin', 'accountant'];
-if (!in_array($user_role, $allowedRoles, true)) {
+$canManagePayroll = checkPermission('payroll');
+if (!$canManagePayroll) {
     http_response_code(403);
     exit('Access denied');
 }

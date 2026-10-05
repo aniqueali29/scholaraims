@@ -19,7 +19,7 @@ $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Authentication required.']);
 
-if (!checkPermission('library')) {
+if (!checkPermission('library_analytics') && !checkPermission('library')) {
     http_response_code(403);
     die('<div class="alert alert-danger m-4">Access Denied. You do not have permission to view library analytics.</div>');
 }

@@ -24,6 +24,10 @@
     overflow: hidden;
 }
 
+.student-announcements-page .announcement-card.is-unread {
+    box-shadow: 0 0 0 1px #bfdbfe, 0 8px 24px rgba(37, 99, 235, 0.08) !important;
+}
+
 .student-announcements-page .priority-strip {
     width: 6px;
     flex-shrink: 0;
@@ -110,6 +114,40 @@
 .student-announcements-page .attachment-link:hover {
     background: var(--student-announcements-primary);
     color: #fff;
+}
+
+.student-announcements-page .announcement-mark-read {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 34px;
+    padding: 7px 12px;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    background: #eff6ff;
+    color: #2563eb;
+    font-size: 0.78rem;
+    font-weight: 700;
+}
+
+.student-announcements-page .announcement-mark-read:hover {
+    border-color: #2563eb;
+    background: #2563eb;
+    color: #fff;
+}
+
+.student-announcements-page .announcement-mark-read:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.student-announcements-page .announcement-read-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #16a34a;
+    font-size: 0.78rem;
+    font-weight: 700;
 }
 
 .student-announcements-page .announcement-breadcrumb-icon {

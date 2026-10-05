@@ -68,6 +68,21 @@ defined('APP_SECURE') or define('APP_SECURE', true);
             </div>
 
             <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Provisional Admission Workflow</label>
+                    <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
+                        <input class="form-check-input ms-0" type="checkbox" role="switch" id="provisionalAdmissionEnabled" name="provisional_admission_enabled" value="1" <?= !empty($sms_settings['provisional_admission_enabled']) ? 'checked' : '' ?>>
+                        <label class="form-check-label fw-semibold" for="provisionalAdmissionEnabled">Enable paid-form provisional admissions</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1" for="provisionalSeatHoldHours">Provisional Seat Hold</label>
+                    <div class="input-group">
+                        <input type="number" min="1" max="720" class="form-control border-0 bg-light fw-semibold" id="provisionalSeatHoldHours" name="provisional_seat_hold_hours" value="<?= (int)($sms_settings['provisional_seat_hold_hours'] ?? 72) ?>" required>
+                        <span class="input-group-text border-0 bg-light text-muted">hours</span>
+                    </div>
+                    <div class="form-text small text-muted">Unpaid provisional seats expire after this period.</div>
+                </div>
                 <div class="col-md-6">
                     <label class="form-label small text-muted mb-1">Form Voucher Access</label>
                     <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
@@ -76,10 +91,10 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                     </div>
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label small text-muted mb-1">Shift Transfer Access</label>
+                    <label class="form-label small text-muted mb-1">Transfer Challan Access</label>
                     <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
                         <input class="form-check-input ms-0" type="checkbox" role="switch" id="admissionCollectShiftTransfer" name="admission_collect_shift_transfer_enabled" value="1" <?= !empty($sms_settings['admission_collect_shift_transfer_enabled']) ? 'checked' : '' ?>>
-                        <label class="form-check-label fw-semibold" for="admissionCollectShiftTransfer">Allow shift transfer challan collection</label>
+                        <label class="form-check-label fw-semibold" for="admissionCollectShiftTransfer">Allow transfer challan collection</label>
                     </div>
                 </div>
                 <div class="col-12">

@@ -9,5 +9,5 @@ return [
     ],
     'button_url' => '{{login_url}}',
     'button_text' => 'Review account',
-    'note' => 'If this was not you, contact your institution administrator immediately.',
+    'note' => 'If this was not you, contact your Super Admin immediately.',
 ];

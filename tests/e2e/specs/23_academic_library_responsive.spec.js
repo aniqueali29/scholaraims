@@ -21,11 +21,17 @@ test.describe('Phase 3.3 — Academic and Library responsive layouts', () => {
   test('23.01: Classes and Departments keep their cards inside every supported viewport', async ({ page }) => {
     for (const width of widths) {
       await openModule(page, 'manage_classes.php', width);
-      await expect(page.locator('.perf-kpi-card')).toHaveCount(4);
-      if (width === 320) await expect(page.locator('.classes-kpi-row')).toHaveCSS('flex-direction', 'column');
+      await expect(page.locator('#classes-stats-container .ec-metric')).toHaveCount(4);
+      if (width === 320) {
+        expect(await page.locator('#classes-stats-container').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
+      }
 
       await openModule(page, 'departments.php', width);
       await expect(page.locator('.sa-module-page')).toContainText('Academic Programs');
+      await expect(page.locator('#departments-stats-container .ec-metric')).toHaveCount(4);
+      if (width === 320) {
+        expect(await page.locator('#departments-stats-container').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
+      }
     }
   });
 

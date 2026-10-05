@@ -112,7 +112,7 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($payRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeePaymentService')
 );
-$expectedMethodNames = array_merge(['__construct', 'activateStudentAfterFirstPayment'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
 payment_test_assert($declaredMethodNames === $expectedMethodNames, 'FeePaymentService declares exactly the constructor, approved public methods, and private helpers');
@@ -734,9 +734,9 @@ try {
     $resFailedVoid = $payServiceA->voidPayment($payIdFail, $adminEmail);
     payment_test_assert($resFailedVoid['status'] === 'error', "Void operation rejected when Daybook voucher reversal failed");
     payment_test_assert(
-        strpos($resFailedVoid['message'], 'Simulated Daybook voucher update failure') !== false ||
-        strpos($resFailedVoid['message'], 'Failed to update voucher status to void') !== false,
-        "Error message preserved Daybook failure text: {$resFailedVoid['message']}"
+        $resFailedVoid['message'] === 'Unable to void the payment. Please try again or contact an administrator.'
+        && strpos($resFailedVoid['message'], 'Daybook') === false,
+        "Unexpected Daybook failure details were not exposed: {$resFailedVoid['message']}"
     );
 
     // Verify complete transactional rollback:

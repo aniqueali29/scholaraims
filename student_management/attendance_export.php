@@ -19,7 +19,7 @@ $institution_id = (int)$institution['id'];
 $institution_name = $institution['institution_name'];
 
 // PERMISSION CHECK
-if (!checkPermission('attendance')) {
+if (!checkPermission('attendance_records') && !checkPermission('attendance')) {
     http_response_code(403);
     exit("Access Denied: You do not have permission.");
 }

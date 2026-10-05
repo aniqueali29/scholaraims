@@ -21,7 +21,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $user_role = $_SESSION['role'] ?? '';
 $institution_id = (int)($_SESSION['institution_id'] ?? 0);
 
-$is_privileged = in_array($user_role, ['admin', 'super_admin', 'institution_admin', 'owner'], true);
+$is_privileged = in_array($user_role, ['admin', 'super_admin', 'owner'], true);
 
 if (!$is_privileged || empty($institution_id)) {
     http_response_code(403);

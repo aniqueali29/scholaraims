@@ -4,7 +4,13 @@
     const root = document.querySelector('.email-center');
     if (!root) return;
 
+    window.__emailCenterEventController?.abort();
+    const eventController = new AbortController();
+    window.__emailCenterEventController = eventController;
+    const eventOptions = { signal: eventController.signal };
+
     const csrf = root.dataset.csrf || '';
+    const activeMutations = new Set();
 
     function escapeHtml(value) {
         return String(value ?? '')
@@ -28,12 +34,18 @@
     }
 
     function postAction(action, extra) {
+        const mutationKey = action + ':' + JSON.stringify(extra || {});
+        if (activeMutations.has(mutationKey)) return Promise.resolve(null);
+        activeMutations.add(mutationKey);
+
         const fd = new FormData();
         fd.append('ajax', '1');
         fd.append('action', action);
         fd.append('csrf_token', csrf);
         Object.entries(extra || {}).forEach(([key, value]) => fd.append(key, value));
-        return fetch('email_center.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } }).then(r => r.json());
+        return fetch('email_center.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(r => r.json())
+            .finally(() => activeMutations.delete(mutationKey));
     }
 
     function ensureDetailModal() {
@@ -63,7 +75,8 @@
             ['Subject', row.subject],
             ['Status', row.status],
             ['Created', row.raw_created_at || row.created_at],
-            ['Sent / Scheduled', row.raw_sent_at || row.created_at]
+            ['Processed', row.raw_processed_at || row.processed_at || 'Not processed'],
+            ['Scheduled', row.raw_scheduled_at]
         ].filter(item => item[1] !== undefined && item[1] !== null && String(item[1]) !== '');
         const retry = row.status === 'failed' && row.retryable && row.id
             ? '<div class="ec-detail-actions"><button type="button" class="ec-row-action" data-ec-retry-type="' + escapeHtml(row.type) + '" data-ec-retry-id="' + escapeHtml(row.id) + '"><i class="fas fa-rotate-right"></i><span>Retry</span></button></div>'
@@ -110,7 +123,9 @@
     let currentPage = 1;
     let pageSize = 10;
     let activeStatusFilter = '';
-    let autoProcessedPending = false;
+    let totalRecords = 0;
+    let totalPages = 1;
+    let searchTimer = null;
 
     function normalizeRecord(row) {
         const source = row.source || 'log';
@@ -126,11 +141,13 @@
             template: templateLabel,
             status: row.status || 'unknown',
             attempts: row.attempts ?? '',
-            created_at: row.display_at || row.sent_at || row.scheduled_at || row.created_at || '',
+            created_at: row.created_at || '',
+            processed_at: row.processed_at || row.sent_at || '',
             raw_created_at: row.created_at || '',
+            raw_processed_at: row.processed_at || row.sent_at || '',
             raw_error: rawError,
             retryable: Boolean(row.retryable),
-            raw_sent_at: row.sent_at || row.scheduled_at || ''
+            raw_scheduled_at: row.scheduled_at || ''
         };
     }
 
@@ -166,13 +183,11 @@
             return;
         }
 
-        const total = rows.length;
-        const totalPages = Math.max(1, Math.ceil(total / pageSize));
         currentPage = Math.min(Math.max(1, currentPage), totalPages);
         const start = (currentPage - 1) * pageSize;
-        const end = start + pageSize;
-        const visibleRows = rows.slice(start, end);
-        const headers = ['Type', 'Recipient / Item', 'Subject / Value', 'Status', 'Time / Info', 'Action'];
+        const end = start + rows.length;
+        const visibleRows = rows;
+        const headers = ['Type', 'Recipient / Item', 'Subject / Value', 'Status', 'Created', 'Processed', 'Action'];
         const body = visibleRows.map(row => {
             const status = escapeHtml(row.status || 'unknown');
             const rawSubject = row.subject || '';
@@ -196,7 +211,8 @@
                 + '<td data-label="Recipient / Item" class="ec-col-recipient">' + label + '<div class="ec-meta">' + escapeHtml(row.template || '') + '</div></td>'
                 + '<td data-label="Subject / Value" class="ec-col-subject">' + subjectPreview + error + '</td>'
                 + '<td data-label="Status" class="ec-col-status">' + statusPill + '</td>'
-                + '<td data-label="Time / Info" class="ec-col-date">' + escapeHtml(row.created_at || '') + '</td>'
+                + '<td data-label="Created" class="ec-col-date">' + escapeHtml(row.created_at || '') + '</td>'
+                + '<td data-label="Processed" class="ec-col-date">' + escapeHtml(row.processed_at || '—') + '</td>'
                 + '<td data-label="Action" class="ec-col-action">' + retryAction + '</td>'
                 + '</tr>';
         }).join('');
@@ -204,15 +220,20 @@
         el.innerHTML = '<div class="ec-table-wrap"><table class="ec-table"><thead><tr>'
             + headers.map(header => '<th>' + header + '</th>').join('')
             + '</tr></thead><tbody>' + body + '</tbody></table></div>'
-            + paginationHtml(total, totalPages, start, end);
+            + paginationHtml(totalRecords, totalPages, start, end);
     }
 
     function loadOverview() {
         getJson('email_center.php?ajax=1&action=overview').then(data => {
             if (!data.success) return;
-            const sent = Number(data.logs?.sent || 0);
-            const failed = Number(data.logs?.failed || 0);
-            const pending = Number(data.queue?.pending || 0);
+            const sent = Number(data.lifecycle?.delivered || 0);
+            const failed = Number(data.lifecycle?.failed || 0)
+                + Number(data.lifecycle?.dead_letter || 0)
+                + Number(data.lifecycle?.bounced || 0)
+                + Number(data.lifecycle?.uncertain || 0);
+            const pending = Number(data.lifecycle?.pending || 0);
+            const total = Object.values(data.lifecycle || {}).reduce((sum, count) => sum + Number(count || 0), 0);
+            document.getElementById('ecMetricTotal').textContent = total;
             document.getElementById('ecMetricSent').textContent = sent;
             document.getElementById('ecMetricFailed').textContent = failed;
             document.getElementById('ecMetricQueued').textContent = pending;
@@ -220,48 +241,35 @@
             const pendingBtn = document.getElementById('ecProcessQueueBtn');
             if (retryBtn) retryBtn.disabled = failed <= 0;
             if (pendingBtn) pendingBtn.disabled = pending <= 0;
-            if (pending > 0 && !autoProcessedPending) {
-                autoProcessedPending = true;
-                postAction('process_queue', { limit: 50 }).then(() => {
-                    loadRecords();
-                });
-            }
         });
     }
 
     function applyFilters() {
-        const q = (document.getElementById('ecRecordSearch')?.value || '').toLowerCase();
-        const filtered = records.filter(row => {
-            const haystack = [
-                row.type,
-                row.label,
-                row.subject,
-                row.template,
-                row.status,
-                row.created_at,
-                row.raw_error
-            ].join(' ').toLowerCase();
-            const statusMatch = !activeStatusFilter
-                || row.status === activeStatusFilter
-                || (activeStatusFilter === 'pending' && row.type === 'queue' && ['pending', 'processing', 'queued'].includes(row.status));
-            return statusMatch
-                && (!q || haystack.includes(q));
-        });
-        renderRows('ecRecordsList', filtered);
+        renderRows('ecRecordsList', records);
     }
 
     function resetAndApplyFilters() {
         currentPage = 1;
         pageSize = parseInt(document.getElementById('ecPageSize')?.value || '10', 10) || 10;
-        applyFilters();
+        loadRecords();
     }
 
     function loadRecords() {
         loadOverview();
-        const params = new URLSearchParams({ ajax: '1', action: 'activity', limit: '500' });
+        const params = new URLSearchParams({
+            ajax: '1',
+            action: 'activity',
+            page: String(currentPage),
+            per_page: String(pageSize),
+            status: activeStatusFilter,
+            q: document.getElementById('ecRecordSearch')?.value || ''
+        });
         getJson('email_center.php?' + params.toString()).then(data => {
             if (!data.success) toast(data.message || 'Failed to load email activity.', 'error');
             records = data.success ? (data.activity || []).map(normalizeRecord) : [];
+            totalRecords = Number(data.pagination?.total || 0);
+            totalPages = Math.max(1, Number(data.pagination?.total_pages || 1));
+            currentPage = Math.min(Math.max(1, Number(data.pagination?.page || currentPage)), totalPages);
             applyFilters();
         });
     }
@@ -269,28 +277,20 @@
     document.addEventListener('click', function(e) {
         if (e.target.closest('#ecProcessQueueBtn')) {
             postAction('process_queue', { limit: 50 }).then(data => {
-                const msg = data.success
-                    ? `Processed ${data.processed || 0}. Sent ${data.sent || 0}, failed ${data.failed || 0}.`
-                    : (data.message || 'Pending emails could not be sent.');
+                if (!data) return;
+                const msg = data.message || (data.success
+                    ? 'The queue worker was notified.'
+                    : 'Pending emails could not be dispatched.');
                 toast(msg, data.success ? 'success' : 'error');
                 loadRecords();
-                loadOverview();
-            });
-        }
-
-        if (e.target.closest('#ecTestSettingsBtn')) {
-            postAction('test_settings').then(data => {
-                toast(data.message || 'Email settings test finished.', data.success ? 'success' : 'error');
-                loadRecords();
-                loadOverview();
             });
         }
 
         if (e.target.closest('#ecRetryFailedBtn')) {
             postAction('retry_failed').then(data => {
+                if (!data) return;
                 toast(data.message || 'Failed emails queued for retry.', data.success ? 'success' : 'error');
                 loadRecords();
-                loadOverview();
             });
         }
 
@@ -298,10 +298,10 @@
         if (retryBtn) {
             const action = retryBtn.dataset.ecRetryType === 'log' ? 'retry_log' : 'retry';
             postAction(action, { id: retryBtn.dataset.ecRetryId }).then(data => {
+                if (!data) return;
                 toast(data.message || 'Email queued for retry.', data.success ? 'success' : 'error');
                 closeDetailModal();
                 loadRecords();
-                loadOverview();
             });
             return;
         }
@@ -309,7 +309,7 @@
         const pageBtn = e.target.closest('[data-ec-page]');
         if (pageBtn && !pageBtn.classList.contains('disabled')) {
             currentPage = parseInt(pageBtn.dataset.ecPage || '1', 10) || 1;
-            applyFilters();
+            loadRecords();
             return;
         }
 
@@ -334,19 +334,20 @@
         if (e.target.closest('[data-ec-modal-close]')) {
             closeDetailModal();
         }
-    });
+    }, eventOptions);
 
     document.addEventListener('keydown', function(e) {
         if (e.key === 'Escape') {
             closeDetailModal();
         }
-    });
+    }, eventOptions);
 
-    document.getElementById('ecRefreshRecords')?.addEventListener('click', loadRecords);
-    document.getElementById('ecPageSize')?.addEventListener('change', resetAndApplyFilters);
+    document.getElementById('ecRefreshRecords')?.addEventListener('click', loadRecords, eventOptions);
+    document.getElementById('ecPageSize')?.addEventListener('change', resetAndApplyFilters, eventOptions);
     document.getElementById('ecRecordSearch')?.addEventListener('input', () => {
-        resetAndApplyFilters();
-    });
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(resetAndApplyFilters, 250);
+    }, eventOptions);
 
     loadRecords();
 })();

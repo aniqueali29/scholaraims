@@ -15,6 +15,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax);
 
 $institution    = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
+$active_session_id = (int)($institution['active_session_id'] ?? -1);
 
 if (!checkPermission('departments')) {
     if ($isAjax) {
@@ -37,7 +38,7 @@ if ($isAjax && isset($_GET['action'])) {
     $action = $_GET['action'];
     if ($action === 'get_dept_roster') {
         $dept_id = !empty($_GET['dept_id']) ? (int)$_GET['dept_id'] : null;
-        $roster = DepartmentService::getDepartmentStaffRoster($conn, $institution_id, $dept_id);
+        $roster = DepartmentService::getDepartmentStaffRoster($conn, $institution_id, $dept_id, $active_session_id);
         header('Content-Type: application/json');
         echo json_encode(['status' => 'success', 'roster' => $roster]);
         exit;
@@ -61,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         switch ($action) {
             case 'get_dept_roster':
                 $dept_id = !empty($_POST['dept_id']) ? (int)$_POST['dept_id'] : null;
-                $resp = ['status' => 'success', 'roster' => DepartmentService::getDepartmentStaffRoster($conn, $institution_id, $dept_id)];
+                $resp = ['status' => 'success', 'roster' => DepartmentService::getDepartmentStaffRoster($conn, $institution_id, $dept_id, $active_session_id)];
                 break;
             case 'get_dept_attendance':
                 $dept_id = !empty($_POST['dept_id']) ? (int)$_POST['dept_id'] : null;

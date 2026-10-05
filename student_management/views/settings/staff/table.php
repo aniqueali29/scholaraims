@@ -5,7 +5,7 @@
 if (!defined('CSP_NONCE')) exit;
 
 $roleMap = [
-    'institution_admin' => ['bg' => '#FDF4FF', 'text' => '#A21CAF', 'label' => 'Superadmin'],
+    'super_admin' => ['bg' => '#FDF4FF', 'text' => '#A21CAF', 'label' => 'Super Admin'],
     'admin'             => ['bg' => '#E0F2FE', 'text' => '#0369A1', 'label' => 'Admin'],
     'teacher'           => ['bg' => '#ECFDF5', 'text' => '#059669', 'label' => 'Teacher'],
     'accountant'        => ['bg' => '#FFFBEB', 'text' => '#D97706', 'label' => 'Accountant'],

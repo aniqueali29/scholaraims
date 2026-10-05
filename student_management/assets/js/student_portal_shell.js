@@ -38,6 +38,7 @@
           'library': 'student_library.php',
           'profile': 'student_profile.php'
       };
+      const HASH_ALIASES = { timetables: 'timetable' };
 
       const MODULE_STYLES = {
           'student_overview.php': ['dashboard_home.css', 'student_overview.css'],
@@ -96,6 +97,7 @@
           if (hashName.endsWith('_view')) {
               hashName = hashName.slice(0, -5);
           }
+          hashName = HASH_ALIASES[hashName] || hashName;
 
           let targetFile = HASH_MAP[hashName] || (hashName + '.php');
           const moduleOnly = targetFile.split('?')[0];
@@ -109,6 +111,10 @@
               loadModuleContent(targetFile + queryStr, moduleLink);
           } else {
               console.warn('Blocked unauthorized module load attempt:', rawHash);
+              const contentArea = document.getElementById('content-area');
+              if (contentArea) {
+                  contentArea.innerHTML = '<div class="alert alert-warning m-4">This portal page is unavailable.</div>';
+              }
           }
       }
 
@@ -118,19 +124,29 @@
       // Load initial module on page load
       document.addEventListener("DOMContentLoaded", handleHashChange);
 
+      function updateNotificationBadges(totalCount, announcementCount) {
+          const total = Number(totalCount || 0);
+          const announcements = Number(announcementCount || 0);
+          const badge = document.querySelector('.portal-notification-badge');
+          if (badge) {
+              badge.textContent = Math.min(99, total);
+              badge.classList.toggle('d-none', total === 0);
+          }
+          const announcementBadge = document.querySelector('.portal-sidebar-badge');
+          if (announcementBadge) {
+              announcementBadge.textContent = Math.min(99, announcements);
+              announcementBadge.classList.toggle('d-none', announcements === 0);
+          }
+          document.querySelector('.portal-notification-mark-all')?.classList.toggle('d-none', total <= announcements);
+      }
+
       function refreshStudentNotifications() {
           if (document.hidden) return;
           fetch('student_notifications.php', { headers: { 'Accept': 'application/json' } })
               .then(response => response.ok ? response.json() : null)
               .then(result => {
                   if (!result?.success) return;
-                  const badge = document.querySelector('.portal-notification-badge');
-                  const count = Number(result.unread_count || 0);
-                  if (badge) {
-                      badge.textContent = Math.min(99, count);
-                      badge.classList.toggle('d-none', count === 0);
-                  }
-                  document.querySelector('.portal-notification-mark-all')?.classList.toggle('d-none', count === 0);
+                  updateNotificationBadges(result.unread_count, result.announcement_unread_count);
                   const list = document.querySelector('.portal-notification-list');
                   if (!list) return;
                   list.replaceChildren();
@@ -147,6 +163,7 @@
                       item.className = 'portal-notification-item' + (Number(notice.is_read) ? '' : ' is-unread');
                       item.href = '#' + notice.route;
                       item.dataset.notificationId = notice.id;
+                      item.dataset.notificationSource = notice.source_type;
                       const icon = document.createElement('span');
                       icon.className = 'portal-notification-icon';
                       const iconGlyph = document.createElement('i');
@@ -199,14 +216,44 @@
                           return;
                       }
                       document.querySelectorAll('.portal-notification-item.is-unread').forEach(item => item.classList.remove('is-unread'));
-                      document.querySelector('.portal-notification-badge')?.classList.add('d-none');
-                      markAll.classList.add('d-none');
+                      updateNotificationBadges(result.unread_count, result.announcement_unread_count);
                   });
               return;
           }
 
+          const announcementRead = e.target.closest('.announcement-mark-read[data-notification-id]');
+          if (announcementRead) {
+              e.preventDefault();
+              const body = new URLSearchParams({
+                  notification_id: announcementRead.dataset.notificationId,
+                  csrf_token: document.body.dataset.csrfToken || ''
+              });
+              announcementRead.disabled = true;
+              fetch('student_notifications.php', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body })
+                  .then(response => response.ok ? response.json() : null)
+                  .then(result => {
+                      if (!result?.success) {
+                          announcementRead.disabled = false;
+                          return;
+                      }
+                      const card = announcementRead.closest('.announcement-card');
+                      if (card) card.classList.remove('is-unread');
+                      const matchingNotification = document.querySelector('.portal-notification-item[data-notification-id="' + announcementRead.dataset.notificationId + '"]');
+                      if (matchingNotification) matchingNotification.classList.remove('is-unread');
+                      const status = document.createElement('span');
+                      status.className = 'announcement-read-status';
+                      const icon = document.createElement('i');
+                      icon.className = 'fas fa-check-double';
+                      status.append(icon, document.createTextNode(' Read'));
+                      announcementRead.replaceWith(status);
+                      updateNotificationBadges(result.unread_count, result.announcement_unread_count);
+                  })
+                  .catch(() => { announcementRead.disabled = false; });
+              return;
+          }
+
           const notification = e.target.closest('.portal-notification-item[data-notification-id]');
-          if (notification && notification.classList.contains('is-unread')) {
+          if (notification && notification.classList.contains('is-unread') && notification.dataset.notificationSource !== 'announcement') {
               const body = new URLSearchParams({
                   notification_id: notification.dataset.notificationId,
                   csrf_token: document.body.dataset.csrfToken || ''
@@ -216,12 +263,7 @@
                   .then(result => {
                       if (!result?.success) return;
                       notification.classList.remove('is-unread');
-                      const badge = document.querySelector('.portal-notification-badge');
-                      const next = Math.max(0, Number(badge?.textContent || 0) - 1);
-                      if (badge) {
-                          badge.textContent = next;
-                          badge.classList.toggle('d-none', next === 0);
-                      }
+                      updateNotificationBadges(result.unread_count, result.announcement_unread_count);
                   });
           }
 
@@ -261,6 +303,7 @@
           if (cleanHash.startsWith('student_')) cleanHash = cleanHash.substring(8);
           if (cleanHash.endsWith('.php')) cleanHash = cleanHash.slice(0, -4);
           if (cleanHash.endsWith('_view')) cleanHash = cleanHash.slice(0, -5);
+          cleanHash = HASH_ALIASES[cleanHash] || cleanHash;
           window.location.hash = cleanHash;
       }
 

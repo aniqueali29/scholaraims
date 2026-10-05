@@ -131,10 +131,12 @@
 
     function activateSmsAddon(button) {
         const keyInput = document.getElementById('smsAddonLicenseKey');
+        const tokenInput = document.getElementById('smsAddonActivationToken');
         const csrfInput = document.getElementById('csrf_token_val');
         const licenseKey = keyInput ? keyInput.value.trim() : '';
-        if (!licenseKey) {
-            if (typeof showToast === 'function') showToast('Enter your Pro SMS license key.', 'danger');
+        const activationToken = tokenInput ? tokenInput.value.trim() : '';
+        if (!licenseKey || !activationToken) {
+            if (typeof showToast === 'function') showToast('Enter the Pro SMS license key and activation secret.', 'danger');
             return;
         }
 
@@ -143,6 +145,7 @@
         button.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
         const formData = new FormData();
         formData.append('license_key', licenseKey);
+        formData.append('activation_token', activationToken);
         formData.append('csrf_token', csrfInput ? csrfInput.value : '');
 
         fetch('settings/activate_addon.php', { method: 'POST', body: formData })

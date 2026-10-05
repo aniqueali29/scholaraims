@@ -13,7 +13,9 @@ $back_terms_default = "1. This card is non-transferable.\n2. Loss must be report
 $back_terms_val = !empty($config['back_terms']) ? $config['back_terms'] : $back_terms_default;
 $back_footer_default = "THIS CARD IS THE PROPERTY OF THE INSTITUTION.";
 $back_footer_val = !empty($config['back_footer_text']) ? $config['back_footer_text'] : $back_footer_default;
-$expiry_months = (int) ($config['expiry_months'] ?? 24);
+$expiry_months = (int) ($config['expiry_months'] ?? 12);
+$website_text = trim((string)($config['website_text'] ?? '')) ?: trim((string)($institution['website'] ?? ''));
+$college_no_text = trim((string)($config['college_no_text'] ?? '')) ?: trim((string)($institution['phone'] ?? ''));
 ?>
 <!-- Desktop Preview Slot (Visible on >= 1200px) -->
 <div class="id-preview-column d-none d-xl-block" id="idPreviewDesktopSlot">
@@ -68,20 +70,24 @@ $expiry_months = (int) ($config['expiry_months'] ?? 24);
                                         <div class="info-name">Muhammad Ali</div>
 
                                         <div class="info-row" id="pvRollRow">
-                                            <span class="info-lbl">Enrollment No</span>
+                                            <span class="info-lbl" id="pvRollLabel"><?= htmlspecialchars($config['roll_label'] ?? 'Roll No.') ?></span>
                                             <span class="info-val">2026-CS-101</span>
                                         </div>
+                                        <div class="info-row" id="pvFatherRow">
+                                            <span class="info-lbl" id="pvFatherLabel"><?= htmlspecialchars($config['father_label'] ?? 'Father Name') ?></span>
+                                            <span class="info-val">Farrukh Ali</span>
+                                        </div>
                                         <div class="info-row" id="pvDeptRow">
-                                            <span class="info-lbl">Program Group</span>
+                                            <span class="info-lbl" id="pvProgramGroupLabel"><?= htmlspecialchars($config['program_group_label'] ?? 'Program Group') ?></span>
                                             <span class="info-val">Comp. Science</span>
                                         </div>
                                         <div class="info-row" id="pvProgRow">
-                                            <span class="info-lbl">Program</span>
+                                            <span class="info-lbl" id="pvTechnologyLabel"><?= htmlspecialchars($config['technology_label'] ?? 'Technology') ?></span>
                                             <span class="info-val">BSCS</span>
                                         </div>
-                                        <div class="info-row">
-                                            <span class="info-lbl" id="pvValidLabel"><?= htmlspecialchars($config['validity_label'] ?? 'Valid Thru') ?></span>
-                                            <span class="info-val">2026 - 2030</span>
+                                        <div class="info-row" id="pvSessionRow">
+                                            <span class="info-lbl" id="pvSessionLabel"><?= htmlspecialchars($config['session_label'] ?? 'Session') ?></span>
+                                            <span class="info-val">2025-2026</span>
                                         </div>
                                     </div>
 
@@ -107,29 +113,43 @@ $expiry_months = (int) ($config['expiry_months'] ?? 24);
                                 </div>
                             </div>
 
-                            <!-- BACK SIDE (Matching Exact Reference Layout) -->
+                            <!-- BACK SIDE -->
                             <div id="pvCardBack" class="pv-side">
                                <div class="back-preview-inner">
-                                    <div class="back-preview-title" id="backHdr">IMPORTANT INSTRUCTIONS</div>
-                                    <div class="back-preview-terms" id="pvTerms"><?= nl2br(htmlspecialchars($back_terms_val)) ?></div>
-
-                                    <div class="back-preview-meta">
-                                        <div class="back-preview-session" id="pvBackSession">Academic Session: 2025–2026</div>
-                                        <div class="back-preview-date">Issued: <?= date('M d, Y') ?> | Expires: <?= date('M d, Y', strtotime("+{$expiry_months} months")) ?></div>
-                                        <div class="back-preview-address"><?= htmlspecialchars(!empty($institution['address']) ? $institution['address'] : '123 Education Square, North Campus, Karachi, Pakistan.') ?></div>
-                                    </div>
-
-                                    <div class="back-fees-row" id="pvBackFeesRow">
-                                        <span class="back-fees-label">Fee Status:</span>
-                                        <span class="back-fees-status">FULL PAID</span>
-                                        <span class="back-fees-amount">(Rs. 45,000)</span>
-                                    </div>
-
-                                    <div class="back-contact-row">
-                                        <div class="back-contact" id="pvBackPhone">
-                                            <div class="back-contact-label">CONTACT PHONE</div>
-                                            <div class="back-contact-phone"><?= htmlspecialchars(!empty($institution['phone']) ? $institution['phone'] : '+92-300-1234567') ?></div>
+                                    <div class="back-preview-title" id="backHdr"><?= htmlspecialchars($config['back_details_heading'] ?? 'IMPORTANT Details') ?></div>
+                                    <div class="back-preview-details">
+                                        <div class="back-detail-group" id="pvBackDateRow">
+                                            <div class="back-detail-pair">
+                                                <strong class="back-detail-label" id="pvIssueDateLabel"><?= htmlspecialchars($config['issue_date_label'] ?? 'Date Issue') ?></strong>
+                                                <span class="back-detail-value" id="pvIssueDateValue"><?= date('m/Y') ?></span>
+                                            </div>
+                                            <div class="back-detail-pair">
+                                                <strong class="back-detail-label" id="pvValidLabel"><?= htmlspecialchars($config['validity_label'] ?? 'Valid up to') ?></strong>
+                                                <span class="back-detail-value" id="pvValidDateValue"><?= date('m/Y', strtotime("+{$expiry_months} months")) ?></span>
+                                            </div>
                                         </div>
+                                        <div class="back-detail-group" id="pvBackPhone">
+                                            <div class="back-detail-pair" id="pvStudentPhoneBlock">
+                                                <strong class="back-detail-label" id="pvStudentPhoneLabel"><?= htmlspecialchars($config['student_phone_label'] ?? 'Phone Cell') ?></strong>
+                                                <span class="back-detail-value">03000000000</span>
+                                            </div>
+                                            <div class="back-detail-pair" id="pvParentPhoneBlock">
+                                                <strong class="back-detail-label" id="pvParentPhoneLabel"><?= htmlspecialchars($config['parent_phone_label'] ?? 'Parent Cell') ?></strong>
+                                                <span class="back-detail-value">0300000000</span>
+                                            </div>
+                                        </div>
+                                        <div class="back-detail-wide" id="pvBackAddrRow">
+                                            <strong class="back-detail-label" id="pvAddressLabel"><?= htmlspecialchars($config['address_label'] ?? 'Address') ?></strong>
+                                            <span class="back-detail-value">Students address here</span>
+                                        </div>
+                                    </div>
+
+                                    <div class="back-preview-section-title" id="pvTermsHeading"><?= htmlspecialchars($config['terms_heading'] ?? 'Instructions / Terms') ?></div>
+                                    <div class="back-preview-terms" id="pvBackTerms"><?= nl2br(htmlspecialchars($back_terms_val)) ?></div>
+
+                                    <div class="back-preview-links">
+                                        <div class="back-link-item"><span id="pvWebsiteLabel"><?= htmlspecialchars($config['website_label'] ?? 'Website Link') ?></span><strong id="pvWebsiteText"><?= htmlspecialchars($website_text ?: 'www.institution.edu.pk') ?></strong></div>
+                                        <div class="back-link-item"><span id="pvCollegeNoLabel"><?= htmlspecialchars($config['college_no_label'] ?? 'College No') ?></span><strong id="pvCollegeNoText"><?= htmlspecialchars($college_no_text ?: '0300 0000000') ?></strong></div>
                                     </div>
 
                                     <div class="back-foot" id="backFoot">

@@ -23,7 +23,7 @@ return function(mysqli $conn): bool {
         return false;
     }
     if ($colTech->num_rows === 0) {
-        if (!$conn->query("ALTER TABLE institutions ADD COLUMN lifecycle_technology_transfer_fee DECIMAL(10,2) NOT NULL DEFAULT 0.00 AFTER lifecycle_shift_transfer_fee")) {
+        if (!$conn->query("ALTER TABLE institutions ADD COLUMN lifecycle_technology_transfer_fee DECIMAL(10,2) NOT NULL DEFAULT 3000.00 AFTER lifecycle_shift_transfer_fee")) {
             return false;
         }
     }

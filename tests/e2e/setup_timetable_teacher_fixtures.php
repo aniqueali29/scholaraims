@@ -61,7 +61,7 @@ if (!in_array($action, ['setup', 'cleanup'], true) || $adminEmail === '' || !pre
     fail('Usage: php setup_timetable_teacher_fixtures.php setup|cleanup ADMIN_EMAIL E2E_TEST_PREFIX');
 }
 
-$stmt = $conn->prepare("SELECT u.institution_id, i.active_session_id FROM users u JOIN institutions i ON i.id = u.institution_id WHERE u.email = ? AND u.role IN ('admin', 'institution_admin') LIMIT 1");
+$stmt = $conn->prepare("SELECT u.institution_id, i.active_session_id FROM users u JOIN institutions i ON i.id = u.institution_id WHERE u.email = ? AND u.role IN ('admin', 'super_admin') LIMIT 1");
 $stmt->bind_param('s', $adminEmail);
 $stmt->execute();
 $admin = $stmt->get_result()->fetch_assoc();
@@ -104,6 +104,13 @@ foreach ([['DEFAULT', 0], ['OVERRIDE', 0], ['BLOCKED', 1]] as [$label, $blocked]
     $teachers[$label] = (int)$stmt->insert_id;
     $stmt->close();
 }
+
+$assignment = $conn->prepare('INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)');
+foreach ($teachers as $teacherId) {
+    $assignment->bind_param('ii', $teacherId, $technologyId);
+    if (!$assignment->execute()) fail('Could not assign timetable teacher fixture to technology.');
+}
+$assignment->close();
 
 $mainClass = $prefix . 'MAIN_CLASS';
 $conflictClass = $prefix . 'CONFLICT_CLASS';

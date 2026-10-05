@@ -44,6 +44,7 @@
   <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/ui_typography.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
+  <link rel="stylesheet" href="assets/css/announcement_popup.css?v=<?php echo getAssetVersion(); ?>">
   <!-- Local Driver.js & Guided Tour Stylesheets -->
   <link rel="stylesheet" href="assets/vendors/driverjs/driver.css?v=<?php echo getAssetVersion(); ?>">
   <link rel="stylesheet" href="assets/css/finance_tour.css?v=<?php echo getAssetVersion(); ?>">

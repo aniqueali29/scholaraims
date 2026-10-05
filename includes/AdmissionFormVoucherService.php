@@ -11,6 +11,9 @@ require_once __DIR__ . '/FeeCatalogService.php';
 require_once __DIR__ . '/url_helpers.php';
 require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/PaymentMethodService.php';
+require_once __DIR__ . '/DaybookService.php';
+require_once __DIR__ . '/email_service.php';
+require_once __DIR__ . '/AdmissionPaymentGateService.php';
 
 class AdmissionFormVoucherService {
     private mysqli $conn;
@@ -35,6 +38,21 @@ class AdmissionFormVoucherService {
             $where[] = 'v.status = ?';
             $types .= 's';
             $params[] = $status;
+        }
+
+        $admissionStage = trim((string)($filters['admission_stage'] ?? 'all'));
+        if ($admissionStage === 'ready_fee_setup') {
+            $where[] = "v.status = 'paid' AND v.workflow_status = 'form_paid' AND (v.student_id IS NULL OR v.student_id = 0)";
+        } elseif ($admissionStage === 'waitlisted') {
+            $where[] = "v.workflow_status = 'waitlisted'";
+        } elseif ($admissionStage === 'pending_payment') {
+            $where[] = "EXISTS (SELECT 1 FROM students stage_student WHERE stage_student.id = v.student_id AND stage_student.institution_id = v.institution_id AND stage_student.status = 'pending_payment')";
+        } elseif ($admissionStage === 'pending_confirmation') {
+            $where[] = "EXISTS (SELECT 1 FROM students stage_student WHERE stage_student.id = v.student_id AND stage_student.institution_id = v.institution_id AND stage_student.status = 'pending_confirmation')";
+        } elseif (in_array($admissionStage, ['converted', 'expired'], true)) {
+            $where[] = 'v.workflow_status = ?';
+            $types .= 's';
+            $params[] = $admissionStage;
         }
 
         $sessionId = (int)($filters['session_id'] ?? 0);
@@ -68,9 +86,15 @@ class AdmissionFormVoucherService {
         $q = trim((string)($filters['q'] ?? ''));
         if ($q !== '') {
             $like = '%' . $q . '%';
-            $where[] = '(v.voucher_no LIKE ? OR v.candidate_name LIKE ? OR v.father_name LIKE ? OR v.phone LIKE ?)';
-            $types .= 'ssss';
-            array_push($params, $like, $like, $like, $like);
+            $where[] = '(v.voucher_no LIKE ? OR v.candidate_name LIKE ? OR v.father_name LIKE ? OR v.phone LIKE ?
+                OR EXISTS (
+                    SELECT 1 FROM students search_student
+                    WHERE search_student.id = v.student_id
+                      AND search_student.institution_id = v.institution_id
+                      AND (search_student.name LIKE ? OR search_student.roll_no LIKE ?)
+                ))';
+            $types .= 'ssssss';
+            array_push($params, $like, $like, $like, $like, $like, $like);
         }
 
         return $where;
@@ -97,6 +121,41 @@ class AdmissionFormVoucherService {
         return $total;
     }
 
+    public function getStageSummary(array $filters = []): array {
+        $filters['admission_stage'] = 'all';
+        $types = '';
+        $params = [];
+        $where = $this->buildListWhere($filters, $types, $params);
+
+        $sql = "SELECT
+                    COUNT(*) AS total,
+                    COALESCE(SUM(v.status = 'paid' AND v.workflow_status = 'form_paid' AND (v.student_id IS NULL OR v.student_id = 0)), 0) AS ready_fee_setup,
+                    COALESCE(SUM(stage_student.status = 'pending_payment'), 0) AS pending_payment,
+                    COALESCE(SUM(stage_student.status = 'pending_confirmation'), 0) AS pending_confirmation,
+                    COALESCE(SUM(v.workflow_status = 'converted'), 0) AS converted
+                FROM admission_form_vouchers v
+                LEFT JOIN students stage_student
+                  ON stage_student.id = v.student_id
+                 AND stage_student.institution_id = v.institution_id
+                WHERE " . implode(' AND ', $where);
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) {
+            return ['total' => 0, 'ready_fee_setup' => 0, 'pending_payment' => 0, 'pending_confirmation' => 0, 'converted' => 0];
+        }
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $summary = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+
+        return array_map('intval', [
+            'total' => $summary['total'] ?? 0,
+            'ready_fee_setup' => $summary['ready_fee_setup'] ?? 0,
+            'pending_payment' => $summary['pending_payment'] ?? 0,
+            'pending_confirmation' => $summary['pending_confirmation'] ?? 0,
+            'converted' => $summary['converted'] ?? 0,
+        ]);
+    }
+
     public function list(array $filters = [], int $page = 1, int $limit = 300): array {
         $types = '';
         $params = [];
@@ -107,12 +166,37 @@ class AdmissionFormVoucherService {
         $offset = ($page - 1) * $limit;
 
         $sql = "SELECT v.*, s.session_name, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS technology_name,
-                        st.name AS linked_student_name, st.roll_no AS linked_roll_no
+                        st.name AS linked_student_name, st.roll_no AS linked_roll_no,
+                        st.status AS linked_student_status,
+                        sa.status AS linked_admission_status,
+                        sa.seat_reserved_until,
+                        CASE WHEN v.workflow_status = 'waitlisted' THEN (
+                            SELECT COUNT(*)
+                            FROM admission_form_vouchers w
+                            WHERE w.institution_id = v.institution_id
+                              AND w.session_id = v.session_id
+                              AND w.technology_id = v.technology_id
+                              AND w.status = 'paid'
+                              AND w.workflow_status = 'waitlisted'
+                              AND w.waitlisted_at IS NOT NULL
+                              AND (w.student_id IS NULL OR w.student_id = 0)
+                              AND (w.waitlisted_at < v.waitlisted_at OR (w.waitlisted_at = v.waitlisted_at AND w.id <= v.id))
+                        ) ELSE NULL END AS waitlist_position
                 FROM admission_form_vouchers v
                 LEFT JOIN academic_sessions s ON s.id = v.session_id AND s.institution_id = v.institution_id
                 LEFT JOIN technologies t ON t.id = v.technology_id
                 LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
                 LEFT JOIN students st ON st.id = v.student_id AND st.institution_id = v.institution_id
+                LEFT JOIN student_admissions sa
+                  ON sa.id = (
+                      SELECT sa2.id
+                      FROM student_admissions sa2
+                      WHERE sa2.institution_id = v.institution_id
+                        AND sa2.student_id = v.student_id
+                      ORDER BY (sa2.status IN ('pending_payment','pending_confirmation','active')) DESC, sa2.id DESC
+                      LIMIT 1
+                  )
+                 AND sa.institution_id = v.institution_id
                 WHERE " . implode(' AND ', $where) . "
                 ORDER BY v.id DESC
                 LIMIT ? OFFSET ?";
@@ -128,6 +212,39 @@ class AdmissionFormVoucherService {
         $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+
+        $provisionalStudentIds = [];
+        foreach ($rows as $row) {
+            if (($row['workflow_status'] ?? '') === 'provisional' && (int)($row['student_id'] ?? 0) > 0) {
+                $provisionalStudentIds[] = (int)$row['student_id'];
+            }
+        }
+        if ($provisionalStudentIds) {
+            $eligibilityByStudent = (new AdmissionPaymentGateService(
+                $this->conn,
+                $this->institutionId,
+                $this->instTz
+            ))->getEligibilityForStudents($provisionalStudentIds);
+            foreach ($rows as &$row) {
+                $studentId = (int)($row['student_id'] ?? 0);
+                if (($row['workflow_status'] ?? '') !== 'provisional' || !isset($eligibilityByStudent[$studentId])) {
+                    continue;
+                }
+                $eligibility = $eligibilityByStudent[$studentId];
+                $row['provisional_payment_complete'] = !empty($eligibility['eligible']);
+                $row['provisional_requirements_configured'] = !empty($eligibility['requirements_configured']);
+                $row['provisional_admission_paid'] = !empty($eligibility['admission_paid']);
+                $row['provisional_tuition_first_paid'] = !empty($eligibility['tuition_first_paid']);
+                $row['provisional_next_invoice'] = is_array($eligibility['next_invoice'] ?? null)
+                    ? $eligibility['next_invoice']
+                    : null;
+                $row['provisional_challan_tokens'] = array_values(array_filter(array_map(
+                    'strval',
+                    $eligibility['challan_tokens'] ?? []
+                )));
+            }
+            unset($row);
+        }
         return $rows;
     }
 
@@ -180,6 +297,10 @@ class AdmissionFormVoucherService {
 
         $fatherName = substr(trim((string)($data['father_name'] ?? '')), 0, 150);
         $phone = substr(trim((string)($data['phone'] ?? '')), 0, 40);
+        $email = strtolower(substr(trim((string)($data['email'] ?? '')), 0, 255));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['status' => 'error', 'message' => 'A valid candidate email is required.'];
+        }
         $notes = substr(trim((string)($data['notes'] ?? '')), 0, 255);
         $amount = round($this->getDefaultFormFee(), 2);
         if ($amount <= 0) {
@@ -213,13 +334,13 @@ class AdmissionFormVoucherService {
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare("INSERT INTO admission_form_vouchers
-                (institution_id, session_id, technology_id, voucher_no, token, candidate_name, father_name, phone, amount, paid_amount, status, issue_date, due_date, notes, created_by)
-                VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 0, 'unpaid', ?, ?, ?, ?)");
+                (institution_id, session_id, technology_id, voucher_no, token, candidate_name, father_name, phone, email, amount, paid_amount, status, issue_date, due_date, notes, created_by)
+                VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 0, 'unpaid', ?, ?, ?, ?)");
             if (!$stmt) {
                 throw new RuntimeException($this->conn->error);
             }
             $stmt->bind_param(
-                "iiissssdssss",
+                "iiisssssdssss",
                 $this->institutionId,
                 $sessionId,
                 $technologyId,
@@ -227,6 +348,7 @@ class AdmissionFormVoucherService {
                 $candidateName,
                 $fatherName,
                 $phone,
+                $email,
                 $amount,
                 $issueDate,
                 $dueDate,
@@ -269,24 +391,102 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
         }
 
-        $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
-            SET status = 'paid', paid_amount = amount, payment_method = ?, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
-        if (!$stmt) {
-            return ['status' => 'error', 'message' => 'Unable to update voucher.'];
-        }
-        $stmt->bind_param("sii", $method, $id, $this->institutionId);
-        $stmt->execute();
-        $ok = $stmt->affected_rows > 0;
-        $stmt->close();
+        $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No candidate email address.'];
+        $accounting = ['success' => false, 'message' => 'Accounting voucher posting failed.'];
+        try {
+            $this->conn->begin_transaction();
+            $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
+                SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
+            if (!$stmt) {
+                throw new RuntimeException('Unable to update voucher.');
+            }
+            $stmt->bind_param("sii", $method, $id, $this->institutionId);
+            $stmt->execute();
+            $ok = $stmt->affected_rows > 0;
+            $stmt->close();
+            if (!$ok) {
+                $this->conn->rollback();
+                return ['status' => 'error', 'message' => 'Voucher not found or already processed.'];
+            }
 
-        if ($ok) {
             $methodLabel = PaymentMethodService::label($method);
             logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid via {$methodLabel}.");
-            return ['status' => 'success', 'message' => 'Voucher marked as paid.'];
+            try {
+                $accounting = (new DaybookService($this->conn, $this->institutionId))->postAdmissionFormCollectionVoucher($id, null, false);
+            } catch (Throwable $e) {
+                error_log('Admission form collection accounting hook failed: ' . $e->getMessage());
+                $accounting = ['success' => false, 'message' => 'Accounting voucher posting failed.'];
+            }
+
+            $mailStmt = $this->conn->prepare(
+                "SELECT v.voucher_no, v.token, v.candidate_name, v.email, v.amount, i.institution_name
+                 FROM admission_form_vouchers v
+                 JOIN institutions i ON i.id = v.institution_id
+                 WHERE v.id = ? AND v.institution_id = ?
+                 LIMIT 1"
+            );
+            if ($mailStmt) {
+                $mailStmt->bind_param('ii', $id, $this->institutionId);
+                $mailStmt->execute();
+                $voucher = $mailStmt->get_result()->fetch_assoc();
+                $mailStmt->close();
+                if ($voucher && filter_var($voucher['email'] ?? '', FILTER_VALIDATE_EMAIL)) {
+                    $voucherUrl = EmailService::getAppBaseUrl(
+                        'print-admission-form-voucher?token=' . rawurlencode((string)$voucher['token'])
+                    );
+                    $emailDelivery = EmailService::sendPaymentConfirmation(
+                        $this->institutionId,
+                        (string)$voucher['email'],
+                        (string)$voucher['candidate_name'],
+                        'Admission Form Fee',
+                        (float)$voucher['amount'],
+                        'paid',
+                        (string)$voucher['voucher_no'],
+                        (string)$voucher['institution_name'],
+                        $voucherUrl,
+                        [
+                            'business_type' => 'admission_form_voucher',
+                            'business_id' => (string)$id,
+                            'transactional_outbox' => true,
+                        ]
+                    );
+                    if (($emailDelivery['status'] ?? '') === 'failed') {
+                        throw new RuntimeException('Receipt email could not be staged for delivery.');
+                    }
+                }
+            }
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Admission form voucher payment failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to mark the voucher as paid.'];
         }
 
-        return ['status' => 'error', 'message' => 'Voucher not found or already processed.'];
+        $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
+        $message = 'Voucher marked as paid.';
+        if (!empty($accounting['voucher_no'])) {
+            $message .= ' Accounting voucher: ' . $accounting['voucher_no'] . '.';
+        } elseif (empty($accounting['success'])) {
+            $message .= ' Accounting notice: ' . ($accounting['message'] ?? 'voucher not posted');
+        }
+
+        $deliveryLabels = [
+            'provider_accepted' => ' Receipt email accepted by the email provider.',
+            'delivered' => ' Receipt email delivered.',
+            'queued' => ' Receipt email queued.',
+            'simulated' => ' Receipt email simulated; no message was delivered.',
+            'skipped' => ' Receipt email skipped because email delivery is disabled.',
+            'failed' => ' Receipt email could not be delivered.',
+        ];
+        $message .= $deliveryLabels[$emailDelivery['status'] ?? 'failed'] ?? $deliveryLabels['failed'];
+
+        return [
+            'status' => 'success',
+            'message' => $message,
+            'accounting' => $accounting,
+            'email_delivery' => $emailDelivery,
+        ];
     }
 
     public function cancel(int $id, string $userEmail): array {
@@ -295,7 +495,7 @@ class AdmissionFormVoucherService {
         }
 
         $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
-            SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP
+            SET status = 'cancelled', workflow_status = 'cancelled', updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
         if (!$stmt) {
             return ['status' => 'error', 'message' => 'Unable to cancel voucher.'];
@@ -389,25 +589,40 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'Voucher number confirmation did not match.'];
         }
 
-        $upd = $this->conn->prepare("
-            UPDATE admission_form_vouchers
-            SET status = 'unpaid', paid_amount = 0.00, payment_method = NULL, paid_at = NULL, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND institution_id = ? AND status = 'paid' AND (student_id IS NULL OR student_id = 0)
-        ");
-        if (!$upd) {
-            return ['status' => 'error', 'message' => 'Unable to revert voucher.'];
-        }
-        $upd->bind_param("ii", $id, $this->institutionId);
-        $upd->execute();
-        $ok = $upd->affected_rows > 0;
-        $upd->close();
+        $this->conn->begin_transaction();
+        try {
+            $upd = $this->conn->prepare("
+                UPDATE admission_form_vouchers
+                SET status = 'unpaid', workflow_status = 'form_issued', paid_amount = 0.00, payment_method = NULL, paid_at = NULL, waitlisted_at = NULL, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ? AND status = 'paid' AND (student_id IS NULL OR student_id = 0)
+            ");
+            if (!$upd) {
+                throw new RuntimeException('Unable to prepare voucher reversion.');
+            }
+            $upd->bind_param("ii", $id, $this->institutionId);
+            $upd->execute();
+            $ok = $upd->affected_rows > 0;
+            $upd->close();
+            if (!$ok) {
+                throw new DomainException('Voucher could not be reverted.');
+            }
 
-        if ($ok) {
+            $accounting = (new DaybookService($this->conn, $this->institutionId))->voidAdmissionFormCollectionVoucher($id, $reason);
+            if (empty($accounting['success'])) {
+                throw new RuntimeException($accounting['message'] ?? 'Unable to reverse the accounting voucher.');
+            }
+
             logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_REVERT_PAID', "Reverted paid admission form voucher {$voucherNo} to unpaid. Reason: {$reason}");
-            return ['status' => 'success', 'message' => 'Voucher reverted to unpaid.'];
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => 'Voucher reverted to unpaid.', 'accounting' => $accounting];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Admission form paid reversion failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to revert the paid voucher. Please try again or contact an administrator.'];
         }
-
-        return ['status' => 'error', 'message' => 'Voucher could not be reverted.'];
     }
 
     public function findByRef(string $ref): array {
@@ -469,7 +684,7 @@ class AdmissionFormVoucherService {
 
         $stmt = $this->conn->prepare("
             SELECT v.id, v.voucher_no, v.status, v.student_id, v.session_id, v.technology_id,
-                   v.candidate_name, v.father_name, v.phone, v.amount, v.paid_amount,
+                   v.candidate_name, v.father_name, v.phone, v.email, v.amount, v.paid_amount,
                    st.name AS linked_student_name, st.roll_no AS linked_roll_no
             FROM admission_form_vouchers v
             LEFT JOIN students st ON st.id = v.student_id AND st.institution_id = v.institution_id
@@ -502,6 +717,7 @@ class AdmissionFormVoucherService {
                     'candidate_name' => (string)($row['candidate_name'] ?? ''),
                     'father_name' => (string)($row['father_name'] ?? ''),
                     'phone' => (string)($row['phone'] ?? ''),
+                    'email' => (string)($row['email'] ?? ''),
                     'session_id' => (int)($row['session_id'] ?? 0),
                     'technology_id' => (int)($row['technology_id'] ?? 0),
                     'amount' => (float)($row['amount'] ?? 0),
@@ -535,7 +751,7 @@ class AdmissionFormVoucherService {
                 LEFT JOIN departments td ON td.id = t.dept_id AND td.institution_id = v.institution_id
                 LEFT JOIN academic_sessions sess ON sess.id = v.session_id AND sess.institution_id = v.institution_id
                 JOIN institutions inst ON inst.id = v.institution_id
-                WHERE v.token = ? AND v.institution_id = ?
+                WHERE v.token = ? AND v.institution_id = ? AND v.status != 'cancelled'
                 LIMIT 1";
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {

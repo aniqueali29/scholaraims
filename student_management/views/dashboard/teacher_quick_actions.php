@@ -6,6 +6,23 @@
  * student_management/. Routing is via data-dashboard-module handled by
  * dashboard_home.js openDashboardModule() → loadModule() SPA call.
  */
+$actions = [];
+if (!empty($capabilities['can_attendance'])) {
+    $actions[] = ['module' => 'attendance.php', 'label' => 'Attendance', 'icon' => 'fa-calendar-check', 'background' => 'rgba(37,99,235,0.1)', 'color' => '#2563eb', 'title' => 'Mark daily subject attendance for your assigned classes'];
+}
+if (!empty($capabilities['can_homework'])) {
+    $actions[] = ['module' => 'homework.php', 'label' => 'Homework', 'icon' => 'fa-book-open', 'background' => 'rgba(245,158,11,0.1)', 'color' => '#f59e0b', 'title' => 'Create and assign new homework tasks to students'];
+    $actions[] = ['module' => 'homework_review.php', 'label' => 'Grade HW', 'icon' => 'fa-tasks', 'background' => 'rgba(16,185,129,0.1)', 'color' => '#10b981', 'title' => 'Review and grade pending homework submissions'];
+}
+if (!empty($capabilities['can_quizzes'])) {
+    $actions[] = ['module' => 'quizzes.php', 'label' => 'Quizzes', 'icon' => 'fa-brain', 'background' => 'rgba(139,92,246,0.1)', 'color' => '#8b5cf6', 'title' => 'Create, manage, and view quiz assessments'];
+}
+if (!empty($capabilities['can_online_classes'])) {
+    $actions[] = ['module' => 'online_classes.php', 'label' => 'Live Class', 'icon' => 'fa-video', 'background' => 'rgba(6,182,212,0.1)', 'color' => '#06b6d4', 'title' => 'Schedule or launch virtual / live classroom sessions'];
+}
+if (!empty($capabilities['can_performance'])) {
+    $actions[] = ['module' => 'performance.php', 'label' => 'Performance', 'icon' => 'fa-chart-line', 'background' => 'rgba(236,72,153,0.1)', 'color' => '#ec4899', 'title' => 'View student academic progress and grading reports'];
+}
 ?>
 <div class="quick-actions-wrap" id="teacher-quick-actions">
     <div class="db-card-header">
@@ -15,70 +32,19 @@
         </div>
     </div>
     <div class="actions-grid">
-        <!-- 1. Mark Subject Attendance -->
-        <button type="button"
-                data-dashboard-module="subject_attendance.php"
-                class="action-btn quick-action-btn qa-btn"
-                title="Mark daily subject attendance for your assigned classes">
-            <div class="quick-action-icon" style="background:rgba(37,99,235,0.1);color:#2563eb;">
-                <i class="fas fa-calendar-check"></i>
-            </div>
-            <span class="quick-action-label qa-label">Attendance</span>
-        </button>
-
-        <!-- 2. Assign Homework -->
-        <button type="button"
-                data-dashboard-module="homework.php"
-                class="action-btn quick-action-btn qa-btn"
-                title="Create and assign new homework tasks to students">
-            <div class="quick-action-icon" style="background:rgba(245,158,11,0.1);color:#f59e0b;">
-                <i class="fas fa-book-open"></i>
-            </div>
-            <span class="quick-action-label qa-label">Homework</span>
-        </button>
-
-        <!-- 3. Grade Homework Submissions -->
-        <button type="button"
-                data-dashboard-module="homework_review.php"
-                class="action-btn quick-action-btn qa-btn"
-                title="Review and grade pending homework submissions">
-            <div class="quick-action-icon" style="background:rgba(16,185,129,0.1);color:#10b981;">
-                <i class="fas fa-tasks"></i>
-            </div>
-            <span class="quick-action-label qa-label">Grade HW</span>
-        </button>
-
-        <!-- 4. Create / Manage Quizzes -->
-        <button type="button"
-                data-dashboard-module="quizzes.php"
-                class="action-btn quick-action-btn qa-btn"
-                title="Create, manage, and view quiz assessments">
-            <div class="quick-action-icon" style="background:rgba(139,92,246,0.1);color:#8b5cf6;">
-                <i class="fas fa-brain"></i>
-            </div>
-            <span class="quick-action-label qa-label">Quizzes</span>
-        </button>
-
-        <!-- 5. Online Classes -->
-        <button type="button"
-                data-dashboard-module="online_classes.php"
-                class="action-btn quick-action-btn qa-btn"
-                title="Schedule or launch virtual / live classroom sessions">
-            <div class="quick-action-icon" style="background:rgba(6,182,212,0.1);color:#06b6d4;">
-                <i class="fas fa-video"></i>
-            </div>
-            <span class="quick-action-label qa-label">Live Class</span>
-        </button>
-
-        <!-- 6. Student Academic Performance -->
-        <button type="button"
-                data-dashboard-module="performance.php"
-                class="action-btn quick-action-btn qa-btn"
-                title="View student academic progress and grading reports">
-            <div class="quick-action-icon" style="background:rgba(236,72,153,0.1);color:#ec4899;">
-                <i class="fas fa-chart-line"></i>
-            </div>
-            <span class="quick-action-label qa-label">Performance</span>
-        </button>
+        <?php foreach ($actions as $action): ?>
+            <button type="button"
+                    data-dashboard-module="<?= htmlspecialchars($action['module'], ENT_QUOTES, 'UTF-8') ?>"
+                    class="action-btn quick-action-btn qa-btn"
+                    title="<?= htmlspecialchars($action['title'], ENT_QUOTES, 'UTF-8') ?>">
+                <div class="quick-action-icon" style="background:<?= $action['background'] ?>;color:<?= $action['color'] ?>;">
+                    <i class="fas <?= htmlspecialchars($action['icon'], ENT_QUOTES, 'UTF-8') ?>"></i>
+                </div>
+                <span class="quick-action-label qa-label"><?= htmlspecialchars($action['label'], ENT_QUOTES, 'UTF-8') ?></span>
+            </button>
+        <?php endforeach; ?>
+        <?php if (empty($actions)): ?>
+            <div class="text-muted small py-3">No module quick actions are assigned to this account.</div>
+        <?php endif; ?>
     </div>
 </div>

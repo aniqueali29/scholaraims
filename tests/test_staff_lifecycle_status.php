@@ -465,7 +465,7 @@ try {
     $createdUserIds[] = $migrOwnerId;
 
     // Execute the m081 migration backfill query for blocked staff
-    $backfillQuery = "UPDATE users SET staff_status = 'inactive' WHERE id = ? AND blocked = 1 AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')";
+    $backfillQuery = "UPDATE users SET staff_status = 'inactive' WHERE id = ? AND blocked = 1 AND role NOT IN ('super_admin', 'admin', 'owner', 'student')";
     $bStmt = $conn->prepare($backfillQuery);
     $bStmt->bind_param("i", $migrStaffId);
     $bStmt->execute();

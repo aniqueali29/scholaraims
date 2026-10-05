@@ -82,15 +82,15 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     const customRoleCard = page.locator('.card:has-text("Lab_Manager")');
     await expect(customRoleCard).toBeVisible({ timeout: 10000 });
 
-    // Click edit on the custom role to open 24-module permission matrix modal
+    // Click edit on the custom role to open permission matrix modal
     const editBtn = customRoleCard.locator('[data-role-action="edit-role"]');
     await expect(editBtn).toBeVisible();
     await editBtn.click();
 
-    // Modal should become visible and render permission checkboxes
+    // Modal should become visible and render the canonical permission catalog.
     const editModal = page.locator('#editRoleModal');
     await expect(editModal).toBeVisible({ timeout: 10000 });
-    await expect(editModal.locator('input[type="checkbox"][name="permissions[]"]')).toHaveCount(24);
+    await expect(editModal.locator('input[type="checkbox"][name="permissions[]"]')).toHaveCount(44);
 
     // Ensure save button is present
     await expect(editModal.locator('button[type="submit"]')).toBeVisible();
@@ -262,6 +262,9 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
     // Test valid compilation flow with CSRF
     await page.evaluate(() => {
       window.location.reload = () => {};
+      if (typeof window.loadModule === 'function') {
+        window.loadModule = () => {};
+      }
     });
 
     const currentYear = String(new Date().getFullYear());
@@ -290,10 +293,18 @@ test.describe('Phase 4.6 — Staff, Communication & Configuration Verification',
 
     // Close modal if still open
     await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      const modalEl = document.getElementById('compilePayrollModal');
+      if (modalEl && window.bootstrap && window.bootstrap.Modal) {
+        const inst = bootstrap.Modal.getInstance(modalEl);
+        if (inst) inst.hide();
+      }
+    });
     const isModalOpen = await page.locator('#compilePayrollModal.show').isVisible().catch(() => false);
     if (isModalOpen) {
       await page.locator('#compilePayrollModal .btn-close').click().catch(() => {});
     }
+    await page.waitForTimeout(300);
 
     // 3. Salary Structures tab & live breakdown
     await page.locator('button[data-bs-target="#tab-structures"]').click();

@@ -36,8 +36,8 @@
 
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(
-                'Archive Announcement', 
-                'Are you sure you want to archive this announcement? It will no longer be visible to students or other staff.', 
+                'Delete Announcement',
+                'Delete this announcement and cancel any pending broadcast messages?',
                 performDelete
             );
         } else {
@@ -57,6 +57,17 @@
         });
 
         document.addEventListener('change', function(event) {
+            const audience = event.target.closest('#newAnnouncementForm [name="audience"]');
+            if (audience) {
+                const targetClass = audience.form.querySelector('[name="target_class"]');
+                if (targetClass) {
+                    const staffOnly = audience.value === 'teachers';
+                    if (staffOnly) targetClass.value = 'all';
+                    targetClass.disabled = staffOnly;
+                }
+                return;
+            }
+
             const toggle = event.target.closest('#broadcastToggle');
             if (!toggle) return;
             const options = document.getElementById('broadcastOptions');
@@ -70,20 +81,10 @@
             if (!searchInput || event.key !== 'Enter') return;
             event.preventDefault();
 
-            const filter = searchInput.value.toLowerCase().trim();
-            const cards = document.querySelectorAll('.announcement-card');
-            
-            cards.forEach(card => {
-                const title = card.querySelector('.ann-title')?.innerText.toLowerCase() || '';
-                const message = card.querySelector('.ann-body')?.innerText.toLowerCase() || '';
-                const category = card.querySelector('.category-pill')?.innerText.toLowerCase() || '';
-                const wrapper = card.closest('.col-12');
-                
-                const matches = (filter === '' || title.includes(filter) || message.includes(filter) || category.includes(filter));
-                if (wrapper) {
-                    wrapper.classList.toggle('is-hidden', !matches);
-                }
-            });
+            const query = searchInput.value.trim();
+            const target = 'announcements.php' + (query ? '?q=' + encodeURIComponent(query) : '');
+            if (typeof loadModule === 'function') loadModule(target);
+            else window.location.href = target;
         });
     }
 

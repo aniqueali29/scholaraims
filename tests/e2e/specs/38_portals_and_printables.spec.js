@@ -110,28 +110,30 @@ test.describe('Phase 4.7 — Portals and Printables Verification', () => {
     const printBtn = page.locator('button:has-text("Print Challan")').first();
     await expect(printBtn).toBeVisible({ timeout: 10000 });
 
-    // Click Print Challan and wait for navigation to print_challan.php
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+    // Click Print Challan and wait for popup page due to target="_blank"
+    const [challanPage] = await Promise.all([
+      page.context().waitForEvent('page'),
       printBtn.click()
     ]);
+    await challanPage.waitForLoadState('domcontentloaded');
 
-    expect(page.url()).toMatch(/(print_challan\.php|bank-voucher\/\d+)/);
+    expect(challanPage.url()).toMatch(/(print_challan\.php|bank-voucher\/\d+|print-challan)/);
 
     // Verify voucher structure (3 copies: Bank, Office, Student)
-    await expect(page.locator('.voucher-column').first()).toBeVisible({ timeout: 10000 });
-    const voucherCopies = page.locator('.voucher-column');
+    await expect(challanPage.locator('.voucher-column').first()).toBeVisible({ timeout: 10000 });
+    const voucherCopies = challanPage.locator('.voucher-column');
     expect(await voucherCopies.count()).toBeGreaterThanOrEqual(3);
 
     // Verify base-path portability
-    const baseHref = await page.locator('base').getAttribute('href');
+    const baseHref = await challanPage.locator('base').getAttribute('href');
     expect(baseHref).toContain('student_management/');
 
     // Verify zero external CDN links in rendered print document
-    const challanHtml = await page.content();
+    const challanHtml = await challanPage.content();
     expect(challanHtml).not.toContain('cdnjs.cloudflare.com');
     expect(challanHtml).not.toContain('fonts.googleapis.com');
     expect(challanHtml).not.toContain('cdn.jsdelivr.net');
+    await challanPage.close();
   });
 
   // ──────────────────────────────────────────────────────────────────────────

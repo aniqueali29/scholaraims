@@ -36,11 +36,14 @@ foreach (['admission_collect_form_vouchers_enabled', 'admission_collect_shift_tr
 }
 
 $page = file_get_contents(__DIR__ . '/../student_management/admission_collect_fees.php') ?: '';
-admission_collect_scope_assert(strpos($page, 'student_transfer_requests') !== false, 'Admission collect invoice guard checks transfer requests');
-admission_collect_scope_assert(strpos($page, "'shift_transfer'") !== false, 'Admission collect page recognizes shift transfer invoices');
+$transferService = file_get_contents(__DIR__ . '/../includes/AdmissionTransferService.php') ?: '';
+admission_collect_scope_assert(strpos($page, 'getTransferTypeForInvoice') !== false, 'Admission collect invoice guard delegates transfer lookup to its service');
+admission_collect_scope_assert(strpos($transferService, "transfer_type IN ('shift', 'technology')") !== false, 'Admission collect service recognizes lifecycle transfer invoices');
 admission_collect_scope_assert(strpos($page, 'Standard student fee challans are restricted to Finance > Invoices') !== false, 'Admission collect page blocks standard fee challans');
 admission_collect_scope_assert(strpos($page, 'admission_collect_form_vouchers_enabled') !== false, 'Admission collect page reads form voucher permission');
 admission_collect_scope_assert(strpos($page, 'admission_collect_shift_transfer_enabled') !== false, 'Admission collect page reads shift transfer permission');
+admission_collect_scope_assert(strpos($page, "checkPermission('admission_lifecycle')") !== false, 'Admission lifecycle permission can access configured admission-desk collection');
+admission_collect_scope_assert(strpos($page, "checkPermission('students')") === false, 'Broad academic students permission cannot access admission fee collection');
 
 echo "\nAdmission collect scope checks: {$pass} passed, {$fail} failed.\n";
 if ($fail > 0) {

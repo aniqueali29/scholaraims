@@ -22,16 +22,18 @@ $assetBase = (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '../') . 'stu
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/student_owner_portal.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/app_shell.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/email_center.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/sms_debug.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
     <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
 </head>
 <body class="bg-light">
     <?php include(__DIR__ . '/../../../includes/layout/nav.php'); ?>
 <?php else: ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/email_center.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8') ?>assets/css/sms_debug.css?v=<?= htmlspecialchars((string)$assetVersion, ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
 
-<div class="sa-module-page sms-debug-wrapper" data-csrf-token="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div class="sa-module-page email-center sms-debug-wrapper" data-csrf-token="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>" data-page="<?= (int)($page ?? 1) ?>" data-per-page="<?= (int)($per_page ?? 10) ?>">
     <?php
     include __DIR__ . '/sms_debug_header.php';
     include __DIR__ . '/sms_debug_kpi.php';

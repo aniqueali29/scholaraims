@@ -18,6 +18,8 @@
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/AdmissionTransferService.php';
+require_once __DIR__ . '/AdmissionPaymentGateService.php';
+require_once __DIR__ . '/ProgramCapacityService.php';
 require_once __DIR__ . '/PaymentMethodService.php';
 
 class FeePaymentService {
@@ -45,7 +47,14 @@ class FeePaymentService {
             $inv_stmt = $this->conn->prepare("SELECT i.total_amount, i.paid_amount, i.title, i.student_id, i.token, s.name as student_name, COALESCE(u.email, s.email) as student_email
                                         FROM fee_invoices i
                                         JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
-                                        LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username) AND u.institution_id = i.institution_id
+                                        LEFT JOIN users u ON u.id = (
+                                            SELECT u2.id FROM users u2
+                                            WHERE u2.institution_id = i.institution_id
+                                              AND u2.role = 'student'
+                                              AND u2.username IN (s.username, s.roll_no)
+                                            ORDER BY (u2.username = s.username) DESC, u2.id DESC
+                                            LIMIT 1
+                                        )
                                         WHERE i.id = ? AND i.institution_id = ? FOR UPDATE");
             $inv_stmt->bind_param("ii", $invoiceId, $this->institutionId);
             $inv_stmt->execute();
@@ -59,6 +68,61 @@ class FeePaymentService {
 
             $invoice = $inv_result->fetch_assoc();
             $inv_stmt->close();
+
+            $provisionalStmt = $this->conn->prepare("
+                SELECT id, academic_session_id, technology_id, status,
+                       CASE
+                           WHEN seat_reserved_until IS NOT NULL
+                            AND seat_reserved_until <= CURRENT_TIMESTAMP THEN 1
+                           ELSE 0
+                       END AS seat_is_expired
+                FROM student_admissions
+                WHERE institution_id = ? AND student_id = ? AND provisional_reference IS NOT NULL
+                ORDER BY id DESC LIMIT 1 FOR UPDATE
+            ");
+            if (!$provisionalStmt) {
+                throw new RuntimeException('Unable to verify the provisional seat reservation.');
+            }
+            $studentId = (int)$invoice['student_id'];
+            $provisionalStmt->bind_param('ii', $this->institutionId, $studentId);
+            $provisionalStmt->execute();
+            $provisionalAdmission = $provisionalStmt->get_result()->fetch_assoc();
+            $provisionalStmt->close();
+
+            if (($provisionalAdmission['status'] ?? '') === 'expired') {
+                throw new DomainException('This provisional seat has expired. Reinstate or move the candidate before collecting payment.');
+            }
+            if (($provisionalAdmission['status'] ?? '') === 'pending_payment' && !empty($provisionalAdmission['seat_is_expired'])) {
+                $capacity = new ProgramCapacityService($this->conn, $this->institutionId, (int)$provisionalAdmission['academic_session_id']);
+                $capacity->assertAndLockSeat(
+                    (int)$provisionalAdmission['technology_id'],
+                    (int)$provisionalAdmission['academic_session_id'],
+                    null,
+                    false,
+                    null,
+                    $userEmail,
+                    $studentId
+                );
+
+                $settings = $this->conn->prepare("SELECT provisional_seat_hold_hours FROM global_attendance_settings WHERE institution_id = ? LIMIT 1");
+                $holdHours = 72;
+                if ($settings) {
+                    $settings->bind_param('i', $this->institutionId);
+                    $settings->execute();
+                    $holdHours = max(1, min(720, (int)($settings->get_result()->fetch_assoc()['provisional_seat_hold_hours'] ?? 72)));
+                    $settings->close();
+                }
+                $renew = $this->conn->prepare("UPDATE student_admissions SET seat_reserved_at = CURRENT_TIMESTAMP, seat_reserved_until = DATE_ADD(CURRENT_TIMESTAMP, INTERVAL {$holdHours} HOUR), updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
+                $admissionId = (int)$provisionalAdmission['id'];
+                $renew->bind_param('iii', $userId, $admissionId, $this->institutionId);
+                $renew->execute();
+                if ($renew->affected_rows !== 1) {
+                    $renew->close();
+                    throw new RuntimeException('Unable to renew the provisional seat before payment.');
+                }
+                $renew->close();
+                logAdminAction($this->conn, $this->institutionId, $userEmail, 'PROVISIONAL_SEAT_RENEWED_FOR_PAYMENT', "Renewed expired provisional reservation for student ID {$studentId} for {$holdHours} hours");
+            }
 
             $outstanding = round((float)$invoice['total_amount'] - (float)$invoice['paid_amount'], 2);
             if ($amount > $outstanding) {
@@ -116,18 +180,46 @@ class FeePaymentService {
             $pay_stmt->close();
 
             if ($new_status === 'paid') {
-                $this->activateStudentAfterFirstPayment((int)$invoice['student_id'], $userEmail);
+                $paymentGate = new AdmissionPaymentGateService($this->conn, $this->institutionId);
+                $paymentGate->reconcile((int)$invoice['student_id'], $userId, $userEmail);
 
                 $transferService = new AdmissionTransferService($this->conn, $this->institutionId, $this->activeSessionId);
-                $transferResult = $transferService->completePaidShiftTransferForInvoice($invoiceId, $userId, $userEmail);
+                $transferResult = $transferService->completePaidTransferForInvoice($invoiceId, $userId, $userEmail);
                 if (($transferResult['status'] ?? 'noop') === 'success') {
-                    logAdminAction($this->conn, $this->institutionId, $userEmail, "SHIFT_TRANSFER_PAYMENT_COMPLETE", "Applied pending shift transfer after full payment of invoice #$invoiceId.");
+                    logAdminAction($this->conn, $this->institutionId, $userEmail, "TRANSFER_PAYMENT_COMPLETE", "Applied pending transfer after full payment of invoice #$invoiceId.");
                 }
             }
 
             $methodLabel = PaymentMethodService::label($method);
             logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId via {$methodLabel} (Student: " . $invoice['student_name'] . ")");
+
+            $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No student email address.'];
+            if (!empty($invoice['student_email'])) {
+                $invoiceUrl = !empty($invoice['token'])
+                    ? EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode((string)$invoice['token']))
+                    : null;
+                $emailDelivery = EmailService::sendPaymentConfirmation(
+                    $this->institutionId,
+                    $invoice['student_email'],
+                    $invoice['student_name'],
+                    $invoice['title'],
+                    $amount,
+                    $new_status,
+                    $invoiceId,
+                    $institution['institution_name'] ?? 'Your Institution',
+                    $invoiceUrl,
+                    [
+                        'business_type' => 'payment_confirmation',
+                        'business_id' => (string)$invoiceId,
+                        'transactional_outbox' => true,
+                    ]
+                );
+                if (($emailDelivery['status'] ?? '') === 'failed') {
+                    throw new RuntimeException('Payment confirmation could not be staged for delivery.');
+                }
+            }
             $this->conn->commit();
+            $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
 
             // Automated Daybook accounting hook (fails gracefully if Chart of Accounts is not configured)
             $accountingResult = null;
@@ -137,18 +229,7 @@ class FeePaymentService {
                 $accountingResult = $daybookService->postFeeCollectionVoucher($paymentId, $userId);
             } catch (Throwable $e) {
                 error_log("Fee payment accounting hook exception: " . $e->getMessage());
-                $accountingResult = ['success' => false, 'message' => $e->getMessage()];
-            }
-
-            try {
-                if (!empty($invoice['student_email'])) {
-                    $invoiceUrl = !empty($invoice['token'])
-                        ? EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode((string)$invoice['token']))
-                        : null;
-                    EmailService::sendPaymentConfirmation($invoice['student_email'], $invoice['student_name'], $invoice['title'], $amount, $new_status, $invoiceId, $institution['institution_name'] ?? 'Your Institution', $invoiceUrl);
-                }
-            } catch (Throwable $e) {
-                error_log("Payment confirmation alert failed: " . $e->getMessage());
+                $accountingResult = ['success' => false, 'message' => 'Accounting voucher posting failed.'];
             }
 
             $voucherNotice = '';
@@ -158,83 +239,48 @@ class FeePaymentService {
                 $voucherNotice = " (Note: Accounting voucher not posted - {$accountingResult['message']})";
             }
 
+            $deliveryLabels = [
+                'provider_accepted' => ' Receipt email accepted by the email provider.',
+                'delivered' => ' Receipt email delivered.',
+                'queued' => ' Receipt email queued.',
+                'simulated' => ' Receipt email simulated; no message was delivered.',
+                'skipped' => ' Receipt email skipped because email delivery is disabled.',
+                'failed' => ' Receipt email could not be delivered.',
+            ];
+            $deliveryNotice = $deliveryLabels[$emailDelivery['status'] ?? 'failed'] ?? $deliveryLabels['failed'];
+
             return [
                 'status'     => 'success',
-                'message'    => 'Payment recorded successfully' . $voucherNotice,
+                'message'    => 'Payment recorded successfully' . $voucherNotice . $deliveryNotice,
                 'payment_id' => $paymentId,
-                'accounting' => $accountingResult
+                'accounting' => $accountingResult,
+                'email_delivery' => $emailDelivery,
             ];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['status' => 'error', 'message' => 'Error recording payment: ' . $e->getMessage()];
+            error_log('Fee payment recording failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to record the payment. Please try again or contact an administrator.'];
         }
     }
 
-    private function activateStudentAfterFirstPayment(int $studentId, string $userEmail): void {
-        if ($studentId <= 0) return;
-
-        $stmt = $this->conn->prepare("SELECT username, name FROM students WHERE id = ? AND institution_id = ? AND status = 'pending_payment' LIMIT 1");
-        $stmt->bind_param("ii", $studentId, $this->institutionId);
-        $stmt->execute();
-        $student = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
-        if (!$student) return;
-
-        $upd = $this->conn->prepare("UPDATE students SET status = 'pending_confirmation' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
-        $upd->bind_param("ii", $studentId, $this->institutionId);
-        $upd->execute();
-        $upd->close();
-
-        if (!empty($student['username'])) {
-            $reason = 'Admission payment received. Awaiting final admission confirmation.';
-            $blocked = 1;
-            $u = $this->conn->prepare("UPDATE users SET blocked = ?, suspension_reason = ? WHERE username = ? AND institution_id = ?");
-            $u->bind_param("issi", $blocked, $reason, $student['username'], $this->institutionId);
-            $u->execute();
-            $u->close();
-        }
-
-        $admLookup = $this->conn->prepare("SELECT id FROM student_admissions WHERE student_id = ? AND institution_id = ? AND status = 'pending_payment' ORDER BY id DESC LIMIT 1");
-        $admLookup->bind_param("ii", $studentId, $this->institutionId);
-        $admLookup->execute();
-        $admissionId = (int)($admLookup->get_result()->fetch_assoc()['id'] ?? 0);
-        $admLookup->close();
-
-        if ($admissionId > 0) {
-            $adm = $this->conn->prepare("UPDATE student_admissions SET status = 'pending_confirmation' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
-            $adm->bind_param("ii", $admissionId, $this->institutionId);
-            $adm->execute();
-            $adm->close();
-
-            $today = date('Y-m-d');
-            $hist = $this->conn->prepare("
-                INSERT INTO student_admission_status_history (
-                    institution_id, student_id, admission_id, action_type,
-                    status_before, status_after, effective_date, reason, remarks
-                ) VALUES (?, ?, ?, 'payment_confirmed', 'pending_payment', 'pending_confirmation', ?, 'Admission fee payment received', 'Awaiting final admission confirmation')
-            ");
-            $hist->bind_param("iiis", $this->institutionId, $studentId, $admissionId, $today);
-            $hist->execute();
-            $hist->close();
-        }
-
-        logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_ADMISSION_PAYMENT_CONFIRMED", "Payment received; student awaits final admission confirmation: " . ($student['name'] ?? $studentId));
-    }
     /**
      * Void Payment
      */
     public function voidPayment(int $paymentId, string $userEmail): array {
         $this->conn->begin_transaction();
         try {
-            $p_stmt = $this->conn->prepare("SELECT amount, invoice_id, institution_id, status FROM fee_payments WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $p_stmt = $this->conn->prepare("SELECT amount, invoice_id, institution_id, status, recorded_by FROM fee_payments WHERE id = ? AND institution_id = ? FOR UPDATE");
             $p_stmt->bind_param("ii", $paymentId, $this->institutionId);
             $p_stmt->execute();
             $payment_res = $p_stmt->get_result();
             $payment = $payment_res->fetch_assoc();
             $p_stmt->close();
 
-            if (!$payment) throw new Exception("Payment not found or access denied.");
-            if ($payment['status'] === 'voided') throw new Exception("This payment is already voided.");
+            if (!$payment) throw new DomainException("Payment not found or access denied.");
+            if ($payment['status'] === 'voided') throw new DomainException("This payment is already voided.");
 
             $amount = (float)$payment['amount'];
             $invoice_id = $payment['invoice_id'];
@@ -242,7 +288,7 @@ class FeePaymentService {
             $transferStmt = $this->conn->prepare("
                 SELECT id
                 FROM student_transfer_requests
-                WHERE invoice_id = ? AND institution_id = ? AND transfer_type = 'shift' AND status = 'completed'
+                WHERE invoice_id = ? AND institution_id = ? AND transfer_type IN ('shift', 'technology') AND status = 'completed'
                 LIMIT 1
             ");
             if ($transferStmt) {
@@ -251,17 +297,17 @@ class FeePaymentService {
                 $completedTransfer = $transferStmt->get_result()->fetch_assoc();
                 $transferStmt->close();
                 if ($completedTransfer) {
-                    throw new Exception("Cannot void this payment because its shift transfer has already been applied. Reverse the transfer through lifecycle controls first.");
+                    throw new DomainException("Cannot void this payment because its transfer has already been applied. Reverse the transfer through lifecycle controls first.");
                 }
             }
 
-            $i_stmt = $this->conn->prepare("SELECT total_amount, paid_amount FROM fee_invoices WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $i_stmt = $this->conn->prepare("SELECT total_amount, paid_amount, student_id FROM fee_invoices WHERE id = ? AND institution_id = ? FOR UPDATE");
             $i_stmt->bind_param("ii", $invoice_id, $this->institutionId);
             $i_stmt->execute();
             $invoice = $i_stmt->get_result()->fetch_assoc();
             $i_stmt->close();
 
-            if (!$invoice) throw new Exception("Associated invoice not found.");
+            if (!$invoice) throw new DomainException("Associated invoice not found.");
 
             $new_paid = max(0, (float)$invoice['paid_amount'] - $amount);
             $new_status = ($new_paid >= $invoice['total_amount']) ? 'paid' : (($new_paid > 0) ? 'partial' : 'unpaid');
@@ -306,6 +352,12 @@ class FeePaymentService {
             $upd_p->execute();
             $upd_p->close();
 
+            $paymentGate = new AdmissionPaymentGateService($this->conn, $this->institutionId);
+            $gateResult = $paymentGate->reconcile((int)$invoice['student_id'], (int)($payment['recorded_by'] ?? 0), $userEmail);
+            if (($gateResult['status'] ?? '') === 'active_ineligible') {
+                throw new DomainException('Cannot void this payment because it is required by an active admission. Reverse the admission first.');
+            }
+
             $get_meta = $this->conn->prepare("SELECT s.name FROM fee_invoices i JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id WHERE i.id = ? AND i.institution_id = ?");
             $get_meta->bind_param("ii", $invoice_id, $this->institutionId);
             $get_meta->execute();
@@ -329,9 +381,13 @@ class FeePaymentService {
 
             $this->conn->commit();
             return ['status' => 'success', 'message' => 'Payment voided and balance adjusted successfully.' . $daybookNotice];
-        } catch (Throwable $e) {
+        } catch (DomainException $e) {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Fee payment void failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to void the payment. Please try again or contact an administrator.'];
         }
     }
 

@@ -126,7 +126,7 @@ class DesignationService {
             LEFT JOIN users u 
                 ON u.institution_id = d.institution_id 
                AND LOWER(REGEXP_REPLACE(TRIM(u.designation), '[[:space:]]+', ' ')) = d.normalized_name
-               AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+               AND u.role NOT IN ('super_admin', 'admin', 'owner', 'student')
             WHERE d.institution_id = ?
         ";
 
@@ -206,7 +206,7 @@ class DesignationService {
             LEFT JOIN users u 
                 ON u.institution_id = d.institution_id 
                AND LOWER(REGEXP_REPLACE(TRIM(u.designation), '[[:space:]]+', ' ')) = d.normalized_name
-               AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+               AND u.role NOT IN ('super_admin', 'admin', 'owner', 'student')
             WHERE d.id = ? AND d.institution_id = ?
             GROUP BY d.id
         ");
@@ -231,7 +231,7 @@ class DesignationService {
 
     /**
      * Get all staff members assigned to a designation (normalized match, strictly tenant-scoped).
-     * Excludes non-staff roles: super_admin, institution_admin, admin, owner, student.
+     * Excludes non-staff roles: super_admin, admin, owner, student.
      */
     public static function getStaffByDesignation(mysqli $conn, int $institutionId, int $designationId): array {
         $desig = self::getDesignationById($conn, $institutionId, $designationId);
@@ -276,7 +276,7 @@ class DesignationService {
                )
             WHERE u.institution_id = ?
               AND LOWER(REGEXP_REPLACE(TRIM(u.designation), '[[:space:]]+', ' ')) = ?
-              AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+              AND u.role NOT IN ('super_admin', 'admin', 'owner', 'student')
             GROUP BY u.id
             ORDER BY u.name ASC
         ");
@@ -655,7 +655,7 @@ class DesignationService {
             SET designation = ?
             WHERE institution_id = ?
               AND (LOWER(TRIM(designation)) = ? OR LOWER(REPLACE(REPLACE(TRIM(designation), '   ', ' '), '  ', ' ')) = ?)
-              AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')
+              AND role NOT IN ('super_admin', 'admin', 'owner', 'student')
         ");
         if (!$updUserStmt) {
             return ['success' => false, 'message' => 'Failed to prepare user update statement: ' . $conn->error];

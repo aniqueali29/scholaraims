@@ -126,7 +126,7 @@ if ($lastPathPart === 'connect-gdrive') {
   $backupOauthAction = 'gdrive_callback';
 }
 if ($backupOauthAction && in_array($backupOauthAction, ['connect_gdrive', 'gdrive_callback'], true)) {
-  $backupAllowedRoles = ['institution_admin', 'super_admin'];
+  $backupAllowedRoles = ['super_admin'];
   if (!isset($_SESSION['role']) || !in_array($_SESSION['role'], $backupAllowedRoles, true)) {
     http_response_code(403);
     exit('Access denied.');

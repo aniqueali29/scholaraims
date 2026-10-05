@@ -28,8 +28,12 @@ function get_days_until($expiry_date_str) {
 }
 
 function render_email_html($type, $key, $name, $days, $expiry) {
-    $title = "Your $name License is Expiring Soon";
-    $date_formatted = date('F j, Y', strtotime($expiry));
+    $safeType = htmlspecialchars((string)$type, ENT_QUOTES, 'UTF-8');
+    $safeKey = htmlspecialchars((string)$key, ENT_QUOTES, 'UTF-8');
+    $safeName = htmlspecialchars((string)$name, ENT_QUOTES, 'UTF-8');
+    $safeDays = (int)$days;
+    $title = "Your {$safeName} License is Expiring Soon";
+    $date_formatted = htmlspecialchars(date('F j, Y', strtotime($expiry)), ENT_QUOTES, 'UTF-8');
     
     return "
     <div style='font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; line-height: 1.6;'>
@@ -39,9 +43,9 @@ function render_email_html($type, $key, $name, $days, $expiry) {
         <div style='padding: 20px; border: 1px solid #e2e8f0; border-top: none;'>
             <h3 style='margin-top: 0; color: #0f172a;'>$title</h3>
             <p>Hello,</p>
-            <p>This is a friendly reminder that your <strong>$name</strong> ($type) is set to expire in <strong>$days days</strong>.</p>
+            <p>This is a friendly reminder that your <strong>{$safeName}</strong> ({$safeType}) is set to expire in <strong>{$safeDays} days</strong>.</p>
             <div style='background: #f8fafc; border: 1px solid #cbd5e1; padding: 15px; border-radius: 5px; margin: 20px 0;'>
-                <p style='margin: 0 0 10px 0;'><strong>License Key:</strong> <code style='background:#e2e8f0; padding:2px 6px; border-radius:3px;'>$key</code></p>
+                <p style='margin: 0 0 10px 0;'><strong>License Key:</strong> <code style='background:#e2e8f0; padding:2px 6px; border-radius:3px;'>{$safeKey}</code></p>
                 <p style='margin: 0;'><strong>Expiry Date:</strong> $date_formatted</p>
             </div>
             <p>To avoid any interruption in service, please renew your license before the expiry date.</p>
@@ -58,38 +62,41 @@ function process_license($l_conn, $dry_run, $target_days, $type, $id, $email, $k
     if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) return;
     
     $days = get_days_until($expiry_date);
-    if ($days === null || !in_array($days, $target_days, true)) return;
+    $threshold = $days === null ? null : license_mail_due_threshold($days, $target_days);
+    if ($threshold === null) return;
 
-    // Check if already sent for this specific expiry date
+    // Retain compatibility with reminders accepted before the outbox migration.
     $stmt = $l_conn->prepare("SELECT id FROM license_reminders WHERE license_type = ? AND license_id = ? AND reminder_days = ? AND expiry_date = DATE(?)");
-    $stmt->bind_param("siis", $type, $id, $days, $expiry_date);
+    $stmt->bind_param("siis", $type, $id, $threshold, $expiry_date);
     $stmt->execute();
     $already_sent = (bool)$stmt->get_result()->fetch_assoc();
     $stmt->close();
 
     if ($already_sent) return;
 
-    echo "[$type ID $id] Key: $key | Expires in $days days ($expiry_date) | To: $email\n";
+    echo "[$type ID $id] Threshold: {$threshold}d | Remaining: {$days}d | To: " . license_mail_mask_recipient($email) . "\n";
 
     if (!$dry_run) {
         $subject = "Action Required: Your $name License expires in $days days";
         $html = render_email_html($type, $key, $name, $days, $expiry_date);
-        
-        $sent = send_license_email($email, $subject, $html);
-        if ($sent) {
-            $stmt = $l_conn->prepare("INSERT INTO license_reminders (license_type, license_id, reminder_days, expiry_date) VALUES (?, ?, ?, DATE(?))");
-            $stmt->bind_param("siis", $type, $id, $days, $expiry_date);
-            $stmt->execute();
-            $stmt->close();
-            
-            $log_msg = "Sent $days-day reminder for $type license $key to $email";
-            echo "  -> SUCCESS: $log_msg\n";
-            log_admin_activity($l_conn, 'expiry_reminder', $log_msg);
-        } else {
-            echo "  -> FAILED to send email.\n";
-        }
+        $expiryDay = date('Y-m-d', strtotime($expiry_date));
+        $result = LicenseMailService::stage(
+            $l_conn,
+            'expiry_reminder',
+            $type,
+            (int)$id,
+            $email,
+            $subject,
+            $html,
+            "expiry:{$type}:{$id}:{$threshold}:{$expiryDay}",
+            $threshold,
+            $expiryDay
+        );
+        echo !empty($result['duplicate'])
+            ? "  -> Already staged; no duplicate created.\n"
+            : "  -> Queued in the license email outbox.\n";
     } else {
-        echo "  -> (Dry Run) Would send email and insert into license_reminders.\n";
+        echo "  -> (Dry Run) Would stage one idempotent reminder.\n";
     }
 }
 

@@ -47,6 +47,11 @@ if (!$challanData) {
 }
 
 $data = $challanData['data'];
+$applicationDisclaimer = 'This form is an application and does not reserve or guarantee a seat.';
+$data['challan_instructions'] = trim((string)($data['challan_instructions'] ?? ''));
+$data['challan_instructions'] = $data['challan_instructions'] === ''
+    ? $applicationDisclaimer
+    : $data['challan_instructions'] . "\n" . $applicationDisclaimer;
 if (!empty($data['session_name'])) {
     $institution['active_session'] = $data['session_name'];
 }

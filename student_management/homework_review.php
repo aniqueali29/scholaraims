@@ -21,7 +21,7 @@ $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? 0);
 $user_id = (int)$_SESSION['user_id'];
-$admin_roles = ['admin', 'owner', 'super_admin', 'institution_admin'];
+$admin_roles = ['admin', 'owner', 'super_admin'];
 $is_admin = in_array($_SESSION['role'] ?? '', $admin_roles, true);
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 

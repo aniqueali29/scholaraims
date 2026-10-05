@@ -99,7 +99,9 @@ ob_start();
 <?php
 $filter_fields_html = ob_get_clean();
 
-include __DIR__ . '/components/report_filter_shell.php';
+if (($active_report ?? '') !== 'overview') {
+    include __DIR__ . '/components/report_filter_shell.php';
+}
 
 $report_kpis = [
     [
@@ -133,7 +135,9 @@ $report_kpis = [
 ];
 $kpi_col_class = 'col-12 col-sm-6 col-xl-3';
 
-include __DIR__ . '/components/report_kpi_grid.php';
+if (($active_report ?? '') !== 'overview') {
+    include __DIR__ . '/components/report_kpi_grid.php';
+}
 
 // -------------------------------------------------------------
 // 3. Primary Table & Content Shell

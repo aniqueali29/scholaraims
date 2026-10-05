@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/mailer.php';
 check_admin_auth();
 license_server_require_role(['owner', 'admin']);
 
@@ -30,34 +30,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $raw_activation_token = $custom_token !== '' ? $custom_token : ('ACT-' . strtoupper(bin2hex(random_bytes(6))));
             $hashed_activation_token = password_hash($raw_activation_token, PASSWORD_DEFAULT);
 
-            $stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status, activation_token) VALUES (?, ?, ?, ?, 'active', ?)");
-            $stmt->bind_param("sssss", $key, $email, $type, $expires, $hashed_activation_token);
+            try {
+                $l_conn->begin_transaction();
+                $stmt = $l_conn->prepare("INSERT INTO licenses (license_key, email, license_type, expires, status, activation_token) VALUES (?, ?, ?, ?, 'active', ?)");
+                $stmt->bind_param("sssss", $key, $email, $type, $expires, $hashed_activation_token);
+                $stmt->execute();
+                $licenseId = (int)$l_conn->insert_id;
 
-            if ($stmt->execute()) {
-                $message = "License generated: " . htmlspecialchars($key)
-                    . " | Activation Secret: " . htmlspecialchars($raw_activation_token)
-                    . " (customer: " . htmlspecialchars($email) . ")";
-                log_admin_activity($l_conn, 'license_generated', "$key for $email (with activation secret)");
-
+                $safeKey = htmlspecialchars($key, ENT_QUOTES, 'UTF-8');
+                $safeSecret = htmlspecialchars($raw_activation_token, ENT_QUOTES, 'UTF-8');
+                $safeType = htmlspecialchars($type, ENT_QUOTES, 'UTF-8');
+                $safeExpires = htmlspecialchars($expires, ENT_QUOTES, 'UTF-8');
                 $subject = "Your " . APP_NAME . " License Key & Activation Secret";
-                $body = "Hello,\n\nYour license for " . APP_NAME . " has been generated:\n\n"
-                      . "License Key: $key\n"
-                      . "Activation Secret: $raw_activation_token\n"
-                      . "Type: $type\n"
-                      . "Expires: $expires\n\n"
-                      . "Please keep both the License Key and Activation Secret safe. Both are required when activating your installation.\n\n"
-                      . "Thank you!";
-                $headers = "From: " . APP_MAIL_FROM . "\r\nReply-To: " . APP_MAIL_SUPPORT;
-                @mail($email, $subject, $body, $headers);
-            } else {
-                $message = "Error generating license. Please try again.";
+                $body = "<p>Hello,</p>"
+                    . "<p>Your license for " . htmlspecialchars(APP_NAME, ENT_QUOTES, 'UTF-8') . " has been generated.</p>"
+                    . "<p><strong>License Key:</strong> {$safeKey}<br>"
+                    . "<strong>Activation Secret:</strong> {$safeSecret}<br>"
+                    . "<strong>Type:</strong> {$safeType}<br>"
+                    . "<strong>Expires:</strong> {$safeExpires}</p>"
+                    . "<p>Keep both values private. They are required to activate your installation.</p>";
+                LicenseMailService::stage(
+                    $l_conn,
+                    'license_issued',
+                    'portal',
+                    $licenseId,
+                    $email,
+                    $subject,
+                    $body,
+                    'license-issued:' . $licenseId
+                );
+                $l_conn->commit();
+
+                $message = "License generated. The activation credentials are queued for secure delivery.";
+                log_admin_activity($l_conn, 'license_generated', "License id {$licenseId}; delivery queued");
+            } catch (Throwable $e) {
+                $l_conn->rollback();
+                $safeError = license_mail_safe_error($e->getMessage());
+                log_admin_activity($l_conn, 'license_generation_failed', 'Safe error: ' . $safeError);
+                $message = 'Error generating license: ' . $safeError;
                 $message_type = 'error';
+                error_log('[Scholar Aims License Server] License generation failed: ' . $safeError);
+            } finally {
+                if (isset($stmt) && $stmt instanceof mysqli_stmt) {
+                    $stmt->close();
+                }
             }
-            $stmt->close();
         }
     } else {
         $id = (int)($_POST['id'] ?? 0);
-        $allowed_actions = ['block', 'active', 'unflag', 'reset', 'delete'];
+        $allowed_actions = ['block', 'active', 'unflag', 'reset', 'reissue', 'delete'];
 
         if ($id > 0 && in_array($_POST['action'], $allowed_actions, true)) {
             switch ($_POST['action']) {
@@ -83,13 +104,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $message = "Collision flag cleared.";
                     break;
                 case 'reset':
-                    $new_raw_token = 'ACT-' . strtoupper(bin2hex(random_bytes(6)));
-                    $new_hashed_token = password_hash($new_raw_token, PASSWORD_DEFAULT);
-                    $stmt = $l_conn->prepare("UPDATE licenses SET domain = NULL, instance_id = NULL, ip_address = NULL, activation_date = NULL, last_check = NULL, institution_name = NULL, is_flagged = 0, collision_count = 0, activation_token = ? WHERE id = ?");
-                    $stmt->bind_param("si", $new_hashed_token, $id);
-                    $stmt->execute();
-                    log_admin_activity($l_conn, 'license_assignment_reset', "License id $id assignment reset (new activation secret generated)");
-                    $message = "License assignment cleared. New Activation Secret: " . htmlspecialchars($new_raw_token) . " (deliver to customer to authorize transfer).";
+                case 'reissue':
+                    try {
+                        $clearAssignment = $_POST['action'] === 'reset';
+                        $l_conn->begin_transaction();
+                        $stmt = $l_conn->prepare('SELECT license_key, email, license_type, expires FROM licenses WHERE id = ? FOR UPDATE');
+                        $stmt->bind_param('i', $id);
+                        $stmt->execute();
+                        $license = $stmt->get_result()->fetch_assoc();
+                        $stmt->close();
+                        if (!$license || !filter_var($license['email'], FILTER_VALIDATE_EMAIL)) {
+                            throw new RuntimeException('License recipient is unavailable.');
+                        }
+
+                        $latestDeliveryState = LicenseMailService::latestState($l_conn, 'portal', $id, true);
+                        if (LicenseMailService::blocksSecretReissue($latestDeliveryState)) {
+                            throw new RuntimeException('Reconcile the existing activation email before replacing its secret.');
+                        }
+
+                        $new_raw_token = 'ACT-' . strtoupper(bin2hex(random_bytes(6)));
+                        $new_hashed_token = password_hash($new_raw_token, PASSWORD_DEFAULT);
+                        $stmt = $clearAssignment
+                            ? $l_conn->prepare("UPDATE licenses SET domain = NULL, instance_id = NULL, ip_address = NULL, activation_date = NULL, last_check = NULL, institution_name = NULL, is_flagged = 0, collision_count = 0, activation_token = ? WHERE id = ?")
+                            : $l_conn->prepare('UPDATE licenses SET activation_token = ? WHERE id = ?');
+                        $stmt->bind_param('si', $new_hashed_token, $id);
+                        $stmt->execute();
+                        $stmt->close();
+
+                        $safeKey = htmlspecialchars((string)$license['license_key'], ENT_QUOTES, 'UTF-8');
+                        $safeSecret = htmlspecialchars($new_raw_token, ENT_QUOTES, 'UTF-8');
+                        $body = '<p>Hello,</p><p>Your Scholar Aims activation secret was replaced.</p>'
+                            . "<p><strong>License Key:</strong> {$safeKey}<br>"
+                            . "<strong>New Activation Secret:</strong> {$safeSecret}</p>"
+                            . '<p>The previous activation secret is no longer valid.</p>';
+                        LicenseMailService::stage(
+                            $l_conn,
+                            'license_reissued',
+                            'portal',
+                            $id,
+                            (string)$license['email'],
+                            'Your ' . APP_NAME . ' replacement activation secret',
+                            $body,
+                            'license-reissued:' . $id . ':' . hash('sha256', $new_hashed_token)
+                        );
+                        $l_conn->commit();
+                        log_admin_activity($l_conn, $clearAssignment ? 'license_assignment_reset' : 'license_secret_reissued', "License id {$id}; replacement delivery queued");
+                        $message = $clearAssignment
+                            ? 'License assignment cleared. A new activation secret was queued for secure delivery.'
+                            : 'A replacement activation secret was queued for secure delivery.';
+                        $stmt = null;
+                    } catch (Throwable $e) {
+                        $l_conn->rollback();
+                        $safeError = license_mail_safe_error($e->getMessage());
+                        log_admin_activity($l_conn, 'license_reissue_failed', 'License id ' . $id . '; safe error: ' . $safeError);
+                        $deliveryConflict = str_contains($e->getMessage(), 'Reconcile the existing activation email');
+                        $message = $deliveryConflict
+                            ? 'The latest activation email is still pending or uncertain. Reconcile it before replacing the secret.'
+                            : ($clearAssignment
+                                ? 'Could not reset the license assignment: ' . $safeError
+                                : 'Could not reissue the activation secret: ' . $safeError);
+                        $message_type = 'error';
+                        error_log('[Scholar Aims License Server] License reset failed: ' . $safeError);
+                        $stmt = null;
+                    }
                     break;
                 case 'delete':
                     $stmt = $l_conn->prepare("DELETE FROM licenses WHERE id = ? AND (domain IS NULL OR domain = '' OR email LIKE 'DEV_TEST_%')");
@@ -152,7 +229,13 @@ $total_pages = max(1, (int)ceil($total_rows / $per_page));
 $page = min($page, $total_pages);
 $offset = ($page - 1) * $per_page;
 
-$stmt = $l_conn->prepare("SELECT * FROM licenses WHERE $where ORDER BY id DESC LIMIT ? OFFSET ?");
+$stmt = $l_conn->prepare(
+    "SELECT licenses.*,
+        (SELECT status FROM license_email_outbox
+         WHERE license_type = 'portal' AND license_id = licenses.id
+         ORDER BY id DESC LIMIT 1) AS email_status
+     FROM licenses WHERE $where ORDER BY id DESC LIMIT ? OFFSET ?"
+);
 $bind_types = $types . "ii";
 $bind_params = $params;
 $bind_params[] = &$per_page;
@@ -218,6 +301,7 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                                 <th>Customer &amp; Key</th>
                                 <th>Type / Expires</th>
                                 <th>Domain</th>
+                                <th>Email</th>
                                 <th style="text-align:right;">Heartbeat</th>
                                 <th style="text-align:right;">Manage</th>
                             </tr>
@@ -248,6 +332,16 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                                             <?php endif; ?>
                                         <?php endif; ?>
                                     </td>
+                                    <td>
+                                        <?php
+                                        $emailStatus = (string)($row['email_status'] ?? '');
+                                        $emailLabel = $emailStatus !== '' ? ucwords(str_replace('_', ' ', $emailStatus)) : 'Not queued';
+                                        $emailClass = in_array($emailStatus, ['delivered', 'provider_accepted'], true)
+                                            ? 'badge-active'
+                                            : (in_array($emailStatus, ['failed', 'dead_letter', 'bounced', 'blocked', 'complained', 'uncertain'], true) ? 'badge-blocked' : 'badge-muted');
+                                        ?>
+                                        <span class="badge <?php echo $emailClass; ?>"><?php echo htmlspecialchars($emailLabel); ?></span>
+                                    </td>
                                     <td style="text-align:right;">
                                         <?php if ($row['status'] === 'active'): ?>
                                             <span class="text-muted"><?php echo time_ago_luxe($row['last_check']); ?></span>
@@ -268,13 +362,14 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                                             <?php if (!empty($row['domain'])): ?>
                                                 <button data-id="<?php echo (int)$row['id']; ?>" data-action="reset" class="action-btn js-btn-license-action" title="Reset assignment"><i class="fas fa-rotate-left"></i></button>
                                             <?php endif; ?>
+                                            <button data-id="<?php echo (int)$row['id']; ?>" data-action="reissue" class="action-btn js-btn-license-action" title="Reissue activation secret"><i class="fas fa-envelope"></i></button>
                                             <button data-id="<?php echo (int)$row['id']; ?>" data-action="delete" class="action-btn danger js-btn-license-action" title="Delete"><i class="fas fa-trash"></i></button>
                                         </div>
                                     </td>
                                 </tr>
                                 <?php endwhile; ?>
                             <?php else: ?>
-                                <tr><td colspan="5" class="empty-state">No licenses found.</td></tr>
+                                <tr><td colspan="6" class="empty-state">No licenses found.</td></tr>
                             <?php endif; ?>
                         </tbody>
                     </table>
@@ -353,6 +448,7 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                 'active': { msg: 'Are you sure you want to reactivate this license key?', title: 'Reactivate License', btn: 'Activate Key', danger: false },
                 'unflag': { msg: 'Clear the domain mismatch flag for this license key?', title: 'Clear Flag', btn: 'Clear Flag', danger: false },
                 'reset': { msg: 'Clear this license assignment? The customer will need to activate the key again on the new portal.', title: 'Reset Assignment', btn: 'Clear Assignment', danger: true },
+                'reissue': { msg: 'Replace the current activation secret and queue the new one for delivery?', title: 'Reissue Secret', btn: 'Reissue', danger: true },
                 'delete': { msg: 'Are you sure you want to permanently delete this license record? This cannot be undone.', title: 'Delete License', btn: 'Delete Permanently', danger: true }
             };
             const config = actionLabels[action] || { msg: 'Are you sure you want to perform this action?', title: 'Confirm Action', btn: 'Confirm', danger: true };

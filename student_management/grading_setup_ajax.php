@@ -17,7 +17,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, true);
 $institution    = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-if ($_SESSION['role'] !== 'admin') {
+if (!checkPermission('grading')) {
     http_response_code(403);
     exit(json_encode(['status' => 'error', 'message' => 'Access Denied.']));
 }

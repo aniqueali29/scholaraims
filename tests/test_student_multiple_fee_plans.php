@@ -164,6 +164,7 @@ try {
     echo "\n--- Test 2: Student Registration with Multiple Fee Packages ---\n";
 
     $rollMulti = "ROLL-MULTI-{$suffix}";
+    $studentEmail = "charlie_{$suffix}@example.invalid";
     $firstDueDate = '2026-09-20';
     $resMulti = $serviceA->addStudent([
         'roll_no' => $rollMulti,
@@ -174,7 +175,7 @@ try {
         'cnic' => '35201-1234567-1',
         'class_name' => '1st Year',
         'section' => 'A',
-        'email' => "charlie_{$suffix}@example.invalid",
+        'email' => $studentEmail,
         'phone' => '+923001112233',
         'parent_phone' => '+923004445566',
         'enrollment_date' => '2026-09-15',
@@ -519,7 +520,16 @@ try {
         $_ENV['MAIL_MODE'] = (string)$previousMailMode;
         putenv('MAIL_MODE=' . (string)$previousMailMode);
     }
-    assertCondition($deferredCount === 1, "Deferred registration invoices are bundled into one email notification");
+    assertCondition($deferredCount === 0, "Simulation mode does not report a bundled invoice email as delivered");
+    $mailStmt = $conn->prepare("SELECT COUNT(*) AS total FROM email_logs WHERE institution_id = ? AND recipient = ? AND template_key = 'fee_invoice' AND status = 'simulated'");
+    $mailStmt->bind_param('is', $instIdA, $studentEmail);
+    $mailStmt->execute();
+    $simulatedMailCount = (int)($mailStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $mailStmt->close();
+    assertCondition($simulatedMailCount === 1, "Deferred registration invoices are bundled into one simulated notification");
+    $invoiceIdList = implode(',', array_map('intval', $allCreatedInvs));
+    $emailedCount = (int)($conn->query("SELECT COALESCE(SUM(email_sent), 0) AS total FROM fee_invoices WHERE institution_id = {$instIdA} AND id IN ({$invoiceIdList})")->fetch_assoc()['total'] ?? 0);
+    assertCondition($emailedCount === 0, "Simulated invoice notifications do not mark invoices as emailed");
     // =========================================================================
     // TEST 13: Database Engine Level Uniqueness Constraint on Active Key (P3)
     // =========================================================================
@@ -552,6 +562,7 @@ try {
         $conn->query("DELETE FROM student_fee_plan_assignments WHERE student_id IN ($sidList)");
     }
     $conn->query("DELETE FROM users WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM email_logs WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM students WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM fee_plans WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ($instIdA, $instIdB)");

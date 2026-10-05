@@ -15,8 +15,10 @@ $institution = requireInstitutionApproval($conn);
 $institution_tz = !empty($institution['timezone']) ? $institution['timezone'] : 'UTC';
 syncInstitutionTimezone($conn, $institution_tz);
 
-$can_edit = checkPermission('timetable');
-if (!$can_edit) {
+$can_view = checkPermission('timetable');
+$can_manage = checkPermission('timetable_manage');
+$can_edit = $can_manage;
+if (!$can_view) {
     error_log("Timetable Access Denied: Role=" . ($_SESSION['role'] ?? 'none') . " Permissions=" . (isset($_SESSION['permissions']) ? implode(',', $_SESSION['permissions']) : 'none'));
     if (ob_get_level() > 0) ob_clean();
     header('Content-Type: application/json');
@@ -52,7 +54,10 @@ if ($action === 'get_sections') {
     timetableJsonResponse('success', '', ['sections' => $sections]);
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $can_edit) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!$can_manage) {
+        timetableJsonResponse('error', 'You do not have permission to modify timetables.');
+    }
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         timetableJsonResponse('error', 'CSRF verification failed.');
     }

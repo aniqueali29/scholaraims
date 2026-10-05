@@ -28,18 +28,30 @@ if (!defined('CSP_NONCE')) exit;
                 </div>
                 <div class="alert alert-info py-2 px-3 rounded-3 mb-4 d-flex align-items-center staff-access-tip">
                     <i class="ti ti-info-circle me-2 fs-5"></i>
-                    <span><strong>Pro Tip:</strong> Uncheck all boxes to have this user automatically follow their <span class="fw-bold">Role defaults</span>.</span>
+                    <span id="staffAccessRule"><strong>Access rule:</strong> Saving with every box unchecked gives this user <span class="fw-bold">no module access</span>.</span>
                 </div>
-                <div class="row g-2.5">
-                    <?php foreach($full_modules_list as $key => $label): ?>
-                    <div class="col-12 col-sm-6 col-md-4">
-                        <label class="p-3 bg-light rounded-3 border d-block w-100 staff-clickable staff-access-card h-100" for="acc_p_<?= $key ?>">
-                            <div class="form-check m-0 d-flex align-items-center">
-                                <input class="form-check-input access-perm staff-clickable flex-shrink-0" type="checkbox" name="permissions[]" value="<?= $key ?>" id="acc_p_<?= $key ?>">
-                                <span class="form-check-label small fw-bold ms-2 staff-clickable"><?= htmlspecialchars((string)$label, ENT_QUOTES, 'UTF-8') ?></span>
+                <nav class="staff-permission-jumpbar" aria-label="Permission categories">
+                    <?php foreach($permission_categories as $category => $permissionKeys): $categoryId = 'acc_category_' . md5($category); ?>
+                    <button type="button" class="staff-permission-jump" data-staff-action="jump-permission-category" data-target="<?= $categoryId ?>" aria-controls="<?= $categoryId ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></button>
+                    <?php endforeach; ?>
+                </nav>
+                <div class="staff-permission-categories">
+                    <?php foreach($permission_categories as $category => $permissionKeys): ?>
+                    <section class="staff-permission-category" aria-labelledby="acc_category_<?= md5($category) ?>">
+                        <h6 class="staff-permission-category-title" id="acc_category_<?= md5($category) ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></h6>
+                        <div class="row g-2">
+                            <?php foreach($permissionKeys as $key): $label = $full_modules_list[$key]; ?>
+                            <div class="col-12 col-sm-6 col-md-4">
+                                <label class="p-3 bg-light rounded-3 border d-block w-100 staff-clickable staff-access-card h-100" for="acc_p_<?= $key ?>">
+                                    <div class="form-check m-0 d-flex align-items-center">
+                                        <input class="form-check-input access-perm staff-clickable flex-shrink-0" type="checkbox" name="permissions[]" value="<?= $key ?>" id="acc_p_<?= $key ?>">
+                                        <span class="form-check-label small fw-bold ms-2 staff-clickable"><?= htmlspecialchars((string)$label, ENT_QUOTES, 'UTF-8') ?></span>
+                                    </div>
+                                </label>
                             </div>
-                        </label>
-                    </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </section>
                     <?php endforeach; ?>
                 </div>
             </div>

@@ -32,7 +32,7 @@ requireLogin(
     ['success' => false, 'message' => 'Authentication required.']
 );
 
-if (!checkPermission('library')) {
+if (!checkPermission('library_transactions') && !checkPermission('library')) {
     if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
         libraryTransactionsJson(['success' => false, 'message' => 'Access denied.'], 403);
     }

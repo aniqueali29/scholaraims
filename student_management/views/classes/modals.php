@@ -47,6 +47,92 @@ if (!defined('SCHOLARAIMS_ROOT')) {
     </div>
 </div>
 
+<!-- Manage Student Sections Modal -->
+<div class="modal fade" id="manageStudentSectionsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered section-management-dialog">
+        <div class="modal-content modal-card section-management-modal">
+            <div class="modal-header-clean">
+                <div class="min-w-0">
+                    <h5><i class="fas fa-users me-2 text-primary"></i>Manage Student Sections</h5>
+                    <div class="section-management-class" id="sectionManagementClassLabel"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="section-management-progress" role="tablist" aria-label="Section management steps">
+                <button type="button" class="section-step is-active" data-step="1" disabled><span>1</span> Scope</button>
+                <button type="button" class="section-step" data-step="2" disabled><span>2</span> Assign</button>
+                <button type="button" class="section-step" data-step="3" disabled><span>3</span> Review</button>
+            </div>
+
+            <div class="section-management-body">
+                <div class="section-management-loading d-none" id="sectionManagementLoading">
+                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    <span>Loading roster...</span>
+                </div>
+
+                <section class="section-management-pane" data-section-step="1">
+                    <div class="section-pane-heading">
+                        <div>
+                            <h6>Technologies</h6>
+                            <span id="sectionManagementSessionLabel">Active academic session</span>
+                        </div>
+                        <label class="section-select-all d-none" id="sectionTechnologyAllWrap">
+                            <input type="checkbox" id="sectionTechnologyAll">
+                            <span>All permitted</span>
+                        </label>
+                    </div>
+                    <div class="technology-choice-grid" id="sectionTechnologyChoices"></div>
+                    <div class="section-management-empty d-none" id="sectionTechnologyEmpty">
+                        No assigned technologies are available.
+                    </div>
+                </section>
+
+                <section class="section-management-pane d-none" data-section-step="2">
+                    <div class="section-assignment-toolbar">
+                        <div class="section-search-wrap">
+                            <i class="fas fa-search" aria-hidden="true"></i>
+                            <input type="search" id="sectionStudentSearch" placeholder="Search student or roll number" autocomplete="off">
+                        </div>
+                        <select id="sectionBulkDestination" class="form-select" aria-label="Bulk destination section">
+                            <option value="">Set selected section</option>
+                        </select>
+                        <button type="button" class="btn-section-apply" id="sectionApplyBulk">Apply</button>
+                    </div>
+                    <div class="section-count-strip" id="sectionCountStrip"></div>
+                    <div class="section-student-table-wrap">
+                        <table class="section-student-table">
+                            <thead>
+                                <tr>
+                                    <th class="section-check-col"><input type="checkbox" id="sectionSelectAllStudents" aria-label="Select all visible students"></th>
+                                    <th>Student</th>
+                                    <th>Technology</th>
+                                    <th>Current</th>
+                                    <th>Destination</th>
+                                </tr>
+                            </thead>
+                            <tbody id="sectionStudentRows"></tbody>
+                        </table>
+                        <div class="section-management-empty d-none" id="sectionStudentsEmpty">No students match this scope.</div>
+                    </div>
+                </section>
+
+                <section class="section-management-pane d-none" data-section-step="3">
+                    <div class="section-review-summary" id="sectionReviewSummary"></div>
+                    <div class="section-review-list" id="sectionReviewList"></div>
+                </section>
+            </div>
+
+            <div class="modal-footer-clean section-management-footer">
+                <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal" id="sectionManagementCancel">Cancel</button>
+                <button type="button" class="btn-modal-cancel d-none" id="sectionManagementBack">Back</button>
+                <button type="button" class="btn-modal-primary" id="sectionManagementNext">Next</button>
+                <button type="button" class="btn-modal-primary d-none" id="sectionManagementConfirm">Confirm Changes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Rename Section Modal -->
 <div class="modal fade" id="renameSectionModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">

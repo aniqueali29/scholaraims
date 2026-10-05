@@ -18,7 +18,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Add Student - ScholarAIMS</title>
+    <title>Prepare Admission - ScholarAIMS</title>
     
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
@@ -46,7 +46,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
     <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 shadow-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#importModal">
         <i class="fas fa-file-import me-2"></i>Import
     </button>
-    <a href="students" class="btn btn-outline-secondary rounded-pill px-3 px-md-4 shadow-sm js-btn-load-module text-nowrap" data-module="students.php">
+    <a href="students?context=admission" class="btn btn-outline-secondary rounded-pill px-3 px-md-4 shadow-sm js-btn-load-module text-nowrap" data-module="students.php?context=admission">
         <i class="fas fa-arrow-left me-2"></i>Back to Admissions
     </a>
     <?php
@@ -54,12 +54,12 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
 
     renderPageHeader([
         'icon' => 'fas fa-user-plus',
-        'title' => 'Add Student',
-        'subtitle' => 'Enroll and register a new student record into your institution directory',
+        'title' => 'Prepare Admission',
+        'subtitle' => 'Create a provisional admission and generate the complete fee challan schedule',
         'breadcrumb' => [
             ['label' => 'Campus Management'],
-            ['html'  => '<a href="students" class="js-btn-load-module" data-module="students.php">Admission</a>'],
-            ['label' => 'Add Student'],
+            ['html'  => '<a href="students?context=admission" class="js-btn-load-module" data-module="students.php?context=admission">Admission</a>'],
+            ['label' => 'Prepare Admission'],
         ],
         'actions' => $createHeaderActions,
     ]);
@@ -187,8 +187,9 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             </div>
                             <div class="col-12 col-md-6">
                                 <label class="form-label small text-muted fw-bold mb-1">Domicile Location</label>
-                                <input type="text" class="form-control rounded-pill js-location-picker" data-location-group="domicile" placeholder="Click to select province, district/city, and area/town" value="<?= htmlspecialchars(implode(' / ', array_filter([$formData['domicile_province'] ?? '', $formData['domicile_district'] ?? '', $formData['domicile_town'] ?? ''])), ENT_QUOTES, 'UTF-8') ?>" readonly>
+                                <input type="text" class="form-control rounded-pill js-location-picker" data-location-group="domicile" placeholder="Click to select province, city, district, and area/town" value="<?= htmlspecialchars(implode(' / ', array_filter([$formData['domicile_province'] ?? '', $formData['domicile_city'] ?? '', $formData['domicile_district'] ?? '', $formData['domicile_town'] ?? ''])), ENT_QUOTES, 'UTF-8') ?>" readonly>
                                 <input type="hidden" name="domicile_province" value="<?= htmlspecialchars($formData['domicile_province'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="domicile_city" value="<?= htmlspecialchars($formData['domicile_city'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="domicile_district" value="<?= htmlspecialchars($formData['domicile_district'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="domicile_town" value="<?= htmlspecialchars($formData['domicile_town'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                             </div>
@@ -250,7 +251,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
 
                 <!-- Section 3: Previous Academic Record -->
                 <?php
-                $isPrevAcadSkipped = (($formData['previous_academic_record_status'] ?? '') === 'pending' || !empty($formData['skip_previous_academic']));
+                $isPrevAcadSkipped = (($formData['previous_academic_record_status'] ?? 'pending') === 'pending' || !empty($formData['skip_previous_academic']));
                 ?>
                 <div class="card border-0 shadow-sm rounded-4 mb-3 overflow-hidden" id="section_previous_academic_record">
                     <div class="card-header bg-white border-bottom border-light-subtle py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -270,12 +271,12 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                         </div>
                         <div class="d-flex align-items-center gap-2 ms-auto">
                             <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
-                                <input class="form-check-input cursor-pointer" type="checkbox" role="switch" id="skip_previous_academic" name="skip_previous_academic" value="1" <?= (($formData['previous_academic_record_status'] ?? '') === 'pending' || !empty($formData['skip_previous_academic'])) ? 'checked' : '' ?>>
+                                <input class="form-check-input cursor-pointer" type="checkbox" role="switch" id="skip_previous_academic" name="skip_previous_academic" value="1" <?= (($formData['previous_academic_record_status'] ?? 'pending') === 'pending' || !empty($formData['skip_previous_academic'])) ? 'checked' : '' ?>>
                                 <label class="form-check-label small fw-semibold text-muted user-select-none cursor-pointer" for="skip_previous_academic">
                                     Skip for now (Mark pending)
                                 </label>
                             </div>
-                            <input type="hidden" name="previous_academic_record_status" id="create_previous_academic_record_status" value="<?= (($formData['previous_academic_record_status'] ?? '') === 'pending' || !empty($formData['skip_previous_academic'])) ? 'pending' : 'complete' ?>">
+                            <input type="hidden" name="previous_academic_record_status" id="create_previous_academic_record_status" value="<?= (($formData['previous_academic_record_status'] ?? 'pending') === 'pending' || !empty($formData['skip_previous_academic'])) ? 'pending' : 'complete' ?>">
                         </div>
                     </div>
                     <div class="card-body p-3">
@@ -291,7 +292,22 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             <div class="row g-3" id="create_academic_record_fields">
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Exam Passed</label>
-                                <input type="text" class="form-control rounded-pill" name="ssc_exam_passed" placeholder="SSC / TSC" value="<?= htmlspecialchars($formData['ssc_exam_passed'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
+                                <?php
+                                $examPassedOptions = ['SSC/KHI', 'TSC', 'Ziauddin Board', 'Federal Board', 'O Level', 'Aga Khan Board'];
+                                $examPassedValue = trim((string)($formData['ssc_exam_passed'] ?? ''));
+                                $examPassedChoice = in_array($examPassedValue, $examPassedOptions, true) ? $examPassedValue : ($examPassedValue !== '' ? 'Other' : '');
+                                ?>
+                                <input type="hidden" name="ssc_exam_passed" id="create_ssc_exam_passed" value="<?= htmlspecialchars($examPassedValue, ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
+                                <select class="form-select rounded-pill js-ssc-exam-passed-choice" id="create_ssc_exam_passed_choice" data-target="create_ssc_exam_passed" data-other="create_ssc_exam_passed_other" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
+                                    <option value="">Select Exam Passed...</option>
+                                    <?php foreach ($examPassedOptions as $examPassedOption): ?>
+                                        <option value="<?= htmlspecialchars($examPassedOption, ENT_QUOTES, 'UTF-8') ?>" <?= $examPassedChoice === $examPassedOption ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($examPassedOption, ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                    <option value="Other" <?= $examPassedChoice === 'Other' ? 'selected' : '' ?>>Other</option>
+                                </select>
+                                <input type="text" class="form-control rounded-pill mt-2 <?= $examPassedChoice === 'Other' ? '' : 'd-none' ?>" id="create_ssc_exam_passed_other" placeholder="Enter exam passed" value="<?= htmlspecialchars($examPassedChoice === 'Other' ? $examPassedValue : '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
                                 <label class="form-label small text-muted fw-bold mb-1">Exam Level</label>
@@ -324,8 +340,17 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <div class="invalid-feedback small ps-2">Total marks must be a valid number.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
-                                <label class="form-label small text-muted fw-bold mb-1">Grade / Division / %</label>
-                                <input type="text" class="form-control rounded-pill" name="ssc_grade" id="create_ssc_grade" placeholder="Grade, division, or percentage" value="<?= htmlspecialchars($formData['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
+                                <label class="form-label small text-muted fw-bold mb-1">Percentage</label>
+                                <input type="text" class="form-control rounded-pill" name="ssc_grade" id="create_ssc_grade" placeholder="Percentage" value="<?= htmlspecialchars($formData['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
+                            </div>
+                            <div class="col-12 col-md-6 col-xl-3">
+                                <label class="form-label small text-muted fw-bold mb-1">Grade</label>
+                                <select class="form-select rounded-pill" name="ssc_letter_grade" id="create_ssc_letter_grade" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
+                                    <option value="">Select Grade...</option>
+                                    <?php foreach (['A++', 'A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'E', 'F', 'U'] as $gradeOption): ?>
+                                        <option value="<?= $gradeOption ?>" <?= (($formData['ssc_letter_grade'] ?? '') === $gradeOption ? 'selected' : '') ?>><?= $gradeOption ?></option>
+                                    <?php endforeach; ?>
+                                </select>
                             </div>
                         </div>
                         </div>
@@ -352,7 +377,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         <i class="fas fa-times-circle me-1"></i>Clear Voucher
                                     </button>
                                 </div>
-                                <input type="text" class="form-control rounded-pill" name="admission_form_no" id="create_admission_form_no" placeholder="Paid Form Voucher No" value="<?= htmlspecialchars($formData['admission_form_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="text" class="form-control rounded-pill" name="admission_form_no" id="create_admission_form_no" required placeholder="Paid Form Voucher No" value="<?= htmlspecialchars($formData['admission_form_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <div class="form-text small" id="admissionVoucherHint">Enter paid form voucher no to fetch saved candidate details.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-4">
@@ -560,7 +585,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                     $docChecks = [
                                         'docs_provisional_certificate' => 'Provisional certificate',
                                         'docs_marks_sheet' => 'Marks sheet',
-                                        'docs_photographs' => 'Photographs',
+                                        'docs_photographs' => '4 x Photographs',
                                         'docs_cnic_bform' => 'Student CNIC / Form-B / birth certificate / parent CNIC',
                                         'docs_migration_certificate' => 'Migration certificate',
                                     ];
@@ -582,8 +607,8 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
 
                 <div class="d-flex justify-content-end mb-3">
                     <button type="submit" id="btnSubmitStudent" class="btn btn-primary rounded-pill py-2 px-5 fw-bold shadow-sm d-flex align-items-center justify-content-center gap-2 text-nowrap">
-                        <i class="fas fa-save"></i>
-                        <span>Register Student</span>
+                        <i class="fas fa-file-invoice-dollar"></i>
+                        <span>Create Admission &amp; Challans</span>
                     </button>
                 </div>
             </div>

@@ -68,6 +68,15 @@ class StudentNotificationService {
         return $count;
     }
 
+    public function getUnreadCountBySource(int $studentId, string $sourceType): int {
+        $stmt = $this->conn->prepare('SELECT COUNT(*) FROM student_notifications WHERE institution_id = ? AND student_id = ? AND source_type = ? AND is_read = 0');
+        $stmt->bind_param('iis', $this->institutionId, $studentId, $sourceType);
+        $stmt->execute();
+        $count = (int)$stmt->get_result()->fetch_row()[0];
+        $stmt->close();
+        return $count;
+    }
+
     public function markRead(int $notificationId, int $studentId): bool {
         $stmt = $this->conn->prepare('UPDATE student_notifications SET is_read = 1, read_at = COALESCE(read_at, NOW()) WHERE id = ? AND institution_id = ? AND student_id = ?');
         $stmt->bind_param('iii', $notificationId, $this->institutionId, $studentId);
@@ -76,9 +85,12 @@ class StudentNotificationService {
         return $ok;
     }
 
-    public function markAllRead(int $studentId): int {
-        $stmt = $this->conn->prepare('UPDATE student_notifications SET is_read = 1, read_at = COALESCE(read_at, NOW()) WHERE institution_id = ? AND student_id = ? AND is_read = 0');
-        $stmt->bind_param('ii', $this->institutionId, $studentId);
+    public function markAllRead(int $studentId, ?string $excludedSourceType = null): int {
+        $sql = 'UPDATE student_notifications SET is_read = 1, read_at = COALESCE(read_at, NOW()) WHERE institution_id = ? AND student_id = ? AND is_read = 0';
+        if ($excludedSourceType !== null) $sql .= ' AND source_type <> ?';
+        $stmt = $this->conn->prepare($sql);
+        if ($excludedSourceType !== null) $stmt->bind_param('iis', $this->institutionId, $studentId, $excludedSourceType);
+        else $stmt->bind_param('ii', $this->institutionId, $studentId);
         $stmt->execute();
         $updated = $stmt->affected_rows;
         $stmt->close();

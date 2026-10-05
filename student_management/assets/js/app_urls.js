@@ -86,7 +86,8 @@
     }
 
     const last = file.split('/').pop();
-    let route = (shortNames && (shortNames[file] || shortNames[last])) || last.replace(/_/g, '-');
+    const isKnownCleanRoute = shortNames && Object.values(shortNames).includes(file);
+    let route = (shortNames && (shortNames[file] || shortNames[last])) || (isKnownCleanRoute ? file : last.replace(/_/g, '-'));
 
     if ((file === 'fee_reports' || route === 'fee-reports' || file === 'fee-reports') && query) {
       const qParams = new URLSearchParams(query.substring(1));

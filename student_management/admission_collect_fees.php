@@ -12,6 +12,7 @@ require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/FeeService.php');
 require_once('../includes/AdmissionFormVoucherService.php');
+require_once('../includes/AdmissionTransferService.php');
 require_once('../includes/PaymentMethodService.php');
 require_once('../includes/url_helpers.php');
 
@@ -21,10 +22,11 @@ $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 $active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 $userRole = strtolower((string)($_SESSION['role'] ?? ''));
-$can_collect = checkPermission('finance')
+$can_collect = checkPermission('admission_collect_fees')
+    || checkPermission('finance')
     || checkPermission('fee_invoices')
-    || checkPermission('students')
-    || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
+    || checkPermission('admission_lifecycle')
+    || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
 if (!$can_collect) {
     http_response_code(403);
     die('Access Denied.');
@@ -42,6 +44,7 @@ try {
 
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
 $formVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
+$transferService = new AdmissionTransferService($conn, $institution_id, $active_session_id, $inst_tz);
 $currentUserEmail = (string)($_SESSION['email'] ?? $_SESSION['username'] ?? 'system');
 $userId = (int)($_SESSION['user_id'] ?? 0);
 $paymentMethods = PaymentMethodService::all();
@@ -53,30 +56,21 @@ unset($_SESSION['admission_collect_fees_notice']);
 $lookup = null;
 $ref = trim((string)($_GET['ref'] ?? ''));
 
-function admissionCollectInvoiceType(mysqli $conn, int $institutionId, array $invoice): string {
+function admissionCollectInvoiceType(AdmissionTransferService $transferService, array $invoice): string {
     $invoiceId = (int)($invoice['id'] ?? 0);
-    if ($invoiceId > 0) {
-        $stmt = $conn->prepare("SELECT transfer_type FROM student_transfer_requests WHERE institution_id = ? AND invoice_id = ? LIMIT 1");
-        if ($stmt) {
-            $stmt->bind_param("ii", $institutionId, $invoiceId);
-            $stmt->execute();
-            $row = $stmt->get_result()->fetch_assoc();
-            $stmt->close();
-            if (($row['transfer_type'] ?? '') === 'shift') {
-                return 'shift_transfer';
-            }
-        }
+    if ($invoiceId > 0 && $transferService->getTransferTypeForInvoice($invoiceId) !== null) {
+        return 'transfer';
     }
 
     $title = strtolower(trim((string)($invoice['title'] ?? '')));
-    return $title === 'shift transfer fee' ? 'shift_transfer' : 'student_invoice';
+    return in_array($title, ['shift transfer fee', 'technology transfer fee'], true) ? 'transfer' : 'student_invoice';
 }
 
 function admissionCollectInvoiceDeniedMessage(string $type, bool $shiftTransferEnabled): string {
-    if ($type === 'shift_transfer' && !$shiftTransferEnabled) {
-        return 'Shift transfer challan collection is disabled for the Admission desk in Finance Settings.';
+    if ($type === 'transfer' && !$shiftTransferEnabled) {
+        return 'Transfer challan collection is disabled for the Admission desk in Finance Settings.';
     }
-    return 'Standard student fee challans are restricted to Finance > Invoices. Admission Collect Fees only handles form vouchers and shift transfer challans.';
+    return 'Standard student fee challans are restricted to Finance > Invoices. Admission Collect Fees only handles form vouchers and transfer challans.';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -90,8 +84,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $invoiceId = (int)($_POST['invoice_id'] ?? 0);
             $invoiceLookup = $feeService->findInvoiceByRef((string)$invoiceId, true);
             $invoice = ($invoiceLookup['status'] ?? '') === 'success' ? ($invoiceLookup['invoice'] ?? []) : [];
-            $invoiceType = $invoice ? admissionCollectInvoiceType($conn, $institution_id, $invoice) : 'student_invoice';
-            if (!$invoice || $invoiceType !== 'shift_transfer' || !$allowAdmissionShiftTransferCollection) {
+            $invoiceType = $invoice ? admissionCollectInvoiceType($transferService, $invoice) : 'student_invoice';
+            if (!$invoice || $invoiceType !== 'transfer' || !$allowAdmissionShiftTransferCollection) {
                 $notice = [
                     'status' => 'error',
                     'message' => $invoice
@@ -124,8 +118,8 @@ if ($ref !== '') {
     $invoiceLookup = $feeService->findInvoiceByRef($ref, true);
     if (($invoiceLookup['status'] ?? '') === 'success') {
         $invoice = $invoiceLookup['invoice'];
-        $invoiceType = admissionCollectInvoiceType($conn, $institution_id, $invoice);
-        if ($invoiceType === 'shift_transfer' && $allowAdmissionShiftTransferCollection) {
+        $invoiceType = admissionCollectInvoiceType($transferService, $invoice);
+        if ($invoiceType === 'transfer' && $allowAdmissionShiftTransferCollection) {
             $lookup = ['type' => 'invoice', 'data' => $invoice];
         } elseif (!$notice) {
             $notice = ['status' => 'error', 'message' => admissionCollectInvoiceDeniedMessage($invoiceType, $allowAdmissionShiftTransferCollection)];
@@ -174,11 +168,11 @@ if (empty($_GET['ajax'])):
                 <i class="fas fa-cash-register text-primary"></i>
                 <span>Collect Fees</span>
             </h4>
-            <div class="text-muted small">Collect admission form vouchers and shift transfer fee challans from one admission desk.</div>
+            <div class="text-muted small">Collect admission intake payments and transfer fee challans from one admission desk.</div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mt-md-0">
             <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php" class="btn btn-outline-primary rounded-pill px-4">
-                <i class="fas fa-file-signature me-1"></i> Form Vouchers
+                <i class="fas fa-clipboard-list me-1"></i> Admission Intake
             </a>
         </div>
     </div>
@@ -269,7 +263,9 @@ if (empty($_GET['ajax'])):
             $voucherTotal = (float)($voucher['amount'] ?? 0);
             $voucherPaid = (float)($voucher['paid_amount'] ?? 0);
             $voucherOutstanding = max(0.0, $voucherTotal - $voucherPaid);
-            $printUrl = !empty($voucher['token']) ? getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$voucher['token']) : '';
+            $printUrl = $status !== 'cancelled' && !empty($voucher['token'])
+                ? getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$voucher['token'])
+                : '';
         ?>
         <div class="card border-0 shadow-sm rounded-4">
             <div class="card-body p-4">

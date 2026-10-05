@@ -25,11 +25,12 @@ class GlobalSearchService {
         $restricted_roles = ['teacher', 'staff', 'hod', 'coordinator'];
         $is_restricted = in_array($user_role, $restricted_roles, true);
 
-        $is_admin_role = in_array($role, ['super_admin', 'owner', 'institution_admin', 'admin'], true);
-        $can_search_students = $is_admin_role || self::canAny(['students', 'attendance', 'performance', 'finance', 'fee_invoices', 'announcements', 'sms_monitoring']);
-        $can_search_staff = $is_admin_role || self::canAny(['staff_management']);
+        $is_admin_role = in_array($role, ['super_admin', 'owner', 'admin'], true);
+        $can_search_students = $is_admin_role || self::canAny(['students', 'attendance', 'performance', 'finance', 'fee_invoices', 'announcements', 'communication_logs']);
+        $can_view_student_contacts = $is_admin_role || self::canAny(['students', 'announcements']);
+        $can_search_staff = $is_admin_role || self::canAny(['staff_management', 'communication_logs']);
         $can_search_finance = $is_admin_role || self::canAny(['finance', 'fee_invoices']);
-        $can_search_sms = $is_admin_role || self::canAny(['announcements', 'sms_monitoring']);
+        $can_search_sms = $is_admin_role || self::canAny(['communication_logs']);
 
         if (!$can_search_students && !$can_search_staff && !$can_search_finance && !$can_search_sms) {
             return [];
@@ -56,7 +57,7 @@ class GlobalSearchService {
         // 3. Dynamic Data Search
         // A. Students Search
         if ($can_search_students) {
-            $studentResults = self::searchStudents($conn, $instId, $activeSessionId, $searchTerm, $intent, $is_restricted, $user_tech_ids);
+            $studentResults = self::searchStudents($conn, $instId, $activeSessionId, $searchTerm, $intent, $is_restricted, $user_tech_ids, $can_view_student_contacts);
             if (!empty($studentResults)) {
                 $results = array_merge($results, $studentResults);
             }
@@ -166,8 +167,8 @@ class GlobalSearchService {
             ['key' => 'students', 'title' => 'Student Management', 'url' => 'students.php', 'icon' => 'ti ti-users', 'tags' => 'admissions registration students list profiles', 'permissions' => ['students']],
             ['key' => 'attendance', 'title' => 'Attendance Dashboard', 'url' => 'attendance.php', 'icon' => 'ti ti-calendar-time', 'tags' => 'mark attendance daily logs history reports records', 'permissions' => ['attendance']],
             ['key' => 'performance', 'title' => 'Performance Analytics', 'url' => 'performance.php', 'icon' => 'ti ti-chart-bar', 'tags' => 'reports grades metrics marks result exam', 'permissions' => ['performance']],
-            ['key' => 'finance', 'title' => 'Fee Management', 'url' => 'fees.php', 'icon' => 'ti ti-cash', 'tags' => 'structures payments accounting finance bank scroll', 'permissions' => ['finance']],
-            ['key' => 'finance', 'title' => 'Expense Management', 'url' => 'expense_management.php', 'icon' => 'ti ti-receipt', 'tags' => 'expenses tracker accounting costs spending finance bills', 'permissions' => ['finance']],
+            ['key' => 'finance', 'title' => 'Fee Management', 'url' => 'fees.php', 'icon' => 'ti ti-cash', 'tags' => 'structures payments accounting finance bank scroll', 'permissions' => ['fee_management', 'finance']],
+            ['key' => 'finance', 'title' => 'Expense Management', 'url' => 'expense_management.php', 'icon' => 'ti ti-receipt', 'tags' => 'expenses tracker accounting costs spending finance bills', 'permissions' => ['expense_management', 'finance']],
             ['key' => 'fee_invoices', 'title' => 'Fee Invoices & Payments', 'url' => 'fee_invoices.php', 'icon' => 'ti ti-file-invoice', 'tags' => 'invoices payments challan billing finance accounting collect', 'permissions' => ['fee_invoices']],
             ['key' => 'academics', 'title' => 'Homework & Academics', 'url' => 'homework.php', 'icon' => 'ti ti-notebook', 'tags' => 'assignments tasks academics study notes', 'permissions' => ['homework']],
             ['key' => 'academics', 'title' => 'Quizzes & Online Exams', 'url' => 'quizzes.php', 'icon' => 'ti ti-clipboard-text', 'tags' => 'tests examinations academics paper mcqs', 'permissions' => ['quizzes']],
@@ -175,8 +176,8 @@ class GlobalSearchService {
             ['key' => 'builder', 'title' => 'ID & Admit Cards', 'url' => 'admit_card_builder.php', 'icon' => 'ti ti-id-badge', 'tags' => 'exams roll number identity badges cards identity admin', 'permissions' => ['admit_card_builder', 'id_card_builder']],
             ['key' => 'builder', 'title' => 'Bulk QR Generator', 'url' => 'qr_generator.php', 'icon' => 'ti ti-qrcode', 'tags' => 'bulk qr generator scan attendance cards admission students', 'permissions' => ['qr_generator']],
             ['key' => 'communication', 'title' => 'School Announcements', 'url' => 'announcements.php', 'icon' => 'ti ti-speakerphone', 'tags' => 'broadcast notice news general communication', 'permissions' => ['announcements']],
-            ['key' => 'email_center', 'title' => 'Email Center', 'url' => 'email_center.php', 'icon' => 'ti ti-mail-cog', 'tags' => 'email smtp mail logs queue templates delivery communication', 'permissions' => ['institution_profile']],
-            ['key' => 'timetable', 'title' => 'Schedules & Timetables', 'url' => 'timetables.php', 'icon' => 'ti ti-calendar', 'tags' => 'slots schedule periods timing classes', 'permissions' => ['timetable', 'subjects']],
+            ['key' => 'email_center', 'title' => 'Email Center', 'url' => 'email_center.php', 'icon' => 'ti ti-mail-cog', 'tags' => 'email smtp mail logs queue templates delivery communication', 'permissions' => ['email_administration']],
+            ['key' => 'timetable', 'title' => 'Schedules & Timetables', 'url' => 'timetables.php', 'icon' => 'ti ti-calendar', 'tags' => 'slots schedule periods timing classes', 'permissions' => ['timetable']],
             ['key' => 'core_setup', 'title' => 'School Structure (Subjects/Classes)', 'url' => 'departments.php', 'icon' => 'ti ti-settings', 'tags' => 'setup organization departments classes sections subjects', 'permissions' => ['departments', 'manage_classes', 'subjects']],
             ['key' => 'staff_management', 'title' => 'Staff & User Management', 'url' => 'settings/staff_management.php', 'icon' => 'ti ti-users-group', 'tags' => 'teachers employees users password access permissions', 'permissions' => ['staff_management']],
         ];
@@ -223,14 +224,21 @@ class GlobalSearchService {
         string $searchTerm,
         ?string $intent,
         bool $isRestricted,
-        array $userTechIds
+        array $userTechIds,
+        bool $canViewContacts
     ): array {
         $results = [];
         $q = "%$searchTerm%";
 
-        $sql = "SELECT id, name, roll_no, class_name, section, phone, parent_phone, email FROM students WHERE (name LIKE ? OR roll_no LIKE ? OR phone LIKE ? OR parent_phone LIKE ? OR email LIKE ?) AND institution_id = ?";
-        $params = [$q, $q, $q, $q, $q, $instId];
-        $types = "sssssi";
+        if ($canViewContacts) {
+            $sql = "SELECT id, name, roll_no, class_name, section, phone, parent_phone, email FROM students WHERE (name LIKE ? OR roll_no LIKE ? OR phone LIKE ? OR parent_phone LIKE ? OR email LIKE ?) AND institution_id = ?";
+            $params = [$q, $q, $q, $q, $q, $instId];
+            $types = "sssssi";
+        } else {
+            $sql = "SELECT id, name, roll_no, class_name, section, '' AS phone, '' AS parent_phone, '' AS email FROM students WHERE (name LIKE ? OR roll_no LIKE ?) AND institution_id = ?";
+            $params = [$q, $q, $instId];
+            $types = "ssi";
+        }
 
         if ($activeSessionId && $activeSessionId > 0) {
             $sql .= " AND session_id = ?";
@@ -271,7 +279,7 @@ class GlobalSearchService {
                     $url = 'attendance_records.php?q_student_id=' . $row['id'];
                     $icon = 'ti ti-calendar-event';
                     $typeText = 'ACTION';
-                } elseif ($intent === 'communication' || (preg_match('/^\+?\d+$/', $searchTerm) && stripos($contactPhone, $searchTerm) !== false)) {
+                } elseif ($canViewContacts && ($intent === 'communication' || (preg_match('/^\+?\d+$/', $searchTerm) && stripos($contactPhone, $searchTerm) !== false))) {
                     $title = "SMS History: " . $row['name'];
                     $url = 'sms_report.php?student_id=' . $row['id'];
                     $icon = 'ti ti-message-2-share';
@@ -316,7 +324,7 @@ class GlobalSearchService {
 
         if ($isRestricted && !empty($userTechIds)) {
             $safeIds = implode(',', array_map('intval', $userTechIds));
-            $sql .= " AND (technology_id IN ($safeIds) OR role IN ('super_admin', 'owner', 'institution_admin'))";
+            $sql .= " AND (technology_id IN ($safeIds) OR role IN ('super_admin', 'owner'))";
         } elseif ($isRestricted) {
             $sql .= " AND 1 = 0";
         }
@@ -340,7 +348,7 @@ class GlobalSearchService {
 
                 if ($intent === 'communication' || (preg_match('/^\+?\d+$/', $searchTerm) && stripos($row['phone'] ?? '', $searchTerm) !== false)) {
                     $title = "SMS History: " . $row['name'];
-                    $url = 'sms_report.php?phone=' . urlencode($row['phone']);
+                    $url = 'sms_report.php?user_id=' . (int)$row['id'];
                     $icon = 'ti ti-message-report';
                     $typeText = 'SMS REPORT';
                 }
@@ -415,35 +423,38 @@ class GlobalSearchService {
         $q = "%$searchTerm%";
 
         $stmt = $conn->prepare("
-            SELECT s1.id, s1.message, s1.phone_number, s1.student_id, s1.status, s1.created_at,
-                   COALESCE(std.name, 'Staff/Guest') as recipient_name
+            SELECT s1.id, s1.message, s1.phone_number, s1.student_id, s1.recipient_user_id, s1.status, s1.created_at,
+                   COALESCE(std.name, usr.name, s1.recipient_name_snapshot, 'Unassigned recipient') as recipient_name
             FROM sms_queue s1
             JOIN (
                 SELECT MAX(id) as max_id
                 FROM sms_queue
-                WHERE institution_id = ? AND message LIKE ?
-                GROUP BY COALESCE(student_id, 0), phone_number
+                WHERE institution_id = ? AND (message LIKE ? OR phone_number LIKE ?)
+                GROUP BY COALESCE(student_id, 0), COALESCE(recipient_user_id, 0), phone_number
             ) s2 ON s1.id = s2.max_id
             LEFT JOIN students std ON s1.student_id = std.id
+            LEFT JOIN users usr ON s1.recipient_user_id = usr.id AND usr.institution_id = s1.institution_id
             ORDER BY s1.created_at DESC
             LIMIT 5
         ");
 
         if ($stmt) {
-            $stmt->bind_param("is", $instId, $q);
+            $stmt->bind_param("iss", $instId, $q, $q);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($row = $res->fetch_assoc()) {
                 $url = "sms_report.php?phone=" . urlencode($row['phone_number']);
                 if ((int)$row['student_id'] > 0) {
                     $url = "sms_report.php?student_id=" . (int)$row['student_id'];
+                } elseif ((int)$row['recipient_user_id'] > 0) {
+                    $url = "sms_report.php?user_id=" . (int)$row['recipient_user_id'];
                 }
 
                 $msgSnippet = mb_substr(strip_tags($row['message']), 0, 40);
                 if (mb_strlen($row['message']) > 40) $msgSnippet .= "...";
 
                 $results[] = [
-                    'id'    => $row['student_id'] ?: $row['phone_number'],
+                    'id'    => $row['student_id'] ?: ($row['recipient_user_id'] ?: $row['phone_number']),
                     'type'  => 'sms',
                     'title' => $row['recipient_name'],
                     'url'   => $url,

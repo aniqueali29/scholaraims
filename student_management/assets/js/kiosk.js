@@ -37,8 +37,6 @@
                 }
             } else if (action === 'send-absence-alerts') {
                 sendAbsenceAlerts(e);
-            } else if (action === 'process-sms-queue') {
-                processSmsQueue(e);
             } else if (action === 'focus-scanner') {
                 document.getElementById('qrInput')?.focus();
             } else if (action === 'clear-log-search') {
@@ -555,21 +553,6 @@
             } else if (typeof window.showToast === 'function') {
                 window.showToast(data.message || 'Error executing action', 'danger');
             }
-        });
-    }
-
-    function processSmsQueue() {
-        fetch('sms_worker.php', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: 'action=process_queue&csrf_token=' + encodeURIComponent(getCsrfToken())
-        })
-        .then(r => r.json())
-        .then(res => {
-            if (typeof window.showToast === 'function') {
-                window.showToast(res.message || 'SMS Queue Processed', res.success ? 'success' : 'info');
-            }
-            window.refreshStats();
         });
     }
 

@@ -114,6 +114,7 @@ $targetPublicMethods = [
     'applyLateFees',
     'exportInvoicesCsv',
     'getInvoicesForExport',
+    'getInvoiceTokenById',
     'getStudentPortalInvoices'
 ];
 
@@ -138,7 +139,7 @@ $publicInstanceMethods = array_filter(
     $invRef->getMethods(ReflectionMethod::IS_PUBLIC),
     fn(ReflectionMethod $method): bool => $method->getName() !== '__construct' && !$method->isStatic()
 );
-invoice_test_assert(count($publicInstanceMethods) === 21, 'FeeInvoiceService has exactly 21 public instance domain methods');
+invoice_test_assert(count($publicInstanceMethods) === 22, 'FeeInvoiceService has exactly 22 public instance domain methods');
 invoice_test_assert($invRef->getMethod('getStudentPortalInvoices')->isStatic(), 'getStudentPortalInvoices is the only public static domain method');
 
 // Private helper on FeeInvoiceService
@@ -187,8 +188,9 @@ if ($feeRef->hasProperty('invoiceService')) {
     invoice_test_assert($prop->hasType() && $prop->getType()->getName() === 'FeeInvoiceService', "FeeService::\$invoiceService is typed FeeInvoiceService");
 }
 
-// Signature parity between FeeService and FeeInvoiceService for all 21 methods
-foreach ($targetPublicMethods as $methodName) {
+// Signature parity between FeeService and FeeInvoiceService for all delegated methods
+$facadeMethods = array_values(array_filter($targetPublicMethods, fn($m) => $m !== 'getInvoiceTokenById'));
+foreach ($facadeMethods as $methodName) {
     invoice_test_assert($feeRef->hasMethod($methodName), "FeeService has façade wrapper for $methodName");
     if ($feeRef->hasMethod($methodName) && $invRef->hasMethod($methodName)) {
         $fm = $feeRef->getMethod($methodName);
@@ -203,7 +205,7 @@ foreach ($targetPublicMethods as $methodName) {
 // =========================================================================
 echo "\n--- 3. Façade Pure Delegation Verification ---\n";
 $feeLines = file(__DIR__ . '/../includes/FeeService.php');
-foreach ($targetPublicMethods as $methodName) {
+foreach ($facadeMethods as $methodName) {
     if (!$feeRef->hasMethod($methodName)) continue;
     $m = $feeRef->getMethod($methodName);
     $body = implode('', array_slice($feeLines, $m->getStartLine() - 1, $m->getEndLine() - $m->getStartLine() + 1));

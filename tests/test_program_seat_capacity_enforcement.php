@@ -203,8 +203,8 @@ try {
     $csvRoll = "CSV-CAP-{$runId}";
     $csvPath = tempnam(sys_get_temp_dir(), 'seat-capacity-import-');
     $csvHandle = fopen($csvPath, 'w');
-    fputcsv($csvHandle, ['Roll No', 'Name', 'Technology']);
-    fputcsv($csvHandle, [$csvRoll, 'DEV_TEST CSV Capacity Bypass', "DEV_TEST_CAP2_{$runId}"]);
+    fputcsv($csvHandle, ['Roll No', 'Name', 'Class', 'Section', 'Technology']);
+    fputcsv($csvHandle, [$csvRoll, 'DEV_TEST CSV Capacity Bypass', '1st Year', 'A', "DEV_TEST_CAP2_{$runId}"]);
     fclose($csvHandle);
     $csvResult = $studentService->importCsv([
         'name' => 'students.csv',
@@ -297,11 +297,12 @@ try {
     $enrollData = [
         'submission_id' => $subId1,
         'full_name'     => 'DEV_TEST Converted Student',
-        'roll_no'       => 'CONV-R-' . $runId,
+        'roll_no'       => '',
         'session_id'    => $sessionId,
         'department_id' => $deptId,
         'technology_id' => $techReserveId,
         'class_name'    => '1st Year',
+        'section'       => 'A',
         'gender'        => 'male',
         'email'         => "dev_test_conv_{$runId}@test.com"
     ];

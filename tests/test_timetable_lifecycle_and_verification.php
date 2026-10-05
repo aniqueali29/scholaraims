@@ -81,7 +81,7 @@ try {
     $stmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role, name, blocked) VALUES (?, ?, ?, 'hash', ?, ?, 0)");
 
     $uNameA = 'admin_tt_' . strtolower($suffix);
-    $rAdmin = 'institution_admin'; $nameAdmin = 'Admin User A';
+    $rAdmin = 'super_admin'; $nameAdmin = 'Admin User A';
     $stmt->bind_param('issss', $tenantA, $uNameA, $emailA, $rAdmin, $nameAdmin);
     $stmt->execute(); $adminUserA = (int)$conn->insert_id;
 
@@ -110,7 +110,24 @@ try {
     $class11 = 'Class-11';
     $class12 = 'Class-12';
     $class13 = 'Class-13';
+    $class14 = 'Class-14';
+    $class15 = 'Class-15';
     $sectionA = 'A';
+
+    $classStmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+    $sectionStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, 'A', 1)");
+    foreach ([$class10, $class11, $class12, $class13, $class14, $class15] as $configuredClass) {
+        $classStmt->bind_param('is', $tenantA, $configuredClass);
+        tt_test_assert($classStmt->execute(), "Could not configure {$configuredClass} for tenant A.");
+        $sectionStmt->bind_param('is', $tenantA, $configuredClass);
+        tt_test_assert($sectionStmt->execute(), "Could not configure {$configuredClass} section A for tenant A.");
+    }
+    $classStmt->bind_param('is', $tenantB, $class10);
+    tt_test_assert($classStmt->execute(), 'Could not configure Class-10 for tenant B.');
+    $sectionStmt->bind_param('is', $tenantB, $class10);
+    tt_test_assert($sectionStmt->execute(), 'Could not configure Class-10 section A for tenant B.');
+    $classStmt->close();
+    $sectionStmt->close();
 
     $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, 'active')");
     $r10 = 'R10-' . $suffix; $n10 = 'Student Ten';
@@ -124,6 +141,9 @@ try {
     $stmt->execute();
     $r13 = 'R13-' . $suffix; $n13 = 'Student Thirteen';
     $stmt->bind_param('iissss', $tenantA, $sessA, $r13, $n13, $class13, $sectionA);
+    $stmt->execute();
+    $r14 = 'R14-' . $suffix; $n14 = 'Student Fourteen';
+    $stmt->bind_param('iissss', $tenantA, $sessA, $r14, $n14, $class14, $sectionA);
     $stmt->execute();
     $stmt->close();
 
@@ -149,6 +169,13 @@ try {
 
     $stmt->bind_param('isssi', $tenantA, $subjNameA3, $class13, $sectionA, $noTeacher);
     $stmt->execute(); $subjA3_c13 = (int)$conn->insert_id;
+
+    $neutralSection = null;
+    $stmt->bind_param('isssi', $tenantA, $subjNameA3, $class14, $neutralSection, $noTeacher);
+    $stmt->execute(); $subjA3_c14 = (int)$conn->insert_id;
+
+    $stmt->bind_param('isssi', $tenantA, $subjNameA3, $class15, $neutralSection, $noTeacher);
+    $stmt->execute(); $subjA3_c15 = (int)$conn->insert_id;
     $stmt->close();
 
     // Foreign Subject in Tenant B
@@ -189,6 +216,28 @@ try {
     $slot1Id = (int)$slot1Stmt->get_result()->fetch_assoc()['id'];
     $slot1Stmt->close();
     tt_test_assert($slot1Id > 0, "Slot 1 was not persisted in timetables table.");
+
+    $scopeCatalog = $serviceA->addSubjectCatalog([
+        'subject_name' => 'Scope Guard ' . $suffix,
+        'code' => 'SG-' . substr($suffix, 0, 6),
+        'subject_type' => 'theory',
+    ], $emailA);
+    tt_test_assert(($scopeCatalog['status'] ?? '') === 'success', 'Could not create subject catalog fixture for scope guard.');
+    $blockedScopeMove = $serviceA->updateSubject($subjA1, $emailA, [
+        'catalog_id' => (int)$scopeCatalog['catalog_id'],
+        'class_name' => $class11,
+        'section' => $sectionA,
+        'technology_id' => '',
+        'teacher_id' => $teacherA1,
+    ]);
+    tt_test_assert(($blockedScopeMove['status'] ?? '') === 'error', 'A scheduled subject mapping was moved to another class.');
+    tt_test_assert((int)($blockedScopeMove['affected_slots'] ?? 0) === 1, 'Scope move did not report its affected timetable slot count.');
+    $scopeCheck = $conn->prepare('SELECT s.class_name AS subject_class, t.class_name AS slot_class FROM subjects s JOIN timetables t ON t.subject_id = s.id AND t.institution_id = s.institution_id WHERE s.id = ? AND s.institution_id = ? LIMIT 1');
+    $scopeCheck->bind_param('ii', $subjA1, $tenantA);
+    $scopeCheck->execute();
+    $scopeRows = $scopeCheck->get_result()->fetch_assoc();
+    $scopeCheck->close();
+    tt_test_assert(($scopeRows['subject_class'] ?? '') === $class10 && ($scopeRows['slot_class'] ?? '') === $class10, 'Blocked subject scope move mutated historical timetable data.');
 
     // 1.1 Class Conflict Detection
     $classConflict = $serviceA->checkSlotConflicts([
@@ -298,7 +347,26 @@ try {
     tt_test_assert(in_array('Tuesday', $repDays, true), "Tuesday slot missing");
     tt_test_assert(in_array('Wednesday', $repDays, true), "Wednesday slot missing");
     tt_test_assert(in_array('Thursday', $repDays, true), "Thursday slot missing");
-    echo "  [PASS] Multi-day batch scheduling generated slots across all 3 days simultaneously\n";
+
+    $atomicRepeat = $serviceA->saveSlot($adminUserA, $emailA, [
+        'class_name'  => $class10,
+        'section'     => $sectionA,
+        'subject_id'  => $subjA2,
+        'staff_id'    => $teacherA2,
+        'day'         => 'Friday',
+        'start_time'  => '11:00:00',
+        'end_time'    => '12:00:00',
+        'room_number' => 'Room-102',
+        'repeat_days' => ['Thursday']
+    ]);
+    tt_test_assert(($atomicRepeat['status'] ?? '') === 'error', 'Repeat save accepted a partially conflicting batch.');
+    $partialStmt = $conn->prepare("SELECT COUNT(*) AS total FROM timetables WHERE institution_id = ? AND class_name = ? AND day_of_week = 'Friday' AND start_time = '11:00:00'");
+    $partialStmt->bind_param('is', $tenantA, $class10);
+    $partialStmt->execute();
+    $partialCount = (int)$partialStmt->get_result()->fetch_assoc()['total'];
+    $partialStmt->close();
+    tt_test_assert($partialCount === 0, 'Repeat save committed a partial Friday row before a Thursday conflict.');
+    echo "  [PASS] Multi-day batch scheduling is atomic across all requested days\n";
 
     // -----------------------------------------------------------------
     // CASE 3: Slot Editing & Break Conversion
@@ -376,7 +444,8 @@ try {
         'end_time'     => '12:00:00',
         'room_number'  => 'Room-105'
     ];
-    $serviceA->saveSlot($adminUserA, $emailA, $satData);
+    $satSave = $serviceA->saveSlot($adminUserA, $emailA, $satData);
+    tt_test_assert(($satSave['status'] ?? '') === 'success', 'Saturday conflict fixture failed: ' . ($satSave['message'] ?? ''));
 
     // Attempt to drop the Friday slot (11:00 - 12:00) onto Saturday (which now has a slot at 11:00 - 12:00)
     $confDrop = $serviceA->updateSlotDayOnDrop($thuSlotId, 'Saturday', $emailA);
@@ -420,7 +489,37 @@ try {
     tt_test_assert($c13Slot !== null, "No slot copied into Class-13.");
     tt_test_assert((int)$c13Slot['subject_id'] === $subjA3_c13, "Copied slot subject was not mapped to target class subject ID.");
 
-    // 5.2 Copy with Scheduling Conflicts (Class-10 to Class-11)
+    $copyNeutralRes = $serviceA->copyTimetable($emailA, [
+        'from_class'       => $class12,
+        'from_section'     => $sectionA,
+        'to_class'         => $class14,
+        'to_section'       => $sectionA,
+        'replace_existing' => '1'
+    ]);
+    tt_test_assert(($copyNeutralRes['status'] ?? '') === 'success', "Copy to a section-neutral target subject failed: " . ($copyNeutralRes['message'] ?? ''));
+    $c14Stmt = $conn->prepare("SELECT subject_id FROM timetables WHERE institution_id = ? AND session_id = ? AND class_name = ? AND section = ?");
+    $c14Stmt->bind_param('iiss', $tenantA, $sessA, $class14, $sectionA);
+    $c14Stmt->execute();
+    $c14Slot = $c14Stmt->get_result()->fetch_assoc();
+    $c14Stmt->close();
+    tt_test_assert((int)($c14Slot['subject_id'] ?? 0) === $subjA3_c14, 'Copy did not map the explicitly section-neutral target subject.');
+
+    $copyNeutralOnlyRes = $serviceA->copyTimetable($emailA, [
+        'from_class'       => $class12,
+        'from_section'     => $sectionA,
+        'to_class'         => $class15,
+        'to_section'       => $sectionA,
+        'replace_existing' => '1'
+    ]);
+    tt_test_assert(($copyNeutralOnlyRes['status'] ?? '') === 'success', 'A neutral subject could not establish a valid target scope without a student fixture.');
+    $c15Stmt = $conn->prepare("SELECT subject_id FROM timetables WHERE institution_id = ? AND session_id = ? AND class_name = ? AND section = ?");
+    $c15Stmt->bind_param('iiss', $tenantA, $sessA, $class15, $sectionA);
+    $c15Stmt->execute();
+    $c15Slot = $c15Stmt->get_result()->fetch_assoc();
+    $c15Stmt->close();
+    tt_test_assert((int)($c15Slot['subject_id'] ?? 0) === $subjA3_c15, 'Copy did not use the neutral-only target subject.');
+
+    // 5.2 Replace-copy with conflicts must be atomic (Class-10 to Class-11)
     $copyConfRes = $serviceA->copyTimetable($emailA, [
         'from_class'       => $class10,
         'from_section'     => $sectionA,
@@ -428,8 +527,8 @@ try {
         'to_section'       => $sectionA,
         'replace_existing' => '1'
     ]);
-    tt_test_assert(in_array($copyConfRes['status'] ?? '', ['success', 'warning'], true), "Copy with conflicts should return success or warning.");
-    tt_test_assert(strpos($copyConfRes['message'] ?? '', 'skipped due to scheduling conflicts') !== false, "Expected conflict skip notice in copy message.");
+    tt_test_assert(($copyConfRes['status'] ?? '') === 'error', "Replace-copy committed a partial timetable despite conflicts.");
+    tt_test_assert(strpos($copyConfRes['message'] ?? '', 'left unchanged') !== false, "Atomic replace-copy rollback notice was not returned.");
 
     // 5.3 Copy the same class and section into a different academic session.
     $copySessionRes = $serviceA->copyTimetable($emailA, [
@@ -462,35 +561,42 @@ try {
     echo "  [PASS] Timetable copied across classes and sessions, conflicts were skipped, and foreign sessions were rejected\n";
 
     // -----------------------------------------------------------------
-    // CASE 6: Duplicate Slot (Unassigned Draft)
+    // CASE 6: Duplicate Slot Must Not Persist Invalid Drafts
     // -----------------------------------------------------------------
-    echo "--- Case 6: Duplicate Slot (Unassigned Draft) ---\n";
+    echo "--- Case 6: Duplicate Slot Must Not Persist Invalid Drafts ---\n";
+    $beforeDuplicate = (int)$conn->query("SELECT COUNT(*) AS total FROM timetables WHERE institution_id = $tenantA")->fetch_assoc()['total'];
     $dupRes = $serviceA->duplicateSlot($slot1Id, $emailA);
-    tt_test_assert(($dupRes['status'] ?? '') === 'success', "duplicateSlot failed: " . ($dupRes['message'] ?? ''));
-
-    // Find the duplicated draft slot
-    $draftStmt = $conn->prepare("SELECT id, start_time, end_time, staff_id FROM timetables WHERE institution_id = ? AND class_name = ? AND start_time = '00:00:00' AND staff_id IS NULL");
-    $draftStmt->bind_param('is', $tenantA, $class10);
-    $draftStmt->execute();
-    $draftRow = $draftStmt->get_result()->fetch_assoc();
-    $draftStmt->close();
-
-    tt_test_assert($draftRow !== null, "Draft duplicated slot not found.");
-    tt_test_assert($draftRow['start_time'] === '00:00:00', "Draft slot should have 00:00:00 start time.");
-    tt_test_assert($draftRow['staff_id'] === null, "Draft slot should have NULL staff_id.");
-    echo "  [PASS] duplicateSlot created unassigned draft with reset time and staff\n";
+    $afterDuplicate = (int)$conn->query("SELECT COUNT(*) AS total FROM timetables WHERE institution_id = $tenantA")->fetch_assoc()['total'];
+    tt_test_assert(($dupRes['status'] ?? '') === 'error', "Legacy duplicateSlot endpoint still accepted a persistent draft.");
+    tt_test_assert($afterDuplicate === $beforeDuplicate, "duplicateSlot persisted an invalid timetable row.");
+    echo "  [PASS] duplicateSlot rejected server-side invalid draft persistence\n";
 
     // -----------------------------------------------------------------
     // CASE 7: Slot Deletion with Audit Logging
     // -----------------------------------------------------------------
     echo "--- Case 7: Slot Deletion with Audit Logging ---\n";
-    $draftId = (int)$draftRow['id'];
-    $delRes = $serviceA->deleteSlot($draftId, $emailA);
+    $deleteFixture = $serviceA->saveSlot($adminUserA, $emailA, [
+        'class_name'  => $class10,
+        'section'     => $sectionA,
+        'is_break'    => 1,
+        'break_label' => 'Delete fixture',
+        'day'         => 'Sunday',
+        'start_time'  => '16:00:00',
+        'end_time'    => '16:30:00'
+    ]);
+    tt_test_assert(($deleteFixture['status'] ?? '') === 'success', 'Deletion fixture could not be created.');
+    $deleteFixtureStmt = $conn->prepare("SELECT id FROM timetables WHERE institution_id = ? AND class_name = ? AND day_of_week = 'Sunday' AND start_time = '16:00:00'");
+    $deleteFixtureStmt->bind_param('is', $tenantA, $class10);
+    $deleteFixtureStmt->execute();
+    $deletedSlotId = (int)($deleteFixtureStmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $deleteFixtureStmt->close();
+    tt_test_assert($deletedSlotId > 0, 'Deletion fixture was not persisted.');
+    $delRes = $serviceA->deleteSlot($deletedSlotId, $emailA);
     tt_test_assert(($delRes['status'] ?? '') === 'success', "deleteSlot failed: " . ($delRes['message'] ?? ''));
 
     // Verify deleted from timetables
     $chkDel = $conn->prepare("SELECT id FROM timetables WHERE id = ?");
-    $chkDel->bind_param('i', $draftId);
+    $chkDel->bind_param('i', $deletedSlotId);
     $chkDel->execute();
     $delCount = $chkDel->get_result()->num_rows;
     $chkDel->close();
@@ -560,7 +666,7 @@ try {
         'view_mode'  => 'class',
         'class_name' => $class10,
         'section'    => $sectionA
-    ], $instRowA, $adminUserA, 'institution_admin');
+    ], $instRowA, $adminUserA, 'super_admin');
 
     tt_test_assert(($printData['view_mode'] ?? '') === 'class', "Print view_mode mismatch.");
     tt_test_assert(!empty($printData['slots_by_day']), "Print slots_by_day is empty.");
@@ -569,6 +675,13 @@ try {
     $monCard = $printData['slots_by_day']['Monday'][0] ?? [];
     tt_test_assert(($monCard['room_number'] ?? '') === $room101, "Print slot room number mismatch.");
     echo "  [PASS] getPrintTimetableData successfully assembled structured print view with correct days, periods, and rooms\n";
+
+    $noSessionService = new TimetableService($conn, $tenantA, -1);
+    tt_test_assert($noSessionService->getClassTimetable($class10, $sectionA) === [], 'No-session class view merged historical timetable rows.');
+    tt_test_assert(($noSessionService->saveSlot($adminUserA, $emailA, $slot1Data)['status'] ?? '') === 'error', 'No-session service accepted a timetable write.');
+    $noSessionPrint = $noSessionService->getPrintTimetableData(['view' => 'class', 'class' => $class10], ['active_session' => ''], $adminUserA, 'super_admin');
+    tt_test_assert(($noSessionPrint['session_name'] ?? '') === 'No Active Academic Session' && empty($noSessionPrint['slots_by_day']), 'No-session print merged historical timetable rows.');
+    echo "  [PASS] Interactive and print timetable paths fail closed without an active session\n";
 
     echo "\n🎉 ALL 9 TIMETABLE LIFECYCLE & CONFLICT ENGINE CASES PASSED SUCCESSFULLY!\n";
 
@@ -584,6 +697,9 @@ try {
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM admin_logs WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM users WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM academic_class_aliases WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM institutions WHERE id = {$tenantA}");
     }
@@ -592,8 +708,18 @@ try {
         $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM users WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM academic_class_aliases WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM institutions WHERE id = {$tenantB}");
+    }
+    foreach (array_filter([$tenantA, $tenantB]) as $tenantId) {
+        $remaining = (int)$conn->query("SELECT COUNT(*) FROM institutions WHERE id = " . (int)$tenantId)->fetch_row()[0];
+        if ($remaining !== 0) {
+            fwrite(STDERR, "FAIL: timetable teardown left institution {$tenantId}.\n");
+            $exitCode = 1;
+        }
     }
 }
 

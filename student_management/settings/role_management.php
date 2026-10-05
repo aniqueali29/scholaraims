@@ -11,8 +11,8 @@ require_once('../../includes/app_context.php');
 require_once('../../includes/RoleService.php');
 require_once('../../includes/DesignationService.php');
 
-// ACCESS CONTROL: Only Institution Admin
-if (!in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'], true)) {
+// ACCESS CONTROL: Only Super Admin
+if (!in_array($_SESSION['role'] ?? '', ['super_admin'], true)) {
     header("Location: ../index.php");
     exit;
 }

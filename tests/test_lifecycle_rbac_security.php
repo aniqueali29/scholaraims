@@ -5,10 +5,11 @@
  * Verifies server-side rejection of privilege escalation, forged payloads, and unauthorized operations.
  */
 
-$targetDb = 'scholaraims_lifecycle_test';
+$targetDb = getenv('LIFECYCLE_TEST_DB') ?: 'scholaraims_lifecycle_test';
 $conn = new mysqli('localhost', 'root', '', $targetDb);
 if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error . "\n");
+    fwrite(STDERR, "Missing isolated lifecycle database. Run: php tests/run_admission_lifecycle_matrix.php\n");
+    exit(1);
 }
 
 // Mandatory Security Guard
@@ -188,9 +189,10 @@ assertSecurity("18. Second refund exceeding remaining payment balance blocked", 
 function dispatchLifecycleAjax(array $session = [], array $post = [], array $get = [], string $method = 'POST'): array {
     $runnerCode = <<<'PHP'
 <?php
-$_ENV['DB_NAME'] = 'scholaraims_lifecycle_test';
-$_SERVER['DB_NAME'] = 'scholaraims_lifecycle_test';
-putenv('DB_NAME=scholaraims_lifecycle_test');
+$targetDb = getenv('LIFECYCLE_TEST_DB') ?: '';
+$_ENV['DB_NAME'] = $targetDb;
+$_SERVER['DB_NAME'] = $targetDb;
+putenv('DB_NAME=' . $targetDb);
 
 $input = json_decode(file_get_contents('php://stdin'), true);
 
@@ -222,9 +224,7 @@ require __DIR__ . '/../student_management/student_lifecycle_ajax.php';
 PHP;
 
     $tmpScript = __DIR__ . '/_tmp_ajax_runner.php';
-    if (!file_exists($tmpScript)) {
-        file_put_contents($tmpScript, $runnerCode);
-    }
+    file_put_contents($tmpScript, $runnerCode);
 
     $proc = proc_open(
         'c:\\xampp\\php\\php.exe "' . $tmpScript . '"',
@@ -242,11 +242,12 @@ PHP;
 
     $stdout = stream_get_contents($pipes[1]);
     fclose($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
     fclose($pipes[2]);
     proc_close($proc);
 
     $res = json_decode($stdout, true);
-    return is_array($res) ? $res : ['http_code' => 500, 'body' => $stdout];
+    return is_array($res) ? $res : ['http_code' => 500, 'body' => trim($stdout . "\n" . $stderr)];
 }
 
 // Test 19: Unauthenticated access blocked with HTTP 401

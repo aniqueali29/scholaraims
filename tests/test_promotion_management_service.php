@@ -484,17 +484,17 @@ try {
     $_SESSION['permissions'] = ['students'];
     $_SESSION['perms_refresh_time'] = time() + 3600;
 
-    $hasAccess = checkPermission('promotion_management') || in_array($_SESSION['role'], ['admin', 'institution_admin', 'super_admin'], true);
+    $hasAccess = checkPermission('promotion_management') || in_array($_SESSION['role'], ['admin', 'super_admin'], true);
     pm_assert($hasAccess === false, "User with only 'students' permission must NOT be granted promotion management access");
 
     $_SESSION['permissions'] = ['students', 'promotion_management'];
-    $hasAccessWithPerm = checkPermission('promotion_management') || in_array($_SESSION['role'], ['admin', 'institution_admin', 'super_admin'], true);
+    $hasAccessWithPerm = checkPermission('promotion_management') || in_array($_SESSION['role'], ['admin', 'super_admin'], true);
     pm_assert($hasAccessWithPerm === true, "User with 'promotion_management' permission should have promotion access");
 
     // 16. Custom Role & Program Restriction Scoping Test (Finding 1 & 4)
     echo "Testing custom role scoping and program restrictions...\n";
     $customRole = 'academic_officer';
-    $isCustomAdmin = in_array($customRole, ['admin', 'institution_admin', 'super_admin', 'owner'], true);
+    $isCustomAdmin = in_array($customRole, ['admin', 'super_admin', 'owner'], true);
     $isCustomRestricted = !$isCustomAdmin;
     pm_assert($isCustomRestricted === true, "Custom role '$customRole' must be classified as restricted");
 

@@ -118,7 +118,7 @@ try {
     $testPlanName = "DEV_TEST_DEDUP_PLAN_{$suffix}";
 
     // 2. Insert a single test fee plan
-    $pStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, short_code, plan_type, total_amount, is_active) VALUES (?, ?, 'HF', 'scholarship', 50000.00, 1)");
+    $pStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, short_code, plan_type, total_amount, is_active) VALUES (?, ?, 'HF', 'custom', 50000.00, 1)");
     $pStmt->bind_param("is", $testInstId, $testPlanName);
     $pStmt->execute();
     $testPlanId = (int)$pStmt->insert_id;

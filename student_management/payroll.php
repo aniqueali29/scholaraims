@@ -16,7 +16,7 @@ $institution_id = (int)$institution['id'];
 $user_role = $_SESSION['role'] ?? '';
 
 // Permission check
-$can_manage_payroll = checkPermission('staff_management') || checkPermission('finance') || in_array($user_role, ['admin', 'institution_admin', 'accountant'], true);
+$can_manage_payroll = checkPermission('payroll');
 if (!$can_manage_payroll) {
     http_response_code(403);
     die("Access Denied: Insufficient permissions for Payroll & EOBI management.");

@@ -27,6 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     echo json_encode([
         'success' => true,
         'unread_count' => $service->getUnreadCount($studentId),
+        'announcement_unread_count' => $service->getUnreadCountBySource($studentId, 'announcement'),
         'notifications' => $service->getForStudent($studentId)
     ]);
     exit;
@@ -51,7 +52,13 @@ if ($action === 'mark_read' && $notificationId <= 0) {
 }
 
 if ($action === 'mark_all_read') {
-    echo json_encode(['success' => true, 'updated' => $service->markAllRead($studentId)]);
+    $updated = $service->markAllRead($studentId, 'announcement');
+    echo json_encode([
+        'success' => true,
+        'updated' => $updated,
+        'unread_count' => $service->getUnreadCount($studentId),
+        'announcement_unread_count' => $service->getUnreadCountBySource($studentId, 'announcement'),
+    ]);
     exit;
 }
 if ($action !== 'mark_read') {
@@ -59,4 +66,9 @@ if ($action !== 'mark_read') {
     echo json_encode(['success' => false, 'message' => 'Invalid action.']);
     exit;
 }
-echo json_encode(['success' => $service->markRead($notificationId, $studentId)]);
+$success = $service->markRead($notificationId, $studentId);
+echo json_encode([
+    'success' => $success,
+    'unread_count' => $service->getUnreadCount($studentId),
+    'announcement_unread_count' => $service->getUnreadCountBySource($studentId, 'announcement'),
+]);

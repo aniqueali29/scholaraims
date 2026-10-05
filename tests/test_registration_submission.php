@@ -15,8 +15,10 @@ $institutionId = 0;
 $sessionId = 0;
 $submissionIds = [];
 $exitCode = 0;
+$previousSmtpEnabled = $_ENV['SMTP_ENABLED'] ?? null;
 
 try {
+    $_ENV['SMTP_ENABLED'] = 'false';
     $institutionName = 'E2E_TEST Registration ' . $suffix;
     $institutionEmail = 'e2e-registration-' . strtolower($suffix) . '@example.invalid';
     $fee = 250.00;
@@ -101,11 +103,37 @@ try {
         ['field_name' => 'program', 'field_value' => 'Engineering'],
     ], 'Registration persisted unexpected form data.');
 
+    $mailStmt = $conn->prepare(
+        "SELECT institution_id, recipient, template_key, status
+         FROM email_logs
+         WHERE institution_id = ? AND recipient = ? AND template_key = 'registration_received'
+         ORDER BY id DESC LIMIT 1"
+    );
+    $mailStmt->bind_param('is', $institutionId, $post['contact_email']);
+    $mailStmt->execute();
+    $mail = $mailStmt->get_result()->fetch_assoc();
+    $mailStmt->close();
+    registration_assert((int)($mail['institution_id'] ?? 0) === $institutionId, 'Registration receipt was not tenant scoped.');
+    registration_assert(($mail['recipient'] ?? '') === $post['contact_email'], 'Dynamic contact_email did not receive the registration receipt.');
+    registration_assert(($mail['status'] ?? '') === 'skipped', 'Disabled registration mail did not report the skipped state.');
+
+    $tracking = RegistrationPortalService::checkApplicantStatus($conn, $referenceId, $institutionId);
+    registration_assert(($tracking['student_email'] ?? '') === $post['contact_email'], 'Tracking did not resolve the dynamic applicant email.');
+    registration_assert(!RegistrationPortalService::checkEmailAvailability($conn, $post['contact_email'], $institutionId, $sessionId), 'Email availability ignored the dynamic applicant email field.');
+
+    $duplicate = RegistrationPortalService::submitRegistrationForm($conn, $post, []);
+    registration_assert(($duplicate['response']['success'] ?? true) === false, 'Duplicate dynamic applicant email was accepted.');
+
     echo "Registration submission checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
     $exitCode = 1;
 } finally {
+    if ($previousSmtpEnabled === null) {
+        unset($_ENV['SMTP_ENABLED']);
+    } else {
+        $_ENV['SMTP_ENABLED'] = $previousSmtpEnabled;
+    }
     unset($_SESSION['institution_id']);
     if ($submissionIds) {
         $placeholders = implode(',', array_fill(0, count($submissionIds), '?'));
@@ -130,6 +158,10 @@ try {
         $deleteSession->close();
     }
     if ($institutionId > 0) {
+        $deleteMail = $conn->prepare("DELETE FROM email_logs WHERE institution_id = ? AND recipient = 'e2e@example.invalid'");
+        $deleteMail->bind_param('i', $institutionId);
+        $deleteMail->execute();
+        $deleteMail->close();
         $deleteInstitution = $conn->prepare('DELETE FROM institutions WHERE id = ?');
         $deleteInstitution->bind_param('i', $institutionId);
         $deleteInstitution->execute();

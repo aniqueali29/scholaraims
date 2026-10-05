@@ -14,38 +14,13 @@ require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/StaffPasswordTokenService.php');
 require_once(__DIR__ . '/FeeService.php');
 require_once(__DIR__ . '/DesignationService.php');
+require_once(__DIR__ . '/RolePermissionCatalog.php');
 
 class StaffService {
     private mysqli $conn;
 
-    public const FULL_MODULES_LIST = [
-        'students'             => 'Students',
-        'attendance'           => 'Attendance (Includes Scanning)',
-        'edit_past_attendance' => 'Edit Past Attendance (Action)',
-        'performance'          => 'Performance',
-        'homework'             => 'Homework',
-        'online_classes'       => 'Online Classes',
-        'quizzes'              => 'Quizzes',
-        'registration_form'    => 'Online Admission Form',
-        'registration_records' => 'Admission Records',
-        'admit_card_builder'   => 'Admit Card Builder',
-        'id_card_builder'      => 'Student ID Cards',
-        'library'              => 'Library Management',
-        'finance'              => 'Fee & Expense Management',
-        'fee_invoices'         => 'Fee Invoices',
-        'departments'          => 'Departments',
-        'manage_classes'       => 'Manage Classes',
-        'subjects'             => 'Subjects',
-        'timetable'            => 'Timetable',
-        'announcements'        => 'Announcements & SMS Logs',
-        'institution_profile'  => 'Institution Profile',
-        'staff_management'     => 'Staff Management',
-        'module_management'    => 'Module Configuration',
-        'audit_logs'           => 'Audit Logs',
-        'sms_monitoring'       => 'SMS Monitoring Console',
-        'student_credentials'  => 'Student Credentials & Passwords',
-        'override_seat_capacity' => 'Override Program Seat Capacity (Action)'
-    ];
+    public const FULL_MODULES_LIST = RolePermissionCatalog::MODULES;
+    public const PERMISSION_CATEGORIES = RolePermissionCatalog::CATEGORIES;
 
     public const BASE_ROLES = [
         'admin'       => 'Administrator',
@@ -55,6 +30,9 @@ class StaffService {
         'coordinator' => 'Coordinator',
         'accountant'  => 'Accountant',
         'operator'    => 'Operator',
+        'admission_officer' => 'Admissions Officer',
+        'admissions_hod' => 'Head of Admissions',
+        'finance_hod' => 'Head of Finance',
         'other'       => 'Other / External'
     ];
 
@@ -97,7 +75,7 @@ class StaffService {
         $isPro = $planDetails['is_pro'];
 
         // Total staff count for limit check (active + inactive count against staff limits, left staff do not)
-        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student') AND staff_status != 'left'");
+        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student') AND staff_status != 'left'");
         $countStmt->bind_param("i", $institutionId);
         $countStmt->execute();
         $currentStaffCount = (int)($countStmt->get_result()->fetch_assoc()['count'] ?? 0);
@@ -106,7 +84,7 @@ class StaffService {
         $canAddMore = ($currentStaffCount < $staffLimit);
 
         // Build filtered query
-        $whereClauses = ["u.institution_id = ?", "u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')"];
+        $whereClauses = ["u.institution_id = ?", "u.role NOT IN ('super_admin', 'admin', 'owner', 'student')"];
         $params = [$institutionId];
         $types = "i";
 
@@ -215,6 +193,7 @@ class StaffService {
             'available_designations'    => $this->getAvailableDesignations($institutionId),
             'designation_master_list'   => $this->getDesignationMasterList($institutionId),
             'full_modules_list'         => self::FULL_MODULES_LIST,
+            'permission_categories'     => self::PERMISSION_CATEGORIES,
             'filters'                   => [
                 'role'        => $roleFilter,
                 'dept'        => $deptFilter,
@@ -228,7 +207,7 @@ class StaffService {
     }
 
     private function buildStaffFilterWhere(int $institutionId, array $filters, string $exclude = ''): array {
-        $whereClauses = ["u.institution_id = ?", "u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')"];
+        $whereClauses = ["u.institution_id = ?", "u.role NOT IN ('super_admin', 'admin', 'owner', 'student')"];
         $params = [$institutionId];
         $types = "i";
 
@@ -325,6 +304,9 @@ class StaffService {
     }
 
     private function getStaffFilterCounts(int $institutionId, array $filters): array {
+        // Search narrows rows only; it must not reshape the independent filter controls.
+        unset($filters['search']);
+
         $statusCounts = [
             'all' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'all']), ''),
             'active' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'active']), ''),
@@ -366,7 +348,7 @@ class StaffService {
         $planDetails = $this->getInstitutionPlanDetails($institutionId);
 
         // Count staff (active + inactive count against staff limits, left staff do not)
-        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student') AND staff_status != 'left'");
+        $countStmt = $this->conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student') AND staff_status != 'left'");
         $countStmt->bind_param("i", $institutionId);
         $countStmt->execute();
         $currentCount = (int)($countStmt->get_result()->fetch_assoc()['count'] ?? 0);
@@ -378,6 +360,11 @@ class StaffService {
 
         $name           = trim($data['name'] ?? '');
         $email          = trim(strtolower($data['email'] ?? ''));
+        $username       = strtolower(trim((string)($data['username'] ?? '')));
+        if ($username === '' && strpos($email, '@') !== false) {
+            $username = preg_replace('/[^a-z0-9._-]+/', '.', strstr($email, '@', true));
+            $username = trim((string)$username, '.-_');
+        }
         $role           = strtolower(trim($data['role'] ?? 'staff'));
         $phone          = trim($data['phone'] ?? '');
         $departmentTech = $data['department_tech'] ?? '';
@@ -405,12 +392,16 @@ class StaffService {
         $qualifications = trim($data['qualifications'] ?? '');
         $subjects       = trim($data['subjects'] ?? '');
 
-        if (empty($name) || empty($email) || empty($role)) {
-            return ['success' => false, 'message' => 'Please fill in all required fields (Name, Email, Role).'];
+        if (empty($name) || empty($email) || empty($username) || empty($role)) {
+            return ['success' => false, 'message' => 'Please fill in all required fields (Name, Email, Username, Role).'];
         }
 
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return ['success' => false, 'message' => 'Invalid email address format.'];
+        }
+
+        if (!preg_match('/^[a-z0-9._-]{3,50}$/', $username)) {
+            return ['success' => false, 'message' => 'Username must be 3-50 characters and use only letters, numbers, dots, underscores, or hyphens.'];
         }
 
         if (!$this->isAssignableStaffRole($institutionId, $role)) {
@@ -424,6 +415,15 @@ class StaffService {
         if ($checkStmt->get_result()->num_rows > 0) {
             $checkStmt->close();
             return ['success' => false, 'message' => 'A user with this email address already exists.'];
+        }
+        $checkStmt->close();
+
+        $checkStmt = $this->conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+        $checkStmt->bind_param("s", $username);
+        $checkStmt->execute();
+        if ($checkStmt->get_result()->num_rows > 0) {
+            $checkStmt->close();
+            return ['success' => false, 'message' => 'This username is already in use.'];
         }
         $checkStmt->close();
 
@@ -446,10 +446,9 @@ class StaffService {
             $profilePhoto = $uploadRes['filename'];
         }
 
-        $permissions = $data['permissions'] ?? [];
-        $sanitizedPerms = '';
-        if (!empty($permissions) && is_array($permissions)) {
-            $sanitizedPerms = $this->sanitizePermissions($permissions, array_keys(self::FULL_MODULES_LIST), $_SESSION['role'] ?? '');
+        $sanitizedPerms = null;
+        if (array_key_exists('permissions', $data) && is_array($data['permissions'])) {
+            $sanitizedPerms = $this->sanitizePermissions($data['permissions'], array_keys(self::FULL_MODULES_LIST), $_SESSION['role'] ?? '');
         }
 
         $staffStatus = strtolower(trim($data['staff_status'] ?? 'active'));
@@ -459,9 +458,9 @@ class StaffService {
         $blocked = ($staffStatus === 'active') ? 0 : 1;
 
         $this->conn->begin_transaction();
-        $stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, password, role, phone, department_id, designation, employment_type, staff_status, blocked, base_salary, joining_date, cnic, dob, gender, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
-        $stmt->bind_param("isssssisssidsssssssssss",
-            $institutionId, $name, $email, $hashedPassword, $role, $phone,
+        $stmt = $this->conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, phone, department_id, designation, employment_type, staff_status, blocked, base_salary, joining_date, cnic, dob, gender, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, permissions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())");
+        $stmt->bind_param("issssssisssidsssssssssss",
+            $institutionId, $name, $email, $username, $hashedPassword, $role, $phone,
             $deptId, $designation, $employmentType, $staffStatus, $blocked, $baseSalary, $joiningDate,
             $cnic, $dob, $gender, $bankAccount, $emergency, $address, $qualifications,
             $subjects, $profilePhoto, $sanitizedPerms
@@ -498,17 +497,17 @@ class StaffService {
                 }
             }
 
+            $emailDelivery = EmailService::stageSecureIntentResult($institutionId, $email, 'staff_credentials', $newUserId);
+            if (($emailDelivery['status'] ?? '') === 'failed') {
+                $this->conn->rollback();
+                $this->removeAvatarFile($profilePhoto);
+                return ['success' => false, 'message' => 'Staff account email could not be staged. Please try again.'];
+            }
             $this->conn->commit();
-
-            // Send password setup email without exposing any password in transit.
-            $emailSent = false;
             try {
-                $token = StaffPasswordTokenService::issue($this->conn, $institutionId, $newUserId, StaffPasswordTokenService::PURPOSE_SETUP);
-                if ($token && class_exists('EmailService')) {
-                    $emailSent = EmailService::sendStaffCredentials($email, $name, $email, $role, $token['url'], $token['expires_in']);
-                }
-            } catch (Exception $e) {
-                error_log("Staff creation welcome email failed: " . $e->getMessage());
+                $emailDelivery = EmailService::dispatchStagedResult($institutionId, $emailDelivery);
+            } catch (Throwable $e) {
+                error_log('Staff setup intent dispatch failed after commit: ' . $e->getMessage());
             }
 
             logAdminAction($this->conn, $institutionId, $userEmail, "STAFF_CREATED", "Created staff account for $name ($email) with role $role");
@@ -516,8 +515,10 @@ class StaffService {
             return [
                 'success'    => true,
                 'message'    => 'Staff member added successfully!',
-                'email_sent' => $emailSent,
-                'user_id'    => $newUserId
+                'email_sent' => in_array(($emailDelivery['status'] ?? ''), ['provider_accepted', 'delivered'], true),
+                'email_delivery' => $emailDelivery,
+                'user_id'    => $newUserId,
+                'username'   => $username
             ];
         } else {
             $err = $stmt->error;
@@ -536,7 +537,7 @@ class StaffService {
         if ($staffId <= 0) return ['success' => false, 'message' => 'Invalid staff member specified.'];
 
         // Verify staff belongs to institution
-        $stmtCheck = $this->conn->prepare("SELECT * FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        $stmtCheck = $this->conn->prepare("SELECT * FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
         $stmtCheck->bind_param("ii", $staffId, $institutionId);
         $stmtCheck->execute();
         $currUser = $stmtCheck->get_result()->fetch_assoc();
@@ -548,6 +549,7 @@ class StaffService {
 
         $name           = trim($data['name'] ?? '');
         $email          = trim(strtolower($data['email'] ?? ''));
+        $username       = strtolower(trim((string)($data['username'] ?? ($currUser['username'] ?? ''))));
         $role           = strtolower(trim($data['role'] ?? $currUser['role']));
         $phone          = trim($data['phone'] ?? '');
         $departmentTech = $data['department_tech'] ?? '';
@@ -575,8 +577,16 @@ class StaffService {
         $qualifications = trim($data['qualifications'] ?? '');
         $subjects       = trim($data['subjects'] ?? '');
 
-        if (empty($name) || empty($email)) {
-            return ['success' => false, 'message' => 'Name and Email are required.'];
+        if (empty($name) || empty($email) || empty($username)) {
+            return ['success' => false, 'message' => 'Name, Email, and Username are required.'];
+        }
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['success' => false, 'message' => 'Invalid email address format.'];
+        }
+
+        if (!preg_match('/^[a-z0-9._-]{3,50}$/', $username)) {
+            return ['success' => false, 'message' => 'Username must be 3-50 characters and use only letters, numbers, dots, underscores, or hyphens.'];
         }
 
         if (!$this->isAssignableStaffRole($institutionId, $role)) {
@@ -608,6 +618,17 @@ class StaffService {
             $deptId = null;
         }
 
+        if ($username !== ($currUser['username'] ?? '')) {
+            $stmtU = $this->conn->prepare("SELECT id FROM users WHERE username = ? AND id != ? LIMIT 1");
+            $stmtU->bind_param("si", $username, $staffId);
+            $stmtU->execute();
+            if ($stmtU->get_result()->num_rows > 0) {
+                $stmtU->close();
+                return ['success' => false, 'message' => 'Another user already uses this username.'];
+            }
+            $stmtU->close();
+        }
+
         $profilePhoto = $currUser['profile_photo'];
         $photoUpdated = false;
         if ($files && isset($files['profile_photo']) && $files['profile_photo']['error'] === UPLOAD_ERR_OK) {
@@ -630,9 +651,9 @@ class StaffService {
         }
 
         $this->conn->begin_transaction();
-        $stmt = $this->conn->prepare("UPDATE users SET name=?, email=?, role=?, phone=?, department_id=?, designation=?, employment_type=?, staff_status=?, blocked=?, base_salary=?, joining_date=?, cnic=?, dob=?, gender=?, bank_account=?, emergency_contact=?, address=?, qualifications=?, subjects=?, profile_photo=? WHERE id=? AND institution_id=?");
-        $stmt->bind_param("ssssisssidssssssssssii",
-            $name, $email, $role, $phone, $deptId, $designation, $employmentType,
+        $stmt = $this->conn->prepare("UPDATE users SET name=?, email=?, username=?, role=?, phone=?, department_id=?, designation=?, employment_type=?, staff_status=?, blocked=?, base_salary=?, joining_date=?, cnic=?, dob=?, gender=?, bank_account=?, emergency_contact=?, address=?, qualifications=?, subjects=?, profile_photo=? WHERE id=? AND institution_id=?");
+        $stmt->bind_param("sssssisssidssssssssssii",
+            $name, $email, $username, $role, $phone, $deptId, $designation, $employmentType,
             $staffStatus, $blocked,
             $baseSalary, $joiningDate, $cnic, $dob, $gender, $bankAccount,
             $emergency, $address, $qualifications, $subjects, $profilePhoto,
@@ -701,7 +722,7 @@ class StaffService {
      * Get staff member details including assigned technologies and permissions
      */
     public function getStaffDetails(int $institutionId, int $staffId): array {
-        $stmt = $this->conn->prepare("SELECT u.*, d.name as department_name FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ? AND u.institution_id = ? AND u.role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        $stmt = $this->conn->prepare("SELECT u.*, d.name as department_name FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ? AND u.institution_id = ? AND u.role NOT IN ('super_admin', 'admin', 'owner', 'student')");
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
         $staff = $stmt->get_result()->fetch_assoc();
@@ -726,14 +747,18 @@ class StaffService {
         }
         $techStmt->close();
 
-        // Permissions stored in users.permissions column
-        $perms = [];
-        if (!empty($staff['permissions'])) {
+        // NULL inherits role permissions; an empty string is an explicit deny-all.
+        $permissionsInherited = $staff['permissions'] === null;
+        $perms = $permissionsInherited
+            ? $this->getRolePermissions($institutionId, (string)($staff['role'] ?? ''))
+            : [];
+        if (!$permissionsInherited && trim((string)$staff['permissions']) !== '') {
             $perms = array_values(array_filter(array_map('trim', explode(',', $staff['permissions']))));
         }
 
         $staff['technology_ids'] = $techIds;
         $staff['permissions'] = $perms;
+        $staff['permissions_inherited'] = $permissionsInherited;
 
         return ['success' => true, 'data' => $staff];
     }
@@ -743,7 +768,7 @@ class StaffService {
      */
     public function updatePermissions(int $institutionId, int $staffId, array $permissions, string $userEmail, string $callerRole): array {
         // Verify user exists and belongs to institution
-        $stmtCheck = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        $stmtCheck = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
         $stmtCheck->bind_param("ii", $staffId, $institutionId);
         $stmtCheck->execute();
         $staff = $stmtCheck->get_result()->fetch_assoc();
@@ -769,7 +794,7 @@ class StaffService {
      * Toggle blocked / active status
      */
     public function toggleBlock(int $institutionId, int $staffId, string $userEmail): array {
-        $stmt = $this->conn->prepare("SELECT id, name, email, blocked, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        $stmt = $this->conn->prepare("SELECT id, name, email, blocked, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
         $staff = $stmt->get_result()->fetch_assoc();
@@ -814,7 +839,7 @@ class StaffService {
      * - 'inactive' => blocked = 1
      * - 'left'     => blocked = 1
      *
-     * Protected roles (super_admin, institution_admin, admin, owner, student) cannot be altered.
+     * Protected roles (super_admin, admin, owner, student) cannot be altered.
      */
     public function changeStaffStatus(int $institutionId, int $staffId, string $newStatus, string $userEmail): array {
         $allowedStatuses = ['active', 'inactive', 'left'];
@@ -823,7 +848,7 @@ class StaffService {
             return ['success' => false, 'message' => 'Invalid lifecycle status specified.'];
         }
 
-        $stmt = $this->conn->prepare("SELECT id, name, email, blocked, staff_status, role FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        $stmt = $this->conn->prepare("SELECT id, name, email, blocked, staff_status, role FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
         if (!$stmt) {
             return ['success' => false, 'message' => 'Database error preparing staff query.'];
         }
@@ -883,7 +908,7 @@ class StaffService {
      * Reset password for staff member
      */
     public function resetPassword(int $institutionId, int $staffId, string $userEmail, array $institution, ?string $customPassword = null): array {
-        $stmt = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        $stmt = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
         $staff = $stmt->get_result()->fetch_assoc();
@@ -893,21 +918,100 @@ class StaffService {
             return ['success' => false, 'message' => 'Staff member not found.'];
         }
 
-        $hashed = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
-
-        $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ? AND institution_id = ?");
-        $upStmt->bind_param("sii", $hashed, $staffId, $institutionId);
-        $upStmt->execute();
-        $upStmt->close();
-
-        $emailSent = false;
-        try {
-            $token = StaffPasswordTokenService::issue($this->conn, $institutionId, $staffId, StaffPasswordTokenService::PURPOSE_RESET);
-            if ($token && class_exists('EmailService')) {
-                $emailSent = EmailService::queueStaffPasswordReset($staff['email'], $staff['name'], $userEmail, $token['url'], $token['expires_in']);
+        if ($customPassword !== null) {
+            $passwordLength = strlen($customPassword);
+            if ($passwordLength < 8) {
+                return ['success' => false, 'message' => 'Password must be at least 8 characters.'];
             }
-        } catch (Exception $e) {
+            if ($passwordLength > 1024 || str_contains($customPassword, "\0")) {
+                return ['success' => false, 'message' => 'Password contains unsupported characters or is too long.'];
+            }
+
+            $this->conn->begin_transaction();
+            try {
+                $hashed = password_hash($customPassword, PASSWORD_DEFAULT);
+                $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ? AND institution_id = ?");
+                if (!$upStmt) {
+                    throw new RuntimeException('Unable to prepare password update.');
+                }
+                $upStmt->bind_param("sii", $hashed, $staffId, $institutionId);
+                if (!$upStmt->execute()) {
+                    throw new RuntimeException('Unable to update password.');
+                }
+                $upStmt->close();
+
+                $tokenStmt = $this->conn->prepare("UPDATE staff_password_tokens SET used_at = NOW() WHERE institution_id = ? AND user_id = ? AND used_at IS NULL");
+                if (!$tokenStmt) {
+                    throw new RuntimeException('Unable to prepare token invalidation.');
+                }
+                $tokenStmt->bind_param('ii', $institutionId, $staffId);
+                if (!$tokenStmt->execute()) {
+                    throw new RuntimeException('Unable to invalidate reset links.');
+                }
+                $tokenStmt->close();
+                $emailDelivery = EmailService::sendPasswordChangedResult(
+                    (string)$staff['email'],
+                    $institutionId,
+                    [
+                        'business_type' => 'staff_password_change',
+                        'business_id' => (string)$staffId,
+                        'recipient_owner_type' => 'user',
+                        'recipient_owner_id' => (string)$staffId,
+                        'transactional_outbox' => true,
+                    ]
+                );
+                if (($emailDelivery['status'] ?? '') === 'failed') {
+                    throw new RuntimeException('Password change notice could not be staged for delivery.');
+                }
+                $this->conn->commit();
+                try {
+                    $emailDelivery = EmailService::dispatchStagedResult($institutionId, $emailDelivery);
+                } catch (Throwable $e) {
+                    error_log('Staff password change notice dispatch failed after commit: ' . $e->getMessage());
+                }
+            } catch (Throwable $e) {
+                $this->conn->rollback();
+                error_log('Staff direct password update failed: ' . $e->getMessage());
+                return ['success' => false, 'message' => 'Unable to set the password. Please try again.'];
+            }
+
+            logAdminAction($this->conn, $institutionId, $userEmail, "STAFF_PASSWORD_SET", "Set a new login password for {$staff['name']} ({$staff['email']})");
+
+            return [
+                'success' => true,
+                'message' => 'New password set successfully.',
+                'mode' => 'direct',
+                'notification_queued' => !empty($emailDelivery['accepted']),
+                'email_delivery' => $emailDelivery,
+            ];
+        }
+
+        $emailDelivery = ['status' => 'failed', 'accepted' => false, 'message' => 'Reset email could not be staged.'];
+        try {
+            $this->conn->begin_transaction();
+            $hashed = password_hash(bin2hex(random_bytes(32)), PASSWORD_DEFAULT);
+            $upStmt = $this->conn->prepare("UPDATE users SET password = ? WHERE id = ? AND institution_id = ?");
+            if (!$upStmt) throw new RuntimeException('Unable to prepare password reset.');
+            $upStmt->bind_param("sii", $hashed, $staffId, $institutionId);
+            if (!$upStmt->execute()) {
+                $upStmt->close();
+                throw new RuntimeException('Unable to reset password.');
+            }
+            $upStmt->close();
+            $emailDelivery = EmailService::stageSecureIntentResult($institutionId, (string)$staff['email'], 'staff_password_reset', $staffId);
+            if (($emailDelivery['status'] ?? '') === 'failed') {
+                throw new RuntimeException('Reset email could not be staged.');
+            }
+            $this->conn->commit();
+            try {
+                $emailDelivery = EmailService::dispatchStagedResult($institutionId, $emailDelivery);
+            } catch (Throwable $e) {
+                error_log('Staff reset intent dispatch failed after commit: ' . $e->getMessage());
+            }
+        } catch (Throwable $e) {
+            $this->conn->rollback();
             error_log("Staff password reset email failed: " . $e->getMessage());
+            return ['success' => false, 'message' => 'Unable to reset the password. Please try again.'];
         }
 
         logAdminAction($this->conn, $institutionId, $userEmail, "STAFF_PASSWORD_RESET", "Reset login password for {$staff['name']} ({$staff['email']})");
@@ -915,7 +1019,9 @@ class StaffService {
         return [
             'success'    => true,
             'message'    => 'Password reset successfully.',
-            'email_sent' => $emailSent
+            'email_sent' => in_array(($emailDelivery['status'] ?? ''), ['provider_accepted', 'delivered'], true),
+            'email_delivery' => $emailDelivery,
+            'mode'       => 'link'
         ];
     }
 
@@ -974,7 +1080,7 @@ class StaffService {
      * Delete staff member
      */
     public function deleteStaff(int $institutionId, int $staffId, string $userEmail): array {
-        $stmt = $this->conn->prepare("SELECT id, name, email, profile_photo FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        $stmt = $this->conn->prepare("SELECT id, name, email, profile_photo FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();
         $staff = $stmt->get_result()->fetch_assoc();
@@ -1042,15 +1148,7 @@ class StaffService {
     public function getRolePermissions(int $institutionId, string $roleSlug): array {
         $roleSlug = strtolower(trim($roleSlug));
 
-        $roleDefaultPermissions = [
-            'teacher'     => ['students', 'attendance', 'performance', 'homework', 'online_classes', 'quizzes', 'subjects', 'timetable'],
-            'accountant'  => ['finance', 'fee_invoices'],
-            'staff'       => ['students', 'attendance', 'registration_records', 'id_card_builder'],
-            'hod'         => ['students', 'attendance', 'performance', 'homework', 'quizzes', 'registration_records', 'departments', 'manage_classes', 'subjects', 'timetable', 'announcements'],
-            'coordinator' => ['students', 'attendance', 'performance', 'homework', 'quizzes', 'registration_records', 'manage_classes', 'subjects', 'timetable', 'announcements'],
-            'operator'    => ['registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'announcements'],
-            'admin'       => ['students', 'attendance', 'performance', 'homework', 'online_classes', 'quizzes', 'registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'finance', 'fee_invoices', 'departments', 'manage_classes', 'subjects', 'timetable', 'announcements', 'staff_management']
-        ];
+        $roleDefaultPermissions = RolePermissionCatalog::permissionsForRole($roleSlug);
 
         // Check if defined in DB roles table
         $stmt = $this->conn->prepare("SELECT permissions FROM roles WHERE institution_id = ? AND role_slug = ? LIMIT 1");
@@ -1068,7 +1166,9 @@ class StaffService {
             }
         }
 
-        return $roleDefaultPermissions[$roleSlug] ?? [];
+        return in_array('all', $roleDefaultPermissions, true)
+            ? array_keys(self::FULL_MODULES_LIST)
+            : $roleDefaultPermissions;
     }
 
     /**
@@ -1246,7 +1346,7 @@ class StaffService {
 
 
     private function isAssignableStaffRole(int $institutionId, string $role): bool {
-        if (in_array($role, ['super_admin', 'institution_admin', 'admin', 'owner', 'student'], true)) {
+        if (in_array($role, ['super_admin', 'admin', 'owner', 'student'], true)) {
             return false;
         }
 
@@ -1278,8 +1378,8 @@ class StaffService {
      * Permissions sanitization
      */
     private function sanitizePermissions(array $submittedPerms, array $allowedList, string $callerRole): string {
-        $adminOnlyModules = ['staff_management', 'module_management', 'audit_logs', 'institution_profile', 'sms_monitoring', 'student_credentials'];
-        if (!in_array($callerRole, ['super_admin', 'institution_admin'])) {
+        $adminOnlyModules = ['staff_management', 'module_management', 'audit_logs', 'institution_profile', 'email_administration', 'sms_monitoring', 'student_credentials'];
+        if (!in_array($callerRole, ['super_admin'])) {
             $allowedList = array_diff($allowedList, $adminOnlyModules);
         }
         $valid = array_intersect($submittedPerms, $allowedList);
@@ -1625,7 +1725,7 @@ class StaffService {
             exit('Invalid avatar request');
         }
 
-        if ($targetUserId !== $sessionUserId && !in_array($role, ['admin', 'owner', 'super_admin', 'institution_admin', 'teacher', 'staff', 'accountant', 'principal', 'hod', 'coordinator'], true)) {
+        if ($targetUserId !== $sessionUserId && !in_array($role, ['admin', 'owner', 'super_admin', 'teacher', 'staff', 'accountant', 'principal', 'hod', 'coordinator'], true)) {
             http_response_code(403);
             exit('Access denied');
         }
@@ -1741,7 +1841,7 @@ class StaffService {
     }
 
     public static function getStaffProfile(mysqli $conn, int $staffId, int $institutionId): ?array {
-        $stmt = $conn->prepare("SELECT id, name, email, phone, role, permissions, cnic, joining_date, gender, dob, designation, employment_type, staff_status, base_salary, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, created_at FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+        $stmt = $conn->prepare("SELECT id, name, email, phone, role, permissions, cnic, joining_date, gender, dob, designation, employment_type, staff_status, base_salary, bank_account, emergency_contact, address, qualifications, subjects, profile_photo, created_at FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
         if (!$stmt) return null;
         $stmt->bind_param("ii", $staffId, $institutionId);
         $stmt->execute();

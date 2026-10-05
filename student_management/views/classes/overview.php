@@ -24,72 +24,34 @@ renderPageHeader([
 ]);
 ?>
 
-<!-- 4-Column Responsive KPI Dashboard (Canonical ScholarAIMS Design System) -->
-<div class="perf-kpi-row classes-kpi-row mb-3 mb-md-4" id="classes-stats-container">
-
-    <!-- KPI 1: Active Classes -->
-    <div class="perf-kpi-card">
-        <div class="perf-kpi-main">
-            <div class="perf-kpi-icon" style="background: var(--perf-primary-light, #eff6ff); color: var(--perf-primary, #4f46e5);">
-                <i class="fas fa-chalkboard"></i>
-            </div>
-            <div class="perf-kpi-details">
-                <h6 class="perf-kpi-title">Active Classes</h6>
-                <div class="perf-kpi-context">
-                    <i class="fas fa-layer-group text-muted"></i> Class levels
-                </div>
-            </div>
+<section class="ec-metrics" id="classes-stats-container">
+    <div class="ec-metric kpi-total">
+        <div class="ec-kpi-icon-box"><i class="fas fa-chalkboard"></i></div>
+        <div>
+            <strong><?php echo count($classes); ?></strong>
+            <span>Active Classes</span>
         </div>
-        <div class="perf-kpi-value text-primary"><?php echo count($classes); ?></div>
     </div>
-
-    <!-- KPI 2: Active Sections -->
-    <div class="perf-kpi-card">
-        <div class="perf-kpi-main">
-            <div class="perf-kpi-icon" style="background: var(--perf-info-light, #f0f9ff); color: var(--perf-info, #0284c7);">
-                <i class="fas fa-shapes"></i>
-            </div>
-            <div class="perf-kpi-details">
-                <h6 class="perf-kpi-title">Active Sections</h6>
-                <div class="perf-kpi-context text-info">
-                    <i class="fas fa-cubes"></i> Student groups
-                </div>
-            </div>
+    <div class="ec-metric kpi-info">
+        <div class="ec-kpi-icon-box"><i class="fas fa-shapes"></i></div>
+        <div>
+            <strong><?php echo count($sections); ?></strong>
+            <span>Active Sections</span>
         </div>
-        <div class="perf-kpi-value text-info"><?php echo count($sections); ?></div>
     </div>
-
-    <!-- KPI 3: Total Enrolled -->
-    <div class="perf-kpi-card">
-        <div class="perf-kpi-main">
-            <div class="perf-kpi-icon" style="background: var(--perf-success-light, #ecfdf5); color: var(--perf-success, #059669);">
-                <i class="fas fa-user-graduate"></i>
-            </div>
-            <div class="perf-kpi-details">
-                <h6 class="perf-kpi-title">Total Enrolled</h6>
-                <div class="perf-kpi-context text-success">
-                    <i class="fas fa-users"></i> Active student roster
-                </div>
-            </div>
+    <div class="ec-metric kpi-sent">
+        <div class="ec-kpi-icon-box"><i class="fas fa-user-graduate"></i></div>
+        <div>
+            <strong><?php echo (int)$total_students; ?></strong>
+            <span>Total Enrolled</span>
         </div>
-        <div class="perf-kpi-value text-success"><?php echo (int)$total_students; ?></div>
     </div>
-
-    <!-- KPI 4: Mapped Subjects -->
-    <div class="perf-kpi-card">
-        <div class="perf-kpi-main">
-            <div class="perf-kpi-icon" style="background: var(--perf-warning-light, #fffbeb); color: var(--perf-warning, #d97706);">
-                <i class="fas fa-book"></i>
-            </div>
-            <div class="perf-kpi-details">
-                <h6 class="perf-kpi-title">Mapped Subjects</h6>
-                <div class="perf-kpi-context text-warning">
-                    <i class="fas fa-book-open"></i> Subject mappings
-                </div>
-            </div>
+    <div class="ec-metric kpi-queued">
+        <div class="ec-kpi-icon-box"><i class="fas fa-book"></i></div>
+        <div>
+            <strong><?php echo (int)$total_subjects; ?></strong>
+            <span>Mapped Subjects</span>
         </div>
-        <div class="perf-kpi-value text-warning"><?php echo (int)$total_subjects; ?></div>
     </div>
-
-</div>
+</section>
 

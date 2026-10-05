@@ -42,6 +42,8 @@
     'fee_invoices': 'invoices',
     'admission_form_vouchers': 'admission-form-vouchers',
     'admission_form_vouchers.php': 'admission-form-vouchers',
+    'provisional_admission': 'admissions/provisional',
+    'provisional_admission.php': 'admissions/provisional',
     'admission_collect_fees': 'admission-collect-fees',
     'admission_collect_fees.php': 'admission-collect-fees',
     'admission_reports': 'admission-reports',
@@ -338,6 +340,18 @@
     setTimeout(() => { $('#top-loader').removeClass('finished'); }, 700);
   }
 
+  function clearStaleModuleModals() {
+    const $ = jQuery;
+    $('body > .modal').not('#smartConfirmModal, #smartPromptModal, #accountAnnouncementModal').each(function () {
+      try { const inst = bootstrap.Modal.getInstance(this); if (inst) inst.dispose(); } catch (e) { }
+      $(this).remove();
+    });
+    if (!$('#accountAnnouncementModal').hasClass('show')) {
+      $('.modal-backdrop').remove();
+      $('body').removeClass('modal-open sa-scroll-locked').css({ 'overflow': '', 'padding-right': '' });
+    }
+  }
+
   // Function to load modules
   function loadModule(url, element, pushState = true) {
     const $ = jQuery;
@@ -347,12 +361,7 @@
     }
 
     // Purge stale Bootstrap modal state left by the previous module.
-    $('body > .modal').not('#smartConfirmModal, #smartPromptModal').each(function () {
-      try { const inst = bootstrap.Modal.getInstance(this); if (inst) inst.dispose(); } catch (e) { }
-      $(this).remove();
-    });
-    $('.modal-backdrop').remove();
-    $('body').removeClass('modal-open sa-scroll-locked');
+    clearStaleModuleModals();
 
     const fileUrl = getModuleFile(url);
     currentModule = fileUrl;
@@ -416,6 +425,11 @@
           return;
         }
 
+        if (typeof response === 'object' && response.status === 'redirect' && response.redirect) {
+          loadModule(response.redirect);
+          return;
+        }
+
         if (typeof response === 'object' && (response.status === 'error' || response.success === false)) {
           renderModuleUnavailable(response.message || 'This module is disabled or you do not have access.');
           return;
@@ -435,8 +449,7 @@
 
         preloadModuleStyles(normalizeModuleCspNonces(response), function (readyResponse) {
           if (requestSerial !== moduleRequestSerial) return;
-          $('.modal-backdrop').remove();
-          $('body').removeClass('modal-open').css({ 'overflow': '', 'padding-right': '' });
+          clearStaleModuleModals();
           $('#module-content').html(readyResponse);
           $('#module-content select[data-current-status]').each(function () {
             if (this.dataset.currentStatus) this.value = this.dataset.currentStatus;
@@ -454,6 +467,7 @@
           if (typeof window.scrollActiveSidebarItemIntoView === 'function') {
             setTimeout(window.scrollActiveSidebarItemIntoView, 80);
           }
+          window.dispatchEvent(new CustomEvent('scholaraims:module-loaded', { detail: { module: fileUrl } }));
 
           // Clean up any lingering tour guide toast from previous views
           const existingTourToast = document.getElementById('financeTourGuideToast');
@@ -588,9 +602,7 @@
           setTimeout(() => {
             $('#top-loader').removeClass('finished');
           }, 700);
-          $('.modal-backdrop').remove();
-          $('body').removeClass('modal-open');
-          $('body').removeClass('sa-scroll-locked');
+          clearStaleModuleModals();
         });
       },
       error: function (xhr, status, error) {

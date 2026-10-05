@@ -27,7 +27,7 @@ $user_id = (int)$_SESSION['user_id'];
 $isAjax = isset($_GET['ajax']);
 
 // PERMISSION CHECK
-if (!checkPermission('homework') && !checkPermission('quizzes') && !checkPermission('timetable')) {
+if (!checkPermission('online_classes') && !checkPermission('homework') && !checkPermission('quizzes') && !checkPermission('timetable')) {
     http_response_code(403);
     echo "<div class='alert alert-danger m-4'>You do not have permission to access this module.</div>";
     exit;

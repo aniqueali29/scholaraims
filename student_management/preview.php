@@ -93,7 +93,9 @@ $allowedSources = [
     'students_directory' => ['permission' => 'students'],
     'admission_form_vouchers' => ['permission' => 'fee_invoices'],
     'admission_reports' => ['permission' => 'students'],
-    'admissions' => ['permission' => 'admissions'],
+    'admissions_comparison' => ['permission' => 'students'],
+    'admission_workflow' => ['permission' => 'students'],
+    'admissions' => ['permission' => 'admission_reports'],
     'library_books' => ['permission' => 'library'],
     'library_transactions' => ['permission' => 'library'],
     'library_analytics' => ['permission' => 'library'],
@@ -107,25 +109,43 @@ if (!isset($allowedSources[$source])) {
 }
 
 $userRole = $_SESSION['role'] ?? '';
-$allowedPayrollRoles = ['admin', 'institution_admin', 'accountant'];
+$allowedPayrollRoles = ['admin', 'super_admin', 'accountant'];
 $financeSources = ['fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'finance_rollup'];
 
 if (in_array($source, $financeSources, true)) {
-    $hasPreviewPermission = checkPermission('finance') || checkPermission('fee_invoices') || in_array($userRole, $allowedPayrollRoles, true);
+    $hasPreviewPermission = checkPermission('fee_reports') || checkPermission('accounting_daybook') || checkPermission('finance') || checkPermission('fee_invoices') || in_array($userRole, $allowedPayrollRoles, true);
 } elseif ($source === 'staff_payroll') {
-    $hasPreviewPermission = in_array($userRole, $allowedPayrollRoles, true) && (checkPermission('finance') || checkPermission('staff_management'));
+    $hasPreviewPermission = checkPermission('payroll');
 } elseif ($source === 'student_credentials') {
-    $hasPreviewPermission = checkPermission('student_credentials') || in_array($userRole, ['admin', 'institution_admin', 'super_admin'], true);
-} elseif ($source === 'admission_reports') {
+    $hasPreviewPermission = checkPermission('student_credentials') || in_array($userRole, ['admin', 'super_admin'], true);
+} elseif ($source === 'student_record') {
     $hasPreviewPermission = checkPermission('students')
+        || checkPermission('performance')
+        || checkPermission('admission_lifecycle')
+        || in_array($userRole, ['admin', 'super_admin'], true);
+} elseif ($source === 'attendance_records') {
+    $hasPreviewPermission = checkPermission('attendance_records') || checkPermission('attendance');
+} elseif (in_array($source, ['global_attendance', 'global_session_details'], true)) {
+    $hasPreviewPermission = checkPermission('attendance_scan_records') || checkPermission('attendance_scanning') || checkPermission('attendance');
+} elseif (in_array($source, ['admission_reports', 'admissions_comparison', 'admission_workflow'], true)) {
+    $hasPreviewPermission = checkPermission('admission_reports')
+        || checkPermission('students')
         || checkPermission('registration_records')
         || checkPermission('fee_invoices')
         || checkPermission('finance')
-        || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
+        || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
 } elseif ($source === 'admission_form_vouchers') {
-    $hasPreviewPermission = checkPermission('fee_invoices')
+    $hasPreviewPermission = checkPermission('admission_intake')
+        || checkPermission('fee_invoices')
         || checkPermission('finance')
-        || in_array($userRole, ['admin', 'institution_admin', 'super_admin', 'accountant'], true);
+        || checkPermission('admission_lifecycle')
+        || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
+} elseif ($source === 'library_books') {
+    $hasPreviewPermission = checkPermission('library_books') || checkPermission('library');
+} elseif ($source === 'library_transactions') {
+    $hasPreviewPermission = checkPermission('library_transactions') || checkPermission('library');
+} elseif ($source === 'library_analytics') {
+    $hasPreviewPermission = checkPermission('library_analytics') || checkPermission('library');
 } else {
     $hasPreviewPermission = checkPermission($allowedSources[$source]['permission']);
 }
@@ -157,7 +177,7 @@ if ($source === 'homework_submissions') {
     $homeworkService = new HomeworkService($conn, $institution_id, $active_session_id ?: -1, (int)($_SESSION['user_id'] ?? 0));
     $homework = $homeworkService->getHomeworkDetails($hwId);
     $role = strtolower((string)($_SESSION['role'] ?? ''));
-    $adminRoles = ['admin', 'owner', 'super_admin', 'institution_admin'];
+    $adminRoles = ['admin', 'owner', 'super_admin'];
     $restrictedRoles = ['teacher', 'staff', 'hod', 'coordinator'];
     $userTechId = (int)($_SESSION['technology_id'] ?? 0);
 
@@ -173,7 +193,13 @@ if ($source === 'homework_submissions') {
 
 // 5. Fetch Preview Payload via Service Layer
 $previewService = new PreviewService($conn, $institution_id, $active_session_id, $inst_tz);
-$previewData = $previewService->resolvePreviewData($source, $doc_type, $params, $institution_name);
+try {
+    $previewData = $previewService->resolvePreviewData($source, $doc_type, $params, $institution_name);
+} catch (InvalidArgumentException $e) {
+    http_response_code(400);
+    $message = htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
+    die("<div class='container py-5 text-center'><div class='alert alert-warning shadow-sm fw-bold'>{$message}</div></div>");
+}
 
 if (!$previewData) {
     http_response_code(404);
@@ -191,6 +217,8 @@ $metrics         = $previewData['metrics'] ?? [];
 $summary_cards   = $previewData['summary_cards'] ?? [];
 $pdf_columns     = $previewData['pdf_columns'] ?? $columns;
 $filters         = $previewData['filters'];
+$report_details  = $previewData['report_details'] ?? [];
+$signature_labels = $previewData['signature_labels'] ?? [];
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/preview/preview_layout.php');

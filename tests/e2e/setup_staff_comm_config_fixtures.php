@@ -12,6 +12,27 @@ function fail(string $message): void {
 function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $like = $prefix . '%';
 
+    // Remove email lifecycle rows before the test users they reference disappear.
+    foreach (['email_delivery_attempts', 'email_provider_events'] as $table) {
+        $stmt = $conn->prepare("
+            DELETE FROM {$table}
+            WHERE institution_id = ? AND message_id IN (
+                SELECT message_id FROM email_queue
+                WHERE institution_id = ? AND recipient LIKE ?
+            )
+        ");
+        $stmt->bind_param('iis', $institutionId, $institutionId, $like);
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    foreach (['email_queue', 'email_logs'] as $table) {
+        $stmt = $conn->prepare("DELETE FROM {$table} WHERE institution_id = ? AND recipient LIKE ?");
+        $stmt->bind_param('is', $institutionId, $like);
+        $stmt->execute();
+        $stmt->close();
+    }
+
     // Delete test staff salary structures
     $stmt = $conn->prepare("
         DELETE s FROM staff_salary_structures s
@@ -94,6 +115,17 @@ function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $stmt->bind_param('is', $institutionId, $like);
     $stmt->execute();
     $stmt->close();
+
+    foreach (['email_queue', 'email_logs'] as $table) {
+        $stmt = $conn->prepare("SELECT COUNT(*) AS total FROM {$table} WHERE institution_id = ? AND recipient LIKE ?");
+        $stmt->bind_param('is', $institutionId, $like);
+        $stmt->execute();
+        $remaining = (int)($stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $stmt->close();
+        if ($remaining !== 0) {
+            fail("Cleanup left {$remaining} {$table} row(s) for {$prefix}.");
+        }
+    }
 }
 
 $action = 'seed';

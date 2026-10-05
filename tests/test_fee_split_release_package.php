@@ -9,7 +9,16 @@
  *   php tests/test_fee_split_release_package.php <path_to_zip>
  */
 
-$zipPath = $argv[1] ?? null;
+$zipPath = $argv[1] ?? getenv('SA_RELEASE_PACKAGE') ?: null;
+
+if (!$zipPath) {
+    $distDir = dirname(__DIR__) . '/dist';
+    $zips = glob($distDir . '/scholaraims-v*.zip');
+    if (!empty($zips)) {
+        usort($zips, fn($a, $b) => filemtime($b) <=> filemtime($a));
+        $zipPath = $zips[0];
+    }
+}
 
 if (!$zipPath) {
     fwrite(STDERR, "Usage: php tests/test_fee_split_release_package.php <path_to_zip>\n");

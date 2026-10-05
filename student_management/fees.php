@@ -13,6 +13,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null);
 require_once __DIR__ . '/../includes/FeeService.php';
 require_once __DIR__ . '/../includes/AdmissionFormVoucherService.php';
 require_once __DIR__ . '/../includes/PaymentMethodService.php';
+require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -32,6 +33,7 @@ try {
 // Instantiate Service Layer
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
 $admissionFormVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
+$admissionLifecycleService = new AdmissionLifecycleService($conn, $institution_id, $active_session_id, $inst_tz);
 $paymentMethods = PaymentMethodService::all();
 
 // Global Attendance / Finance Settings
@@ -65,13 +67,16 @@ if (!in_array($active_subview, ['plans', 'scholarships', 'catalog'], true)) {
 }
 $userEmail = $_SESSION['email'] ?? '';
 $userId = (int)($_SESSION['user_id'] ?? 0);
+$userRole = strtolower((string)($_SESSION['role'] ?? ''));
+$can_manage_admissions = checkPermission('admission_lifecycle')
+    || in_array($userRole, ['admin', 'super_admin'], true);
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
 // RBAC Permission Check
-$can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
+$can_manage_finance = checkPermission('fee_management') || checkPermission('finance') || checkPermission('fee_invoices');
 if (!$can_manage_finance) {
     if ($isAjax || ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']))) {
         header('Content-Type: application/json');
@@ -459,23 +464,7 @@ $class_list         = $dashboardData['class_list'];
 $stats              = $dashboardData['stats'];
 $concession_policies = $feeService->getConcessionPolicies(false);
 $fee_heads           = $feeService->getFeeHeads(null, true);
-$concession_usage_counts = ['Half' => 0, 'Quarter' => 0, 'Full' => 0, 'Re-Adm' => 0, 'Custom/Legacy' => 0];
-$concStmt = $conn->prepare("
-    SELECT concession_type, COUNT(*) AS total
-    FROM student_admissions
-    WHERE institution_id = ?
-      AND concession_type IN ('Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy')
-    GROUP BY concession_type
-");
-if ($concStmt) {
-    $concStmt->bind_param('i', $institution_id);
-    $concStmt->execute();
-    $concRes = $concStmt->get_result();
-    while ($row = $concRes->fetch_assoc()) {
-        $concession_usage_counts[$row['concession_type']] = (int)$row['total'];
-    }
-    $concStmt->close();
-}
+$concession_usage_counts = $admissionLifecycleService->getConcessionUsageCounts();
 
 if (!$isAjax): ?>
 <!DOCTYPE html>

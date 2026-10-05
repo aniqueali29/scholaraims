@@ -65,6 +65,15 @@ try {
     $service->notifyAudience('announcement', 456789, 'E2E_TEST Announcement', 'Class notice', 'announcements', ['class_name' => 'E2E_TEST_CLASS_' . $suffix]);
     notification_assert(count($service->getForStudent($studentIds[0])) === 1, 'Class announcement did not reach its student audience.');
     notification_assert(count($service->getForStudent($studentIds[1])) === 1, 'Class announcement did not reach the other section in its class.');
+    notification_assert($service->getUnreadCountBySource($studentIds[0], 'announcement') === 1, 'Announcement unread count is incorrect.');
+    $service->notifyAudience('homework', 987655, 'E2E_TEST Other Notice', 'Can be bulk-read', 'homework', ['class_name' => 'E2E_TEST_CLASS_' . $suffix, 'section' => 'A']);
+    notification_assert($service->markAllRead($studentIds[0], 'announcement') === 1, 'Bulk read did not update the non-announcement notification.');
+    notification_assert($service->getUnreadCountBySource($studentIds[0], 'announcement') === 1, 'Bulk read incorrectly cleared a mandatory announcement acknowledgement.');
+    $service->deleteBySource('homework', 987655);
+    $announcementRows = $service->getForStudent($studentIds[0]);
+    notification_assert($service->markRead((int)$announcementRows[0]['id'], $studentIds[0]), 'Student could not mark an announcement notification read.');
+    notification_assert($service->getUnreadCountBySource($studentIds[0], 'announcement') === 0, 'Announcement badge remains after reading announcements.');
+    notification_assert($service->getUnreadCountBySource($studentIds[1], 'announcement') === 1, 'One student changed another student\'s announcement count.');
     $service->deleteBySource('announcement', 456789);
 
     echo "Student notification checks passed.\n";

@@ -8,6 +8,8 @@ require_once __DIR__ . '/student_security_helpers.php';
 require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/AdmissionRefundService.php';
 require_once __DIR__ . '/RollNumberService.php';
+require_once __DIR__ . '/AcademicClassService.php';
+require_once __DIR__ . '/ProgramCapacityService.php';
 
 class AdmissionLifecycleService {
     private mysqli $conn;
@@ -22,11 +24,183 @@ class AdmissionLifecycleService {
         $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
     }
 
+    private function assertCapacityForActivation(int $technologyId, int $sessionId, int $studentId): void {
+        if ($technologyId <= 0 || $sessionId <= 0) {
+            return;
+        }
+
+        $capacityService = new ProgramCapacityService($this->conn, $this->institutionId, $sessionId);
+        $capacityService->assertAndLockSeat(
+            $technologyId,
+            $sessionId,
+            null,
+            false,
+            null,
+            '',
+            $studentId
+        );
+    }
+
+    private function syncStudentCompatibilityStatus(int $studentId): void {
+        $statusStmt = $this->conn->prepare("
+            SELECT status
+            FROM student_admissions
+            WHERE student_id = ? AND institution_id = ?
+            ORDER BY id DESC
+            LIMIT 1
+        ");
+        $statusStmt->bind_param('ii', $studentId, $this->institutionId);
+        $statusStmt->execute();
+        $latestStatus = (string)($statusStmt->get_result()->fetch_assoc()['status'] ?? '');
+        $statusStmt->close();
+
+        if ($latestStatus === '') {
+            return;
+        }
+
+        $studentStatus = match ($latestStatus) {
+            'active' => 'active',
+            'frozen' => 'suspended',
+            'pending_payment' => 'pending_payment',
+            'pending_confirmation' => 'pending_confirmation',
+            'completed' => 'graduated',
+            default => 'inactive',
+        };
+
+        $studentStmt = $this->conn->prepare('UPDATE students SET status = ? WHERE id = ? AND institution_id = ?');
+        $studentStmt->bind_param('sii', $studentStatus, $studentId, $this->institutionId);
+        if (!$studentStmt->execute()) {
+            throw new RuntimeException('Failed to synchronize the student lifecycle status.');
+        }
+        $studentStmt->close();
+    }
+
+    private function assertActiveSessionForUpdate(int $sessionId): void {
+        $sessionStmt = $this->conn->prepare("
+            SELECT id
+            FROM academic_sessions
+            WHERE id = ? AND institution_id = ? AND is_active = 1
+            FOR UPDATE
+        ");
+        $sessionStmt->bind_param('ii', $sessionId, $this->institutionId);
+        $sessionStmt->execute();
+        $active = (bool)$sessionStmt->get_result()->fetch_assoc();
+        $sessionStmt->close();
+
+        if (!$active) {
+            throw new DomainException('The target academic session is inactive or unavailable.');
+        }
+    }
+
+    private function resolveLifecycleDate(
+        mixed $rawValue,
+        string $label,
+        ?array $admission = null,
+        bool $allowFuture = false,
+        ?string $minimumDate = null
+    ): array {
+        $value = trim((string)$rawValue);
+        if ($value === '') {
+            $value = (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
+        }
+
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value, $this->instTz);
+        $errors = DateTimeImmutable::getLastErrors();
+        if (!$date || ($errors !== false && ($errors['warning_count'] > 0 || $errors['error_count'] > 0)) || $date->format('Y-m-d') !== $value) {
+            return ['valid' => false, 'error' => 'INVALID_DATE', 'message' => "{$label} must be a valid date in YYYY-MM-DD format."];
+        }
+
+        $minimums = [];
+        if ($minimumDate !== null && $minimumDate !== '') {
+            $minimums[] = $minimumDate;
+        }
+        if ($admission) {
+            if (!empty($admission['admission_date'])) {
+                $minimums[] = (string)$admission['admission_date'];
+            }
+            $admissionId = (int)($admission['id'] ?? 0);
+            if ($admissionId > 0) {
+                $historyStmt = $this->conn->prepare("SELECT MAX(effective_date) AS latest_date FROM student_admission_status_history WHERE institution_id = ? AND admission_id = ?");
+                if ($historyStmt) {
+                    $historyStmt->bind_param('ii', $this->institutionId, $admissionId);
+                    $historyStmt->execute();
+                    $latest = (string)($historyStmt->get_result()->fetch_assoc()['latest_date'] ?? '');
+                    $historyStmt->close();
+                    if ($latest !== '') {
+                        $minimums[] = $latest;
+                    }
+                }
+            }
+        }
+
+        $minimums = array_values(array_filter($minimums, static fn(string $candidate): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/', $candidate) === 1));
+        if ($minimums !== []) {
+            rsort($minimums, SORT_STRING);
+            if ($value < $minimums[0]) {
+                return ['valid' => false, 'error' => 'INVALID_DATE_CHRONOLOGY', 'message' => "{$label} cannot be earlier than {$minimums[0]}."];
+            }
+        }
+
+        $today = (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
+        if (!$allowFuture && $value > $today) {
+            return ['valid' => false, 'error' => 'FUTURE_DATE_NOT_ALLOWED', 'message' => "{$label} cannot be in the future."];
+        }
+
+        return ['valid' => true, 'date' => $value];
+    }
+
+    public function getConcessionUsageCounts(): array {
+        $counts = ['Half' => 0, 'Quarter' => 0, 'Full' => 0, 'Re-Adm' => 0, 'Custom/Legacy' => 0];
+        $stmt = $this->conn->prepare("SELECT concession_type, COUNT(*) AS total FROM student_admissions WHERE institution_id = ? AND concession_type IN ('Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy') GROUP BY concession_type");
+        if (!$stmt) return $counts;
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        while ($row = $result->fetch_assoc()) {
+            $counts[$row['concession_type']] = (int)$row['total'];
+        }
+        $stmt->close();
+        return $counts;
+    }
+
+    public function previewTechnologyTransferRoll(int $admissionId, int $technologyId): array {
+        if ($admissionId <= 0 || $technologyId <= 0) {
+            return ['success' => false, 'error' => 'INVALID_REQUEST', 'message' => 'Please select a valid target technology.'];
+        }
+        $stmt = $this->conn->prepare("SELECT roll_number, academic_session_id, technology_id, shift, admission_type, class_name, section FROM student_admissions WHERE id = ? AND institution_id = ? LIMIT 1");
+        $stmt->bind_param('ii', $admissionId, $this->institutionId);
+        $stmt->execute();
+        $admission = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$admission) return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
+        if ((int)$admission['technology_id'] === $technologyId) return ['success' => false, 'error' => 'SAME_TECHNOLOGY', 'message' => 'Please select a different technology than current technology.'];
+
+        $tech = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? LIMIT 1');
+        $tech->bind_param('ii', $technologyId, $this->institutionId);
+        $tech->execute();
+        $exists = (bool)$tech->get_result()->fetch_assoc();
+        $tech->close();
+        if (!$exists) return ['success' => false, 'error' => 'TECH_NOT_FOUND', 'message' => 'Target technology does not exist.'];
+
+        $result = (new RollNumberService($this->conn, $this->institutionId))->generateRollNumber([
+            'session_id' => $admission['academic_session_id'],
+            'technology_id' => $technologyId,
+            'shift' => $admission['shift'],
+            'admission_type' => $admission['admission_type'],
+            'class_name' => $admission['class_name'],
+            'section' => $admission['section'],
+        ], null, false);
+        if (empty($result['success']) || empty($result['roll_no'])) {
+            return ['success' => false, 'error' => 'ROLL_GENERATION_FAILED', 'message' => $result['message'] ?? 'Unable to generate roll number for the selected technology.'];
+        }
+        return ['success' => true] + $result;
+    }
+
     /**
      * Helper to fetch admission record for transition validation
      */
     private function getAdmissionForUpdate(int $admissionId): ?array {
-        $stmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ?");
+        $stmt = $this->conn->prepare("SELECT * FROM student_admissions WHERE id = ? AND institution_id = ? FOR UPDATE");
         if (!$stmt) return null;
         $stmt->bind_param("ii", $admissionId, $this->institutionId);
         $stmt->execute();
@@ -40,24 +214,39 @@ class AdmissionLifecycleService {
      * Allowed status: 'active'
      */
     public function freezeAdmission(int $admissionId, array $data, int $userId): array {
+        $this->conn->begin_transaction();
         $adm = $this->getAdmissionForUpdate($admissionId);
         if (!$adm) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
         }
 
         if ($adm['status'] !== 'active') {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'INVALID_STATE', 'message' => "Cannot freeze admission in '{$adm['status']}' state. Must be 'active'."];
         }
 
-        $effectiveDate = !empty($data['effective_date']) ? trim($data['effective_date']) : date('Y-m-d');
+        $effectiveDateCheck = $this->resolveLifecycleDate($data['effective_date'] ?? null, 'Freeze date', $adm);
+        if (!$effectiveDateCheck['valid']) {
+            $this->conn->rollback();
+            return ['success' => false] + $effectiveDateCheck;
+        }
+        $effectiveDate = $effectiveDateCheck['date'];
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Student Requested Freeze';
-        $expectedResumeDate = !empty($data['expected_resume_date']) ? trim($data['expected_resume_date']) : null;
+        $expectedResumeDate = null;
+        if (!empty($data['expected_resume_date'])) {
+            $resumeDateCheck = $this->resolveLifecycleDate($data['expected_resume_date'], 'Expected resume date', null, true, $effectiveDate);
+            if (!$resumeDateCheck['valid']) {
+                $this->conn->rollback();
+                return ['success' => false] + $resumeDateCheck;
+            }
+            $expectedResumeDate = $resumeDateCheck['date'];
+        }
         $feeTreatment = !empty($data['fee_treatment']) ? trim($data['fee_treatment']) : 'pause_future_billing';
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
 
         $studentId = (int)$adm['student_id'];
 
-        $this->conn->begin_transaction();
         try {
             // 1. Update student_admissions
             $stmt = $this->conn->prepare("
@@ -75,6 +264,8 @@ class AdmissionLifecycleService {
                 throw new Exception("Failed to update admission status to frozen: " . $stmt->error);
             }
             $stmt->close();
+
+            $this->syncStudentCompatibilityStatus($studentId);
 
             // 2. Status history
             $hist = $this->conn->prepare("
@@ -112,41 +303,78 @@ class AdmissionLifecycleService {
      * Allowed status: 'frozen'
      */
     public function resumeAdmission(int $admissionId, array $data, int $userId): array {
+        $this->conn->begin_transaction();
         $adm = $this->getAdmissionForUpdate($admissionId);
         if (!$adm) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
         }
 
         if ($adm['status'] !== 'frozen') {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'INVALID_STATE', 'message' => "Cannot resume admission in '{$adm['status']}' state. Must be 'frozen'."];
         }
 
-        $resumeDate = !empty($data['resume_date']) ? trim($data['resume_date']) : date('Y-m-d');
+        $resumeDateCheck = $this->resolveLifecycleDate($data['resume_date'] ?? null, 'Resume date', $adm);
+        if (!$resumeDateCheck['valid']) {
+            $this->conn->rollback();
+            return ['success' => false] + $resumeDateCheck;
+        }
+        $resumeDate = $resumeDateCheck['date'];
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Resumed Studies';
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
         $className = !empty($data['class_name']) ? trim($data['class_name']) : $adm['class_name'];
+        $classService = new AcademicClassService($this->conn, $this->institutionId);
+        $classResolution = $classService->resolveForWrite($className);
+        if (!$classResolution['valid']) {
+            $this->conn->rollback();
+            return ['success' => false, 'error' => 'INVALID_CLASS', 'message' => $classResolution['message']];
+        }
+        $className = $classResolution['class_name'];
         $section = !empty($data['section']) ? trim($data['section']) : $adm['section'];
+        $sectionResolution = $classService->resolveSectionForWrite($className, $section);
+        if (!$sectionResolution['valid']) {
+            $this->conn->rollback();
+            return ['success' => false, 'error' => 'INVALID_SECTION', 'message' => $sectionResolution['message'], 'available_sections' => $sectionResolution['available_sections']];
+        }
+        $section = $sectionResolution['section'];
 
         $studentId = (int)$adm['student_id'];
 
-        $this->conn->begin_transaction();
         try {
+            $this->assertCapacityForActivation(
+                (int)($adm['technology_id'] ?? 0),
+                (int)($adm['academic_session_id'] ?? 0),
+                $studentId
+            );
+
             $stmt = $this->conn->prepare("
                 UPDATE student_admissions 
                 SET status = 'active', 
                     resume_date = ?, 
                     class_name = ?,
+                    academic_class_id = ?,
                     section = ?,
                     remarks = CONCAT(COALESCE(remarks, ''), '\n[RESUMED ', ?, ']: ', ?),
                     updated_by_user_id = ?,
                     updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND institution_id = ?
             ");
-            $stmt->bind_param("sssssiii", $resumeDate, $className, $section, $resumeDate, $reason, $userId, $admissionId, $this->institutionId);
+            $academicClassId = $classResolution['academic_class_id'];
+            $stmt->bind_param("ssisssiii", $resumeDate, $className, $academicClassId, $section, $resumeDate, $reason, $userId, $admissionId, $this->institutionId);
             if (!$stmt->execute()) {
                 throw new Exception("Failed to resume admission: " . $stmt->error);
             }
             $stmt->close();
+
+            $studentStmt = $this->conn->prepare("UPDATE students SET class_name = ?, section = ? WHERE id = ? AND institution_id = ?");
+            $studentStmt->bind_param('ssii', $className, $section, $studentId, $this->institutionId);
+            if (!$studentStmt->execute()) {
+                throw new Exception('Failed to synchronize the resumed student class.');
+            }
+            $studentStmt->close();
+
+            $this->syncStudentCompatibilityStatus($studentId);
 
             $hist = $this->conn->prepare("
                 INSERT INTO `student_admission_status_history` (
@@ -182,25 +410,33 @@ class AdmissionLifecycleService {
      * Irreversible through normal workflow. No normal "Undo Cancel" button.
      */
     public function cancelAdmission(int $admissionId, array $data, int $userId): array {
+        $this->conn->begin_transaction();
         $adm = $this->getAdmissionForUpdate($admissionId);
         if (!$adm) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
         }
 
         if (!in_array($adm['status'], ['active', 'frozen'])) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'INVALID_STATE', 'message' => "Cannot cancel admission in '{$adm['status']}' state."];
         }
 
-        $cancelDate = !empty($data['cancellation_date']) ? trim($data['cancellation_date']) : date('Y-m-d');
+        $cancelDateCheck = $this->resolveLifecycleDate($data['cancellation_date'] ?? null, 'Cancellation date', $adm);
+        if (!$cancelDateCheck['valid']) {
+            $this->conn->rollback();
+            return ['success' => false] + $cancelDateCheck;
+        }
+        $cancelDate = $cancelDateCheck['date'];
         $reason = !empty($data['cancellation_reason']) ? trim($data['cancellation_reason']) : '';
         if ($reason === '') {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'REASON_REQUIRED', 'message' => 'Cancellation reason is mandatory.'];
         }
 
         $studentId = (int)$adm['student_id'];
         $oldStatus = $adm['status'];
 
-        $this->conn->begin_transaction();
         try {
             // 1. Update admission to cancelled
             $stmt = $this->conn->prepare("
@@ -218,6 +454,8 @@ class AdmissionLifecycleService {
                 throw new Exception("Failed to update admission status: " . $stmt->error);
             }
             $stmt->close();
+
+            $this->syncStudentCompatibilityStatus($studentId);
 
             // 2. Status history
             $hist = $this->conn->prepare("
@@ -278,25 +516,39 @@ class AdmissionLifecycleService {
             return ['success' => false, 'error' => 'UNAUTHORIZED', 'message' => 'Administrative reinstatement strictly requires Super Admin authority.'];
         }
 
+        $this->conn->begin_transaction();
         $adm = $this->getAdmissionForUpdate($admissionId);
         if (!$adm) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
         }
 
         if ($adm['status'] !== 'cancelled') {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'INVALID_STATE', 'message' => "Admission is not cancelled (current state: '{$adm['status']}')."];
         }
 
         $justification = trim($data['justification'] ?? '');
         if (strlen($justification) < 10) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'JUSTIFICATION_REQUIRED', 'message' => 'A mandatory detailed justification (min 10 characters) is required for reinstatement.'];
         }
 
-        $effectiveDate = !empty($data['effective_date']) ? trim($data['effective_date']) : date('Y-m-d');
+        $effectiveDateCheck = $this->resolveLifecycleDate($data['effective_date'] ?? null, 'Reinstatement date', $adm);
+        if (!$effectiveDateCheck['valid']) {
+            $this->conn->rollback();
+            return ['success' => false] + $effectiveDateCheck;
+        }
+        $effectiveDate = $effectiveDateCheck['date'];
         $studentId = (int)$adm['student_id'];
 
-        $this->conn->begin_transaction();
         try {
+            $this->assertCapacityForActivation(
+                (int)($adm['technology_id'] ?? 0),
+                (int)($adm['academic_session_id'] ?? 0),
+                $studentId
+            );
+
             $stmt = $this->conn->prepare("
                 UPDATE student_admissions 
                 SET status = 'active', 
@@ -310,6 +562,8 @@ class AdmissionLifecycleService {
                 throw new Exception("Failed to reinstate admission: " . $stmt->error);
             }
             $stmt->close();
+
+            $this->syncStudentCompatibilityStatus($studentId);
 
             $hist = $this->conn->prepare("
                 INSERT INTO `student_admission_status_history` (
@@ -345,18 +599,27 @@ class AdmissionLifecycleService {
      * Allowed statuses: 'active', 'frozen'
      */
     public function dropoutAdmission(int $admissionId, array $data, int $userId): array {
+        $this->conn->begin_transaction();
         $adm = $this->getAdmissionForUpdate($admissionId);
         if (!$adm) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
         }
 
         if (!in_array($adm['status'], ['active', 'frozen'])) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'INVALID_STATE', 'message' => "Cannot drop out admission in '{$adm['status']}' state."];
         }
 
-        $effectiveDate = !empty($data['effective_date']) ? trim($data['effective_date']) : date('Y-m-d');
+        $effectiveDateCheck = $this->resolveLifecycleDate($data['effective_date'] ?? null, 'Dropout date', $adm);
+        if (!$effectiveDateCheck['valid']) {
+            $this->conn->rollback();
+            return ['success' => false] + $effectiveDateCheck;
+        }
+        $effectiveDate = $effectiveDateCheck['date'];
         $reason = trim($data['reason'] ?? '');
         if ($reason === '') {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'REASON_REQUIRED', 'message' => 'Dropout reason is required.'];
         }
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
@@ -364,7 +627,6 @@ class AdmissionLifecycleService {
         $studentId = (int)$adm['student_id'];
         $oldStatus = $adm['status'];
 
-        $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare("
                 UPDATE student_admissions 
@@ -379,6 +641,8 @@ class AdmissionLifecycleService {
                 throw new Exception("Failed to update admission status to dropped_out: " . $stmt->error);
             }
             $stmt->close();
+
+            $this->syncStudentCompatibilityStatus($studentId);
 
             $hist = $this->conn->prepare("
                 INSERT INTO `student_admission_status_history` (
@@ -413,23 +677,36 @@ class AdmissionLifecycleService {
      * Allowed status: 'dropped_out'
      */
     public function rejoinAdmission(int $admissionId, array $data, int $userId): array {
+        $this->conn->begin_transaction();
         $adm = $this->getAdmissionForUpdate($admissionId);
         if (!$adm) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
         }
 
         if ($adm['status'] !== 'dropped_out') {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'INVALID_STATE', 'message' => "Cannot rejoin admission in '{$adm['status']}' state. Must be 'dropped_out'."];
         }
 
-        $effectiveDate = !empty($data['effective_date']) ? trim($data['effective_date']) : date('Y-m-d');
+        $effectiveDateCheck = $this->resolveLifecycleDate($data['effective_date'] ?? null, 'Rejoin date', $adm);
+        if (!$effectiveDateCheck['valid']) {
+            $this->conn->rollback();
+            return ['success' => false] + $effectiveDateCheck;
+        }
+        $effectiveDate = $effectiveDateCheck['date'];
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Student Rejoined Study';
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
 
         $studentId = (int)$adm['student_id'];
 
-        $this->conn->begin_transaction();
         try {
+            $this->assertCapacityForActivation(
+                (int)($adm['technology_id'] ?? 0),
+                (int)($adm['academic_session_id'] ?? 0),
+                $studentId
+            );
+
             $stmt = $this->conn->prepare("
                 UPDATE student_admissions 
                 SET status = 'active', 
@@ -443,6 +720,8 @@ class AdmissionLifecycleService {
                 throw new Exception("Failed to rejoin admission: " . $stmt->error);
             }
             $stmt->close();
+
+            $this->syncStudentCompatibilityStatus($studentId);
 
             $hist = $this->conn->prepare("
                 INSERT INTO `student_admission_status_history` (
@@ -494,14 +773,18 @@ class AdmissionLifecycleService {
         }
 
         // Verify target session belongs to institution
-        $sessCheck = $this->conn->prepare("SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ?");
+        $sessCheck = $this->conn->prepare("SELECT id, is_active FROM academic_sessions WHERE id = ? AND institution_id = ?");
         $sessCheck->bind_param("ii", $newSessionId, $this->institutionId);
         $sessCheck->execute();
-        if ($sessCheck->get_result()->num_rows === 0) {
+        $targetSession = $sessCheck->get_result()->fetch_assoc();
+        if (!$targetSession) {
             $sessCheck->close();
             return ['success' => false, 'error' => 'SESSION_NOT_FOUND', 'message' => 'Target academic session not found.'];
         }
         $sessCheck->close();
+        if ((int)$targetSession['is_active'] !== 1) {
+            return ['success' => false, 'error' => 'SESSION_INACTIVE', 'message' => 'Target academic session is inactive.'];
+        }
 
         // Get latest previous admission
         $prevAdmStmt = $this->conn->prepare("
@@ -515,11 +798,55 @@ class AdmissionLifecycleService {
         $prevAdmStmt->close();
 
         $prevAdmId = $prevAdm ? (int)$prevAdm['id'] : null;
-        $effectiveDate = !empty($data['effective_date']) ? trim($data['effective_date']) : date('Y-m-d');
+        $effectiveDateCheck = $this->resolveLifecycleDate($data['effective_date'] ?? null, 'Re-admission date', $prevAdm);
+        if (!$effectiveDateCheck['valid']) {
+            return ['success' => false] + $effectiveDateCheck;
+        }
+        $effectiveDate = $effectiveDateCheck['date'];
         $deptId = (int)($data['department_id'] ?? ($prevAdm['department_id'] ?? $student['department_id']));
         $techId = !empty($data['technology_id']) ? (int)$data['technology_id'] : ($prevAdm['technology_id'] ?? $student['technology_id']);
-        $className = !empty($data['class_name']) ? trim($data['class_name']) : 'First Year';
+        if ($deptId <= 0) {
+            return ['success' => false, 'error' => 'DEPARTMENT_REQUIRED', 'message' => 'Target department is required.'];
+        }
+        $deptCheck = $this->conn->prepare("SELECT id FROM departments WHERE id = ? AND institution_id = ? LIMIT 1");
+        $deptCheck->bind_param("ii", $deptId, $this->institutionId);
+        $deptCheck->execute();
+        $deptOk = (bool)$deptCheck->get_result()->fetch_assoc();
+        $deptCheck->close();
+        if (!$deptOk) {
+            return ['success' => false, 'error' => 'DEPARTMENT_NOT_FOUND', 'message' => 'Target department not found for this institution.'];
+        }
+        if (!empty($techId)) {
+            $techCheck = $this->conn->prepare("
+                SELECT t.id
+                FROM technologies t
+                JOIN departments d ON d.id = t.dept_id
+                WHERE t.id = ? AND t.dept_id = ? AND d.institution_id = ?
+                LIMIT 1
+            ");
+            $techCheck->bind_param("iii", $techId, $deptId, $this->institutionId);
+            $techCheck->execute();
+            $techOk = (bool)$techCheck->get_result()->fetch_assoc();
+            $techCheck->close();
+            if (!$techOk) {
+                return ['success' => false, 'error' => 'TECHNOLOGY_NOT_FOUND', 'message' => 'Target technology not found for this institution and department.'];
+            }
+        }
+        $className = !empty($data['class_name'])
+            ? trim($data['class_name'])
+            : trim((string)($prevAdm['class_name'] ?? $student['class_name'] ?? ''));
+        $classService = new AcademicClassService($this->conn, $this->institutionId);
+        $classResolution = $classService->resolveForWrite($className);
+        if (!$classResolution['valid']) {
+            return ['success' => false, 'error' => 'INVALID_CLASS', 'message' => $classResolution['message']];
+        }
+        $className = $classResolution['class_name'];
         $section = !empty($data['section']) ? trim($data['section']) : ($prevAdm['section'] ?? $student['section']);
+        $sectionResolution = $classService->resolveSectionForWrite($className, (string)$section);
+        if (!$sectionResolution['valid']) {
+            return ['success' => false, 'error' => 'INVALID_SECTION', 'message' => $sectionResolution['message'], 'available_sections' => $sectionResolution['available_sections']];
+        }
+        $section = $sectionResolution['section'];
         $shift = !empty($data['shift']) ? trim($data['shift']) : ($prevAdm['shift'] ?? $student['shift'] ?? 'Morning');
         $admType = !empty($data['admission_type']) ? trim($data['admission_type']) : 'readmission';
         $formNo = !empty($data['admission_form_no']) ? trim($data['admission_form_no']) : ($prevAdm['admission_form_no'] ?? null);
@@ -543,6 +870,9 @@ class AdmissionLifecycleService {
 
         $this->conn->begin_transaction();
         try {
+            $this->assertActiveSessionForUpdate($newSessionId);
+            $this->assertCapacityForActivation((int)$techId, $newSessionId, $studentId);
+
             // 1. If previous admission exists, mark its status as 're_admitted'
             if ($prevAdmId) {
                 $closeStmt = $this->conn->prepare("
@@ -576,15 +906,16 @@ class AdmissionLifecycleService {
             $stmtNew = $this->conn->prepare("
                 INSERT INTO `student_admissions` (
                     `institution_id`, `student_id`, `roll_number`, `admission_form_no`,
-                    `academic_session_id`, `department_id`, `technology_id`,
+                    `academic_session_id`, `department_id`, `technology_id`, `academic_class_id`,
                     `class_name`, `section`, `admission_type`, `shift`, `status`,
                     `admission_date`, `previous_admission_id`, `legacy_import_key`, `remarks`, `created_by_user_id`
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
             ");
+            $academicClassId = $classResolution['academic_class_id'];
             $stmtNew->bind_param(
-                "iissiiisssssissi",
+                "iissiiiisssssissi",
                 $this->institutionId, $studentId, $newRoll, $formNo,
-                $newSessionId, $deptId, $techId,
+                $newSessionId, $deptId, $techId, $academicClassId,
                 $className, $section, $admType, $shift,
                 $effectiveDate, $prevAdmId, $legacyImportKey, $remarks, $userId
             );
@@ -605,6 +936,8 @@ class AdmissionLifecycleService {
                 throw new Exception("Failed to sync student table: " . $updStu->error);
             }
             $updStu->close();
+
+            $this->syncStudentCompatibilityStatus($studentId);
 
             // 4. Status history for new admission
             $histNew = $this->conn->prepare("
@@ -665,20 +998,27 @@ class AdmissionLifecycleService {
      * Phase 6/7: Complete Admission (Graduated / Passed Out)
      */
     public function completeAdmission(int $admissionId, array $data, int $userId): array {
+        $this->conn->begin_transaction();
         $adm = $this->getAdmissionForUpdate($admissionId);
         if (!$adm) {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
         }
 
         if ($adm['status'] !== 'active') {
+            $this->conn->rollback();
             return ['success' => false, 'error' => 'INVALID_STATE', 'message' => "Cannot complete admission in '{$adm['status']}' state. Must be 'active'."];
         }
 
-        $completionDate = !empty($data['completion_date']) ? trim($data['completion_date']) : date('Y-m-d');
+        $completionDateCheck = $this->resolveLifecycleDate($data['completion_date'] ?? null, 'Completion date', $adm);
+        if (!$completionDateCheck['valid']) {
+            $this->conn->rollback();
+            return ['success' => false] + $completionDateCheck;
+        }
+        $completionDate = $completionDateCheck['date'];
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : 'Course Completed / Graduated';
         $studentId = (int)$adm['student_id'];
 
-        $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare("
                 UPDATE student_admissions 
@@ -691,6 +1031,8 @@ class AdmissionLifecycleService {
             $stmt->bind_param("ssiii", $completionDate, $remarks, $userId, $admissionId, $this->institutionId);
             $stmt->execute();
             $stmt->close();
+
+            $this->syncStudentCompatibilityStatus($studentId);
 
             $hist = $this->conn->prepare("
                 INSERT INTO `student_admission_status_history` (

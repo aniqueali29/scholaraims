@@ -47,7 +47,7 @@ if (empty($_SESSION['csrf_token'])) {
 }
 
 // RBAC Permission Check
-$can_manage_finance = checkPermission('finance');
+$can_manage_finance = checkPermission('expense_management') || checkPermission('finance');
 if (!$can_manage_finance) {
     if ($isAjax || ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']))) {
         header('Content-Type: application/json');

@@ -590,7 +590,7 @@
                 const enrollSubIdEl = document.getElementById('enrollSubId');
                 if (enrollSubIdEl) enrollSubIdEl.value = id;
                 
-                let name = result.submission.applicant_name || '';
+                let name = result.applicant_identity?.name || result.submission.applicant_name || '';
                 if (!name) {
                     const possibleNames = ['fullname', 'full name', 'name', 'firstname', 'full_name'];
                     for (const key of possibleNames) {
@@ -610,7 +610,7 @@
                 if (efPhone) efPhone.value = result.data.phone || result.data.phonenumber || result.data.contact || result.data['phone number'] || '';
                 
                 const efEmail = document.getElementById('ef_email');
-                if (efEmail) efEmail.value = result.data.email || result.data.emailaddress || result.data['email address'] || '';
+                if (efEmail) efEmail.value = result.applicant_identity?.email || result.data.email || result.data.emailaddress || result.data['email address'] || '';
                 
                 const gender = ((result.data && (result.data.gender || result.data.sex)) || '').toLowerCase();
                 const photo = (result.data && (result.data.profile_photo || result.data.photo || result.data.profilepic || result.data.profile_pic || result.data.image)) || 'placeholder.png';
@@ -837,6 +837,14 @@
             const result = await res.json();
             
             if (result.success) {
+                const delivery = result.email_delivery?.status || 'skipped';
+                const deliveryMessages = {
+                    sent: 'A secure password setup link was emailed to the student.',
+                    queued: 'The secure password setup email is queued for delivery.',
+                    simulated: 'Email delivery is in simulation mode; no message reached the student.',
+                    skipped: 'Email delivery is disabled; no message reached the student.',
+                    failed: 'The account was created, but the setup email failed.',
+                };
                 showToastMsg(`
                     <div class="text-start">
                         <strong>Student Enrolled Successfully!</strong><br>
@@ -844,7 +852,7 @@
                         <div class="credentials-box">
                             <strong>Username:</strong> ${escapeHtml(result.username)}
                         </div>
-                        <p class="credentials-note">${result.email_sent ? 'A secure password setup link was emailed to the student.' : 'No email was sent; provide access through the normal account recovery flow.'}</p>
+                        <p class="credentials-note">${deliveryMessages[delivery] || deliveryMessages.failed}</p>
                     </div>
                 `, 'success', 15000);
                 window.closeEnrollModal();

@@ -8,8 +8,6 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 }
 $studentsCssFile = __DIR__ . '/../../assets/css/students.css';
 $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ? filemtime($studentsCssFile) : '1');
-$studentsJsFile = __DIR__ . '/../../assets/js/students.js';
-$studentsJsVersion = getAssetVersion() . '_' . (file_exists($studentsJsFile) ? filemtime($studentsJsFile) : '1');
 $studentPerformanceViewJsFile = __DIR__ . '/../../assets/js/student_performance_view.js';
 $studentPerformanceViewJsVersion = getAssetVersion() . '_' . (file_exists($studentPerformanceViewJsFile) ? filemtime($studentPerformanceViewJsFile) : '1');
 ?>
@@ -63,13 +61,6 @@ $studentPerformanceViewJsVersion = getAssetVersion() . '_' . (file_exists($stude
     <?php include __DIR__ . '/attachments.php'; ?>
 </div>
 
-<?php
-include __DIR__ . '/../students/modals/edit_student_modal.php';
-if (!empty($lifecycleAvailable)) {
-    include __DIR__ . '/../students/modals/admission_lifecycle_modal.php';
-}
-?>
-
 <?php if (!$isAjax): ?>
       <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 <?php endif; ?>
@@ -77,7 +68,6 @@ if (!empty($lifecycleAvailable)) {
 <script nonce="<?php echo CSP_NONCE; ?>">
     window.currentCsrfToken = "<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>";
     window.USER_TECH_ID = "<?php echo !empty($is_restricted_role) ? (int)$user_tech_id : ''; ?>";
-    window.SAStudentsPostUrl = "<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/students.php', ENT_QUOTES, 'UTF-8'); ?>";
     <?php if (!empty($_SESSION['toast_message'])): ?>
     document.addEventListener('DOMContentLoaded', function() {
         if (typeof showToast === 'function') {
@@ -86,7 +76,6 @@ if (!empty($lifecycleAvailable)) {
     });
     <?php unset($_SESSION['toast_message'], $_SESSION['toast_type']); endif; ?>
 </script>
-<script src="assets/js/students.js?v=<?php echo $studentsJsVersion; ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 <script src="assets/js/student_performance_view.js?v=<?php echo $studentPerformanceViewJsVersion; ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>

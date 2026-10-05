@@ -8,23 +8,28 @@ require_once __DIR__ . '/cli_only.php';
  * 
  * Usage:
  *   php tools/build_release_package.php
+ *   php tools/build_release_package.php --dev
  */
 
 require_once __DIR__ . '/../includes/version.php';
 
 $rootDir = realpath(__DIR__ . '/..');
 $version = defined('SA_VERSION') ? SA_VERSION : (defined('APP_VERSION') ? APP_VERSION : 'latest');
-$isDev = strpos($version, '-dev') !== false;
+$isDevFlag = in_array('--dev', $argv ?? [], true);
+$isDev = $isDevFlag || strpos($version, '-dev') !== false;
 $distDir = $rootDir . DIRECTORY_SEPARATOR . 'dist';
-$zipName = $isDev ? "scholaraims-v{$version}.zip" : "scholaraims-v{$version}-production.zip";
+$artifactVersion = $isDevFlag && strpos($version, '-dev') === false
+    ? $version . '-dev-' . gmdate('Ymd-His')
+    : $version;
+$zipName = $isDev ? "scholaraims-v{$artifactVersion}.zip" : "scholaraims-v{$version}-production.zip";
 $zipPath = $distDir . DIRECTORY_SEPARATOR . $zipName;
 $packageLabel = $isDev ? 'Development build' : 'Production release';
 
 $isForce = in_array('--force', $argv ?? [], true) || in_array('-f', $argv ?? [], true);
 
-if (file_exists($zipPath) && !$isDev && !$isForce) {
+if (file_exists($zipPath) && !$isForce) {
     fwrite(STDERR, "Error: Release package {$zipName} already exists.\n");
-    fwrite(STDERR, "To rebuild the existing release, pass --force. Otherwise bump SA_VERSION in includes/version.php.\n");
+    fwrite(STDERR, "To rebuild this exact artifact, pass --force. Otherwise bump SA_VERSION or use --dev.\n");
     exit(1);
 }
 
@@ -59,14 +64,17 @@ $excludedPatterns = [
     '^config\/license\.key',
     '^config\/backup_recovery\.key',
     '^config\/addon_entitlements\.key',
+    '^config\/addon_entitlements\/',
     '^install\/install\.lock',
     '^license_server',
     '^graphify-out',
     '^documentation',
     '^uploads/(?!\\.htaccess$|\\.gitkeep$)',
     '^registration-portal\/uploads',
+    '^backups(?:\/|$)',
     '^storage\/registration_uploads',
     '^storage\/locks',
+    '^storage\/exports(?:\/|$)',
     '^storage/backups/(?!\\.htaccess$|\\.gitkeep$)',
     '^storage\/backups\/.*\.slbackup$',
     '^storage\/backups\/.*\.zip$',
@@ -88,7 +96,7 @@ $excludedPatterns = [
     '^\.env\.e2e',
     '^playwright-report',
     '^test-results',
-    '^tools\/(?!cli_only\.php$|run_database_migrations\.php$|run_email_queue_worker\.php$)',
+    '^tools\/(?!cli_only\.php$|run_database_migrations\.php$|run_email_queue_worker\.php$|reconcile_uncertain_email\.php$|install_email_queue_scheduler\.ps1$|run_sms_queue_worker\.php$|install_sms_queue_scheduler\.ps1$|install_queue_workers\.sh$)',
 ];
 
 $files = new RecursiveIteratorIterator(

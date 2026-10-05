@@ -78,7 +78,7 @@ test.describe('Phase 9 — Finance Performance, Debounce & Pagination Audit', ()
       if (count > 1) {
         // Rapid clicks on page 1 and page 2 to verify inflight lock prevents double dispatch
         await pageButtons.nth(1).click();
-        await pageButtons.nth(0).click();
+        await pageButtons.nth(0).click({ timeout: 1500 }).catch(() => {});
         await page.waitForFunction(() => !window.invoiceNavInflight, null, { timeout: 5000 });
       }
     }

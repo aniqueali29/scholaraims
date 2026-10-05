@@ -99,7 +99,7 @@
                                         </li>
                                         <li><hr class="dropdown-divider opacity-50"></li>
                                         <li>
-                                            <form method="POST">
+                                            <form method="POST" data-ajax-self="true">
                                                 <input type="hidden" name="action" value="delete_online_class">
                                                 <input type="hidden" name="id" value="<?php echo (int)$oc['id']; ?>">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token ?? ($_SESSION['csrf_token'] ?? '')); ?>">

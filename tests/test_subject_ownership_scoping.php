@@ -201,14 +201,6 @@ try {
     $fdelRes0 = $serviceA->forceDeleteSubject($subj1_id, $user0Email, true, []);
     scope_assert($fdelRes0['status'] === 'error', "forceDeleteSubject must fail for 0-tech user");
 
-    $cloneRes0 = $serviceA->cloneSubjectScope([
-        'source_class' => $className,
-        'source_technology' => $tech1_id,
-        'target_class' => "DEV_TEST_Clone_Target_$suffix",
-        'target_technology' => $tech1_id,
-    ], $user0Email, true, []);
-    scope_assert($cloneRes0['status'] === 'error', "cloneSubjectScope must fail for 0-tech user");
-
     echo "--- Step 3: Testing Program Boundary Scoping for User T1 (Assigned Tech 1) ---\n";
     $ddT1 = $serviceA->getSubjectDropdownData($userT1_id, 'teacher');
     $ddTechIds = get_ids($ddT1['all_technologies']);
@@ -257,22 +249,6 @@ try {
         'technology_id' => $tech2_id,
     ], true, [$tech1_id]);
     scope_assert($addResT1_T2['status'] === 'error', "User T1 must not be authorized to add subject in Tech 2");
-
-    $cloneFromT2 = $serviceA->cloneSubjectScope([
-        'source_class' => $className,
-        'source_technology' => $tech2_id,
-        'target_class' => "DEV_TEST_Clone_Target_$suffix",
-        'target_technology' => $tech1_id,
-    ], $userT1Email, true, [$tech1_id]);
-    scope_assert($cloneFromT2['status'] === 'error', "User T1 must not clone from unassigned Tech 2");
-
-    $cloneToT2 = $serviceA->cloneSubjectScope([
-        'source_class' => $className,
-        'source_technology' => $tech1_id,
-        'target_class' => "DEV_TEST_Clone_Target_$suffix",
-        'target_technology' => $tech2_id,
-    ], $userT1Email, true, [$tech1_id]);
-    scope_assert($cloneToT2['status'] === 'error', "User T1 must not clone into unassigned Tech 2");
 
     echo "--- Step 4: Testing Common Subject Policy (Read: Assigned Staff, Write: Admin Only) ---\n";
     // User T1 trying to create common subject (technology_id = 0)

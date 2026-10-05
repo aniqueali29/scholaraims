@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS `addon_licenses` (
     `expires_at`          DATETIME NULL,
     `domain`              VARCHAR(255) NULL,
     `app_instance_id`     CHAR(64) NULL,
+    `activation_token`    VARCHAR(255) NULL,
     `institution_id`      INT UNSIGNED NULL,
     `activation_date`     DATETIME NULL,
     `last_check`        DATETIME     NULL,
@@ -82,6 +83,55 @@ CREATE TABLE IF NOT EXISTS `license_reminders` (
     `sent_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY `uniq_reminder` (`license_type`, `license_id`, `reminder_days`, `expiry_date`),
     KEY `idx_license_type_id` (`license_type`, `license_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `license_email_outbox` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `message_id` CHAR(36) NOT NULL,
+    `message_type` VARCHAR(48) NOT NULL,
+    `license_type` ENUM('portal', 'addon') NOT NULL,
+    `license_id` INT UNSIGNED NOT NULL,
+    `reminder_days` INT NULL,
+    `expiry_date` DATE NULL,
+    `recipient` VARCHAR(191) NOT NULL,
+    `subject` VARCHAR(255) NOT NULL,
+    `payload_ciphertext` MEDIUMTEXT NOT NULL,
+    `idempotency_key` VARCHAR(191) NOT NULL,
+    `status` VARCHAR(24) NOT NULL DEFAULT 'pending',
+    `attempts` TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    `scheduled_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `claim_token` CHAR(64) NULL,
+    `lease_expires_at` DATETIME NULL,
+    `delivery_started_at` DATETIME NULL,
+    `provider_message_id` VARCHAR(255) NULL,
+    `last_error` VARCHAR(500) NULL,
+    `accepted_at` DATETIME NULL,
+    `delivered_at` DATETIME NULL,
+    `bounced_at` DATETIME NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_license_mail_message` (`message_id`),
+    UNIQUE KEY `uniq_license_mail_idempotency` (`idempotency_key`),
+    KEY `idx_license_mail_due` (`status`, `scheduled_at`),
+    KEY `idx_license_mail_lease` (`status`, `lease_expires_at`),
+    KEY `idx_license_mail_owner` (`license_type`, `license_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `license_email_provider_events` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `provider` VARCHAR(24) NOT NULL,
+    `provider_event_id` VARCHAR(100) NOT NULL,
+    `message_id` CHAR(36) NOT NULL,
+    `event_type` VARCHAR(32) NOT NULL,
+    `recipient` VARCHAR(191) NOT NULL,
+    `provider_message_id` VARCHAR(255) NULL,
+    `payload_hash` CHAR(64) NOT NULL,
+    `occurred_at` DATETIME NOT NULL,
+    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uniq_license_provider_event` (`provider`, `provider_event_id`),
+    KEY `idx_license_event_message` (`message_id`, `occurred_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 

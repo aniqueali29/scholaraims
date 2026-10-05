@@ -16,9 +16,12 @@
 
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/sms_helper.php';
+require_once __DIR__ . '/MessagingQueueService.php';
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/AcademicClassService.php';
 require_once __DIR__ . '/FeeCatalogService.php';
 require_once __DIR__ . '/FeeConcessionService.php';
+require_once __DIR__ . '/AdmissionPaymentGateService.php';
 require_once __DIR__ . '/PaymentMethodService.php';
 
 class FeeInvoiceService {
@@ -324,7 +327,7 @@ class FeeInvoiceService {
         try {
             $consumer_number = $this->nextRollVoucherNo($studentId, $studentRollNo, $this->activeSessionId);
             $challan_seq = $this->getNextChallanSequenceNo($this->activeSessionId);
-            $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, academic_year_no, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?, 1)");
+            $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, academic_year_no, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, ?, 0)");
             $stmt->bind_param("iiiiissddssis", $this->institutionId, $this->activeSessionId, $studentId, $feePlanId, $academicYearNo, $title, $dueDate, $amount, $discountAmount, $discountReason, $consumer_number, $challan_seq, $token);
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error, $this->conn->errno);
@@ -378,27 +381,41 @@ class FeeInvoiceService {
             $get_sname->close();
 
             logAdminAction($this->conn, $this->institutionId, $userEmail, "INVOICE_CREATE", "Created invoice #$new_invoice_id for $s_name (Student ID: $studentId) (Amount: $amount)");
+            $delivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'Notification is owned by the enclosing transaction.'];
             if (!$hasActiveTransaction) {
-                $this->conn->commit();
+                $e_stmt = $this->conn->prepare("SELECT s.id, s.name, s.parent_phone, s.class_name, s.section, COALESCE(NULLIF(u.email, ''), s.email) as email FROM students s LEFT JOIN users u ON u.id = (SELECT u2.id FROM users u2 WHERE u2.institution_id = s.institution_id AND u2.role = 'student' AND u2.username IN (s.username, s.roll_no) ORDER BY (u2.username = s.username) DESC, u2.id DESC LIMIT 1) WHERE s.id = ? AND s.institution_id = ?");
+                $e_stmt->bind_param("ii", $studentId, $this->institutionId);
+                $e_stmt->execute();
+                $e_row = $e_stmt->get_result()->fetch_assoc();
+                $e_stmt->close();
 
-                // Send notification only after commit for standalone invoices (deferred when inside enclosing transaction)
-                $e_row = null;
-                try {
-                    $e_stmt = $this->conn->prepare("SELECT s.id, s.name, s.parent_phone, s.class_name, s.section, COALESCE(NULLIF(u.email, ''), s.email) as email FROM students s LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username) AND u.institution_id = s.institution_id WHERE s.id = ? AND s.institution_id = ?");
-                    $e_stmt->bind_param("ii", $studentId, $this->institutionId);
-                    $e_stmt->execute();
-                    $e_row = $e_stmt->get_result()->fetch_assoc();
-                    $e_stmt->close();
-
-                    if ($e_row && !empty($e_row['email'])) {
-                        EmailService::sendFeeInvoice($e_row['email'], $e_row['name'], $title, $amount, $dueDate, $consumer_number, $institution['institution_name'] ?? 'Your Institution');
+                if ($e_row && !empty($e_row['email'])) {
+                    $delivery = EmailService::sendFeeInvoice(
+                        $this->institutionId,
+                        $e_row['email'],
+                        $e_row['name'],
+                        $title,
+                        $amount,
+                        $dueDate,
+                        $consumer_number,
+                        $institution['institution_name'] ?? 'Your Institution',
+                        'N/A',
+                        null,
+                        [
+                            'business_type' => 'fee_invoice',
+                            'business_id' => (string)$new_invoice_id,
+                            'transactional_outbox' => true,
+                        ]
+                    );
+                    if (($delivery['status'] ?? '') === 'failed') {
+                        throw new RuntimeException('Invoice notification could not be staged for delivery.');
                     }
-                } catch (Throwable $e) {
-                    error_log("Fee Invoice Email failed for student $studentId: " . $e->getMessage());
                 }
+                $this->conn->commit();
+                $delivery = EmailService::dispatchStagedResult($this->institutionId, $delivery);
             }
 
-            return ['status' => 'success', 'message' => 'Invoice created successfully', 'invoice_id' => $new_invoice_id];
+            return ['status' => 'success', 'message' => 'Invoice created successfully', 'invoice_id' => $new_invoice_id, 'email_delivery' => $delivery];
         } catch (Throwable $e) {
             if (!$hasActiveTransaction) {
                 $this->conn->rollback();
@@ -606,6 +623,23 @@ class FeeInvoiceService {
         return ['status' => 'error', 'message' => 'Voucher not found. Please check the ID and try again.'];
     }
 
+    public function getInvoiceTokenById(int $invoiceId, ?int $studentId = null): ?string {
+        if ($invoiceId <= 0) return null;
+        $sql = 'SELECT token FROM fee_invoices WHERE id = ? AND institution_id = ?';
+        if ($studentId !== null) $sql .= ' AND student_id = ?';
+        $stmt = $this->conn->prepare($sql . ' LIMIT 1');
+        if (!$stmt) return null;
+        if ($studentId !== null) {
+            $stmt->bind_param('iii', $invoiceId, $this->institutionId, $studentId);
+        } else {
+            $stmt->bind_param('ii', $invoiceId, $this->institutionId);
+        }
+        $stmt->execute();
+        $token = $stmt->get_result()->fetch_assoc()['token'] ?? null;
+        $stmt->close();
+        return is_string($token) && $token !== '' ? $token : null;
+    }
+
     /**
      * Get complete dataset for Invoices management view (fee_invoices.php)
      */
@@ -640,13 +674,15 @@ class FeeInvoiceService {
         $plans_stmt->close();
 
         // 3. Active Classes
-        $class_list = [];
-        $class_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active' ORDER BY class_name ASC");
-        $class_stmt->bind_param("i", $inst_id);
-        $class_stmt->execute();
-        $c_res = $class_stmt->get_result();
-        while ($r = $c_res->fetch_assoc()) $class_list[] = $r['class_name'];
-        $class_stmt->close();
+        $configured = (new AcademicClassService($this->conn, $inst_id))->getActiveClasses();
+        $class_list = array_column($configured, 'class_name');
+        if (!$class_list) {
+            $class_stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active' ORDER BY class_name ASC");
+            $class_stmt->bind_param('i', $inst_id);
+            $class_stmt->execute();
+            $class_list = array_column($class_stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'class_name');
+            $class_stmt->close();
+        }
 
         // 4. Academic Sessions
         $sessions = [];
@@ -693,7 +729,7 @@ class FeeInvoiceService {
 
         $f_sess = $filters['f_sess'] ?? '';
         $f_view_id = intval($filters['view_id'] ?? 0);
-        $f_type = in_array(($filters['f_type'] ?? 'all'), ['all', 'student_invoices', 'admission_forms', 'shift_transfer'], true)
+        $f_type = in_array(($filters['f_type'] ?? 'all'), ['all', 'student_invoices', 'admission_forms', 'shift_transfer', 'technology_transfer', 'transfer'], true)
             ? ($filters['f_type'] ?? 'all')
             : 'all';
 
@@ -741,8 +777,12 @@ class FeeInvoiceService {
             $where_clauses[] = "1 = 0";
         } elseif ($f_type === 'shift_transfer') {
             $where_clauses[] = "i.title = 'Shift Transfer Fee'";
+        } elseif ($f_type === 'technology_transfer') {
+            $where_clauses[] = "i.title = 'Technology Transfer Fee'";
+        } elseif ($f_type === 'transfer') {
+            $where_clauses[] = "i.title IN ('Shift Transfer Fee', 'Technology Transfer Fee')";
         } elseif ($f_type === 'student_invoices') {
-            $where_clauses[] = "i.title <> 'Shift Transfer Fee'";
+            $where_clauses[] = "i.title NOT IN ('Shift Transfer Fee', 'Technology Transfer Fee')";
         }
 
         $f_status = $filters['f_status'] ?? 'all';
@@ -1588,12 +1628,14 @@ class FeeInvoiceService {
             $updItems->close();
             $ins_pay->close();
 
-            // Move first-payment admissions to final confirmation queue.
+            // Re-evaluate transfer requests and the two-payment admission gate.
             require_once __DIR__ . '/AdmissionTransferService.php';
             $transferService = new AdmissionTransferService($this->conn, $this->institutionId, $this->activeSessionId);
+            $paymentGate = new AdmissionPaymentGateService($this->conn, $this->institutionId, $this->instTz);
+            $affectedStudentIds = [];
             foreach ($sanitized_ids as $invId) {
                 $invId = intval($invId);
-                $transferService->completePaidShiftTransferForInvoice($invId, $userId, $userEmail);
+                $transferService->completePaidTransferForInvoice($invId, $userId, $userEmail);
                 $sStmt = $this->conn->prepare("SELECT student_id FROM fee_invoices WHERE id = ? AND institution_id = ?");
                 $sStmt->bind_param("ii", $invId, $this->institutionId);
                 $sStmt->execute();
@@ -1601,54 +1643,12 @@ class FeeInvoiceService {
                 $sStmt->close();
                 if (!$sRow) continue;
                 $studentId = (int)$sRow['student_id'];
-
-                $pending = $this->conn->prepare("SELECT username, name FROM students WHERE id = ? AND institution_id = ? AND status = 'pending_payment' LIMIT 1");
-                $pending->bind_param("ii", $studentId, $this->institutionId);
-                $pending->execute();
-                $student = $pending->get_result()->fetch_assoc();
-                $pending->close();
-                if (!$student) continue;
-
-                $activate = $this->conn->prepare("UPDATE students SET status = 'pending_confirmation' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
-                $activate->bind_param("ii", $studentId, $this->institutionId);
-                $activate->execute();
-                $activate->close();
-
-                if (!empty($student['username'])) {
-                    $reason = 'Admission payment received. Awaiting final admission confirmation.';
-                    $blocked = 1;
-                    $unblock = $this->conn->prepare("UPDATE users SET blocked = ?, suspension_reason = ? WHERE username = ? AND institution_id = ?");
-                    $unblock->bind_param("issi", $blocked, $reason, $student['username'], $this->institutionId);
-                    $unblock->execute();
-                    $unblock->close();
+                if ($studentId > 0) {
+                    $affectedStudentIds[$studentId] = true;
                 }
-
-                $admLookup = $this->conn->prepare("SELECT id FROM student_admissions WHERE student_id = ? AND institution_id = ? AND status = 'pending_payment' ORDER BY id DESC LIMIT 1");
-                $admLookup->bind_param("ii", $studentId, $this->institutionId);
-                $admLookup->execute();
-                $admissionId = (int)($admLookup->get_result()->fetch_assoc()['id'] ?? 0);
-                $admLookup->close();
-
-                if ($admissionId > 0) {
-                    $adm = $this->conn->prepare("UPDATE student_admissions SET status = 'pending_confirmation' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
-                    $adm->bind_param("ii", $admissionId, $this->institutionId);
-                    $adm->execute();
-                    $adm->close();
-
-                    $today = date('Y-m-d');
-                    $hist = $this->conn->prepare("
-                        INSERT INTO student_admission_status_history (
-                            institution_id, student_id, admission_id, action_type,
-                            status_before, status_after, effective_date, reason, remarks,
-                            changed_by_user_id
-                        ) VALUES (?, ?, ?, 'payment_confirmed', 'pending_payment', 'pending_confirmation', ?, 'Admission fee payment received', 'Awaiting final admission confirmation', ?)
-                    ");
-                    $hist->bind_param("iiisi", $this->institutionId, $studentId, $admissionId, $today, $userId);
-                    $hist->execute();
-                    $hist->close();
-                }
-
-                logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_ADMISSION_PAYMENT_CONFIRMED", "Payment received; student awaits final admission confirmation: " . ($student['name'] ?? $studentId));
+            }
+            foreach (array_keys($affectedStudentIds) as $studentId) {
+                $paymentGate->reconcile((int)$studentId, $userId, $userEmail);
             }
 
             $this->conn->commit();
@@ -1701,7 +1701,14 @@ class FeeInvoiceService {
         $stmt = $this->conn->prepare("SELECT fi.*, s.name, s.roll_no, COALESCE(NULLIF(u.email, ''), s.email) as student_email
                                       FROM fee_invoices fi
                                       JOIN students s ON fi.student_id = s.id AND s.institution_id = fi.institution_id
-                                      LEFT JOIN users u ON (s.username = u.username OR s.roll_no = u.username) AND u.institution_id = fi.institution_id
+                                      LEFT JOIN users u ON u.id = (
+                                          SELECT u2.id FROM users u2
+                                          WHERE u2.institution_id = fi.institution_id
+                                            AND u2.role = 'student'
+                                            AND u2.username IN (s.username, s.roll_no)
+                                          ORDER BY (u2.username = s.username) DESC, u2.id DESC
+                                          LIMIT 1
+                                      )
                                       WHERE fi.id = ? AND fi.institution_id = ?");
         $stmt->bind_param("ii", $id, $this->institutionId);
         $stmt->execute();
@@ -1716,7 +1723,8 @@ class FeeInvoiceService {
             ? EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode((string)$inv['token']))
             : null;
 
-        $sent = EmailService::sendFeeInvoice(
+        $delivery = EmailService::sendFeeInvoice(
+            $this->institutionId,
             $inv['student_email'],
             $inv['name'],
             $inv['title'],
@@ -1725,14 +1733,15 @@ class FeeInvoiceService {
             $inv['consumer_number'] ?: (int)$inv['id'],
             $institution['institution_name'] ?? 'Your Institution',
             $inv['roll_no'] ?? 'N/A',
-            $invoiceUrl
+            $invoiceUrl,
+            ['business_type' => 'fee_invoice', 'business_id' => (string)$id]
         );
 
-        if (!$sent) {
-            return ['status' => 'error', 'message' => 'Invoice email could not be sent. Check SMTP settings.'];
+        if (empty($delivery['accepted'])) {
+            return ['status' => 'error', 'message' => 'Invoice email was not dispatched: ' . ($delivery['message'] ?? $delivery['status'] ?? 'unknown delivery error')];
         }
 
-        return ['status' => 'success', 'message' => "Invoice notification dispatched to {$inv['student_email']}."];
+        return ['status' => 'success', 'message' => "Invoice notification {$delivery['status']} for {$inv['student_email']}.", 'delivery' => $delivery];
     }
 
     public function resendInvoiceSMS(int $id, array $institution, ?array $smsSettings): array {
@@ -1781,20 +1790,20 @@ class FeeInvoiceService {
         );
 
         $mode = $smsSettings['messaging_mode'] ?? 'sms';
-        $source = 'fee';
-
-        $q_stmt = $this->conn->prepare("INSERT INTO sms_queue (institution_id, student_id, source, phone_number, message, messaging_mode, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')");
-        if ($q_stmt) {
-            $student_id = (int)$inv['student_id'];
-            $q_stmt->bind_param("iissss", $this->institutionId, $student_id, $source, $target_contact, $msg, $mode);
-            $executed = $q_stmt->execute();
-            $q_stmt->close();
-            if ($executed) {
-                return ['status' => 'success', 'message' => "Fee SMS notice queued for {$target_contact}."];
-            }
+        $queued = MessagingQueueService::enqueue(
+            $this->conn,
+            $this->institutionId,
+            (int)$inv['student_id'],
+            $target_contact,
+            $msg,
+            $mode,
+            'fee',
+            ['event_key' => 'fees', 'business_type' => 'fee_invoice', 'business_id' => (string)$id, 'template_key' => 'fees']
+        );
+        if (!empty($queued['success'])) {
+            return ['status' => 'success', 'message' => !empty($queued['duplicate']) ? 'This fee notice is already queued.' : "Fee SMS notice queued for {$queued['phone']}."];
         }
-
-        return ['status' => 'error', 'message' => 'Failed to enqueue SMS message.'];
+        return ['status' => 'error', 'message' => $queued['message'] ?? 'Failed to enqueue SMS message.'];
     }
 
     public function normalizePhone(string $phone): string {
@@ -2179,7 +2188,7 @@ class FeeInvoiceService {
         $f_tech = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
         $f_sess = $filters['f_sess'] ?? 'all';
         $f_status = $filters['f_status'] ?? 'all';
-        $f_type = in_array(($filters['f_type'] ?? 'all'), ['all', 'student_invoices', 'admission_forms', 'shift_transfer'], true)
+        $f_type = in_array(($filters['f_type'] ?? 'all'), ['all', 'student_invoices', 'admission_forms', 'shift_transfer', 'technology_transfer', 'transfer'], true)
             ? ($filters['f_type'] ?? 'all')
             : 'all';
 
@@ -2218,8 +2227,12 @@ class FeeInvoiceService {
             $where_clauses[] = "1 = 0";
         } elseif ($f_type === 'shift_transfer') {
             $where_clauses[] = "i.title = 'Shift Transfer Fee'";
+        } elseif ($f_type === 'technology_transfer') {
+            $where_clauses[] = "i.title = 'Technology Transfer Fee'";
+        } elseif ($f_type === 'transfer') {
+            $where_clauses[] = "i.title IN ('Shift Transfer Fee', 'Technology Transfer Fee')";
         } elseif ($f_type === 'student_invoices') {
-            $where_clauses[] = "i.title <> 'Shift Transfer Fee'";
+            $where_clauses[] = "i.title NOT IN ('Shift Transfer Fee', 'Technology Transfer Fee')";
         }
 
         $valid_statuses = ['all', 'paid', 'unpaid', 'partial', 'overdue', 'cancelled', 'installments'];
@@ -2265,7 +2278,7 @@ class FeeInvoiceService {
             $stmt->close();
         }
 
-        if ($f_type !== 'shift_transfer' && $f_type !== 'student_invoices' && in_array($f_status, ['all', '', 'paid', 'unpaid'], true)) {
+        if (!in_array($f_type, ['shift_transfer', 'technology_transfer', 'transfer', 'student_invoices'], true) && in_array($f_status, ['all', '', 'paid', 'unpaid'], true)) {
             $voucherWhere = ["v.institution_id = ?"];
             $voucherParams = [$this->institutionId];
             $voucherTypes = "i";

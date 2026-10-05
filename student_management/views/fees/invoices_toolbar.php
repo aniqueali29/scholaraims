@@ -44,7 +44,9 @@ if (!defined('CSP_NONCE')) exit;
         <option value="all" <?php echo (($f_type ?? 'all') === 'all') ? 'selected' : ''; ?>>All Records</option>
         <option value="student_invoices" <?php echo (($f_type ?? 'all') === 'student_invoices') ? 'selected' : ''; ?>>Student Invoices</option>
         <option value="admission_forms" <?php echo (($f_type ?? 'all') === 'admission_forms') ? 'selected' : ''; ?>>Admission Forms</option>
+        <option value="transfer" <?php echo (($f_type ?? 'all') === 'transfer') ? 'selected' : ''; ?>>All Transfers</option>
         <option value="shift_transfer" <?php echo (($f_type ?? 'all') === 'shift_transfer') ? 'selected' : ''; ?>>Shift Transfer</option>
+        <option value="technology_transfer" <?php echo (($f_type ?? 'all') === 'technology_transfer') ? 'selected' : ''; ?>>Technology Transfer</option>
     </select>
     <div class="d-flex align-items-center gap-2 ms-auto invoice-filter-actions flex-shrink-0">
         <button class="btn btn-dark rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" data-fee-action="open-scanner-modal" data-tour="inv-btn-late-fees">

@@ -174,14 +174,14 @@ try {
     $createdUserIds[] = $leftStaffId;
 
     // Verify limit calculation consistency: getStaffList() vs createStaff() limit query
-    $overviewCountStmt = $conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student') AND staff_status != 'left'");
+    $overviewCountStmt = $conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student') AND staff_status != 'left'");
     $overviewCountStmt->bind_param("i", $institutionId);
     $overviewCountStmt->execute();
     $expectedCount = (int)($overviewCountStmt->get_result()->fetch_assoc()['count'] ?? 0);
     $overviewCountStmt->close();
 
     // Verify left staff member was excluded from active capacity
-    $allStaffCountStmt = $conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'institution_admin', 'admin', 'owner', 'student')");
+    $allStaffCountStmt = $conn->prepare("SELECT COUNT(*) as count FROM users WHERE institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
     $allStaffCountStmt->bind_param("i", $institutionId);
     $allStaffCountStmt->execute();
     $rawCountWithLeft = (int)($allStaffCountStmt->get_result()->fetch_assoc()['count'] ?? 0);

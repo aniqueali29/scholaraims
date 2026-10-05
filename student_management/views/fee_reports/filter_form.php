@@ -5,7 +5,7 @@
  * Requires: $filter (string), $start_date (string), $end_date (string)
  */
 ?>
-<div class="fee-report-filter-panel fee-report-filter-card mb-4">
+<div class="fee-report-controls fee-report-filter-panel fee-report-filter-card mb-4">
     <form id="reportFilterForm" method="POST" data-ajax-self="true" class="fee-report-filter-form" data-fee-reports-submit="filter">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="filter" id="filterType" value="<?php echo htmlspecialchars($filter); ?>">
@@ -44,7 +44,7 @@
 
             <!-- 4. Action Button -->
             <div class="col-12 col-sm-auto d-flex align-items-end gap-2 ms-auto mt-2 mt-sm-0">
-                <button type="submit" class="btn report-btn-filter text-nowrap" data-tour="reports-btn-generate">
+                <button type="submit" class="btn report-btn-filter fee-report-gen-btn text-nowrap" data-tour="reports-btn-generate">
                     <span>Generate</span>
                 </button>
             </div>

@@ -16,11 +16,11 @@ $exitCode = 0;
 try {
     $_ENV['SMTP_ENABLED'] = 'true';
     $_ENV['SMTP_LIBRARY'] = 'true';
-    $_ENV['MAIL_MODE'] = 'log';
+    $_ENV['MAIL_MODE'] = 'queue';
 
     $name = 'E2E_TEST Reservation ' . $suffix;
     $email = 'e2e-reservation-' . strtolower($suffix) . '@example.invalid';
-    $stmt = $conn->prepare('INSERT INTO institutions (institution_name, email) VALUES (?, ?)');
+    $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
     $stmt->bind_param('ss', $name, $email);
     reservation_assert($stmt->execute(), 'Could not create test institution.');
     $institutionId = (int)$stmt->insert_id;
@@ -75,6 +75,19 @@ try {
     $stmt->close();
     reservation_assert(($mailLog['status'] ?? '') === 'queued', 'Reservation email log was not written.');
 
+    $stmt = $conn->prepare('SELECT status, expires_at FROM library_reservations WHERE id = ? AND institution_id = ?');
+    $reservationId = (int)$notified['reservation_id'];
+    $stmt->bind_param('ii', $reservationId, $institutionId);
+    $stmt->execute();
+    $reservationState = $stmt->get_result()->fetch_assoc() ?: [];
+    $stmt->close();
+    reservation_assert(($reservationState['status'] ?? '') === 'notifying' && empty($reservationState['expires_at']), 'Queue acceptance incorrectly started the reservation hold.');
+    reservation_assert(MailQueue::recordBusinessAccepted($conn, [
+        'institution_id' => $institutionId,
+        'business_type' => 'library_reservation',
+        'business_id' => $reservationId . ':48',
+    ]), 'Provider acceptance did not start the reservation hold.');
+
     $issued = LibraryService::issueBook($conn, $institutionId, ['book_id' => $bookId, 'borrower_type' => 'student', 'student_id' => $studentId, 'due_date' => date('Y-m-d', strtotime('+7 days'))], 'E2E_TEST', 'E2E');
     reservation_assert(($issued['success'] ?? false) === true, 'Book issue failed after reservation.');
 
@@ -104,6 +117,18 @@ try {
 
     $released = LibraryService::processExpiredReservationHolds($conn);
     reservation_assert($released >= 1, 'Expired reservation hold processor did not release any holds.');
+
+    $stmt = $conn->prepare("SELECT id FROM library_reservations WHERE institution_id = ? AND book_id = ? AND student_id = ? AND status = 'notifying' LIMIT 1");
+    $stmt->bind_param('iii', $institutionId, $expiredBookId, $secondStudentId);
+    $stmt->execute();
+    $nextReservationId = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $stmt->close();
+    reservation_assert($nextReservationId > 0, 'Next waiting reservation was not staged for notification.');
+    reservation_assert(MailQueue::recordBusinessAccepted($conn, [
+        'institution_id' => $institutionId,
+        'business_type' => 'library_reservation',
+        'business_id' => $nextReservationId . ':48',
+    ]), 'Provider acceptance did not activate the next reservation hold.');
 
     $queue = LibraryService::getReservationQueue($conn, $institutionId, $expiredBookId);
     reservation_assert(count($queue) === 1, 'Expired notified reservation was not released from the active queue.');

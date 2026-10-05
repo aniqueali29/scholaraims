@@ -30,15 +30,15 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
     <?php
     ob_start();
     ?>
-    <a href="students/create" class="btn btn-primary rounded-pill px-3 px-md-4 shadow-sm js-btn-load-module" data-module="student_create.php">
-        <i class="fas fa-user-plus me-2"></i>Add Student
+    <a href="admission-form-vouchers" class="btn btn-primary rounded-pill px-3 px-md-4 shadow-sm js-btn-load-module" data-module="admission_form_vouchers.php">
+        <i class="fas fa-clipboard-list me-2"></i>Admission Intake
     </a>
     <?php
     $actions = ob_get_clean();
     renderPageHeader([
         'icon' => 'fas fa-map-location-dot',
         'title' => 'Admission Locations',
-        'subtitle' => 'Manage local Province, District/City, and Area/Town options for admission forms',
+        'subtitle' => 'Manage Province, City, optional District, and Area/Town options for admission forms',
         'breadcrumb' => [
             ['label' => 'Campus Management'],
             ['label' => 'Admission'],
@@ -57,19 +57,23 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
             <form method="post" action="<?= $e($locationPostUrl) ?>" class="row g-3 align-items-end">
                 <input type="hidden" name="csrf_token" value="<?= $e($_SESSION['csrf_token']) ?>">
                 <input type="hidden" name="action" value="add_location">
-                <div class="col-12 col-md-3">
+                <div class="col-12 col-md-6 col-xl-2">
                     <label class="form-label small fw-bold text-muted mb-1">Province / State</label>
                     <input type="text" name="province" class="form-control rounded-pill" placeholder="e.g. Sindh" required>
                 </div>
-                <div class="col-12 col-md-3">
-                    <label class="form-label small fw-bold text-muted mb-1">District / City</label>
-                    <input type="text" name="district" class="form-control rounded-pill" placeholder="e.g. Karachi Central" required>
+                <div class="col-12 col-md-6 col-xl-2">
+                    <label class="form-label small fw-bold text-muted mb-1">City</label>
+                    <input type="text" name="city" class="form-control rounded-pill" placeholder="e.g. Karachi" required>
                 </div>
-                <div class="col-12 col-md-3">
+                <div class="col-12 col-md-6 col-xl-2">
+                    <label class="form-label small fw-bold text-muted mb-1">District <span class="fw-normal">(optional)</span></label>
+                    <input type="text" name="district" class="form-control rounded-pill" placeholder="e.g. Karachi Central">
+                </div>
+                <div class="col-12 col-md-6 col-xl-3">
                     <label class="form-label small fw-bold text-muted mb-1">Area / Town</label>
                     <input type="text" name="area" class="form-control rounded-pill" placeholder="e.g. Nazimabad" required>
                 </div>
-                <div class="col-12 col-md-3">
+                <div class="col-12 col-xl-3">
                     <button type="submit" class="btn btn-primary rounded-pill w-100">
                         <i class="fas fa-plus me-2"></i>Add Location
                     </button>
@@ -82,7 +86,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
         <div class="card-header bg-white border-bottom border-light-subtle px-3 py-3 d-flex justify-content-between align-items-center">
             <div>
                 <h6 class="fw-bold mb-0 text-dark">Location Master</h6>
-                <div class="small text-muted">Active rows appear in the Add/Edit Student location popup.</div>
+                <div class="small text-muted">Edit a row directly, then save it. Active rows appear in the Add/Edit Student location popup.</div>
             </div>
             <span class="badge rounded-pill text-bg-light border"><?= count($locations) ?> rows</span>
         </div>
@@ -91,7 +95,8 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                 <thead class="table-light">
                     <tr>
                         <th>Province / State</th>
-                        <th>District / City</th>
+                        <th>City</th>
+                        <th>District</th>
                         <th>Area / Town</th>
                         <th>Status</th>
                         <th class="text-end">Action</th>
@@ -99,19 +104,27 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                 </thead>
                 <tbody>
                     <?php if (empty($locations)): ?>
-                        <tr><td colspan="5" class="text-center text-muted py-4">No locations added yet.</td></tr>
+                        <tr><td colspan="6" class="text-center text-muted py-4">No locations added yet.</td></tr>
                     <?php endif; ?>
                     <?php foreach ($locations as $row): ?>
+                        <?php $editFormId = 'editLocation' . (int)$row['id']; ?>
                         <tr>
-                            <td class="fw-semibold"><?= $e($row['province']) ?></td>
-                            <td><?= $e($row['district']) ?></td>
-                            <td><?= $e($row['area']) ?></td>
+                            <td><input form="<?= $editFormId ?>" type="text" name="province" class="form-control form-control-sm" value="<?= $e($row['province']) ?>" aria-label="Province or state" required></td>
+                            <td><input form="<?= $editFormId ?>" type="text" name="city" class="form-control form-control-sm" value="<?= $e($row['city']) ?>" aria-label="City" required></td>
+                            <td><input form="<?= $editFormId ?>" type="text" name="district" class="form-control form-control-sm" value="<?= $e($row['district']) ?>" placeholder="Optional" aria-label="District"></td>
+                            <td><input form="<?= $editFormId ?>" type="text" name="area" class="form-control form-control-sm" value="<?= $e($row['area']) ?>" aria-label="Area or town" required></td>
                             <td>
                                 <span class="badge rounded-pill <?= (int)$row['is_active'] === 1 ? 'text-bg-success' : 'text-bg-secondary' ?>">
                                     <?= (int)$row['is_active'] === 1 ? 'Active' : 'Hidden' ?>
                                 </span>
                             </td>
                             <td class="text-end">
+                                <form method="post" action="<?= $e($locationPostUrl) ?>" id="<?= $editFormId ?>" class="d-inline">
+                                    <input type="hidden" name="csrf_token" value="<?= $e($_SESSION['csrf_token']) ?>">
+                                    <input type="hidden" name="action" value="edit_location">
+                                    <input type="hidden" name="id" value="<?= (int)$row['id'] ?>">
+                                    <button type="submit" class="btn btn-sm btn-outline-primary rounded-pill px-3">Save</button>
+                                </form>
                                 <form method="post" action="<?= $e($locationPostUrl) ?>" class="d-inline">
                                     <input type="hidden" name="csrf_token" value="<?= $e($_SESSION['csrf_token']) ?>">
                                     <input type="hidden" name="action" value="toggle_location">

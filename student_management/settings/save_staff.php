@@ -79,13 +79,17 @@ try {
 
         case 'reset_password':
             $staffId = (int)($_POST['id'] ?? 0);
-            $res = $staffService->resetPassword($institution_id, $staffId, $userEmail, $institution);
+            $resetMode = ($_POST['reset_mode'] ?? 'link') === 'direct' ? 'direct' : 'link';
+            $customPassword = null;
+            if ($resetMode === 'direct') {
+                $customPassword = (string)($_POST['new_password'] ?? '');
+                $confirmation = (string)($_POST['confirm_password'] ?? '');
+                if ($customPassword !== $confirmation) {
+                    sendJson(['success' => false, 'message' => 'Password and confirmation do not match.']);
+                }
+            }
+            $res = $staffService->resetPassword($institution_id, $staffId, $userEmail, $institution, $customPassword);
             sendJson($res);
-            break;
-
-        case 'process_email_queue':
-            $res = EmailService::processQueue($conn, 25, $institution_id);
-            sendJson(['success' => empty($res['error'])] + $res);
             break;
 
         case 'delete_staff':

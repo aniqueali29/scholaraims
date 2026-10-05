@@ -32,6 +32,9 @@ test.describe('Interactive Finance Guided Tour (ALT + G) QA Suite', () => {
    */
   async function waitForPageReady(page) {
     await page.locator('#page-loader').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+    await page.locator('#top-loader.loading').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+    await page.locator('#module-content > *:not(#loader-fallback):not(.spinner-border)').first().waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+    await page.locator('#module-content.is-loading').waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
     await page.waitForTimeout(300);
   }
 
@@ -40,19 +43,22 @@ test.describe('Interactive Finance Guided Tour (ALT + G) QA Suite', () => {
     const errorMonitor = new ErrorMonitor(page);
 
     const supportedPages = [
-      { route: 'finance', name: 'Finance Dashboard / Fees' },
-      { route: 'invoices', name: 'Invoices Ledger' },
-      { route: 'fee-reports', name: 'Fee Reports & Analytics' },
-      { route: 'expense-management', name: 'Expense Management' },
-      { route: 'payroll', name: 'Staff Payroll & EOBI' },
-      { route: 'daybook', name: 'Accounting Daybook' },
-      { route: 'finance-settings', name: 'Finance Settings' },
-      { route: 'finance-help', name: 'Finance Help & Operations Guide' },
+      { route: 'finance', name: 'Finance Dashboard / Fees', readySelector: '.sa-module-page, .sa-page-header-main' },
+      { route: 'invoices', name: 'Invoices Ledger', readySelector: '.invoice-filter-toolbar, .table-responsive-invoices' },
+      { route: 'fee-reports', name: 'Fee Reports & Analytics', readySelector: '.fee-reports-page-wrap' },
+      { route: 'expense-management', name: 'Expense Management', readySelector: '#tab-expenses-btn' },
+      { route: 'payroll', name: 'Staff Payroll & EOBI', readySelector: '#payrollTabs' },
+      { route: 'daybook', name: 'Accounting Daybook', readySelector: '#daybookTabs' },
+      { route: 'finance-settings', name: 'Finance Settings', readySelector: '#financeSettingsTabs' },
+      { route: 'finance-help', name: 'Finance Help & Operations Guide', readySelector: '#financeHelpContainer, [data-tour="help-container"]' },
     ];
 
     for (const item of supportedPages) {
       await page.goto(item.route, { waitUntil: 'domcontentloaded' });
       await waitForPageReady(page);
+      if (item.readySelector) {
+        await expect(page.locator(item.readySelector).first()).toBeVisible({ timeout: 15000 });
+      }
 
       // Trigger tour via keyboard shortcut ALT + G
       await page.keyboard.press('Alt+KeyG');

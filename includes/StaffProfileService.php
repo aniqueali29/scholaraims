@@ -251,7 +251,8 @@ class StaffProfileService {
                 'students', 'attendance', 'performance', 'departments', 'manage_classes', 
                 'finance', 'fee_invoices', 'subjects', 'timetable', 'homework', 'online_classes', 
                 'quizzes', 'announcements', 'registration_form', 'registration_records', 
-                'admit_card_builder'
+                'admit_card_builder', 'admission_lifecycle', 'dashboard_executive',
+                'dashboard_faculty', 'dashboard_finance', 'dashboard_admissions'
             ];
         }
 
@@ -272,6 +273,11 @@ class StaffProfileService {
             'registration_form'    => ['label' => 'Reg. Form',        'icon' => 'fas fa-file-signature',  'color' => '#be185d'],
             'registration_records' => ['label' => 'Reg. Records',     'icon' => 'fas fa-address-book',    'color' => '#b45309'],
             'admit_card_builder'   => ['label' => 'Admit Cards',      'icon' => 'fas fa-id-card-clip',    'color' => '#4338ca'],
+            'admission_lifecycle'  => ['label' => 'Admissions',       'icon' => 'fas fa-user-check',      'color' => '#047857'],
+            'dashboard_executive' => ['label' => 'Executive Dashboard', 'icon' => 'fas fa-shield-halved', 'color' => '#475569'],
+            'dashboard_faculty'   => ['label' => 'Faculty Dashboard',   'icon' => 'fas fa-chalkboard-teacher', 'color' => '#7c3aed'],
+            'dashboard_finance'   => ['label' => 'Finance Dashboard',   'icon' => 'fas fa-coins',         'color' => '#b45309'],
+            'dashboard_admissions'=> ['label' => 'Admissions Dashboard','icon' => 'fas fa-user-plus',     'color' => '#0369a1'],
         ];
 
         $result = [];

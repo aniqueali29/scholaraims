@@ -21,7 +21,7 @@ requireLogin(
     ['success' => false, 'message' => 'Access Denied']
 );
 
-if (!in_array($_SESSION['role'] ?? '', ['institution_admin', 'super_admin'], true)) {
+if (!in_array($_SESSION['role'] ?? '', ['super_admin'], true)) {
     if ($isAjax) {
         http_response_code(403);
         exit(json_encode(['success' => false, 'message' => 'Access Denied']));

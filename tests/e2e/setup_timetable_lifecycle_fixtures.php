@@ -67,7 +67,7 @@ if (!in_array($action, ['setup', 'cleanup'], true) || $adminEmail === '' || !pre
     fail('Usage: php setup_timetable_lifecycle_fixtures.php setup|cleanup ADMIN_EMAIL E2E_TEST_PREFIX');
 }
 
-$stmt = $conn->prepare("SELECT u.institution_id, i.active_session_id FROM users u JOIN institutions i ON i.id = u.institution_id WHERE u.email = ? AND u.role IN ('admin', 'institution_admin') LIMIT 1");
+$stmt = $conn->prepare("SELECT u.institution_id, i.active_session_id FROM users u JOIN institutions i ON i.id = u.institution_id WHERE u.email = ? AND u.role IN ('admin', 'super_admin') LIMIT 1");
 $stmt->bind_param('s', $adminEmail);
 $stmt->execute();
 $admin = $stmt->get_result()->fetch_assoc();
@@ -110,20 +110,25 @@ if (!$stmt->execute()) fail('Could not create teacher fixture.');
 $teacherId = (int)$stmt->insert_id;
 $stmt->close();
 
+$stmt = $conn->prepare('INSERT INTO user_technologies (user_id, technology_id) VALUES (?, ?)');
+$stmt->bind_param('ii', $teacherId, $technologyId);
+if (!$stmt->execute()) fail('Could not assign teacher fixture to technology.');
+$stmt->close();
+
 // 3. Create Classes & Students
 $classA = $prefix . 'CLASS_A';
 $classB = $prefix . 'CLASS_B';
 $section = 'A';
 
-$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, 'active')");
+$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'active')");
 $rollA = 'R1_' . substr($prefix, -6);
 $nameA = 'Student A ' . $prefix;
-$stmt->bind_param('iissss', $institutionId, $sessionId, $rollA, $nameA, $classA, $section);
+$stmt->bind_param('iiissss', $institutionId, $sessionId, $technologyId, $rollA, $nameA, $classA, $section);
 if (!$stmt->execute()) fail('Could not create student A fixture.');
 
 $rollB = 'R2_' . substr($prefix, -6);
 $nameB = 'Student B ' . $prefix;
-$stmt->bind_param('iissss', $institutionId, $sessionId, $rollB, $nameB, $classB, $section);
+$stmt->bind_param('iiissss', $institutionId, $sessionId, $technologyId, $rollB, $nameB, $classB, $section);
 if (!$stmt->execute()) fail('Could not create student B fixture.');
 $stmt->close();
 

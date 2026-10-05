@@ -9,6 +9,8 @@ require_once __DIR__ . '/../includes/bootstrap.php';
 require_once('../includes/AttachmentService.php');
 require_once('../includes/StudentService.php');
 require_once('../includes/DepartmentService.php');
+require_once('../includes/ProvisionalAdmissionService.php');
+require_once('../includes/RollNumberService.php');
 
 // Require Login
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
@@ -68,6 +70,30 @@ $email = $_SESSION['email'];
 $user_role = strtolower($_SESSION['role'] ?? '');
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
+$is_student_admin = in_array($user_role, ['admin', 'super_admin'], true);
+$students_context = strtolower(trim((string)($_GET['context'] ?? $_GET['group'] ?? 'academic')));
+$students_context = $students_context === 'admission' ? 'admission' : 'academic';
+$can_manage_admissions = checkPermission('admission_lifecycle') || $is_student_admin;
+$can_manage_student_credentials = checkPermission('student_credentials') || $is_student_admin;
+$can_change_student_status = checkPermission('admission_lifecycle') || $is_student_admin;
+$can_delete_students = $is_student_admin;
+$can_manage_student_performance = checkPermission('performance') || $is_student_admin;
+$can_manage_lifecycle = $students_context === 'admission'
+    && $can_manage_admissions;
+$can_access_admission_form = $students_context === 'admission' && $can_manage_admissions;
+$can_collect_student_fees = $students_context === 'admission'
+    && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'super_admin', 'accountant'], true));
+
+if ($students_context === 'admission' && !$can_manage_admissions) {
+    http_response_code(403);
+    if ($isAjax || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest') {
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'message' => 'Admission lifecycle permission is required.']);
+    } else {
+        die('Access Denied: Admission lifecycle permission is required.');
+    }
+    exit;
+}
 
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : 0;
@@ -79,6 +105,9 @@ if (empty($_SESSION['csrf_token'])) {
 
 // Instantiate Service
 $studentService = new StudentService($conn, $institution_id, $active_session_id, $inst_tz);
+if ($students_context === 'admission') {
+    (new ProvisionalAdmissionService($conn, $institution_id, $active_session_id, $inst_tz))->expireStaleReservations($email, $user_id);
+}
 
 // -------------------------------------------------------------
 // 1. AJAX FETCH ENDPOINTS (JSON responses)
@@ -88,6 +117,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     $fetch_action = $_POST['action_fetch'];
 
     if ($fetch_action === 'students_by_class') {
+        if (!$can_manage_student_performance) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Performance permission is required.']);
+            exit;
+        }
         $class_name = trim($_POST['class'] ?? '');
         echo json_encode($studentService->getStudentsByClass($class_name, $is_restricted_role, $user_tech_id));
         exit;
@@ -96,6 +130,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     if ($fetch_action === 'student_fee_plans') {
         $sid = intval($_POST['student_id'] ?? 0);
         echo json_encode($studentService->getStudentFeePlanAssignments($sid));
+        exit;
+    }
+
+    if ($fetch_action === 'student_email_availability') {
+        $sid = (int)($_POST['student_id'] ?? 0);
+        echo json_encode($studentService->checkPortalEmailAvailability((string)($_POST['email'] ?? ''), $sid));
+        exit;
+    }
+
+    if ($fetch_action === 'preview_roll_number') {
+        if (!$can_access_admission_form) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Admission lifecycle permission is required.']);
+            exit;
+        }
+        $rollService = new RollNumberService($conn, $institution_id);
+        $previewSessionId = $rollService->resolveSessionId((int)($_POST['session_id'] ?? 0), $active_session_id);
+        $preview = $rollService->generateRollNumber([
+            'technology_id' => (int)($_POST['technology_id'] ?? 0),
+            'class_name' => trim((string)($_POST['class_name'] ?? '')),
+            'section' => trim((string)($_POST['section'] ?? '')),
+            'session_id' => $previewSessionId,
+            'shift' => trim((string)($_POST['shift'] ?? 'Morning')),
+            'admission_type' => trim((string)($_POST['admission_type'] ?? 'regular')),
+        ], null, false);
+        echo json_encode(!empty($preview['success'])
+            ? ['status' => 'success', 'roll_no' => $preview['roll_no']]
+            : ['status' => 'error', 'message' => $preview['message'] ?? 'Unable to preview roll number.']);
         exit;
     }
 
@@ -121,25 +183,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $action = $_POST['action'];
 
         if ($action === 'add_student') {
-            $res = $studentService->addStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email);
+            $res = ['status' => 'error', 'message' => 'Direct student creation is disabled. Start from a paid Form Voucher and create a provisional admission.'];
             $message = $res['message'];
             $messageType = $res['status'];
 
 
         } elseif ($action === 'update_student') {
-            $res = $studentService->updateStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email);
+            $res = $studentService->updateStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email, $can_access_admission_form);
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'delete_student') {
             $sid = (int)($_POST['student_id'] ?? 0);
-            $res = $studentService->deleteStudent($sid, $email);
+            $res = $can_delete_students
+                ? $studentService->deleteStudent($sid, $email)
+                : ['status' => 'error', 'message' => 'Administrator permission is required to delete students.'];
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'bulk_status_update') {
             $selected = $_POST['selected_students'] ?? [];
             $statusVal = trim($_POST['status_value'] ?? 'active');
             $reason = trim($_POST['reason'] ?? '');
-            $res = $studentService->bulkStatusUpdate($selected, $statusVal, $reason, $email);
+            $res = $can_change_student_status
+                ? $studentService->bulkStatusUpdate($selected, $statusVal, $reason, $email)
+                : ['status' => 'error', 'message' => 'Admission lifecycle permission is required to change student statuses.'];
             
             if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
                 header('Content-Type: application/json');
@@ -150,7 +216,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $messageType = $res['status'];
         } elseif ($action === 'confirm_admission') {
             $sid = (int)($_POST['student_id'] ?? 0);
-            $res = $studentService->confirmAdmission($sid, $user_id, $email);
+            $res = $can_access_admission_form
+                ? $studentService->confirmAdmission($sid, $user_id, $email)
+                : ['status' => 'error', 'message' => 'Only Admissions users can confirm admissions.'];
 
             if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
                 header('Content-Type: application/json');
@@ -161,13 +229,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $messageType = $res['status'];
         } elseif ($action === 'bulk_delete') {
             $selected = $_POST['selected_students'] ?? [];
-            $res = $studentService->bulkDelete($selected, $email);
+            $res = $can_delete_students
+                ? $studentService->bulkDelete($selected, $email)
+                : ['status' => 'error', 'message' => 'Administrator permission is required to delete students.'];
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'bulk_reset_export') {
             $selected = $_POST['selected_students'] ?? [];
             $customPass = trim($_POST['custom_password'] ?? '');
-            $res = $studentService->bulkResetExport($selected, $customPass, $email);
+            $res = $can_manage_student_credentials
+                ? $studentService->bulkResetExport($selected, $customPass, $email)
+                : ['status' => 'error', 'message' => 'Student credentials permission is required.'];
             
             if ($res['status'] === 'success' && !empty($res['csv'])) {
                 if (ob_get_level()) ob_end_clean();
@@ -182,8 +254,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $messageType = 'error';
             }
         } elseif ($action === 'import_csv') {
-            $filterOpts = $studentService->getFilterOptions($user_tech_ids, $is_restricted_role);
-            $res = $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $is_restricted_role, $email, $filterOpts['technologies'], $filterOpts['departments']);
+            if ($can_access_admission_form) {
+                $filterOpts = $studentService->getFilterOptions($user_tech_ids, $is_restricted_role);
+                $res = $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $is_restricted_role, $email, $filterOpts['technologies'], $filterOpts['departments']);
+            } else {
+                $res = ['status' => 'error', 'message' => 'Only Admissions users can import students.'];
+            }
             $message = $res['message'];
             $messageType = $res['status'];
             $import_details = $res['details'] ?? [];
@@ -193,20 +269,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         } elseif ($action === 'save_bulk_performance') {
             $eventId = (int)($_POST['assessment_event_id'] ?? 0);
             $scores = $_POST['scores'] ?? [];
-            $res = $studentService->saveBulkPerformanceConfigurable($eventId, $scores, $email, $user_tech_ids, $is_restricted_role);
+            $res = $can_manage_student_performance
+                ? $studentService->saveBulkPerformanceConfigurable($eventId, $scores, $email, $user_tech_ids, $is_restricted_role)
+                : ['status' => 'error', 'message' => 'Performance permission is required.'];
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'change_password') {
             $sid = (int)($_POST['student_id'] ?? 0);
             $newPass = trim($_POST['new_password'] ?? '');
-            $res = $studentService->changePassword($sid, $newPass, $email);
+            $res = $can_manage_student_credentials
+                ? $studentService->changePassword($sid, $newPass, $email)
+                : ['status' => 'error', 'message' => 'Student credentials permission is required.'];
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'suspend_account') {
             $sid = (int)($_POST['student_id'] ?? 0);
             $suspType = trim($_POST['suspension_type'] ?? 'suspend');
             $reason = trim($_POST['reason'] ?? '');
-            $res = $studentService->suspendAccount($sid, $suspType, $reason, $email);
+            $res = $can_change_student_status
+                ? $studentService->suspendAccount($sid, $suspType, $reason, $email)
+                : ['status' => 'error', 'message' => 'Admission lifecycle permission is required to suspend or activate students.'];
             $message = $res['message'];
             $messageType = $res['status'];
         }
@@ -238,6 +320,7 @@ $technology_filter = !empty($_GET['technology']) ? (int)$_GET['technology'] : ''
 $search_roll = trim($_GET['search_roll'] ?? '');
 $concession_filter = trim($_GET['concession'] ?? 'all');
 $academic_record_filter = strtolower(trim($_GET['academic_record'] ?? 'all'));
+$admission_queue_filter = strtolower(trim($_GET['admission_queue'] ?? ''));
 $students_page = max(1, (int)($_GET['page'] ?? 1));
 $students_limit_raw = $_GET['limit'] ?? 24;
 $students_limit = $students_limit_raw === 'all' ? 'all' : (int)$students_limit_raw;
@@ -252,6 +335,8 @@ $filterData = $studentService->getStudentsPaginated([
     'search_roll'=> $search_roll,
     'concession' => $concession_filter,
     'academic_record' => $academic_record_filter,
+    'admission_queue' => $admission_queue_filter,
+    'context'    => $students_context,
     'page'       => $students_page,
     'limit'      => $students_limit
 ], $user_tech_ids, $is_restricted_role);
@@ -260,10 +345,19 @@ $students = $filterData['students'];
 $students_total = $filterData['total'];
 $students_total_pages = $filterData['totalPages'];
 $students_offset = $filterData['offset'];
+$admission_queue_counts = $students_context === 'admission'
+    ? $studentService->getAdmissionQueueCounts(
+        $session_filter > 0 ? (int)$session_filter : null,
+        $user_tech_ids,
+        $is_restricted_role,
+        $technology_filter !== '' ? (int)$technology_filter : null
+    )
+    : [];
 
 $filterOptions = $studentService->getFilterOptions($user_tech_ids, $is_restricted_role);
 $classes = $filterOptions['classes'];
 $sections = $filterOptions['sections'];
+$class_sections = $filterOptions['class_sections'];
 $all_technologies = $filterOptions['technologies'];
 $all_departments = $filterOptions['departments'];
 $all_fee_plans = $filterOptions['fee_plans'];

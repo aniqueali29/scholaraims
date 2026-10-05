@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/StudentNotificationService.php';
+require_once __DIR__ . '/AcademicClassService.php';
 
 class HomeworkService {
     private $conn;
@@ -42,6 +43,9 @@ class HomeworkService {
      * Get distinct classes
      */
     public function getClasses(): array {
+        $configured = (new AcademicClassService($this->conn, $this->institution_id))->getActiveClasses();
+        if ($configured) return array_column($configured, 'class_name');
+
         $classes = [];
         $sql = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active'";
         $params = [$this->institution_id];
@@ -76,8 +80,12 @@ class HomeworkService {
             SELECT DISTINCT class_name, section, department_id, technology_id FROM students
             WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
             UNION
-            SELECT DISTINCT class_name, section, department_id, technology_id FROM timetables
-            WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
+            SELECT DISTINCT t.class_name, t.section, d.id AS department_id, t.technology_id
+            FROM timetables t
+            JOIN technologies tech ON tech.id = t.technology_id
+            JOIN departments d ON d.id = tech.dept_id AND d.institution_id = t.institution_id
+            WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1)
+              AND t.section IS NOT NULL AND t.section != ''
         ";
         $stmt = $this->conn->prepare($sql);
         if ($stmt) {
@@ -200,6 +208,9 @@ class HomeworkService {
         $departmentId = !empty($data['dept_id']) ? (int)$data['dept_id'] : null;
         $technologyId = !empty($data['tech_id']) ? (int)$data['tech_id'] : null;
         if ($className === '') return ['success' => false, 'message' => 'Select a class first.'];
+        $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($className);
+        if (!$classResolution['valid']) return ['success' => false, 'message' => $classResolution['message']];
+        $className = $classResolution['class_name'];
 
         if ($technologyId) {
             $stmt = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? AND (? IS NULL OR d.id = ?) LIMIT 1');
@@ -360,6 +371,10 @@ class HomeworkService {
         if (!$subject_id || !$title || !$class_name || !$due_date) {
             return ['success' => false, 'message' => 'Please fill all required fields.'];
         }
+        $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($class_name);
+        if (!$classResolution['valid']) return ['success' => false, 'message' => $classResolution['message']];
+        $class_name = $classResolution['class_name'];
+        $data['class_name'] = $class_name;
         if ($targetError = $this->validateAssignmentTarget($class_name, $subject_id, $due_date, $tech_id, $section)) {
             return ['success' => false, 'message' => $targetError];
         }
@@ -420,6 +435,10 @@ class HomeworkService {
         if (!$hw_id || !$subject_id || !$title || !$class_name || !$due_date) {
             return ['success' => false, 'message' => 'Please fill all required fields.'];
         }
+        $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($class_name);
+        if (!$classResolution['valid']) return ['success' => false, 'message' => $classResolution['message']];
+        $class_name = $classResolution['class_name'];
+        $data['class_name'] = $class_name;
         if ($targetError = $this->validateAssignmentTarget($class_name, $subject_id, $due_date, $tech_id, $section)) {
             return ['success' => false, 'message' => $targetError];
         }

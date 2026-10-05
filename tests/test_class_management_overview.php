@@ -66,17 +66,16 @@ try {
     $firstSectionService = new TimetableService($conn, $institutionIds['empty'], -1);
     $firstSectionResult = $firstSectionService->createClassSection($firstSectionClass, 'A', 1);
     class_overview_assert(($firstSectionResult['status'] ?? '') === 'success', 'First section setup failed.');
-    class_overview_assert((int)($firstSectionResult['assigned_students'] ?? 0) === 2, 'Existing students were not assigned to the first section.');
+    class_overview_assert((int)($firstSectionResult['assigned_students'] ?? -1) === 0, 'Creating a section must not rewrite student placement.');
 
     $secondSectionResult = $firstSectionService->createClassSection($firstSectionClass, 'B', 1);
     class_overview_assert(($secondSectionResult['status'] ?? '') === 'success', 'Second section setup failed.');
     class_overview_assert((int)($secondSectionResult['assigned_students'] ?? -1) === 0, 'Adding a later section moved existing students unexpectedly.');
 
-    $stmt = $conn->prepare('SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND class_name = ? AND section = ?');
-    $firstSectionName = 'A';
-    $stmt->bind_param('iss', $institutionIds['empty'], $firstSectionClass, $firstSectionName);
+    $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND class_name = ? AND (section IS NULL OR section = '')");
+    $stmt->bind_param('is', $institutionIds['empty'], $firstSectionClass);
     $stmt->execute();
-    class_overview_assert((int)($stmt->get_result()->fetch_assoc()['cnt'] ?? 0) === 2, 'Students did not remain in the first section after adding another section.');
+    class_overview_assert((int)($stmt->get_result()->fetch_assoc()['cnt'] ?? 0) === 2, 'Creating class sections unexpectedly changed student placement.');
     $stmt->close();
 
     $mergeName = 'E2E_TEST Class Rename Merge ' . $suffix;

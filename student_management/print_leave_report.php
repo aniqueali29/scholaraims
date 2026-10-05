@@ -19,7 +19,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-$can_manage_payroll = checkPermission('payroll') || checkPermission('finance') || checkPermission('all');
+$can_manage_payroll = checkPermission('payroll');
 if (!$can_manage_payroll) {
     http_response_code(403);
     die("Access Denied: Permission 'payroll' or 'finance' required.");

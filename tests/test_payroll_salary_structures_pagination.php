@@ -102,9 +102,9 @@ try {
     $createdUserIds[] = $leftStaffId;
     psp_assert($leftStaffId > 0, "Created left staff fixture (ID: $leftStaffId)");
 
-    // Create Active Non-Staff Roles (institution_admin, admin, owner, student)
+    // Create Active Non-Staff Roles (super_admin, admin, owner, student)
     // These users MUST NOT be counted as staff needing salary setup, nor appear in eligible staff pickers
-    $nonStaffRoles = ['institution_admin', 'admin', 'owner', 'student'];
+    $nonStaffRoles = ['super_admin', 'admin', 'owner', 'student'];
     $nonStaffIds = [];
     foreach ($nonStaffRoles as $nsRole) {
         $nsEmail = "dev_test_psp_{$nsRole}_{$suffix}@example.invalid";
@@ -117,11 +117,11 @@ try {
         $nonStaffIds[$nsRole] = $nsId;
         $createdUserIds[] = $nsId;
     }
-    psp_assert(count($nonStaffIds) === 4, "Created 4 active non-staff role fixtures (institution_admin, admin, owner, student)");
+    psp_assert(count($nonStaffIds) === 4, "Created 4 active non-staff role fixtures (super_admin, admin, owner, student)");
 
     echo "\n--- Phase 1: Missing Salary Setup Indicator Count ---\n";
     // Currently, 3 active staff exist and 0 have salary structures.
-    // Inactive, Left, and non-staff (admin/institution_admin/owner/student) must NOT be counted as needing salary setup.
+    // Inactive, Left, and non-staff (admin/super_admin/owner/student) must NOT be counted as needing salary setup.
     $missingCount = $payrollService->getActiveStaffMissingSalaryCount($institutionId);
     psp_assert($missingCount === 3, "getActiveStaffMissingSalaryCount returns exactly 3 (excludes admins, owner, student, inactive, left)");
 

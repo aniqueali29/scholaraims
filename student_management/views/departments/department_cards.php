@@ -49,7 +49,7 @@
 
             <div class="d-flex align-items-center gap-2">
                 <div class="dropdown dept-action-menu">
-                    <button type="button" class="card-menu-btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Program actions">
+                    <button type="button" class="card-menu-btn" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="Program group actions">
                         <i class="fas fa-ellipsis-v"></i>
                     </button>
                     <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
@@ -110,13 +110,19 @@
                                 </span>
                             </div>
                         </div>
-                        <div class="d-flex align-items-center align-self-start gap-1 flex-shrink-0 ms-2">
-                            <button type="button" class="btn-action-dim edit-btn js-open-edit-tech" title="Edit Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-coordinator-id="<?php echo htmlspecialchars((string)($tech['coordinator_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($tech['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-seat-capacity="<?php echo (int)($tech['seat_capacity'] ?? 0); ?>">
-                                <i class="fas fa-pencil-alt" style="font-size: 0.75rem;"></i>
+                        <div class="dropdown tech-action-menu align-self-start flex-shrink-0 ms-2">
+                            <button type="button" class="btn-action-dim" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="Program actions" aria-label="Actions for <?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>">
+                                <i class="fas fa-ellipsis-h"></i>
                             </button>
-                            <button type="button" class="btn-action-dim delete-btn js-delete-tech" title="Delete Program" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-student-count="<?php echo $tech['student_count']; ?>">
-                                <i class="fas fa-times" style="font-size: 0.85rem;"></i>
-                            </button>
+                            <ul class="dropdown-menu dropdown-menu-premium dropdown-menu-end shadow-lg">
+                                <li><button type="button" class="dropdown-item dropdown-item-premium js-open-edit-tech" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-coordinator-id="<?php echo htmlspecialchars((string)($tech['coordinator_id'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" data-description="<?php echo htmlspecialchars($tech['description'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-seat-capacity="<?php echo (int)($tech['seat_capacity'] ?? 0); ?>">
+                                    <i class="fas fa-pencil-alt"></i>Edit Program
+                                </button></li>
+                                <li><hr class="dropdown-divider mx-2"></li>
+                                <li><button type="button" class="dropdown-item dropdown-item-premium text-danger fw-bold js-delete-tech" data-tech-id="<?php echo $tech['id']; ?>" data-tech-name="<?php echo htmlspecialchars($tech['name'], ENT_QUOTES, 'UTF-8'); ?>" data-student-count="<?php echo $tech['student_count']; ?>">
+                                    <i class="fas fa-trash-alt"></i>Remove Program
+                                </button></li>
+                            </ul>
                         </div>
                     </div>
                     <?php endforeach; ?>

@@ -111,6 +111,9 @@ try {
     assertTest(strpos(strtolower($col['Type'] ?? ''), 'enum') !== false, "Column type is ENUM");
     assertTest(($col['Default'] ?? '') === 'pending', "Column default value is 'pending'");
 
+    $gradeColRes = $conn->query("SHOW COLUMNS FROM students LIKE 'ssc_letter_grade'");
+    assertTest($gradeColRes && $gradeColRes->num_rows === 1, "Column 'ssc_letter_grade' exists on students table");
+
     $idxRes = $conn->query("SHOW INDEX FROM students WHERE Key_name = 'idx_students_inst_prev_acad'");
     $idxRows = [];
     if ($idxRes) {
@@ -254,19 +257,22 @@ try {
         'ssc_passing_year'                => '2023',
         'ssc_marks_obtained'              => '850',
         'ssc_total_marks'                 => '1100',
-        'ssc_grade'                       => 'A',
+        'ssc_grade'                       => '77.27',
+        'ssc_letter_grade'                => 'A',
     ], [], $techIdA, false, $emailA);
 
     assertTest(($resComplete1['status'] ?? '') === 'success', "addStudent succeeds with filled academic fields as complete");
     $studentIdComplete1 = (int)($resComplete1['student_id'] ?? 0);
 
-    $chkStmt = $conn->prepare("SELECT previous_academic_record_status, ssc_exam_passed, ssc_marks_obtained, ssc_total_marks FROM students WHERE id = ? AND institution_id = ?");
+    $chkStmt = $conn->prepare("SELECT previous_academic_record_status, ssc_exam_passed, ssc_marks_obtained, ssc_total_marks, ssc_grade, ssc_letter_grade FROM students WHERE id = ? AND institution_id = ?");
     $chkStmt->bind_param('ii', $studentIdComplete1, $instIdA);
     $chkStmt->execute();
     $savedComplete1 = $chkStmt->get_result()->fetch_assoc();
     $chkStmt->close();
     assertTest(($savedComplete1['previous_academic_record_status'] ?? '') === 'complete', "Stored DB status is 'complete'");
     assertTest(($savedComplete1['ssc_marks_obtained'] ?? '') === '850', "Stored marks obtained is 850");
+    assertTest(($savedComplete1['ssc_grade'] ?? '') === '77.27', "Stored previous academic percentage is 77.27");
+    assertTest(($savedComplete1['ssc_letter_grade'] ?? '') === 'A', "Stored previous academic grade is A");
 
     // ----------------------------------------------------
     // Section 5: Edit Student Transition (Pending -> Complete)
@@ -336,18 +342,21 @@ try {
         'ssc_passing_year'                => '2024',
         'ssc_marks_obtained'              => '920',
         'ssc_total_marks'                 => '1100',
-        'ssc_grade'                       => 'A+',
+        'ssc_grade'                       => '83.64',
+        'ssc_letter_grade'                => 'A+',
     ], [], $techIdA, false, $emailA);
 
     assertTest(($resUpdSuccess['status'] ?? '') === 'success', "updateStudent succeeds with filled SSC fields and complete status");
 
-    $chkStmt = $conn->prepare("SELECT previous_academic_record_status, ssc_roll_no, ssc_marks_obtained FROM students WHERE id = ? AND institution_id = ?");
+    $chkStmt = $conn->prepare("SELECT previous_academic_record_status, ssc_roll_no, ssc_marks_obtained, ssc_grade, ssc_letter_grade FROM students WHERE id = ? AND institution_id = ?");
     $chkStmt->bind_param('ii', $studentIdPending1, $instIdA);
     $chkStmt->execute();
     $updatedStudent1 = $chkStmt->get_result()->fetch_assoc();
     $chkStmt->close();
     assertTest(($updatedStudent1['previous_academic_record_status'] ?? '') === 'complete', "Status transitioned from 'pending' to 'complete'");
     assertTest(($updatedStudent1['ssc_roll_no'] ?? '') === '554433', "SSC Roll number updated to 554433");
+    assertTest(($updatedStudent1['ssc_grade'] ?? '') === '83.64', "Previous academic percentage updated independently");
+    assertTest(($updatedStudent1['ssc_letter_grade'] ?? '') === 'A+', "Previous academic grade updated independently");
 
     // ----------------------------------------------------
     // Section 6: Filtering in getStudentsPaginated

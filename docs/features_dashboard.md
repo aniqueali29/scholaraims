@@ -63,7 +63,7 @@ graph TD
 
 ### 2.1 Canonical Roles in Database (`users.role` Enum)
 The database `users` table defines the following canonical role enum values:
-- `admin`, `institution_admin`, `principal` → Full institutional authority.
+- `admin`, `super_admin`, `principal` → Full institutional authority.
 - `teacher` → Classroom instruction, grading, and attendance.
 - `accountant` → Invoicing, fees, and payments.
 - `staff` → General institutional support.
@@ -108,10 +108,10 @@ public static function resolveDashboardView(array $user, array $institution): st
     }
 
     $perms = $user['permissions'] ?? '';
-    $isAdmin = in_array($user['role'], ['admin', 'institution_admin', 'principal']) || $perms === 'all';
+    $isAdmin = in_array($user['role'], ['admin', 'super_admin', 'principal']) || $perms === 'all';
 
     if ($isAdmin) {
-        return 'institution_admin';
+        return 'super_admin';
     }
 
     // Capability priority resolution for staff
@@ -134,7 +134,7 @@ public static function resolveDashboardView(array $user, array $institution): st
         return 'attendance_kiosk';
     }
 
-    return 'institution_admin'; // Fallback to general shell
+    return 'super_admin'; // Fallback to general shell
 }
 ```
 
@@ -146,8 +146,8 @@ public static function resolveDashboardView(array $user, array $institution): st
 
 ### Category 1: Institution Executive / Admin Dashboard
 
-> **Primary Users**: Institution Admin, Principal, Directors, Managing Committee
-> **Eligibility**: `role in ['admin', 'institution_admin', 'principal']` OR `permissions === 'all'`
+> **Primary Users**: Super Admin, Principal, Directors, Managing Committee
+> **Eligibility**: `role in ['admin', 'super_admin', 'principal']` OR `permissions === 'all'`
 
 #### Available KPIs (`AVAILABLE NOW` / `REQUIRES DATA MAPPING`)
 - **Total Enrolled Students**: Active student headcount (`StudentService::getStudentCount()`) [`AVAILABLE NOW`].
@@ -350,7 +350,7 @@ public static function resolveDashboardView(array $user, array $institution): st
 
 ---
 
-## 6. Phase 1: Institution Admin Dashboard MVP Specification
+## 6. Phase 1: Super Admin Dashboard MVP Specification
 
 Phase 1 focuses entirely on delivering a high-impact, 100% verified **Institution Executive / Admin Dashboard** using existing backend capabilities:
 
@@ -372,7 +372,7 @@ Phase 1 focuses entirely on delivering a high-impact, 100% verified **Institutio
 ## 7. Phased Implementation Roadmap
 
 ```text
-Phase 1: Institution Admin / Principal Dashboard (Broadest operational impact; reuses 100% available data)
+Phase 1: Super Admin / Principal Dashboard (Broadest operational impact; reuses 100% available data)
    ↓
 Phase 2: Teacher / Faculty Dashboard (Core academic workflow: today's schedule, homework queue, quizzes)
    ↓
@@ -455,7 +455,7 @@ student_management/views/dashboard/
 │   ├── attendance_chart.php      # 7-day attendance trend
 │   └── finance_chart.php         # Billed vs Collected bar chart
 └── dashboards/                   # Capability-specific dashboard views
-    ├── institution_admin.php     # Phase 1 Target: Executive Dashboard
+    ├── super_admin.php     # Phase 1 Target: Executive Dashboard
     ├── faculty.php               # Phase 2 Target: Teacher Dashboard
     ├── finance.php               # Phase 3 Target: Finance Dashboard
     ├── admissions.php            # Phase 4 Target: Admissions Dashboard

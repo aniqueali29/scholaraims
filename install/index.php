@@ -44,7 +44,7 @@ function sanitize_env_input($val, $fieldName) {
     return trim($val);
 }
 
-function build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key, $registration_institution_id = 0) {
+function build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key, $registration_institution_id = 0, $app_url = '') {
     $registrationLine = (int)$registration_institution_id > 0
         ? 'REGISTRATION_INSTITUTION_ID=' . (int)$registration_institution_id . "\n"
         : '';
@@ -63,6 +63,7 @@ SESSION_NAME=$session_name
 # Application
 APP_ENV=production
 APP_DEBUG=false
+APP_URL=$app_url
 
 $registrationLine
 # Licensing
@@ -108,6 +109,31 @@ function install_store_uploaded_file(string $tmpPath, string $target): bool {
         return move_uploaded_file($tmpPath, $target);
     }
     return PHP_SAPI === 'cli' && rename($tmpPath, $target);
+}
+
+function install_provision_queue_workers(): array {
+    if (PHP_OS_FAMILY !== 'Linux') {
+        return ['attempted' => false, 'success' => false, 'message' => 'Use the included Windows scheduler installers after setup.'];
+    }
+    $disabled = array_map('trim', explode(',', (string)ini_get('disable_functions')));
+    if (!function_exists('exec') || in_array('exec', $disabled, true)) {
+        return ['attempted' => false, 'success' => false, 'message' => 'Automatic worker setup is blocked by this host. Configure the included queue workers in the hosting cron panel.'];
+    }
+    $script = realpath(__DIR__ . '/../tools/install_queue_workers.sh');
+    $root = realpath(__DIR__ . '/..');
+    if (!$script || !$root) {
+        return ['attempted' => true, 'success' => false, 'message' => 'Queue worker installer is unavailable.'];
+    }
+    $output = [];
+    $exitCode = 1;
+    exec('sh ' . escapeshellarg($script) . ' ' . escapeshellarg($root) . ' 2>&1', $output, $exitCode);
+    return [
+        'attempted' => true,
+        'success' => $exitCode === 0,
+        'message' => $exitCode === 0
+            ? 'Email and messaging workers were scheduled automatically.'
+            : 'Automatic worker setup was blocked by this host. Configure the included queue workers in the hosting cron panel.',
+    ];
 }
 
 // Pre-flight Diagnostics Check
@@ -189,6 +215,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
 $message = '';
 $messageType = '';
+$workerSetup = null;
 $errorStep = 1;
 
 function restore_from_uploaded_backup(): string {
@@ -349,6 +376,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         }
         $session_name = preg_replace('/[^a-zA-Z0-9_]/', '', sanitize_env_input($_POST['session_name'] ?? 'portal_session', 'Session Name'));
         $inst_name = sanitize_env_input($_POST['inst_name'] ?? '', 'Institution Name') ?: 'Institution Name';
+        $app_url = rtrim(sanitize_env_input($_POST['app_url'] ?? '', 'Public Portal URL'), '/');
+        $app_parts = parse_url($app_url);
+        $app_host = strtolower((string)($app_parts['host'] ?? ''));
+        $local_http = strtolower((string)($app_parts['scheme'] ?? '')) === 'http'
+            && in_array($app_host, ['localhost', '127.0.0.1'], true);
+        if (!is_array($app_parts) || empty($app_parts['host']) || isset($app_parts['user']) || isset($app_parts['pass'])
+            || isset($app_parts['query']) || isset($app_parts['fragment'])
+            || (strtolower((string)($app_parts['scheme'] ?? '')) !== 'https' && !$local_http)) {
+            $errorStep = 2;
+            throw new Exception('Public Portal URL must be HTTPS. Localhost may use HTTP for development.');
+        }
         
         if (!extension_loaded('curl')) {
             $errorStep = 3;
@@ -366,9 +404,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception("Invalid administrator email address.");
         }
 
-        if (strlen($admin_pass) < 6) {
+        if (strlen($admin_pass) < 8) {
             $errorStep = 2;
-            throw new Exception("Administrator password must be at least 6 characters long.");
+            throw new Exception("Administrator password must be at least 8 characters long.");
         }
 
         // 2. License Inputs Validation
@@ -399,6 +437,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
 
         // 4. Import Schema
         import_installer_schema($conn);
+        require_once __DIR__ . '/../includes/migrations/MigrationRunner.php';
+        if (!MigrationRunner::run($conn) || !MigrationRunner::isUpToDate($conn)) {
+            throw new Exception('Schema migrations failed during installation. No portal data was created.');
+        }
 
         // 5. License Activation
         $app_key = read_install_env_value('APP_KEY') ?: 'SA_' . bin2hex(random_bytes(16));
@@ -417,13 +459,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
         $stmt->close();
         
         $username = 'admin_' . substr(md5((string)time()), 0, 5);
-        $stmt = $conn->prepare("INSERT INTO users (name, email, username, password, role, institution_id, is_verified) VALUES ('Administrator', ?, ?, ?, 'institution_admin', ?, 1)");
+        $stmt = $conn->prepare("INSERT INTO users (name, email, username, password, role, institution_id, is_verified) VALUES ('Administrator', ?, ?, ?, 'super_admin', ?, 1)");
         $stmt->bind_param("sssi", $admin_email, $username, $hashed_pass, $inst_id);
         $stmt->execute();
         $stmt->close();
 
         // 7. Atomically write finalized .env file
-        $env_content = build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key, $inst_id);
+        $env_content = build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key, $inst_id, $app_url);
         $temp_env = __DIR__ . '/../.env.tmp.' . bin2hex(random_bytes(8));
         if (file_put_contents($temp_env, $env_content) === false) {
             throw new Exception("Failed to write temporary configuration file.");
@@ -433,7 +475,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception("Failed to finalize .env configuration file.");
         }
 
-        // 8. Create Lock File
+        // 8. Provision autonomous queue workers where the host permits it.
+        $workerSetup = install_provision_queue_workers();
+
+        // 9. Create Lock File
         file_put_contents($lock_file, date('c'));
 
         $message = "Success! Portal has been installed successfully.";
@@ -997,6 +1042,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                     <div class="success-icon-wrap"><i class="fas fa-check"></i></div>
                     <h5 class="fw-bold text-dark mb-1">Installation Successful!</h5>
                     <p class="text-muted small mb-4" style="max-width: 380px; margin: 0 auto;"><?php echo htmlspecialchars($message); ?> Your system is ready to use.</p>
+                    <?php if (is_array($workerSetup)): ?>
+                        <p class="small mb-4 <?php echo !empty($workerSetup['success']) ? 'text-success' : 'text-warning'; ?>" role="status">
+                            <i class="fas <?php echo !empty($workerSetup['success']) ? 'fa-circle-check' : 'fa-triangle-exclamation'; ?> me-1"></i>
+                            <?php echo htmlspecialchars((string)($workerSetup['message'] ?? '')); ?>
+                        </p>
+                    <?php endif; ?>
                     <div>
                         <a href="../auth/login.php" class="btn btn-next px-4 py-2" style="text-decoration: none;">
                             Go to Administrator Portal <i class="fas fa-arrow-right ms-1"></i>
@@ -1113,6 +1164,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                                 <i class="fas fa-school input-icon"></i>
                                 <input type="text" name="inst_name" id="inst_name" class="field-input" value="" placeholder="e.g. Your Institution Name" required>
                             </div>
+                        </div>
+
+                        <div class="field-group">
+                            <label class="field-label">Public Portal URL</label>
+                            <div class="input-box">
+                                <i class="fas fa-globe input-icon"></i>
+                                <input type="url" name="app_url" id="app_url" class="field-input" placeholder="https://school.example.com/scholaraims" required>
+                            </div>
+                            <div class="form-text" style="font-size: 0.7rem; color: #64748b;">Used for secure email links and automatic delivery tracking.</div>
                         </div>
 
                         <div class="row g-2">
@@ -1301,6 +1361,7 @@ function saveDraft() {
         db_name: document.getElementById('db_name')?.value || '',
         db_user: document.getElementById('db_user')?.value || '',
         inst_name: document.getElementById('inst_name')?.value || '',
+        app_url: document.getElementById('app_url')?.value || '',
         admin_email: document.getElementById('admin_email')?.value || '',
         license_key: document.getElementById('license_key')?.value || '',
         license_email: document.getElementById('license_email')?.value || '',
@@ -1484,9 +1545,11 @@ function validateStep(step) {
     }
     if (step === 2) {
         const inst = document.getElementById('inst_name');
+        const appUrl = document.getElementById('app_url');
         const email = document.getElementById('admin_email');
         const pass = document.getElementById('admin_pass');
         if (!inst.value.trim()) { inst.focus(); return false; }
+        if (!appUrl.value.trim() || !appUrl.checkValidity()) { appUrl.focus(); return false; }
         if (!email.value.trim() || !email.checkValidity()) { email.focus(); return false; }
         if (!pass.value || pass.value.length < 6) { 
             alert('Admin password must be at least 6 characters.');
@@ -1519,6 +1582,10 @@ function togglePass(inputId, iconId) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    const appUrl = document.getElementById('app_url');
+    if (appUrl && !appUrl.value) {
+        appUrl.value = window.location.origin + window.location.pathname.replace(/\/install\/?(?:index\.php)?$/, '');
+    }
     loadDraft();
 
     document.querySelectorAll('input').forEach(inp => {

@@ -14,7 +14,7 @@ $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 $isAjax = isset($_GET['ajax']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 $role = $_SESSION['role'] ?? '';
-$canManage = checkPermission('students') || in_array($role, ['admin', 'institution_admin', 'super_admin'], true);
+$canManage = checkPermission('admission_locations') || checkPermission('students') || in_array($role, ['admin', 'super_admin'], true);
 
 if (!$canManage) {
     http_response_code(403);
@@ -46,6 +46,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = (string)($_POST['action'] ?? '');
         if ($action === 'add_location') {
             $result = $service->create($_POST);
+            $message = $result['message'];
+            $messageType = $result['ok'] ? 'success' : 'danger';
+        } elseif ($action === 'edit_location') {
+            $result = $service->update((int)($_POST['id'] ?? 0), $_POST);
             $message = $result['message'];
             $messageType = $result['ok'] ? 'success' : 'danger';
         } elseif ($action === 'toggle_location') {

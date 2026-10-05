@@ -8,6 +8,7 @@ include('../connection/db_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 require_once('../includes/email_service.php');
+require_once('../includes/security.php');
 require_once('../includes/AuthService.php');
 
 $authService  = new AuthService($conn);
@@ -15,8 +16,8 @@ $appBase      = getAppBaseUrl();
 $message      = "";
 $message_type = "";
 
-if (isset($_GET['email'])) {
-    $email = trim($_GET['email']);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['email']) && verifyCSRFToken()) {
+    $email = trim((string)$_POST['email']);
     $resendResult = $authService->resendVerificationLink($email);
 
     $message      = $resendResult['message'];

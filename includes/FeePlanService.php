@@ -12,6 +12,7 @@
  */
 
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/AcademicClassService.php';
 
 class FeePlanService {
     private mysqli $conn;
@@ -237,6 +238,15 @@ class FeePlanService {
         if (empty($name) || strlen($name) > 255) return ['status' => 'error', 'message' => 'Plan name is required (max 255 chars)'];
         if (!in_array($planType, $valid_types)) return ['status' => 'error', 'message' => 'Invalid plan type'];
         if (empty($itemLabels)) return ['status' => 'error', 'message' => 'Please add at least one fee item to this plan.'];
+
+        $appliesClass = trim((string)$appliesClass);
+        if ($appliesClass !== '') {
+            $classResolution = (new AcademicClassService($this->conn, $this->institutionId))->resolveForWrite($appliesClass);
+            if (!$classResolution['valid']) return ['status' => 'error', 'message' => $classResolution['message']];
+            $appliesClass = $classResolution['class_name'];
+        } else {
+            $appliesClass = null;
+        }
 
         if ($shortCode !== null) {
             $codeCheck = $this->conn->prepare("SELECT id FROM fee_plans WHERE institution_id = ? AND short_code = ? AND id <> ? LIMIT 1");
