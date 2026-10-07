@@ -45,6 +45,10 @@ try {
     };
 
     $deleteVoucher = $makeVoucher('DELETE');
+    afv_assert(
+        ($deleteVoucher['voucher_no'] ?? '') === 'AF-' . str_pad((string)$deleteVoucher['id'], 5, '0', STR_PAD_LEFT),
+        'New admission form voucher uses the short AF-number format'
+    );
     $deleteRes = $service->deleteUnpaid((int)$deleteVoucher['id'], $email);
     afv_assert(($deleteRes['status'] ?? '') === 'success', 'Unused unpaid voucher can be deleted');
     $gone = (int)($conn->query("SELECT COUNT(*) AS c FROM admission_form_vouchers WHERE id = " . (int)$deleteVoucher['id'])->fetch_assoc()['c'] ?? 1);
@@ -110,6 +114,7 @@ try {
     }
     $safePrefix = $conn->real_escape_string('%' . $prefix . '%');
     $conn->query("DELETE FROM admin_logs WHERE institution_id = {$institutionId} AND details LIKE '{$safePrefix}'");
+    $conn->query("DELETE FROM audit_events WHERE institution_id = {$institutionId} AND (details LIKE '{$safePrefix}' OR summary LIKE '{$safePrefix}')");
     $candidateEmail = $conn->real_escape_string('dev_test_correction_' . strtolower($prefix) . '@example.invalid');
     $conn->query("DELETE FROM email_queue WHERE institution_id = {$institutionId} AND recipient = '{$candidateEmail}'");
     $conn->query("DELETE FROM email_logs WHERE institution_id = {$institutionId} AND recipient = '{$candidateEmail}'");

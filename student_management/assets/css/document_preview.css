@@ -463,6 +463,34 @@ body.doc-preview-body {
     white-space: nowrap;
 }
 
+/* Audit PDF is a readable operational report; CSV retains the full forensic schema. */
+.preview-source-audit_logs .doc-scale-wrapper {
+    max-width: 1380px;
+}
+
+.preview-source-audit_logs .invoice-report-table th,
+.preview-source-audit_logs .invoice-report-table td {
+    hyphens: none;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+.preview-source-audit_logs .invoice-report-table .col-narrow { width: 3.5%; }
+.preview-source-audit_logs .invoice-report-table .col-event_id { width: 6%; }
+.preview-source-audit_logs .invoice-report-table .col-timestamp { width: 10%; }
+.preview-source-audit_logs .invoice-report-table .col-integrity_status { width: 10%; }
+.preview-source-audit_logs .invoice-report-table .col-actor_context { width: 17%; }
+.preview-source-audit_logs .invoice-report-table .col-action_outcome { width: 13%; }
+.preview-source-audit_logs .invoice-report-table .col-scope_context { width: 15%; }
+.preview-source-audit_logs .invoice-report-table .col-summary { width: 19%; }
+.preview-source-audit_logs .invoice-report-table .col-ip_address { width: 6.5%; }
+
+.preview-source-audit_logs .invoice-report-table .col-event_id,
+.preview-source-audit_logs .invoice-report-table .col-timestamp,
+.preview-source-audit_logs .invoice-report-table .col-ip_address {
+    white-space: nowrap;
+}
+
 .report-empty {
     color: var(--preview-muted);
     padding: 28px !important;

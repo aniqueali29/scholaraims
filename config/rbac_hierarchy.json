@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "bundles": {
+    "staff_core": {
+      "label": "Core Staff Access",
+      "permissions": ["dashboard_faculty", "students", "attendance"]
+    },
+    "hod_standard": {
+      "label": "Department HOD",
+      "includes": ["staff_core"],
+      "permissions": ["attendance_records", "performance", "manage_classes", "subjects", "timetable"],
+      "scope_requirements": ["active_staff_account", "assigned_department", "assigned_programs_only"]
+    },
+    "accounts_operations": {
+      "label": "Accounts Operations",
+      "permissions": ["dashboard_finance", "finance", "fee_management", "expense_management", "fee_invoices", "fee_reports", "accounting_daybook", "finance_help", "payroll"],
+      "scope_requirements": ["active_staff_account", "finance_authorization"]
+    },
+    "accounts_full": {
+      "label": "Complete Accounts and Finance",
+      "includes": ["accounts_operations"],
+      "permissions": ["finance_settings", "approve_fee_exemption"],
+      "scope_requirements": ["active_staff_account", "finance_hod_or_super_admin_approval"]
+    },
+    "admissions_operations": {
+      "label": "Admissions Operations",
+      "permissions": ["dashboard_admissions", "students", "registration_records", "admission_intake", "issue_admission_form_voucher", "admission_collect_fees", "admission_reports", "admission_locations", "admission_lifecycle", "view_lifecycle_history"],
+      "scope_requirements": ["active_staff_account", "admissions_authorization"]
+    },
+    "admissions_full": {
+      "label": "Complete Admissions Management",
+      "includes": ["admissions_operations"],
+      "permissions": ["delete_admission_form_voucher", "override_seat_capacity", "freeze_admission", "resume_admission", "cancel_admission", "dropout_student", "readmit_student", "transfer_student", "issue_refund"],
+      "scope_requirements": ["active_staff_account", "admissions_hod_or_super_admin_approval"]
+    }
+  },
+  "roles": {
+    "admin": {
+      "name": "Admin",
+      "default_designation": "Administrator",
+      "all_permissions": true
+    },
+    "principal": {
+      "name": "Principal",
+      "default_designation": "Principal",
+      "all_permissions": true
+    },
+    "teacher": {
+      "name": "Teacher",
+      "default_designation": "Teacher / Lecturer",
+      "permissions": ["dashboard_faculty", "students", "attendance", "homework", "performance", "online_classes", "quizzes"]
+    },
+    "staff": {
+      "name": "Staff",
+      "default_designation": "Office Staff",
+      "bundles": ["staff_core"]
+    },
+    "hod": {
+      "name": "HOD",
+      "default_designation": "Head of Department",
+      "bundles": ["hod_standard"]
+    },
+    "coordinator": {
+      "name": "Coordinator",
+      "default_designation": "Program Coordinator",
+      "includes_roles": ["staff"],
+      "permissions": ["timetable", "timetable_manage", "subjects"]
+    },
+    "accountant": {
+      "name": "Accountant",
+      "default_designation": "Accountant",
+      "bundles": ["accounts_operations"]
+    },
+    "finance_hod": {
+      "name": "Head of Finance",
+      "default_designation": "Head of Finance",
+      "bundles": ["accounts_full"]
+    },
+    "operator": {
+      "name": "Operator",
+      "default_designation": "Data Entry Operator",
+      "permissions": ["dashboard_admissions", "students", "registration_records"]
+    },
+    "admission_officer": {
+      "name": "Admissions Officer",
+      "default_designation": "Admissions Officer",
+      "bundles": ["admissions_operations"]
+    },
+    "admissions_hod": {
+      "name": "Head of Admissions",
+      "default_designation": "Head of Admissions",
+      "bundles": ["admissions_full"]
+    }
+  }
+}

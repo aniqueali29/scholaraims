@@ -1,0 +1,1142 @@
+<?php
+
+require_once __DIR__ . '/AuditEventService.php';
+require_once __DIR__ . '/AdmissionPaymentGateService.php';
+require_once __DIR__ . '/FeeConcessionService.php';
+require_once __DIR__ . '/RolePermissionCatalog.php';
+
+final class FeeExemptionService {
+    public function __construct(
+        private mysqli $conn,
+        private int $institutionId,
+        private ?int $activeSessionId = null
+    ) {}
+
+    /**
+     * Resolves active staff members in the same institution who possess approve_fee_exemption,
+     * excluding the specified requesting user to enforce separation of duties.
+     */
+    public function getEligibleApprovers(int $excludeUserId = 0): array {
+        $customRolePerms = [];
+        $roleStmt = $this->conn->prepare("SELECT role_slug, permissions FROM roles WHERE institution_id = ?");
+        if ($roleStmt) {
+            $roleStmt->bind_param('i', $this->institutionId);
+            $roleStmt->execute();
+            $roleResult = $roleStmt->get_result();
+            while ($role = $roleResult->fetch_assoc()) {
+                $customRolePerms[strtolower(trim((string)$role['role_slug']))] = array_values(
+                    array_filter(array_map('trim', explode(',', (string)$role['permissions'])))
+                );
+            }
+            $roleStmt->close();
+        }
+
+        $eligibleRoleSlugs = [];
+        foreach (RolePermissionCatalog::systemRoles() as $slug => $definition) {
+            $permissions = array_values(array_filter(array_map('trim', explode(',', (string)$definition['perms']))));
+            if (RolePermissionCatalog::hasPermission($permissions, 'approve_fee_exemption')) {
+                $eligibleRoleSlugs[] = strtolower(trim((string)$slug));
+            }
+        }
+        foreach ($customRolePerms as $slug => $permissions) {
+            if (RolePermissionCatalog::hasPermission($permissions, 'approve_fee_exemption')) {
+                $eligibleRoleSlugs[] = $slug;
+            }
+        }
+        $eligibleRoleSlugs = array_values(array_unique($eligibleRoleSlugs));
+
+        // SQL narrows the candidate set; canonical RBAC resolution below remains authoritative.
+        $sql = "SELECT u.id, u.name, u.email, u.role, u.designation, u.permissions
+            FROM users u
+            WHERE u.institution_id = ? AND u.staff_status = 'active' AND u.blocked = 0";
+        $types = 'i';
+        $params = [$this->institutionId];
+        if ($excludeUserId > 0) {
+            $sql .= " AND u.id <> ?";
+            $types .= 'i';
+            $params[] = $excludeUserId;
+        }
+        $permissionOverrideSql = "u.permissions IS NOT NULL
+            AND u.permissions REGEXP '(^|,)[[:space:]]*(all|approve_fee_exemption)[[:space:]]*(,|$)'";
+        if (!empty($eligibleRoleSlugs)) {
+            $rolePlaceholders = implode(',', array_fill(0, count($eligibleRoleSlugs), '?'));
+            $sql .= " AND (({$permissionOverrideSql}) OR (u.permissions IS NULL AND LOWER(TRIM(u.role)) IN ({$rolePlaceholders})))";
+            $types .= str_repeat('s', count($eligibleRoleSlugs));
+            array_push($params, ...$eligibleRoleSlugs);
+        } else {
+            $sql .= " AND ({$permissionOverrideSql})";
+        }
+        $sql .= " ORDER BY u.name ASC";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $users = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $eligible = [];
+        foreach ($users as $user) {
+            $effectivePerms = RolePermissionCatalog::resolveEffectivePermissions(
+                $this->conn,
+                $this->institutionId,
+                (string)($user['role'] ?? ''),
+                $user['permissions'] !== null ? (string)$user['permissions'] : null,
+                $customRolePerms
+            );
+
+            if (RolePermissionCatalog::hasPermission($effectivePerms, 'approve_fee_exemption')) {
+                $eligible[] = [
+                    'id' => (int)$user['id'],
+                    'name' => (string)$user['name'],
+                    'email' => (string)$user['email'],
+                    'role' => (string)$user['role'],
+                    'designation' => (string)($user['designation'] ?? ''),
+                    'display_label' => (string)$user['name'] . (!empty($user['designation']) ? ' (' . $user['designation'] . ')' : ''),
+                ];
+            }
+        }
+
+        return $eligible;
+    }
+
+    private ?array $cachedEligibleApproverIds = null;
+    private ?array $cachedEligiblePendingAssigneeIds = null;
+
+    /**
+     * Resolves all eligible approver user IDs for the current institution.
+     */
+    public function getEligibleApproverIds(bool $fresh = false): array {
+        if ($fresh || $this->cachedEligibleApproverIds === null) {
+            $eligible = $this->getEligibleApprovers(0);
+            $this->cachedEligibleApproverIds = array_map(static fn(array $u): int => (int)$u['id'], $eligible);
+        }
+        return $this->cachedEligibleApproverIds;
+    }
+
+    /**
+     * Resolve only users currently attached to pending requests.
+     *
+     * Inbox queries need to know whether existing assignments are still valid; they do
+     * not need to scan every staff account in the institution. Keeping this candidate
+     * set narrow avoids loading and resolving thousands of unrelated users on each page.
+     */
+    private function getEligiblePendingAssigneeIds(bool $fresh = false): array {
+        if (!$fresh && $this->cachedEligiblePendingAssigneeIds !== null) {
+            return $this->cachedEligiblePendingAssigneeIds;
+        }
+
+        $stmt = $this->conn->prepare("SELECT DISTINCT u.id, u.role, u.permissions
+            FROM fee_exemption_assignees fea
+            INNER JOIN fee_exemptions fe
+                ON fe.id = fea.exemption_id
+               AND fe.institution_id = fea.institution_id
+               AND fe.status = 'pending'
+            INNER JOIN users u
+                ON u.id = fea.approver_user_id
+               AND u.institution_id = fea.institution_id
+            WHERE fea.institution_id = ?
+              AND fea.assignment_status = 'pending'
+              AND u.staff_status = 'active'
+              AND u.blocked = 0");
+        if (!$stmt) {
+            return $this->cachedEligiblePendingAssigneeIds = [];
+        }
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $users = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        if (empty($users)) {
+            return $this->cachedEligiblePendingAssigneeIds = [];
+        }
+
+        $customRolePerms = [];
+        $roleStmt = $this->conn->prepare("SELECT role_slug, permissions FROM roles WHERE institution_id = ?");
+        if ($roleStmt) {
+            $roleStmt->bind_param('i', $this->institutionId);
+            $roleStmt->execute();
+            $roleResult = $roleStmt->get_result();
+            while ($role = $roleResult->fetch_assoc()) {
+                $customRolePerms[strtolower(trim((string)$role['role_slug']))] = array_values(
+                    array_filter(array_map('trim', explode(',', (string)$role['permissions'])))
+                );
+            }
+            $roleStmt->close();
+        }
+
+        $eligibleIds = [];
+        foreach ($users as $user) {
+            $effectivePermissions = RolePermissionCatalog::resolveEffectivePermissions(
+                $this->conn,
+                $this->institutionId,
+                (string)($user['role'] ?? ''),
+                $user['permissions'] !== null ? (string)$user['permissions'] : null,
+                $customRolePerms
+            );
+            if (RolePermissionCatalog::hasPermission($effectivePermissions, 'approve_fee_exemption')) {
+                $eligibleIds[] = (int)$user['id'];
+            }
+        }
+
+        return $this->cachedEligiblePendingAssigneeIds = $eligibleIds;
+    }
+
+    /**
+     * Shared SQL subquery for counting valid active pending approvers for a given fee_exemptions alias.
+     *
+     * A valid active pending approver must:
+     * - have assignment_status = 'pending';
+     * - belong to the same institution;
+     * - reference an active, non-blocked user;
+     * - still possess approve_fee_exemption through canonical RBAC resolution.
+     */
+    private function getValidPendingApproverCountSql(string $feAlias = 'fe'): string {
+        $eligibleIds = $this->getEligiblePendingAssigneeIds();
+        if (empty($eligibleIds)) {
+            return "0";
+        }
+        $idList = implode(',', array_map('intval', $eligibleIds));
+        return "(SELECT COUNT(*) FROM fee_exemption_assignees fea
+                 WHERE fea.exemption_id = {$feAlias}.id
+                   AND fea.institution_id = {$feAlias}.institution_id
+                   AND fea.assignment_status = 'pending'
+                   AND fea.approver_user_id IN ({$idList}))";
+    }
+
+    /**
+     * Shared SQL condition checking if a concession request has zero valid active pending approvers.
+     */
+    private function getAssignmentRequiredConditionSql(string $feAlias = 'fe'): string {
+        $subquery = $this->getValidPendingApproverCountSql($feAlias);
+        return "{$subquery} = 0";
+    }
+
+    /**
+     * Checks whether a concession request currently has zero valid active pending approvers.
+     */
+    public function isAssignmentRequired(int $exemptionId): bool {
+        if ($exemptionId <= 0) return false;
+        $arCondition = $this->getAssignmentRequiredConditionSql('fe');
+        $stmt = $this->conn->prepare("SELECT 1 FROM fee_exemptions fe WHERE fe.id = ? AND fe.institution_id = ? AND fe.status = 'pending' AND {$arCondition} LIMIT 1");
+        if (!$stmt) return false;
+        $stmt->bind_param('ii', $exemptionId, $this->institutionId);
+        $stmt->execute();
+        $isAr = (bool)$stmt->get_result()->fetch_row();
+        $stmt->close();
+        return $isAr;
+    }
+
+    /**
+     * Server-side revalidation of submitted approver user IDs. Never trusts submitted values.
+     */
+    public function validateApprovers(array $approverUserIds, int $excludeUserId): array {
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $approverUserIds), static fn(int $id): bool => $id > 0)));
+        if (empty($cleanIds)) {
+            throw new DomainException('At least one eligible approver must be selected.');
+        }
+
+        $eligibleMap = [];
+        foreach ($this->getEligibleApprovers($excludeUserId) as $app) {
+            $eligibleMap[(int)$app['id']] = $app;
+        }
+
+        $validated = [];
+        foreach ($cleanIds as $id) {
+            if ($id === $excludeUserId) {
+                throw new DomainException('Requesters cannot assign approval to themselves.');
+            }
+            if (!isset($eligibleMap[$id])) {
+                throw new DomainException("Selected approver #{$id} is not eligible to approve concessions in this institution.");
+            }
+            $validated[] = $eligibleMap[$id];
+        }
+
+        return $validated;
+    }
+
+    public function request(
+        int $studentId,
+        int $admissionId,
+        int $sessionId,
+        string $concessionType,
+        string $reason,
+        string $externalReference,
+        int $actorUserId,
+        string $actorEmail,
+        bool $manageTransaction = true,
+        array $approverUserIds = []
+    ): array {
+        $reason = trim($reason);
+        $externalReference = trim($externalReference);
+        if (!in_array($concessionType, ['Quarter', 'Half', 'Full', 'Exempted'], true)) {
+            return ['status' => 'error', 'message' => 'Select a valid concession requiring approval.'];
+        }
+        if ($studentId <= 0 || $admissionId <= 0 || $sessionId <= 0) {
+            return ['status' => 'error', 'message' => 'A valid student admission and session are required.'];
+        }
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Exemption reason must be between 5 and 500 characters.'];
+        }
+        if (mb_strlen($externalReference) > 150) {
+            return ['status' => 'error', 'message' => 'External office-order reference cannot exceed 150 characters.'];
+        }
+
+        try {
+            $validatedApprovers = $this->validateApprovers($approverUserIds, $actorUserId);
+        } catch (DomainException $e) {
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        }
+
+        if ($manageTransaction) $this->conn->begin_transaction();
+        try {
+            $scope = $this->conn->prepare("SELECT sa.id FROM student_admissions sa
+                INNER JOIN students s ON s.id = sa.student_id AND s.institution_id = sa.institution_id
+                INNER JOIN academic_sessions sess ON sess.id = sa.academic_session_id AND sess.institution_id = sa.institution_id
+                WHERE sa.id = ? AND sa.student_id = ? AND sa.academic_session_id = ? AND sa.institution_id = ? FOR UPDATE");
+            if (!$scope) throw new RuntimeException('Unable to validate exemption scope.');
+            $scope->bind_param('iiii', $admissionId, $studentId, $sessionId, $this->institutionId);
+            $scope->execute();
+            $valid = (bool)$scope->get_result()->fetch_assoc();
+            $scope->close();
+            if (!$valid) throw new DomainException('The admission does not belong to this institution and session.');
+
+            $insert = $this->conn->prepare("INSERT INTO fee_exemptions
+                (institution_id, session_id, student_id, admission_id, requested_concession_type, reason, authority_reference, external_reference, requested_by_user_id)
+                VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)");
+            if (!$insert) throw new RuntimeException('Unable to prepare concession request.');
+            $requesterId = $actorUserId > 0 ? $actorUserId : null;
+            $insert->bind_param('iiiisssi', $this->institutionId, $sessionId, $studentId, $admissionId, $concessionType, $reason, $externalReference, $requesterId);
+            if (!$insert->execute()) {
+                $duplicate = $insert->errno === 1062;
+                $message = $insert->error;
+                $insert->close();
+                if ($duplicate) throw new DomainException('A concession request already exists for this student and session.');
+                throw new RuntimeException('Unable to save concession request: ' . $message);
+            }
+            $requestId = (int)$this->conn->insert_id;
+            $insert->close();
+
+            $requestNumber = 'FEX-' . date('Y') . '-' . str_pad((string)$requestId, 6, '0', STR_PAD_LEFT);
+            $numberStmt = $this->conn->prepare("UPDATE fee_exemptions SET authority_reference = ? WHERE id = ? AND institution_id = ?");
+            if (!$numberStmt) throw new RuntimeException('Unable to prepare exemption request number.');
+            $numberStmt->bind_param('sii', $requestNumber, $requestId, $this->institutionId);
+            $numberStmt->execute();
+            if ($numberStmt->affected_rows !== 1) throw new RuntimeException('Unable to assign exemption request number.');
+            $numberStmt->close();
+
+            // Insert targeted assignees
+            $assigneeStmt = $this->conn->prepare("INSERT INTO fee_exemption_assignees
+                (institution_id, exemption_id, approver_user_id, assigned_by_user_id, assignment_status, assigned_at)
+                VALUES (?, ?, ?, ?, 'pending', NOW())");
+            if (!$assigneeStmt) throw new RuntimeException('Unable to prepare assignee record.');
+
+            foreach ($validatedApprovers as $approver) {
+                $appUserId = (int)$approver['id'];
+                $assigneeStmt->bind_param('iiii', $this->institutionId, $requestId, $appUserId, $requesterId);
+                if (!$assigneeStmt->execute()) {
+                    $err = $assigneeStmt->error;
+                    $assigneeStmt->close();
+                    throw new RuntimeException('Unable to assign approver: ' . $err);
+                }
+            }
+            $assigneeStmt->close();
+
+            $approverNames = array_column($validatedApprovers, 'name');
+            $approverIds = array_column($validatedApprovers, 'id');
+
+            $this->recordAudit('FEE_EXEMPTION_REQUESTED', $requestId, $studentId, $actorUserId, $actorEmail,
+                'Fee concession requested and awaiting authority approval.', [
+                    'session_id' => $sessionId,
+                    'admission_id' => $admissionId,
+                    'requested_concession_type' => $concessionType,
+                    'request_number' => $requestNumber,
+                    'external_reference' => $externalReference,
+                ]);
+
+            $this->recordAudit('FEE_EXEMPTION_APPROVERS_ASSIGNED', $requestId, $studentId, $actorUserId, $actorEmail,
+                'Fee concession approval assigned to: ' . implode(', ', $approverNames) . '.', [
+                    'session_id' => $sessionId,
+                    'admission_id' => $admissionId,
+                    'request_number' => $requestNumber,
+                    'requested_concession_type' => $concessionType,
+                    'assigned_approver_ids' => $approverIds,
+                    'assigned_approver_names' => $approverNames,
+                ]);
+
+            if ($manageTransaction) $this->conn->commit();
+
+            return [
+                'status' => 'success',
+                'message' => $concessionType . ' concession request ' . $requestNumber . ' submitted. Pending approval from: ' . implode(', ', $approverNames),
+                'exemption_id' => $requestId,
+                'request_number' => $requestNumber,
+                'assigned_approvers' => $validatedApprovers,
+                'approver_names' => $approverNames,
+            ];
+        } catch (Throwable $e) {
+            if ($manageTransaction) $this->conn->rollback();
+            if (!$manageTransaction) throw $e;
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to submit the fee concession request.'];
+        }
+    }
+
+    public function list(array $filters = []): array {
+        $status = strtolower(trim((string)($filters['status'] ?? 'all')));
+        $where = ['fe.institution_id = ?'];
+        $types = 'i';
+        $params = [$this->institutionId];
+        if ($this->activeSessionId) {
+            $where[] = 'fe.session_id = ?';
+            $types .= 'i';
+            $params[] = $this->activeSessionId;
+        }
+        if (in_array($status, ['pending', 'approved', 'rejected'], true)) {
+            $where[] = 'fe.status = ?';
+            $types .= 's';
+            $params[] = $status;
+        }
+        $stmt = $this->conn->prepare("SELECT fe.*, s.name AS student_name, s.roll_no,
+                sess.session_name, ru.name AS requested_by_name, au.name AS approved_by_name,
+                ju.name AS rejected_by_name,
+                (SELECT GROUP_CONCAT(u.name ORDER BY u.name SEPARATOR ', ')
+                 FROM fee_exemption_assignees fea
+                 INNER JOIN users u ON u.id = fea.approver_user_id AND u.institution_id = fea.institution_id
+                 WHERE fea.exemption_id = fe.id AND fea.institution_id = fe.institution_id
+                ) AS assigned_approver_names,
+                {$this->getValidPendingApproverCountSql('fe')} AS assignee_count
+            FROM fee_exemptions fe
+            INNER JOIN students s ON s.id = fe.student_id AND s.institution_id = fe.institution_id
+            INNER JOIN academic_sessions sess ON sess.id = fe.session_id AND sess.institution_id = fe.institution_id
+            LEFT JOIN users ru ON ru.id = fe.requested_by_user_id AND ru.institution_id = fe.institution_id
+            LEFT JOIN users au ON au.id = fe.approved_by_user_id AND au.institution_id = fe.institution_id
+            LEFT JOIN users ju ON ju.id = fe.rejected_by_user_id AND ju.institution_id = fe.institution_id
+            WHERE " . implode(' AND ', $where) . " ORDER BY (fe.status = 'pending') DESC, fe.requested_at DESC LIMIT 250");
+        if (!$stmt) return [];
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    /**
+     * Loads requests assigned to the logged-in user for the "My Approvals" inbox.
+     * Accessible without Finance module permissions.
+     */
+    public function getMyApprovals(int $userId, array $filters = [], bool $canManageAssignments = false): array {
+        if ($userId <= 0) return [];
+        $tab = strtolower(trim((string)($filters['tab'] ?? 'pending')));
+        $search = trim((string)($filters['q'] ?? ''));
+
+        if ($tab === 'assignment_required') {
+            if (!$canManageAssignments) return [];
+            $where = [
+                'fe.institution_id = ?',
+                "fe.status = 'pending'",
+                $this->getAssignmentRequiredConditionSql('fe'),
+                "(fe.requested_by_user_id IS NULL OR fe.requested_by_user_id != ?)"
+            ];
+            $types = 'ii';
+            $params = [$this->institutionId, $userId];
+            if ($search !== '') {
+                $where[] = "(s.name LIKE ? OR s.roll_no LIKE ? OR fe.authority_reference LIKE ? OR sa.provisional_reference LIKE ?)";
+                $types .= 'ssss';
+                $sWild = '%' . $search . '%';
+                $params[] = $sWild;
+                $params[] = $sWild;
+                $params[] = $sWild;
+                $params[] = $sWild;
+            }
+            $sql = "SELECT fe.*, 'pending' AS assignment_status, NULL AS assigned_at, NULL AS completed_at,
+                           1 AS assignment_required,
+                           s.name AS student_name, s.roll_no,
+                           sa.class_name, sa.section, sa.shift, sa.provisional_reference,
+                           sess.session_name,
+                           t.name AS technology_name,
+                           ru.name AS requested_by_name,
+                           au.name AS approved_by_name,
+                           ju.name AS rejected_by_name
+                    FROM fee_exemptions fe
+                    INNER JOIN students s ON s.id = fe.student_id AND s.institution_id = fe.institution_id
+                    INNER JOIN academic_sessions sess ON sess.id = fe.session_id AND sess.institution_id = fe.institution_id
+                    INNER JOIN student_admissions sa ON sa.id = fe.admission_id AND sa.institution_id = fe.institution_id
+                    LEFT JOIN departments d ON d.id = sa.department_id AND d.institution_id = fe.institution_id
+                    LEFT JOIN technologies t ON t.id = sa.technology_id AND t.dept_id = d.id
+                    LEFT JOIN users ru ON ru.id = fe.requested_by_user_id AND ru.institution_id = fe.institution_id
+                    LEFT JOIN users au ON au.id = fe.approved_by_user_id AND au.institution_id = fe.institution_id
+                    LEFT JOIN users ju ON ju.id = fe.rejected_by_user_id AND ju.institution_id = fe.institution_id
+                    WHERE " . implode(' AND ', $where) . "
+                    ORDER BY fe.requested_at DESC LIMIT 250";
+
+            $stmt = $this->conn->prepare($sql);
+            if (!$stmt) return [];
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            return $rows;
+        }
+
+        $where = [
+            'fe.institution_id = ?',
+            'fea.approver_user_id = ?',
+            "(
+                (fe.status = 'pending' AND fea.assignment_status = 'pending')
+                OR
+                (fe.status IN ('approved', 'rejected') AND (fea.assignment_status = 'completed' OR (fea.assignment_status = 'closed' AND fea.closure_reason = 'peer_decided')))
+            )"
+        ];
+        $types = 'ii';
+        $params = [$this->institutionId, $userId];
+
+        if ($tab === 'pending') {
+            $where[] = "fe.status = 'pending' AND fea.assignment_status = 'pending'";
+        } elseif ($tab === 'approved') {
+            $where[] = "fe.status = 'approved'";
+        } elseif ($tab === 'rejected') {
+            $where[] = "fe.status = 'rejected'";
+        }
+
+        if ($search !== '') {
+            $where[] = "(s.name LIKE ? OR s.roll_no LIKE ? OR fe.authority_reference LIKE ? OR sa.provisional_reference LIKE ?)";
+            $types .= 'ssss';
+            $sWild = '%' . $search . '%';
+            $params[] = $sWild;
+            $params[] = $sWild;
+            $params[] = $sWild;
+            $params[] = $sWild;
+        }
+
+        $sql = "SELECT fe.*, fea.assignment_status, fea.assigned_at, fea.completed_at,
+                       s.name AS student_name, s.roll_no,
+                       sa.class_name, sa.section, sa.shift, sa.provisional_reference,
+                       sess.session_name,
+                       t.name AS technology_name,
+                       ru.name AS requested_by_name,
+                       au.name AS approved_by_name,
+                       ju.name AS rejected_by_name
+                FROM fee_exemption_assignees fea
+                INNER JOIN fee_exemptions fe ON fe.id = fea.exemption_id AND fe.institution_id = fea.institution_id
+                INNER JOIN students s ON s.id = fe.student_id AND s.institution_id = fe.institution_id
+                INNER JOIN academic_sessions sess ON sess.id = fe.session_id AND sess.institution_id = fe.institution_id
+                INNER JOIN student_admissions sa ON sa.id = fe.admission_id AND sa.institution_id = fe.institution_id
+                LEFT JOIN departments d ON d.id = sa.department_id AND d.institution_id = fe.institution_id
+                LEFT JOIN technologies t ON t.id = sa.technology_id AND t.dept_id = d.id
+                LEFT JOIN users ru ON ru.id = fe.requested_by_user_id AND ru.institution_id = fe.institution_id
+                LEFT JOIN users au ON au.id = fe.approved_by_user_id AND au.institution_id = fe.institution_id
+                LEFT JOIN users ju ON ju.id = fe.rejected_by_user_id AND ju.institution_id = fe.institution_id
+                WHERE " . implode(' AND ', $where) . "
+                ORDER BY (fe.status = 'pending') DESC, fea.assigned_at DESC LIMIT 250";
+
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return [];
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    /**
+     * Status counts for the "My Approvals" inbox tabs.
+     */
+    public function getMyApprovalsCounts(int $userId, bool $canManageAssignments = false): array {
+        if ($userId <= 0) return ['pending' => 0, 'approved' => 0, 'rejected' => 0, 'total' => 0, 'assignment_required' => 0];
+
+        $stmt = $this->conn->prepare("SELECT
+            COUNT(CASE WHEN fe.status = 'pending' AND fea.assignment_status = 'pending' THEN 1 END) AS pending_count,
+            COUNT(CASE WHEN fe.status = 'approved' AND (fea.assignment_status = 'completed' OR (fea.assignment_status = 'closed' AND fea.closure_reason = 'peer_decided')) THEN 1 END) AS approved_count,
+            COUNT(CASE WHEN fe.status = 'rejected' AND (fea.assignment_status = 'completed' OR (fea.assignment_status = 'closed' AND fea.closure_reason = 'peer_decided')) THEN 1 END) AS rejected_count,
+            COUNT(CASE WHEN (fe.status = 'pending' AND fea.assignment_status = 'pending') OR (fe.status IN ('approved', 'rejected') AND (fea.assignment_status = 'completed' OR (fea.assignment_status = 'closed' AND fea.closure_reason = 'peer_decided'))) THEN 1 END) AS total_count
+        FROM fee_exemption_assignees fea
+        INNER JOIN fee_exemptions fe ON fe.id = fea.exemption_id AND fe.institution_id = fea.institution_id
+        WHERE fea.institution_id = ? AND fea.approver_user_id = ?");
+
+        if (!$stmt) return ['pending' => 0, 'approved' => 0, 'rejected' => 0, 'total' => 0, 'assignment_required' => 0];
+        $stmt->bind_param('ii', $this->institutionId, $userId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        $assignmentRequiredCount = 0;
+        if ($canManageAssignments) {
+            $arCondition = $this->getAssignmentRequiredConditionSql('fe');
+            $arStmt = $this->conn->prepare("SELECT COUNT(*) AS c
+                FROM fee_exemptions fe
+                WHERE fe.institution_id = ?
+                  AND fe.status = 'pending'
+                  AND {$arCondition}
+                  AND (fe.requested_by_user_id IS NULL OR fe.requested_by_user_id != ?)");
+            if ($arStmt) {
+                $arStmt->bind_param('ii', $this->institutionId, $userId);
+                $arStmt->execute();
+                $arRow = $arStmt->get_result()->fetch_assoc();
+                $assignmentRequiredCount = (int)($arRow['c'] ?? 0);
+                $arStmt->close();
+            }
+        }
+
+        return [
+            'pending' => (int)($row['pending_count'] ?? 0),
+            'approved' => (int)($row['approved_count'] ?? 0),
+            'rejected' => (int)($row['rejected_count'] ?? 0),
+            'total' => (int)($row['total_count'] ?? 0),
+            'assignment_required' => $assignmentRequiredCount,
+        ];
+    }
+
+    public function getCaseFile(int $exemptionId, ?int $viewingUserId = null, bool $canManageAssignments = false): ?array {
+        if ($exemptionId <= 0) return null;
+
+        $stmt = $this->conn->prepare("SELECT fe.*, s.name AS student_name, s.roll_no, s.father_name,
+                sess.session_name, sa.class_name, sa.section, sa.shift, sa.admission_type,
+                sa.roll_number AS admission_roll_number, sa.provisional_reference,
+                d.name AS department_name, t.name AS technology_name,
+                ru.name AS requested_by_name, au.name AS approved_by_name, ju.name AS rejected_by_name
+            FROM fee_exemptions fe
+            INNER JOIN students s ON s.id = fe.student_id AND s.institution_id = fe.institution_id
+            INNER JOIN academic_sessions sess ON sess.id = fe.session_id AND sess.institution_id = fe.institution_id
+            INNER JOIN student_admissions sa ON sa.id = fe.admission_id AND sa.institution_id = fe.institution_id
+            LEFT JOIN departments d ON d.id = sa.department_id AND d.institution_id = fe.institution_id
+            LEFT JOIN technologies t ON t.id = sa.technology_id AND t.dept_id = d.id
+            LEFT JOIN users ru ON ru.id = fe.requested_by_user_id AND ru.institution_id = fe.institution_id
+            LEFT JOIN users au ON au.id = fe.approved_by_user_id AND au.institution_id = fe.institution_id
+            LEFT JOIN users ju ON ju.id = fe.rejected_by_user_id AND ju.institution_id = fe.institution_id
+            WHERE fe.id = ? AND fe.institution_id = ? LIMIT 1");
+        if (!$stmt) return null;
+        $stmt->bind_param('ii', $exemptionId, $this->institutionId);
+        $stmt->execute();
+        $request = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$request) return null;
+
+        // Fetch assignees
+        $assigneeStmt = $this->conn->prepare("SELECT fea.*, u.name AS approver_name, u.email AS approver_email, u.role AS approver_role, u.designation AS approver_designation
+            FROM fee_exemption_assignees fea
+            INNER JOIN users u ON u.id = fea.approver_user_id AND u.institution_id = fea.institution_id
+            WHERE fea.exemption_id = ? AND fea.institution_id = ?
+            ORDER BY fea.id ASC");
+        $assignees = [];
+        if ($assigneeStmt) {
+            $assigneeStmt->bind_param('ii', $exemptionId, $this->institutionId);
+            $assigneeStmt->execute();
+            $assignees = $assigneeStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $assigneeStmt->close();
+        }
+
+        $assignmentRequired = false;
+        $viewDeniedReason = null;
+        $isPending = ($request['status'] === 'pending');
+
+        if ($isPending) {
+            $assignmentRequired = $this->isAssignmentRequired($exemptionId);
+        }
+
+        $assignedNames = [];
+        $eligibleIds = $this->getEligiblePendingAssigneeIds();
+        if ($isPending) {
+            foreach ($assignees as $a) {
+                if ($a['assignment_status'] === 'pending' && in_array((int)$a['approver_user_id'], $eligibleIds, true)) {
+                    $assignedNames[] = (string)$a['approver_name'];
+                }
+            }
+        } else {
+            foreach ($assignees as $a) {
+                if ($a['assignment_status'] === 'completed' || ($a['assignment_status'] === 'closed' && ($a['closure_reason'] ?? '') === 'peer_decided')) {
+                    $assignedNames[] = (string)$a['approver_name'];
+                }
+            }
+        }
+
+        if ($viewingUserId !== null && $viewingUserId > 0) {
+            if ($isPending && $viewingUserId === (int)$request['requested_by_user_id']) {
+                $viewDeniedReason = 'requester_self_decision';
+            } else {
+                $isAuthorized = false;
+                if ($isPending) {
+                    foreach ($assignees as $a) {
+                        if ((int)$a['approver_user_id'] === $viewingUserId && $a['assignment_status'] === 'pending') {
+                            $isAuthorized = true;
+                            break;
+                        }
+                    }
+                } else {
+                    foreach ($assignees as $a) {
+                        if ((int)$a['approver_user_id'] === $viewingUserId) {
+                            if ($a['assignment_status'] === 'completed') {
+                                $isAuthorized = true;
+                                break;
+                            }
+                            if ($a['assignment_status'] === 'closed' && ($a['closure_reason'] ?? '') === 'peer_decided') {
+                                $isAuthorized = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                if (!$isAuthorized && $canManageAssignments) {
+                    $isAuthorized = true;
+                }
+
+                if (!$isAuthorized) {
+                    $viewDeniedReason = 'unassigned_approver';
+                }
+            }
+        }
+
+        // Avoid loading sensitive financial details before authorization
+        if ($viewDeniedReason !== null) {
+            return [
+                'request' => $request,
+                'invoices' => [],
+                'summary' => [
+                    'gross_amount' => 0.0,
+                    'requested_discount' => 0.0,
+                    'projected_payable' => 0.0,
+                    'paid_amount' => 0.0,
+                ],
+                'assignees' => $assignees,
+                'assigned_names' => $assignedNames,
+                'assignment_required' => $assignmentRequired,
+                'view_denied_reason' => $viewDeniedReason,
+            ];
+        }
+
+        $invoiceStmt = $this->conn->prepare("SELECT i.id, i.title, i.due_date, i.total_amount, i.discount_amount,
+                i.paid_amount, i.status, i.late_fee_applied, i.late_fee_amount, fp.plan_type,
+                (SELECT COUNT(*) FROM fee_payments p WHERE p.invoice_id = i.id AND p.institution_id = i.institution_id) AS payment_count
+            FROM fee_invoices i
+            LEFT JOIN fee_plans fp ON fp.id = i.fee_plan_id AND fp.institution_id = i.institution_id
+            WHERE i.institution_id = ? AND i.student_id = ? AND i.session_id = ? AND i.status <> 'cancelled'
+            ORDER BY i.due_date, i.id");
+        if (!$invoiceStmt) return null;
+        $invoiceStmt->bind_param('iii', $this->institutionId, $request['student_id'], $request['session_id']);
+        $invoiceStmt->execute();
+        $invoices = $invoiceStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $invoiceStmt->close();
+
+        $rate = match ((string)$request['requested_concession_type']) {
+            'Quarter' => 0.25,
+            'Half' => 0.50,
+            'Full' => 0.75,
+            'Exempted' => 1.0,
+            default => 0.0,
+        };
+        $summary = ['gross_amount' => 0.0, 'requested_discount' => 0.0, 'projected_payable' => 0.0, 'paid_amount' => 0.0];
+        foreach ($invoices as &$invoice) {
+            $gross = round((float)$invoice['total_amount'] + (float)$invoice['discount_amount'], 2);
+            $isTuition = strtolower((string)($invoice['plan_type'] ?? '')) === 'tuition'
+                || str_contains(strtolower((string)$invoice['title']), 'tuition');
+            $eligible = (float)$invoice['paid_amount'] <= 0
+                && (int)$invoice['payment_count'] === 0
+                && (int)$invoice['late_fee_applied'] === 0
+                && (float)$invoice['late_fee_amount'] <= 0
+                && ((string)$request['requested_concession_type'] === 'Exempted' || $isTuition);
+            $requestedDiscount = $eligible ? round($gross * $rate, 2) : 0.0;
+            $invoice['gross_amount'] = $gross;
+            $invoice['eligible'] = $eligible;
+            $invoice['requested_discount'] = $requestedDiscount;
+            $invoice['projected_payable'] = round(max(0.0, $gross - $requestedDiscount), 2);
+            $summary['gross_amount'] += $gross;
+            $summary['requested_discount'] += $requestedDiscount;
+            $summary['projected_payable'] += $invoice['projected_payable'];
+            $summary['paid_amount'] += (float)$invoice['paid_amount'];
+        }
+        unset($invoice);
+        foreach ($summary as &$amount) $amount = round($amount, 2);
+        unset($amount);
+
+        return [
+            'request' => $request,
+            'invoices' => $invoices,
+            'summary' => $summary,
+            'assignees' => $assignees,
+            'assigned_names' => $assignedNames,
+            'assignment_required' => $assignmentRequired,
+            'view_denied_reason' => $viewDeniedReason,
+        ];
+    }
+
+    public function assignApprovers(
+        int $exemptionId,
+        array $approverUserIds,
+        int $actorUserId,
+        string $actorEmail,
+        bool $authorized
+    ): array {
+        if (!$authorized) {
+            return ['status' => 'error', 'message' => 'Staff management and concession approval permissions are required.'];
+        }
+        if ($exemptionId <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid concession request.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT fe.*, s.name AS student_name FROM fee_exemptions fe
+                INNER JOIN students s ON s.id = fe.student_id AND s.institution_id = fe.institution_id
+                WHERE fe.id = ? AND fe.institution_id = ? FOR UPDATE");
+            if (!$stmt) throw new RuntimeException('Unable to lock exemption request.');
+            $stmt->bind_param('ii', $exemptionId, $this->institutionId);
+            $stmt->execute();
+            $request = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$request) throw new DomainException('Concession request not found.');
+            if ($request['status'] !== 'pending') {
+                throw new DomainException('Only pending concession requests can have approvers assigned or reassigned.');
+            }
+
+            $requesterId = (int)$request['requested_by_user_id'];
+            if ($actorUserId > 0 && $actorUserId === $requesterId) {
+                throw new DomainException('Requesters cannot assign approvers to their own concession requests.');
+            }
+
+            // Validate the submitted approver IDs server-side, excluding the requester
+            $validatedApprovers = $this->validateApprovers($approverUserIds, $requesterId);
+            $newApproverIds = array_column($validatedApprovers, 'id');
+            $newApproverNames = array_column($validatedApprovers, 'name');
+
+            // Lock existing assignees for this exemption
+            $curStmt = $this->conn->prepare("SELECT id, approver_user_id, assignment_status FROM fee_exemption_assignees WHERE exemption_id = ? AND institution_id = ? FOR UPDATE");
+            if (!$curStmt) throw new RuntimeException('Unable to lock existing assignees.');
+            $curStmt->bind_param('ii', $exemptionId, $this->institutionId);
+            $curStmt->execute();
+            $existingAssignees = $curStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $curStmt->close();
+
+            $existingPendingIds = [];
+            foreach ($existingAssignees as $ea) {
+                if ($ea['assignment_status'] === 'pending') {
+                    $existingPendingIds[] = (int)$ea['approver_user_id'];
+                }
+            }
+
+            $isInitialAssignment = empty($existingAssignees);
+
+            // 1. Close pending assignments for users who are NOT in the new list
+            $toCloseIds = array_diff($existingPendingIds, $newApproverIds);
+            if (!empty($toCloseIds)) {
+                $inClause = implode(',', array_map('intval', $toCloseIds));
+                $closeSql = "UPDATE fee_exemption_assignees SET assignment_status = 'closed', closure_reason = 'reassigned', completed_at = NOW() WHERE exemption_id = ? AND institution_id = ? AND approver_user_id IN ({$inClause}) AND assignment_status = 'pending'";
+                $closeStmt = $this->conn->prepare($closeSql);
+                if (!$closeStmt) throw new RuntimeException('Unable to prepare closing removed assignees.');
+                $closeStmt->bind_param('ii', $exemptionId, $this->institutionId);
+                $closeStmt->execute();
+                $closeStmt->close();
+            }
+
+            // 2. Add or reactivate new assignments
+            $actorIdParam = $actorUserId > 0 ? $actorUserId : null;
+            $insStmt = $this->conn->prepare("INSERT INTO fee_exemption_assignees
+                (institution_id, exemption_id, approver_user_id, assigned_by_user_id, assignment_status, closure_reason, assigned_at, completed_at)
+                VALUES (?, ?, ?, ?, 'pending', NULL, NOW(), NULL)
+                ON DUPLICATE KEY UPDATE assignment_status = 'pending', closure_reason = NULL, assigned_by_user_id = VALUES(assigned_by_user_id), assigned_at = NOW(), completed_at = NULL");
+            if (!$insStmt) throw new RuntimeException('Unable to prepare assignee insertion.');
+
+            foreach ($newApproverIds as $newUid) {
+                $insStmt->bind_param('iiii', $this->institutionId, $exemptionId, $newUid, $actorIdParam);
+                if (!$insStmt->execute()) {
+                    throw new RuntimeException('Unable to save assignee #' . $newUid . ': ' . $insStmt->error);
+                }
+            }
+            $insStmt->close();
+
+            // Record canonical audit event
+            $actionCode = $isInitialAssignment ? 'FEE_EXEMPTION_APPROVERS_ASSIGNED' : 'FEE_EXEMPTION_APPROVERS_REASSIGNED';
+            $summaryText = $isInitialAssignment
+                ? 'Fee concession approvers assigned for pending request.'
+                : 'Fee concession approvers reassigned by administrator.';
+
+            $this->recordAudit($actionCode, $exemptionId, (int)$request['student_id'], $actorUserId, $actorEmail,
+                $summaryText, [
+                    'exemption_id' => $exemptionId,
+                    'student_id' => (int)$request['student_id'],
+                    'request_number' => (string)$request['authority_reference'],
+                    'assigned_approver_ids' => $newApproverIds,
+                    'assigned_approver_names' => $newApproverNames,
+                    'assigned_by_user_id' => $actorUserId,
+                    'previous_assignee_count' => count($existingAssignees),
+                ]);
+
+            $this->conn->commit();
+            $this->cachedEligibleApproverIds = null;
+            return [
+                'status' => 'success',
+                'message' => 'Approvers successfully ' . ($isInitialAssignment ? 'assigned.' : 'reassigned.'),
+                'approver_names' => $newApproverNames,
+            ];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to update approver assignments.'];
+        }
+    }
+
+    public function approve(int $exemptionId, int $actorUserId, string $actorEmail, bool $authorized): array {
+        if (!$authorized) {
+            $this->recordDecisionDenied($exemptionId, 0, $actorUserId, $actorEmail, 'missing_permission', 'Approve Fee Concession permission is required.');
+            return ['status' => 'error', 'message' => 'Approve Fee Concession permission is required.'];
+        }
+        return $this->decide($exemptionId, 'approved', '', $actorUserId, $actorEmail);
+    }
+
+    public function reject(int $exemptionId, string $reason, int $actorUserId, string $actorEmail, bool $authorized): array {
+        if (!$authorized) {
+            $this->recordDecisionDenied($exemptionId, 0, $actorUserId, $actorEmail, 'missing_permission', 'Approve Fee Concession permission is required.');
+            return ['status' => 'error', 'message' => 'Approve Fee Concession permission is required.'];
+        }
+        $reason = trim($reason);
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Rejection reason must be between 5 and 500 characters.'];
+        }
+        return $this->decide($exemptionId, 'rejected', $reason, $actorUserId, $actorEmail);
+    }
+
+    private function decide(int $exemptionId, string $decision, string $rejectionReason, int $actorUserId, string $actorEmail): array {
+        if ($exemptionId <= 0) return ['status' => 'error', 'message' => 'Invalid concession request.'];
+        $denial = null;
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT fe.*, s.name AS student_name FROM fee_exemptions fe
+                INNER JOIN students s ON s.id = fe.student_id AND s.institution_id = fe.institution_id
+                WHERE fe.id = ? AND fe.institution_id = ? FOR UPDATE");
+            if (!$stmt) throw new RuntimeException('Unable to lock exemption request.');
+            $stmt->bind_param('ii', $exemptionId, $this->institutionId);
+            $stmt->execute();
+            $request = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$request) throw new DomainException('Concession request not found.');
+            if ($request['status'] !== 'pending') throw new DomainException('This concession request has already been decided.');
+
+            $studentId = (int)$request['student_id'];
+
+            // Separation of duties: Requester cannot decide own request
+            if ($actorUserId > 0 && $actorUserId === (int)$request['requested_by_user_id']) {
+                $denial = [
+                    'exemption_id' => $exemptionId,
+                    'student_id' => $studentId,
+                    'actor_user_id' => $actorUserId,
+                    'actor_email' => $actorEmail,
+                    'reason' => 'requester_self_decision',
+                    'summary' => 'Requester attempted to decide own concession request.',
+                ];
+                throw new DomainException('Requesters cannot approve or reject their own concession requests.');
+            }
+
+            // Lock assignees for this request
+            $assigneesStmt = $this->conn->prepare("SELECT id, approver_user_id, assignment_status FROM fee_exemption_assignees WHERE exemption_id = ? AND institution_id = ? FOR UPDATE");
+            if (!$assigneesStmt) throw new RuntimeException('Unable to lock exemption assignees.');
+            $assigneesStmt->bind_param('ii', $exemptionId, $this->institutionId);
+            $assigneesStmt->execute();
+            $assignees = $assigneesStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $assigneesStmt->close();
+
+            // Backward-compatibility: Pending requests without assignees fail closed
+            if (empty($assignees)) {
+                $denial = [
+                    'exemption_id' => $exemptionId,
+                    'student_id' => $studentId,
+                    'actor_user_id' => $actorUserId,
+                    'actor_email' => $actorEmail,
+                    'reason' => 'no_assignees',
+                    'summary' => 'Concession request has no assigned approvers.',
+                ];
+                throw new DomainException('This pending concession request has no assigned approvers. Targeted staff assignment is required.');
+            }
+
+            // User must be an assigned approver with assignment_status = 'pending'
+            $myAssignment = null;
+            foreach ($assignees as $a) {
+                if ((int)$a['approver_user_id'] === $actorUserId) {
+                    $myAssignment = $a;
+                    break;
+                }
+            }
+
+            if (!$myAssignment || $myAssignment['assignment_status'] !== 'pending') {
+                $denial = [
+                    'exemption_id' => $exemptionId,
+                    'student_id' => $studentId,
+                    'actor_user_id' => $actorUserId,
+                    'actor_email' => $actorEmail,
+                    'reason' => 'unassigned_approver',
+                    'summary' => 'User is not an assigned pending approver for this concession request.',
+                ];
+                throw new DomainException('You are not an assigned approver for this concession request.');
+            }
+
+            // "First decision wins": Decider becomes 'completed', peers become 'closed'
+            $completeStmt = $this->conn->prepare("UPDATE fee_exemption_assignees SET assignment_status = 'completed', closure_reason = NULL, completed_at = NOW() WHERE id = ? AND institution_id = ?");
+            if (!$completeStmt) throw new RuntimeException('Unable to prepare assignee completion.');
+            $myAssignmentId = (int)$myAssignment['id'];
+            $completeStmt->bind_param('ii', $myAssignmentId, $this->institutionId);
+            $completeStmt->execute();
+            $completeStmt->close();
+
+            $closeOthersStmt = $this->conn->prepare("UPDATE fee_exemption_assignees SET assignment_status = 'closed', closure_reason = 'peer_decided', completed_at = NOW() WHERE exemption_id = ? AND institution_id = ? AND id <> ? AND assignment_status = 'pending'");
+            if (!$closeOthersStmt) throw new RuntimeException('Unable to prepare peer assignee closure.');
+            $closeOthersStmt->bind_param('iii', $exemptionId, $this->institutionId, $myAssignmentId);
+            $closeOthersStmt->execute();
+            $closeOthersStmt->close();
+
+            $actorId = $actorUserId > 0 ? $actorUserId : null;
+            if ($decision === 'rejected') {
+                $update = $this->conn->prepare("UPDATE fee_exemptions SET status = 'rejected', rejected_by_user_id = ?, rejection_reason = ?, rejected_at = NOW() WHERE id = ? AND institution_id = ? AND status = 'pending'");
+                $update->bind_param('isii', $actorId, $rejectionReason, $exemptionId, $this->institutionId);
+                $update->execute();
+                if ($update->affected_rows !== 1) throw new RuntimeException('The exemption request changed while it was being rejected.');
+                $update->close();
+                $this->recordAudit('FEE_EXEMPTION_REJECTED', $exemptionId, $studentId, $actorUserId, $actorEmail,
+                    'Fee concession request rejected by an authorized user.', [
+                        'requested_concession_type' => (string)$request['requested_concession_type'],
+                        'rejection_reason' => $rejectionReason,
+                    ]);
+                $this->conn->commit();
+                return ['status' => 'success', 'message' => 'Fee concession request rejected.'];
+            }
+
+            $invoiceStmt = $this->conn->prepare("SELECT i.id, i.title, i.total_amount, i.discount_amount, i.paid_amount, i.status,
+                    i.late_fee_applied, i.late_fee_amount,
+                    fp.plan_type,
+                    (SELECT COUNT(*) FROM fee_payments p WHERE p.invoice_id = i.id AND p.institution_id = i.institution_id) AS payment_count
+                FROM fee_invoices i
+                LEFT JOIN fee_plans fp ON fp.id = i.fee_plan_id AND fp.institution_id = i.institution_id
+                WHERE i.institution_id = ? AND i.student_id = ? AND i.session_id = ? AND i.status <> 'cancelled'
+                ORDER BY i.id FOR UPDATE");
+            if (!$invoiceStmt) throw new RuntimeException('Unable to lock student invoices.');
+            $invoiceStmt->bind_param('iii', $this->institutionId, $request['student_id'], $request['session_id']);
+            $invoiceStmt->execute();
+            $invoices = $invoiceStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $invoiceStmt->close();
+            if (!$invoices) throw new DomainException('No eligible session invoices were found for this student.');
+
+            $invoiceIds = [];
+            $discountTotal = 0.0;
+            $concessionType = (string)$request['requested_concession_type'];
+            $discountRate = match ($concessionType) {
+                'Quarter' => 0.25,
+                'Half' => 0.50,
+                'Full' => 0.75,
+                'Exempted' => 1.0,
+                default => throw new DomainException('The requested concession type is invalid.'),
+            };
+            $concessionService = new FeeConcessionService($this->conn, $this->institutionId);
+            foreach ($invoices as $invoice) {
+                if ((float)$invoice['paid_amount'] > 0 || (int)$invoice['payment_count'] > 0 || in_array($invoice['status'], ['paid', 'partial'], true)) {
+                    throw new DomainException('Concession cannot be approved because at least one invoice has payment activity. Use the refund or credit workflow.');
+                }
+                if ((int)$invoice['late_fee_applied'] === 1 || (float)$invoice['late_fee_amount'] > 0) {
+                    throw new DomainException('Concession cannot be approved while a late fee is applied. Remove it through the authorized finance workflow first.');
+                }
+                $isTuition = strtolower((string)($invoice['plan_type'] ?? '')) === 'tuition'
+                    || str_contains(strtolower((string)$invoice['title']), 'tuition');
+                if ($concessionType !== 'Exempted' && !$isTuition) continue;
+                $gross = round((float)$invoice['total_amount'] + (float)$invoice['discount_amount'], 2);
+                if ($gross <= 0) continue;
+                $invoiceId = (int)$invoice['id'];
+                $discount = round($gross * $discountRate, 2);
+                $net = round(max(0.0, $gross - $discount), 2);
+                $reason = $concessionType . ': ' . $request['reason'] . ' [Request: ' . $request['authority_reference'] . ']';
+                if (!empty($request['external_reference'])) $reason .= ' [Office order: ' . $request['external_reference'] . ']';
+                $invoiceStatus = $concessionType === 'Exempted' ? 'exempted' : 'unpaid';
+                $invoiceUpdate = $this->conn->prepare("UPDATE fee_invoices SET total_amount = ?, discount_amount = ?, discount_reason = ?, status = ? WHERE id = ? AND institution_id = ?");
+                $invoiceUpdate->bind_param('ddssii', $net, $discount, $reason, $invoiceStatus, $invoiceId, $this->institutionId);
+                $invoiceUpdate->execute();
+                $invoiceUpdate->close();
+                $concessionService->allocateInvoiceDiscountToItems($invoiceId, $discount);
+                $invoiceIds[] = $invoiceId;
+                $discountTotal += $discount;
+            }
+            if (!$invoiceIds) throw new DomainException('No eligible unpaid invoice amount remains for this concession.');
+
+            $admission = $this->conn->prepare("UPDATE student_admissions SET concession_type = ?, updated_by_user_id = ? WHERE id = ? AND institution_id = ?");
+            if (!$admission) throw new RuntimeException('Unable to update the approved admission concession.');
+            $admission->bind_param('siii', $concessionType, $actorId, $request['admission_id'], $this->institutionId);
+            if (!$admission->execute()) throw new RuntimeException('Unable to save the approved admission concession.');
+            $admission->close();
+
+            $update = $this->conn->prepare("UPDATE fee_exemptions SET status = 'approved', approved_by_user_id = ?, approved_at = NOW() WHERE id = ? AND institution_id = ? AND status = 'pending'");
+            $update->bind_param('iii', $actorId, $exemptionId, $this->institutionId);
+            $update->execute();
+            if ($update->affected_rows !== 1) throw new RuntimeException('The exemption request changed while it was being approved.');
+            $update->close();
+
+            (new AdmissionPaymentGateService($this->conn, $this->institutionId))->reconcile(
+                (int)$request['student_id'], $actorUserId, $actorEmail
+            );
+
+            $this->recordAudit('FEE_EXEMPTION_APPROVED', $exemptionId, $studentId, $actorUserId, $actorEmail,
+                'Fee concession approved and applied to eligible session invoices.', [
+                    'session_id' => (int)$request['session_id'],
+                    'admission_id' => (int)$request['admission_id'],
+                    'requested_concession_type' => $concessionType,
+                    'invoice_ids' => $invoiceIds,
+                    'discount_applied' => round($discountTotal, 2),
+                    'request_number' => (string)$request['authority_reference'],
+                    'external_reference' => (string)($request['external_reference'] ?? ''),
+                ]);
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => $concessionType . ' concession approved and applied.', 'invoice_ids' => $invoiceIds];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            if ($denial !== null) {
+                $this->recordDecisionDenied(
+                    (int)$denial['exemption_id'],
+                    (int)$denial['student_id'],
+                    (int)$denial['actor_user_id'],
+                    (string)$denial['actor_email'],
+                    (string)$denial['reason'],
+                    (string)$denial['summary']
+                );
+            }
+            return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to decide the fee concession request.'];
+        }
+    }
+
+    public function recordDecisionDenied(int $exemptionId, int $studentId, int $actorUserId, string $actorEmail, string $reason, string $summary): void {
+        (new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => $actorUserId > 0 ? $actorUserId : null,
+            'actor_email' => $actorEmail,
+            'action_code' => 'FEE_EXEMPTION_DECISION_DENIED',
+            'outcome' => 'denied',
+            'module' => 'fee',
+            'target_type' => 'exemption',
+            'target_id' => (string)$exemptionId,
+            'target_label' => $studentId > 0 ? 'Student #' . $studentId : 'Exemption #' . $exemptionId,
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'summary' => 'Fee concession decision denied: ' . $summary,
+            'details' => $summary,
+            'metadata' => [
+                'exemption_id' => $exemptionId,
+                'student_id' => $studentId,
+                'attempted_by_user_id' => $actorUserId,
+                'denial_reason' => $reason,
+            ],
+            'idempotency_key' => 'fee_exemption_decision_denied-' . $this->institutionId . '-' . $exemptionId . '-' . $actorUserId . '-' . microtime(true),
+        ]);
+    }
+
+    private function recordAudit(string $action, int $exemptionId, int $studentId, int $actorUserId, string $actorEmail, string $summary, array $metadata): void {
+        $ok = (new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => $actorUserId > 0 ? $actorUserId : null,
+            'actor_email' => $actorEmail,
+            'action_code' => $action,
+            'module' => 'fee',
+            'target_type' => 'exemption',
+            'target_id' => (string)$exemptionId,
+            'target_label' => 'Student #' . $studentId,
+            'severity' => $action === 'FEE_EXEMPTION_REJECTED' ? 'warning' : 'notice',
+            'retention_class' => 'critical',
+            'summary' => $summary,
+            'details' => $summary,
+            'metadata' => $metadata,
+            'idempotency_key' => strtolower($action) . '-' . $this->institutionId . '-' . $exemptionId . '-' . microtime(true),
+        ]);
+        if (!$ok) throw new RuntimeException('The exemption action was not saved because its audit event could not be recorded.');
+    }
+}

@@ -1,7 +1,9 @@
 # ScholarAIMS — Agent & Developer Instruction Guide
 
 > **MANDATORY FIRST STEP FOR AI AGENTS & DEVELOPERS:**
-> Before making architectural, security, database, licensing, or major feature changes, read the relevant project documentation referenced below.
+> Before making architectural, security, database, licensing, or major feature changes, inspect `Plan and Management of the Project/` and read the relevant project documentation referenced below.
+>
+> **Documentation location:** All new project-authored Markdown files must be created inside `Plan and Management of the Project/`. Keep only this root `AGENTS.md` bootstrap and third-party documentation beside vendored dependencies outside that folder.
 
 ---
 
@@ -10,16 +12,16 @@
 | Document | Purpose & Scope |
 | :--- | :--- |
 | **[AGENTS.md](file:///c:/xampp/htdocs/scholaraims/AGENTS.md)** | **Mandatory entry point**: Core development rules, constraints, and baseline standards. |
-| **[docs/PROJECT_CONTEXT.md](file:///c:/xampp/htdocs/scholaraims/docs/PROJECT_CONTEXT.md)** | **Architecture & System Model**: Product status, tenant isolation, services, licensing, and security baseline. |
-| **[docs/DEVELOPMENT_WORKFLOW.md](file:///c:/xampp/htdocs/scholaraims/docs/DEVELOPMENT_WORKFLOW.md)** | **Implementation Standard**: Step-by-step feature protocol, migrations, testing tiers, and reporting format. |
-| **[email_issues.md](file:///c:/xampp/htdocs/scholaraims/email_issues.md)** | **Mandatory Email Standard**: Active email issue register, centralized delivery flow, prohibited bypasses, and required tests for every email-related change. |
-| **[sms_issues.md](file:///c:/xampp/htdocs/scholaraims/sms_issues.md)** | **Mandatory SMS/WhatsApp Standard**: Active messaging issue register, centralized outbox flow, gateway security, delivery lifecycle, and required tests. |
-| **[communication_issues.md](file:///c:/xampp/htdocs/scholaraims/communication_issues.md)** | **Mandatory Unified Communication Standard**: Cross-channel authorization, privacy, lifecycle, queue, provider, monitoring, and deployment issue register with remediation guidance. |
-| **[issue.md](file:///c:/xampp/htdocs/scholaraims/issue.md)** | **Actionable Issue Tracker**: Current active bug/enhancement backlog (resolved items remain historical). |
-| **[security.md](file:///c:/xampp/htdocs/scholaraims/security.md)** | **Security Reference**: Detailed threat model, cryptographic standards, upload validation, and audit history. |
-| **[optimized.md](file:///c:/xampp/htdocs/scholaraims/optimized.md)** | **Modular Architecture Reference**: Domain service layer breakdown, database indexing, and query optimizations. |
-| **[RELEASE_CHECKLIST.md](file:///c:/xampp/htdocs/scholaraims/RELEASE_CHECKLIST.md)** | **Release Protocol**: Production packaging checklist, exclusion boundaries, and deployment verification drills. |
-| **[foxpro.md](file:///c:/xampp/htdocs/scholaraims/foxpro.md)** | **Legacy Migration Guide**: FoxPro ERP business logic extraction, formula decoding, and data migration blueprint. |
+| **[docs/PROJECT_CONTEXT.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/docs/PROJECT_CONTEXT.md)** | **Architecture & System Model**: Product status, tenant isolation, services, licensing, and security baseline. |
+| **[docs/DEVELOPMENT_WORKFLOW.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/docs/DEVELOPMENT_WORKFLOW.md)** | **Implementation Standard**: Step-by-step feature protocol, migrations, testing tiers, and reporting format. |
+| **[email_issues.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/email_issues.md)** | **Mandatory Email Standard**: Active email issue register, centralized delivery flow, prohibited bypasses, and required tests for every email-related change. |
+| **[sms_issues.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/sms_issues.md)** | **Mandatory SMS/WhatsApp Standard**: Active messaging issue register, centralized outbox flow, gateway security, delivery lifecycle, and required tests. |
+| **[communication_issues.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/communication_issues.md)** | **Mandatory Unified Communication Standard**: Cross-channel authorization, privacy, lifecycle, queue, provider, monitoring, and deployment issue register with remediation guidance. |
+| **[logs.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/logs.md)** | **Mandatory Audit & Authentication Logging Standard**: Active issue register, actor classification, DPA controls, target event schema, Audit Logs UI specification, rollout plan, and required verification matrix. |
+| **[issue.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/issue.md)** | **Actionable Issue Tracker**: Current active bug/enhancement backlog (resolved items remain historical). |
+| **[security.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/security.md)** | **Security Reference**: Detailed threat model, cryptographic standards, upload validation, and audit history. |
+| **[RELEASE_CHECKLIST.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/RELEASE_CHECKLIST.md)** | **Release Protocol**: Production packaging checklist, exclusion boundaries, and deployment verification drills. |
+| **[foxpro.md](file:///c:/xampp/htdocs/scholaraims/Plan%20and%20Management%20of%20the%20Project/foxpro.md)** | **Legacy Migration Guide**: FoxPro ERP business logic extraction, formula decoding, and data migration blueprint. |
 
 ---
 
@@ -72,6 +74,7 @@ Production Package (dist/scholaraims-v{VERSION}-production.zip)
 - **Medium features**: Feature tests + RBAC permission checks + SPA navigation regression specs.
 - **Major milestones / releases**: Full test suite (`tools/audit_modernization.php`, `tools/audit_production_readiness.php`, `tools/audit_route_security.php`, Playwright browser E2E, and fresh customer installation verification).
 - **Test Data**: Use explicit prefixes (`DEV_TEST_`, `E2E_TEST_`, `RELEASE_TEST_`) and clean up all test records during teardown. Never claim a test passed without executing it.
+- **Playwright Layout**: Keep all Playwright code and generated artifacts under root `playwright/`: specs in `playwright/specs/`, helpers in `playwright/helpers/`, screenshots in `playwright/screenshots/`, results in `playwright/test-results/`, and the HTML report in `playwright/report/`. Run Playwright commands from `playwright/`. Do not create Playwright folders under `tests/` or at repository root.
 
 ### 7. Stable Baseline Rule
 - When asked to build a new feature, do **not** restart modernization, refactor unrelated modules, or declare the project finished.
@@ -79,7 +82,7 @@ Production Package (dist/scholaraims-v{VERSION}-production.zip)
 
 ### 8. Mandatory Email Delivery Standard
 - Before adding or changing an email service, sender, template, notification, queue,
-  worker, scheduled task, or provider integration, read and follow `email_issues.md`.
+  worker, scheduled task, or provider integration, read and follow `Plan and Management of the Project/email_issues.md`.
 - All application email must use the centralized delivery policy and respect System
   Email Mode. Feature code must not call SMTP/provider transports or queue storage directly.
 - GUI-installed portals store installation email transport settings in protected global
@@ -93,7 +96,7 @@ Production Package (dist/scholaraims-v{VERSION}-production.zip)
 ### 9. Mandatory SMS and WhatsApp Delivery Standard
 - Before adding or changing an SMS/WhatsApp sender, template, queue producer, worker,
   scheduled task, gateway, callback, report, or messaging setting, read and follow
-  `sms_issues.md`.
+  `Plan and Management of the Project/sms_issues.md`.
 - All SMS and WhatsApp messages must use the centralized messaging policy and durable
   outbox. Feature code must not write `sms_queue`, call Twilio/SMS Gate directly, or
   trigger queue processing from browser workflows.
@@ -105,7 +108,7 @@ Production Package (dist/scholaraims-v{VERSION}-production.zip)
 ### 10. Mandatory Unified Communication Standard
 - Before changing any cross-channel composer, recipient search, notification, monitor,
   provider callback, queue worker, scheduler, or shared communication UI, read and follow
-  `communication_issues.md` together with the relevant channel-specific register.
+  `Plan and Management of the Project/communication_issues.md` together with the relevant channel-specific register.
 - Monitoring permissions are read-only. Sending, retrying, canceling, redacting,
   configuring credentials, and running live provider tests require separate explicit
   permissions enforced by the server.

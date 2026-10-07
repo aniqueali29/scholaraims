@@ -132,7 +132,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     try {
         $saved_id = $quizService->saveQuiz($quizData, $submitted_questions, $edit_id, $user_tech_ids, $is_restricted_role);
-        logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', $edit_id ? "QUIZ_UPDATE" : "QUIZ_CREATE", ($edit_id ? "Updated" : "Created") . " quiz ID: $saved_id");
 
         $redirectQuery = ($edit_id ? "msg=updated" : "msg=created");
         if ($isAjax) {

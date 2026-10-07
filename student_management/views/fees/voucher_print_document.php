@@ -43,12 +43,14 @@ if (!isset($vouchers)) {
 
 // 3. Resolve Document Title & Meta
 $firstVoucherData = !empty($vouchers[0]['data']) ? $vouchers[0]['data'] : ($vouchers[0] ?? []);
+$isAdmissionFormVoucher = !empty($firstVoucherData['voucher_no'])
+    && (strpos((string)$firstVoucherData['voucher_no'], 'FORM-') === 0 || strpos((string)$firstVoucherData['voucher_no'], 'AF-') === 0);
 if (empty($documentTitle)) {
     if (!empty($pageTitle)) {
         $documentTitle = $pageTitle;
     } elseif (!empty($is_bulk)) {
         $documentTitle = 'Bulk Print Challans (' . count($vouchers) . ')';
-    } elseif (!empty($firstVoucherData['voucher_no']) && strpos((string)$firstVoucherData['voucher_no'], 'FORM-') === 0) {
+    } elseif ($isAdmissionFormVoucher) {
         $documentTitle = 'Admission Form Voucher - ' . (string)$firstVoucherData['voucher_no'];
     } elseif (!empty($firstVoucherData['invoice_id'])) {
         $documentTitle = 'Bank Voucher - ' . (int)$firstVoucherData['invoice_id'];
@@ -69,7 +71,7 @@ $appShellCssVersion = function_exists('getAssetVersion') ? getAssetVersion() : (
     <title><?php echo htmlspecialchars((string)$documentTitle, ENT_QUOTES, 'UTF-8'); ?></title>
     <?php if (!empty($challan_invoice_id)): ?>
         <meta name="challan-invoice-id" content="<?php echo (int)$challan_invoice_id; ?>">
-    <?php elseif (empty($is_bulk) && !empty($firstVoucherData['invoice_id']) && (empty($firstVoucherData['voucher_no']) || strpos((string)$firstVoucherData['voucher_no'], 'FORM-') !== 0)): ?>
+    <?php elseif (empty($is_bulk) && !empty($firstVoucherData['invoice_id']) && !$isAdmissionFormVoucher): ?>
         <meta name="challan-invoice-id" content="<?php echo (int)$firstVoucherData['invoice_id']; ?>">
     <?php endif; ?>
     <base href="<?php echo htmlspecialchars($portalBaseUrl, ENT_QUOTES, 'UTF-8'); ?>">

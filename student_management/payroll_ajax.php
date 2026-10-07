@@ -38,8 +38,8 @@ if (empty($csrfToken) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSIO
 }
 
 $action = trim($_POST['action'] ?? '');
-$payrollService = new PayrollService($conn);
 $user_id = (int)$_SESSION['user_id'];
+$payrollService = new PayrollService($conn, $user_id);
 
 try {
     switch ($action) {

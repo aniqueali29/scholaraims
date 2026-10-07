@@ -135,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
             if ($action === 'add_homework') {
                 $res = $homeworkService->addHomework($hwData, $file_path, $user_tech_ids, $is_restricted_role);
                 if ($res['success']) {
-                    logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "HOMEWORK_ADD", "Assigned homework: {$res['title']} to Class {$res['class_name']}");
+
                     $message = $res['message'];
                     $messageType = 'success';
                 } else {
@@ -151,7 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                     $res = $homeworkService->updateHomework($hw_id, $hwData, $file_path, $update_file, $user_tech_ids, $is_restricted_role);
                 }
                 if ($res['success']) {
-                    logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "HOMEWORK_EDIT", "Updated homework: {$res['title']} (Class: {$res['class_name']}) (ID: $hw_id)");
+
                     $message = $res['message'];
                     $messageType = 'success';
                 } else {
@@ -167,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                     $res = $homeworkService->deleteHomework($hw_id);
                 }
                 if ($res['success']) {
-                    logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "HOMEWORK_DELETE", "Deleted homework: {$res['title']} (Class: {$res['class_name']}) (ID: $hw_id)");
+
                     $message = $res['message'];
                     $messageType = 'success';
                 } else {

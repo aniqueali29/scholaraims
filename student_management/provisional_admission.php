@@ -46,6 +46,8 @@ $voucherService = new AdmissionFormVoucherService($conn, $institutionId, $active
 $provisionalService = new ProvisionalAdmissionService($conn, $institutionId, $activeSessionId, $instTz);
 $studentService = new StudentService($conn, $institutionId, $activeSessionId, $instTz);
 $feeSettingsService = new FeeSettingsService($conn, $institutionId);
+$feeExemptionService = new FeeExemptionService($conn, $institutionId, $activeSessionId);
+$eligibleApprovers = $feeExemptionService->getEligibleApprovers($userId);
 $settings = $feeSettingsService->getFinanceSettings();
 $workflowEnabled = !empty($settings['provisional_admission_enabled']);
 $seatHoldHours = max(1, min(720, (int)($settings['provisional_seat_hold_hours'] ?? 72)));
@@ -107,6 +109,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'shift' => (string)($_POST['shift'] ?? ''),
             'admission_type' => (string)($_POST['admission_type'] ?? 'regular'),
             'concession_type' => (string)($_POST['concession_type'] ?? 'None'),
+            'exemption_reason' => (string)($_POST['exemption_reason'] ?? ''),
+            'exemption_external_reference' => (string)($_POST['exemption_external_reference'] ?? ''),
+            'approver_user_ids' => (array)($_POST['approver_user_ids'] ?? []),
             'enrollment_date' => (string)($_POST['enrollment_date'] ?? ''),
             'fee_plan_assignments' => [
                 [
@@ -126,6 +131,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ], $userEmail, $userId);
         }
         $notice = $result;
+        if (($result['status'] ?? '') === 'success' && empty($_GET['ajax'])) {
+            $_SESSION['admission_form_voucher_notice'] = $result;
+            header('Location: admission_form_vouchers.php');
+            exit;
+        }
     }
 }
 
@@ -137,6 +147,7 @@ if (!$notice && !$voucher) {
 
 $filterOptions = $studentService->getFilterOptions([], false);
 $classes = $filterOptions['classes'] ?? [];
+$classYears = $filterOptions['class_years'] ?? [];
 $classSections = $filterOptions['class_sections'] ?? [];
 $technologies = $filterOptions['technologies'] ?? [];
 $feePlans = $filterOptions['fee_plans'] ?? [];

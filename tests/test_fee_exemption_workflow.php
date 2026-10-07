@@ -1,0 +1,660 @@
+<?php
+
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/FeeExemptionService.php';
+require_once __DIR__ . '/../includes/FeeReportService.php';
+require_once __DIR__ . '/../includes/PerformanceService.php';
+
+function exemptionAssert(bool $condition, string $message): void {
+    if (!$condition) throw new RuntimeException($message);
+    echo "[PASS] {$message}\n";
+}
+
+$suffix = strtoupper(bin2hex(random_bytes(4)));
+$institutionIds = [];
+$exitCode = 0;
+
+try {
+    foreach (['Primary', 'Other'] as $label) {
+        $name = "E2E_TEST Exemption {$label} {$suffix}";
+        $email = strtolower("e2e_exemption_{$label}_{$suffix}@example.invalid");
+        $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+        $stmt->bind_param('ss', $name, $email);
+        $stmt->execute();
+        $institutionIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+    }
+    [$institutionId, $otherInstitutionId] = $institutionIds;
+
+    $sessionName = "E2E-EXEMPT-{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 1)");
+    $stmt->bind_param('iss', $institutionId, $sessionName, $sessionName);
+    $stmt->execute();
+    $sessionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $departmentName = "E2E_TEST Exemption Department {$suffix}";
+    $stmt = $conn->prepare('INSERT INTO departments (institution_id, name) VALUES (?, ?)');
+    $stmt->bind_param('is', $institutionId, $departmentName);
+    $stmt->execute();
+    $departmentId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $className = "E2E_TEST Class {$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 1, 1)");
+    $stmt->bind_param('is', $institutionId, $className);
+    $stmt->execute();
+    $stmt->close();
+
+    $customRoleSlug = "concession_cmte_{$suffix}";
+    $roleStmt = $conn->prepare("INSERT INTO roles (institution_id, role_name, role_slug, permissions) VALUES (?, 'Concession Committee', ?, 'approve_fee_exemption')");
+    $roleStmt->bind_param('is', $institutionId, $customRoleSlug);
+    $roleStmt->execute();
+    $roleStmt->close();
+
+    $password = password_hash('E2E_TEST_password', PASSWORD_DEFAULT);
+    $requesterEmail = strtolower("e2e_requester_{$suffix}@example.invalid");
+    $approverEmail = strtolower("e2e_approver_{$suffix}@example.invalid");
+    $approver2Email = strtolower("e2e_approver2_{$suffix}@example.invalid");
+    $unassignedApproverEmail = strtolower("e2e_unassigned_{$suffix}@example.invalid");
+    $inactiveApproverEmail = strtolower("e2e_inactive_{$suffix}@example.invalid");
+    $blockedApproverEmail = strtolower("e2e_blocked_{$suffix}@example.invalid");
+    $otherApproverEmail = strtolower("e2e_other_approver_{$suffix}@example.invalid");
+    $denyAllApproverEmail = strtolower("e2e_denyall_{$suffix}@example.invalid");
+    $customRoleApproverEmail = strtolower("e2e_custom_role_{$suffix}@example.invalid");
+    $adminManagerEmail = strtolower("e2e_admin_mgr_{$suffix}@example.invalid");
+    $admin2ManagerEmail = strtolower("e2e_admin_mgr2_{$suffix}@example.invalid");
+
+    $userStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, blocked, is_verified, staff_status, permissions) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)");
+
+    $usersToInsert = [
+        [$institutionId, 'E2E_TEST Admissions Requester', $requesterEmail, 'req_' . strtolower($suffix), 'admission_officer', 0, 'active', null],
+        [$institutionId, 'E2E_TEST Finance Approver', $approverEmail, 'app_' . strtolower($suffix), 'finance_hod', 0, 'active', null],
+        [$institutionId, 'E2E_TEST Secondary Approver', $approver2Email, 'app2_' . strtolower($suffix), 'teacher', 0, 'active', 'approve_fee_exemption'],
+        [$institutionId, 'E2E_TEST Unassigned Approver', $unassignedApproverEmail, 'unapp_' . strtolower($suffix), 'teacher', 0, 'active', 'approve_fee_exemption'],
+        [$institutionId, 'E2E_TEST Inactive Approver', $inactiveApproverEmail, 'inact_' . strtolower($suffix), 'finance_hod', 0, 'inactive', null],
+        [$institutionId, 'E2E_TEST Blocked Approver', $blockedApproverEmail, 'block_' . strtolower($suffix), 'finance_hod', 1, 'active', null],
+        [$otherInstitutionId, 'E2E_TEST Other Tenant Approver', $otherApproverEmail, 'other_' . strtolower($suffix), 'finance_hod', 0, 'active', null],
+        [$institutionId, 'E2E_TEST Deny-All Approver', $denyAllApproverEmail, 'deny_' . strtolower($suffix), 'finance_hod', 0, 'active', ''],
+        [$institutionId, 'E2E_TEST Custom Role Approver', $customRoleApproverEmail, 'cmte_' . strtolower($suffix), $customRoleSlug, 0, 'active', null],
+        [$institutionId, 'E2E_TEST Assignment Manager', $adminManagerEmail, 'mgr_' . strtolower($suffix), 'staff', 0, 'active', 'approve_fee_exemption,staff_management'],
+        [$institutionId, 'E2E_TEST Second Assignment Manager', $admin2ManagerEmail, 'mgr2_' . strtolower($suffix), 'staff', 0, 'active', 'approve_fee_exemption,staff_management'],
+    ];
+
+    $createdUsers = [];
+    foreach ($usersToInsert as $u) {
+        [$instId, $userName, $email, $username, $role, $blocked, $staffStatus, $perms] = $u;
+        $userStmt->bind_param('isssssiss', $instId, $userName, $email, $username, $password, $role, $blocked, $staffStatus, $perms);
+        $userStmt->execute();
+        $createdUsers[$email] = (int)$userStmt->insert_id;
+    }
+    $userStmt->close();
+
+    $requesterId = $createdUsers[$requesterEmail];
+    $approverId = $createdUsers[$approverEmail];
+    $approver2Id = $createdUsers[$approver2Email];
+    $unassignedApproverId = $createdUsers[$unassignedApproverEmail];
+    $inactiveApproverId = $createdUsers[$inactiveApproverEmail];
+    $blockedApproverId = $createdUsers[$blockedApproverEmail];
+    $otherApproverId = $createdUsers[$otherApproverEmail];
+    $denyAllApproverId = $createdUsers[$denyAllApproverEmail];
+    $customRoleApproverId = $createdUsers[$customRoleApproverEmail];
+    $adminManagerId = $createdUsers[$adminManagerEmail];
+    $admin2ManagerId = $createdUsers[$admin2ManagerEmail];
+
+    $studentName = "E2E_TEST Exempted Student {$suffix}";
+    $roll = "E2E-EX-{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, class_name) VALUES (?, ?, ?, ?, 'Other', ?)");
+    $stmt->bind_param('iisss', $institutionId, $sessionId, $roll, $studentName, $className);
+    if (!$stmt->execute()) throw new RuntimeException('Student fixture failed: ' . $stmt->error);
+    $studentId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $legacyKey = "e2e:fee-exemption:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, ?)");
+    $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $sessionId, $departmentId, $className, $legacyKey, $requesterId);
+    if (!$stmt->execute()) throw new RuntimeException('Admission fixture failed: ' . $stmt->error);
+    $admissionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $token = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, token) VALUES (?, ?, ?, 'E2E_TEST Annual Fees', CURDATE(), 60000, 0, 0, 'unpaid', ?)");
+    $stmt->bind_param('iiis', $institutionId, $sessionId, $studentId, $token);
+    $stmt->execute();
+    $invoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Annual Fees', 'tuition', 60000, 0, 0, 0)");
+    $stmt->bind_param('ii', $institutionId, $invoiceId);
+    $stmt->execute();
+    $stmt->close();
+
+    $service = new FeeExemptionService($conn, $institutionId, $sessionId);
+
+    // 1. Test eligible approvers filtering
+    $eligible = $service->getEligibleApprovers($requesterId);
+    $eligibleIds = array_column($eligible, 'id');
+    exemptionAssert(in_array($approverId, $eligibleIds, true), 'Active permitted approver is listed in eligible approvers.');
+    exemptionAssert(in_array($approver2Id, $eligibleIds, true), 'Active user with custom approve_fee_exemption permission override is listed.');
+    exemptionAssert(!in_array($requesterId, $eligibleIds, true), 'Requester is excluded from eligible approvers for separation of duties.');
+    exemptionAssert(!in_array($inactiveApproverId, $eligibleIds, true), 'Inactive staff member is excluded from eligible approvers.');
+    exemptionAssert(!in_array($blockedApproverId, $eligibleIds, true), 'Blocked staff member is excluded from eligible approvers.');
+    exemptionAssert(!in_array($otherApproverId, $eligibleIds, true), 'Staff from another institution is excluded from eligible approvers.');
+    exemptionAssert(!in_array($denyAllApproverId, $eligibleIds, true), 'User with explicit empty deny-all override is excluded from eligible approvers despite holding finance_hod role.');
+    exemptionAssert(in_array($customRoleApproverId, $eligibleIds, true), 'User inheriting approve_fee_exemption from institution custom role is listed in eligible approvers.');
+    exemptionAssert(in_array($adminManagerId, $eligibleIds, true), 'User with both approve_fee_exemption and staff_management is listed in eligible approvers.');
+
+    // Parity: every eligible approver passes canonical runtime RBAC resolution
+    foreach ($eligible as $ea) {
+        $uRow = $conn->query("SELECT role, permissions FROM users WHERE id = {$ea['id']} AND institution_id = {$institutionId}")->fetch_assoc();
+        $resolved = RolePermissionCatalog::resolveEffectivePermissions($conn, $institutionId, (string)$uRow['role'], $uRow['permissions'] !== null ? (string)$uRow['permissions'] : null);
+        exemptionAssert(RolePermissionCatalog::hasPermission($resolved, 'approve_fee_exemption'), "Eligible approver #{$ea['id']} passes canonical runtime RBAC permission resolution.");
+    }
+
+    // 2. Test validation on submission
+    $noApprovers = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, []);
+    exemptionAssert(($noApprovers['status'] ?? '') === 'error' && str_contains($noApprovers['message'], 'At least one eligible approver'), 'Request without approvers is rejected.');
+
+    $selfApprover = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$requesterId]);
+    exemptionAssert(($selfApprover['status'] ?? '') === 'error' && str_contains($selfApprover['message'], 'themselves'), 'Requester cannot assign approval to themselves.');
+
+    $invalidApprover = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [999999]);
+    exemptionAssert(($invalidApprover['status'] ?? '') === 'error', 'Unregistered approver ID is rejected server-side.');
+
+    // Submit with multiple eligible approvers (approverId and approver2Id)
+    $request = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id]);
+    exemptionAssert(($request['status'] ?? '') === 'success', 'Concession request with multiple targeted approvers succeeds: ' . ($request['message'] ?? ''));
+    $exemptionId = (int)$request['exemption_id'];
+    $requestNumber = (string)($request['request_number'] ?? '');
+    exemptionAssert((bool)preg_match('/^FEX-\d{4}-\d{6,}$/', $requestNumber), 'The system generates the exemption request number automatically.');
+    exemptionAssert(str_contains((string)$request['message'], 'Pending approval from:'), 'Submission message clearly announces Pending approval from: staff names.');
+
+    // Verify assignees in database
+    $assigneesInDb = $conn->query("SELECT approver_user_id, assignment_status FROM fee_exemption_assignees WHERE exemption_id = {$exemptionId} ORDER BY id ASC")->fetch_all(MYSQLI_ASSOC);
+    exemptionAssert(count($assigneesInDb) === 2, 'Exactly two assignee rows were created in fee_exemption_assignees.');
+    exemptionAssert($assigneesInDb[0]['assignment_status'] === 'pending' && $assigneesInDb[1]['assignment_status'] === 'pending', 'Both assignees begin with pending status.');
+
+    // Verify audit events recorded
+    $assignAuditCount = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$exemptionId}' AND action_code = 'FEE_EXEMPTION_APPROVERS_ASSIGNED'")->fetch_row()[0];
+    exemptionAssert($assignAuditCount === 1, 'FEE_EXEMPTION_APPROVERS_ASSIGNED is recorded in the canonical audit trail.');
+
+    // 3. Test access & decision authorization
+    $requesterCaseView = $service->getCaseFile($exemptionId, $requesterId);
+    exemptionAssert(($requesterCaseView['view_denied_reason'] ?? '') === 'requester_self_decision', 'Requester viewing pending case is flagged as denied for self-decision separation.');
+
+    $unassignedCaseView = $service->getCaseFile($exemptionId, $unassignedApproverId);
+    exemptionAssert(($unassignedCaseView['view_denied_reason'] ?? '') === 'unassigned_approver', 'Unassigned staff viewing pending case is flagged as unassigned approver.');
+
+    $assignedCaseView = $service->getCaseFile($exemptionId, $approverId);
+    exemptionAssert(empty($assignedCaseView['view_denied_reason']) && count($assignedCaseView['assignees']) === 2, 'Assigned approver can view the pending case with its assignee details.');
+
+    // Requester attempting to approve own case fails closed
+    $requesterDecision = $service->approve($exemptionId, $requesterId, $requesterEmail, true);
+    exemptionAssert(($requesterDecision['status'] ?? '') === 'error' && str_contains($requesterDecision['message'], 'own concession requests'), 'Requester cannot approve their own concession request.');
+
+    // Unassigned staff attempting to approve fails closed
+    $unassignedDecision = $service->approve($exemptionId, $unassignedApproverId, $unassignedApproverEmail, true);
+    exemptionAssert(($unassignedDecision['status'] ?? '') === 'error' && str_contains($unassignedDecision['message'], 'not an assigned approver'), 'Unassigned staff member cannot decide the case.');
+
+    // Audit denial event check
+    $denialCount = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$exemptionId}' AND action_code = 'FEE_EXEMPTION_DECISION_DENIED'")->fetch_row()[0];
+    exemptionAssert($denialCount >= 2, 'FEE_EXEMPTION_DECISION_DENIED events recorded for unauthorized/unassigned decision attempts.');
+    $denialOutcomeCount = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$exemptionId}' AND action_code = 'FEE_EXEMPTION_DECISION_DENIED' AND outcome = 'denied'")->fetch_row()[0];
+    exemptionAssert($denialOutcomeCount === $denialCount && $denialOutcomeCount >= 2, 'Audit denial events explicitly save outcome => denied.');
+
+    // Migration m180 Foreign Key Check: ON DELETE RESTRICT
+    $fkRuleCheck = $conn->query("SELECT rc.DELETE_RULE FROM information_schema.REFERENTIAL_CONSTRAINTS rc WHERE rc.CONSTRAINT_SCHEMA = DATABASE() AND rc.TABLE_NAME = 'fee_exemption_assignees' AND rc.CONSTRAINT_NAME = 'fk_fee_exemption_assignee_approver'")->fetch_row();
+    exemptionAssert($fkRuleCheck && in_array(strtoupper((string)$fkRuleCheck[0]), ['RESTRICT', 'NO ACTION'], true), 'fee_exemption_assignees foreign key constraint uses ON DELETE RESTRICT.');
+
+    // Cross-tenant attempt fails closed
+    $crossTenant = (new FeeExemptionService($conn, $otherInstitutionId, $sessionId))->approve($exemptionId, $approverId, $approverEmail, true);
+    exemptionAssert(($crossTenant['status'] ?? '') === 'error', 'A different tenant cannot approve the request.');
+
+    // 4. Test "First decision wins" rule
+    $approved = $service->approve($exemptionId, $approverId, $approverEmail, true);
+    exemptionAssert(($approved['status'] ?? '') === 'success', 'First assigned approver successfully approves the concession.');
+
+    // Check assignee statuses after decision
+    $assigneeStatuses = $conn->query("SELECT approver_user_id, assignment_status, closure_reason, completed_at FROM fee_exemption_assignees WHERE exemption_id = {$exemptionId}")->fetch_all(MYSQLI_ASSOC);
+    $statusByApprover = [];
+    foreach ($assigneeStatuses as $as) {
+        $statusByApprover[(int)$as['approver_user_id']] = $as;
+    }
+    exemptionAssert($statusByApprover[$approverId]['assignment_status'] === 'completed' && !empty($statusByApprover[$approverId]['completed_at']), 'Deciding approver assignment transitioned to completed with timestamp.');
+    exemptionAssert($statusByApprover[$approver2Id]['assignment_status'] === 'closed' && !empty($statusByApprover[$approver2Id]['completed_at']), 'Other assigned approver assignment transitioned to closed with timestamp.');
+    exemptionAssert(($statusByApprover[$approver2Id]['closure_reason'] ?? null) === 'peer_decided', 'Valid peer approver is marked peer_decided upon first decision wins.');
+    exemptionAssert(($statusByApprover[$approverId]['closure_reason'] ?? null) === null, 'Deciding approver closure_reason is NULL.');
+
+    // Subsequent decision by peer approver fails safely
+    $subsequentAttempt = $service->approve($exemptionId, $approver2Id, $approver2Email, true);
+    exemptionAssert(($subsequentAttempt['status'] ?? '') === 'error' && str_contains($subsequentAttempt['message'], 'already been decided'), 'Subsequent concurrent decision by peer approver fails safely without applying twice.');
+
+    // Decided case assignment-based access control (P1 fix verification)
+    $unassignedDecidedView = $service->getCaseFile($exemptionId, $unassignedApproverId, false);
+    exemptionAssert(($unassignedDecidedView['view_denied_reason'] ?? '') === 'unassigned_approver', 'Unassigned approver is denied access to decided cases (assigned-user-or-manager enforced across all statuses).');
+
+    $assignedDecidedView = $service->getCaseFile($exemptionId, $approverId, false);
+    exemptionAssert(empty($assignedDecidedView['view_denied_reason']), 'Assigned approver retains read access to decided case.');
+
+    $peerDecidedView = $service->getCaseFile($exemptionId, $approver2Id, false);
+    exemptionAssert(empty($peerDecidedView['view_denied_reason']), 'Peer closed approver retains read access to decided case.');
+
+    $adminDecidedView = $service->getCaseFile($exemptionId, $adminManagerId, true);
+    exemptionAssert(empty($adminDecidedView['view_denied_reason']), 'Assignment manager retains read access to decided case.');
+
+    // Invoice and discount integrity
+    $invoice = $conn->query("SELECT total_amount, discount_amount, paid_amount, status FROM fee_invoices WHERE id = {$invoiceId}")->fetch_assoc();
+    exemptionAssert((float)$invoice['total_amount'] === 0.0 && (float)$invoice['discount_amount'] === 60000.0, 'Invoice retains gross evidence as a full discount and has zero net payable.');
+    $dossier = PerformanceService::getStudentPerformanceDossier($conn, $studentId, $institutionId);
+    exemptionAssert(($dossier['concession_approval']['status'] ?? '') === 'approved'
+        && ($dossier['concession_approval']['reason'] ?? '') === 'Approved hardship case for full institutional support.'
+        && ($dossier['concession_approval']['approved_by_name'] ?? '') === 'E2E_TEST Finance Approver',
+        'Student dossier includes the approved concession reason and deciding authority.');
+    exemptionAssert($invoice['status'] === 'exempted' && (float)$invoice['paid_amount'] === 0.0, 'Invoice is exempted without recording a fake payment.');
+
+    // 5. Test Backward-Compatibility (fail closed on requests without assignees)
+    $legacySessionName = "E2E-LEGACY-{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+    $stmt->bind_param('iss', $institutionId, $legacySessionName, $legacySessionName);
+    $stmt->execute();
+    $legacySessionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?)");
+    $stmt->bind_param('iisiisi', $institutionId, $studentId, $roll, $legacySessionId, $departmentId, $className, $requesterId);
+    $stmt->execute();
+    $legacyAdmissionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $legacyToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, token) VALUES (?, ?, ?, 'E2E_TEST Legacy Tuition Fees', CURDATE(), 20000, 0, 0, 'unpaid', ?)");
+    $stmt->bind_param('iiis', $institutionId, $legacySessionId, $studentId, $legacyToken);
+    $stmt->execute();
+    $legacyInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fees', 'tuition', 20000, 0, 0, 0)");
+    $stmt->bind_param('ii', $institutionId, $legacyInvoiceId);
+    $stmt->execute();
+    $stmt->close();
+
+    // Directly insert legacy fee_exemptions record WITHOUT assignees
+    $stmt = $conn->prepare("INSERT INTO fee_exemptions (institution_id, session_id, student_id, admission_id, requested_concession_type, reason, authority_reference, requested_by_user_id, status)
+        VALUES (?, ?, ?, ?, 'Half', 'Legacy unassigned request', 'FEX-LEGACY-001', ?, 'pending')");
+    $stmt->bind_param('iiiii', $institutionId, $legacySessionId, $studentId, $legacyAdmissionId, $requesterId);
+    $stmt->execute();
+    $legacyExemptionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $legacyCase = $service->getCaseFile($legacyExemptionId);
+    exemptionAssert(!empty($legacyCase['assignment_required']), 'Legacy pending request without assignees is flagged as assignment_required.');
+
+    $legacyDecision = $service->approve($legacyExemptionId, $approverId, $approverEmail, true);
+    exemptionAssert(($legacyDecision['status'] ?? '') === 'error' && str_contains($legacyDecision['message'], 'Targeted staff assignment is required'), 'Decision on unassigned legacy request fails closed.');
+
+    // Assignment/Reassignment Recovery tests:
+    // Unauthorized attempt (without staff_management permission) fails
+    $unauthAssign = $service->assignApprovers($legacyExemptionId, [$approverId], $approverId, $approverEmail, false);
+    exemptionAssert(($unauthAssign['status'] ?? '') === 'error' && str_contains($unauthAssign['message'], 'Staff management'), 'Assignment requires both approve_fee_exemption and staff_management permissions.');
+
+    // Requester attempting to assign approvers to own case is rejected
+    $requesterAssign = $service->assignApprovers($legacyExemptionId, [$approverId], $requesterId, $requesterEmail, true);
+    exemptionAssert(($requesterAssign['status'] ?? '') === 'error' && str_contains($requesterAssign['message'], 'Requesters cannot assign approvers'), 'Requesters cannot assign approvers to own concession requests.');
+
+    // Authorized administrator assigns approver (Recovery)
+    $recoveryAssign = $service->assignApprovers($legacyExemptionId, [$approverId], $adminManagerId, $adminManagerEmail, true);
+    exemptionAssert(($recoveryAssign['status'] ?? '') === 'success', 'Authorized administrator successfully assigns approver to legacy request.');
+
+    // Canonical audit event recorded: FEE_EXEMPTION_APPROVERS_ASSIGNED
+    $recoveryAudit = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$legacyExemptionId}' AND action_code = 'FEE_EXEMPTION_APPROVERS_ASSIGNED'")->fetch_row()[0];
+    exemptionAssert($recoveryAudit >= 1, 'Initial recovery records canonical FEE_EXEMPTION_APPROVERS_ASSIGNED audit event.');
+
+    // Request is no longer assignment_required
+    $recoveredCase = $service->getCaseFile($legacyExemptionId, $approverId);
+    exemptionAssert(empty($recoveredCase['assignment_required']) && count($recoveredCase['assignees']) === 1, 'Legacy request with assigned approvers is no longer flagged as assignment_required.');
+
+    // Reassignment: replace approverId with approver2Id
+    $reassignResult = $service->assignApprovers($legacyExemptionId, [$approver2Id], $adminManagerId, $adminManagerEmail, true);
+    exemptionAssert(($reassignResult['status'] ?? '') === 'success', 'Administrator reassigns approvers for pending concession request.');
+
+    // Canonical audit event recorded: FEE_EXEMPTION_APPROVERS_REASSIGNED
+    $reassignAudit = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$legacyExemptionId}' AND action_code = 'FEE_EXEMPTION_APPROVERS_REASSIGNED'")->fetch_row()[0];
+    exemptionAssert($reassignAudit >= 1, 'Reassignment records canonical FEE_EXEMPTION_APPROVERS_REASSIGNED audit event.');
+
+    // Verify removed pending assignee became closed with closure_reason = reassigned, and new assignee is pending
+    $legacyAssignees = $conn->query("SELECT approver_user_id, assignment_status, closure_reason FROM fee_exemption_assignees WHERE exemption_id = {$legacyExemptionId}")->fetch_all(MYSQLI_ASSOC);
+    $legacyStatusMap = array_column($legacyAssignees, 'assignment_status', 'approver_user_id');
+    $legacyClosureMap = array_column($legacyAssignees, 'closure_reason', 'approver_user_id');
+    exemptionAssert($legacyStatusMap[$approverId] === 'closed' && $legacyClosureMap[$approverId] === 'reassigned', 'Removed approver assignment transitioned to closed with closure_reason = reassigned.');
+    exemptionAssert($legacyStatusMap[$approver2Id] === 'pending' && $legacyClosureMap[$approver2Id] === null, 'Newly assigned approver is pending with closure_reason = NULL.');
+
+    // Newly assigned approver can now approve the request
+    $recoveredApproval = $service->approve($legacyExemptionId, $approver2Id, $approver2Email, true);
+    exemptionAssert(($recoveredApproval['status'] ?? '') === 'success', 'Newly assigned approver successfully approves the recovered concession.');
+
+    // Revoked approver access control on decided case
+    $revokedDecidedView = $service->getCaseFile($legacyExemptionId, $approverId, false);
+    exemptionAssert(($revokedDecidedView['view_denied_reason'] ?? '') === 'unassigned_approver', 'Revoked approver (reassigned) is denied access to decided case.');
+    exemptionAssert(empty($revokedDecidedView['invoices']), 'Sensitive financial details are not loaded when access is denied.');
+
+    // Deciding actor retains access
+    $decidingActorView = $service->getCaseFile($legacyExemptionId, $approver2Id, false);
+    exemptionAssert(empty($decidingActorView['view_denied_reason']), 'Completed decision actor retains read access to decided case.');
+    exemptionAssert(!empty($decidingActorView['invoices']), 'Authorized decider viewer receives complete financial case details.');
+
+    // Explicit assignment manager retains access
+    $mgrDecidedView = $service->getCaseFile($legacyExemptionId, $adminManagerId, true);
+    exemptionAssert(empty($mgrDecidedView['view_denied_reason']), 'Explicit assignment manager can access decided recovery case.');
+
+    // Cannot reassign after approval
+    $postDecisionReassign = $service->assignApprovers($legacyExemptionId, [$approverId], $adminManagerId, $adminManagerEmail, true);
+    exemptionAssert(($postDecisionReassign['status'] ?? '') === 'error' && str_contains($postDecisionReassign['message'], 'Only pending'), 'Cannot reassign approvers on decided cases.');
+
+    // 6. Test "My Approvals" Inbox
+    $approverInbox = $service->getMyApprovals($approverId, ['tab' => 'approved']);
+    $inboxRefs = array_column($approverInbox, 'authority_reference');
+    exemptionAssert(in_array($requestNumber, $inboxRefs, true), 'Decided case appears in approving user My Approvals list.');
+
+    // Revoked approver inbox visibility: must NOT see FEX-LEGACY-001 in any tab
+    $revokedInboxAll = $service->getMyApprovals($approverId, ['tab' => 'all']);
+    exemptionAssert(!in_array('FEX-LEGACY-001', array_column($revokedInboxAll, 'authority_reference'), true), 'Revoked approver cannot see decided case in All tab.');
+    $revokedInboxApp = $service->getMyApprovals($approverId, ['tab' => 'approved']);
+    exemptionAssert(!in_array('FEX-LEGACY-001', array_column($revokedInboxApp, 'authority_reference'), true), 'Revoked approver cannot see decided case in Approved tab.');
+    $revokedInboxRej = $service->getMyApprovals($approverId, ['tab' => 'rejected']);
+    exemptionAssert(!in_array('FEX-LEGACY-001', array_column($revokedInboxRej, 'authority_reference'), true), 'Revoked approver cannot see decided case in Rejected tab.');
+    $revokedCounts = $service->getMyApprovalsCounts($approverId);
+    exemptionAssert((int)$revokedCounts['approved'] === 1, 'Revoked case is excluded from user approved count.');
+
+    // Valid peer_decided approver retains read-only access
+    $peerDecidedCaseView = $service->getCaseFile($exemptionId, $approver2Id, false);
+    exemptionAssert(empty($peerDecidedCaseView['view_denied_reason']), 'Valid peer_decided approver retains read-only access.');
+    exemptionAssert(!empty($peerDecidedCaseView['invoices']), 'Valid peer_decided approver can view case financial details.');
+    $peerInboxApp = $service->getMyApprovals($approver2Id, ['tab' => 'approved']);
+    exemptionAssert(in_array($requestNumber, array_column($peerInboxApp, 'authority_reference'), true), 'Valid peer_decided approver sees decided case in Approved tab.');
+
+    $unassignedInbox = $service->getMyApprovals($unassignedApproverId, ['tab' => 'all']);
+    exemptionAssert(empty($unassignedInbox), 'Unassigned user sees zero items in their My Approvals inbox.');
+
+    // =========================================================================
+    // Exhaustive Regression Tests for Assignment Required Scenarios (Items 1-8)
+    // =========================================================================
+
+    // Baseline count for assignment manager:
+    $baselineArCount = (int)$service->getMyApprovalsCounts($adminManagerId, true)['assignment_required'];
+    exemptionAssert($baselineArCount === 0, "Initial assignment_required count is exactly 0 (actual: {$baselineArCount}).");
+
+    $createTestExemption = function(string $tag, int $reqUserId, ?string $ref = null) use ($conn, $institutionId, $studentId, $roll, $departmentId, $className, $suffix): array {
+        $sessName = "E2E-AR-{$tag}-{$suffix}";
+        $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+        $stmt->bind_param('iss', $institutionId, $sessName, $sessName);
+        $stmt->execute();
+        $sessId = (int)$stmt->insert_id;
+        $stmt->close();
+
+        $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, created_by_user_id)
+            VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?)");
+        $stmt->bind_param('iisiisi', $institutionId, $studentId, $roll, $sessId, $departmentId, $className, $reqUserId);
+        $stmt->execute();
+        $admId = (int)$stmt->insert_id;
+        $stmt->close();
+
+        $authRef = $ref ?? "FEX-AR-{$tag}-{$suffix}";
+        $stmt = $conn->prepare("INSERT INTO fee_exemptions (institution_id, session_id, student_id, admission_id, requested_concession_type, reason, authority_reference, requested_by_user_id, status)
+            VALUES (?, ?, ?, ?, 'Quarter', 'AR test {$tag}', ?, ?, 'pending')");
+        $stmt->bind_param('iiiisi', $institutionId, $sessId, $studentId, $admId, $authRef, $reqUserId);
+        $stmt->execute();
+        $exId = (int)$stmt->insert_id;
+        $stmt->close();
+
+        return ['session_id' => $sessId, 'admission_id' => $admId, 'exemption_id' => $exId, 'reference' => $authRef];
+    };
+
+    // 1. Pending request with no assignment rows: appears under Assignment Required
+    $test1 = $createTestExemption('NO-ASSIGNEES', $requesterId);
+    $arCount1 = (int)$service->getMyApprovalsCounts($adminManagerId, true)['assignment_required'];
+    exemptionAssert($arCount1 === 1, "Count is exactly 1 after creating request with no assignees (actual: {$arCount1}).");
+    $inbox1 = $service->getMyApprovals($adminManagerId, ['tab' => 'assignment_required'], true);
+    exemptionAssert(in_array($test1['reference'], array_column($inbox1, 'authority_reference'), true), 'Pending request with no assignment rows appears under Assignment Required.');
+    exemptionAssert($service->isAssignmentRequired($test1['exemption_id']) === true, 'isAssignmentRequired returns true for request with no assignment rows.');
+    $case1 = $service->getCaseFile($test1['exemption_id'], $adminManagerId, true);
+    exemptionAssert(!empty($case1['assignment_required']), 'Case file flags assignment_required for request with no assignees.');
+
+    // Completely new unassigned case: produces ASSIGNED exactly once, zero REASSIGNED
+    $assignRes1 = $service->assignApprovers($test1['exemption_id'], [$approverId], $adminManagerId, $adminManagerEmail, true);
+    exemptionAssert(($assignRes1['status'] ?? '') === 'success', 'Administrator assigns approver to completely new unassigned case.');
+    $assignedCount1 = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$test1['exemption_id']}' AND action_code = 'FEE_EXEMPTION_APPROVERS_ASSIGNED'")->fetch_row()[0];
+    $reassignedCount1 = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$test1['exemption_id']}' AND action_code = 'FEE_EXEMPTION_APPROVERS_REASSIGNED'")->fetch_row()[0];
+    exemptionAssert($assignedCount1 === 1, 'A completely new unassigned case produces FEE_EXEMPTION_APPROVERS_ASSIGNED exactly once.');
+    exemptionAssert($reassignedCount1 === 0, 'A completely new unassigned case does not produce FEE_EXEMPTION_APPROVERS_REASSIGNED.');
+    $arCount1After = (int)$service->getMyApprovalsCounts($adminManagerId, true)['assignment_required'];
+    exemptionAssert($arCount1After === 0, "Count drops to 0 after assigning approver to new case (actual: {$arCount1After}).");
+
+    // 2. Pending request with only closed/reassigned rows:
+    // - appears under Assignment Required;
+    // - count includes it;
+    // - assignment manager can reopen it by assigning an eligible approver.
+    $test2 = $createTestExemption('CLOSED-REASSIGNED', $requesterId);
+    $stmt = $conn->prepare("INSERT INTO fee_exemption_assignees (institution_id, exemption_id, approver_user_id, assigned_by_user_id, assignment_status, closure_reason, assigned_at, completed_at)
+        VALUES (?, ?, ?, ?, 'closed', 'reassigned', NOW(), NOW())");
+    $stmt->bind_param('iiii', $institutionId, $test2['exemption_id'], $approverId, $adminManagerId);
+    $stmt->execute();
+    $stmt->close();
+
+    $arCount2 = (int)$service->getMyApprovalsCounts($adminManagerId, true)['assignment_required'];
+    exemptionAssert($arCount2 === 1, "Count is exactly 1 after adding closed/reassigned request (actual: {$arCount2}).");
+    $inbox2 = $service->getMyApprovals($adminManagerId, ['tab' => 'assignment_required'], true);
+    exemptionAssert(in_array($test2['reference'], array_column($inbox2, 'authority_reference'), true), 'Pending request with only closed/reassigned rows appears under Assignment Required.');
+    exemptionAssert($service->isAssignmentRequired($test2['exemption_id']) === true, 'isAssignmentRequired returns true for request with only closed/reassigned rows.');
+    $case2 = $service->getCaseFile($test2['exemption_id'], $adminManagerId, true);
+    exemptionAssert(!empty($case2['assignment_required']), 'Case file flags assignment_required for request with only closed/reassigned rows.');
+
+    // Audit counts before reopening test2
+    $test2AssignedBefore = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$test2['exemption_id']}' AND action_code = 'FEE_EXEMPTION_APPROVERS_ASSIGNED'")->fetch_row()[0];
+    $test2ReassignedBefore = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$test2['exemption_id']}' AND action_code = 'FEE_EXEMPTION_APPROVERS_REASSIGNED'")->fetch_row()[0];
+
+    // Reopen by assigning an eligible approver:
+    $reopenRes = $service->assignApprovers($test2['exemption_id'], [$approverId], $adminManagerId, $adminManagerEmail, true);
+    exemptionAssert(($reopenRes['status'] ?? '') === 'success', 'Assignment manager can reopen request with only closed/reassigned rows by assigning eligible approver.');
+
+    // Audit counts after reopening test2: produces REASSIGNED, does not produce new ASSIGNED
+    $test2AssignedAfter = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$test2['exemption_id']}' AND action_code = 'FEE_EXEMPTION_APPROVERS_ASSIGNED'")->fetch_row()[0];
+    $test2ReassignedAfter = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$test2['exemption_id']}' AND action_code = 'FEE_EXEMPTION_APPROVERS_REASSIGNED'")->fetch_row()[0];
+    exemptionAssert($test2ReassignedAfter === $test2ReassignedBefore + 1, 'Reopening a case containing closed/reassigned rows produces FEE_EXEMPTION_APPROVERS_REASSIGNED.');
+    exemptionAssert($test2AssignedAfter === $test2AssignedBefore, 'Reopening does not produce a new FEE_EXEMPTION_APPROVERS_ASSIGNED event.');
+
+    $arCount2After = (int)$service->getMyApprovalsCounts($adminManagerId, true)['assignment_required'];
+    exemptionAssert($arCount2After === 0, "Count drops back to exactly 0 after reopening closed/reassigned request (actual: {$arCount2After}).");
+    $inbox2After = $service->getMyApprovals($adminManagerId, ['tab' => 'assignment_required'], true);
+    exemptionAssert(!in_array($test2['reference'], array_column($inbox2After, 'authority_reference'), true), 'Reopened request no longer appears under Assignment Required.');
+    exemptionAssert($service->isAssignmentRequired($test2['exemption_id']) === false, 'isAssignmentRequired returns false after reopening.');
+
+    // 3. Pending request with only legacy_unknown rows: appears under Assignment Required
+    $test3 = $createTestExemption('LEGACY-UNKNOWN', $requesterId);
+    $stmt = $conn->prepare("INSERT INTO fee_exemption_assignees (institution_id, exemption_id, approver_user_id, assigned_by_user_id, assignment_status, closure_reason, assigned_at, completed_at)
+        VALUES (?, ?, ?, ?, 'closed', 'legacy_unknown', NOW(), NOW())");
+    $stmt->bind_param('iiii', $institutionId, $test3['exemption_id'], $approverId, $adminManagerId);
+    $stmt->execute();
+    $stmt->close();
+
+    $arCount3 = (int)$service->getMyApprovalsCounts($adminManagerId, true)['assignment_required'];
+    exemptionAssert($arCount3 === 1, "Count increments to exactly 1 with legacy_unknown request (actual: {$arCount3}).");
+    $inbox3 = $service->getMyApprovals($adminManagerId, ['tab' => 'assignment_required'], true);
+    exemptionAssert(in_array($test3['reference'], array_column($inbox3, 'authority_reference'), true), 'Pending request with only legacy_unknown rows appears under Assignment Required.');
+    exemptionAssert($service->isAssignmentRequired($test3['exemption_id']) === true, 'isAssignmentRequired returns true for request with only legacy_unknown rows.');
+    $case3 = $service->getCaseFile($test3['exemption_id'], $adminManagerId, true);
+    exemptionAssert(!empty($case3['assignment_required']), 'Case file flags assignment_required for request with only legacy_unknown rows.');
+
+    // 4. Pending request assigned only to inactive/blocked staff: appears under Assignment Required
+    $test4 = $createTestExemption('BLOCKED-STAFF', $requesterId);
+    $stmt = $conn->prepare("INSERT INTO fee_exemption_assignees (institution_id, exemption_id, approver_user_id, assigned_by_user_id, assignment_status, closure_reason, assigned_at)
+        VALUES (?, ?, ?, ?, 'pending', NULL, NOW())");
+    $stmt->bind_param('iiii', $institutionId, $test4['exemption_id'], $blockedApproverId, $adminManagerId);
+    $stmt->execute();
+    $stmt->close();
+
+    $arCount4 = (int)$service->getMyApprovalsCounts($adminManagerId, true)['assignment_required'];
+    exemptionAssert($arCount4 === 2, "Count increments to exactly 2 with blocked staff assignee (actual: {$arCount4}).");
+    $inbox4 = $service->getMyApprovals($adminManagerId, ['tab' => 'assignment_required'], true);
+    exemptionAssert(in_array($test4['reference'], array_column($inbox4, 'authority_reference'), true), 'Pending request assigned only to inactive/blocked staff appears under Assignment Required.');
+    exemptionAssert($service->isAssignmentRequired($test4['exemption_id']) === true, 'isAssignmentRequired returns true for request assigned only to inactive/blocked staff.');
+    $case4 = $service->getCaseFile($test4['exemption_id'], $adminManagerId, true);
+    exemptionAssert(!empty($case4['assignment_required']), 'Case file flags assignment_required for request assigned only to inactive/blocked staff.');
+
+    // 5. Pending request with one valid active pending approver: does not appear under Assignment Required
+    $test5 = $createTestExemption('VALID-APPROVER', $requesterId);
+    $stmt = $conn->prepare("INSERT INTO fee_exemption_assignees (institution_id, exemption_id, approver_user_id, assigned_by_user_id, assignment_status, closure_reason, assigned_at)
+        VALUES (?, ?, ?, ?, 'pending', NULL, NOW())");
+    $stmt->bind_param('iiii', $institutionId, $test5['exemption_id'], $approverId, $adminManagerId);
+    $stmt->execute();
+    $stmt->close();
+
+    $arCount5 = (int)$service->getMyApprovalsCounts($adminManagerId, true)['assignment_required'];
+    exemptionAssert($arCount5 === 2, "Count remains exactly 2 when request has one valid active pending approver (actual: {$arCount5}).");
+    $inbox5 = $service->getMyApprovals($adminManagerId, ['tab' => 'assignment_required'], true);
+    exemptionAssert(!in_array($test5['reference'], array_column($inbox5, 'authority_reference'), true), 'Pending request with valid active pending approver is absent from Assignment Required.');
+    exemptionAssert($service->isAssignmentRequired($test5['exemption_id']) === false, 'isAssignmentRequired returns false for request with valid active pending approver.');
+    $case5 = $service->getCaseFile($test5['exemption_id'], $approverId, false);
+    exemptionAssert(empty($case5['assignment_required']), 'Case file does not flag assignment_required when valid active pending approver exists.');
+
+    // 6. Manager’s own request:
+    // - absent from that manager’s list and exact count;
+    // - visible to another eligible assignment manager.
+    $test6 = $createTestExemption('MGR-SELF', $adminManagerId, 'FEX-MGR-OWN-001');
+    $mgrOwnCount = (int)$service->getMyApprovalsCounts($adminManagerId, true)['assignment_required'];
+    exemptionAssert($mgrOwnCount === 2, "Manager own unassigned request is excluded from their count (expected: 2, actual: {$mgrOwnCount}).");
+    $mgrOwnInbox = $service->getMyApprovals($adminManagerId, ['tab' => 'assignment_required'], true);
+    exemptionAssert(!in_array($test6['reference'], array_column($mgrOwnInbox, 'authority_reference'), true), 'Manager own unassigned request is absent from their Assignment Required list.');
+
+    $otherMgrCount = (int)$service->getMyApprovalsCounts($admin2ManagerId, true)['assignment_required'];
+    exemptionAssert($otherMgrCount === 3, "Other assignment manager sees manager own request in count (expected: 3, actual: {$otherMgrCount}).");
+    $otherMgrInbox = $service->getMyApprovals($admin2ManagerId, ['tab' => 'assignment_required'], true);
+    exemptionAssert(in_array($test6['reference'], array_column($otherMgrInbox, 'authority_reference'), true), 'Other assignment manager sees manager own request in Assignment Required tab.');
+
+    $selfAssignAttempt = $service->assignApprovers($test6['exemption_id'], [$approverId], $adminManagerId, $adminManagerEmail, true);
+    exemptionAssert(($selfAssignAttempt['status'] ?? '') === 'error' && str_contains($selfAssignAttempt['message'], 'Requesters cannot assign approvers'), 'Manager cannot assign approvers to their own concession request.');
+
+    $unauthArInbox = $service->getMyApprovals($unassignedApproverId, ['tab' => 'assignment_required'], false);
+    exemptionAssert(empty($unauthArInbox), 'getMyApprovals fails closed for assignment_required tab without assignment manager permission.');
+
+    // 7. Verify Quarter concession with multiple approvers and rejection workflow
+    $quarterSessionName = "E2E-CONCESSION-QUARTER-{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+    $stmt->bind_param('iss', $institutionId, $quarterSessionName, $quarterSessionName);
+    $stmt->execute();
+    $quarterSessionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $quarterLegacyKey = "e2e:fee-concession:quarter:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, ?)");
+    $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $quarterSessionId, $departmentId, $className, $quarterLegacyKey, $requesterId);
+    $stmt->execute();
+    $quarterAdmissionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $quarterToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, token) VALUES (?, ?, ?, 'E2E_TEST Tuition Fees', CURDATE(), 40000, 0, 0, 'unpaid', ?)");
+    $stmt->bind_param('iiis', $institutionId, $quarterSessionId, $studentId, $quarterToken);
+    $stmt->execute();
+    $quarterInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fees', 'tuition', 40000, 0, 0, 0)");
+    $stmt->bind_param('ii', $institutionId, $quarterInvoiceId);
+    $stmt->execute();
+    $stmt->close();
+
+    $quarterService = new FeeExemptionService($conn, $institutionId, $quarterSessionId);
+    $quarterRequest = $quarterService->request($studentId, $quarterAdmissionId, $quarterSessionId, 'Quarter', 'Approved quarter concession test request.', '', $requesterId, $requesterEmail, true, [$approverId, $approver2Id]);
+    exemptionAssert(($quarterRequest['status'] ?? '') === 'success', 'Quarter concession request with targeted assignees submitted.');
+    $quarterExemptionId = (int)$quarterRequest['exemption_id'];
+
+    // Test rejection by secondary approver (approver2Id)
+    $rejected = $quarterService->reject($quarterExemptionId, 'Insufficient supporting documents provided.', $approver2Id, $approver2Email, true);
+    exemptionAssert(($rejected['status'] ?? '') === 'success', 'Peer approver can reject the concession request.');
+
+    $qAssignees = $conn->query("SELECT approver_user_id, assignment_status FROM fee_exemption_assignees WHERE exemption_id = {$quarterExemptionId}")->fetch_all(MYSQLI_ASSOC);
+    $qStatusByApp = [];
+    foreach ($qAssignees as $qa) {
+        $qStatusByApp[(int)$qa['approver_user_id']] = $qa['assignment_status'];
+    }
+    exemptionAssert($qStatusByApp[$approver2Id] === 'completed' && $qStatusByApp[$approverId] === 'closed', 'Rejection marks decider completed and closes other assignees.');
+
+    // 8. Payment activity guard
+    $paidSessionName = "E2E-EXEMPT-PAID-{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+    $stmt->bind_param('iss', $institutionId, $paidSessionName, $paidSessionName);
+    $stmt->execute();
+    $paidSessionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $paidLegacyKey = "e2e:fee-exemption:paid:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, ?)");
+    $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $paidSessionId, $departmentId, $className, $paidLegacyKey, $requesterId);
+    $stmt->execute();
+    $paidAdmissionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $paidToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, token) VALUES (?, ?, ?, 'E2E_TEST Part-paid Fees', CURDATE(), 1000, 0, 100, 'partial', ?)");
+    $stmt->bind_param('iiis', $institutionId, $paidSessionId, $studentId, $paidToken);
+    $stmt->execute();
+    $paidInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $paidService = new FeeExemptionService($conn, $institutionId, $paidSessionId);
+    $paidRequest = $paidService->request($studentId, $paidAdmissionId, $paidSessionId, 'Exempted', 'Test request blocked by payment activity.', '', $requesterId, $requesterEmail, true, [$approverId]);
+    exemptionAssert(($paidRequest['status'] ?? '') === 'success', 'Request succeeds with valid approver.');
+    $blocked = $paidService->approve((int)($paidRequest['exemption_id'] ?? 0), $approverId, $approverEmail, true);
+    exemptionAssert(($blocked['status'] ?? '') === 'error', 'Approval is blocked when any session invoice has payment activity.');
+
+    // 9. Inspect View and Controller sources for required patterns
+    $requestView = file_get_contents(__DIR__ . '/../student_management/views/admissions/provisional_admission_layout.php');
+    $requestJs = file_get_contents(__DIR__ . '/../student_management/assets/js/provisional_admission.js');
+    $approvalController = file_get_contents(__DIR__ . '/../student_management/fees.php');
+    $approvalView = file_get_contents(__DIR__ . '/../student_management/views/fees/tab_plans.php');
+    $caseFileView = file_get_contents(__DIR__ . '/../student_management/fee_concession_case.php');
+    $auditRegistry = file_get_contents(__DIR__ . '/../includes/AuditActionRegistry.php');
+    $paymentGate = file_get_contents(__DIR__ . '/../includes/AdmissionPaymentGateService.php');
+    $intakeView = file_get_contents(__DIR__ . '/../student_management/admission_form_vouchers.php');
+    $myApprovalsPage = file_get_contents(__DIR__ . '/../student_management/my_approvals.php');
+    $sidebarView = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php');
+
+    exemptionAssert(strpos($requestView, 'Send approval to') !== false && strpos($requestView, 'approver_user_ids[]') !== false, 'Admission UI shows Send approval to accessible multi-select.');
+    exemptionAssert(strpos($requestJs, 'approverCheckboxes') !== false && strpos($requestJs, 'provisionalApproverSearch') !== false, 'Provisional JS handles real-time approver search filtering.');
+    exemptionAssert(strpos($requestJs, "concessionSelect?.value === 'Exempted'") !== false && strpos($requestJs, "isTuition || concessionSelect?.value === 'Exempted'") !== false, 'Exempted preview applies a 100% concession to both admission and tuition packages.');
+    exemptionAssert(strpos($intakeView, 'Pending approval from:') !== false, 'Admission Intake displays Pending approval from: staff names.');
+    exemptionAssert(strpos($caseFileView, 'Assigned Approvers') !== false && strpos($caseFileView, 'First decision finalizes the case') !== false, 'Printable case file displays assigned approvers and first decision wins rule.');
+    exemptionAssert(strpos($caseFileView, 'Assignment Required') !== false && strpos($caseFileView, 'assignment_required') !== false, 'Printable case file presents Assignment Required state on legacy unassigned cases.');
+    exemptionAssert(strpos($caseFileView, 'my_approvals.php') === false, 'Case file completely removes My Approvals back button.');
+    exemptionAssert(strpos($caseFileView, 'Export / Print PDF') !== false, 'Case file retains Export / Print PDF action.');
+    exemptionAssert(strpos($caseFileView, 'assign_approvers') !== false && strpos($caseFileView, 'Assign Approvers') !== false, 'Case file presents compact Assign Approvers interface.');
+    exemptionAssert(strpos($myApprovalsPage, "checkPermission('approve_fee_exemption')") !== false && strpos($myApprovalsPage, 'My Approvals') !== false, 'My Approvals inbox enforces explicit approve_fee_exemption permission.');
+    exemptionAssert(strpos($sidebarView, 'my_approvals.php') !== false && strpos($sidebarView, 'approve_fee_exemption') !== false, 'Sidebar provides My Approvals link outside Finance.');
+    exemptionAssert(strpos($approvalView, 'Concession Approval Queue') === false && strpos($approvalView, 'Exemption Approvals') === false, 'Finance tab_plans.php no longer exposes the old concession approval queue.');
+    exemptionAssert(strpos($myApprovalsPage, 'Assignment Required') !== false, 'My Approvals contains Assignment Required management tab.');
+    exemptionAssert(strpos($auditRegistry, 'FEE_EXEMPTION_APPROVERS_ASSIGNED') !== false && strpos($auditRegistry, 'FEE_EXEMPTION_APPROVERS_REASSIGNED') !== false && strpos($auditRegistry, 'FEE_EXEMPTION_DECISION_DENIED') !== false, 'New concession audit actions are canonically registered.');
+    exemptionAssert(strpos($approvalController, "case 'approve_fee_exemption':") === false, 'fees.php contains no approve_fee_exemption action.');
+    exemptionAssert(strpos($approvalController, "case 'reject_fee_exemption':") === false, 'fees.php contains no reject_fee_exemption action.');
+    exemptionAssert(strpos($approvalController, "'exemptions'") === false, 'fees.php contains no exemptions subview.');
+    exemptionAssert(strpos($approvalController, 'FeeExemptionService') === false, 'fees.php does not reference FeeExemptionService.');
+
+    echo "Fee exemption workflow check passed.\n";
+} catch (Throwable $e) {
+    fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
+    $exitCode = 1;
+} finally {
+    foreach ($institutionIds as $id) {
+        $conn->query("DELETE FROM audit_events WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM fee_exemption_assignees WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM fee_exemptions WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM fee_payments WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM student_admissions WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM students WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM users WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM roles WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM departments WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM institutions WHERE id = {$id}");
+    }
+}
+
+exit($exitCode);

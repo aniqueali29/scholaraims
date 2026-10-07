@@ -57,6 +57,8 @@ RewriteRule ^print_bulk_challans\.php$ student_management/print_bulk_challans.ph
 RewriteRule ^print-fee-report/?$ student_management/print_fee_report.php [QSA,L]
 RewriteRule ^student_management/print-fee-report/?$ student_management/print_fee_report.php [QSA,L]
 RewriteRule ^print_fee_report\.php$ student_management/print_fee_report.php [QSA,L]
+RewriteRule ^fee-concession-case/?$ student_management/fee_concession_case.php [QSA,L]
+RewriteRule ^student_management/fee-concession-case/?$ student_management/fee_concession_case.php [QSA,L]
 RewriteRule ^print-id-cards/?$ student_management/id_card_print.php [QSA,L]
 RewriteRule ^student_management/print-id-cards/?$ student_management/id_card_print.php [QSA,L]
 RewriteRule ^print-id-card/?$ student_management/id_card_print.php [QSA,L]

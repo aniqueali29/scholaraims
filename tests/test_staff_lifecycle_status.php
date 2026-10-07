@@ -532,6 +532,13 @@ try {
         $inPlaceholders = implode(',', array_fill(0, count($createdUserIds), '?'));
         $types = str_repeat('i', count($createdUserIds));
 
+        $delAuthEvents = $conn->prepare("DELETE FROM authentication_events WHERE user_id IN ($inPlaceholders)");
+        if ($delAuthEvents) {
+            $delAuthEvents->bind_param($types, ...$createdUserIds);
+            $delAuthEvents->execute();
+            $delAuthEvents->close();
+        }
+
         // Delete salary structures
         $delSal = $conn->prepare("DELETE FROM staff_salary_structures WHERE staff_id IN ($inPlaceholders)");
         if ($delSal) {

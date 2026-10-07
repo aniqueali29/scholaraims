@@ -11,14 +11,70 @@
  * - Multi-tenant scoping strictly bounded by institution_id
  */
 
+require_once __DIR__ . '/AuditEventService.php';
+
 class FeeSettingsService {
     private mysqli $conn;
     private int $institutionId;
     private static array $financeSettingsCache = [];
+    private ?int $actorUserId = null;
+    private ?AuditEventWriterInterface $auditService = null;
 
     public function __construct(mysqli $conn, int $institutionId) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
+    }
+
+    public function setActorUserId(?int $actorUserId): self {
+        $this->actorUserId = $actorUserId;
+        return $this;
+    }
+
+    public function setAuditService(?AuditEventWriterInterface $auditService): self {
+        $this->auditService = $auditService;
+        return $this;
+    }
+
+    private static function maskAccountNumber(?string $accountNumber): string {
+        $num = trim((string)$accountNumber);
+        if ($num === '') return '';
+        $len = strlen($num);
+        if ($len <= 4) return str_repeat('*', $len);
+        return str_repeat('*', $len - 4) . substr($num, -4);
+    }
+
+    private function recordAudit(
+        string $actionCode,
+        string $targetType,
+        int|string|null $targetId,
+        string $summary,
+        array $changes = [],
+        array $metadata = [],
+        ?int $actorUserId = null
+    ): bool {
+        $actorId = $actorUserId ?: ($this->actorUserId ?: (isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null));
+        $event = [
+            'institution_id' => $this->institutionId,
+            'action_code' => $actionCode,
+            'module' => 'finance',
+            'target_type' => $targetType,
+            'target_id' => $targetId,
+            'target_label' => 'Institution #' . $this->institutionId,
+            'summary' => $summary,
+            'details' => $summary,
+            'changes' => $changes,
+            'metadata' => $metadata,
+            'outcome' => 'success',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+        ];
+        if ($actorId !== null && $actorId > 0) {
+            $event['actor_user_id'] = $actorId;
+        } else {
+            $event['system_identity'] = 'finance-service';
+        }
+        $writer = $this->auditService ?: new AuditEventService($this->conn);
+        return $writer->record($event);
     }
 
     /**
@@ -228,6 +284,53 @@ class FeeSettingsService {
                 unset($_SESSION['institution_cache']);
             }
 
+            $changes = [];
+            $checkKeys = [
+                'enable_sms' => [(int)($gasRow['enable_sms'] ?? 0), $enable_sms],
+                'messaging_mode' => [$gasRow['messaging_mode'] ?? 'sms', $msg_mode],
+                'enable_sms_fees' => [(int)($gasRow['enable_sms_fees'] ?? 0), $sms_fees],
+                'late_fee_type' => [$gasRow['late_fee_type'] ?? 'fixed', $late_fee_type],
+                'late_fee_value' => [(float)($gasRow['late_fee_value'] ?? 0), $late_fee_value],
+                'late_fee_grace_days' => [(int)($gasRow['late_fee_grace_days'] ?? 0), $grace_days],
+                'late_fee_enabled' => [(int)($gasRow['late_fee_enabled'] ?? 0), $late_fee_enabled],
+                'late_fee_apply_on_print' => [(int)($gasRow['late_fee_apply_on_print'] ?? 0), $late_fee_apply_on_print],
+                'admission_collect_form_vouchers_enabled' => [(int)($gasRow['admission_collect_form_vouchers_enabled'] ?? 1), $admission_collect_form_vouchers_enabled],
+                'admission_collect_shift_transfer_enabled' => [(int)($gasRow['admission_collect_shift_transfer_enabled'] ?? 1), $admission_collect_shift_transfer_enabled],
+                'provisional_admission_enabled' => [(int)($gasRow['provisional_admission_enabled'] ?? 1), $provisional_admission_enabled],
+                'provisional_seat_hold_hours' => [(int)($gasRow['provisional_seat_hold_hours'] ?? 72), $provisional_seat_hold_hours],
+                'bank_name' => [$instRow['bank_name'] ?? '', $bank_name],
+                'account_title' => [$instRow['account_title'] ?? '', $account_title],
+                'account_number' => [self::maskAccountNumber($instRow['account_number'] ?? ''), self::maskAccountNumber($account_number)],
+                'registration_fee' => [(float)($instRow['registration_fee'] ?? 1000.00), $registration_fee],
+                'challan_instructions' => [$instRow['challan_instructions'] ?? '', $challan_instructions],
+                'challan_copy_labels' => [$instRow['challan_copy_labels'] ?? '', $challan_copy_labels],
+                'challan_line_padding' => [(int)($instRow['challan_line_padding'] ?? 1), $challan_line_padding],
+                'challan_serial_pattern' => [$instRow['challan_serial_pattern'] ?? '', $challan_serial_pattern],
+                'challan_sequence_scope' => [$instRow['challan_sequence_scope'] ?? 'invoice', $challan_sequence_scope],
+                'lifecycle_shift_transfer_fee' => [(float)($instRow['lifecycle_shift_transfer_fee'] ?? 3000.00), $shift_transfer_fee],
+                'lifecycle_technology_transfer_fee' => [(float)($instRow['lifecycle_technology_transfer_fee'] ?? 3000.00), $tech_transfer_fee],
+            ];
+            foreach ($checkKeys as $k => [$from, $to]) {
+                if ($from !== $to) {
+                    $changes[$k] = ['from' => $from, 'to' => $to];
+                }
+            }
+            if ($voucher_logo_url !== null) {
+                $changes['voucher_logo_updated'] = ['from' => false, 'to' => true];
+            }
+            $actorId = (int)($params['actor_user_id'] ?? 0);
+            if (!$this->recordAudit(
+                'FINANCE_SETTINGS_UPDATED',
+                'institution_settings',
+                $this->institutionId,
+                'Updated institution finance and attendance configuration',
+                $changes,
+                ['keys_updated' => array_keys($changes)],
+                $actorId ?: null
+            )) {
+                throw new RuntimeException("Failed to record audit event for finance settings update.");
+            }
+
             $this->conn->commit();
             return ['status' => 'success', 'message' => 'Settings saved successfully.'];
         } catch (Throwable $e) {
@@ -264,6 +367,15 @@ class FeeSettingsService {
             }
         }
 
+        $oldBankRow = [];
+        $oldStmt = $this->conn->prepare("SELECT bank_name, account_title, account_number FROM institutions WHERE id = ?");
+        if ($oldStmt) {
+            $oldStmt->bind_param("i", $this->institutionId);
+            $oldStmt->execute();
+            $oldBankRow = $oldStmt->get_result()->fetch_assoc() ?: [];
+            $oldStmt->close();
+        }
+
         $this->conn->begin_transaction();
         try {
             if ($voucher_logo_url !== null) {
@@ -278,6 +390,33 @@ class FeeSettingsService {
 
             if (isset($_SESSION['institution_cache'])) {
                 unset($_SESSION['institution_cache']);
+            }
+
+            $changes = [];
+            $checkKeys = [
+                'bank_name' => [$oldBankRow['bank_name'] ?? '', $bank_name],
+                'account_title' => [$oldBankRow['account_title'] ?? '', $account_title],
+                'account_number' => [self::maskAccountNumber($oldBankRow['account_number'] ?? ''), self::maskAccountNumber($account_number)],
+            ];
+            foreach ($checkKeys as $k => [$from, $to]) {
+                if ($from !== $to) {
+                    $changes[$k] = ['from' => $from, 'to' => $to];
+                }
+            }
+            if ($voucher_logo_url !== null) {
+                $changes['voucher_logo_updated'] = ['from' => false, 'to' => true];
+            }
+            $actorId = (int)($params['actor_user_id'] ?? 0);
+            if (!$this->recordAudit(
+                'FINANCE_BANK_SETTINGS_UPDATED',
+                'institution_bank_settings',
+                $this->institutionId,
+                'Updated voucher bank configuration',
+                $changes,
+                ['keys_updated' => array_keys($changes)],
+                $actorId ?: null
+            )) {
+                throw new RuntimeException("Failed to record audit event for voucher bank settings update.");
             }
 
             $this->conn->commit();
@@ -316,6 +455,15 @@ class FeeSettingsService {
             ? max(1, min(720, (int)$params['provisional_seat_hold_hours']))
             : max(1, min(720, (int)($currentSettings['provisional_seat_hold_hours'] ?? 72)));
 
+        $oldInstRow = [];
+        $oldInstStmt = $this->conn->prepare("SELECT challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope FROM institutions WHERE id = ?");
+        if ($oldInstStmt) {
+            $oldInstStmt->bind_param("i", $this->institutionId);
+            $oldInstStmt->execute();
+            $oldInstRow = $oldInstStmt->get_result()->fetch_assoc() ?: [];
+            $oldInstStmt->close();
+        }
+
         $this->conn->begin_transaction();
         try {
             unset(self::$financeSettingsCache[$this->institutionId]);
@@ -347,6 +495,41 @@ class FeeSettingsService {
 
             if (isset($_SESSION['institution_cache'])) {
                 unset($_SESSION['institution_cache']);
+            }
+
+            $changes = [];
+            $checkKeys = [
+                'challan_instructions' => [$oldInstRow['challan_instructions'] ?? '', $challan_instructions],
+                'challan_copy_labels' => [$oldInstRow['challan_copy_labels'] ?? '', $challan_copy_labels],
+                'challan_line_padding' => [(int)($oldInstRow['challan_line_padding'] ?? 1), $challan_line_padding],
+                'challan_serial_pattern' => [$oldInstRow['challan_serial_pattern'] ?? '', $challan_serial_pattern],
+                'challan_sequence_scope' => [$oldInstRow['challan_sequence_scope'] ?? 'invoice', $challan_sequence_scope],
+                'late_fee_type' => [$currentSettings['late_fee_type'] ?? 'fixed', $late_fee_type],
+                'late_fee_value' => [(float)($currentSettings['late_fee_value'] ?? 0), $late_fee_value],
+                'late_fee_grace_days' => [(int)($currentSettings['late_fee_grace_days'] ?? 0), $grace_days],
+                'late_fee_enabled' => [(int)($currentSettings['late_fee_enabled'] ?? 0), $late_fee_enabled],
+                'late_fee_apply_on_print' => [(int)($currentSettings['late_fee_apply_on_print'] ?? 0), $late_fee_apply_on_print],
+                'admission_collect_form_vouchers_enabled' => [(int)($currentSettings['admission_collect_form_vouchers_enabled'] ?? 1), $admission_collect_form_vouchers_enabled],
+                'admission_collect_shift_transfer_enabled' => [(int)($currentSettings['admission_collect_shift_transfer_enabled'] ?? 1), $admission_collect_shift_transfer_enabled],
+                'provisional_admission_enabled' => [(int)($currentSettings['provisional_admission_enabled'] ?? 1), $provisional_admission_enabled],
+                'provisional_seat_hold_hours' => [(int)($currentSettings['provisional_seat_hold_hours'] ?? 72), $provisional_seat_hold_hours],
+            ];
+            foreach ($checkKeys as $k => [$from, $to]) {
+                if ($from !== $to) {
+                    $changes[$k] = ['from' => $from, 'to' => $to];
+                }
+            }
+            $actorId = (int)($params['actor_user_id'] ?? 0);
+            if (!$this->recordAudit(
+                'CHALLAN_PRINT_SETTINGS_UPDATED',
+                'challan_print_settings',
+                $this->institutionId,
+                'Updated challan and invoice print configuration',
+                $changes,
+                ['keys_updated' => array_keys($changes)],
+                $actorId ?: null
+            )) {
+                throw new RuntimeException("Failed to record audit event for challan print settings update.");
             }
 
             $this->conn->commit();

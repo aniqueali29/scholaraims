@@ -280,7 +280,8 @@ class BackupService {
         }
 
         // Per-archive local lock; move this to a shared DB lock if backups run on multiple web servers.
-        $lock = @fopen($lockDir . '/delete-' . hash('sha256', $filename) . '.lock', 'c');
+        $lockPath = $lockDir . '/delete-' . hash('sha256', $filename) . '.lock';
+        $lock = @fopen($lockPath, 'c');
         if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
             if (is_resource($lock)) {
                 fclose($lock);
@@ -330,6 +331,7 @@ class BackupService {
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
+            @unlink($lockPath);
         }
     }
 

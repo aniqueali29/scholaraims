@@ -1150,6 +1150,14 @@ class StaffService {
 
         $roleDefaultPermissions = RolePermissionCatalog::permissionsForRole($roleSlug);
 
+        // System roles are canonical JSON-backed profiles. Database permissions
+        // remain authoritative only for institution-defined custom roles.
+        if ($roleDefaultPermissions !== []) {
+            return in_array('all', $roleDefaultPermissions, true)
+                ? array_keys(self::FULL_MODULES_LIST)
+                : $roleDefaultPermissions;
+        }
+
         // Check if defined in DB roles table
         $stmt = $this->conn->prepare("SELECT permissions FROM roles WHERE institution_id = ? AND role_slug = ? LIMIT 1");
         if ($stmt) {
@@ -1166,9 +1174,7 @@ class StaffService {
             }
         }
 
-        return in_array('all', $roleDefaultPermissions, true)
-            ? array_keys(self::FULL_MODULES_LIST)
-            : $roleDefaultPermissions;
+        return [];
     }
 
     /**

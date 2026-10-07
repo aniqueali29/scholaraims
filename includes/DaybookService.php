@@ -6,14 +6,52 @@
  * institution without hard-coded account names or voucher prefixes.
  */
 
+require_once __DIR__ . '/AuditEventService.php';
+
 class DaybookService {
     private mysqli $conn;
     private int $institutionId;
+    private int $actorUserId;
     private array $openingBalancesCache = [];
+    private ?AuditEventWriterInterface $auditService = null;
 
-    public function __construct(mysqli $conn, int $institutionId) {
+    public function __construct(mysqli $conn, int $institutionId, int $actorUserId = 0, ?AuditEventWriterInterface $auditService = null) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
+        $this->actorUserId = $actorUserId;
+        $this->auditService = $auditService;
+    }
+
+    private function recordAudit(
+        string $actionCode,
+        string $targetType,
+        int|string|null $targetId,
+        string $summary,
+        array $changes = [],
+        array $metadata = [],
+        ?int $actorUserId = null
+    ): bool {
+        $actorId = $actorUserId ?: $this->actorUserId;
+        $event = [
+            'institution_id' => $this->institutionId,
+            'action_code' => $actionCode,
+            'module' => 'finance',
+            'target_type' => $targetType,
+            'target_id' => $targetId,
+            'summary' => $summary,
+            'details' => $summary,
+            'changes' => $changes,
+            'metadata' => $metadata,
+            'outcome' => 'success',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+        ];
+        if ($actorId > 0) {
+            $event['actor_user_id'] = $actorId;
+        } else {
+            $event['system_identity'] = 'accounting-service';
+        }
+        return ($this->auditService ?: new AuditEventService($this->conn))->record($event);
     }
 
     public function getUnpostedVoucherIds(): array {
@@ -75,35 +113,61 @@ class DaybookService {
             }
         }
 
-        if ($accountId > 0) {
-            $stmt = $this->conn->prepare("
-            UPDATE accounting_accounts
-            SET account_name = ?, account_type = ?, normal_balance = ?, opening_balance = ?, is_cash_account = ?, is_bank_account = ?, is_active = 1
-            WHERE id = ? AND institution_id = ? AND account_code = ?
-        ");
-            $stmt->bind_param('sssdiiiis', $name, $type, $normal, $opening, $isCash, $isBank, $accountId, $this->institutionId, $code);
-        } else {
-            $stmt = $this->conn->prepare("
-            INSERT INTO accounting_accounts
-                (institution_id, account_code, account_name, account_type, normal_balance, opening_balance, is_cash_account, is_bank_account)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE
-                account_name = VALUES(account_name),
-                account_type = VALUES(account_type),
-                normal_balance = VALUES(normal_balance),
-                opening_balance = VALUES(opening_balance),
-                is_cash_account = VALUES(is_cash_account),
-                is_bank_account = VALUES(is_bank_account),
-                is_active = 1
-        ");
-            $stmt->bind_param('issssdii', $this->institutionId, $code, $name, $type, $normal, $opening, $isCash, $isBank);
+        try {
+            $this->conn->begin_transaction();
+            if ($accountId > 0) {
+                $stmt = $this->conn->prepare("
+                UPDATE accounting_accounts
+                SET account_name = ?, account_type = ?, normal_balance = ?, opening_balance = ?, is_cash_account = ?, is_bank_account = ?, is_active = 1
+                WHERE id = ? AND institution_id = ? AND account_code = ?
+            ");
+                $stmt->bind_param('sssdiiiis', $name, $type, $normal, $opening, $isCash, $isBank, $accountId, $this->institutionId, $code);
+            } else {
+                $stmt = $this->conn->prepare("
+                INSERT INTO accounting_accounts
+                    (institution_id, account_code, account_name, account_type, normal_balance, opening_balance, is_cash_account, is_bank_account)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    account_name = VALUES(account_name),
+                    account_type = VALUES(account_type),
+                    normal_balance = VALUES(normal_balance),
+                    opening_balance = VALUES(opening_balance),
+                    is_cash_account = VALUES(is_cash_account),
+                    is_bank_account = VALUES(is_bank_account),
+                    is_active = 1
+            ");
+                $stmt->bind_param('issssdii', $this->institutionId, $code, $name, $type, $normal, $opening, $isCash, $isBank);
+            }
+            if (!$stmt->execute()) {
+                throw new RuntimeException($stmt->error ?: 'Unable to save accounting account.');
+            }
+            $id = $accountId > 0 ? $accountId : (int)($this->conn->insert_id ?: $this->getAccountId($code));
+            $stmt->close();
+            $after = [
+                'account_name' => $name,
+                'account_type' => $type,
+                'normal_balance' => $normal,
+                'opening_balance' => $opening,
+                'is_cash_account' => $isCash,
+                'is_bank_account' => $isBank,
+            ];
+            $before = $existing ? array_intersect_key($existing, $after) : null;
+            if (!$this->recordAudit(
+                $existing ? 'ACCOUNTING_ACCOUNT_UPDATED' : 'ACCOUNTING_ACCOUNT_CREATED',
+                'accounting_account',
+                $id,
+                $existing ? 'Accounting account updated.' : 'Accounting account created.',
+                ['before' => $before, 'after' => $after],
+                ['account_code' => $code]
+            )) {
+                throw new RuntimeException('Accounting account was not saved because audit evidence was unavailable.');
+            }
+            $this->conn->commit();
+            return ['success' => true, 'id' => $id];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => $e->getMessage()];
         }
-        $ok = $stmt->execute();
-        $id = $accountId > 0 ? $accountId : (int)($this->conn->insert_id ?: $this->getAccountId($code));
-        $err = $stmt->error;
-        $stmt->close();
-
-        return $ok ? ['success' => true, 'id' => $id] : ['success' => false, 'message' => $err];
     }
 
     public function saveVoucherType(array $data): array {
@@ -140,33 +204,57 @@ class DaybookService {
             }
         }
 
-        if ($voucherTypeId > 0) {
-            $stmt = $this->conn->prepare("
-            UPDATE accounting_voucher_types
-            SET label = ?, prefix = ?, affects_cashbook = ?, affects_bankbook = ?, is_active = 1
-            WHERE id = ? AND institution_id = ? AND type_code = ?
-        ");
-            $stmt->bind_param('ssiiiis', $label, $prefix, $cashbook, $bankbook, $voucherTypeId, $this->institutionId, $typeCode);
-        } else {
-            $stmt = $this->conn->prepare("
-            INSERT INTO accounting_voucher_types
-                (institution_id, type_code, label, prefix, affects_cashbook, affects_bankbook)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE
-                label = VALUES(label),
-                prefix = VALUES(prefix),
-                affects_cashbook = VALUES(affects_cashbook),
-                affects_bankbook = VALUES(affects_bankbook),
-                is_active = 1
-        ");
-            $stmt->bind_param('isssii', $this->institutionId, $typeCode, $label, $prefix, $cashbook, $bankbook);
+        try {
+            $this->conn->begin_transaction();
+            if ($voucherTypeId > 0) {
+                $stmt = $this->conn->prepare("
+                UPDATE accounting_voucher_types
+                SET label = ?, prefix = ?, affects_cashbook = ?, affects_bankbook = ?, is_active = 1
+                WHERE id = ? AND institution_id = ? AND type_code = ?
+            ");
+                $stmt->bind_param('ssiiiis', $label, $prefix, $cashbook, $bankbook, $voucherTypeId, $this->institutionId, $typeCode);
+            } else {
+                $stmt = $this->conn->prepare("
+                INSERT INTO accounting_voucher_types
+                    (institution_id, type_code, label, prefix, affects_cashbook, affects_bankbook)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    label = VALUES(label),
+                    prefix = VALUES(prefix),
+                    affects_cashbook = VALUES(affects_cashbook),
+                    affects_bankbook = VALUES(affects_bankbook),
+                    is_active = 1
+            ");
+                $stmt->bind_param('isssii', $this->institutionId, $typeCode, $label, $prefix, $cashbook, $bankbook);
+            }
+            if (!$stmt->execute()) {
+                throw new RuntimeException($stmt->error ?: 'Unable to save accounting voucher type.');
+            }
+            $id = $voucherTypeId > 0 ? $voucherTypeId : (int)($this->conn->insert_id ?: $this->getVoucherTypeId($typeCode));
+            $stmt->close();
+            $after = [
+                'label' => $label,
+                'prefix' => $prefix,
+                'affects_cashbook' => $cashbook,
+                'affects_bankbook' => $bankbook,
+            ];
+            $before = $existing ? array_intersect_key($existing, $after) : null;
+            if (!$this->recordAudit(
+                $existing ? 'ACCOUNTING_VOUCHER_TYPE_UPDATED' : 'ACCOUNTING_VOUCHER_TYPE_CREATED',
+                'accounting_voucher_type',
+                $id,
+                $existing ? 'Accounting voucher type updated.' : 'Accounting voucher type created.',
+                ['before' => $before, 'after' => $after],
+                ['type_code' => $typeCode]
+            )) {
+                throw new RuntimeException('Accounting voucher type was not saved because audit evidence was unavailable.');
+            }
+            $this->conn->commit();
+            return ['success' => true, 'id' => $id];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => $e->getMessage()];
         }
-        $ok = $stmt->execute();
-        $id = $voucherTypeId > 0 ? $voucherTypeId : (int)($this->conn->insert_id ?: $this->getVoucherTypeId($typeCode));
-        $err = $stmt->error;
-        $stmt->close();
-
-        return $ok ? ['success' => true, 'id' => $id] : ['success' => false, 'message' => $err];
     }
 
     public function postVoucher(
@@ -305,6 +393,26 @@ class DaybookService {
                 $stmt->execute();
             }
             $stmt->close();
+
+            if (!$this->recordAudit(
+                'ACCOUNTING_VOUCHER_POSTED',
+                'accounting_voucher',
+                $voucherId,
+                'Balanced accounting voucher posted.',
+                ['status' => ['before' => null, 'after' => 'posted']],
+                [
+                    'voucher_no' => $voucherNo,
+                    'voucher_type' => $typeCode,
+                    'voucher_date' => $date,
+                    'entry_count' => count($entries),
+                    'balanced_total' => round($debitTotal, 2),
+                    'source_module' => $sourceModule,
+                    'source_id' => $sourceId,
+                ],
+                $createdBy
+            )) {
+                throw new RuntimeException('Accounting voucher was not posted because audit evidence was unavailable.');
+            }
 
             if ($manageTransaction) {
                 $this->conn->commit();
@@ -794,34 +902,74 @@ class DaybookService {
         return ['fee_cash', 'fee_bank', 'fee_income', 'fee_discount', 'payroll_cash', 'payroll_bank', 'payroll_expense', 'eobi_payable'];
     }
 
-    public function saveAccountMapping(string $mappingKey, int $accountId): bool {
+    public function saveAccountMapping(string $mappingKey, ?int $accountId = 0): bool {
+        $accountId = (int)($accountId ?? 0);
         $mappingKey = strtolower(trim($mappingKey));
         if (!in_array($mappingKey, self::allowedMappingKeys(), true)) {
             return false;
         }
 
-        if ($accountId <= 0) {
-            $stmt = $this->conn->prepare("DELETE FROM accounting_account_mappings WHERE institution_id = ? AND mapping_key = ?");
-            if (!$stmt) return false;
-            $stmt->bind_param('is', $this->institutionId, $mappingKey);
-            $ok = $stmt->execute();
-            $stmt->close();
-            return $ok;
-        }
-
-        if (!$this->accountBelongsToInstitution($accountId)) {
+        if ($accountId > 0 && !$this->accountBelongsToInstitution($accountId)) {
             return false;
         }
 
-        $stmt = $this->conn->prepare("
-            INSERT INTO accounting_account_mappings (institution_id, mapping_key, account_id)
-            VALUES (?, ?, ?)
-            ON DUPLICATE KEY UPDATE account_id = VALUES(account_id)
-        ");
-        $stmt->bind_param('isi', $this->institutionId, $mappingKey, $accountId);
-        $ok = $stmt->execute();
-        $stmt->close();
-        return $ok;
+        try {
+            $this->conn->begin_transaction();
+            $lookup = $this->conn->prepare("SELECT account_id FROM accounting_account_mappings WHERE institution_id = ? AND mapping_key = ? FOR UPDATE");
+            if (!$lookup) throw new RuntimeException('Unable to prepare account mapping lookup.');
+            $lookup->bind_param('is', $this->institutionId, $mappingKey);
+            $lookup->execute();
+            $row = $lookup->get_result()->fetch_assoc();
+            $lookup->close();
+            $previousAccountId = $row ? (int)$row['account_id'] : null;
+
+            if ($accountId <= 0) {
+                if ($previousAccountId === null) {
+                    $this->conn->commit();
+                    return true;
+                }
+                $stmt = $this->conn->prepare("DELETE FROM accounting_account_mappings WHERE institution_id = ? AND mapping_key = ?");
+                if (!$stmt) throw new RuntimeException('Unable to prepare account mapping removal.');
+                $stmt->bind_param('is', $this->institutionId, $mappingKey);
+                if (!$stmt->execute()) throw new RuntimeException($stmt->error ?: 'Unable to remove account mapping.');
+                $stmt->close();
+                $actionCode = 'ACCOUNTING_ACCOUNT_MAPPING_REMOVED';
+                $summary = 'Accounting system-account mapping removed.';
+                $targetId = $mappingKey;
+            } else {
+                $stmt = $this->conn->prepare("
+                    INSERT INTO accounting_account_mappings (institution_id, mapping_key, account_id)
+                    VALUES (?, ?, ?)
+                    ON DUPLICATE KEY UPDATE account_id = VALUES(account_id)
+                ");
+                if (!$stmt) throw new RuntimeException('Unable to prepare account mapping save.');
+                $stmt->bind_param('isi', $this->institutionId, $mappingKey, $accountId);
+                if (!$stmt->execute()) throw new RuntimeException($stmt->error ?: 'Unable to save account mapping.');
+                $stmt->close();
+                $actionCode = $previousAccountId === null ? 'ACCOUNTING_ACCOUNT_MAPPING_CREATED' : 'ACCOUNTING_ACCOUNT_MAPPING_UPDATED';
+                $summary = $previousAccountId === null
+                    ? 'Accounting system-account mapping created.'
+                    : 'Accounting system-account mapping updated.';
+                $targetId = $mappingKey;
+            }
+
+            if (!$this->recordAudit(
+                $actionCode,
+                'accounting_account_mapping',
+                $targetId,
+                $summary,
+                ['account_id' => ['before' => $previousAccountId, 'after' => $accountId > 0 ? $accountId : null]],
+                ['mapping_key' => $mappingKey]
+            )) {
+                throw new RuntimeException('Account mapping was not saved because audit evidence was unavailable.');
+            }
+            $this->conn->commit();
+            return true;
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Accounting account mapping save failed: ' . $e->getMessage());
+            return false;
+        }
     }
 
     public function getAccountMappings(): array {
@@ -1025,7 +1173,12 @@ class DaybookService {
         return $this->postVoucher($typeCode, $paymentDate, $entries, $narration, $createdBy, 'admission_form_voucher', $formVoucherId, $manageTransaction);
     }
 
-    public function voidAdmissionFormCollectionVoucher(int $formVoucherId, ?string $reason = null): array {
+    public function voidAdmissionFormCollectionVoucher(
+        int $formVoucherId,
+        ?string $reason = null,
+        bool $manageTransaction = true,
+        ?int $actorUserId = null
+    ): array {
         if ($formVoucherId <= 0) {
             return ['success' => false, 'message' => 'Invalid admission form voucher ID.'];
         }
@@ -1047,21 +1200,53 @@ class DaybookService {
             return ['success' => true, 'already_voided' => true, 'voucher_no' => $voucher['voucher_no']];
         }
 
-        $auditNote = $reason ? ' [VOIDED: ' . trim($reason) . ']' : ' [VOIDED]';
-        $description = trim((string)($voucher['description'] ?? '') . $auditNote);
-        $voucherId = (int)$voucher['id'];
-        $upd = $this->conn->prepare("UPDATE accounting_vouchers SET status = 'void', description = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = 'posted'");
-        $upd->bind_param('sii', $description, $voucherId, $this->institutionId);
-        $ok = $upd->execute();
-        $changed = $upd->affected_rows === 1;
-        $upd->close();
-
-        return $ok && $changed
-            ? ['success' => true, 'action' => 'voided', 'voucher_id' => $voucherId, 'voucher_no' => $voucher['voucher_no']]
-            : ['success' => false, 'message' => 'Failed to void the admission form accounting voucher.'];
+        try {
+            if ($manageTransaction) {
+                $this->conn->begin_transaction();
+            }
+            $auditNote = $reason ? ' [VOIDED: ' . trim($reason) . ']' : ' [VOIDED]';
+            $description = trim((string)($voucher['description'] ?? '') . $auditNote);
+            $voucherId = (int)$voucher['id'];
+            $upd = $this->conn->prepare("UPDATE accounting_vouchers SET status = 'void', description = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = 'posted'");
+            $upd->bind_param('sii', $description, $voucherId, $this->institutionId);
+            if (!$upd->execute() || $upd->affected_rows !== 1) {
+                throw new RuntimeException('Failed to void the admission form accounting voucher.');
+            }
+            $upd->close();
+            if (!$this->recordAudit(
+                'ACCOUNTING_VOUCHER_VOIDED',
+                'accounting_voucher',
+                $voucherId,
+                'Admission form accounting voucher voided.',
+                ['status' => ['before' => 'posted', 'after' => 'void']],
+                [
+                    'voucher_no' => $voucher['voucher_no'],
+                    'source_module' => 'admission_form_voucher',
+                    'source_id' => $formVoucherId,
+                    'reason_provided' => trim((string)$reason) !== '',
+                ],
+                $actorUserId
+            )) {
+                throw new RuntimeException('Accounting voucher was not voided because audit evidence was unavailable.');
+            }
+            if ($manageTransaction) {
+                $this->conn->commit();
+            }
+            return ['success' => true, 'action' => 'voided', 'voucher_id' => $voucherId, 'voucher_no' => $voucher['voucher_no']];
+        } catch (Throwable $e) {
+            if ($manageTransaction) {
+                $this->conn->rollback();
+            }
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
     }
 
-    public function voidFeePaymentVoucher(int $paymentId, ?string $reason = null): array {
+    public function voidFeePaymentVoucher(
+        int $paymentId,
+        ?string $reason = null,
+        bool $manageTransaction = true,
+        ?int $actorUserId = null
+    ): array {
         if ($paymentId <= 0) {
             return ['success' => false, 'message' => 'Invalid payment ID for voucher reversal.'];
         }
@@ -1095,33 +1280,55 @@ class DaybookService {
             ];
         }
 
-        $auditNote = $reason ? " [VOIDED: " . trim($reason) . "]" : " [VOIDED]";
-        $newDesc = trim(($voucher['description'] ?? '') . $auditNote);
-
-        $upd = $this->conn->prepare("
-            UPDATE accounting_vouchers 
-            SET status = 'void', description = ?, updated_at = CURRENT_TIMESTAMP 
-            WHERE id = ? AND institution_id = ?
-        ");
-        $vId = (int)$voucher['id'];
-        $upd->bind_param('sii', $newDesc, $vId, $this->institutionId);
-        $res = $upd->execute();
-        $upd->close();
-
-        if (!$res) {
+        try {
+            if ($manageTransaction) {
+                $this->conn->begin_transaction();
+            }
+            $auditNote = $reason ? " [VOIDED: " . trim($reason) . "]" : " [VOIDED]";
+            $newDesc = trim(($voucher['description'] ?? '') . $auditNote);
+            $upd = $this->conn->prepare("
+                UPDATE accounting_vouchers
+                SET status = 'void', description = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ? AND status = 'posted'
+            ");
+            $vId = (int)$voucher['id'];
+            $upd->bind_param('sii', $newDesc, $vId, $this->institutionId);
+            if (!$upd->execute() || $upd->affected_rows !== 1) {
+                throw new RuntimeException('Failed to update voucher status to void.');
+            }
+            $upd->close();
+            if (!$this->recordAudit(
+                'ACCOUNTING_VOUCHER_VOIDED',
+                'accounting_voucher',
+                $vId,
+                'Fee-payment accounting voucher voided.',
+                ['status' => ['before' => 'posted', 'after' => 'void']],
+                [
+                    'voucher_no' => $voucher['voucher_no'],
+                    'source_module' => 'fee_payment',
+                    'source_id' => $paymentId,
+                    'reason_provided' => trim((string)$reason) !== '',
+                ],
+                $actorUserId
+            )) {
+                throw new RuntimeException('Accounting voucher was not voided because audit evidence was unavailable.');
+            }
+            if ($manageTransaction) {
+                $this->conn->commit();
+            }
             return [
-                'success' => false,
-                'message' => 'Failed to update voucher status to void.'
+                'success' => true,
+                'action' => 'voided',
+                'voucher_id' => $vId,
+                'voucher_no' => $voucher['voucher_no'],
+                'message' => "Accounting voucher {$voucher['voucher_no']} marked as void."
             ];
+        } catch (Throwable $e) {
+            if ($manageTransaction) {
+                $this->conn->rollback();
+            }
+            return ['success' => false, 'message' => $e->getMessage()];
         }
-
-        return [
-            'success'    => true,
-            'action'     => 'voided',
-            'voucher_id' => $vId,
-            'voucher_no' => $voucher['voucher_no'],
-            'message'    => "Accounting voucher {$voucher['voucher_no']} marked as void."
-        ];
     }
 
     public function postPayrollDisbursementVouchers(int $runId, ?int $createdBy = null): array {

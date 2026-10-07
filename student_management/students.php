@@ -78,6 +78,7 @@ $can_manage_student_credentials = checkPermission('student_credentials') || $is_
 $can_change_student_status = checkPermission('admission_lifecycle') || $is_student_admin;
 $can_delete_students = $is_student_admin;
 $can_manage_student_performance = checkPermission('performance') || $is_student_admin;
+$can_export_student_id_card = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_manage_lifecycle = $students_context === 'admission'
     && $can_manage_admissions;
 $can_access_admission_form = $students_context === 'admission' && $can_manage_admissions;
@@ -187,7 +188,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message = $res['message'];
             $messageType = $res['status'];
 
-
+        } elseif ($action === 'update_student_photo') {
+            $res = $studentService->updateStudentPhoto(
+                (int)($_POST['student_id'] ?? 0),
+                $_FILES['student_image'] ?? [],
+                $email,
+                $user_tech_id,
+                $is_restricted_role
+            );
+            if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+                if (ob_get_length()) ob_clean();
+                header('Content-Type: application/json');
+                echo json_encode($res);
+                exit;
+            }
+            $message = $res['message'];
+            $messageType = $res['status'];
         } elseif ($action === 'update_student') {
             $res = $studentService->updateStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email, $can_access_admission_form);
             $message = $res['message'];
@@ -345,6 +361,33 @@ $students = $filterData['students'];
 $students_total = $filterData['total'];
 $students_total_pages = $filterData['totalPages'];
 $students_offset = $filterData['offset'];
+
+// Admission Intake links open one exact student without an explicit queue filter.
+// Reflect that student's actual workflow stage in the queue pills without
+// narrowing the search result a second time.
+if (
+    $students_context === 'admission'
+    && $admission_queue_filter === ''
+    && $status_filter === 'all'
+    && $search_roll !== ''
+    && $students_total === 1
+    && count($students) === 1
+) {
+    $matchedStudent = $students[0];
+    $matchedStatus = (string)($matchedStudent['status'] ?? '');
+
+    if ($matchedStatus === 'pending_payment') {
+        $admission_queue_filter = 'awaiting_payment';
+    } elseif ($matchedStatus === 'pending_confirmation') {
+        $readiness = is_array($matchedStudent['admission_readiness'] ?? null)
+            ? $matchedStudent['admission_readiness']
+            : [];
+        $admission_queue_filter = !empty($readiness['complete']) ? 'ready' : 'details_missing';
+    } elseif ($matchedStatus === 'active') {
+        $admission_queue_filter = 'confirmed';
+    }
+}
+
 $admission_queue_counts = $students_context === 'admission'
     ? $studentService->getAdmissionQueueCounts(
         $session_filter > 0 ? (int)$session_filter : null,

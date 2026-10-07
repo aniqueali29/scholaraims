@@ -67,5 +67,11 @@ try {
         $cleanup->execute();
         $cleanup->close();
     }
+    $cleanup = $conn->prepare('DELETE FROM authentication_events WHERE identifier_snapshot IN (?, ?) OR ip_address = ?');
+    if ($cleanup) {
+        $cleanup->bind_param('sss', $email, $throttleEmail, $ip);
+        $cleanup->execute();
+        $cleanup->close();
+    }
     $_SESSION = [];
 }

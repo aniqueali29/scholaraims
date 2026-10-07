@@ -1,4 +1,6 @@
 <?php
+
+require_once __DIR__ . '/AuditEventService.php';
 /**
  * RollNumberService - Domain Service for Customizable Roll Number Generation & Lateral Admissions
  * ScholarAIMS Modular Architecture (Strict Service Layer)
@@ -12,9 +14,12 @@ class RollNumberService {
     private mysqli $conn;
     private int $institutionId;
 
-    public function __construct(mysqli $conn, int $institutionId) {
+    private int $actorUserId;
+
+    public function __construct(mysqli $conn, int $institutionId, int $actorUserId = 0) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
+        $this->actorUserId = $actorUserId;
     }
 
     private function normalizeJsonMap($value, array $defaults): string {
@@ -159,6 +164,7 @@ class RollNumberService {
             }
         }
 
+        $this->conn->begin_transaction();
         if ($isDefault) {
             $resetStmt = $this->conn->prepare("UPDATE `roll_number_configurations` SET `is_default` = 0 WHERE `institution_id` = ?");
             $resetStmt->bind_param("i", $this->institutionId);
@@ -175,7 +181,7 @@ class RollNumberService {
             $stmt->bind_param("ssssssssssiiiiii", $name, $formatTemplate, $shiftTemplateMap, $defaultProgramCode, $shiftCodeMap, $admissionTypeCodeMap, $classCodeMap, $oldRollTemplate, $oldRollTemplateDirect, $resetScope, $seqPadding, $startingSeq, $allowManualOverride, $isDefault, $id, $this->institutionId);
             $success = $stmt->execute();
             $stmt->close();
-            return ['success' => $success, 'id' => $id, 'message' => $success ? 'Configuration updated successfully.' : 'Failed to update configuration.'];
+            $configId = $id;
         } else {
             $stmt = $this->conn->prepare("INSERT INTO `roll_number_configurations`
                 (`institution_id`, `name`, `format_template`, `shift_template_map`, `default_program_code`, `shift_code_map`, `admission_type_code_map`, `class_code_map`, `old_roll_template`, `old_roll_template_direct`, `reset_scope`, `seq_padding`, `starting_seq`, `allow_manual_override`, `is_default`)
@@ -184,14 +190,43 @@ class RollNumberService {
             $success = $stmt->execute();
             $newId = $stmt->insert_id;
             $stmt->close();
-            return ['success' => $success, 'id' => $newId, 'message' => $success ? 'Configuration created successfully.' : 'Failed to create configuration.'];
+            $configId = $newId;
         }
+        if (!$success || $configId <= 0) {
+            $this->conn->rollback();
+            return ['success' => false, 'id' => $configId, 'message' => $id > 0 ? 'Failed to update configuration.' : 'Failed to create configuration.'];
+        }
+        $auditRecorded = (new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => $this->actorUserId,
+            'action_code' => $id > 0 ? 'ROLL_NUMBER_CONFIG_UPDATED' : 'ROLL_NUMBER_CONFIG_CREATED',
+            'module' => 'admission',
+            'target_type' => 'roll_number_configuration',
+            'target_id' => (string)$configId,
+            'target_label' => $name,
+            'severity' => 'notice',
+            'summary' => $id > 0 ? 'Roll-number configuration updated.' : 'Roll-number configuration created.',
+            'metadata' => [
+                'reset_scope' => $resetScope,
+                'sequence_padding' => $seqPadding,
+                'starting_sequence' => $startingSeq,
+                'manual_override_allowed' => (bool)$allowManualOverride,
+                'is_default' => (bool)$isDefault,
+            ],
+        ]);
+        if (!$auditRecorded) {
+            $this->conn->rollback();
+            return ['success' => false, 'id' => $configId, 'message' => 'Configuration was not saved because audit evidence was unavailable.'];
+        }
+        $this->conn->commit();
+        return ['success' => true, 'id' => $configId, 'message' => $id > 0 ? 'Configuration updated successfully.' : 'Configuration created successfully.'];
     }
 
     /**
      * Reset sequence counter for a specific configuration and scope
      */
     public function resetSequence(int $configId, ?string $scopeKey = null): bool {
+        $this->conn->begin_transaction();
         if ($scopeKey !== null && $scopeKey !== '') {
             $stmt = $this->conn->prepare("DELETE FROM `roll_number_sequences` WHERE `institution_id` = ? AND `config_id` = ? AND `scope_key` = ?");
             $stmt->bind_param("iis", $this->institutionId, $configId, $scopeKey);
@@ -201,6 +236,25 @@ class RollNumberService {
         }
         $res = $stmt->execute();
         $stmt->close();
+        if ($res) {
+            $res = (new AuditEventService($this->conn))->record([
+                'institution_id' => $this->institutionId,
+                'actor_user_id' => $this->actorUserId,
+                'action_code' => 'ROLL_NUMBER_SEQUENCE_RESET',
+                'module' => 'admission',
+                'target_type' => 'roll_number_configuration',
+                'target_id' => (string)$configId,
+                'severity' => 'warning',
+                'retention_class' => 'critical',
+                'summary' => 'Roll-number sequence reset.',
+                'metadata' => ['scope_key' => $scopeKey ?: 'all'],
+            ]);
+        }
+        if ($res) {
+            $this->conn->commit();
+        } else {
+            $this->conn->rollback();
+        }
         return $res;
     }
 
@@ -661,6 +715,24 @@ class RollNumberService {
                 }
             }
             $updated += $stmt->affected_rows >= 0 ? 1 : 0;
+        }
+        $auditRecorded = (new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => $this->actorUserId,
+            'action_code' => 'ROLL_NUMBER_PROGRAM_CODES_UPDATED',
+            'module' => 'admission',
+            'target_type' => 'technology_codes',
+            'target_id' => 'bulk',
+            'severity' => 'notice',
+            'summary' => 'Roll-number program short codes updated.',
+            'metadata' => ['submitted_count' => count($codes), 'updated_count' => $updated],
+        ]);
+        if (!$auditRecorded) {
+            $this->conn->rollback();
+            $lookupStmt->close();
+            $stmt->close();
+            $sequenceStmt->close();
+            return ['success' => false, 'message' => 'Program codes were not saved because audit evidence was unavailable.'];
         }
         $this->conn->commit();
 

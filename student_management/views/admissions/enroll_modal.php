@@ -103,8 +103,6 @@ if (!defined('CSP_NONCE')) exit;
                             <option value="Half">Half Freeship (50% off)</option>
                             <option value="Quarter">Quarter Freeship (25% off)</option>
                             <option value="Full">Full Freeship (100% waiver)</option>
-                            <option value="Re-Adm">Re-Admission (Re-Adm)</option>
-                            <option value="Custom/Legacy">Custom / Legacy</option>
                         </select>
                     </div>
                 </div>

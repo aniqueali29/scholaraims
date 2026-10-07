@@ -67,7 +67,7 @@ try {
     echo "[PASS] Login verification bypass is administrator-controlled, tenant-scoped, time-limited, and defaults closed.\n";
 } finally {
     if ($testUserId > 0) {
-        foreach (['activity_logs', 'user_logins'] as $table) {
+        foreach (['authentication_events', 'activity_logs'] as $table) {
             $deleteLog = $conn->prepare("DELETE FROM {$table} WHERE user_id = ?");
             if ($deleteLog) {
                 $deleteLog->bind_param('i', $testUserId);

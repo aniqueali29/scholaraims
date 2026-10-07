@@ -16,6 +16,8 @@ final class RolePermissionCatalog {
         'registration_form'      => 'Online Admission Form',
         'registration_records'   => 'Admission Records',
         'admission_intake'       => 'Admission Intake',
+        'issue_admission_form_voucher' => 'Issue Admission Form Voucher (Action)',
+        'delete_admission_form_voucher' => 'Delete Admission Form Voucher (Action)',
         'admission_collect_fees' => 'Admission - Collect Fees',
         'admission_reports'      => 'Admission Reports',
         'admission_locations'    => 'Admission Locations',
@@ -32,6 +34,7 @@ final class RolePermissionCatalog {
         'fee_management'         => 'Fee Management',
         'expense_management'     => 'Expense Management',
         'fee_invoices'           => 'Fee Invoices',
+        'approve_fee_exemption'  => 'Approve Fee Concessions (Action)',
         'fee_reports'            => 'Fee Reports',
         'accounting_daybook'     => 'Accounting Daybook',
         'finance_settings'       => 'Finance Settings',
@@ -49,6 +52,17 @@ final class RolePermissionCatalog {
         'staff_management'       => 'Staff Management',
         'module_management'      => 'Module Configuration',
         'audit_logs'             => 'Audit Logs',
+        'audit_admin_activity'   => 'Audit - Admin Activity',
+        'audit_staff_activity'   => 'Audit - Staff & User Activity',
+        'audit_student_activity' => 'Audit - Student Activity',
+        'audit_login_history'    => 'Audit - Login History',
+        'audit_authentication'   => 'Audit - Login History (Legacy)',
+        'audit_sensitive'        => 'Audit - Reveal Sensitive Identifiers',
+        'audit_sensitive_data'   => 'Audit - Reveal Sensitive Identifiers (Legacy)',
+        'audit_export'           => 'Audit - Export Evidence',
+        'audit_dpa_export'       => 'Audit - DPA Subject Access Export',
+        'audit_dpa_redact'       => 'Audit - DPA Subject Erasure & Redaction',
+        'audit_system_events'    => 'Audit - Platform & System Events',
         'sms_monitoring'         => 'SMS Monitoring Console',
         'student_credentials'    => 'Student Credentials & Passwords',
         'promotion_management'   => 'Promotion Management',
@@ -79,7 +93,7 @@ final class RolePermissionCatalog {
             'edit_past_attendance',
         ],
         'Admissions & Lifecycle' => [
-            'registration_form', 'registration_records', 'admission_intake', 'admission_collect_fees',
+            'registration_form', 'registration_records', 'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees',
             'admission_reports', 'admission_locations', 'admission_lifecycle', 'view_lifecycle_history',
             'override_seat_capacity', 'freeze_admission', 'resume_admission', 'cancel_admission',
             'dropout_student', 'readmit_student', 'transfer_student', 'issue_refund',
@@ -93,7 +107,7 @@ final class RolePermissionCatalog {
         ],
         'Finance & Payroll' => [
             'finance', 'fee_management', 'expense_management', 'fee_invoices', 'fee_reports',
-            'accounting_daybook', 'finance_settings', 'finance_help', 'payroll',
+            'approve_fee_exemption', 'accounting_daybook', 'finance_settings', 'finance_help', 'payroll',
         ],
         'Academic Setup' => [
             'departments', 'manage_classes', 'subjects', 'timetable', 'timetable_manage', 'promotion_management',
@@ -103,7 +117,10 @@ final class RolePermissionCatalog {
         ],
         'Administration & Security' => [
             'institution_profile', 'staff_management', 'module_management', 'audit_logs',
-            'student_credentials',
+            'audit_admin_activity', 'audit_staff_activity', 'audit_student_activity',
+            'audit_login_history', 'audit_authentication', 'audit_sensitive', 'audit_sensitive_data',
+            'audit_export', 'audit_dpa_export', 'audit_dpa_redact',
+            'audit_system_events', 'student_credentials',
         ],
         'Dashboards' => [
             'dashboard_executive', 'dashboard_faculty', 'dashboard_finance', 'dashboard_admissions',
@@ -111,63 +128,94 @@ final class RolePermissionCatalog {
     ];
 
     public static function systemRoles(): array {
-        return [
-            'admin' => [
-                'name' => 'Admin',
-                'perms' => 'all',
-                'default_designation' => 'Administrator',
-            ],
-            'principal' => [
-                'name' => 'Principal',
-                'perms' => 'all',
-                'default_designation' => 'Principal',
-            ],
-            'teacher' => [
-                'name' => 'Teacher',
-                'perms' => 'dashboard_faculty,students,attendance,homework,performance,online_classes,quizzes',
-                'default_designation' => 'Teacher / Lecturer',
-            ],
-            'staff' => [
-                'name' => 'Staff',
-                'perms' => 'dashboard_faculty,students,attendance',
-                'default_designation' => 'Office Staff',
-            ],
-            'hod' => [
-                'name' => 'HOD',
-                'perms' => 'dashboard_faculty,students,attendance,manage_classes,subjects',
-                'default_designation' => 'Head of Department',
-            ],
-            'coordinator' => [
-                'name' => 'Coordinator',
-                'perms' => 'dashboard_faculty,students,attendance,timetable,timetable_manage,subjects',
-                'default_designation' => 'Program Coordinator',
-            ],
-            'accountant' => [
-                'name' => 'Accountant',
-                'perms' => 'dashboard_finance,finance,fee_invoices,payroll,audit_logs',
-                'default_designation' => 'Accountant',
-            ],
-            'finance_hod' => [
-                'name' => 'Head of Finance',
-                'perms' => 'dashboard_finance,finance,fee_invoices,payroll,audit_logs',
-                'default_designation' => 'Head of Finance',
-            ],
-            'operator' => [
-                'name' => 'Operator',
-                'perms' => 'dashboard_admissions,students,registration_records',
-                'default_designation' => 'Data Entry Operator',
-            ],
-            'admission_officer' => [
-                'name' => 'Admissions Officer',
-                'perms' => 'dashboard_admissions,students,registration_records,admission_lifecycle',
-                'default_designation' => 'Admissions Officer',
-            ],
-            'admissions_hod' => [
-                'name' => 'Head of Admissions',
-                'perms' => 'dashboard_admissions,students,registration_records,admission_lifecycle,override_seat_capacity',
-                'default_designation' => 'Head of Admissions',
-            ],
-        ];
+        $hierarchy = self::hierarchy();
+        $roles = [];
+        foreach ($hierarchy['roles'] as $slug => $definition) {
+            $permissions = !empty($definition['all_permissions'])
+                ? ['all']
+                : self::expandRolePermissions($slug, $hierarchy);
+            $roles[$slug] = [
+                'name' => (string)$definition['name'],
+                'perms' => implode(',', $permissions),
+                'default_designation' => (string)($definition['default_designation'] ?? ''),
+            ];
+        }
+        return $roles;
+    }
+
+    public static function hierarchy(): array {
+        static $hierarchy;
+        if ($hierarchy !== null) {
+            return $hierarchy;
+        }
+
+        $json = file_get_contents(__DIR__ . '/../config/rbac_hierarchy.json');
+        if ($json === false) {
+            throw new RuntimeException('RBAC hierarchy configuration is missing.');
+        }
+        $hierarchy = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($hierarchy['bundles'] ?? null) || !is_array($hierarchy['roles'] ?? null)) {
+            throw new RuntimeException('RBAC hierarchy configuration is invalid.');
+        }
+        return $hierarchy;
+    }
+
+    public static function permissionsForBundle(string $bundle): array {
+        return self::expandBundlePermissions($bundle, self::hierarchy());
+    }
+
+    public static function requirementsForBundle(string $bundle): array {
+        $definition = self::hierarchy()['bundles'][$bundle] ?? [];
+        return array_values(array_filter($definition['scope_requirements'] ?? [], 'is_string'));
+    }
+
+    private static function expandRolePermissions(string $role, array $hierarchy, array $trail = []): array {
+        if (in_array($role, $trail, true)) {
+            throw new RuntimeException("Circular RBAC role inheritance detected for {$role}.");
+        }
+        $definition = $hierarchy['roles'][$role] ?? null;
+        if (!is_array($definition)) {
+            return [];
+        }
+
+        $permissions = [];
+        foreach ($definition['includes_roles'] ?? [] as $includedRole) {
+            $permissions = array_merge($permissions, self::expandRolePermissions((string)$includedRole, $hierarchy, [...$trail, $role]));
+        }
+        foreach ($definition['bundles'] ?? [] as $bundle) {
+            $permissions = array_merge($permissions, self::expandBundlePermissions((string)$bundle, $hierarchy));
+        }
+        $permissions = array_merge($permissions, $definition['permissions'] ?? []);
+        return self::validatedPermissions($permissions);
+    }
+
+    private static function expandBundlePermissions(string $bundle, array $hierarchy, array $trail = []): array {
+        if (in_array($bundle, $trail, true)) {
+            throw new RuntimeException("Circular RBAC bundle inheritance detected for {$bundle}.");
+        }
+        $definition = $hierarchy['bundles'][$bundle] ?? null;
+        if (!is_array($definition)) {
+            throw new RuntimeException("Unknown RBAC permission bundle: {$bundle}.");
+        }
+
+        $permissions = [];
+        foreach ($definition['includes'] ?? [] as $includedBundle) {
+            $permissions = array_merge($permissions, self::expandBundlePermissions((string)$includedBundle, $hierarchy, [...$trail, $bundle]));
+        }
+        return self::validatedPermissions(array_merge($permissions, $definition['permissions'] ?? []));
+    }
+
+    private static function validatedPermissions(array $permissions): array {
+        $allowed = array_flip(array_keys(self::MODULES));
+        $valid = [];
+        foreach ($permissions as $permission) {
+            $permission = trim((string)$permission);
+            if ($permission === '' || !isset($allowed[$permission])) {
+                throw new RuntimeException("Unknown RBAC permission key: {$permission}.");
+            }
+            $valid[$permission] = true;
+        }
+        return array_keys($valid);
     }
 
     public static function permissionsForRole(string $role): array {
@@ -177,5 +225,73 @@ final class RolePermissionCatalog {
         }
 
         return array_values(array_filter(array_map('trim', explode(',', $definition['perms']))));
+    }
+
+    /**
+     * Resolves effective permissions adhering to canonical runtime authorization precedence:
+     * 1. super_admin / owner platform bypass (['all'])
+     * 2. Non-null user permissions override (where null inherits; empty string is explicit deny-all)
+     * 3. Canonical system-role permissions (JSON-backed RBAC hierarchy)
+     * 4. Institution custom-role permissions (from database table roles)
+     *
+     * @param mysqli|null $conn Database connection for looking up custom roles if needed
+     * @param int $institutionId Institution ID
+     * @param string $role User role slug
+     * @param string|null $userPermissions Raw user permissions string (null = inherit from role)
+     * @param array<string, array<string>>|null $customRoleCache Optional preloaded custom roles map
+     * @return array<string> List of effective permissions, or ['all'] for root access
+     */
+    public static function resolveEffectivePermissions(
+        ?mysqli $conn,
+        int $institutionId,
+        string $role,
+        ?string $userPermissions,
+        ?array $customRoleCache = null
+    ): array {
+        $normalizedRole = strtolower(trim($role));
+        if (in_array($normalizedRole, ['super_admin', 'owner'], true)) {
+            return ['all'];
+        }
+
+        if ($userPermissions !== null) {
+            return array_values(array_filter(array_map('trim', explode(',', (string)$userPermissions))));
+        }
+
+        $systemRolePermissions = self::permissionsForRole($normalizedRole);
+        if ($systemRolePermissions !== []) {
+            return $systemRolePermissions;
+        }
+
+        if ($customRoleCache !== null && array_key_exists($normalizedRole, $customRoleCache)) {
+            return $customRoleCache[$normalizedRole];
+        }
+
+        if ($conn instanceof mysqli && $institutionId > 0) {
+            $stmt = $conn->prepare("SELECT permissions FROM roles WHERE role_slug = ? AND institution_id = ? LIMIT 1");
+            if ($stmt) {
+                $stmt->bind_param("si", $normalizedRole, $institutionId);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                $row = $res ? $res->fetch_assoc() : null;
+                $stmt->close();
+                if ($row) {
+                    return !empty($row['permissions'])
+                        ? array_values(array_filter(array_map('trim', explode(',', (string)$row['permissions']))))
+                        : [];
+                }
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Checks if a set of resolved permissions grants a specific permission.
+     */
+    public static function hasPermission(array $resolvedPermissions, string $permission): bool {
+        if (in_array('all', $resolvedPermissions, true)) {
+            return true;
+        }
+        return in_array($permission, $resolvedPermissions, true);
     }
 }

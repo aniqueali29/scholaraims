@@ -11,13 +11,62 @@
  * - Multi-tenant isolation and fail-closed security scoping
  */
 
+require_once __DIR__ . '/AuditEventService.php';
+
 class FeeConcessionService {
     private mysqli $conn;
     private int $institutionId;
+    private ?int $actorUserId = null;
+    private ?AuditEventWriterInterface $auditService = null;
 
     public function __construct(mysqli $conn, int $institutionId) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
+    }
+
+    public function setActorUserId(?int $actorUserId): self {
+        $this->actorUserId = $actorUserId;
+        return $this;
+    }
+
+    public function setAuditService(?AuditEventWriterInterface $auditService): self {
+        $this->auditService = $auditService;
+        return $this;
+    }
+
+    private function recordAudit(
+        string $actionCode,
+        string $targetType,
+        int|string|null $targetId,
+        string $targetLabel,
+        string $summary,
+        array $changes = [],
+        array $metadata = [],
+        ?int $actorUserId = null
+    ): bool {
+        $actorId = $actorUserId ?: ($this->actorUserId ?: (isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null));
+        $event = [
+            'institution_id' => $this->institutionId,
+            'action_code' => $actionCode,
+            'module' => 'finance',
+            'target_type' => $targetType,
+            'target_id' => $targetId,
+            'target_label' => $targetLabel,
+            'summary' => $summary,
+            'details' => $summary,
+            'changes' => $changes,
+            'metadata' => $metadata,
+            'outcome' => 'success',
+            'severity' => in_array($actionCode, ['FEE_CONCESSION_POLICY_DELETED'], true) ? 'warning' : 'notice',
+            'retention_class' => 'critical',
+        ];
+        if ($actorId !== null && $actorId > 0) {
+            $event['actor_user_id'] = $actorId;
+        } else {
+            $event['system_identity'] = 'finance-service';
+        }
+        $writer = $this->auditService ?: new AuditEventService($this->conn);
+        return $writer->record($event);
     }
 
     /**
@@ -82,10 +131,11 @@ class FeeConcessionService {
         $active = $isActive ? 1 : 0;
 
         if ($policyId !== null && $policyId > 0) {
-            $checkStmt = $this->conn->prepare("SELECT id FROM fee_concession_policies WHERE id = ? AND institution_id = ? LIMIT 1");
+            $checkStmt = $this->conn->prepare("SELECT id, fee_plan_id, name, discount_type, discount_value, reason, is_active FROM fee_concession_policies WHERE id = ? AND institution_id = ? LIMIT 1");
             $checkStmt->bind_param("ii", $policyId, $this->institutionId);
             $checkStmt->execute();
-            $exists = $checkStmt->get_result()->num_rows > 0;
+            $existingRow = $checkStmt->get_result()->fetch_assoc();
+            $exists = !empty($existingRow);
             $checkStmt->close();
             if (!$exists) {
                 return ['status' => 'error', 'message' => 'Concession policy not found.'];
@@ -100,32 +150,102 @@ class FeeConcessionService {
             }
             $dupStmt->close();
 
+            $this->conn->begin_transaction();
+            try {
+
             $stmt = $this->conn->prepare(
                 "UPDATE fee_concession_policies
                  SET fee_plan_id = ?, name = ?, discount_type = ?, discount_value = ?, reason = ?, is_active = ?
                  WHERE id = ? AND institution_id = ?"
             );
-            if (!$stmt) return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+            if (!$stmt) throw new RuntimeException("Database error: " . $this->conn->error);
             $stmt->bind_param("issdsiii", $feePlanId, $name, $discountType, $discountValue, $reason, $active, $policyId, $this->institutionId);
             $stmt->execute();
             $stmt->close();
 
+            $changes = [];
+            $checkKeys = [
+                'fee_plan_id' => [(int)$existingRow['fee_plan_id'], $feePlanId],
+                'name' => [$existingRow['name'], $name],
+                'discount_type' => [$existingRow['discount_type'], $discountType],
+                'discount_value' => [(float)$existingRow['discount_value'], (float)$discountValue],
+                'reason' => [$existingRow['reason'], $reason],
+                'is_active' => [(int)$existingRow['is_active'], $active],
+            ];
+            foreach ($checkKeys as $k => [$from, $to]) {
+                if ($from !== $to) {
+                    $changes[$k] = ['from' => $from, 'to' => $to];
+                }
+            }
+
+            if (!$this->recordAudit(
+                'FEE_CONCESSION_POLICY_UPDATED',
+                'fee_concession_policy',
+                $policyId,
+                $name,
+                "Updated concession policy '{$name}'",
+                $changes,
+                ['keys_updated' => array_keys($changes)]
+            )) {
+                throw new RuntimeException("Failed to record audit event for concession policy update.");
+            }
+
+            $this->conn->commit();
             return ['status' => 'success', 'policy_id' => $policyId, 'message' => 'Concession policy updated successfully.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Failed to update concession policy: ' . $e->getMessage()];
         }
 
-        $stmt = $this->conn->prepare(
+
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare(
             "INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active)
              VALUES (?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE name = VALUES(name), discount_type = VALUES(discount_type),
                  discount_value = VALUES(discount_value), reason = VALUES(reason), is_active = VALUES(is_active)"
         );
-        if (!$stmt) return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+        if (!$stmt) throw new RuntimeException("Database error: " . $this->conn->error);
         $stmt->bind_param("iissdsi", $this->institutionId, $feePlanId, $name, $discountType, $discountValue, $reason, $active);
         $stmt->execute();
         $policyId = (int)($this->conn->insert_id ?: 0);
         $stmt->close();
 
-        return ['status' => 'success', 'policy_id' => $policyId, 'message' => 'Concession policy saved successfully.'];
+        $changes = [
+            'fee_plan_id' => $feePlanId,
+            'name' => $name,
+            'discount_type' => $discountType,
+            'discount_value' => $discountValue,
+            'reason' => $reason,
+            'is_active' => $active,
+        ];
+
+        if (!$this->recordAudit(
+            'FEE_CONCESSION_POLICY_CREATED',
+            'fee_concession_policy',
+            $policyId,
+            $name,
+            "Created concession policy '{$name}'",
+            $changes
+        )) {
+            throw new RuntimeException("Failed to record audit event for concession policy creation.");
+        }
+
+        $this->conn->commit();
+        return [
+            'status' => 'success',
+            'policy_id' => $policyId,
+            'message' => 'Concession policy saved successfully.'
+        ];
+    } catch (Throwable $e) {
+        $this->conn->rollback();
+        return ['status' => 'error', 'message' => 'Failed to save concession policy: ' . $e->getMessage()];
+    }
+
+
     }
 
     /**
@@ -138,28 +258,60 @@ class FeeConcessionService {
         if ($policyId <= 0) {
             return ['status' => 'error', 'message' => 'Invalid concession policy ID.'];
         }
-        $stmt = $this->conn->prepare("UPDATE fee_concession_policies SET is_active = IF(is_active = 1, 0, 1) WHERE id = ? AND institution_id = ?");
-        if (!$stmt) {
-            return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+        $checkStmt = $this->conn->prepare("SELECT id, name, is_active FROM fee_concession_policies WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$checkStmt) return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+        $checkStmt->bind_param("ii", $policyId, $this->institutionId);
+        $checkStmt->execute();
+        $row = $checkStmt->get_result()->fetch_assoc();
+        $checkStmt->close();
+        if (!$row) {
+            return ['status' => 'error', 'message' => 'Concession policy not found.'];
         }
-        $stmt->bind_param("ii", $policyId, $this->institutionId);
-        $stmt->execute();
-        $affected = $stmt->affected_rows;
-        $stmt->close();
 
-        if ($affected > 0) {
-            $statusStmt = $this->conn->prepare("SELECT is_active FROM fee_concession_policies WHERE id = ? AND institution_id = ? LIMIT 1");
-            $statusStmt->bind_param("ii", $policyId, $this->institutionId);
-            $statusStmt->execute();
-            $newActive = (int)($statusStmt->get_result()->fetch_row()[0] ?? 0);
-            $statusStmt->close();
+        $oldActive = (int)$row['is_active'];
+        $newActive = $oldActive === 1 ? 0 : 1;
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("UPDATE fee_concession_policies SET is_active = ? WHERE id = ? AND institution_id = ?");
+
+
+
+            if (!$stmt) throw new RuntimeException("Database error: " . $this->conn->error);
+            $stmt->bind_param("iii", $newActive, $policyId, $this->institutionId);
+            $stmt->execute();
+            $stmt->close();
+            $changes = ['is_active' => ['from' => $oldActive, 'to' => $newActive]];
+            if (!$this->recordAudit(
+                'FEE_CONCESSION_POLICY_TOGGLED',
+                'fee_concession_policy',
+                $policyId,
+                $row['name'],
+                "Toggled concession policy '{$row['name']}' to " . ($newActive ? 'active' : 'inactive'),
+                $changes
+            )) {
+                throw new RuntimeException("Failed to record audit event for concession policy toggle.");
+            }
+
+            $this->conn->commit();
             return [
+
                 'status' => 'success',
                 'is_active' => $newActive,
                 'message' => $newActive ? 'Concession policy enabled.' : 'Concession policy disabled.'
             ];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Failed to toggle concession policy: ' . $e->getMessage()];
         }
-        return ['status' => 'error', 'message' => 'Concession policy not found.'];
+
+
+
+
+
+
+
+
     }
 
     /**
@@ -172,19 +324,49 @@ class FeeConcessionService {
         if ($policyId <= 0) {
             return ['status' => 'error', 'message' => 'Invalid concession policy ID.'];
         }
-        $stmt = $this->conn->prepare("DELETE FROM fee_concession_policies WHERE id = ? AND institution_id = ?");
+        $checkStmt = $this->conn->prepare("SELECT id, name, fee_plan_id, discount_type, discount_value, reason, is_active FROM fee_concession_policies WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$checkStmt) return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+        $checkStmt->bind_param("ii", $policyId, $this->institutionId);
+        $checkStmt->execute();
+        $row = $checkStmt->get_result()->fetch_assoc();
+        $checkStmt->close();
+        if (!$row) {
+            return ['status' => 'error', 'message' => 'Concession policy not found or already deleted.'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("DELETE FROM fee_concession_policies WHERE id = ? AND institution_id = ?");
         if (!$stmt) {
-            return ['status' => 'error', 'message' => 'Database error: ' . $this->conn->error];
+            throw new RuntimeException("Database error: " . $this->conn->error);
         }
         $stmt->bind_param("ii", $policyId, $this->institutionId);
         $stmt->execute();
-        $affected = $stmt->affected_rows;
+
         $stmt->close();
 
-        if ($affected > 0) {
-            return ['status' => 'success', 'message' => 'Concession policy deleted successfully.'];
+        if (!$this->recordAudit(
+            'FEE_CONCESSION_POLICY_DELETED',
+            'fee_concession_policy',
+            $policyId,
+            $row['name'],
+            "Deleted concession policy '{$row['name']}'",
+            ['deleted_policy' => $row]
+        )) {
+            throw new RuntimeException("Failed to record audit event for concession policy deletion.");
         }
-        return ['status' => 'error', 'message' => 'Concession policy not found or already deleted.'];
+
+        $this->conn->commit();
+        return ['status' => 'success', 'message' => 'Concession policy deleted successfully.'];
+    } catch (Throwable $e) {
+        $this->conn->rollback();
+        return ['status' => 'error', 'message' => 'Failed to delete concession policy: ' . $e->getMessage()];
+    }
+
+
+
+
+
     }
 
     /**

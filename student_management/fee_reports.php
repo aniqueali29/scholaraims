@@ -19,6 +19,7 @@ require_once('../includes/FeeService.php');
 require_once('../includes/ExamPolicyService.php');
 require_once('../includes/FinanceOverviewService.php');
 require_once('../includes/FeeReportService.php');
+require_once('../includes/AuditEventService.php');
 
 $securityHelper = new SecurityHelper($conn);
 $institution     = requireInstitutionApproval($conn);
@@ -179,8 +180,27 @@ $concession_filters = [
 
 $overviewService = new FinanceOverviewService($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $inst_tz);
 
+$auditFeeExport = function(string $actionCode, string $summary, array $metadata = []) use ($conn, $institution_id) {
+    $auditService = new AuditEventService($conn);
+    $auditService->record([
+        'institution_id' => (int)$institution_id,
+        'actor_user_id' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+        'actor_email' => (string)($_SESSION['email'] ?? ''),
+        'action_code' => $actionCode,
+        'module' => 'finance',
+        'target_type' => 'report',
+        'target_label' => $summary,
+        'outcome' => 'success',
+        'severity' => 'notice',
+        'retention_class' => 'critical',
+        'summary' => $summary,
+        'metadata' => $metadata,
+    ]);
+};
+
 // Handle direct CSV export for Executive Finance Rollup
 if (in_array($action, ['export_rollup_csv', 'export_finance_rollup'], true)) {
+    $auditFeeExport('FINANCE_ROLLUP_EXPORTED', 'Exported executive finance rollup CSV', ['preset' => $filter_preset]);
     $overviewService->exportFinanceOverviewCsv([
         'filter'     => $filter_preset,
         'start_date' => $custom_start,
@@ -192,11 +212,13 @@ if (in_array($action, ['export_rollup_csv', 'export_finance_rollup'], true)) {
 
 // Handle direct CSV export for Daily Cash Collection Register
 if ($action === 'export_daily_cash_csv') {
+    $auditFeeExport('DAILY_CASH_REGISTER_EXPORTED', 'Exported daily cash collection register CSV', ['filters' => $daily_filters]);
     FeeService::exportDailyCashCollectionCsv($conn, (int)$institution_id, $active_session_id ? (int)$active_session_id : null, $daily_filters, $institution['timezone'] ?? 'Asia/Karachi', $institution['institution_name'] ?? '');
     exit;
 }
 
 if ($action === 'export_challan_register_csv') {
+    $auditFeeExport('CHALLAN_REGISTER_EXPORTED', 'Exported fee challan register CSV', ['filters' => $challan_filters]);
     FeeService::exportChallanRegisterCsv(
         $conn,
         (int)$institution_id,
@@ -208,6 +230,7 @@ if ($action === 'export_challan_register_csv') {
 }
 
 if ($action === 'export_student_installment_balances_csv') {
+    $auditFeeExport('INSTALLMENT_BALANCE_REPORT_EXPORTED', 'Exported student installment balances report CSV', ['filters' => $installment_filters]);
     FeeService::exportStudentInstallmentBalanceCsv(
         $conn,
         (int)$institution_id,
@@ -219,6 +242,7 @@ if ($action === 'export_student_installment_balances_csv') {
 }
 
 if ($action === 'export_admit_card_clearance_csv') {
+    $auditFeeExport('ADMIT_CARD_CLEARANCE_EXPORTED', 'Exported admit card clearance report CSV', ['filters' => $clearance_filters]);
     $examPolicyService = new ExamPolicyService($conn, (int)$institution_id);
     $examPolicyService->exportAdmitCardClearanceCsv(
         $active_session_id ? (int)$active_session_id : null,
@@ -228,6 +252,7 @@ if ($action === 'export_admit_card_clearance_csv') {
 }
 
 if ($action === 'export_other_fee_csv') {
+    $auditFeeExport('OTHER_FEE_REGISTER_EXPORTED', 'Exported other fee register CSV', ['filters' => $other_fee_filters]);
     FeeService::exportOtherFeeCsv(
         $conn,
         (int)$institution_id,
@@ -239,6 +264,7 @@ if ($action === 'export_other_fee_csv') {
 }
 
 if ($action === 'export_concession_csv') {
+    $auditFeeExport('FEE_CONCESSION_REPORT_EXPORTED', 'Exported fee concession / freeship register CSV', ['filters' => $concession_filters]);
     FeeService::exportConcessionCsv(
         $conn,
         (int)$institution_id,

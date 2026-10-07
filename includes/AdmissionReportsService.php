@@ -130,16 +130,16 @@ class AdmissionReportsService {
             "SELECT
                 COUNT(*) AS total_vouchers,
                 SUM(CASE WHEN v.status != 'cancelled' THEN 1 ELSE 0 END) AS active_forms_issued,
-                SUM(CASE WHEN v.status = 'unpaid' THEN 1 ELSE 0 END) AS unpaid_ghosted,
-                SUM(CASE WHEN v.status = 'unpaid' AND v.due_date < '{$todaySql}' THEN 1 ELSE 0 END) AS unpaid_overdue,
-                SUM(CASE WHEN v.status = 'unpaid' AND (v.due_date IS NULL OR v.due_date >= '{$todaySql}') THEN 1 ELSE 0 END) AS unpaid_due,
+                SUM(CASE WHEN v.status = 'unpaid' AND NOT ({$confirmedExpr}) THEN 1 ELSE 0 END) AS unpaid_ghosted,
+                SUM(CASE WHEN v.status = 'unpaid' AND NOT ({$confirmedExpr}) AND v.due_date < '{$todaySql}' THEN 1 ELSE 0 END) AS unpaid_overdue,
+                SUM(CASE WHEN v.status = 'unpaid' AND NOT ({$confirmedExpr}) AND (v.due_date IS NULL OR v.due_date >= '{$todaySql}') THEN 1 ELSE 0 END) AS unpaid_due,
                 SUM(CASE WHEN v.status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled_vouchers,
-                SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS forms_sold,
-                SUM(CASE WHEN v.status = 'paid' AND NOT ({$confirmedExpr}) THEN 1 ELSE 0 END) AS pending_followup,
+                SUM(CASE WHEN v.status = 'paid' AND v.fee_verified = 1 THEN 1 ELSE 0 END) AS forms_sold,
+                SUM(CASE WHEN v.status = 'paid' AND v.fee_verified = 1 AND NOT ({$confirmedExpr}) THEN 1 ELSE 0 END) AS pending_followup,
                 SUM(CASE WHEN {$confirmedExpr} THEN 1 ELSE 0 END) AS admissions_confirmed,
-                COALESCE(SUM(CASE WHEN v.status = 'paid' THEN v.paid_amount ELSE 0 END), 0) AS form_revenue,
-                COALESCE(SUM(CASE WHEN v.status = 'paid' AND NOT ({$confirmedExpr}) THEN v.paid_amount ELSE 0 END), 0) AS pending_revenue,
-                COALESCE(SUM(CASE WHEN {$confirmedExpr} THEN v.paid_amount ELSE 0 END), 0) AS admitted_revenue
+                COALESCE(SUM(CASE WHEN v.status = 'paid' AND v.fee_verified = 1 THEN v.paid_amount ELSE 0 END), 0) AS form_revenue,
+                COALESCE(SUM(CASE WHEN v.status = 'paid' AND v.fee_verified = 1 AND NOT ({$confirmedExpr}) THEN v.paid_amount ELSE 0 END), 0) AS pending_revenue,
+                COALESCE(SUM(CASE WHEN {$confirmedExpr} AND v.fee_verified = 1 THEN v.paid_amount ELSE 0 END), 0) AS admitted_revenue
              FROM admission_form_vouchers v
              {$joins}
              WHERE {$whereSql}",
@@ -169,7 +169,7 @@ class AdmissionReportsService {
             }
             $overallRaw = $this->fetchOne(
                 "SELECT
-                    SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS forms_sold,
+                    SUM(CASE WHEN v.status = 'paid' AND v.fee_verified = 1 THEN 1 ELSE 0 END) AS forms_sold,
                     SUM(CASE WHEN {$confirmedExpr} THEN 1 ELSE 0 END) AS admissions_confirmed
                  FROM admission_form_vouchers v
                  {$joins}
@@ -186,13 +186,13 @@ class AdmissionReportsService {
             "SELECT
                 CASE WHEN td.id IS NULL THEN 'Not Selected' ELSE t.name END AS program_name,
                 COUNT(*) AS forms_issued,
-                SUM(CASE WHEN v.status = 'paid' THEN 1 ELSE 0 END) AS forms_sold,
-                SUM(CASE WHEN v.status = 'unpaid' THEN 1 ELSE 0 END) AS unpaid_ghosted,
-                SUM(CASE WHEN v.status = 'unpaid' AND v.due_date < '{$todaySql}' THEN 1 ELSE 0 END) AS unpaid_overdue,
-                SUM(CASE WHEN v.status = 'unpaid' AND (v.due_date IS NULL OR v.due_date >= '{$todaySql}') THEN 1 ELSE 0 END) AS unpaid_due,
-                SUM(CASE WHEN v.status = 'paid' AND NOT ({$confirmedExpr}) THEN 1 ELSE 0 END) AS pending_admission,
+                SUM(CASE WHEN v.status = 'paid' AND v.fee_verified = 1 THEN 1 ELSE 0 END) AS forms_sold,
+                SUM(CASE WHEN v.status = 'unpaid' AND NOT ({$confirmedExpr}) THEN 1 ELSE 0 END) AS unpaid_ghosted,
+                SUM(CASE WHEN v.status = 'unpaid' AND NOT ({$confirmedExpr}) AND v.due_date < '{$todaySql}' THEN 1 ELSE 0 END) AS unpaid_overdue,
+                SUM(CASE WHEN v.status = 'unpaid' AND NOT ({$confirmedExpr}) AND (v.due_date IS NULL OR v.due_date >= '{$todaySql}') THEN 1 ELSE 0 END) AS unpaid_due,
+                SUM(CASE WHEN v.status = 'paid' AND v.fee_verified = 1 AND NOT ({$confirmedExpr}) THEN 1 ELSE 0 END) AS pending_admission,
                 SUM(CASE WHEN {$confirmedExpr} THEN 1 ELSE 0 END) AS admissions_confirmed,
-                COALESCE(SUM(CASE WHEN v.status = 'paid' THEN v.paid_amount ELSE 0 END), 0) AS program_revenue
+                COALESCE(SUM(CASE WHEN v.status = 'paid' AND v.fee_verified = 1 THEN v.paid_amount ELSE 0 END), 0) AS program_revenue
              FROM admission_form_vouchers v
              {$joins}
              WHERE {$whereSql}
@@ -226,9 +226,9 @@ class AdmissionReportsService {
                 sa.status AS admission_status,
                 CASE
                     WHEN v.status = 'cancelled' THEN 'cancelled'
+                    WHEN {$confirmedExpr} THEN 'admitted'
                     WHEN v.status = 'unpaid' AND v.due_date < '{$todaySql}' THEN 'unpaid_overdue'
                     WHEN v.status = 'unpaid' THEN 'unpaid_due'
-                    WHEN {$confirmedExpr} THEN 'admitted'
                     ELSE 'pending_admission'
                 END AS funnel_status
              FROM admission_form_vouchers v
@@ -237,8 +237,8 @@ class AdmissionReportsService {
              ORDER BY
                 CASE
                     WHEN v.status = 'paid' AND NOT ({$confirmedExpr}) THEN 1
-                    WHEN v.status = 'unpaid' THEN 2
-                    WHEN {$confirmedExpr} THEN 3
+                    WHEN {$confirmedExpr} THEN 2
+                    WHEN v.status = 'unpaid' THEN 3
                     ELSE 4
                 END ASC,
                 v.issue_date DESC,
@@ -363,7 +363,7 @@ class AdmissionReportsService {
 
     private function confirmedExpr(): string {
         $statuses = "'" . implode("','", self::CONFIRMED_ADMISSION_STATUSES) . "'";
-        return "v.status = 'paid' AND v.student_id IS NOT NULL AND v.student_id > 0 AND sa.id IS NOT NULL AND sa.status IN ({$statuses})";
+        return "v.student_id IS NOT NULL AND v.student_id > 0 AND sa.id IS NOT NULL AND sa.status IN ({$statuses})";
     }
 
     private function programExpr(): string {

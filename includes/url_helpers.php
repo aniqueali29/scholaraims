@@ -126,6 +126,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'print_challan'             => 'print-challan',
             'print_admission_form_voucher' => 'print-admission-form-voucher',
             'print_bulk_challans'       => 'print-bulk-challans',
+            'fee_concession_case'       => 'fee-concession-case',
             'id_card_print'             => 'print-id-cards',
             'print_timetable'           => 'print-timetable',
             'print_student_dossier'     => 'print-dossier',
@@ -241,7 +242,8 @@ if (!function_exists('enforceCleanAppRoute')) {
             'performance_export.php',
             'library_report_export.php',
             'export_payroll.php',
-            'print_salary.php'
+            'print_salary.php',
+            'fee_concession_case.php'
         ];
         if (in_array(basename($moduleFile), $standaloneExemptions, true) || (basename($moduleFile) === 'student_credential_settings.php' && ($_GET['action'] ?? '') === 'print_slips')) {
             return;

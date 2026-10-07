@@ -24,6 +24,36 @@ class AdmissionLifecycleService {
         $this->instTz = $instTz ?? new DateTimeZone('Asia/Karachi');
     }
 
+    private function recordLifecycleAudit(
+        int $userId,
+        string $actionCode,
+        int $admissionId,
+        int $studentId,
+        string $before,
+        string $after,
+        string $reason,
+        string $effectiveDate,
+        int $historyId,
+        string $severity = 'notice'
+    ): void {
+        $recorded = (new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => $userId,
+            'action_code' => $actionCode,
+            'module' => 'admission',
+            'target_type' => 'student_admission',
+            'target_id' => (string)$admissionId,
+            'target_label' => 'Student ID ' . $studentId,
+            'severity' => $severity,
+            'summary' => str_replace('_', ' ', $actionCode),
+            'details' => $reason,
+            'changes' => ['status' => ['before' => $before, 'after' => $after]],
+            'metadata' => ['effective_date' => $effectiveDate, 'history_id' => $historyId],
+            'idempotency_key' => 'admission-history:' . $historyId,
+        ]);
+        if (!$recorded) throw new RuntimeException('Admission lifecycle audit event could not be recorded.');
+    }
+
     private function assertCapacityForActivation(int $technologyId, int $sessionId, int $studentId): void {
         if ($technologyId <= 0 || $sessionId <= 0) {
             return;
@@ -150,8 +180,8 @@ class AdmissionLifecycleService {
     }
 
     public function getConcessionUsageCounts(): array {
-        $counts = ['Half' => 0, 'Quarter' => 0, 'Full' => 0, 'Re-Adm' => 0, 'Custom/Legacy' => 0];
-        $stmt = $this->conn->prepare("SELECT concession_type, COUNT(*) AS total FROM student_admissions WHERE institution_id = ? AND concession_type IN ('Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy') GROUP BY concession_type");
+        $counts = ['Half' => 0, 'Quarter' => 0, 'Full' => 0, 'Re-Adm' => 0, 'Custom/Legacy' => 0, 'Exempted' => 0];
+        $stmt = $this->conn->prepare("SELECT concession_type, COUNT(*) AS total FROM student_admissions WHERE institution_id = ? AND concession_type IN ('Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy', 'Exempted') GROUP BY concession_type");
         if (!$stmt) return $counts;
         $stmt->bind_param('i', $this->institutionId);
         $stmt->execute();
@@ -281,7 +311,10 @@ class AdmissionLifecycleService {
             if (!$hist->execute()) {
                 throw new Exception("Failed to insert status history: " . $hist->error);
             }
+            $historyId = (int)$hist->insert_id;
             $hist->close();
+
+            $this->recordLifecycleAudit($userId, 'ADMISSION_FREEZE', $admissionId, $studentId, 'active', 'frozen', $reason, $effectiveDate, $historyId);
 
             $this->conn->commit();
             return [
@@ -388,7 +421,10 @@ class AdmissionLifecycleService {
             if (!$hist->execute()) {
                 throw new Exception("Failed to insert resume status history: " . $hist->error);
             }
+            $historyId = (int)$hist->insert_id;
             $hist->close();
+
+            $this->recordLifecycleAudit($userId, 'ADMISSION_RESUME', $admissionId, $studentId, 'frozen', 'active', $reason, $resumeDate, $historyId);
 
             $this->conn->commit();
             return [
@@ -471,6 +507,7 @@ class AdmissionLifecycleService {
             if (!$hist->execute()) {
                 throw new Exception("Failed to insert cancellation history: " . $hist->error);
             }
+            $historyId = (int)$hist->insert_id;
             $hist->close();
 
             // 3. Process refund if requested
@@ -491,6 +528,8 @@ class AdmissionLifecycleService {
                 }
                 $refundInfo = $refRes;
             }
+
+            $this->recordLifecycleAudit($userId, 'ADMISSION_CANCEL', $admissionId, $studentId, $oldStatus, 'cancelled', $reason, $cancelDate, $historyId, 'warning');
 
             $this->conn->commit();
             return [
@@ -578,7 +617,10 @@ class AdmissionLifecycleService {
             if (!$hist->execute()) {
                 throw new Exception("Failed to record reinstatement history: " . $hist->error);
             }
+            $historyId = (int)$hist->insert_id;
             $hist->close();
+
+            $this->recordLifecycleAudit($userId, 'ADMISSION_REINSTATE', $admissionId, $studentId, 'cancelled', 'active', $justification, $effectiveDate, $historyId, 'warning');
 
             $this->conn->commit();
             return [
@@ -656,7 +698,10 @@ class AdmissionLifecycleService {
             if (!$hist->execute()) {
                 throw new Exception("Failed to insert dropout history: " . $hist->error);
             }
+            $historyId = (int)$hist->insert_id;
             $hist->close();
+
+            $this->recordLifecycleAudit($userId, 'ADMISSION_DROPOUT', $admissionId, $studentId, $oldStatus, 'dropped_out', $reason, $effectiveDate, $historyId, 'warning');
 
             $this->conn->commit();
             return [
@@ -735,7 +780,10 @@ class AdmissionLifecycleService {
             if (!$hist->execute()) {
                 throw new Exception("Failed to insert rejoin history: " . $hist->error);
             }
+            $historyId = (int)$hist->insert_id;
             $hist->close();
+
+            $this->recordLifecycleAudit($userId, 'ADMISSION_REJOIN', $admissionId, $studentId, 'dropped_out', 'active', $reason, $effectiveDate, $historyId);
 
             $this->conn->commit();
             return [
@@ -956,7 +1004,10 @@ class AdmissionLifecycleService {
                 $newRoll, $newSessionId, $deptId, $techId,
                 $userId
             );
-            $histNew->execute();
+            if (!$histNew->execute()) {
+                throw new Exception("Failed to insert re-admission history: " . $histNew->error);
+            }
+            $historyId = (int)$histNew->insert_id;
             $histNew->close();
 
             // 5. Roll history for new admission
@@ -976,8 +1027,12 @@ class AdmissionLifecycleService {
                 $effectiveDate, $reason, $remarks,
                 $userId
             );
-            $rollHist->execute();
+            if (!$rollHist->execute()) {
+                throw new Exception("Failed to insert re-admission roll history: " . $rollHist->error);
+            }
             $rollHist->close();
+
+            $this->recordLifecycleAudit($userId, 'ADMISSION_READMIT', $newAdmissionId, $studentId, 'new', 'active', $reason, $effectiveDate, $historyId);
 
             $this->conn->commit();
             return [
@@ -1029,7 +1084,9 @@ class AdmissionLifecycleService {
                 WHERE id = ? AND institution_id = ?
             ");
             $stmt->bind_param("ssiii", $completionDate, $remarks, $userId, $admissionId, $this->institutionId);
-            $stmt->execute();
+            if (!$stmt->execute()) {
+                throw new Exception("Failed to complete admission: " . $stmt->error);
+            }
             $stmt->close();
 
             $this->syncStudentCompatibilityStatus($studentId);
@@ -1043,8 +1100,13 @@ class AdmissionLifecycleService {
                 ) VALUES (?, ?, ?, 'complete', 'active', 'completed', ?, 'Graduated', ?, ?)
             ");
             $hist->bind_param("iiissi", $this->institutionId, $studentId, $admissionId, $completionDate, $remarks, $userId);
-            $hist->execute();
+            if (!$hist->execute()) {
+                throw new Exception("Failed to insert completion history: " . $hist->error);
+            }
+            $historyId = (int)$hist->insert_id;
             $hist->close();
+
+            $this->recordLifecycleAudit($userId, 'ADMISSION_COMPLETE', $admissionId, $studentId, 'active', 'completed', $remarks, $completionDate, $historyId);
 
             $this->conn->commit();
             return [

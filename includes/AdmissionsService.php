@@ -891,7 +891,7 @@ class AdmissionsService {
             'active_session_id' => $activeSessionId ?: ($this->activeSessionId ?? 0),
             'tech_matched_key'  => $matched_key,
             'dept_matched_key'  => $dept_matched_key,
-            'concession_options'=> ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'],
+            'concession_options'=> ['None', 'Half', 'Quarter', 'Full', 'Exempted'],
             'default_concession'=> 'None'
         ];
     }
@@ -934,7 +934,7 @@ class AdmissionsService {
         $cnic           = trim($data['cnic'] ?? '');
         $student_image  = $data['student_image'] ?? 'placeholder.png';
 
-        $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'];
+        $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Exempted'];
         $concession_type = trim((string)($data['concession_type'] ?? 'None'));
         if ($concession_type === 'Re - Adm') {
             $concession_type = 'Re-Adm';

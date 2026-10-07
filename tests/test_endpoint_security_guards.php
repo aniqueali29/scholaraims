@@ -48,6 +48,16 @@ try {
     endpoint_guard_assert(str_contains($feesContent, "checkPermission('fee_invoices')"), 'fees.php does not allow the scoped fee_invoices permission.');
     endpoint_guard_assert(strpos($feesContent, 'if (!$can_manage_finance)') !== false, 'fees.php does not fail closed when finance permissions are missing.');
     endpoint_guard_assert(strpos($feesContent, 'if (!$can_manage_finance)') < strpos($feesContent, "if ($" . "_SERVER['REQUEST_METHOD'] === 'POST' && isset($" . "_POST['action']))"), 'fees.php permission guard runs after the POST dispatcher.');
+    endpoint_guard_assert(!str_contains($feesContent, "case 'approve_fee_exemption':"), 'fees.php still handles approve_fee_exemption action.');
+    endpoint_guard_assert(!str_contains($feesContent, "case 'reject_fee_exemption':"), 'fees.php still handles reject_fee_exemption action.');
+    endpoint_guard_assert(!str_contains($feesContent, "'exemptions'"), 'fees.php still exposes the obsolete exemptions subview.');
+
+    $caseFileContent = file_get_contents(__DIR__ . '/../student_management/fee_concession_case.php');
+    endpoint_guard_assert($caseFileContent !== false && str_contains($caseFileContent, "requireLogin("), 'fee_concession_case.php does not enforce login.');
+    endpoint_guard_assert(str_contains($caseFileContent, "checkPermission('approve_fee_exemption')"), 'fee_concession_case.php does not enforce approve_fee_exemption permission.');
+    endpoint_guard_assert(str_contains($caseFileContent, "hash_equals((string)(" . '$_SESSION[\'csrf_token\']' . " ?? ''), (string)(" . '$_POST[\'csrf_token\']' . " ?? ''))"), 'fee_concession_case.php lacks CSRF verification.');
+    endpoint_guard_assert(str_contains($caseFileContent, "'unassigned_approver'"), 'fee_concession_case.php lacks assignment-based authorization guard.');
+    endpoint_guard_assert(str_contains($caseFileContent, "'requester_self_decision'"), 'fee_concession_case.php lacks separation-of-duties guard.');
 
     $bulkPrintContent = file_get_contents(__DIR__ . '/../student_management/print_bulk_challans.php');
     endpoint_guard_assert($bulkPrintContent !== false && str_contains($bulkPrintContent, "student_security_helpers.php"), 'Bulk challan printing does not load student session helpers.');
@@ -82,8 +92,12 @@ try {
     $verify2faContent = file_get_contents(__DIR__ . '/../auth/verify_2fa.php');
     endpoint_guard_assert($verify2faContent !== false && str_contains($verify2faContent, "'2fa:' . strtolower"), '2FA verification does not use a distinct throttle identifier.');
     endpoint_guard_assert(str_contains($verify2faContent, '$helper->checkLoginThrottle($ip, $throttleEmail)'), '2FA verification does not check the login throttle before verifying TOTP.');
-    endpoint_guard_assert(str_contains($verify2faContent, '$helper->logLogin($ip, $throttleEmail, \'failure\')'), '2FA verification does not record failed TOTP attempts.');
+    endpoint_guard_assert(str_contains($verify2faContent, "'event_type' => 'two_factor_failure'"), '2FA verification does not record failed TOTP attempts.');
+    endpoint_guard_assert(str_contains($verify2faContent, '$helper->logAuthenticationEvent($authContext'), '2FA verification bypasses the canonical authentication-event writer.');
     endpoint_guard_assert(str_contains($verify2faContent, "unset(\$_SESSION['2fa_pending'], \$_SESSION['2fa_user_id'], \$_SESSION['2fa_login_payload'])"), '2FA verification does not clear pending session state on lockout.');
+    $setup2faContent = file_get_contents(__DIR__ . '/../auth/setup_2fa.php');
+    endpoint_guard_assert($setup2faContent !== false && !str_contains($setup2faContent, 'save2FASecret('), 'Viewing 2FA setup still persists or rotates a secret without a verified POST.');
+    endpoint_guard_assert(str_contains($setup2faContent, 'enable2FA($userId, $new_secret, $institutionId)'), '2FA enablement does not persist the verified secret and enabled state atomically.');
 
     $addonVerifyContent = file_get_contents(__DIR__ . '/../license_server/api/verify-addon-license.php');
     endpoint_guard_assert($addonVerifyContent !== false && str_contains($addonVerifyContent, "password_verify(\$suppliedToken, \$storedToken)"), 'Add-on activation does not verify a one-time activation secret.');

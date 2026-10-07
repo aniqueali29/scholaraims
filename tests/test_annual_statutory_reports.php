@@ -29,6 +29,7 @@ $institutionIdB = 99982;
 
 try {
     // 1. Create Test Institutions
+    $conn->query("DELETE FROM audit_events WHERE institution_id IN ($institutionIdA, $institutionIdB)");
     $conn->query("DELETE FROM institutions WHERE id IN ($institutionIdA, $institutionIdB)");
     $conn->query("INSERT INTO institutions (id, institution_name, email, phone, address, status) VALUES 
         ($institutionIdA, 'DEV_TEST_Statutory_A', 'statutory_a@test.com', '11223344', 'Karachi, Pakistan', 'approved'),
@@ -310,6 +311,7 @@ try {
 
 } finally {
     // Teardown
+    $conn->query("DELETE FROM audit_events WHERE institution_id IN ($institutionIdA, $institutionIdB)");
     $conn->query("DELETE FROM staff_payroll_items WHERE institution_id IN ($institutionIdA, $institutionIdB)");
     $conn->query("DELETE FROM staff_payroll_runs WHERE institution_id IN ($institutionIdA, $institutionIdB)");
     $conn->query("DELETE FROM users WHERE institution_id IN ($institutionIdA, $institutionIdB)");

@@ -24,7 +24,7 @@
                 
                 <div class="alert alert-light border small text-muted mb-3">
                     <strong>Expected Columns:</strong> Roll No, Name, Father Name, Father CNIC, Father Profession, Religion, Admission/Form No, Gender, DOB, Address, CNIC, Phone, Parent Phone, Class, Section, Email, Technology, Program Group, Concession / Scholarship, Enrollment Date, Fee Package 1, Billing Mode 1, Installments 1, First Due Date 1, Fee Package 2, Billing Mode 2, Installments 2, First Due Date 2
-                    <div class="mt-1"><strong>Package rule:</strong> use admission package plus one tuition package. Concession values accept None, Half, Quarter, Full, Re-Adm, Custom/Legacy, HF, QF, or FF.</div>
+                    <div class="mt-1"><strong>Package rule:</strong> use admission package plus one tuition package. New records accept None, Half, Quarter, Full, HF, QF, or FF; historical imports remain readable.</div>
                 </div>
 
                 <form method="POST" enctype="multipart/form-data" id="importStudentForm">

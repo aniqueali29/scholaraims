@@ -491,6 +491,7 @@ try {
     // 10. Teardown
     // ----------------------------------------------------------------------
     echo "\n--- 10. Teardown Test Data ---\n";
+    $conn->query("DELETE FROM audit_events WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM payroll_sessi_policies WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM payroll_tax_slabs WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM payroll_eobi_slabs WHERE institution_id IN ($instIdA, $instIdB)");

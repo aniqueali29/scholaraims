@@ -204,15 +204,26 @@ class AuthService {
      */
     public function attemptLogin(string $email, string $password, string $captcha_input, SecurityHelper $security): array {
         $error_message = "";
+        $ip = getUserIP();
+        $recordAuth = static function(string $outcome, string $reasonCode, array $context = []) use ($security, $ip, $email): void {
+            $context['identifier'] = $context['identifier'] ?? $email;
+            $context['ip_address'] = $ip;
+            $context['event_type'] = $context['event_type'] ?? 'login_attempt';
+            $context['authentication_stage'] = $context['authentication_stage'] ?? 'password';
+            $context['outcome'] = $outcome;
+            $context['reason_code'] = $reasonCode;
+            $security->logAuthenticationEvent($context);
+        };
 
         // CAPTCHA Verification
         $captchaError = $this->verifyCaptcha($captcha_input);
         if ($captchaError !== '') {
+            $recordAuth('failure', 'captcha_failed', ['authentication_stage' => 'captcha']);
             return ['success' => false, 'error' => $captchaError];
         }
 
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
         if (!$security->checkLoginThrottle($ip, $email)) {
+            $recordAuth('blocked', 'rate_limited');
             return ['success' => false, 'error' => "Too many login attempts. Please wait 1 minute before trying again."];
         }
 
@@ -223,12 +234,14 @@ class AuthService {
             $error_message .= "Please enter your password.<br>";
         }
         if (!empty($error_message)) {
+            $recordAuth('failure', 'missing_credentials');
             return ['success' => false, 'error' => $error_message];
         }
 
         $sql = "SELECT id, name, email, username, password, blocked, is_verified, institution_id, role, suspension_reason, two_factor_enabled, permissions, technology_id, department_id, force_password_change, staff_status FROM users WHERE email=? OR username=?";
         $stmt = $this->conn->prepare($sql);
         if (!$stmt) {
+            $recordAuth('failure', 'authentication_unavailable');
             return ['success' => false, 'error' => "System error. Please try again."];
         }
 
@@ -283,19 +296,23 @@ class AuthService {
                     $db_tech_id = $resolved['technology_id'] ?? null;
                     $db_dept_id = $resolved['department_id'] ?? null;
                     $force_password_change = $resolved['force_password_change'] ?? 0;
+                    $staff_status = 'active';
                     goto auth_verified_account;
                 } elseif (count($verifiedCandidates) > 1) {
                     error_log("Tenant isolation guard blocked duplicate roll match across multiple institutions with matching password.");
+                    $recordAuth('blocked', 'ambiguous_identifier', ['actor_category' => 'student']);
                     return ['success' => false, 'error' => "Multiple accounts match this login. Please log in using your Username or Email."];
                 }
             }
 
+            $recordAuth('failure', 'invalid_credentials');
             return ['success' => false, 'error' => "Invalid credentials."];
         }
 
         if ($stmt->num_rows > 1) {
             $stmt->close();
             error_log("Tenant isolation guard blocked ambiguous login identifier.");
+            $recordAuth('blocked', 'ambiguous_identifier');
             return ['success' => false, 'error' => "Multiple accounts match this login. Please contact support."];
         }
 
@@ -306,21 +323,37 @@ class AuthService {
 
         auth_verified_account:
 
+        $resolvedAuthContext = static function(?int $studentId = null) use ($id, $institution_id, $db_role, $db_email): array {
+            $role = (string)($db_role ?? 'staff');
+            return [
+                'institution_id' => (int)$institution_id,
+                'actor_category' => $role === 'student' || $studentId ? 'student' : 'user_admin',
+                'user_id' => (int)$id,
+                'student_id' => $studentId,
+                'role_snapshot' => $role,
+                'identifier' => (string)$db_email,
+            ];
+        };
+
         if (!password_verify($password, $hashed_password)) {
+            $recordAuth('failure', 'invalid_credentials', $resolvedAuthContext());
             return ['success' => false, 'error' => "Invalid credentials."];
         }
 
         // Staff Lifecycle Guard: Inactive or Left staff cannot log in (evaluated after password to prevent status enumeration)
         if (!in_array($db_role, ['super_admin', 'admin', 'owner', 'student'], true) && in_array($staff_status, ['inactive', 'left'], true)) {
+            $recordAuth('blocked', 'staff_inactive', $resolvedAuthContext());
             return ['success' => false, 'error' => "Your staff account is not active. Please contact administration."];
         }
 
         if ($blocked == 1) {
             $reason_msg = !empty($suspension_reason) ? "<br><strong>Reason:</strong> " . htmlspecialchars($suspension_reason) : "";
+            $recordAuth('blocked', 'account_suspended', $resolvedAuthContext());
             return ['success' => false, 'error' => "Your account has been suspended. Please contact your School/Institute Admin.$reason_msg<br>"];
         }
 
         if ($is_verified != 1 && !InstitutionService::isLoginVerificationBypassActive($this->conn, (int)$institution_id)) {
+            $recordAuth('blocked', 'account_unverified', $resolvedAuthContext());
             return ['success' => false, 'error' => "Account not verified. Please check your email."];
         }
 
@@ -328,10 +361,6 @@ class AuthService {
         $two_factor_is_active = $two_factor_enabled ?? 0;
         $requires_two_factor = in_array($db_role, ['admin', 'super_admin', 'teacher'], true)
             && (int)$two_factor_is_active === 1;
-
-        if (!$requires_two_factor) {
-            $security->logActivity($id, $db_email, 'Login', 'User logged in successfully.');
-        }
 
         // Student Role Resolution
         $is_student = false;
@@ -344,9 +373,11 @@ class AuthService {
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
                     if (($stu_row['status'] ?? '') === 'pending_payment') {
+                        $recordAuth('blocked', 'student_pending_payment', $resolvedAuthContext((int)$stu_row['id']));
                         return ['success' => false, 'error' => 'Admission is pending the admission fee and tuition installment #1.'];
                     }
                     if (($stu_row['status'] ?? '') === 'pending_confirmation') {
+                        $recordAuth('blocked', 'student_pending_confirmation', $resolvedAuthContext((int)$stu_row['id']));
                         return ['success' => false, 'error' => 'Admission payment is received. Portal access will open after final admission confirmation.'];
                     }
                     $resolved_student_id = $stu_row['id'];
@@ -364,9 +395,11 @@ class AuthService {
                 $stu_res = $stu_q->get_result();
                 if ($stu_row = $stu_res->fetch_assoc()) {
                     if (($stu_row['status'] ?? '') === 'pending_payment') {
+                        $recordAuth('blocked', 'student_pending_payment', $resolvedAuthContext((int)$stu_row['id']));
                         return ['success' => false, 'error' => 'Admission is pending the admission fee and tuition installment #1.'];
                     }
                     if (($stu_row['status'] ?? '') === 'pending_confirmation') {
+                        $recordAuth('blocked', 'student_pending_confirmation', $resolvedAuthContext((int)$stu_row['id']));
                         return ['success' => false, 'error' => 'Admission payment is received. Portal access will open after final admission confirmation.'];
                     }
                     $resolved_student_id = $stu_row['id'];
@@ -411,32 +444,14 @@ class AuthService {
             }
         }
 
-        // Log Login History
-        try {
-            $user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
-            $ip_address = $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
-            $browser = "Unknown Browser";
-            $platform = "Unknown OS";
-
-            if (preg_match('/MSIE|Trident/i', $user_agent)) $browser = 'Internet Explorer';
-            elseif (preg_match('/Firefox/i', $user_agent)) $browser = 'Firefox';
-            elseif (preg_match('/Chrome/i', $user_agent)) $browser = 'Chrome';
-            elseif (preg_match('/Safari/i', $user_agent)) $browser = 'Safari';
-            elseif (preg_match('/Opera|OPR/i', $user_agent)) $browser = 'Opera';
-            elseif (preg_match('/Edge/i', $user_agent)) $browser = 'Edge';
-
-            if (preg_match('/linux/i', $user_agent)) $platform = 'Linux';
-            elseif (preg_match('/macintosh|mac os x/i', $user_agent)) $platform = 'Mac OS';
-            elseif (preg_match('/windows|win32/i', $user_agent)) $platform = 'Windows';
-
-            $log_stmt = $this->conn->prepare("INSERT INTO user_logins (user_id, ip_address, browser, os, login_status) VALUES (?, ?, ?, ?, 'success')");
-            if ($log_stmt) {
-                $log_stmt->bind_param("isss", $id, $ip_address, $browser, $platform);
-                $log_stmt->execute();
-                $log_stmt->close();
-            }
-        } catch (Throwable $e) {
-            error_log("Failed to log user login history: " . $e->getMessage());
+        $finalAuthContext = $resolvedAuthContext($resolved_student_id ? (int)$resolved_student_id : null);
+        $finalAuthContext['role_snapshot'] = $final_role;
+        if ($requires_two_factor) {
+            $finalAuthContext['event_type'] = 'login_challenge';
+            $recordAuth('success', 'two_factor_required', $finalAuthContext);
+        } else {
+            $finalAuthContext['event_type'] = 'login_success';
+            $recordAuth('success', 'authenticated', $finalAuthContext);
         }
 
         return [
@@ -503,6 +518,18 @@ class AuthService {
         return $res;
     }
 
+    public function enable2FA(int $userId, string $secret, int $institutionId): bool {
+        if ($secret === '') return false;
+        $upd = $this->conn->prepare(
+            'UPDATE users SET two_factor_secret = ?, two_factor_enabled = 1 WHERE id = ? AND institution_id = ? AND blocked = 0'
+        );
+        if (!$upd) return false;
+        $upd->bind_param('sii', $secret, $userId, $institutionId);
+        $ok = $upd->execute() && $upd->affected_rows === 1;
+        $upd->close();
+        return $ok;
+    }
+
     public function verifyCurrentPassword(int $userId, int $institutionId, string $password): bool {
         $stmt = $this->conn->prepare("SELECT password FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 LIMIT 1");
         if (!$stmt) return false;
@@ -519,20 +546,23 @@ class AuthService {
     public function requestPasswordResetOTP(string $email): bool {
         $email = strtolower(trim($email));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->recordRecoveryEvent(null, $email, 'password_reset_request', 'failure', 'invalid_identifier');
             return true;
         }
 
         $security = new SecurityHelper($this->conn);
-        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+        $ip = getUserIP();
         $emailAllowed = $security->checkRateLimit('password_reset_email', $email, 3, 900);
         $ipAllowed = $security->checkRateLimit('password_reset_ip', $ip, 10, 900);
         if (!$emailAllowed || !$ipAllowed) {
+            $this->recordRecoveryEvent(null, $email, 'password_reset_request', 'blocked', 'rate_limited');
             return true;
         }
 
         $account = $this->resolveUniqueAccountByEmail($email);
 
         if (!$account) {
+            $this->recordRecoveryEvent(null, $email, 'password_reset_request', 'success', 'request_accepted');
             return true;
         }
 
@@ -550,8 +580,17 @@ class AuthService {
             $_SESSION['reset_otp_attempts'] = 0;
             $_SESSION['reset_user_id'] = (int)$account['id'];
             $_SESSION['reset_institution_id'] = (int)$account['institution_id'];
+            $_SESSION['reset_role'] = (string)($account['role'] ?? '');
+            $_SESSION['reset_student_id'] = (int)($account['student_id'] ?? 0);
             unset($_SESSION['otp_verified'], $_SESSION['reset_verified_time']);
         }
+        $this->recordRecoveryEvent(
+            $account,
+            $email,
+            'password_reset_request',
+            !empty($delivery['accepted']) ? 'success' : 'failure',
+            !empty($delivery['accepted']) ? 'reset_code_issued' : 'delivery_staging_failed'
+        );
         return !empty($delivery['accepted']);
     }
 
@@ -559,17 +598,22 @@ class AuthService {
      * Verify the reset code stored for the current browser session.
      */
     public function verifyPasswordResetOTP(string $otp): string {
+        $account = $this->passwordResetSessionContext();
+        $identifier = (string)($_SESSION['reset_email'] ?? 'unknown');
         if (!isset($_SESSION['reset_otp'], $_SESSION['reset_otp_time'])) {
+            $this->recordRecoveryEvent($account, $identifier, 'password_reset_code', 'failure', 'challenge_missing');
             return 'missing';
         }
 
         if ((time() - (int)$_SESSION['reset_otp_time']) > 300) {
+            $this->recordRecoveryEvent($account, $identifier, 'password_reset_code', 'expired', 'challenge_expired');
             $this->clearPasswordResetState();
             return 'expired';
         }
 
         $attempts = (int)($_SESSION['reset_otp_attempts'] ?? 0);
         if ($attempts >= 5) {
+            $this->recordRecoveryEvent($account, $identifier, 'password_reset_code', 'blocked', 'attempts_exceeded');
             $this->clearPasswordResetState();
             return 'attempts_exceeded';
         }
@@ -577,15 +621,18 @@ class AuthService {
         if (!preg_match('/^\\d{6}$/', $otp) || !hash_equals((string)$_SESSION['reset_otp'], $otp)) {
             $_SESSION['reset_otp_attempts'] = $attempts + 1;
             if ($_SESSION['reset_otp_attempts'] >= 5) {
+                $this->recordRecoveryEvent($account, $identifier, 'password_reset_code', 'blocked', 'attempts_exceeded');
                 $this->clearPasswordResetState();
                 return 'attempts_exceeded';
             }
+            $this->recordRecoveryEvent($account, $identifier, 'password_reset_code', 'failure', 'invalid_code');
             return 'invalid';
         }
 
         $_SESSION['otp_verified'] = true;
         $_SESSION['reset_verified_time'] = time();
         unset($_SESSION['reset_otp'], $_SESSION['reset_otp_time'], $_SESSION['reset_otp_attempts']);
+        $this->recordRecoveryEvent($account, $identifier, 'password_reset_code', 'success', 'challenge_verified');
         return 'valid';
     }
 
@@ -594,6 +641,8 @@ class AuthService {
             $_SESSION['reset_email'],
             $_SESSION['reset_user_id'],
             $_SESSION['reset_institution_id'],
+            $_SESSION['reset_role'],
+            $_SESSION['reset_student_id'],
             $_SESSION['reset_otp'],
             $_SESSION['reset_otp_time'],
             $_SESSION['reset_otp_attempts'],
@@ -641,6 +690,9 @@ class AuthService {
             if (($delivery['status'] ?? '') === 'failed') {
                 throw new RuntimeException('Password change notice could not be staged for delivery.');
             }
+            if (!$this->recordRecoveryEvent($this->passwordResetSessionContext(), $email, 'password_reset_completed', 'success', 'password_updated')) {
+                throw new RuntimeException('Password reset security event could not be recorded.');
+            }
             $this->conn->commit();
             try {
                 EmailService::dispatchStagedResult($institutionId, $delivery);
@@ -650,6 +702,7 @@ class AuthService {
             return true;
         } catch (Throwable $e) {
             $this->conn->rollback();
+            $this->recordRecoveryEvent($this->passwordResetSessionContext(), $email, 'password_reset_completed', 'failure', 'password_update_failed');
             error_log('Password reset completion failed: ' . $e->getMessage());
             return false;
         }
@@ -670,7 +723,7 @@ class AuthService {
         }
 
         $security = new SecurityHelper($this->conn);
-        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+        $ip = getUserIP();
         if (!$security->checkRateLimit('verification_resend_email', $email, 3, 900)
             || !$security->checkRateLimit('verification_resend_ip', $ip, 10, 900)) {
             return $neutral;
@@ -695,11 +748,15 @@ class AuthService {
 
     public function verifyEmailToken(string $token): bool {
         if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+            $this->recordRecoveryEvent(null, 'email-verification', 'email_verification', 'failure', 'invalid_token');
             return false;
         }
         $tokenHash = hash('sha256', $token);
         $stmt = $this->conn->prepare(
-            "SELECT u.id, u.institution_id, u.email, u.name, t.id AS secure_token_id
+            "SELECT u.id, u.institution_id, u.email, u.name, u.role,
+                    (SELECT MIN(s.id) FROM students s WHERE s.institution_id = u.institution_id
+                     AND (s.email = u.email OR (u.username IS NOT NULL AND s.username = u.username))) AS student_id,
+                    t.id AS secure_token_id
              FROM staff_password_tokens t
              JOIN users u ON u.id = t.user_id AND u.institution_id = t.institution_id
              WHERE t.token_hash = ? AND t.purpose = 'verify' AND t.used_at IS NULL
@@ -714,7 +771,10 @@ class AuthService {
         $stmt->close();
         if (!$account) {
             $stmt = $this->conn->prepare(
-                'SELECT id, institution_id, email, name FROM users WHERE verification_token = ? AND is_verified = 0 LIMIT 2'
+                "SELECT u.id, u.institution_id, u.email, u.name, u.role,
+                        (SELECT MIN(s.id) FROM students s WHERE s.institution_id = u.institution_id
+                         AND (s.email = u.email OR (u.username IS NOT NULL AND s.username = u.username))) AS student_id
+                 FROM users u WHERE u.verification_token = ? AND u.is_verified = 0 LIMIT 2"
             );
             if (!$stmt) return false;
             $stmt->bind_param('s', $token);
@@ -722,6 +782,7 @@ class AuthService {
             $result = $stmt->get_result();
             if ($result->num_rows !== 1) {
                 $stmt->close();
+                $this->recordRecoveryEvent(null, 'email-verification', 'email_verification', 'failure', 'invalid_or_expired_token');
                 return false;
             }
             $account = $result->fetch_assoc();
@@ -775,6 +836,15 @@ class AuthService {
             if (($delivery['status'] ?? '') === 'failed') {
                 throw new RuntimeException('Welcome email could not be staged for delivery.');
             }
+            $verifiedAccount = [
+                'id' => $id,
+                'institution_id' => $institutionId,
+                'role' => (string)($account['role'] ?? ''),
+                'student_id' => (int)($account['student_id'] ?? 0),
+            ];
+            if (!$this->recordRecoveryEvent($verifiedAccount, (string)$account['email'], 'email_verification', 'success', 'email_verified')) {
+                throw new RuntimeException('Email verification security event could not be recorded.');
+            }
             $this->conn->commit();
             try {
                 EmailService::dispatchStagedResult($institutionId, $delivery);
@@ -784,6 +854,12 @@ class AuthService {
             return true;
         } catch (Throwable $e) {
             $this->conn->rollback();
+            $this->recordRecoveryEvent([
+                'id' => $id,
+                'institution_id' => $institutionId,
+                'role' => (string)($account['role'] ?? ''),
+                'student_id' => (int)($account['student_id'] ?? 0),
+            ], (string)$account['email'], 'email_verification', 'failure', 'verification_failed');
             error_log('Email verification failed: ' . $e->getMessage());
             return false;
         }
@@ -791,7 +867,10 @@ class AuthService {
 
     private function resolveUniqueAccountByEmail(string $email): ?array {
         $stmt = $this->conn->prepare(
-            'SELECT id, institution_id, is_verified FROM users WHERE email = ? LIMIT 2'
+            "SELECT u.id, u.institution_id, u.is_verified, u.role,
+                    (SELECT MIN(s.id) FROM students s WHERE s.institution_id = u.institution_id
+                     AND (s.email = u.email OR (u.username IS NOT NULL AND s.username = u.username))) AS student_id
+             FROM users u WHERE u.email = ? LIMIT 2"
         );
         if (!$stmt) return null;
         $stmt->bind_param('s', $email);
@@ -800,6 +879,35 @@ class AuthService {
         $account = $result->num_rows === 1 ? $result->fetch_assoc() : null;
         $stmt->close();
         return $account ?: null;
+    }
+
+    private function passwordResetSessionContext(): ?array {
+        $userId = (int)($_SESSION['reset_user_id'] ?? 0);
+        $institutionId = (int)($_SESSION['reset_institution_id'] ?? 0);
+        if ($userId <= 0 || $institutionId <= 0) return null;
+        return [
+            'id' => $userId,
+            'institution_id' => $institutionId,
+            'role' => (string)($_SESSION['reset_role'] ?? ''),
+            'student_id' => (int)($_SESSION['reset_student_id'] ?? 0),
+        ];
+    }
+
+    private function recordRecoveryEvent(?array $account, string $identifier, string $eventType, string $outcome, string $reason): bool {
+        $role = strtolower((string)($account['role'] ?? ''));
+        $studentId = (int)($account['student_id'] ?? 0);
+        return (new AuthenticationEventService($this->conn))->record([
+            'institution_id' => (int)($account['institution_id'] ?? 0),
+            'actor_category' => ($role === 'student' || $studentId > 0) ? 'student' : ($account ? 'user_admin' : 'unknown'),
+            'user_id' => (int)($account['id'] ?? 0),
+            'student_id' => $studentId,
+            'role_snapshot' => $role ?: null,
+            'identifier' => $identifier,
+            'event_type' => $eventType,
+            'authentication_stage' => 'recovery',
+            'outcome' => $outcome,
+            'reason_code' => $reason,
+        ]);
     }
 
     private static function getEnvValue(string $key, string $default = ''): string {
@@ -831,7 +939,7 @@ class AuthService {
         $payload = http_build_query([
             'secret' => self::getCaptchaSettings($this->conn)['turnstile_secret_key'],
             'response' => $token,
-            'remoteip' => $_SERVER['REMOTE_ADDR'] ?? '',
+            'remoteip' => getUserIP(),
             'idempotency_key' => bin2hex(random_bytes(16)),
         ]);
 

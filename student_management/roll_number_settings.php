@@ -35,7 +35,7 @@ if (!$can_manage) {
     die("Access Denied: Insufficient permissions.");
 }
 
-$rollService = new RollNumberService($conn, $institution_id);
+$rollService = new RollNumberService($conn, $institution_id, (int)($_SESSION['user_id'] ?? 0));
 
 // Handle AJAX POST requests
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

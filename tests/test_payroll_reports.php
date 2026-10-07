@@ -27,6 +27,7 @@ $institutionIdB = 99992;
 
 try {
     // 1. Create Test Institutions
+    $conn->query("DELETE FROM audit_events WHERE institution_id IN ($institutionIdA, $institutionIdB)");
     $conn->query("DELETE FROM institutions WHERE id IN ($institutionIdA, $institutionIdB)");
     $conn->query("INSERT INTO institutions (id, institution_name, email, phone, address, status) VALUES 
         ($institutionIdA, 'DEV_TEST_Payroll_A', 'payroll_a@test.com', '12345678', 'Address A', 'approved'),
@@ -196,6 +197,7 @@ try {
     exit(1);
 } finally {
     // Teardown
+    $conn->query("DELETE FROM audit_events WHERE institution_id IN ($institutionIdA, $institutionIdB)");
     $conn->query("DELETE FROM staff_payroll_items WHERE institution_id IN ($institutionIdA, $institutionIdB)");
     $conn->query("DELETE FROM staff_payroll_runs WHERE institution_id IN ($institutionIdA, $institutionIdB)");
     $conn->query("DELETE FROM institutions WHERE id IN ($institutionIdA, $institutionIdB)");

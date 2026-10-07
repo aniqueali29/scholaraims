@@ -157,7 +157,7 @@ $keyPages = [
     'quizzes.php' => ['file' => 'student_management/quizzes.php', 'service' => 'includes/QuizService.php'],
     'announcements.php' => ['file' => 'student_management/announcements.php', 'service' => 'includes/AnnouncementService.php'],
     'student_admissions.php' => ['file' => 'student_management/student_admissions.php', 'service' => 'includes/AdmissionsService.php'],
-    'audit_logs.php' => ['file' => 'student_management/audit_logs.php', 'service' => 'includes/AuditLogService.php']
+    'audit_logs.php' => ['file' => 'student_management/audit_logs.php', 'service' => 'includes/AuditService.php']
 ];
 
 $unboundedPages = [];

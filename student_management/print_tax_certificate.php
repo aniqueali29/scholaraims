@@ -28,7 +28,7 @@ if (!$can_manage_payroll) {
     die("Access Denied: Permission 'payroll' or 'finance' required.");
 }
 
-$payrollService = new PayrollService($conn);
+$payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
 
 $staffId = (int)($_GET['staff_id'] ?? 0);
 $year = (int)($_GET['year'] ?? date('Y'));

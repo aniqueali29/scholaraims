@@ -64,6 +64,22 @@ class GradingSetupService {
         if ($stmt->execute()) {
             $id = $conn->insert_id;
             $stmt->close();
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $institution_id,
+                'actor_user_id' => $user_id > 0 ? $user_id : null,
+                'action_code' => 'GRADING_SCHEME_CREATED',
+                'module' => 'exam',
+                'target_type' => 'grading_scheme',
+                'target_id' => (string)$id,
+                'target_label' => $name,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Created grading scheme '{$name}'",
+                'details' => "Grading scheme created with ID {$id}.",
+                'metadata' => ['scheme_id' => $id, 'scheme_name' => $name],
+            ]);
             return ['status' => 'success', 'message' => 'Grading scheme created.', 'id' => $id];
         }
         return ['status' => 'error', 'message' => 'Database error: ' . $conn->error];
@@ -94,6 +110,21 @@ class GradingSetupService {
         $stmt->bind_param("sii", $status, $scheme_id, $institution_id);
         if ($stmt->execute()) {
             $stmt->close();
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $institution_id,
+                'action_code' => 'GRADING_SCHEME_STATUS_UPDATED',
+                'module' => 'exam',
+                'target_type' => 'grading_scheme',
+                'target_id' => (string)$scheme_id,
+                'target_label' => 'Grading Scheme #' . $scheme_id,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Updated grading scheme #{$scheme_id} status to {$status}",
+                'details' => "Grading scheme #{$scheme_id} status set to {$status}.",
+                'metadata' => ['scheme_id' => $scheme_id, 'status' => $status],
+            ]);
             return ['status' => 'success', 'message' => 'Status updated to ' . $status];
         }
         return ['status' => 'error', 'message' => 'Database error.'];
@@ -145,6 +176,29 @@ class GradingSetupService {
         $stmt = $conn->prepare("INSERT INTO grading_categories (scheme_id, name, weight_percentage, aggregation_method) VALUES (?, ?, ?, ?)");
         $stmt->bind_param("isds", $scheme_id, $name, $weight, $aggMethod);
         if ($stmt->execute()) {
+            $catId = $conn->insert_id;
+            $stmt->close();
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $institution_id,
+                'action_code' => 'GRADING_CATEGORY_CREATED',
+                'module' => 'exam',
+                'target_type' => 'grading_category',
+                'target_id' => (string)$catId,
+                'target_label' => $name,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Added grading category '{$name}' ({$weight}%)",
+                'details' => "Category '{$name}' added to scheme #{$scheme_id}. Weight: {$weight}%, Method: {$aggMethod}.",
+                'metadata' => [
+                    'scheme_id' => $scheme_id,
+                    'category_id' => $catId,
+                    'category_name' => $name,
+                    'weight' => $weight,
+                    'agg_method' => $aggMethod,
+                ],
+            ]);
             return ['status' => 'success', 'message' => 'Category added.'];
         }
         return ['status' => 'error', 'message' => 'Database error.'];
@@ -168,7 +222,7 @@ class GradingSetupService {
         }
 
         $stmt = $conn->prepare("
-            SELECT s.status
+            SELECT s.id AS scheme_id, s.status
             FROM grading_schemes s
             JOIN grading_categories c ON c.scheme_id = s.id
             WHERE c.id = ? AND s.institution_id = ?
@@ -194,6 +248,21 @@ class GradingSetupService {
         $stmt->bind_param("ii", $category_id, $institution_id);
         if ($stmt->execute() && $stmt->affected_rows > 0) {
             $stmt->close();
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $institution_id,
+                'action_code' => 'GRADING_CATEGORY_DELETED',
+                'module' => 'exam',
+                'target_type' => 'grading_category',
+                'target_id' => (string)$category_id,
+                'target_label' => 'Category #' . $category_id,
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'operational',
+                'summary' => "Deleted grading category #{$category_id}",
+                'details' => "Grading category #{$category_id} deleted from scheme #{$row['scheme_id']}.",
+                'metadata' => ['category_id' => $category_id, 'scheme_id' => $row['scheme_id'] ?? null],
+            ]);
             return ['status' => 'success', 'message' => 'Category deleted.'];
         }
         $stmt->close();
@@ -296,7 +365,30 @@ class GradingSetupService {
         $stmt = $conn->prepare("INSERT INTO assessment_events (institution_id, category_id, title, academic_session_id, subject_id, max_marks, date_conducted, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?)");
         $stmt->bind_param("iisiidsi", $institution_id, $category_id, $title, $session_id, $subject_id, $max_marks, $date, $user_id);
         if ($stmt->execute()) {
+            $eventId = $conn->insert_id;
             $stmt->close();
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $institution_id,
+                'actor_user_id' => $user_id > 0 ? $user_id : null,
+                'action_code' => 'ASSESSMENT_EVENT_CREATED',
+                'module' => 'exam',
+                'target_type' => 'assessment_event',
+                'target_id' => (string)$eventId,
+                'target_label' => $title,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Created assessment event '{$title}'",
+                'details' => "Assessment event created. Subject ID: {$subject_id}, Max marks: {$max_marks}, Date: {$date}.",
+                'metadata' => [
+                    'event_id' => $eventId,
+                    'category_id' => $category_id,
+                    'subject_id' => $subject_id,
+                    'max_marks' => $max_marks,
+                    'date' => $date,
+                ],
+            ]);
             return ['status' => 'success', 'message' => 'Assessment Event created.'];
         }
         $stmt->close();

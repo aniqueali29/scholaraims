@@ -25,7 +25,7 @@ if (!$can_manage_payroll) {
     die("Access Denied: Permission 'payroll' or 'finance' required.");
 }
 
-$payrollService = new PayrollService($conn);
+$payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
 $loanReport = $payrollService->getLoanBalanceReport($institution_id);
 
 $summary = $loanReport['summary'];

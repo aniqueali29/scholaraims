@@ -289,6 +289,13 @@ try {
     $createdSessionIds[] = $sessIdB;
     $sessStmt->close();
 
+    $classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, 'DAE-1', 1, 1, 1)");
+    $classStmt->bind_param('i', $instIdA);
+    $classStmt->execute();
+    $classStmt->bind_param('i', $instIdB);
+    $classStmt->execute();
+    $classStmt->close();
+
     $deptStmt = $conn->prepare("INSERT INTO departments (institution_id, name) VALUES (?, ?)");
     $deptNameA = "Department_A_{$suffix}";
     $deptStmt->bind_param("is", $instIdA, $deptNameA);
@@ -414,7 +421,7 @@ try {
     assertPlanCheck($item1['notes'] === "Regular", "Item 1 notes is 'Regular'");
     assertPlanCheck((int)$item1['is_mandatory'] === 1, "Item 1 is_mandatory is 1");
     assertPlanCheck((int)$item1['fee_head_id'] === $headIdA, "Item 1 linked to same-tenant fee_head_id ({$headIdA})");
-    assertPlanCheck((int)$item2['skip_for_direct_entry'] === 1, "Item 2 skip_for_direct_entry is 1");
+    assertPlanCheck((int)$item2['skip_for_direct_entry'] === 0, "Legacy direct-entry skip input is normalized to 0");
 
     // Item ordering check
     assertPlanCheck((int)$item1['sort_order'] <= (int)$item2['sort_order'] && (int)$item2['sort_order'] <= (int)$item3['sort_order'], "Items ordered by sort_order ASC");
@@ -618,6 +625,59 @@ try {
         $asgnStmt->execute();
         $asgnStmt->close();
 
+        $unchangedAssignedUpdate = $planSvcA->savePlan(
+            $planIdA,
+            "Engineering DAE Tuition {$suffix}",
+            "tuition",
+            "Standard Diploma Plan",
+            "DAE-1",
+            $deptIdA,
+            $techIdA,
+            $sessIdA,
+            ["Tuition Semester 1", "Lab & Workshop", "Library Charges"],
+            [3000.00, 1500.00, 500.00],
+            [1, 2, 3],
+            [1, 1, 1],
+            [0, 1, 0],
+            ["Regular", "Shop", "Lib"],
+            [1, 1, 0],
+            $emailA,
+            [$headIdA, null, null],
+            "DAE-T"
+        );
+        assertPlanCheck(
+            ($unchangedAssignedUpdate['status'] ?? '') === 'success' && !empty($unchangedAssignedUpdate['unchanged']),
+            "savePlan accepts an unchanged package with active student assignments"
+        );
+
+        $scopeOnlyUpdate = $planSvcA->savePlan(
+            $planIdA,
+            "Engineering DAE Tuition {$suffix}",
+            "tuition",
+            "Standard Diploma Plan",
+            null,
+            $deptIdA,
+            $techIdA,
+            $sessIdA,
+            ["Tuition Semester 1", "Lab & Workshop", "Library Charges"],
+            [3000.00, 1500.00, 500.00],
+            [1, 2, 3],
+            [1, 1, 1],
+            [0, 1, 0],
+            ["Regular", "Shop", "Lib"],
+            [1, 1, 0],
+            $emailA,
+            [$headIdA, null, null],
+            "DAE-T"
+        );
+        $scopeOnlyDetails = $planSvcA->getPlanDetails($planIdA);
+        assertPlanCheck(
+            ($scopeOnlyUpdate['status'] ?? '') === 'success'
+                && ($scopeOnlyDetails['plan']['applies_to_class'] ?? null) === null
+                && count($scopeOnlyDetails['items'] ?? []) === 3,
+            "savePlan permits scope-only changes without rewriting assigned fee items"
+        );
+
         $assignedUpdate = $planSvcA->savePlan(
             $planIdA,
             "Blocked Assigned Plan Edit {$suffix}",
@@ -713,6 +773,7 @@ try {
         $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN (SELECT id FROM fee_plans WHERE institution_id IN ({$instIdA}, {$instIdB}))");
         $conn->query("DELETE FROM fee_plans WHERE institution_id IN ({$instIdA}, {$instIdB})");
         $conn->query("DELETE FROM fee_heads WHERE institution_id IN ({$instIdA}, {$instIdB})");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id IN ({$instIdA}, {$instIdB})");
         if (!empty($createdTechnologyIds)) {
             $technologyList = implode(',', array_map('intval', $createdTechnologyIds));
             $conn->query("DELETE FROM technologies WHERE id IN ({$technologyList})");

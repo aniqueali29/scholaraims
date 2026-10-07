@@ -136,6 +136,17 @@
   padding: 0.65rem 0.75rem;
 }
 
+#main-wrapper .sa-export-menu .dropdown-item:hover i,
+#main-wrapper .sa-export-menu .dropdown-item:focus i,
+#main-wrapper .sa-export-menu .dropdown-item:active i,
+#main-wrapper .sa-export-menu .dropdown-item.active i,
+#main-wrapper .export-menu .dropdown-item:hover i,
+#main-wrapper .export-menu .dropdown-item:focus i,
+#main-wrapper .export-menu .dropdown-item:active i,
+#main-wrapper .export-menu .dropdown-item.active i {
+  color: currentColor !important;
+}
+
 #main-wrapper .sa-control,
 #main-wrapper .sa-select,
 #main-wrapper .invoice-filter-toolbar .form-control,

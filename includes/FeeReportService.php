@@ -2557,6 +2557,12 @@ class FeeReportService {
                 t.code AS technology_code,
                 d.name AS department_name,
                 sess.session_name,
+                fe.id AS exemption_id,
+                fe.reason AS exemption_reason,
+                fe.authority_reference AS exemption_reference,
+                fe.external_reference AS exemption_external_reference,
+                fe.approved_at AS exemption_approved_at,
+                approver.name AS exemption_approved_by,
                 it_agg.item_count,
                 it_agg.item_gross,
                 it_agg.item_discount,
@@ -2570,6 +2576,9 @@ class FeeReportService {
                 SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = i.institution_id
             )
             LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = i.institution_id
+            LEFT JOIN fee_exemptions fe ON fe.institution_id = i.institution_id
+                AND fe.student_id = i.student_id AND fe.session_id = i.session_id AND fe.status = 'approved'
+            LEFT JOIN users approver ON approver.id = fe.approved_by_user_id AND approver.institution_id = fe.institution_id
             LEFT JOIN (
                 SELECT
                     invoice_id,
@@ -2627,6 +2636,7 @@ class FeeReportService {
         $matchedInvoiceCount = 0;
 
         $tierStats = [
+            'exempted'   => ['key' => 'exempted', 'label' => 'Authority Exempted (100%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'success'],
             'full'        => ['key' => 'full', 'label' => 'Full Freeship (100%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'danger'],
             'half'        => ['key' => 'half', 'label' => 'Half Concession (50%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'warning'],
             'quarter'     => ['key' => 'quarter', 'label' => 'Quarter Concession (25%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'info'],
@@ -2644,6 +2654,7 @@ class FeeReportService {
 
         $availableCategories = [
             ['key' => 'all', 'label' => 'All Categories'],
+            ['key' => 'exempted', 'label' => 'Authority Exempted (100%)'],
             ['key' => 'full', 'label' => 'Full Freeship (100%)'],
             ['key' => 'half', 'label' => 'Half Concession (50%)'],
             ['key' => 'quarter', 'label' => 'Quarter Concession (25%)'],
@@ -2730,7 +2741,15 @@ class FeeReportService {
             $linkedPolicy = $policies[(int)$r['fee_plan_id']] ?? null;
             $combinedText = strtolower(trim(($r['discount_reason'] ?? '') . ' ' . ($r['invoice_title'] ?? '') . ' ' . ($r['plan_name'] ?? '') . ' ' . ($r['plan_short_code'] ?? '') . ' ' . ($linkedPolicy['name'] ?? '') . ' ' . ($linkedPolicy['reason'] ?? '')));
 
-            if ($isScholarshipPlan && str_contains($combinedText, 'ff')) {
+            if (!empty($r['exemption_id'])) {
+                $tierKey = 'exempted';
+                $tierLabel = 'Authority Exempted (100%)';
+                $tierBadge = 'success';
+                $authority = 'approved_exemption';
+                $authorityLabel = trim((string)($r['exemption_approved_by'] ?? 'Authorized approver'));
+                $authorityBadge = 'success';
+                $isApproximate = false;
+            } elseif ($isScholarshipPlan && str_contains($combinedText, 'ff')) {
                 $tierKey = 'full';
                 $tierLabel = 'Full Freeship';
                 $tierBadge = 'danger';
@@ -2784,7 +2803,10 @@ class FeeReportService {
             }
 
             // Status derivation
-            if ($balance <= 0.0) {
+            if (!empty($r['exemption_id'])) {
+                $derivedStatus = 'exempted';
+                $statusBadge = 'success';
+            } elseif ($balance <= 0.0) {
                 $derivedStatus = 'paid';
                 $statusBadge = 'success';
             } elseif ($paid > 0.0) {
@@ -2869,6 +2891,11 @@ class FeeReportService {
                 'authority_badge'    => $authorityBadge,
                 'is_approximate'     => $isApproximate,
                 'fee_heads_list'     => $r['fee_heads_list'] ?? '',
+                'exemption_reference'=> $r['exemption_reference'] ?? '',
+                'exemption_external_reference' => $r['exemption_external_reference'] ?? '',
+                'exemption_reason'   => $r['exemption_reason'] ?? '',
+                'exemption_approved_by' => $r['exemption_approved_by'] ?? '',
+                'exemption_approved_at' => $r['exemption_approved_at'] ?? '',
             ];
         }
         $stmt->close();
@@ -2973,7 +3000,7 @@ class FeeReportService {
         fputcsv($out, ['Outstanding Balance (' . $currencyCode . ')', number_format($report['total_balance'], 2, '.', '')]);
         fputcsv($out, []); // Blank line
 
-        // 18-Column Data Table Header
+        // Data table header
         fputcsv($out, [
             'S.No.',
             'Roll No',
@@ -2987,6 +3014,10 @@ class FeeReportService {
             'Concession Tier',
             'Discount Reason',
             'Allocation Authority',
+            'Exemption Request No.',
+            'External Office Order',
+            'Approved By',
+            'Approved At',
             'Gross Billed (' . $currencyCode . ')',
             'Discount Granted (' . $currencyCode . ')',
             'Net Payable (' . $currencyCode . ')',
@@ -3010,6 +3041,10 @@ class FeeReportService {
                 $sanitize($r['tier_label']),
                 $sanitize($r['discount_reason']),
                 $sanitize($r['authority_label']),
+                $sanitize($r['exemption_reference'] ?? ''),
+                $sanitize($r['exemption_external_reference'] ?? ''),
+                $sanitize($r['exemption_approved_by'] ?? ''),
+                $sanitize($r['exemption_approved_at'] ?? ''),
                 number_format($r['gross_amount'], 2, '.', ''),
                 number_format($r['discount_amount'], 2, '.', ''),
                 number_format($r['net_payable'], 2, '.', ''),
@@ -3023,6 +3058,10 @@ class FeeReportService {
         fputcsv($out, []);
         fputcsv($out, [
             'TOTALS',
+            '',
+            '',
+            '',
+            '',
             '',
             '',
             '',

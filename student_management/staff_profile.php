@@ -12,6 +12,7 @@ require_once('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/StaffProfileService.php');
 require_once('../includes/StaffService.php');
+require_once('../includes/AuditEventService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
@@ -111,6 +112,26 @@ if (!$isSelf && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? ''
 
     $staff = StaffProfileService::getProfileData($conn, $target_id, $institution_id);
     if ($staff) {
+        $auditService = new AuditEventService($conn);
+        $auditService->record([
+            'institution_id' => $institution_id,
+            'actor_user_id' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+            'actor_email' => $admin_email,
+            'action_code' => 'STAFF_DOSSIER_EXPORTED',
+            'module' => 'staff',
+            'target_type' => 'staff',
+            'target_id' => (string)$staff['id'],
+            'target_label' => $staff['name'],
+            'outcome' => 'success',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'summary' => "Exported full HR dossier for staff: {$staff['name']} (ID: {$staff['id']})",
+            'metadata' => [
+                'staff_id' => (int)$staff['id'],
+                'staff_name' => $staff['name'],
+                'staff_role' => $staff['role'] ?? null,
+            ],
+        ]);
         if (function_exists('logAdminAction')) {
             logAdminAction($conn, $institution_id, $admin_email, "HR_DOSSIER_EXPORT", "Exported full HR record for: " . $staff['name'] . " (ID: " . $staff['id'] . ")");
         }

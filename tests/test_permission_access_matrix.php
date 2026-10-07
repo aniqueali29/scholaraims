@@ -35,14 +35,18 @@ echo "--- Case 1: Module Catalog & Parity Verification ---\n";
 $roleCatalog = RoleService::getModuleCatalog();
 $staffCatalog = StaffService::FULL_MODULES_LIST;
 
-matrix_assert(count($roleCatalog) === 66, "RoleService contains exactly 66 assignable permissions (found: " . count($roleCatalog) . ")");
-matrix_assert(count($staffCatalog) === 66, "StaffService contains exactly 66 assignable permissions (found: " . count($staffCatalog) . ")");
+matrix_assert(count($roleCatalog) === 80, "RoleService contains exactly 80 assignable permissions (found: " . count($roleCatalog) . ")");
+matrix_assert(count($staffCatalog) === 80, "StaffService contains exactly 80 assignable permissions (found: " . count($staffCatalog) . ")");
 matrix_assert(isset($roleCatalog['override_seat_capacity']), "Seat-capacity override is assignable through the role catalog");
 matrix_assert(isset($roleCatalog['admission_lifecycle']), "Admission lifecycle is assignable through the role catalog");
 matrix_assert(isset($roleCatalog['admission_intake']), "Admission Intake is independently assignable");
+matrix_assert(isset($roleCatalog['issue_admission_form_voucher']), "Admission form voucher issuance is independently assignable");
+matrix_assert(isset($roleCatalog['delete_admission_form_voucher']), "Admission form voucher deletion is independently assignable");
 matrix_assert(isset($roleCatalog['admission_collect_fees']), "Admission Collect Fees is independently assignable");
 matrix_assert(isset($roleCatalog['admission_reports']), "Admission Reports is independently assignable");
 matrix_assert(isset($roleCatalog['admission_locations']), "Admission Locations is independently assignable");
+matrix_assert(isset($roleCatalog['approve_fee_exemption']), "Fee concession approval is independently assignable");
+matrix_assert(strpos(file_get_contents(__DIR__ . '/../includes/app_context.php'), "'approve_fee_exemption'") !== false, "Fee concession approval action is not blocked by global module enablement");
 foreach ([
     'attendance_records', 'attendance_scanning', 'attendance_scan_records',
     'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help',
@@ -76,13 +80,13 @@ $expectedSystemPerms = [
     'principal'   => 'all',
     'teacher'     => 'dashboard_faculty,students,attendance,homework,performance,online_classes,quizzes',
     'staff'       => 'dashboard_faculty,students,attendance',
-    'hod'         => 'dashboard_faculty,students,attendance,manage_classes,subjects',
+    'hod'         => 'dashboard_faculty,students,attendance,attendance_records,performance,manage_classes,subjects,timetable',
     'coordinator' => 'dashboard_faculty,students,attendance,timetable,timetable_manage,subjects',
-    'accountant'  => 'dashboard_finance,finance,fee_invoices,payroll,audit_logs',
-    'finance_hod' => 'dashboard_finance,finance,fee_invoices,payroll,audit_logs',
+    'accountant'  => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_reports,accounting_daybook,finance_help,payroll',
+    'finance_hod' => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_reports,accounting_daybook,finance_help,payroll,finance_settings,approve_fee_exemption',
     'operator'    => 'dashboard_admissions,students,registration_records',
-    'admission_officer' => 'dashboard_admissions,students,registration_records,admission_lifecycle',
-    'admissions_hod' => 'dashboard_admissions,students,registration_records,admission_lifecycle,override_seat_capacity'
+    'admission_officer' => 'dashboard_admissions,students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,view_lifecycle_history',
+    'admissions_hod' => 'dashboard_admissions,students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,view_lifecycle_history,delete_admission_form_voucher,override_seat_capacity,freeze_admission,resume_admission,cancel_admission,dropout_student,readmit_student,transfer_student,issue_refund'
 ];
 
 foreach ($expectedSystemPerms as $slug => $expected) {
@@ -122,6 +126,9 @@ matrix_assert(checkPermission('edit_past_attendance') === false, "Staff without 
 
 $_SESSION['permissions'][] = 'edit_past_attendance';
 matrix_assert(checkPermission('edit_past_attendance') === true, "Staff with explicit edit_past_attendance is granted access");
+
+$_SESSION['permissions'] = ['delete_admission_form_voucher'];
+matrix_assert(checkPermission('delete_admission_form_voucher') === true, "Staff with explicit voucher-delete permission is granted access");
 
 // Action permissions are authorized independently from institution feature modules.
 // Only the parent `timetable` feature is module-configurable.

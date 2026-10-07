@@ -360,7 +360,32 @@ class MessagingQueueService {
         $stmt->bind_param('isssssss', $institutionId, $phone, $channel, $status, $source, $actorEmail, $status, $status);
         $ok = $stmt->execute();
         $stmt->close();
-        return $ok ? ['success' => true] : self::failure('DATABASE_ERROR', 'Unable to save consent.');
+        if ($ok) {
+            require_once __DIR__ . '/AuditEventService.php';
+            $maskedPhone = (strlen($phone) > 6) ? substr($phone, 0, 3) . '***' . substr($phone, -4) : '***';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $institutionId,
+                'actor_email' => $actorEmail,
+                'action_code' => 'MESSAGING_CONSENT_UPDATED',
+                'module' => 'communication',
+                'target_type' => 'messaging_consent',
+                'target_id' => $phone,
+                'target_label' => $maskedPhone,
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'operational',
+                'summary' => "Updated {$channel} consent to '{$status}' for {$maskedPhone}",
+                'details' => "Messaging consent for {$channel} updated to status '{$status}'. Source: {$source}.",
+                'metadata' => [
+                    'channel' => $channel,
+                    'status' => $status,
+                    'source' => $source,
+                    'masked_phone' => $maskedPhone,
+                ],
+            ]);
+            return ['success' => true];
+        }
+        return self::failure('DATABASE_ERROR', 'Unable to save consent.');
     }
 
     public static function suppressRecipient(mysqli $conn, int $institutionId, string $phone, string $channel, string $reason, string $source = 'manual', ?string $actorEmail = null): array {
@@ -379,10 +404,35 @@ class MessagingQueueService {
         $stmt->bind_param('isssss', $institutionId, $phone, $channel, $reason, $source, $actorEmail);
         $ok = $stmt->execute();
         $stmt->close();
-        return $ok ? ['success' => true] : self::failure('DATABASE_ERROR', 'Unable to suppress recipient.');
+        if ($ok) {
+            require_once __DIR__ . '/AuditEventService.php';
+            $maskedPhone = (strlen($phone) > 6) ? substr($phone, 0, 3) . '***' . substr($phone, -4) : '***';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $institutionId,
+                'actor_email' => $actorEmail,
+                'action_code' => 'MESSAGING_RECIPIENT_SUPPRESSED',
+                'module' => 'communication',
+                'target_type' => 'messaging_suppression',
+                'target_id' => $phone,
+                'target_label' => $maskedPhone,
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'operational',
+                'summary' => "Suppressed {$channel} recipient {$maskedPhone} ({$reason})",
+                'details' => "Recipient suppressed for {$channel}. Reason: {$reason}, Source: {$source}.",
+                'metadata' => [
+                    'channel' => $channel,
+                    'reason' => $reason,
+                    'source' => $source,
+                    'masked_phone' => $maskedPhone,
+                ],
+            ]);
+            return ['success' => true];
+        }
+        return self::failure('DATABASE_ERROR', 'Unable to suppress recipient.');
     }
 
-    public static function clearSuppression(mysqli $conn, int $institutionId, string $phone, string $channel): array {
+    public static function clearSuppression(mysqli $conn, int $institutionId, string $phone, string $channel, ?string $actorEmail = null): array {
         $phone = self::normalizePhoneForInstitution($conn, $institutionId, $phone);
         if ($institutionId <= 0 || $phone === '' || !in_array($channel, ['sms', 'whatsapp'], true)) {
             return self::failure('SUPPRESSION_INVALID', 'Invalid suppression record.');
@@ -392,7 +442,30 @@ class MessagingQueueService {
         $stmt->bind_param('iss', $institutionId, $phone, $channel);
         $ok = $stmt->execute();
         $stmt->close();
-        return $ok ? ['success' => true] : self::failure('DATABASE_ERROR', 'Unable to clear suppression.');
+        if ($ok) {
+            require_once __DIR__ . '/AuditEventService.php';
+            $maskedPhone = (strlen($phone) > 6) ? substr($phone, 0, 3) . '***' . substr($phone, -4) : '***';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $institutionId,
+                'actor_email' => $actorEmail,
+                'action_code' => 'MESSAGING_SUPPRESSION_CLEARED',
+                'module' => 'communication',
+                'target_type' => 'messaging_suppression',
+                'target_id' => $phone,
+                'target_label' => $maskedPhone,
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'operational',
+                'summary' => "Cleared {$channel} suppression for {$maskedPhone}",
+                'details' => "Recipient suppression for {$channel} cleared.",
+                'metadata' => [
+                    'channel' => $channel,
+                    'masked_phone' => $maskedPhone,
+                ],
+            ]);
+            return ['success' => true];
+        }
+        return self::failure('DATABASE_ERROR', 'Unable to clear suppression.');
     }
 
     public static function listRecipientPolicies(mysqli $conn, int $institutionId, int $limit = 100): array {

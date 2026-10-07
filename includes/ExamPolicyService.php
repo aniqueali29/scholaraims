@@ -7,14 +7,17 @@
  */
 
 require_once __DIR__ . '/FeeReportService.php';
+require_once __DIR__ . '/AuditEventService.php';
 
 class ExamPolicyService {
     private mysqli $conn;
     private int $institutionId;
+    private int $actorUserId;
 
-    public function __construct(mysqli $conn, int $institutionId) {
+    public function __construct(mysqli $conn, int $institutionId, int $actorUserId = 0) {
         $this->conn = $conn;
         $this->institutionId = $institutionId;
+        $this->actorUserId = $actorUserId;
     }
 
     public function savePolicy(array $data): array {
@@ -122,6 +125,27 @@ class ExamPolicyService {
                 $stmt->close();
             }
 
+            $auditRecorded = (new AuditEventService($this->conn))->record([
+                'institution_id' => $this->institutionId,
+                'actor_user_id' => $this->actorUserId,
+                'actor_category' => $this->actorUserId > 0 ? null : 'system',
+                'actor_name' => $this->actorUserId > 0 ? null : 'System',
+                'actor_role' => $this->actorUserId > 0 ? null : 'system',
+                'action_code' => !empty($data['id']) || !empty($data['policy_id']) ? 'EXAM_POLICY_UPDATED' : 'EXAM_POLICY_CREATED',
+                'module' => 'examination',
+                'target_type' => 'exam_policy',
+                'target_id' => (string)$policyId,
+                'target_label' => $name,
+                'severity' => 'notice',
+                'summary' => 'Examination policy saved.',
+                'metadata' => [
+                    'component_count' => count($components),
+                    'clearance_rule_count' => count($clearanceRules),
+                    'is_default' => (bool)$isDefault,
+                    'is_active' => (bool)$isActive,
+                ],
+            ]);
+            if (!$auditRecorded) throw new RuntimeException('Exam policy was not saved because audit evidence was unavailable.');
             $this->conn->commit();
             return ['success' => true, 'id' => $policyId, 'policy_id' => $policyId];
         } catch (Throwable $e) {

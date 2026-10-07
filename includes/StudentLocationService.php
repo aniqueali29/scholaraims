@@ -85,6 +85,23 @@ class StudentLocationService
         $ok = $stmt->execute();
         $stmt->close();
 
+        if ($ok) {
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($this->conn))->record([
+                'institution_id' => $this->institutionId,
+                'action_code' => 'STUDENT_LOCATION_CREATED',
+                'module' => 'student',
+                'target_type' => 'student_location',
+                'target_label' => "{$province} / {$city} / {$area}",
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Added student location: {$city}, {$province} ({$area})",
+                'details' => "Student location option added: Province={$province}, City={$city}, District={$district}, Area={$area}.",
+                'metadata' => ['province' => $province, 'city' => $city, 'district' => $district, 'area' => $area],
+            ]);
+        }
+
         return ['ok' => $ok, 'message' => $ok ? 'Location saved.' : 'Unable to save location.'];
     }
 
@@ -113,6 +130,23 @@ class StudentLocationService
             $ok = false;
         }
         $stmt->close();
+        if ($ok) {
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($this->conn))->record([
+                'institution_id' => $this->institutionId,
+                'action_code' => 'STUDENT_LOCATION_UPDATED',
+                'module' => 'student',
+                'target_type' => 'student_location',
+                'target_id' => (string)$id,
+                'target_label' => "{$province} / {$city} / {$area}",
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Updated student location #{$id}: {$city}, {$province}",
+                'details' => "Student location #{$id} updated: Province={$province}, City={$city}, District={$district}, Area={$area}.",
+                'metadata' => ['location_id' => $id, 'province' => $province, 'city' => $city, 'district' => $district, 'area' => $area],
+            ]);
+        }
         return ['ok' => $ok, 'message' => $ok ? 'Location updated.' : 'Unable to update location. It may duplicate another row.'];
     }
 
@@ -126,6 +160,23 @@ class StudentLocationService
         $stmt->bind_param('iii', $status, $id, $this->institutionId);
         $ok = $stmt->execute();
         $stmt->close();
+        if ($ok) {
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($this->conn))->record([
+                'institution_id' => $this->institutionId,
+                'action_code' => 'STUDENT_LOCATION_STATUS_UPDATED',
+                'module' => 'student',
+                'target_type' => 'student_location',
+                'target_id' => (string)$id,
+                'target_label' => 'Location #' . $id,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Set location #{$id} status to " . ($active ? 'active' : 'inactive'),
+                'details' => "Location #{$id} status updated to " . ($active ? 'active' : 'inactive') . ".",
+                'metadata' => ['location_id' => $id, 'is_active' => $active],
+            ]);
+        }
         return $ok;
     }
 

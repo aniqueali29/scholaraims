@@ -178,6 +178,21 @@ $res = $refundSvc->issueRefund($admissionIdA, [
 $partialRefundId = $res['refund_id'] ?? 0;
 assertSecurity("17. Legitimate partial refund succeeds", $res['success'] === true && $partialRefundId > 0, "Refund ID: $partialRefundId");
 
+$auditStmt = $conn->prepare("SELECT action_code, target_id, changes_json FROM audit_events WHERE institution_id = ? AND idempotency_key = ? LIMIT 1");
+$refundAuditKey = "admission-refund:{$partialRefundId}";
+$auditStmt->bind_param('is', $inst1, $refundAuditKey);
+$auditStmt->execute();
+$refundAudit = $auditStmt->get_result()->fetch_assoc();
+$auditStmt->close();
+$refundChanges = json_decode((string)($refundAudit['changes_json'] ?? ''), true);
+assertSecurity(
+    "17b. Refund and canonical audit evidence commit together",
+    ($refundAudit['action_code'] ?? '') === 'ADMISSION_REFUND_ISSUED'
+        && (int)($refundAudit['target_id'] ?? 0) === (int)$partialRefundId
+        && (float)($refundChanges['amount']['after'] ?? 0) === 400.0,
+    "Audit action: " . ($refundAudit['action_code'] ?? 'missing')
+);
+
 // Test 18: Second refund on same payment exceeding remaining balance (Remaining is 600, requesting 700)
 $res = $refundSvc->issueRefund($admissionIdA, ['amount' => 700.00, 'payment_id' => $paymentIdA], 1);
 assertSecurity("18. Second refund exceeding remaining payment balance blocked", $res['success'] === false && $res['error'] === 'EXCEEDS_PAYMENT_BALANCE', "Error: " . ($res['error'] ?? 'none'));

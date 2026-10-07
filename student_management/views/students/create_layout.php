@@ -146,7 +146,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         <div class="invalid-feedback small ps-2">Valid student name required (letters, spaces, dots).</div>
                                     </div>
                                     <div class="col-12 col-md-6 col-xl-4">
-                                        <label class="form-label small text-muted fw-bold mb-1">Gender</label>
+                                        <label class="form-label small text-muted fw-bold mb-1">Gender <span class="text-danger">*</span></label>
                                         <select class="form-select rounded-pill" name="gender">
                                             <option value="">Select Gender...</option>
                                             <option value="Male" <?= (($formData['gender'] ?? '') === 'Male' ? 'selected' : '') ?>>Male</option>
@@ -155,12 +155,12 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         </select>
                                     </div>
                                     <div class="col-12 col-md-6 col-xl-4">
-                                        <label class="form-label small text-muted fw-bold mb-1">Date of Birth</label>
+                                        <label class="form-label small text-muted fw-bold mb-1">Date of Birth <span class="text-danger">*</span></label>
                                         <input type="date" class="form-control rounded-pill" name="dob" id="create_dob" value="<?= htmlspecialchars($formData['dob'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                         <div class="invalid-feedback small ps-2">Please enter a valid date of birth.</div>
                                     </div>
                                     <div class="col-12 col-md-6 col-xl-4">
-                                        <label class="form-label small text-muted fw-bold mb-1">National ID / CNIC / B-Form</label>
+                                        <label class="form-label small text-muted fw-bold mb-1">National ID / CNIC / B-Form <span class="text-danger">*</span></label>
                                         <input type="text" class="form-control rounded-pill" name="cnic" id="create_cnic" placeholder="00000-0000000-0" value="<?= htmlspecialchars($formData['cnic'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                         <div class="invalid-feedback small ps-2">Valid Pakistani CNIC / B-Form required (00000-0000000-0).</div>
                                     </div>
@@ -176,13 +176,13 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         </select>
                                     </div>
                                     <div class="col-12 col-md-6 col-xl-4">
-                                        <label class="form-label small text-muted fw-bold mb-1">Nationality</label>
+                                        <label class="form-label small text-muted fw-bold mb-1">Nationality <span class="text-danger">*</span></label>
                                         <input type="text" class="form-control rounded-pill" name="nationality" placeholder="e.g. Pakistani" value="<?= htmlspecialchars($formData['nationality'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                     </div>
                                 </div>
                             </div>
                             <div class="col-12 col-md-6">
-                                <label class="form-label small text-muted fw-bold mb-1">Place of Birth</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Place of Birth <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control rounded-pill" name="place_of_birth" placeholder="City / town" value="<?= htmlspecialchars($formData['place_of_birth'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                             </div>
                             <div class="col-12 col-md-6">
@@ -199,7 +199,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <div class="invalid-feedback small ps-2">Please enter a valid email address.</div>
                             </div>
                             <div class="col-12 col-md-6">
-                                <label class="form-label small text-muted fw-bold mb-1">Student Mobile Phone</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Student Mobile Phone <span class="text-danger">*</span></label>
                                 <input type="tel" class="form-control rounded-pill phone-input" name="phone" id="create_phone" placeholder="0300 1234567" value="<?= htmlspecialchars($formData['phone'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                             </div>
                             <div class="col-12">
@@ -207,7 +207,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <textarea class="form-control rounded-4" name="address" rows="2" placeholder="Street address, neighborhood, city..."><?= htmlspecialchars($formData['address'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
                             </div>
                             <div class="col-12">
-                                <label class="form-label small text-muted fw-bold mb-1">Permanent Address</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Permanent Address <span class="text-danger">*</span></label>
                                 <textarea class="form-control rounded-4" name="permanent_address" rows="2" placeholder="Permanent home address..."><?= htmlspecialchars($formData['permanent_address'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
                             </div>
                         </div>
@@ -228,7 +228,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                     <div class="card-body p-3">
                         <div class="row g-3">
                             <div class="col-12 col-md-6">
-                                <label class="form-label small text-muted fw-bold mb-1">Father / Guardian Name</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Father / Guardian Name <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control rounded-pill" name="father_name" placeholder="Father or legal guardian's name" value="<?= htmlspecialchars($formData['father_name'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                             </div>
                             <div class="col-12 col-md-6">
@@ -241,7 +241,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <input type="text" class="form-control rounded-pill" name="father_profession" placeholder="Occupation / profession" value="<?= htmlspecialchars($formData['father_profession'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                             </div>
                             <div class="col-12 col-md-6">
-                                <label class="form-label small text-muted fw-bold mb-1">Parent / Guardian Phone</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Parent / Guardian Phone <span class="text-danger">*</span></label>
                                 <input type="tel" class="form-control rounded-pill phone-input" name="parent_phone" id="create_parent_phone" placeholder="0300 1234567" value="<?= htmlspecialchars($formData['parent_phone'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                 <div class="form-text small text-muted ps-2">Used for guardian contact and student alerts.</div>
                             </div>
@@ -291,7 +291,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                             </div>
                             <div class="row g-3" id="create_academic_record_fields">
                             <div class="col-12 col-md-6 col-xl-3">
-                                <label class="form-label small text-muted fw-bold mb-1">Exam Passed</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Exam Passed <span class="text-danger">*</span></label>
                                 <?php
                                 $examPassedOptions = ['SSC/KHI', 'TSC', 'Ziauddin Board', 'Federal Board', 'O Level', 'Aga Khan Board'];
                                 $examPassedValue = trim((string)($formData['ssc_exam_passed'] ?? ''));
@@ -310,7 +310,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <input type="text" class="form-control rounded-pill mt-2 <?= $examPassedChoice === 'Other' ? '' : 'd-none' ?>" id="create_ssc_exam_passed_other" placeholder="Enter exam passed" value="<?= htmlspecialchars($examPassedChoice === 'Other' ? $examPassedValue : '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
-                                <label class="form-label small text-muted fw-bold mb-1">Exam Level</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Exam Level <span class="text-danger">*</span></label>
                                 <select class="form-select rounded-pill" name="ssc_board" id="create_ssc_board" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                                     <option value="">Select Exam Level...</option>
                                     <?php foreach (['Matric', 'Intermediate'] as $boardOption): ?>
@@ -321,30 +321,30 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 </select>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
-                                <label class="form-label small text-muted fw-bold mb-1">Roll / Seat No</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Roll / Seat No <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control rounded-pill" name="ssc_roll_no" placeholder="Roll or seat no" value="<?= htmlspecialchars($formData['ssc_roll_no'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
-                                <label class="form-label small text-muted fw-bold mb-1">Passing Year</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Passing Year <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control rounded-pill" name="ssc_passing_year" id="create_ssc_passing_year" placeholder="e.g. 2026" value="<?= htmlspecialchars($formData['ssc_passing_year'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                                 <div class="invalid-feedback small ps-2">Valid 4-digit passing year required.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
-                                <label class="form-label small text-muted fw-bold mb-1">Marks Obtained</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Marks Obtained <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control rounded-pill" name="ssc_marks_obtained" id="create_ssc_marks_obtained" placeholder="Obtained" value="<?= htmlspecialchars($formData['ssc_marks_obtained'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                                 <div class="invalid-feedback small ps-2">Obtained marks cannot exceed total.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
-                                <label class="form-label small text-muted fw-bold mb-1">Total Marks</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Total Marks <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control rounded-pill" name="ssc_total_marks" id="create_ssc_total_marks" placeholder="Total" value="<?= htmlspecialchars($formData['ssc_total_marks'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                                 <div class="invalid-feedback small ps-2">Total marks must be a valid number.</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
-                                <label class="form-label small text-muted fw-bold mb-1">Percentage</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Percentage <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control rounded-pill" name="ssc_grade" id="create_ssc_grade" placeholder="Percentage" value="<?= htmlspecialchars($formData['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8') ?>" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                             </div>
                             <div class="col-12 col-md-6 col-xl-3">
-                                <label class="form-label small text-muted fw-bold mb-1">Grade</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Grade <span class="text-danger">*</span></label>
                                 <select class="form-select rounded-pill" name="ssc_letter_grade" id="create_ssc_letter_grade" <?= $isPrevAcadSkipped ? 'disabled' : '' ?>>
                                     <option value="">Select Grade...</option>
                                     <?php foreach (['A++', 'A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D', 'E', 'F', 'U'] as $gradeOption): ?>
@@ -372,7 +372,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                         <div class="row g-3">
                             <div class="col-12 col-md-6 col-xl-4">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <label class="form-label small text-muted fw-bold mb-0">Admission / Form No</label>
+                                    <label class="form-label small text-muted fw-bold mb-0">Admission / Form No <span class="text-danger">*</span></label>
                                     <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none text-danger d-none" id="btnClearVoucher" style="font-size: 0.775rem;">
                                         <i class="fas fa-times-circle me-1"></i>Clear Voucher
                                     </button>
@@ -459,7 +459,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                 <div class="invalid-feedback small ps-2">Valid roll number required (alphanumeric, max 20 chars).</div>
                             </div>
                             <div class="col-12 col-md-6 col-xl-4">
-                                <label class="form-label small text-muted fw-bold mb-1">Enrollment Date</label>
+                                <label class="form-label small text-muted fw-bold mb-1">Enrollment Date <span class="text-danger">*</span></label>
                                 <input type="date" class="form-control rounded-pill" name="enrollment_date" value="<?= htmlspecialchars($formData['enrollment_date'] ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>">
                             </div>
                             <div class="col-12 col-md-6 col-xl-4">
@@ -471,8 +471,6 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                     <option value="Half" <?= (($formData['concession_type'] ?? '') === 'Half' ? 'selected' : '') ?>>Half Freeship (50% off tuition)</option>
                                     <option value="Quarter" <?= (($formData['concession_type'] ?? '') === 'Quarter' ? 'selected' : '') ?>>Quarter Freeship (25% off tuition)</option>
                                     <option value="Full" <?= (($formData['concession_type'] ?? '') === 'Full' ? 'selected' : '') ?>>Full Freeship (100% tuition waiver)</option>
-                                    <option value="Re-Adm" <?= (($formData['concession_type'] ?? '') === 'Re-Adm' ? 'selected' : '') ?>>Re-Admission (Re-Adm)</option>
-                                    <option value="Custom/Legacy" <?= (($formData['concession_type'] ?? '') === 'Custom/Legacy' ? 'selected' : '') ?>>Custom / Legacy Reduction</option>
                                 </select>
                                 <div class="form-text small ps-2">Scholarship status from FoxPro/institutional records.</div>
                             </div>
@@ -595,7 +593,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         <div class="<?= $docColClass ?>">
                                             <div class="form-check rounded-3 border bg-light bg-opacity-50 px-3 py-2 h-100 d-flex align-items-center gap-2">
                                                 <input class="form-check-input flex-shrink-0 mt-0 ms-0" type="checkbox" name="<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>" value="1" id="create_<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>" <?= !empty($formData[$field]) ? 'checked' : '' ?>>
-                                                <label class="form-check-label small lh-sm" for="create_<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></label>
+                                                <label class="form-check-label small lh-sm" for="create_<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?><?php if (in_array($field, ['docs_marks_sheet', 'docs_cnic_bform'], true)): ?> <span class="text-danger">*</span><?php endif; ?></label>
                                             </div>
                                         </div>
                                     <?php endforeach; ?>
@@ -634,6 +632,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                 <div class="student-camera-stage">
                     <video id="studentCameraVideo" class="student-camera-video" autoplay playsinline muted></video>
                     <img id="studentCameraCropImage" class="student-camera-crop d-none" alt="Captured student photo">
+                    <div class="student-camera-ratio-badge" aria-hidden="true">1:1 Square</div>
                     <div class="student-camera-guide" aria-hidden="true"></div>
                 </div>
             </div>

@@ -8,7 +8,7 @@ function online_class_assert(bool $condition, string $message): void {
 }
 
 $suffix = strtoupper(bin2hex(random_bytes(4)));
-$ids = ['institution' => 0, 'session' => 0, 'department' => 0, 'technology' => 0, 'user' => 0];
+$ids = ['institution' => 0, 'session' => 0, 'department' => 0, 'technology' => 0, 'user' => 0, 'academic_class' => 0];
 $exitCode = 0;
 
 try {
@@ -50,12 +50,18 @@ try {
     $stmt->close();
 
     $className = 'E2E_TEST_CLASS_' . $suffix;
+    $stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 1, 1)');
+    $stmt->bind_param('is', $ids['institution'], $className);
+    online_class_assert($stmt->execute(), 'Could not create test academic class: ' . $stmt->error);
+    $ids['academic_class'] = (int)$stmt->insert_id;
+    $stmt->close();
+
     $section = 'A';
     $rollNo = 'E2E_' . $suffix;
     $studentName = 'E2E_TEST Student ' . $suffix;
-    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, department_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')");
-    $stmt->bind_param('iiiissss', $ids['institution'], $ids['session'], $ids['technology'], $ids['department'], $rollNo, $studentName, $className, $section);
-    online_class_assert($stmt->execute(), 'Could not create test student.');
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, department_id, academic_class_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
+    $stmt->bind_param('iiiiissss', $ids['institution'], $ids['session'], $ids['technology'], $ids['department'], $ids['academic_class'], $rollNo, $studentName, $className, $section);
+    online_class_assert($stmt->execute(), 'Could not create test student: ' . $stmt->error);
     $stmt->close();
 
     $service = new OnlineClassService($conn, $ids['institution'], $ids['session'], $ids['user']);
@@ -90,13 +96,23 @@ try {
     $unauthorized = $service->getAudiencePreview($audience, [], true);
     online_class_assert(($unauthorized['success'] ?? true) === false, 'Restricted user scheduled outside assigned programs.');
 
+    $deleted = $service->deleteOnlineClass((int)$created['id']);
+    online_class_assert(($deleted['success'] ?? false) === true, 'Scheduled online class could not be deleted.');
+    $auditStmt = $conn->prepare("SELECT action_code FROM audit_events WHERE institution_id = ? AND target_type = 'online_class' AND target_id = ? ORDER BY id");
+    $targetId = (string)$created['id'];
+    $auditStmt->bind_param('is', $ids['institution'], $targetId);
+    $auditStmt->execute();
+    $auditActions = array_column($auditStmt->get_result()->fetch_all(MYSQLI_ASSOC), 'action_code');
+    $auditStmt->close();
+    online_class_assert($auditActions === ['ONLINE_CLASS_CREATED', 'ONLINE_CLASS_DELETED'], 'Online class create/delete audit evidence is incomplete.');
+
     echo "Online class scheduling checks passed.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "FAIL: {$e->getMessage()}\n");
     $exitCode = 1;
 } finally {
     if ($ids['institution'] > 0) {
-        foreach (['online_classes', 'students'] as $table) {
+        foreach (['audit_events', 'online_classes', 'students'] as $table) {
             $stmt = $conn->prepare("DELETE FROM {$table} WHERE institution_id = ?");
             $stmt->bind_param('i', $ids['institution']);
             $stmt->execute();
@@ -112,6 +128,12 @@ try {
     if ($ids['technology'] > 0) {
         $stmt = $conn->prepare('DELETE FROM technologies WHERE id = ?');
         $stmt->bind_param('i', $ids['technology']);
+        $stmt->execute();
+        $stmt->close();
+    }
+    if ($ids['academic_class'] > 0) {
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE id = ?');
+        $stmt->bind_param('i', $ids['academic_class']);
         $stmt->execute();
         $stmt->close();
     }

@@ -11,10 +11,15 @@
 
     const classSelect = root.querySelector('#provisionalClass');
     const sectionSelect = root.querySelector('#provisionalSection');
+    const admissionTypeSelect = root.querySelector('#provisionalAdmissionType');
+    const admissionTypeHelp = root.querySelector('#provisionalAdmissionTypeHelp');
     const technologySelect = root.querySelector('#provisionalTechnology');
     const capacityValue = root.querySelector('#provisionalCapacityValue');
     const capacityTechnology = root.querySelector('#provisionalCapacityTechnology');
     const concessionSelect = root.querySelector('#provisionalConcession');
+    const exemptionFields = root.querySelector('#provisionalExemptionFields');
+    const exemptionReason = root.querySelector('#provisionalExemptionReason');
+    const exemptionReference = root.querySelector('#provisionalExemptionReference');
     const tuitionBillingMode = root.querySelector('#provisionalTuitionBillingMode');
     const installmentInput = root.querySelector('#provisionalInstallments');
     const installmentField = installmentInput?.closest('.fee-plan-col-installments');
@@ -39,6 +44,30 @@
 
     classSelect.addEventListener('change', renderSections);
     renderSections();
+
+    const syncAdmissionType = function () {
+      if (!admissionTypeSelect) return;
+      const directEntry = admissionTypeSelect.value === 'direct_2nd_year';
+      let firstYearTwoOption = null;
+      Array.from(classSelect.options).forEach(function (option) {
+        if (!option.value) return;
+        const isYearTwo = Number(option.dataset.academicYear || 0) === 2;
+        option.hidden = directEntry && !isYearTwo;
+        option.disabled = directEntry && !isYearTwo;
+        if (isYearTwo && !firstYearTwoOption) firstYearTwoOption = option;
+      });
+      if (directEntry && Number(classSelect.selectedOptions[0]?.dataset.academicYear || 0) !== 2) {
+        classSelect.value = firstYearTwoOption?.value || '';
+        classSelect.dispatchEvent(new Event('change'));
+      }
+      if (admissionTypeHelp) {
+        admissionTypeHelp.textContent = directEntry
+          ? 'Direct entry starts in academic Year 2 and follows the normal progression afterward.'
+          : 'Regular admission starts in the selected class and follows the normal progression.';
+      }
+    };
+    if (admissionTypeSelect) admissionTypeSelect.addEventListener('change', syncAdmissionType);
+    syncAdmissionType();
 
     const refreshFeePlanOptions = function () {
       const technologyOption = technologySelect?.selectedOptions[0];
@@ -133,6 +162,7 @@
       if (concessionSelect?.value === 'Half') return 0.5;
       if (concessionSelect?.value === 'Quarter') return 0.25;
       if (concessionSelect?.value === 'Full') return 1;
+      if (concessionSelect?.value === 'Exempted') return 1;
       return 0;
     };
 
@@ -143,6 +173,10 @@
     };
 
     const updateFeeSummary = function () {
+      const concessionPending = concessionSelect?.value && concessionSelect.value !== 'None';
+      exemptionFields?.classList.toggle('d-none', !concessionPending);
+      if (exemptionReason) exemptionReason.required = concessionPending;
+      if (exemptionReference) exemptionReference.required = false;
       if (!feeSummary || !feeSummaryRows) return;
 
       const rows = [];
@@ -170,7 +204,7 @@
         const planText = option.textContent.toLowerCase();
         const isTuition = planType.includes('tuition') || planText.includes('tuition');
         selectedPlans.push({ amount: amount, mode: mode, planType: planType, planText: planText });
-        const discount = isTuition ? amount * concessionRate() : 0;
+        const discount = (isTuition || concessionSelect?.value === 'Exempted') ? amount * concessionRate() : 0;
         const net = Math.max(0, amount - discount);
         const firstInvoice = mode === 'installments' ? net / installments : net;
         grossTotal += amount;
@@ -259,6 +293,51 @@
       installmentInput.addEventListener('change', updateFeeSummary);
     }
     if (!tuitionBillingMode) updateFeeSummary();
+
+    const approverSearch = root.querySelector('#provisionalApproverSearch');
+    const approverItems = root.querySelectorAll('.approver-item');
+    const approverCheckboxes = root.querySelectorAll('.js-approver-checkbox');
+    const approverCountLabel = root.querySelector('#provisionalApproverSelectedCount');
+
+    if (approverSearch) {
+      approverSearch.addEventListener('input', function () {
+        const term = (approverSearch.value || '').trim().toLowerCase();
+        approverItems.forEach(function (item) {
+          const name = (item.dataset.approverName || '').toLowerCase();
+          item.classList.toggle('d-none', term !== '' && name.indexOf(term) === -1);
+        });
+      });
+    }
+
+    const updateApproverSelection = function () {
+      const selected = Array.from(approverCheckboxes).filter(function (cb) { return cb.checked; });
+      if (approverCountLabel) {
+        approverCountLabel.textContent = selected.length + (selected.length === 1 ? ' approver selected' : ' approvers selected');
+      }
+    };
+    approverCheckboxes.forEach(function (cb) {
+      cb.addEventListener('change', updateApproverSelection);
+    });
+    updateApproverSelection();
+
+    const form = root.querySelector('.js-provisional-admission-form');
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        const concessionPending = concessionSelect && concessionSelect.value && concessionSelect.value !== 'None';
+        if (concessionPending) {
+          const selected = Array.from(approverCheckboxes).filter(function (cb) { return cb.checked; });
+          if (selected.length === 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof window.showToast === 'function') {
+              window.showToast('Please select at least one eligible staff approver for this concession request.', 'warning');
+            }
+            if (approverSearch) approverSearch.focus();
+            return false;
+          }
+        }
+      }, true);
+    }
   }
 
   window.initProvisionalAdmission = initProvisionalAdmission;

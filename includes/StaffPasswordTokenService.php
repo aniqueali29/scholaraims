@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/email_service.php';
+require_once __DIR__ . '/AuthenticationEventService.php';
 
 class StaffPasswordTokenService
 {
@@ -151,6 +152,25 @@ class StaffPasswordTokenService
             );
             if (($delivery['status'] ?? '') === 'failed') {
                 throw new RuntimeException('Password change notice could not be staged for delivery.');
+            }
+            $roleStmt = $conn->prepare('SELECT role FROM users WHERE id = ? AND institution_id = ? LIMIT 1');
+            if (!$roleStmt) throw new RuntimeException('Unable to resolve password-change actor.');
+            $roleStmt->bind_param('ii', $userId, $institutionId);
+            $roleStmt->execute();
+            $role = (string)($roleStmt->get_result()->fetch_assoc()['role'] ?? 'staff');
+            $roleStmt->close();
+            if (!(new AuthenticationEventService($conn))->record([
+                'institution_id' => $institutionId,
+                'actor_category' => $role === 'student' ? 'student' : 'user_admin',
+                'user_id' => $userId,
+                'role_snapshot' => $role,
+                'identifier' => (string)$row['email'],
+                'event_type' => $row['purpose'] === self::PURPOSE_SETUP ? 'password_setup_completed' : 'password_reset_completed',
+                'authentication_stage' => 'recovery',
+                'outcome' => 'success',
+                'reason_code' => 'password_updated',
+            ])) {
+                throw new RuntimeException('Password-change security event could not be recorded.');
             }
             $conn->commit();
             try {

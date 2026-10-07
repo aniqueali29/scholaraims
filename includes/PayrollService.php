@@ -20,15 +20,49 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/DesignationService.php';
 require_once __DIR__ . '/StaffService.php';
+require_once __DIR__ . '/AuditEventService.php';
 
 class PayrollService {
     private mysqli $conn;
     private ?array $lastAccountingResult = null;
     private array $legacyAliasCache = [];
     private ?mysqli_stmt $legacyArchiveInsertStmt = null;
+    private int $actorUserId;
 
-    public function __construct(mysqli $conn) {
+    public function __construct(mysqli $conn, int $actorUserId = 0) {
         $this->conn = $conn;
+        $this->actorUserId = max(0, $actorUserId);
+    }
+
+    private function recordAudit(
+        int $institutionId,
+        string $actionCode,
+        string $targetType,
+        string|int|null $targetId,
+        string $summary,
+        array $changes = [],
+        array $metadata = [],
+        ?int $actorUserId = null
+    ): bool {
+        $actorId = $actorUserId ?? $this->actorUserId;
+        $event = [
+            'institution_id' => $institutionId,
+            'action_code' => $actionCode,
+            'module' => 'payroll',
+            'target_type' => $targetType,
+            'target_id' => $targetId !== null ? (string)$targetId : null,
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'summary' => $summary,
+            'changes' => $changes,
+            'metadata' => $metadata,
+        ];
+        if ($actorId > 0) {
+            $event['actor_user_id'] = $actorId;
+        } else {
+            $event['system_identity'] = 'payroll-service';
+        }
+        return (new AuditEventService($this->conn))->record($event);
     }
 
     public function getLastAccountingResult(): ?array {
@@ -222,6 +256,7 @@ class PayrollService {
             }
         }
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("
             INSERT INTO payroll_settings (
                 institution_id, basic_rate_percent, house_rate_percent, medical_rate_percent, conveyance_rate_percent, default_bank_name,
@@ -248,11 +283,48 @@ class PayrollService {
                 tax_effective_from = VALUES(tax_effective_from),
                 tax_effective_to = VALUES(tax_effective_to)
         ");
-        if (!$stmt) return false;
+        if (!$stmt) {
+            $this->conn->rollback();
+            return false;
+        }
         $stmt->bind_param("iddddsiiidsiiisssss", $institutionId, $basic, $house, $medical, $conveyance, $bank, $enableExcessLeave, $enableLateJoining, $divisor, $paidLeaveAllowance, $deductionBasis, $allowManual, $enableTaxWithholding, $enableSessi, $taxBasis, $annualMode, $allowTaxManual, $taxEffectiveFrom, $taxEffectiveTo);
         $res = $stmt->execute();
         $stmt->close();
-        return (bool)$res;
+        if (!$res || !$this->recordAudit(
+            $institutionId,
+            'PAYROLL_SETTINGS_UPDATED',
+            'payroll_settings',
+            $institutionId,
+            'Payroll settings updated.',
+            [
+                'before' => [
+                    'basic_rate_percent' => $existing['basic_rate_percent'] ?? null,
+                    'house_rate_percent' => $existing['house_rate_percent'] ?? null,
+                    'medical_rate_percent' => $existing['medical_rate_percent'] ?? null,
+                    'conveyance_rate_percent' => $existing['conveyance_rate_percent'] ?? null,
+                    'salary_day_divisor' => $existing['salary_day_divisor'] ?? null,
+                    'deduction_basis' => $existing['deduction_basis'] ?? null,
+                    'enable_income_tax_withholding' => $existing['enable_income_tax_withholding'] ?? null,
+                    'enable_sessi' => $existing['enable_sessi'] ?? null,
+                ],
+                'after' => [
+                    'basic_rate_percent' => $basic,
+                    'house_rate_percent' => $house,
+                    'medical_rate_percent' => $medical,
+                    'conveyance_rate_percent' => $conveyance,
+                    'salary_day_divisor' => $divisor,
+                    'deduction_basis' => $deductionBasis,
+                    'enable_income_tax_withholding' => $enableTaxWithholding,
+                    'enable_sessi' => $enableSessi,
+                ],
+            ],
+            ['default_bank_configured' => $bank !== null]
+        )) {
+            $this->conn->rollback();
+            return false;
+        }
+        $this->conn->commit();
+        return true;
     }
 
     /**
@@ -308,6 +380,7 @@ class PayrollService {
             ? (int)(bool)$data['allow_manual_override']
             : ($policySubmitted ? 0 : (int)($existing['allow_manual_override'] ?? 1));
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("
             INSERT INTO payroll_settings (
                 institution_id, basic_rate_percent, house_rate_percent, medical_rate_percent, conveyance_rate_percent, default_bank_name,
@@ -326,11 +399,50 @@ class PayrollService {
                 deduction_basis = VALUES(deduction_basis),
                 allow_manual_override = VALUES(allow_manual_override)
         ");
-        if (!$stmt) return false;
+        if (!$stmt) {
+            $this->conn->rollback();
+            return false;
+        }
         $stmt->bind_param("iddddsiiidsi", $institutionId, $basic, $house, $medical, $conveyance, $bank, $enableExcessLeave, $enableLateJoining, $divisor, $paidLeaveAllowance, $deductionBasis, $allowManual);
         $res = $stmt->execute();
         $stmt->close();
-        return (bool)$res;
+        if (!$res || !$this->recordAudit(
+            $institutionId,
+            'PAYROLL_POLICY_UPDATED',
+            'payroll_settings',
+            $institutionId,
+            'Payroll allocation and deduction policy updated.',
+            [
+                'before' => [
+                    'basic_rate_percent' => $existing['basic_rate_percent'] ?? null,
+                    'house_rate_percent' => $existing['house_rate_percent'] ?? null,
+                    'medical_rate_percent' => $existing['medical_rate_percent'] ?? null,
+                    'conveyance_rate_percent' => $existing['conveyance_rate_percent'] ?? null,
+                    'enable_excess_leave_deduction' => $existing['enable_excess_leave_deduction'] ?? null,
+                    'enable_late_joining_deduction' => $existing['enable_late_joining_deduction'] ?? null,
+                    'salary_day_divisor' => $existing['salary_day_divisor'] ?? null,
+                    'deduction_basis' => $existing['deduction_basis'] ?? null,
+                    'allow_manual_override' => $existing['allow_manual_override'] ?? null,
+                ],
+                'after' => [
+                    'basic_rate_percent' => $basic,
+                    'house_rate_percent' => $house,
+                    'medical_rate_percent' => $medical,
+                    'conveyance_rate_percent' => $conveyance,
+                    'enable_excess_leave_deduction' => $enableExcessLeave,
+                    'enable_late_joining_deduction' => $enableLateJoining,
+                    'salary_day_divisor' => $divisor,
+                    'deduction_basis' => $deductionBasis,
+                    'allow_manual_override' => $allowManual,
+                ],
+            ],
+            ['default_bank_configured' => $bank !== null]
+        )) {
+            $this->conn->rollback();
+            return false;
+        }
+        $this->conn->commit();
+        return true;
     }
 
     /**
@@ -371,6 +483,7 @@ class PayrollService {
             }
         }
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("
             INSERT INTO payroll_settings (
                 institution_id, enable_income_tax_withholding, enable_sessi, tax_calculation_basis, annualization_mode, allow_tax_manual_override, tax_effective_from, tax_effective_to
@@ -384,11 +497,45 @@ class PayrollService {
                 tax_effective_from = VALUES(tax_effective_from),
                 tax_effective_to = VALUES(tax_effective_to)
         ");
-        if (!$stmt) return false;
+        if (!$stmt) {
+            $this->conn->rollback();
+            return false;
+        }
         $stmt->bind_param("iiississ", $institutionId, $enableTaxWithholding, $enableSessi, $taxBasis, $annualMode, $allowTaxManual, $taxEffectiveFrom, $taxEffectiveTo);
         $res = $stmt->execute();
         $stmt->close();
-        return (bool)$res;
+        if (!$res || !$this->recordAudit(
+            $institutionId,
+            'PAYROLL_TAX_POLICY_UPDATED',
+            'payroll_settings',
+            $institutionId,
+            'Payroll tax and SESSI policy updated.',
+            [
+                'before' => [
+                    'enable_income_tax_withholding' => $existing['enable_income_tax_withholding'] ?? null,
+                    'enable_sessi' => $existing['enable_sessi'] ?? null,
+                    'tax_calculation_basis' => $existing['tax_calculation_basis'] ?? null,
+                    'annualization_mode' => $existing['annualization_mode'] ?? null,
+                    'allow_tax_manual_override' => $existing['allow_tax_manual_override'] ?? null,
+                    'tax_effective_from' => $existing['tax_effective_from'] ?? null,
+                    'tax_effective_to' => $existing['tax_effective_to'] ?? null,
+                ],
+                'after' => [
+                    'enable_income_tax_withholding' => $enableTaxWithholding,
+                    'enable_sessi' => $enableSessi,
+                    'tax_calculation_basis' => $taxBasis,
+                    'annualization_mode' => $annualMode,
+                    'allow_tax_manual_override' => $allowTaxManual,
+                    'tax_effective_from' => $taxEffectiveFrom,
+                    'tax_effective_to' => $taxEffectiveTo,
+                ],
+            ]
+        )) {
+            $this->conn->rollback();
+            return false;
+        }
+        $this->conn->commit();
+        return true;
     }
 
     /**
@@ -490,6 +637,7 @@ class PayrollService {
             throw new InvalidArgumentException('Cannot record monthly adjustments for inactive or departed staff.');
         }
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("
             INSERT INTO staff_payroll_month_adjustments
                 (institution_id, staff_id, payroll_month, payroll_year, excess_leave_days,
@@ -512,7 +660,10 @@ class PayrollService {
                 notes = VALUES(notes),
                 created_by = VALUES(created_by)
         ");
-        if (!$stmt) throw new RuntimeException('Database query preparation failed: ' . $this->conn->error);
+        if (!$stmt) {
+            $this->conn->rollback();
+            throw new RuntimeException('Database query preparation failed: ' . $this->conn->error);
+        }
         $stmt->bind_param(
             "iisiddddddddddsi",
             $institutionId, $staffId, $month, $year, $excessLeaveDays,
@@ -522,6 +673,20 @@ class PayrollService {
         );
         $res = $stmt->execute();
         $stmt->close();
+        if (!$res || !$this->recordAudit(
+            $institutionId,
+            'PAYROLL_MONTH_ADJUSTMENT_SAVED',
+            'staff_payroll_month_adjustment',
+            $staffId . ':' . $year . ':' . $month,
+            'Staff payroll month adjustment saved.',
+            [],
+            ['staff_id' => $staffId, 'month' => $month, 'year' => $year, 'manual_override' => $manualDeduction !== null],
+            $userId
+        )) {
+            $this->conn->rollback();
+            throw new RuntimeException('Payroll adjustment was not saved because audit evidence was unavailable.');
+        }
+        $this->conn->commit();
 
         return [
             'success'                        => $res,
@@ -546,12 +711,43 @@ class PayrollService {
     }
 
     public function deleteStaffMonthAdjustment(int $institutionId, int $adjustmentId): bool {
+        $this->conn->begin_transaction();
+        $lookup = $this->conn->prepare('SELECT staff_id, payroll_month, payroll_year FROM staff_payroll_month_adjustments WHERE id = ? AND institution_id = ? FOR UPDATE');
+        if (!$lookup) {
+            $this->conn->rollback();
+            return false;
+        }
+        $lookup->bind_param('ii', $adjustmentId, $institutionId);
+        $lookup->execute();
+        $adjustment = $lookup->get_result()->fetch_assoc();
+        $lookup->close();
+        if (!$adjustment) {
+            $this->conn->rollback();
+            return false;
+        }
         $stmt = $this->conn->prepare("DELETE FROM staff_payroll_month_adjustments WHERE id = ? AND institution_id = ?");
-        if (!$stmt) return false;
+        if (!$stmt) {
+            $this->conn->rollback();
+            return false;
+        }
         $stmt->bind_param("ii", $adjustmentId, $institutionId);
         $ok = $stmt->execute();
+        $affected = $stmt->affected_rows;
         $stmt->close();
-        return $ok;
+        if (!$ok || $affected < 1 || !$this->recordAudit(
+            $institutionId,
+            'PAYROLL_MONTH_ADJUSTMENT_DELETED',
+            'staff_payroll_month_adjustment',
+            $adjustmentId,
+            'Staff payroll month adjustment deleted.',
+            [],
+            ['staff_id' => (int)$adjustment['staff_id'], 'month' => $adjustment['payroll_month'], 'year' => (int)$adjustment['payroll_year']]
+        )) {
+            $this->conn->rollback();
+            return false;
+        }
+        $this->conn->commit();
+        return true;
     }
 
     /**
@@ -586,6 +782,7 @@ class PayrollService {
             throw new InvalidArgumentException('EOBI effective to date must be after the effective from date.');
         }
 
+        $this->conn->begin_transaction();
         if ($id > 0) {
             $stmt = $this->conn->prepare("
                 UPDATE payroll_eobi_slabs SET
@@ -595,7 +792,10 @@ class PayrollService {
                     effective_from = ?, effective_to = ?, is_active = ?
                 WHERE id = ? AND institution_id = ?
             ");
-            if (!$stmt) return false;
+            if (!$stmt) {
+                $this->conn->rollback();
+                return false;
+            }
             $stmt->bind_param("ssddddsssiii", $name, $wage, $basis, $empRate, $emprRate, $empFixed, $emprFixed, $effectiveFrom, $effectiveTo, $isActive, $id, $institutionId);
         } else {
             $stmt = $this->conn->prepare("
@@ -603,12 +803,29 @@ class PayrollService {
                     (institution_id, slab_name, minimum_wage, contribution_basis, employee_rate_percent, employer_rate_percent, employee_fixed_amount, employer_fixed_amount, effective_from, effective_to, is_active)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
-            if (!$stmt) return false;
+            if (!$stmt) {
+                $this->conn->rollback();
+                return false;
+            }
             $stmt->bind_param("isssddddssi", $institutionId, $name, $wage, $basis, $empRate, $emprRate, $empFixed, $emprFixed, $effectiveFrom, $effectiveTo, $isActive);
         }
         $res = $stmt->execute();
+        if ($id <= 0 && $res) $id = (int)$this->conn->insert_id;
         $stmt->close();
-        return (bool)$res;
+        if (!$res || !$this->recordAudit(
+            $institutionId,
+            !empty($data['id']) ? 'PAYROLL_EOBI_POLICY_UPDATED' : 'PAYROLL_EOBI_POLICY_CREATED',
+            'payroll_eobi_policy',
+            $id,
+            'Payroll EOBI policy saved.',
+            [],
+            ['policy_name' => $name, 'contribution_basis' => $basis, 'effective_from' => $effectiveFrom, 'effective_to' => $effectiveTo, 'is_active' => (bool)$isActive]
+        )) {
+            $this->conn->rollback();
+            return false;
+        }
+        $this->conn->commit();
+        return true;
     }
 
     /**
@@ -682,6 +899,7 @@ class PayrollService {
             throw new InvalidArgumentException('SESSI effective to date must be after the effective from date.');
         }
 
+        $this->conn->begin_transaction();
         if ($id > 0) {
             $stmt = $this->conn->prepare("
                 UPDATE payroll_sessi_policies SET
@@ -691,7 +909,10 @@ class PayrollService {
                     wage_ceiling = ?, effective_from = ?, effective_to = ?, is_active = ?
                 WHERE id = ? AND institution_id = ?
             ");
-            if (!$stmt) return false;
+            if (!$stmt) {
+                $this->conn->rollback();
+                return false;
+            }
             $stmt->bind_param("ssdddddssiii", $name, $basis, $empRate, $emprRate, $empFixed, $emprFixed, $wageCeiling, $effectiveFrom, $effectiveTo, $isActive, $id, $institutionId);
         } else {
             $stmt = $this->conn->prepare("
@@ -699,12 +920,29 @@ class PayrollService {
                     (institution_id, policy_name, contribution_basis, employee_rate_percent, employer_rate_percent, employee_fixed_amount, employer_fixed_amount, wage_ceiling, effective_from, effective_to, is_active)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
-            if (!$stmt) return false;
+            if (!$stmt) {
+                $this->conn->rollback();
+                return false;
+            }
             $stmt->bind_param("issdddddssi", $institutionId, $name, $basis, $empRate, $emprRate, $empFixed, $emprFixed, $wageCeiling, $effectiveFrom, $effectiveTo, $isActive);
         }
         $res = $stmt->execute();
+        if ($id <= 0 && $res) $id = (int)$this->conn->insert_id;
         $stmt->close();
-        return (bool)$res;
+        if (!$res || !$this->recordAudit(
+            $institutionId,
+            !empty($data['id']) ? 'PAYROLL_SESSI_POLICY_UPDATED' : 'PAYROLL_SESSI_POLICY_CREATED',
+            'payroll_sessi_policy',
+            $id,
+            'Payroll SESSI policy saved.',
+            [],
+            ['policy_name' => $name, 'contribution_basis' => $basis, 'effective_from' => $effectiveFrom, 'effective_to' => $effectiveTo, 'is_active' => (bool)$isActive]
+        )) {
+            $this->conn->rollback();
+            return false;
+        }
+        $this->conn->commit();
+        return true;
     }
 
     /**
@@ -1006,6 +1244,7 @@ class PayrollService {
             throw new InvalidArgumentException('Effective to date must be after effective from date.');
         }
 
+        $this->conn->begin_transaction();
         if ($id > 0) {
             $stmt = $this->conn->prepare("
                 UPDATE payroll_tax_slabs SET
@@ -1014,7 +1253,10 @@ class PayrollService {
                     effective_from = ?, effective_to = ?, is_active = ?
                 WHERE id = ? AND institution_id = ?
             ");
-            if (!$stmt) return false;
+            if (!$stmt) {
+                $this->conn->rollback();
+                return false;
+            }
             $stmt->bind_param("ssdddddssiii", $fiscalYear, $name, $incomeFrom, $incomeTo, $fixedTax, $ratePercent, $excessOver, $effectiveFrom, $effectiveTo, $isActive, $id, $institutionId);
         } else {
             $stmt = $this->conn->prepare("
@@ -1022,12 +1264,29 @@ class PayrollService {
                     (institution_id, fiscal_year, slab_name, annual_income_from, annual_income_to, fixed_tax_amount, rate_percent, excess_over_amount, effective_from, effective_to, is_active)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
-            if (!$stmt) return false;
+            if (!$stmt) {
+                $this->conn->rollback();
+                return false;
+            }
             $stmt->bind_param("issdddddssi", $institutionId, $fiscalYear, $name, $incomeFrom, $incomeTo, $fixedTax, $ratePercent, $excessOver, $effectiveFrom, $effectiveTo, $isActive);
         }
         $res = $stmt->execute();
+        if ($id <= 0 && $res) $id = (int)$this->conn->insert_id;
         $stmt->close();
-        return (bool)$res;
+        if (!$res || !$this->recordAudit(
+            $institutionId,
+            !empty($data['id']) ? 'PAYROLL_TAX_SLAB_UPDATED' : 'PAYROLL_TAX_SLAB_CREATED',
+            'payroll_tax_slab',
+            $id,
+            'Payroll income-tax slab saved.',
+            [],
+            ['fiscal_year' => $fiscalYear, 'slab_name' => $name, 'effective_from' => $effectiveFrom, 'effective_to' => $effectiveTo, 'is_active' => (bool)$isActive]
+        )) {
+            $this->conn->rollback();
+            return false;
+        }
+        $this->conn->commit();
+        return true;
     }
 
     /**
@@ -1222,6 +1481,7 @@ class PayrollService {
         $bankName       = trim((string)($data['bank_name'] ?? 'Configured Bank'));
         $bankAccNo      = trim((string)($data['bank_account_no'] ?? ''));
         $status         = ($data['status'] ?? 'active') === 'inactive' ? 'inactive' : 'active';
+        $wasConfigured  = $this->getStaffSalaryStructure($institutionId, $staffId) !== null;
 
         $sql = "INSERT INTO staff_salary_structures (
             institution_id, staff_id, employee_code, gross_salary, basic_salary, house_rent,
@@ -1250,39 +1510,68 @@ class PayrollService {
             bank_account_no = VALUES(bank_account_no),
             status = VALUES(status)";
 
-        $stmt = $this->conn->prepare($sql);
-        if (!$stmt) {
-            throw new RuntimeException("Database prepare error: " . $this->conn->error);
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare($sql);
+            if (!$stmt) {
+                throw new RuntimeException("Database prepare error: " . $this->conn->error);
+            }
+
+            $stmt->bind_param(
+                "iisddddddddiiididssss",
+                $institutionId,
+                $staffId,
+                $employeeCode,
+                $breakdown['gross'],
+                $breakdown['basic'],
+                $breakdown['house'],
+                $breakdown['medical'],
+                $breakdown['conveyance'],
+                $breakdown['utility'],
+                $eveningAllow,
+                $specialAllow,
+                $slabId,
+                $isExempt,
+                $isSessi,
+                $sessiAmount,
+                $isPf,
+                $pfRate,
+                $disbursement,
+                $bankName,
+                $bankAccNo,
+                $status
+            );
+
+            if (!$stmt->execute()) {
+                $error = $stmt->error;
+                $stmt->close();
+                throw new RuntimeException('Salary structure could not be saved: ' . $error);
+            }
+            $stmt->close();
+            if (!$this->recordAudit(
+                $institutionId,
+                $wasConfigured ? 'SALARY_STRUCTURE_UPDATED' : 'SALARY_STRUCTURE_CREATED',
+                'staff_salary_structure',
+                $staffId,
+                $wasConfigured ? 'Staff salary structure updated.' : 'Staff salary structure created.',
+                [],
+                [
+                    'status' => $status,
+                    'disbursement_mode' => $disbursement,
+                    'eobi_exempt' => (bool)$isExempt,
+                    'sessi_enabled' => (bool)$isSessi,
+                    'provident_fund_enabled' => (bool)$isPf,
+                    'bank_account_configured' => $bankAccNo !== '',
+                ]
+            )) {
+                throw new RuntimeException('Salary structure was not saved because audit evidence was unavailable.');
+            }
+            $this->conn->commit();
+            return true;
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
         }
-
-        $stmt->bind_param(
-            "iisddddddddiiididssss",
-            $institutionId,
-            $staffId,
-            $employeeCode,
-            $breakdown['gross'],
-            $breakdown['basic'],
-            $breakdown['house'],
-            $breakdown['medical'],
-            $breakdown['conveyance'],
-            $breakdown['utility'],
-            $eveningAllow,
-            $specialAllow,
-            $slabId,
-            $isExempt,
-            $isSessi,
-            $sessiAmount,
-            $isPf,
-            $pfRate,
-            $disbursement,
-            $bankName,
-            $bankAccNo,
-            $status
-        );
-
-        $res = $stmt->execute();
-        $stmt->close();
-        return $res;
     }
 
     /**
@@ -1694,6 +1983,22 @@ class PayrollService {
             $updRun->execute();
             $updRun->close();
 
+            if (!$this->recordAudit(
+                $institutionId,
+                $existingRun ? 'PAYROLL_RUN_RECALCULATED' : 'PAYROLL_RUN_CREATED',
+                'payroll_run',
+                $runId,
+                $existingRun ? 'Monthly payroll run recalculated.' : 'Monthly payroll run generated.',
+                [],
+                [
+                    'month' => $monthName,
+                    'year' => $yearInt,
+                    'staff_count' => $totalStaff,
+                ],
+                $createdBy
+            )) {
+                throw new RuntimeException('Payroll run was not generated because audit evidence was unavailable.');
+            }
             $this->conn->commit();
 
             return [
@@ -1772,7 +2077,7 @@ class PayrollService {
             // Automated Daybook accounting hook: post CPV / BPV vouchers for disbursements
             try {
                 require_once __DIR__ . '/DaybookService.php';
-                $daybookService = new DaybookService($this->conn, $institutionId);
+                $daybookService = new DaybookService($this->conn, $institutionId, (int)($userId ?? $this->actorUserId));
                 $accountingResult = $daybookService->postPayrollDisbursementVouchers($runId, $userId);
             } catch (Throwable $e) {
                 error_log("Payroll finalization accounting hook exception: " . $e->getMessage());
@@ -1810,6 +2115,38 @@ class PayrollService {
                 if (!empty($vNos)) {
                     $notice = " (Vouchers: " . implode(', ', $vNos) . ")";
                 }
+            }
+
+            if (!$this->recordAudit(
+                $institutionId,
+                'PAYROLL_RUN_FINALIZED',
+                'payroll_run',
+                $runId,
+                'Payroll run finalized.',
+                ['status' => ['before' => 'draft', 'after' => 'finalized']],
+                [
+                    'loan_recoveries_count' => (int)($loanResult['recoveries_count'] ?? 0),
+                    'accounting_vouchers_posted' => count($accountingResult['vouchers'] ?? []),
+                    'accounting_setup_missing' => !empty($accountingResult['setup_missing']),
+                ],
+                $userId
+            )) {
+                $rollback = $this->conn->prepare("UPDATE staff_payroll_runs SET status = 'draft', finalized_at = NULL WHERE id = ? AND institution_id = ? AND status = 'finalized'");
+                if ($rollback) {
+                    $rollback->bind_param("ii", $runId, $institutionId);
+                    $rollback->execute();
+                    $rollback->close();
+                }
+                $this->rollbackPayrollLoanRecoveries($institutionId, $runId);
+                if ($returnDetails) {
+                    return [
+                        'success' => false,
+                        'message' => 'Payroll could not be finalized because audit evidence was unavailable.',
+                        'run_id' => $runId,
+                        'accounting' => $accountingResult,
+                    ];
+                }
+                return false;
             }
 
             if ($returnDetails) {
@@ -2146,7 +2483,8 @@ class PayrollService {
         $principal = round(max(0.0, (float)($data['principal_amount'] ?? 0.0)), 2);
         $installment = round(max(0.0, (float)($data['monthly_installment'] ?? 0.0)), 2);
         $issuedDate = trim((string)($data['issued_date'] ?? date('Y-m-d')));
-        $status = in_array(($data['status'] ?? 'active'), ['active', 'paused', 'settled', 'cancelled'], true) ? $data['status'] : 'active';
+        $requestedStatus = (string)($data['status'] ?? 'active');
+        $status = in_array($requestedStatus, ['active', 'paused', 'settled', 'cancelled'], true) ? $requestedStatus : 'active';
         $notes = trim((string)($data['notes'] ?? ''));
 
         if ($staffId <= 0) {
@@ -2215,6 +2553,23 @@ class PayrollService {
                 $stmt->close();
             }
 
+            if (!$this->recordAudit(
+                $institutionId,
+                isset($existing) ? 'STAFF_LOAN_UPDATED' : 'STAFF_LOAN_CREATED',
+                'staff_loan_account',
+                $loanId,
+                isset($existing) ? 'Staff loan or advance account updated.' : 'Staff loan or advance account created.',
+                [],
+                [
+                    'staff_id' => $staffId,
+                    'loan_type' => $loanType,
+                    'status' => $status,
+                    'issued_date' => $issuedDate,
+                ],
+                $userId
+            )) {
+                throw new RuntimeException('Loan account was not saved because audit evidence was unavailable.');
+            }
             $this->conn->commit();
             return ['success' => true, 'message' => 'Staff loan/advance account saved successfully.', 'loan_id' => $loanId];
         } catch (Throwable $e) {
@@ -2250,6 +2605,17 @@ class PayrollService {
             $stmt->bind_param('sii', $status, $loanId, $institutionId);
             $stmt->execute();
             $stmt->close();
+            if (!$this->recordAudit(
+                $institutionId,
+                'STAFF_LOAN_STATUS_UPDATED',
+                'staff_loan_account',
+                $loanId,
+                'Staff loan status updated.',
+                ['status' => ['before' => $loan['status'], 'after' => $status]],
+                ['staff_id' => (int)$loan['staff_id']]
+            )) {
+                throw new RuntimeException('Loan status was not updated because audit evidence was unavailable.');
+            }
             $this->conn->commit();
             return ['success' => true, 'message' => 'Loan status updated successfully.'];
         } catch (Throwable $e) {
@@ -2305,6 +2671,21 @@ class PayrollService {
             $upd->execute();
             $upd->close();
 
+            if (!$this->recordAudit(
+                $institutionId,
+                'STAFF_LOAN_RECOVERY_RECORDED',
+                'staff_loan_account',
+                $loanId,
+                'Manual staff loan recovery recorded.',
+                ['status' => ['before' => $loan['status'], 'after' => $newStatus]],
+                [
+                    'staff_id' => $staffId,
+                    'recovery_date' => $recoveryDate,
+                ],
+                $userId
+            )) {
+                throw new RuntimeException('Loan recovery was not recorded because audit evidence was unavailable.');
+            }
             $this->conn->commit();
             return ['success' => true, 'message' => 'Loan recovery recorded successfully.'];
         } catch (Throwable $e) {
@@ -2960,6 +3341,18 @@ class PayrollService {
         $kpis = $report['kpis'];
         $runs = $report['runs'];
         $disbursement = $report['disbursement'];
+
+        if (!$this->recordAudit(
+            $institutionId,
+            'PAYROLL_REPORT_EXPORTED',
+            'payroll_report',
+            $runId ?? $year,
+            'Payroll report exported.',
+            [],
+            ['year' => $year, 'payroll_run_id' => $runId, 'run_count' => count($runs)]
+        )) {
+            throw new RuntimeException('Payroll report export was blocked because audit evidence was unavailable.');
+        }
 
         $filenamePeriod = $year ? (string)$year : ($runId ? ('run_' . $runId) : 'all_cycles');
         $filename = 'payroll_statutory_report_' . $filenamePeriod . '_' . date('Ymd_His') . '.csv';
@@ -3774,6 +4167,18 @@ class PayrollService {
         $monthly = $report['monthly_schedule'];
         $draftWarnings = $report['draft_warnings'];
 
+        if (!$this->recordAudit(
+            $institutionId,
+            'PAYROLL_STATUTORY_REPORT_EXPORTED',
+            'payroll_statutory_report',
+            $selectedYear,
+            'Annual payroll statutory report exported.',
+            [],
+            ['year' => $selectedYear, 'report_type' => $type, 'period_type' => $periodType]
+        )) {
+            throw new RuntimeException('Statutory report export was blocked because audit evidence was unavailable.');
+        }
+
         $filename = 'annual_statutory_' . $type . '_' . $selectedYear . '_' . date('Ymd_His') . '.csv';
 
         if (ob_get_length()) {
@@ -3944,6 +4349,18 @@ class PayrollService {
         $staff = $cert['staff'];
         $totals = $cert['totals'];
         $monthly = $cert['monthly_schedule'];
+
+        if (!$this->recordAudit(
+            $institutionId,
+            'STAFF_TAX_CERTIFICATE_EXPORTED',
+            'staff_tax_certificate',
+            $staffId,
+            'Staff tax certificate exported.',
+            [],
+            ['staff_id' => $staffId, 'year' => $year, 'month_count' => count($monthly)]
+        )) {
+            throw new RuntimeException('Tax certificate export was blocked because audit evidence was unavailable.');
+        }
 
         $cleanStaffName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $staff['name'] ?? 'staff');
         $filename = 'tax_certificate_' . $year . '_' . $cleanStaffName . '_' . date('Ymd_His') . '.csv';
@@ -4129,15 +4546,46 @@ class PayrollService {
             $letterNo = sprintf("BL-%s-%04d", date('Ym'), $seq);
         }
 
-        $insStmt = $this->conn->prepare("
-            INSERT INTO payroll_bank_letters
-            (institution_id, letter_no, payroll_run_id, payroll_month, payroll_year, bank_name, branch_name, account_no, cheque_no, cheque_date, letter_date, staff_count, total_amount, scope, signatory_title, signatory_1, signatory_2, status, notes, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        $insStmt->bind_param("isissssssssidssssssi", $institutionId, $letterNo, $runId, $pMonth, $pYear, $bankName, $branchName, $accountNo, $chequeNo, $chequeDate, $letterDate, $staffCount, $totalAmount, $scope, $sigTitle, $sig1, $sig2, $status, $notes, $userId);
-        $insStmt->execute();
-        $newId = $this->conn->insert_id;
-        $insStmt->close();
+        $this->conn->begin_transaction();
+        try {
+            $insStmt = $this->conn->prepare("
+                INSERT INTO payroll_bank_letters
+                (institution_id, letter_no, payroll_run_id, payroll_month, payroll_year, bank_name, branch_name, account_no, cheque_no, cheque_date, letter_date, staff_count, total_amount, scope, signatory_title, signatory_1, signatory_2, status, notes, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            if (!$insStmt) throw new RuntimeException('Unable to prepare bank letter creation.');
+            $insStmt->bind_param("isissssssssidssssssi", $institutionId, $letterNo, $runId, $pMonth, $pYear, $bankName, $branchName, $accountNo, $chequeNo, $chequeDate, $letterDate, $staffCount, $totalAmount, $scope, $sigTitle, $sig1, $sig2, $status, $notes, $userId);
+            if (!$insStmt->execute()) {
+                $error = $insStmt->error;
+                $insStmt->close();
+                throw new RuntimeException('Bank letter could not be created: ' . $error);
+            }
+            $newId = (int)$this->conn->insert_id;
+            $insStmt->close();
+            if (!$this->recordAudit(
+                $institutionId,
+                'PAYROLL_BANK_LETTER_CREATED',
+                'payroll_bank_letter',
+                $newId,
+                'Payroll bank letter created.',
+                [],
+                [
+                    'letter_no' => $letterNo,
+                    'payroll_run_id' => $runId,
+                    'period' => trim($pMonth . ' ' . $pYear),
+                    'scope' => $scope,
+                    'staff_count' => $staffCount,
+                    'bank_account_configured' => $accountNo !== '',
+                ],
+                $userId
+            )) {
+                throw new RuntimeException('Bank letter was not created because audit evidence was unavailable.');
+            }
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
+        }
 
         return [
             'success'      => true,
@@ -4196,19 +4644,59 @@ class PayrollService {
     }
 
     public function deleteBankLetter(int $institutionId, int $letterId): bool {
-        $stmt = $this->conn->prepare("DELETE FROM payroll_bank_letters WHERE id = ? AND institution_id = ?");
-        if (!$stmt) return false;
-        $stmt->bind_param("ii", $letterId, $institutionId);
-        $res = $stmt->execute();
-        $aff = $stmt->affected_rows;
-        $stmt->close();
-        return ($res && $aff > 0);
+        $this->conn->begin_transaction();
+        try {
+            $lookup = $this->conn->prepare('SELECT letter_no, payroll_run_id FROM payroll_bank_letters WHERE id = ? AND institution_id = ? FOR UPDATE');
+            if (!$lookup) throw new RuntimeException('Unable to prepare bank letter lookup.');
+            $lookup->bind_param('ii', $letterId, $institutionId);
+            $lookup->execute();
+            $letter = $lookup->get_result()->fetch_assoc();
+            $lookup->close();
+            if (!$letter) {
+                $this->conn->rollback();
+                return false;
+            }
+            $stmt = $this->conn->prepare("DELETE FROM payroll_bank_letters WHERE id = ? AND institution_id = ?");
+            if (!$stmt) throw new RuntimeException('Unable to prepare bank letter deletion.');
+            $stmt->bind_param("ii", $letterId, $institutionId);
+            $res = $stmt->execute();
+            $aff = $stmt->affected_rows;
+            $stmt->close();
+            if (!$res || $aff < 1 || !$this->recordAudit(
+                $institutionId,
+                'PAYROLL_BANK_LETTER_DELETED',
+                'payroll_bank_letter',
+                $letterId,
+                'Payroll bank letter deleted.',
+                [],
+                ['letter_no' => $letter['letter_no'], 'payroll_run_id' => $letter['payroll_run_id']]
+            )) {
+                throw new RuntimeException('Bank letter deletion could not be audited.');
+            }
+            $this->conn->commit();
+            return true;
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return false;
+        }
     }
 
     public function exportBankLetterCsv(int $institutionId, int $letterId, string $institutionName = ''): void {
         $data = $this->getBankLetterPrintData($institutionId, $letterId);
         $letter = $data['letter'];
         $staff = $data['staff_items'];
+
+        if (!$this->recordAudit(
+            $institutionId,
+            'PAYROLL_BANK_LETTER_EXPORTED',
+            'payroll_bank_letter',
+            $letterId,
+            'Payroll bank letter exported.',
+            [],
+            ['letter_no' => $letter['letter_no'], 'row_count' => count($staff)]
+        )) {
+            throw new RuntimeException('Bank letter export was blocked because audit evidence was unavailable.');
+        }
 
         $filename = 'bank_letter_' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $letter['letter_no']) . '_' . date('Ymd_His') . '.csv';
 
@@ -4311,37 +4799,58 @@ class PayrollService {
         $isActive = !empty($data['is_active']) ? 1 : 0;
         $notes = trim($data['notes'] ?? '');
 
-        if ($isActive) {
-            $resetStmt = $this->conn->prepare("UPDATE payroll_pf_policies SET is_active = 0 WHERE institution_id = ?");
-            $resetStmt->bind_param("i", $institutionId);
-            $resetStmt->execute();
-            $resetStmt->close();
-        }
+        try {
+            $this->conn->begin_transaction();
+            if ($isActive) {
+                $resetStmt = $this->conn->prepare("UPDATE payroll_pf_policies SET is_active = 0 WHERE institution_id = ?");
+                if (!$resetStmt) throw new RuntimeException('Unable to prepare provident-fund policy activation.');
+                $resetStmt->bind_param("i", $institutionId);
+                $resetStmt->execute();
+                $resetStmt->close();
+            }
 
-        if ($id) {
-            $stmt = $this->conn->prepare("
-                UPDATE payroll_pf_policies
-                SET policy_name = ?, employee_rate_percent = ?, employer_matching_rate_percent = ?,
-                    calculation_basis = ?, effective_from = ?, is_active = ?, notes = ?
-                WHERE id = ? AND institution_id = ?
-            ");
-            $stmt->bind_param("sddssisii", $policyName, $empRate, $emprRate, $calcBasis, $effFrom, $isActive, $notes, $id, $institutionId);
-            $stmt->execute();
-            $stmt->close();
-            $policyId = $id;
-        } else {
-            $stmt = $this->conn->prepare("
-                INSERT INTO payroll_pf_policies
-                (institution_id, policy_name, employee_rate_percent, employer_matching_rate_percent, calculation_basis, effective_from, is_active, notes)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ");
-            $stmt->bind_param("isddssis", $institutionId, $policyName, $empRate, $emprRate, $calcBasis, $effFrom, $isActive, $notes);
-            $stmt->execute();
-            $policyId = $this->conn->insert_id;
-            $stmt->close();
-        }
+            if ($id) {
+                $stmt = $this->conn->prepare("
+                    UPDATE payroll_pf_policies
+                    SET policy_name = ?, employee_rate_percent = ?, employer_matching_rate_percent = ?,
+                        calculation_basis = ?, effective_from = ?, is_active = ?, notes = ?
+                    WHERE id = ? AND institution_id = ?
+                ");
+                if (!$stmt) throw new RuntimeException('Unable to prepare provident-fund policy update.');
+                $stmt->bind_param("sddssisii", $policyName, $empRate, $emprRate, $calcBasis, $effFrom, $isActive, $notes, $id, $institutionId);
+                $stmt->execute();
+                $stmt->close();
+                $policyId = $id;
+            } else {
+                $stmt = $this->conn->prepare("
+                    INSERT INTO payroll_pf_policies
+                    (institution_id, policy_name, employee_rate_percent, employer_matching_rate_percent, calculation_basis, effective_from, is_active, notes)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                if (!$stmt) throw new RuntimeException('Unable to prepare provident-fund policy creation.');
+                $stmt->bind_param("isddssis", $institutionId, $policyName, $empRate, $emprRate, $calcBasis, $effFrom, $isActive, $notes);
+                $stmt->execute();
+                $policyId = (int)$this->conn->insert_id;
+                $stmt->close();
+            }
 
-        return ['success' => true, 'policy_id' => $policyId];
+            if (!$this->recordAudit(
+                $institutionId,
+                $id ? 'PAYROLL_PF_POLICY_UPDATED' : 'PAYROLL_PF_POLICY_CREATED',
+                'payroll_pf_policy',
+                $policyId,
+                'Payroll provident-fund policy saved.',
+                [],
+                ['policy_name' => $policyName, 'calculation_basis' => $calcBasis, 'effective_from' => $effFrom, 'is_active' => (bool)$isActive]
+            )) {
+                throw new RuntimeException('Provident-fund policy was not saved because audit evidence was unavailable.');
+            }
+            $this->conn->commit();
+            return ['success' => true, 'policy_id' => $policyId];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
     }
 
     public function getMonthlyPfSchedule(int $institutionId, int $payrollRunId): array {
@@ -4498,6 +5007,18 @@ class PayrollService {
         $run = $schedule['run'];
         $items = $schedule['items'];
 
+        if (!$this->recordAudit(
+            $institutionId,
+            'PAYROLL_PF_SCHEDULE_EXPORTED',
+            'payroll_run',
+            $runId,
+            'Payroll provident-fund schedule exported.',
+            [],
+            ['row_count' => count($items), 'period' => trim(($run['payroll_month'] ?? '') . ' ' . ($run['payroll_year'] ?? ''))]
+        )) {
+            throw new RuntimeException('Provident-fund schedule export was blocked because audit evidence was unavailable.');
+        }
+
         $filename = 'pf_schedule_' . ($run['payroll_month'] ?? 'month') . '_' . ($run['payroll_year'] ?? date('Y')) . '_' . date('Ymd_His') . '.csv';
 
         if (ob_get_length()) ob_end_clean();
@@ -4614,6 +5135,18 @@ class PayrollService {
     public function exportLoanBalanceCsv(int $institutionId, string $institutionName = ''): void {
         $rep = $this->getLoanBalanceReport($institutionId);
         $accounts = $rep['accounts'];
+
+        if (!$this->recordAudit(
+            $institutionId,
+            'STAFF_LOAN_BALANCES_EXPORTED',
+            'staff_loan_report',
+            $institutionId,
+            'Staff loan balance report exported.',
+            [],
+            ['row_count' => count($accounts)]
+        )) {
+            throw new RuntimeException('Loan balance export was blocked because audit evidence was unavailable.');
+        }
 
         $filename = 'staff_loan_balances_' . date('Ymd_His') . '.csv';
 
@@ -4735,66 +5268,122 @@ class PayrollService {
         $bal = $amount;
         $status = 'open';
 
-        $stmt = $this->conn->prepare("
-            INSERT INTO staff_expense_advances
-            (institution_id, staff_id, recipient_name, recipient_type, department, purpose, advance_amount, advance_date, advance_voucher_no, balance_amount, status, notes, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        $stmt->bind_param("iissssdsdsssi", $institutionId, $staffId, $recipientName, $recipientType, $department, $purpose, $amount, $advDate, $voucherNo, $bal, $status, $notes, $userId);
-        $stmt->execute();
-        $newId = $this->conn->insert_id;
-        $stmt->close();
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("
+                INSERT INTO staff_expense_advances
+                (institution_id, staff_id, recipient_name, recipient_type, department, purpose, advance_amount, advance_date, advance_voucher_no, balance_amount, status, notes, created_by)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            if (!$stmt) throw new RuntimeException('Unable to prepare expense advance creation.');
+            $stmt->bind_param("iissssdsdsssi", $institutionId, $staffId, $recipientName, $recipientType, $department, $purpose, $amount, $advDate, $voucherNo, $bal, $status, $notes, $userId);
+            if (!$stmt->execute()) {
+                $error = $stmt->error;
+                $stmt->close();
+                throw new RuntimeException('Expense advance could not be created: ' . $error);
+            }
+            $newId = (int)$this->conn->insert_id;
+            $stmt->close();
+            if (!$this->recordAudit(
+                $institutionId,
+                'STAFF_EXPENSE_ADVANCE_CREATED',
+                'staff_expense_advance',
+                $newId,
+                'Staff expense advance created.',
+                [],
+                [
+                    'staff_id' => $staffId,
+                    'recipient_type' => $recipientType,
+                    'advance_date' => $advDate,
+                    'voucher_no' => $voucherNo,
+                ],
+                $userId
+            )) {
+                throw new RuntimeException('Expense advance was not created because audit evidence was unavailable.');
+            }
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
+        }
 
         return ['success' => true, 'advance_id' => $newId, 'voucher_no' => $voucherNo];
     }
 
     public function settleExpenseAdvance(int $institutionId, int $advanceId, float $settleAmount, string $settleType = 'cash', ?int $payrollRunId = null, ?string $receiptNo = null, ?string $notes = null): array {
-        $stmt = $this->conn->prepare("SELECT * FROM staff_expense_advances WHERE id = ? AND institution_id = ?");
-        $stmt->bind_param("ii", $advanceId, $institutionId);
-        $stmt->execute();
-        $adv = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT * FROM staff_expense_advances WHERE id = ? AND institution_id = ?");
+            if (!$stmt) {
+                throw new RuntimeException('Unable to prepare expense advance lookup.');
+            }
+            $stmt->bind_param("ii", $advanceId, $institutionId);
+            $stmt->execute();
+            $adv = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
 
-        if (!$adv) {
-            throw new InvalidArgumentException("Expense advance record not found.");
-        }
+            if (!$adv) {
+                throw new InvalidArgumentException("Expense advance record not found.");
+            }
 
-        $settleAmount = max(0.0, $settleAmount);
-        $advAmount = (float)$adv['advance_amount'];
-        $currExpense = (float)$adv['expense_amount'];
-        $currRefund = (float)$adv['refund_amount'];
+            $settleAmount = max(0.0, $settleAmount);
+            $advAmount = (float)$adv['advance_amount'];
+            $currExpense = (float)$adv['expense_amount'];
+            $currRefund = (float)$adv['refund_amount'];
 
-        $settleDate = date('Y-m-d');
-        $voucher = $receiptNo ?: sprintf("SET-%s-%04d", date('Ym'), (time() % 9000) + 1000);
+            $settleDate = date('Y-m-d');
+            $voucher = $receiptNo ?: sprintf("SET-%s-%04d", date('Ym'), (time() % 9000) + 1000);
 
-        if ($settleType === 'cash') {
-            $newRefund = round($currRefund + $settleAmount, 2);
-            $newExpense = $currExpense;
-            $newBal = max(0.0, round($advAmount - ($newExpense + $newRefund), 2));
-            $newStatus = ($newBal <= 0.0) ? 'settled' : 'adjusted';
+            if ($settleType === 'cash') {
+                $newRefund = round($currRefund + $settleAmount, 2);
+                $newExpense = $currExpense;
+                $newBal = max(0.0, round($advAmount - ($newExpense + $newRefund), 2));
+                $newStatus = ($newBal <= 0.0) ? 'settled' : 'adjusted';
 
-            $upd = $this->conn->prepare("
-                UPDATE staff_expense_advances
-                SET refund_amount = ?, refund_date = ?, refund_voucher_no = ?, balance_amount = ?, status = ?
-                WHERE id = ? AND institution_id = ?
-            ");
-            $upd->bind_param("dssdsii", $newRefund, $settleDate, $voucher, $newBal, $newStatus, $advanceId, $institutionId);
-            $upd->execute();
-            $upd->close();
-        } else {
-            $newExpense = round($currExpense + $settleAmount, 2);
-            $newRefund = $currRefund;
-            $newBal = max(0.0, round($advAmount - ($newExpense + $newRefund), 2));
-            $newStatus = ($newBal <= 0.0) ? 'settled' : 'adjusted';
+                $upd = $this->conn->prepare("
+                    UPDATE staff_expense_advances
+                    SET refund_amount = ?, refund_date = ?, refund_voucher_no = ?, balance_amount = ?, status = ?
+                    WHERE id = ? AND institution_id = ?
+                ");
+                $upd->bind_param("dssdsii", $newRefund, $settleDate, $voucher, $newBal, $newStatus, $advanceId, $institutionId);
+                $upd->execute();
+                $upd->close();
+            } else {
+                $newExpense = round($currExpense + $settleAmount, 2);
+                $newRefund = $currRefund;
+                $newBal = max(0.0, round($advAmount - ($newExpense + $newRefund), 2));
+                $newStatus = ($newBal <= 0.0) ? 'settled' : 'adjusted';
 
-            $upd = $this->conn->prepare("
-                UPDATE staff_expense_advances
-                SET expense_amount = ?, expense_date = ?, expense_voucher_no = ?, balance_amount = ?, status = ?
-                WHERE id = ? AND institution_id = ?
-            ");
-            $upd->bind_param("dssdsii", $newExpense, $settleDate, $voucher, $newBal, $newStatus, $advanceId, $institutionId);
-            $upd->execute();
-            $upd->close();
+                $upd = $this->conn->prepare("
+                    UPDATE staff_expense_advances
+                    SET expense_amount = ?, expense_date = ?, expense_voucher_no = ?, balance_amount = ?, status = ?
+                    WHERE id = ? AND institution_id = ?
+                ");
+                $upd->bind_param("dssdsii", $newExpense, $settleDate, $voucher, $newBal, $newStatus, $advanceId, $institutionId);
+                $upd->execute();
+                $upd->close();
+            }
+
+            if (!$this->recordAudit(
+                $institutionId,
+                'STAFF_EXPENSE_ADVANCE_SETTLED',
+                'staff_expense_advance',
+                $advanceId,
+                'Staff expense advance settlement recorded.',
+                ['status' => ['before' => $adv['status'], 'after' => $newStatus]],
+                [
+                    'staff_id' => $adv['staff_id'] !== null ? (int)$adv['staff_id'] : null,
+                    'settlement_type' => $settleType,
+                    'payroll_run_id' => $payrollRunId,
+                    'settlement_date' => $settleDate,
+                ]
+            )) {
+                throw new RuntimeException('Expense advance settlement was not saved because audit evidence was unavailable.');
+            }
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            throw $e;
         }
 
         return [

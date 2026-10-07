@@ -112,7 +112,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         } elseif (password_verify($newPass, $currentPasswordHash)) {
             $_SESSION['portal_toast'] = ['type' => 'danger', 'message' => 'Please choose a new password different from your current password.'];
         } else {
-            if ($credService->updatePortalPassword($userId, $newPass)) {
+            if ($credService->updatePortalPassword($userId, $newPass, (int)$student_id)) {
                 unset($_SESSION['force_password_change']);
                 $_SESSION['portal_toast'] = ['type' => 'success', 'message' => 'Your password has been updated successfully!'];
                 header("Location: " . $base_url . "/portal");

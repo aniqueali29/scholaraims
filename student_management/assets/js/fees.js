@@ -911,11 +911,10 @@
     };
 
     let _planItemIdx = 0;
-    function buildPlanItemRow(label, amount, notes, mandatory, installmentNo, academicYearNo, skipDirectEntry, feeHeadId) {
+    function buildPlanItemRow(label, amount, notes, mandatory, installmentNo, academicYearNo, feeHeadId) {
         const idx = _planItemIdx++;
         const instVal = (installmentNo !== null && installmentNo !== undefined && installmentNo !== '') ? parseInt(installmentNo, 10) : '';
         const acadVal = (academicYearNo !== null && academicYearNo !== undefined && academicYearNo !== '') ? parseInt(academicYearNo, 10) : '';
-        const skipChecked = (skipDirectEntry && skipDirectEntry != 0 && skipDirectEntry !== '0' && skipDirectEntry !== 'false') ? 'checked' : '';
         const linkedHeadId = feeHeadId ? parseInt(feeHeadId, 10) : 0;
 
         // Fee Head selector - built with DOM nodes to avoid innerHTML injection from admin-controlled titles
@@ -972,11 +971,6 @@
                 <select name="item_installment_no[]" class="form-select form-select-sm rounded-3 text-secondary" title="Installment Schedule">
                     ${instOpts}
                 </select>
-            </div>
-            <div class="plan-item-direct-cell">
-                <div class="form-check d-flex justify-content-center mb-0" title="Exclude for Direct / Transfer Entry">
-                    <input class="form-check-input" type="checkbox" name="item_skip_for_direct_entry[${idx}]" ${skipChecked} value="1">
-                </div>
             </div>
             <div class="plan-item-notes-cell">
                 <input type="text" name="item_notes[]" class="form-control form-control-sm rounded-3" placeholder="Optional note" value="${(notes||'').replace(/"/g,'&quot;')}">
@@ -1035,10 +1029,10 @@
         if (el) el.textContent = (window.INST_CURRENCY_SYMBOL || 'PKR') + ' ' + total.toLocaleString('en-PK', {minimumFractionDigits:2, maximumFractionDigits:2});
     };
 
-    window.addPlanItem = function(label, amount, notes, mandatory, installmentNo, academicYearNo, skipDirectEntry, feeHeadId) {
+    window.addPlanItem = function(label, amount, notes, mandatory, installmentNo, academicYearNo, feeHeadId) {
         const container = document.getElementById('planItemsContainer');
         if (!container) return;
-        container.appendChild(buildPlanItemRow(label, amount, notes, mandatory, installmentNo, academicYearNo, skipDirectEntry, feeHeadId));
+        container.appendChild(buildPlanItemRow(label, amount, notes, mandatory, installmentNo, academicYearNo, feeHeadId));
         window.recalcPlanTotal();
     };
 
@@ -1078,9 +1072,11 @@
                 if (title) title.innerHTML = '<i class="fas fa-pen me-2 text-primary"></i>Edit Fee Package';
                 document.getElementById('planId').value    = p.id;
                 document.getElementById('planName').value  = p.name || '';
+                document.getElementById('planShortCode').value = p.short_code || '';
                 document.getElementById('planType').value  = p.plan_type || 'custom';
                 document.getElementById('planDesc').value  = p.description || '';
                 document.getElementById('planClass').value = p.applies_to_class || '';
+                document.getElementById('planSessionId').value = p.session_id || '';
 
                 const dtSel = document.getElementById('planDeptTech');
                 if (dtSel) {
@@ -1099,7 +1095,6 @@
                         item.is_mandatory,
                         item.installment_no,
                         item.academic_year_no,
-                        item.skip_for_direct_entry,
                         item.fee_head_id
                     );
                 });
@@ -1119,8 +1114,6 @@
         rows.forEach((row, i) => {
             const mand = row.querySelector('input[type="checkbox"][name^="item_mandatory"]');
             if (mand) mand.name = `item_mandatory[${i}]`;
-            const skip = row.querySelector('input[type="checkbox"][name^="item_skip_for_direct_entry"]');
-            if (skip) skip.name = `item_skip_for_direct_entry[${i}]`;
             const head = row.querySelector('select[name^="item_fee_head_id"]');
             if (head) head.name = `item_fee_head_id[${i}]`;
         });
@@ -1152,7 +1145,7 @@
             if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = orig; }
             if (d.status === 'success') {
                 if (fm.planModal) fm.planModal.hide();
-                if (typeof showToast === 'function') showToast('Fee plan saved successfully!', 'success');
+                if (typeof showToast === 'function') showToast(d.message || 'Fee plan saved successfully!', 'success');
                 if (typeof loadModule === 'function') loadModule('fees.php?tab=structures');
                 else window.location.reload();
             } else {

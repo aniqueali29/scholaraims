@@ -4,11 +4,16 @@
  * Handles Rate Limiting, Activity Logging, and 2FA (TOTP)
  */
 
+require_once __DIR__ . '/AuthenticationEventService.php';
+require_once __DIR__ . '/AuditEventService.php';
+
 class SecurityHelper {
     private $conn;
+    private AuthenticationEventService $authenticationEvents;
 
     public function __construct($db_connection) {
         $this->conn = $db_connection;
+        $this->authenticationEvents = new AuthenticationEventService($db_connection);
     }
 
     public function ensureLoginTable() {
@@ -21,68 +26,37 @@ class SecurityHelper {
     }
 
     public function checkLoginThrottle($ip, $email = '') {
+        if ($this->authenticationEvents->isAvailable()) {
+            return $this->authenticationEvents->isAllowed((string)$ip, (string)$email, 5, 60);
+        }
+
+        // Upgrade compatibility only. New installations use authentication_events.
         if (!$this->ensureLoginTable()) return false;
-        // Allow max 5 failed attempts per minute per IP or account identifier.
-        $limit = 5;
-        $email = trim(strtolower((string)$email));
-        
-        if ($email !== '') {
-            $stmt = $this->conn->prepare("SELECT COUNT(*) as count FROM login_attempts WHERE status = 'failure' AND attempt_time > (NOW() - INTERVAL 1 MINUTE) AND (ip_address = ? OR LOWER(email) = ?)");
-            $stmt->bind_param("ss", $ip, $email);
-        } else {
-            $stmt = $this->conn->prepare("SELECT COUNT(*) as count FROM login_attempts WHERE ip_address = ? AND status = 'failure' AND attempt_time > (NOW() - INTERVAL 1 MINUTE)");
-            $stmt->bind_param("s", $ip);
-        }
+        $stmt = $this->conn->prepare("SELECT COUNT(*) AS count FROM login_attempts WHERE status = 'failure' AND attempt_time > (NOW() - INTERVAL 1 MINUTE) AND ip_address = ?");
+        $stmt->bind_param('s', $ip);
         $stmt->execute();
-        $res = $stmt->get_result()->fetch_assoc();
+        $count = (int)($stmt->get_result()->fetch_assoc()['count'] ?? 0);
         $stmt->close();
-        
-        return $res['count'] < $limit;
+        return $count < 5;
     }
 
-    private function getGeoLocation($ip) {
-        if (empty($ip) || $ip === '::1' || $ip === '127.0.0.1' || $ip === '0.0.0.0' || str_starts_with($ip, '192.168.') || str_starts_with($ip, '10.')) {
-            return 'Localhost';
-        }
-        if (str_starts_with($ip, '172.')) {
-            $parts = explode('.', $ip);
-            if (isset($parts[1]) && (int)$parts[1] >= 16 && (int)$parts[1] <= 31) {
-                return 'Localhost';
-            }
-        }
-        
-        // Fast GeoIP API call with 400ms micro-timeout to prevent blocking worker threads
-        $url = "http://ip-api.com/json/{$ip}?fields=status,country,city";
-        $ctx = stream_context_create(['http'=> ['timeout' => 0.4]]);
-        
-        try {
-            $json = @file_get_contents($url, false, $ctx);
-            if ($json) {
-                $data = json_decode($json, true);
-                if ($data && ($data['status'] ?? '') === 'success') {
-                    return ($data['city'] ?? 'Unknown') . ', ' . ($data['country'] ?? 'Country');
-                }
-            }
-        } catch (Throwable $e) {
-            error_log('[SECURITY_GEOIP_ERROR] GeoIP lookup failed for IP ' . $ip . ': ' . $e->getMessage());
-        }
-
-        return 'Unknown';
+    public function logAuthenticationEvent(array $event): bool {
+        return $this->authenticationEvents->record($event);
     }
 
-    public function logLogin($ip, $email, $status) {
-        if (!$this->ensureLoginTable()) return;
-        $location = $this->getGeoLocation($ip);
-        
-        $stmt = $this->conn->prepare("INSERT INTO login_attempts (ip_address, email, status, location) VALUES (?, ?, ?, ?)");
-        $stmt->bind_param("ssss", $ip, $email, $status, $location);
-        $stmt->execute();
-        $stmt->close();
+    public function logLogin($ip, $email, $status, array $context = []): bool {
+        $context['ip_address'] = (string)$ip;
+        $context['identifier'] = (string)$email;
+        $context['event_type'] = $context['event_type'] ?? 'login_attempt';
+        $context['authentication_stage'] = $context['authentication_stage'] ?? 'password';
+        $context['outcome'] = $status === 'success' ? 'success' : 'failure';
+        $context['reason_code'] = $context['reason_code'] ?? ($status === 'success' ? 'authenticated' : 'invalid_credentials');
+        return $this->logAuthenticationEvent($context);
     }
     
     // Deprecated wrapper for backward compatibility
     public function logFailedLogin($ip, $email) {
-        $this->logLogin($ip, $email, 'failure');
+        return $this->logLogin($ip, $email, 'failure');
     }
 
     /**
@@ -129,13 +103,32 @@ class SecurityHelper {
     // -------------------------------------------------------------
 
     public function logActivity($user_id, $email, $action, $description) {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        $ip = getUserIP();
         $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
         
         $stmt = $this->conn->prepare("INSERT INTO activity_logs (user_id, user_email, action, description, ip_address, user_agent) VALUES (?, ?, ?, ?, ?, ?)");
         $stmt->bind_param("isssss", $user_id, $email, $action, $description, $ip, $ua);
         $stmt->execute();
         $stmt->close();
+
+        $actorStmt = $this->conn->prepare('SELECT institution_id FROM users WHERE id = ? LIMIT 1');
+        if ($actorStmt) {
+            $actorStmt->bind_param('i', $user_id);
+            $actorStmt->execute();
+            $institutionId = (int)($actorStmt->get_result()->fetch_assoc()['institution_id'] ?? 0);
+            $actorStmt->close();
+            if ($institutionId > 0) {
+                (new AuditEventService($this->conn))->record([
+                    'institution_id' => $institutionId,
+                    'actor_user_id' => (int)$user_id,
+                    'actor_email' => (string)$email,
+                    'action_code' => AuditActionRegistry::normalize((string)$action),
+                    'details' => (string)$description,
+                    'ip_address' => $ip,
+                    'user_agent' => $ua,
+                ]);
+            }
+        }
     }
 
     // -------------------------------------------------------------

@@ -206,8 +206,42 @@ class AdmissionRefundService {
                     $refundDate, $reason, $refundRemarks,
                     $userId
                 );
-                $histStmt->execute();
+                if (!$histStmt->execute()) {
+                    throw new Exception("Failed to record refund history: " . $histStmt->error);
+                }
                 $histStmt->close();
+            } else {
+                throw new Exception("Failed to prepare refund history: " . $this->conn->error);
+            }
+
+            $audit = new AuditEventService($this->conn);
+            if (!$audit->record([
+                'institution_id' => $this->institutionId,
+                'actor_user_id' => $userId,
+                'action_code' => 'ADMISSION_REFUND_ISSUED',
+                'module' => 'admissions',
+                'target_type' => 'admission_refund',
+                'target_id' => (string)$refundId,
+                'target_label' => (string)$adm['roll_number'],
+                'severity' => 'notice',
+                'summary' => 'Admission refund issued.',
+                'details' => "Refund {$refundId} issued for admission {$admissionId}.",
+                'changes' => [
+                    'amount' => ['before' => null, 'after' => $amount],
+                    'refund_method' => ['before' => null, 'after' => $refundMethod],
+                    'refund_date' => ['before' => null, 'after' => $refundDate],
+                ],
+                'metadata' => [
+                    'admission_id' => $admissionId,
+                    'student_id' => $studentId,
+                    'payment_id' => $paymentId,
+                    'invoice_id' => $invoiceId,
+                    'reference_no' => $referenceNo,
+                    'reason' => $reason,
+                ],
+                'idempotency_key' => "admission-refund:{$refundId}",
+            ])) {
+                throw new Exception('Failed to record the required refund audit event.');
             }
 
             if (!$hasActiveTransaction) {

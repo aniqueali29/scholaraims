@@ -25,6 +25,20 @@ $dossierLocation = static function () use ($student): string {
     ]);
     return $parts ? implode(' / ', $parts) : 'N/A';
 };
+$concessionApproval = is_array($dossier['concession_approval'] ?? null) ? $dossier['concession_approval'] : [];
+$concessionStatus = strtolower(trim((string)($concessionApproval['status'] ?? '')));
+$requestedConcession = trim((string)($concessionApproval['requested_concession_type'] ?? ''));
+$printConcession = $dossierField('concession_type', 'None');
+if ($requestedConcession !== '' && $concessionStatus === 'approved') {
+    $printConcession = $requestedConcession;
+} elseif ($requestedConcession !== '' && $concessionStatus === 'pending') {
+    $printConcession .= ' (' . $requestedConcession . ' requested — Pending approval)';
+}
+$dossierDateTime = static function ($value): string {
+    $value = trim((string)($value ?? ''));
+    $time = $value !== '' ? strtotime($value) : false;
+    return $time ? date('d M Y, h:i A', $time) : 'N/A';
+};
 $printShift = $dossierField('shift');
 $printDetailGroups = [
     'Personal & Contact Record' => [
@@ -46,7 +60,7 @@ $printDetailGroups = [
         'Shift' => $printShift,
         'Program Group' => $dossierField('department_name'),
         'Technology / Program' => $dossierField('technology_name'),
-        'Concession / Scholarship' => $dossierField('concession_type', 'None'),
+        'Concession / Scholarship' => $printConcession,
     ],
     'Previous Academic Record' => [
         'Record Status' => (strtolower($dossierField('previous_academic_record_status', 'complete')) === 'pending' ? 'Pending (Documents Awaited)' : 'Complete'),
@@ -95,7 +109,7 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
     <style nonce="<?php echo CSP_NONCE; ?>">
         @page {
             size: A4 portrait;
-            margin: 8mm;
+            margin: 6mm;
         }
 
         * {
@@ -383,6 +397,10 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
             min-width: 0;
         }
 
+        .record-item-wide {
+            grid-column: 1 / -1;
+        }
+
         .record-label {
             display: block;
             color: #333333;
@@ -514,6 +532,72 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
                 width: 100% !important;
                 min-height: auto !important;
             }
+            .dossier-sheet.dossier-single-page {
+                break-after: avoid;
+                page-break-after: avoid;
+            }
+            .dossier-sheet.dossier-single-page .identity-summary-details {
+                display: none !important;
+            }
+            .dossier-sheet.dossier-single-page .student-photo-box {
+                width: 62px;
+                height: 62px;
+            }
+            .dossier-sheet.dossier-single-page .inst-header {
+                padding-bottom: 6px;
+                margin-bottom: 6px;
+            }
+            .dossier-sheet.dossier-single-page .info-card,
+            .dossier-sheet.dossier-single-page .record-card {
+                padding: 7px 9px;
+            }
+            .dossier-sheet.dossier-single-page .record-grid {
+                gap: 4px 10px;
+            }
+            .dossier-sheet.dossier-single-page .mb-3 {
+                margin-bottom: 6px !important;
+            }
+            .dossier-sheet.dossier-single-page .mb-2 {
+                margin-bottom: 4px !important;
+            }
+            .dossier-sheet.dossier-single-page .pb-3,
+            .dossier-sheet.dossier-single-page .pt-3 {
+                padding-top: 5px !important;
+                padding-bottom: 5px !important;
+            }
+            .dossier-sheet.dossier-single-page .mt-4 {
+                margin-top: 8px !important;
+            }
+            .dossier-sheet.dossier-single-page .section-heading {
+                margin-bottom: 4px;
+                font-size: 0.8rem;
+            }
+            .dossier-sheet.dossier-single-page .record-item {
+                padding-bottom: 2px;
+            }
+            .dossier-sheet.dossier-single-page .record-label {
+                font-size: 0.68rem;
+            }
+            .dossier-sheet.dossier-single-page .record-value {
+                font-size: 0.8rem;
+                line-height: 1.3;
+            }
+            .dossier-sheet.dossier-single-page .record-card > .fw-bold {
+                font-size: 0.94rem !important;
+            }
+            .dossier-sheet.dossier-single-page .doc-pill,
+            .dossier-sheet.dossier-single-page .table-custom td {
+                padding-top: 4px;
+                padding-bottom: 4px;
+                font-size: 0.76rem;
+            }
+            .dossier-sheet.dossier-single-page .signature-line {
+                margin-top: 22px;
+                font-size: 0.72rem;
+            }
+            .dossier-sheet.dossier-single-page .official-seal-box {
+                height: 42px;
+            }
         }
     </style>
 </head>
@@ -557,7 +641,7 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
     </div>
 
     <!-- Main Printable Dossier Sheet -->
-    <div class="dossier-sheet">
+    <div class="dossier-sheet<?php echo !empty($concessionApproval) ? ' dossier-single-page' : ''; ?>" id="studentDossierSheet">
 
         <!-- Institutional Header -->
         <div class="inst-header d-flex justify-content-between align-items-center" id="instHeaderContainer">
@@ -617,7 +701,7 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
                         </div>
                     </div>
 
-                    <div class="row g-2 pt-3 border-top text-muted" style="font-size: 0.78rem;">
+                    <div class="row g-2 pt-3 border-top text-muted identity-summary-details" style="font-size: 0.78rem;">
                         <div class="col-4">
                             <strong>Father / Guardian:</strong> <?php echo htmlspecialchars($dossier['student']['father_name'] ?? 'N/A'); ?>
                         </div>
@@ -666,6 +750,53 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
                     </div>
                 </div>
             <?php endforeach; ?>
+            <?php if (!empty($concessionApproval)): ?>
+                <?php
+                $approvalStatusLabel = ucfirst($concessionStatus ?: 'unknown');
+                $approvalItems = [
+                    'Request / Reference No.' => $concessionApproval['authority_reference'] ?? 'N/A',
+                    'Requested Concession' => $requestedConcession ?: 'N/A',
+                    'Approval Status' => $approvalStatusLabel,
+                    'Requested By' => $concessionApproval['requested_by_name'] ?? 'N/A',
+                    'Requested On' => $dossierDateTime($concessionApproval['requested_at'] ?? null),
+                    'Assigned Approver(s)' => $concessionApproval['assigned_approver_names'] ?? 'N/A',
+                ];
+                if ($concessionStatus === 'approved') {
+                    $approvalItems['Approved By'] = $concessionApproval['approved_by_name'] ?? 'N/A';
+                    $approvalItems['Approved On'] = $dossierDateTime($concessionApproval['approved_at'] ?? null);
+                } elseif ($concessionStatus === 'rejected') {
+                    $approvalItems['Rejected By'] = $concessionApproval['rejected_by_name'] ?? 'N/A';
+                    $approvalItems['Rejected On'] = $dossierDateTime($concessionApproval['rejected_at'] ?? null);
+                }
+                ?>
+                <div class="record-card mb-2">
+                    <div class="fw-bold text-dark mb-2" style="font-size: 0.86rem;">Concession Approval Record</div>
+                    <div class="record-grid">
+                        <?php foreach ($approvalItems as $label => $value): ?>
+                            <div class="record-item">
+                                <span class="record-label"><?php echo htmlspecialchars($label); ?></span>
+                                <span class="record-value"><?php echo htmlspecialchars(trim((string)$value) !== '' ? (string)$value : 'N/A'); ?></span>
+                            </div>
+                        <?php endforeach; ?>
+                        <div class="record-item record-item-wide">
+                            <span class="record-label">Concession Reason</span>
+                            <span class="record-value"><?php echo htmlspecialchars((string)($concessionApproval['reason'] ?? 'N/A')); ?></span>
+                        </div>
+                        <?php if (!empty($concessionApproval['external_reference'])): ?>
+                            <div class="record-item record-item-wide">
+                                <span class="record-label">External Office-Order Reference</span>
+                                <span class="record-value"><?php echo htmlspecialchars((string)$concessionApproval['external_reference']); ?></span>
+                            </div>
+                        <?php endif; ?>
+                        <?php if ($concessionStatus === 'rejected' && !empty($concessionApproval['rejection_reason'])): ?>
+                            <div class="record-item record-item-wide">
+                                <span class="record-label">Rejection Reason</span>
+                                <span class="record-value"><?php echo htmlspecialchars((string)$concessionApproval['rejection_reason']); ?></span>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php endif; ?>
         </div>
 
         <div class="mb-3">
@@ -694,21 +825,23 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
             <div class="section-heading">
                 Fee Account Overview
             </div>
-            <table class="table table-bordered table-custom mb-0">
+            <table class="table table-bordered table-custom fee-overview-table mb-0">
+                <colgroup>
+                    <col style="width: 30%;">
+                    <col style="width: 20%;">
+                    <col style="width: 30%;">
+                    <col style="width: 20%;">
+                </colgroup>
                 <tbody>
                     <tr>
                         <td class="text-muted fw-bold">Total Invoiced Fees</td>
                         <td class="text-end fw-bold"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($dossier['fee_summary']['total_billed'], 2); ?></td>
-                    </tr>
-                    <tr>
                         <td class="fw-bold">Total Paid to Date</td>
                         <td class="text-end fw-bold"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($dossier['fee_summary']['total_paid'], 2); ?></td>
                     </tr>
                     <tr>
                         <td class="fw-bold">Outstanding Balance</td>
                         <td class="text-end fw-bold"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($dossier['fee_summary']['balance'], 2); ?></td>
-                    </tr>
-                    <tr>
                         <td class="text-muted fw-bold">Billing Status</td>
                         <td class="text-end">
                             <span class="badge border px-2 py-1">

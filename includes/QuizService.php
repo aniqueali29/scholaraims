@@ -11,6 +11,7 @@ require_once __DIR__ . '/SecurityHelper.php';
 require_once __DIR__ . '/app_context.php';
 require_once __DIR__ . '/StudentNotificationService.php';
 require_once __DIR__ . '/AcademicClassService.php';
+require_once __DIR__ . '/AuditEventService.php';
 
 class QuizService {
     private mysqli $conn;
@@ -23,6 +24,14 @@ class QuizService {
         $this->institution_id = $institution_id;
         $this->active_session_id = $active_session_id;
         $this->user_id = $user_id;
+    }
+
+    public function setUserId(int $userId): void {
+        $this->user_id = $userId;
+    }
+
+    private function audit(): AuditEventService {
+        return new AuditEventService($this->conn);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -368,6 +377,33 @@ class QuizService {
                 (int)$session_id
             );
 
+            $actionCode = $edit_id ? 'QUIZ_UPDATED' : 'QUIZ_CREATED';
+            $auditOk = $this->audit()->record([
+                'institution_id' => $this->institution_id,
+                'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                'action_code' => $actionCode,
+                'module' => 'quiz',
+                'target_type' => 'quiz',
+                'target_id' => (string)$quiz_id,
+                'target_label' => $title,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => ($edit_id ? "Updated" : "Created") . " quiz '{$title}' for Class {$class_name}",
+                'details' => ($edit_id ? "Updated" : "Created") . " quiz ID: {$quiz_id}. Subject ID: {$subject_id}, Total marks: {$total_marks}, Questions: {$validQuestionCount}",
+                'metadata' => [
+                    'quiz_id' => $quiz_id,
+                    'subject_id' => $subject_id,
+                    'class_name' => $class_name,
+                    'section' => $section,
+                    'total_marks' => $total_marks,
+                    'question_count' => $validQuestionCount,
+                    'is_update' => !empty($edit_id),
+                ],
+            ]);
+            if (!$auditOk) {
+                throw new Exception('Unable to record quiz audit event.');
+            }
             $this->conn->commit();
             return $quiz_id;
         } catch (Exception $e) {
@@ -403,6 +439,27 @@ class QuizService {
             return false;
         }
         (new StudentNotificationService($this->conn, $this->institution_id))->deleteBySource('quiz', $quiz_id);
+        $auditOk = $this->audit()->record([
+            'institution_id' => $this->institution_id,
+            'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+            'action_code' => 'QUIZ_DELETED',
+            'module' => 'quiz',
+            'target_type' => 'quiz',
+            'target_id' => (string)$quiz_id,
+            'target_label' => 'Quiz #' . $quiz_id,
+            'outcome' => 'success',
+            'severity' => 'notice',
+            'retention_class' => 'operational',
+            'summary' => "Deleted quiz ID: {$quiz_id}",
+            'details' => "Quiz ID {$quiz_id} deleted with associated questions and notification cleanup.",
+            'metadata' => [
+                'quiz_id' => $quiz_id,
+            ],
+        ]);
+        if (!$auditOk) {
+            $this->conn->rollback();
+            return false;
+        }
         $this->conn->commit();
         return true;
     }
@@ -538,6 +595,28 @@ class QuizService {
         $stmt->execute();
         $attempt_id = $this->conn->insert_id;
         $stmt->close();
+
+        $this->audit()->record([
+            'institution_id' => $this->institution_id,
+            'actor_category' => 'student',
+            'actor_student_id' => $student_id,
+            'action_code' => 'QUIZ_ATTEMPT_STARTED',
+            'module' => 'quiz',
+            'target_type' => 'quiz_attempt',
+            'target_id' => (string)$attempt_id,
+            'target_label' => 'Quiz #' . $quiz_id . ' Attempt #' . $attempt_id,
+            'outcome' => 'success',
+            'severity' => 'info',
+            'retention_class' => 'student_activity',
+            'summary' => "Student started quiz attempt #{$attempt_id} for '{$quiz['title']}'",
+            'details' => "Started attempt #{$attempt_id} for quiz '{$quiz['title']}' (ID: {$quiz_id}). Clamped end time: {$end_time}",
+            'metadata' => [
+                'quiz_id' => $quiz_id,
+                'attempt_id' => $attempt_id,
+                'student_id' => $student_id,
+                'duration_minutes' => $duration,
+            ],
+        ]);
 
         $attempt = [
             'id' => $attempt_id,
@@ -688,6 +767,32 @@ class QuizService {
         $total_marks = floatval($attempt['total_marks'] ?? 1);
         $percentage = ($total_marks > 0) ? (($score / $total_marks) * 100) : 0;
         $passed = ($percentage >= ($attempt['passing_percentage'] ?? 50));
+
+        $this->audit()->record([
+            'institution_id' => $this->institution_id,
+            'actor_category' => 'student',
+            'actor_student_id' => $student_id,
+            'action_code' => 'QUIZ_ATTEMPT_SUBMITTED',
+            'module' => 'quiz',
+            'target_type' => 'quiz_attempt',
+            'target_id' => (string)$attempt_id,
+            'target_label' => 'Quiz #' . ($attempt['quiz_id'] ?? 0) . ' Attempt #' . $attempt_id,
+            'outcome' => 'success',
+            'severity' => 'info',
+            'retention_class' => 'student_activity',
+            'summary' => "Student submitted quiz attempt #{$attempt_id} (Score: {$score}/{$total_marks})",
+            'details' => "Quiz attempt #{$attempt_id} submitted. Score: {$score}/{$total_marks} (" . round($percentage, 1) . "%). Passed: " . ($passed ? 'yes' : 'no') . ". Forced timeout: " . ($forced_timeout ? 'yes' : 'no'),
+            'metadata' => [
+                'attempt_id' => $attempt_id,
+                'quiz_id' => (int)($attempt['quiz_id'] ?? 0),
+                'student_id' => $student_id,
+                'score' => $score,
+                'total_marks' => $total_marks,
+                'percentage' => round($percentage, 1),
+                'passed' => $passed,
+                'forced_timeout' => $forced_timeout,
+            ],
+        ]);
 
         return [
             'status' => 'success',
@@ -883,6 +988,27 @@ class QuizService {
         $stmt->bind_param($types, ...$params);
         $res = $stmt->execute();
         $stmt->close();
+        if ($res) {
+            $this->audit()->record([
+                'institution_id' => $this->institution_id,
+                'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                'action_code' => 'QUIZ_ATTEMPTS_RESET',
+                'module' => 'quiz',
+                'target_type' => 'quiz',
+                'target_id' => (string)$quiz_id,
+                'target_label' => 'Quiz #' . $quiz_id,
+                'outcome' => 'success',
+                'severity' => 'warning',
+                'retention_class' => 'operational',
+                'summary' => "Reset " . count($attempt_ids) . " attempts for quiz ID: {$quiz_id}",
+                'details' => "Reset attempts for quiz ID {$quiz_id}. Attempt IDs: " . implode(', ', array_map('intval', $attempt_ids)),
+                'metadata' => [
+                    'quiz_id' => $quiz_id,
+                    'attempt_count' => count($attempt_ids),
+                    'attempt_ids' => array_values(array_map('intval', $attempt_ids)),
+                ],
+            ]);
+        }
         return $res;
     }
 

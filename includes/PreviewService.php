@@ -29,7 +29,7 @@ class PreviewService {
      * Resolve Preview Payload for Whitelisted Sources
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
-        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admission_form_vouchers', 'admission_reports', 'admissions_comparison', 'admission_workflow', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials'];
+        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admission_form_vouchers', 'admission_reports', 'admissions_comparison', 'admission_workflow', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials', 'audit_logs'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -96,6 +96,8 @@ class PreviewService {
                 return $this->resolveFinanceRollupData($docType, $params, $institutionName);
             case 'student_credentials':
                 return $this->resolveStudentCredentialsData($docType, $params, $institutionName);
+            case 'audit_logs':
+                return $this->resolveAuditLogsData($docType, $params, $institutionName);
             default:
                 return null;
         }
@@ -774,6 +776,174 @@ class PreviewService {
         ];
     }
 
+    private function resolveAuditLogsData(string $docType, array $params, string $institutionName): array {
+        require_once(__DIR__ . '/AuditService.php');
+        require_once(__DIR__ . '/AuditEventService.php');
+
+        $tab = strtolower(trim((string)($params['tab'] ?? 'admin')));
+        if (!in_array($tab, ['all', 'admin', 'activity', 'student', 'login'], true)) {
+            throw new InvalidArgumentException('Invalid audit domain requested.');
+        }
+
+        $search = trim((string)($params['search'] ?? ''));
+        $actionFilter = trim((string)($params['action_filter'] ?? ''));
+        $actorFilter = trim((string)($params['actor_filter'] ?? ''));
+        $filters = [
+            'date_from' => $params['date_from'] ?? '',
+            'date_to' => $params['date_to'] ?? '',
+            'module' => $params['module'] ?? '',
+            'outcome' => $params['outcome'] ?? '',
+            'severity' => $params['severity'] ?? '',
+            'target_type' => $params['target_type'] ?? '',
+            'target_id' => $params['target_id'] ?? '',
+            'ip_address' => $params['ip_address'] ?? '',
+            'request_id' => $params['request_id'] ?? '',
+            'authentication_stage' => $params['authentication_stage'] ?? '',
+        ];
+
+        $data = AuditService::getAuditData(
+            $this->conn,
+            $this->institutionId,
+            $tab,
+            $search,
+            $actionFilter,
+            1,
+            5000,
+            $actorFilter,
+            checkPermission('audit_system_events'),
+            false,
+            $filters,
+            5000
+        );
+
+        $rows = [];
+        $integrityWarnings = 0;
+        foreach ($data['logs'] ?? [] as $row) {
+            $integrityStatus = (($row['_event_source'] ?? '') === 'authentication')
+                ? AuthenticationEventService::verifyRowIntegrity($row)
+                : AuditEventService::verifyRowIntegrity($row);
+            if ($integrityStatus !== 'verified') {
+                $integrityWarnings++;
+            }
+            $rows[] = [
+                'event_id' => $row['id'] ?? '',
+                'timestamp' => !empty($row['created_at']) ? date('Y-m-d H:i:s', strtotime($row['created_at'])) : '',
+                'integrity_status' => $integrityStatus,
+                'actor' => $row['actor_name_snapshot'] ?? '',
+                'account_identifier' => $row['actor_identifier'] ?? '',
+                'role' => $row['actor_role_snapshot'] ?? '',
+                'actor_context' => implode(' | ', array_filter([
+                    $row['actor_name_snapshot'] ?? '',
+                    $row['actor_identifier'] ?? '',
+                    $row['actor_role_snapshot'] ?? '',
+                ], static fn($value) => trim((string)$value) !== '')),
+                'action_outcome' => $row['action_code'] ?? $row['outcome'] ?? '',
+                'module' => $row['module'] ?? 'authentication',
+                'severity' => $row['severity'] ?? '',
+                'target_type' => $row['target_type'] ?? '',
+                'target_id' => $row['target_id'] ?? '',
+                'scope_context' => implode(' | ', array_filter([
+                    $row['module'] ?? 'authentication',
+                    $row['severity'] ?? '',
+                    trim((string)($row['target_type'] ?? '')) !== ''
+                        ? trim((string)$row['target_type']) . (trim((string)($row['target_id'] ?? '')) !== '' ? ': ' . trim((string)$row['target_id']) : '')
+                        : '',
+                ], static fn($value) => trim((string)$value) !== '')),
+                'summary' => $row['summary'] ?? $row['details'] ?? '',
+                'ip_address' => $row['ip_address'] ?? '',
+                'request_id' => $row['request_id'] ?? '',
+            ];
+        }
+
+        $totalMatching = (int)($data['total'] ?? count($rows));
+        $isTruncated = $totalMatching > 5000;
+        $exportFilters = array_filter([
+            'tab' => $tab,
+            'search' => $search,
+            'action_filter' => $data['action_filter'] ?? '',
+            'actor_filter' => $data['actor_filter'] ?? '',
+        ] + ($data['filters'] ?? []), static fn($value) => $value !== '');
+
+        $recorded = (new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => (int)($_SESSION['user_id'] ?? 0),
+            'action_code' => 'AUDIT_LOGS_EXPORTED',
+            'module' => 'audit',
+            'target_type' => 'audit_export',
+            'target_id' => $tab,
+            'severity' => 'warning',
+            'summary' => 'Audit evidence opened in the export preview.',
+            'details' => sprintf('Prepared %d filtered %s audit events for export preview.%s', count($rows), $tab, $isTruncated ? ' (Truncated from ' . $totalMatching . ' total records)' : ''),
+            'metadata' => [
+                'format' => $docType . '_preview',
+                'row_count' => count($rows),
+                'total_matching' => $totalMatching,
+                'truncated' => $isTruncated,
+                'row_limit' => 5000,
+                'identifiers_masked' => true,
+                'filters' => $exportFilters,
+            ],
+        ]);
+        if (!$recorded) {
+            throw new RuntimeException('Audit preview evidence could not be recorded.');
+        }
+
+        $columns = [
+            ['key' => 'event_id', 'label' => 'Event ID'],
+            ['key' => 'timestamp', 'label' => 'Timestamp'],
+            ['key' => 'integrity_status', 'label' => 'Integrity Status', 'type' => 'status'],
+            ['key' => 'actor', 'label' => 'Actor'],
+            ['key' => 'account_identifier', 'label' => 'Masked Identifier'],
+            ['key' => 'role', 'label' => 'Role'],
+            ['key' => 'action_outcome', 'label' => 'Action / Outcome'],
+            ['key' => 'module', 'label' => 'Module'],
+            ['key' => 'severity', 'label' => 'Severity', 'type' => 'status'],
+            ['key' => 'target_type', 'label' => 'Target Type'],
+            ['key' => 'target_id', 'label' => 'Target ID'],
+            ['key' => 'summary', 'label' => 'Summary'],
+            ['key' => 'ip_address', 'label' => 'IP Address'],
+            ['key' => 'request_id', 'label' => 'Request ID'],
+        ];
+        $pdfColumns = [
+            ['key' => 'event_id', 'label' => 'Event ID'],
+            ['key' => 'timestamp', 'label' => 'Timestamp'],
+            ['key' => 'integrity_status', 'label' => 'Integrity', 'type' => 'status'],
+            ['key' => 'actor_context', 'label' => 'Actor / Account / Role'],
+            ['key' => 'action_outcome', 'label' => 'Action'],
+            ['key' => 'scope_context', 'label' => 'Scope / Severity / Target'],
+            ['key' => 'summary', 'label' => 'Summary'],
+            ['key' => 'ip_address', 'label' => 'IP Address'],
+        ];
+        $titles = [
+            'all' => 'All Audit & Authentication Events',
+            'admin' => 'Administrator Audit Events',
+            'activity' => 'Staff & User Audit Events',
+            'student' => 'Student Audit Events',
+            'login' => 'Authentication History',
+        ];
+
+        return [
+            'source' => 'audit_logs',
+            'doc_type' => $docType,
+            'title' => $titles[$tab],
+            'subtitle' => $isTruncated ? 'Filtered export preview - first 5,000 matching events' : 'Filtered export preview',
+            'institution_name' => $institutionName,
+            'filename' => 'audit-' . $tab . '-' . gmdate('Ymd-His'),
+            'columns' => $columns,
+            'rows' => $rows,
+            'total_records' => count($rows),
+            'summary_cards' => [
+                ['label' => 'Previewed Events', 'value' => (string)count($rows)],
+                ['label' => 'Total Matching', 'value' => (string)$totalMatching],
+                ['label' => 'Identifiers', 'value' => 'Privacy Masked'],
+                ['label' => 'Integrity Warnings', 'value' => (string)$integrityWarnings, 'class' => $integrityWarnings > 0 ? 'text-danger' : 'text-positive'],
+            ],
+            'csv_notice' => $isTruncated ? "WARNING: Export truncated to 5000 records. Total matching records: {$totalMatching}. Refine filters for full coverage." : '',
+            'pdf_columns' => $pdfColumns,
+            'filters' => $exportFilters,
+        ];
+    }
+
     /**
      * Resolve Student Record Preview Payload
      */
@@ -1303,6 +1473,9 @@ class PreviewService {
                 'session_name' => $safe($row['session_name'] ?? 'No session'),
                 'technology_name' => $safe($row['technology_name'] ?? 'Program not selected'),
                 'linked_roll_no' => $safe($row['linked_roll_no'] ?? ''),
+                'legacy_form_no' => $safe($row['legacy_form_no'] ?? ''),
+                'workflow_status' => $safe($row['workflow_status'] ?? ''),
+                'linked_admission_status' => $safe($row['linked_admission_status'] ?? ''),
                 'amount' => $amount,
                 'paid_amount' => $paid,
                 'status' => strtoupper((string)($row['status'] ?? '')),
@@ -1311,6 +1484,7 @@ class PreviewService {
 
         $columns = [
             ['key' => 'voucher_no', 'label' => 'Voucher No'],
+            ['key' => 'legacy_form_no', 'label' => 'Legacy Form No'],
             ['key' => 'issue_date', 'label' => 'Issue Date', 'type' => 'date'],
             ['key' => 'due_date', 'label' => 'Due Date', 'type' => 'date'],
             ['key' => 'candidate_name', 'label' => 'Candidate'],
@@ -1319,6 +1493,8 @@ class PreviewService {
             ['key' => 'session_name', 'label' => 'Session'],
             ['key' => 'technology_name', 'label' => 'Program'],
             ['key' => 'linked_roll_no', 'label' => 'Roll No'],
+            ['key' => 'workflow_status', 'label' => 'Workflow Stage'],
+            ['key' => 'linked_admission_status', 'label' => 'Admission Lifecycle'],
             ['key' => 'amount', 'label' => 'Amount', 'type' => 'currency'],
             ['key' => 'paid_amount', 'label' => 'Paid', 'type' => 'currency'],
             ['key' => 'status', 'label' => 'Status'],

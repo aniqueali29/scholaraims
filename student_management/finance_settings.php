@@ -61,7 +61,7 @@ try {
 }
 
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
-$payrollService = new PayrollService($conn);
+$payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
 
 // 5. CSRF Token
 if (empty($_SESSION['csrf_token'])) {
@@ -105,6 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $response = ['status' => 'error', 'message' => 'Invalid action requested.'];
 
     try {
+        $_POST['actor_user_id'] = $user_id;
         switch ($action) {
             // --- Voucher & Bank Settings (Section-Specific) ---
             case 'save_voucher_bank':

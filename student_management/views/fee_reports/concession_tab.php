@@ -128,7 +128,7 @@ ob_start();
 <div class="col-12 col-sm-6 col-md-4 col-lg-2">
     <label class="report-filter-label" for="concessionStatus">Invoice Status</label>
     <select class="form-select report-form-control" id="concessionStatus" name="concession_status">
-        <?php foreach (['all' => 'All Statuses', 'paid' => 'Paid', 'partial' => 'Partial', 'unpaid' => 'Unpaid', 'overdue' => 'Overdue'] as $statusVal => $statusLabel): ?>
+        <?php foreach (['all' => 'All Statuses', 'exempted' => 'Exempted', 'paid' => 'Paid', 'partial' => 'Partial', 'unpaid' => 'Unpaid', 'overdue' => 'Overdue'] as $statusVal => $statusLabel): ?>
             <option value="<?= $statusVal ?>" <?= ($concessionFilters['status'] ?? 'all') === $statusVal ? 'selected' : '' ?>>
                 <?= $statusLabel ?>
             </option>
@@ -273,6 +273,7 @@ ob_start();
                 $status = $row['status'] ?? 'unpaid';
                 $statusBadgeColor = match ($status) {
                     'paid'    => 'success',
+                    'exempted'=> 'success',
                     'partial' => 'warning',
                     'overdue' => 'danger',
                     default   => 'secondary'
@@ -316,6 +317,10 @@ ob_start();
                         <span class="badge bg-<?= htmlspecialchars($row['authority_badge'] ?? 'secondary', ENT_QUOTES, 'UTF-8') ?>-subtle text-<?= htmlspecialchars($row['authority_badge'] ?? 'secondary', ENT_QUOTES, 'UTF-8') ?> border font-size-11">
                             <i class="fas fa-<?= ($row['authority'] ?? '') === 'stored_item' ? 'check-circle text-success' : 'exclamation-circle text-warning' ?> me-1"></i>
                             <?= htmlspecialchars($row['authority_label'] ?? '', ENT_QUOTES, 'UTF-8') ?>
+                            <?php if (!empty($row['exemption_reference'])): ?>
+                                <div class="small text-muted mt-1">Request: <?= htmlspecialchars((string)$row['exemption_reference'], ENT_QUOTES, 'UTF-8') ?> · <?= htmlspecialchars((string)($row['exemption_approved_at'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
+                                <?php if (!empty($row['exemption_external_reference'])): ?><div class="small text-muted">Office order: <?= htmlspecialchars((string)$row['exemption_external_reference'], ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
+                            <?php endif; ?>
                         </span>
                         <?php if (!empty($row['fee_heads_list'])): ?>
                             <div class="font-size-11 text-muted text-truncate" style="max-width: 180px;" title="<?= htmlspecialchars($row['fee_heads_list'], ENT_QUOTES, 'UTF-8') ?>">

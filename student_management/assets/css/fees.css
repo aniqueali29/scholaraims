@@ -398,9 +398,9 @@
 .fees-plan-editor-head,
 .plan-item-row {
     display: grid !important;
-    grid-template-columns: minmax(200px, 1.5fr) minmax(160px, 1.2fr) minmax(110px, 0.8fr) minmax(125px, 0.9fr) minmax(110px, 0.8fr) 75px minmax(165px, 1.3fr) 65px 36px;
+    grid-template-columns: minmax(200px, 1.5fr) minmax(160px, 1.2fr) minmax(110px, 0.8fr) minmax(125px, 0.9fr) minmax(110px, 0.8fr) minmax(165px, 1.3fr) 65px 36px;
     gap: 10px;
-    min-width: 1060px;
+    min-width: 985px;
     align-items: center;
 }
 
@@ -462,14 +462,12 @@
 .plan-item-amount-cell,
 .plan-item-period-cell,
 .plan-item-installment-cell,
-.plan-item-direct-cell,
 .plan-item-notes-cell,
 .plan-item-required-cell,
 .plan-item-remove-cell {
     min-width: 0;
 }
 
-.plan-item-direct-cell,
 .plan-item-required-cell,
 .plan-item-remove-cell {
     display: flex;

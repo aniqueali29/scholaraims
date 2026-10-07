@@ -211,6 +211,22 @@ try {
     provisionalAssert(($paidResult['email_delivery']['status'] ?? '') === 'skipped', 'Disabled form-payment receipt is reported as skipped');
     $workflow = (string)($conn->query("SELECT workflow_status FROM admission_form_vouchers WHERE id = " . (int)$firstVoucher['id'])->fetch_assoc()['workflow_status'] ?? '');
     provisionalAssert($workflow === 'form_paid', 'Paid form voucher is marked form_paid');
+    $transferPayload = $payload((string)$firstVoucher['voucher_no']);
+    $transferPayload['admission_type'] = 'transfer';
+    $transferResult = $provisionalService->createFromPaidVoucher($transferPayload, $email);
+    provisionalAssert(
+        ($transferResult['status'] ?? '') === 'error'
+        && str_contains(strtolower((string)($transferResult['message'] ?? '')), 'lifecycle'),
+        'New-admission workflow rejects transfer and directs staff to student lifecycle'
+    );
+    $directWrongYearPayload = $payload((string)$firstVoucher['voucher_no']);
+    $directWrongYearPayload['admission_type'] = 'direct_2nd_year';
+    $directWrongYearResult = $provisionalService->createFromPaidVoucher($directWrongYearPayload, $email);
+    provisionalAssert(
+        ($directWrongYearResult['status'] ?? '') === 'error'
+        && str_contains(strtolower((string)($directWrongYearResult['message'] ?? '')), 'year 2'),
+        'Direct 2nd Year admission rejects a class configured as academic Year 1'
+    );
     $wrongSessionPayload = $payload((string)$firstVoucher['voucher_no']);
     $wrongSessionPayload['fee_plan_assignments'][1]['fee_plan_id'] = $otherSessionPlanId;
     $wrongSessionResult = $provisionalService->createFromPaidVoucher($wrongSessionPayload, $email);
@@ -269,6 +285,24 @@ try {
         ($listedVoucher['provisional_challan_tokens'] ?? []) === ($created['challan_tokens'] ?? []),
         'Admission Intake exposes the required provisional challans for reprinting'
     );
+    $listedFeeSummary = $listedVoucher['provisional_fee_summary'] ?? [];
+    provisionalAssert(
+        (float)($listedFeeSummary['admission_total'] ?? 0) === 1000.0
+        && (float)($listedFeeSummary['tuition_total'] ?? 0) === 12000.0
+        && (float)($listedFeeSummary['due_now'] ?? 0) === 5000.0
+        && (float)($listedFeeSummary['total_outstanding'] ?? 0) === 13000.0,
+        'Admission Intake separates admission, tuition, current due, and total outstanding amounts'
+    );
+    $conn->query("UPDATE admission_form_vouchers SET workflow_status = 'converted' WHERE id = " . (int)$firstVoucher['id']);
+    $confirmedVoucherRows = $voucherService->list(['q' => (string)$firstVoucher['voucher_no'], 'admission_stage' => 'converted'], 1, 25);
+    $confirmedFeeSummary = $confirmedVoucherRows[0]['confirmed_fee_summary'] ?? [];
+    provisionalAssert(
+        (float)($confirmedFeeSummary['academic_total'] ?? 0) === 13000.0
+        && (float)($confirmedFeeSummary['paid_total'] ?? 0) === 0.0
+        && (float)($confirmedFeeSummary['outstanding_total'] ?? 0) === 13000.0,
+        'Confirmed Admission Intake records keep showing billed, paid, and outstanding academic fees'
+    );
+    $conn->query("UPDATE admission_form_vouchers SET workflow_status = 'provisional' WHERE id = " . (int)$firstVoucher['id']);
 
     $admission = $conn->query("SELECT provisional_reference, seat_reserved_at, seat_reserved_until, status FROM student_admissions WHERE institution_id = {$institutionId} AND student_id = {$studentId}")->fetch_assoc() ?: [];
     $holdSeconds = strtotime((string)($admission['seat_reserved_until'] ?? '')) - strtotime((string)($admission['seat_reserved_at'] ?? ''));
@@ -605,6 +639,18 @@ try {
         && str_contains($provisionalJs, 'info.available_seats')
         && str_contains($provisionalJs, 'refreshFeePlanOptions'),
         'Changing Technology refreshes capacity and filters fee packages by academic scope'
+    );
+    provisionalAssert(
+        $provisionalLayout !== false
+        && !str_contains($provisionalLayout, "'Re-Adm'")
+        && !str_contains($provisionalLayout, "'Custom/Legacy'"),
+        'New-admission concession selector excludes unsupported Re-Adm and Custom/Legacy choices'
+    );
+    $provisionalServiceSource = file_get_contents(__DIR__ . '/../includes/ProvisionalAdmissionService.php');
+    provisionalAssert(
+        $provisionalServiceSource !== false
+        && str_contains($provisionalServiceSource, "['None', 'Half', 'Quarter', 'Full', 'Exempted']"),
+        'Server validation rejects unsupported new-admission concession values'
     );
 } finally {
     if ($previousSmtpEnabled === null) {

@@ -763,6 +763,62 @@ CREATE TABLE `fee_concession_policies` (
 -- --------------------------------------------------------
 
 --
+-- Authority-approved fee concessions
+--
+
+CREATE TABLE `fee_exemptions` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `session_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `admission_id` int(11) NOT NULL,
+  `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  `requested_concession_type` enum('Quarter','Half','Full','Exempted') NOT NULL DEFAULT 'Exempted',
+  `reason` varchar(500) NOT NULL,
+  `authority_reference` varchar(150) NOT NULL,
+  `external_reference` varchar(150) DEFAULT NULL,
+  `requested_by_user_id` int(11) DEFAULT NULL,
+  `approved_by_user_id` int(11) DEFAULT NULL,
+  `rejected_by_user_id` int(11) DEFAULT NULL,
+  `rejection_reason` varchar(500) DEFAULT NULL,
+  `requested_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `approved_at` datetime DEFAULT NULL,
+  `rejected_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_fee_exemption_student_session` (`institution_id`,`student_id`,`session_id`),
+  KEY `idx_fee_exemption_queue` (`institution_id`,`status`,`requested_at`),
+  KEY `idx_fee_exemption_admission` (`institution_id`,`admission_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `fee_exemption_assignees`
+--
+
+CREATE TABLE `fee_exemption_assignees` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `exemption_id` bigint(20) unsigned NOT NULL,
+  `approver_user_id` int(11) NOT NULL,
+  `assigned_by_user_id` int(11) DEFAULT NULL,
+  `assignment_status` enum('pending','completed','closed') NOT NULL DEFAULT 'pending',
+  `closure_reason` enum('reassigned','peer_decided','legacy_unknown') DEFAULT NULL,
+  `assigned_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `completed_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_fee_exemption_assignee` (`institution_id`,`exemption_id`,`approver_user_id`),
+  KEY `idx_fee_exemption_assignee_lookup` (`institution_id`,`approver_user_id`,`assignment_status`),
+  KEY `idx_fee_exemption_assignee_exemption` (`institution_id`,`exemption_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `fee_invoices`
 --
 
@@ -782,7 +838,7 @@ CREATE TABLE `fee_invoices` (
   `discount_amount` decimal(10,2) DEFAULT 0.00,
   `discount_reason` varchar(255) DEFAULT NULL,
   `paid_amount` decimal(10,2) DEFAULT 0.00,
-  `status` enum('paid','partial','unpaid','overdue','cancelled') DEFAULT 'unpaid',
+  `status` enum('paid','partial','unpaid','overdue','cancelled','exempted') DEFAULT 'unpaid',
   `consumer_number` varchar(50) DEFAULT NULL,
   `challan_sequence_no` int(10) unsigned DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -1781,6 +1837,190 @@ CREATE TABLE `admission_activity` (
   KEY `idx_admission_activity_timeline` (`institution_id`,`submission_id`,`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- --------------------------------------------------------
+
+--
+-- Canonical append-only authentication and session security events
+--
+
+CREATE TABLE `authentication_events` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) DEFAULT NULL,
+  `scope` varchar(30) NOT NULL DEFAULT 'platform_unresolved',
+  `actor_category` varchar(30) NOT NULL DEFAULT 'unknown',
+  `user_id` int(11) DEFAULT NULL,
+  `student_id` int(11) DEFAULT NULL,
+  `role_snapshot` varchar(50) DEFAULT NULL,
+  `identifier_masked` varchar(255) NOT NULL,
+  `identifier_snapshot` varchar(255) DEFAULT NULL,
+  `identifier_hash` char(64) NOT NULL,
+  `event_type` varchar(50) NOT NULL,
+  `authentication_stage` varchar(30) NOT NULL DEFAULT 'password',
+  `outcome` varchar(20) NOT NULL,
+  `reason_code` varchar(64) NOT NULL,
+  `ip_address` varchar(45) NOT NULL DEFAULT '0.0.0.0',
+  `user_agent` varchar(512) NOT NULL DEFAULT 'Unknown',
+  `session_hash` char(64) DEFAULT NULL,
+  `request_id` varchar(64) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `expires_at` datetime DEFAULT NULL,
+  `source_table` varchar(40) DEFAULT NULL,
+  `source_id` bigint(20) DEFAULT NULL,
+  `legal_hold` tinyint(1) NOT NULL DEFAULT 0,
+  `subject_ref` char(64) DEFAULT NULL,
+  `integrity_hash` char(64) DEFAULT NULL,
+  `integrity_version` varchar(32) DEFAULT 'v4',
+  `provenance_status` varchar(32) DEFAULT 'live_canonical',
+  PRIMARY KEY (`id`),
+  KEY `idx_auth_inst_created` (`institution_id`,`created_at`,`id`),
+  KEY `idx_auth_identifier_recent` (`identifier_hash`,`outcome`,`created_at`),
+  KEY `idx_auth_ip_recent` (`ip_address`,`outcome`,`created_at`),
+  KEY `idx_auth_category_created` (`institution_id`,`actor_category`,`created_at`),
+  KEY `idx_auth_event_created` (`institution_id`,`event_type`,`outcome`,`created_at`),
+  KEY `idx_auth_request` (`request_id`),
+  KEY `idx_auth_retention` (`institution_id`,`legal_hold`,`created_at`,`id`),
+  KEY `idx_auth_subject_ref` (`institution_id`,`subject_ref`),
+  KEY `idx_auth_integrity` (`institution_id`,`integrity_hash`),
+  UNIQUE KEY `uq_auth_source` (`institution_id`,`source_table`,`source_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Canonical append-only business and security audit events
+--
+
+CREATE TABLE `audit_events` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `actor_category` varchar(20) NOT NULL,
+  `actor_user_id` int(11) DEFAULT NULL,
+  `actor_student_id` int(11) DEFAULT NULL,
+  `actor_name_snapshot` varchar(150) NOT NULL,
+  `actor_identifier_snapshot` varchar(255) DEFAULT NULL,
+  `actor_identifier_masked` varchar(255) NOT NULL,
+  `actor_role_snapshot` varchar(50) DEFAULT NULL,
+  `action_code` varchar(100) NOT NULL,
+  `module` varchar(50) NOT NULL,
+  `target_type` varchar(50) DEFAULT NULL,
+  `target_id` varchar(100) DEFAULT NULL,
+  `target_label` varchar(255) DEFAULT NULL,
+  `outcome` varchar(20) NOT NULL DEFAULT 'success',
+  `severity` varchar(10) NOT NULL DEFAULT 'info',
+  `retention_class` varchar(30) NOT NULL DEFAULT 'operational',
+  `legal_hold` tinyint(1) NOT NULL DEFAULT 0,
+  `summary` varchar(500) DEFAULT NULL,
+  `details` text DEFAULT NULL,
+  `changes_json` longtext DEFAULT NULL,
+  `metadata_json` longtext DEFAULT NULL,
+  `ip_address` varchar(45) NOT NULL DEFAULT '0.0.0.0',
+  `user_agent` varchar(512) NOT NULL DEFAULT 'Unknown',
+  `request_id` varchar(64) NOT NULL,
+  `idempotency_key` varchar(128) DEFAULT NULL,
+  `integrity_hash` varchar(64) DEFAULT NULL,
+  `integrity_version` varchar(32) DEFAULT 'v4',
+  `source_table` varchar(40) DEFAULT NULL,
+  `source_id` bigint(20) DEFAULT NULL,
+  `subject_ref` char(64) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_audit_source` (`institution_id`,`source_table`,`source_id`),
+  UNIQUE KEY `uq_audit_idempotency` (`institution_id`,`idempotency_key`),
+  KEY `idx_audit_inst_category_created` (`institution_id`,`actor_category`,`created_at`,`id`),
+  KEY `idx_audit_inst_action_created` (`institution_id`,`action_code`,`created_at`,`id`),
+  KEY `idx_audit_actor_created` (`institution_id`,`actor_user_id`,`created_at`),
+  KEY `idx_audit_target` (`institution_id`,`target_type`,`target_id`),
+  KEY `idx_audit_request` (`request_id`),
+  KEY `idx_audit_retention` (`institution_id`,`legal_hold`,`retention_class`,`created_at`,`id`),
+  KEY `idx_audit_subject_ref` (`institution_id`,`subject_ref`),
+  KEY `idx_audit_integrity` (`institution_id`,`integrity_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `audit_redaction_manifest` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `event_table` varchar(50) NOT NULL,
+  `event_id` bigint(20) unsigned NOT NULL,
+  `dpa_reference` varchar(64) NOT NULL,
+  `operator_user_id` int(11) NOT NULL,
+  `before_hash` char(64) NOT NULL,
+  `after_hash` char(64) NOT NULL,
+  `reason` varchar(255) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_manifest_inst_dpa` (`institution_id`,`dpa_reference`),
+  KEY `idx_manifest_event` (`event_table`,`event_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `audit_ledger_checkpoints` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `store_table` varchar(50) NOT NULL DEFAULT 'audit_events',
+  `first_id` bigint(20) unsigned NOT NULL,
+  `last_id` bigint(20) unsigned NOT NULL,
+  `record_count` int(11) unsigned NOT NULL,
+  `checkpoint_hash` char(64) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_checkpoint_range` (`institution_id`,`store_table`,`first_id`,`last_id`),
+  KEY `idx_checkpoint_inst` (`institution_id`,`store_table`,`last_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `audit_ledger_state` (
+  `institution_id` int(11) NOT NULL,
+  `store_table` varchar(50) NOT NULL DEFAULT 'audit_events',
+  `checkpoint_count` bigint(20) unsigned NOT NULL,
+  `last_checkpoint_id` bigint(20) unsigned NOT NULL,
+  `last_checkpoint_hash` char(64) NOT NULL,
+  `state_signature` char(64) NOT NULL,
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`institution_id`,`store_table`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `audit_integrity_migration_log` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `audit_event_id` bigint(20) unsigned NOT NULL,
+  `institution_id` int(11) NOT NULL,
+  `previous_version` varchar(32) DEFAULT NULL,
+  `previous_hash` varchar(64) DEFAULT NULL,
+  `new_version` varchar(32) DEFAULT NULL,
+  `new_hash` varchar(64) DEFAULT NULL,
+  `migration_status` enum('verified_and_upgraded','legacy_unverified','already_current','mismatched','failed') NOT NULL,
+  `failure_reason` varchar(255) DEFAULT NULL,
+  `migrated_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_mig_event` (`audit_event_id`),
+  KEY `idx_audit_mig_inst` (`institution_id`),
+  KEY `idx_audit_mig_status` (`migration_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `audit_writer_health` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int NOT NULL,
+  `failure_source` varchar(50) NOT NULL,
+  `error_code` int NOT NULL DEFAULT '0',
+  `failure_count` bigint unsigned NOT NULL DEFAULT '1',
+  `first_failed_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `last_failed_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `recovered_at` timestamp NULL DEFAULT NULL,
+  `last_request_id` varchar(64) DEFAULT NULL,
+  `last_error_summary` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_audit_writer_failure` (`institution_id`,`failure_source`,`error_code`),
+  KEY `idx_audit_writer_open` (`institution_id`,`recovered_at`,`last_failed_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `audit_retention_policies` (
+  `institution_id` int(11) NOT NULL,
+  `operational_days` smallint unsigned NOT NULL DEFAULT 730,
+  `critical_days` smallint unsigned NOT NULL DEFAULT 2555,
+  `student_activity_days` smallint unsigned NOT NULL DEFAULT 365,
+  `authentication_days` smallint unsigned NOT NULL DEFAULT 540,
+  `batch_size` smallint unsigned NOT NULL DEFAULT 1000,
+  `enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `updated_by` int(11) DEFAULT NULL,
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`institution_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE `announcement_broadcast_jobs` (
   `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
   `institution_id` int(11) NOT NULL,
@@ -1849,16 +2089,25 @@ CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
   `paid_at` datetime DEFAULT NULL,
   `waitlisted_at` datetime DEFAULT NULL,
   `notes` varchar(255) DEFAULT NULL,
+  `legacy_source` varchar(100) DEFAULT NULL,
+  `legacy_record_no` int(11) DEFAULT NULL,
+  `legacy_form_no` varchar(50) DEFAULT NULL,
+  `source_cohort` varchar(20) DEFAULT NULL,
+  `is_historical` tinyint(1) NOT NULL DEFAULT 0,
+  `fee_verified` tinyint(1) NOT NULL DEFAULT 0,
   `created_by` varchar(255) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_admission_form_voucher_inst_no` (`institution_id`,`voucher_no`),
   UNIQUE KEY `uniq_admission_form_voucher_token` (`token`),
+  UNIQUE KEY `uniq_afv_inst_legacy` (`institution_id`,`legacy_source`,`legacy_record_no`),
   KEY `idx_admission_form_voucher_status` (`institution_id`,`status`,`created_at`),
   KEY `idx_admission_form_voucher_session` (`institution_id`,`session_id`),
   KEY `idx_admission_form_voucher_student` (`institution_id`,`student_id`),
-  KEY `idx_afv_workflow_queue` (`institution_id`,`session_id`,`technology_id`,`workflow_status`,`waitlisted_at`)
+  KEY `idx_afv_workflow_queue` (`institution_id`,`session_id`,`technology_id`,`workflow_status`,`waitlisted_at`),
+  KEY `idx_afv_legacy_form_no` (`institution_id`,`legacy_form_no`),
+  KEY `idx_afv_is_historical` (`institution_id`,`is_historical`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -4580,6 +4829,12 @@ ALTER TABLE `users`
 --
 
 --
+-- Constraints for table `audit_events`
+--
+ALTER TABLE `audit_events`
+  ADD CONSTRAINT `fk_audit_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE RESTRICT;
+
+--
 -- Constraints for table `admit_card_configs`
 --
 ALTER TABLE `admit_card_configs`
@@ -4666,6 +4921,18 @@ ALTER TABLE `expenses`
 ALTER TABLE `fee_concession_policies`
   ADD CONSTRAINT `fee_concession_policies_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fee_concession_policies_ibfk_2` FOREIGN KEY (`fee_plan_id`) REFERENCES `fee_plans` (`id`) ON DELETE CASCADE;
+
+ALTER TABLE `fee_exemptions`
+  ADD CONSTRAINT `fk_fee_exemption_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_fee_exemption_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_fee_exemption_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_fee_exemption_session` FOREIGN KEY (`session_id`) REFERENCES `academic_sessions` (`id`) ON DELETE RESTRICT;
+
+ALTER TABLE `fee_exemption_assignees`
+  ADD CONSTRAINT `fk_fee_exemption_assignee_inst` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_fee_exemption_assignee_exemption` FOREIGN KEY (`exemption_id`) REFERENCES `fee_exemptions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_fee_exemption_assignee_approver` FOREIGN KEY (`approver_user_id`) REFERENCES `users` (`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_fee_exemption_assignee_assigned_by` FOREIGN KEY (`assigned_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `fee_invoices`

@@ -13,14 +13,31 @@ if (!isset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_lo
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $payload = $_SESSION['2fa_login_payload'];
+    $userId = (int)$_SESSION['2fa_user_id'];
+    $institutionId = (int)($payload['institution_id'] ?? 0);
+    $ip = getUserIP();
+    $helper = new SecurityHelper($conn);
+    $authContext = [
+        'institution_id' => $institutionId,
+        'actor_category' => ($payload['role'] ?? '') === 'student' ? 'student' : 'user_admin',
+        'user_id' => $userId,
+        'student_id' => !empty($payload['student_id']) ? (int)$payload['student_id'] : null,
+        'role_snapshot' => (string)($payload['role'] ?? 'staff'),
+        'identifier' => (string)($payload['email'] ?? 'unknown'),
+        'ip_address' => $ip,
+        'authentication_stage' => 'two_factor',
+    ];
+
     if (!verifyCSRFToken()) {
+        $helper->logAuthenticationEvent($authContext + [
+            'event_type' => 'two_factor_failure',
+            'outcome' => 'failure',
+            'reason_code' => 'csrf_failed',
+        ]);
         $error = "Invalid security token. Please refresh and try again.";
     } else {
         $code = trim((string)($_POST['code'] ?? ''));
-        $payload = $_SESSION['2fa_login_payload'];
-        $userId = (int)$_SESSION['2fa_user_id'];
-        $institutionId = (int)($payload['institution_id'] ?? 0);
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 
         $stmt = $conn->prepare("SELECT two_factor_secret, email FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 LIMIT 1");
         $stmt->bind_param('ii', $userId, $institutionId);
@@ -30,13 +47,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!$res || !hash_equals((string)($payload['email'] ?? ''), (string)$res['email'])) {
             unset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_login_payload']);
+            $helper->logAuthenticationEvent($authContext + [
+                'event_type' => 'two_factor_failure',
+                'outcome' => 'revoked',
+                'reason_code' => 'challenge_invalidated',
+            ]);
             $error = "Your login session is no longer valid. Please sign in again.";
         } else {
-            $helper = new SecurityHelper($conn);
             $throttleEmail = '2fa:' . strtolower((string)$res['email']);
             if (!$helper->checkLoginThrottle($ip, $throttleEmail)) {
                 unset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_login_payload']);
-                $helper->logActivity($userId, $res['email'], 'Login 2FA Locked', 'Too many invalid TOTP attempts');
+                $helper->logAuthenticationEvent($authContext + [
+                    'event_type' => 'two_factor_blocked',
+                    'outcome' => 'blocked',
+                    'reason_code' => 'rate_limited',
+                ]);
                 $error = "Too many invalid codes. Please sign in again.";
             } elseif ($helper->verifyTOTP((string)$res['two_factor_secret'], $code)) {
                 unset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_login_payload']);
@@ -49,15 +74,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['force_password_change'] = !empty($payload['force_password_change']);
                 $_SESSION['announcement_login_token'] = bin2hex(random_bytes(32));
                 session_regenerate_id(true);
-                $helper->logActivity($userId, $res['email'], 'Login 2FA', '2FA Verification Successful');
+                $helper->logAuthenticationEvent($authContext + [
+                    'event_type' => 'login_success',
+                    'outcome' => 'success',
+                    'reason_code' => 'two_factor_verified',
+                    'session_id' => session_id(),
+                ]);
 
                 $base = getAppBaseUrl();
                 header('Location: ' . $base . (($payload['role'] ?? '') === 'student' ? 'portal' : 'dashboard'));
                 exit;
             } else {
                 $error = "Invalid Code. Please try again.";
-                $helper->logLogin($ip, $throttleEmail, 'failure');
-                $helper->logActivity($userId, $res['email'], 'Login 2FA Fail', 'Invalid TOTP Code entered');
+                $helper->logAuthenticationEvent($authContext + [
+                    'event_type' => 'two_factor_failure',
+                    'outcome' => 'failure',
+                    'reason_code' => 'invalid_code',
+                ]);
             }
         }
     }

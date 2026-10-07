@@ -23,6 +23,14 @@ class AdmissionTransferService {
         $this->activeSessionId = $activeSessionId;
     }
 
+    private function recordTransferAudit(array $event): void {
+        $event['institution_id'] = $this->institutionId;
+        $event['module'] = 'admissions';
+        if (!(new AuditEventService($this->conn))->record($event)) {
+            throw new Exception('Failed to record the required admission transfer audit event.');
+        }
+    }
+
     /**
      * Check whether a roll number collides with an active student in the institution or session
      */
@@ -401,9 +409,22 @@ class AdmissionTransferService {
         }
         $done->close();
 
-        if ($userEmail !== '') {
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "SHIFT_TRANSFER_COMPLETED", "Completed paid shift transfer request #$requestId for student ID #$studentId ($historyOldShift to $newShift).");
-        }
+        $this->recordTransferAudit([
+            'actor_user_id' => $userId,
+            'actor_email' => $userEmail,
+            'action_code' => 'ADMISSION_SHIFT_TRANSFER_COMPLETED',
+            'target_type' => 'student_transfer_request',
+            'target_id' => (string)$requestId,
+            'severity' => 'notice',
+            'summary' => 'Admission shift transfer completed.',
+            'details' => "Completed shift transfer request {$requestId} for admission {$admissionId}.",
+            'changes' => [
+                'shift' => ['before' => $historyOldShift, 'after' => $newShift],
+                'roll_number' => ['before' => $historyOldRollNumber, 'after' => $newRollNumber],
+            ],
+            'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'reason' => $reason],
+            'idempotency_key' => "admission-shift-transfer-completed:{$requestId}",
+        ]);
 
         return $request;
     }
@@ -573,9 +594,23 @@ class AdmissionTransferService {
         }
         $done->close();
 
-        if ($userEmail !== '') {
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "TECHNOLOGY_TRANSFER_COMPLETED", "Completed paid technology transfer request #$requestId for student ID #$studentId.");
-        }
+        $this->recordTransferAudit([
+            'actor_user_id' => $userId,
+            'actor_email' => $userEmail,
+            'action_code' => 'ADMISSION_TECHNOLOGY_TRANSFER_COMPLETED',
+            'target_type' => 'student_transfer_request',
+            'target_id' => (string)$requestId,
+            'severity' => 'notice',
+            'summary' => 'Admission technology transfer completed.',
+            'details' => "Completed technology transfer request {$requestId} for admission {$admissionId}.",
+            'changes' => [
+                'department_id' => ['before' => $oldDeptId, 'after' => $newDeptId],
+                'technology_id' => ['before' => $oldTechId, 'after' => $newTechId],
+                'roll_number' => ['before' => $historyOldRollNumber, 'after' => $newRollNumber],
+            ],
+            'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'reason' => $reason],
+            'idempotency_key' => "admission-technology-transfer-completed:{$requestId}",
+        ]);
 
         return $request;
     }
@@ -856,6 +891,24 @@ class AdmissionTransferService {
             }
             $histStmt->close();
 
+            $this->recordTransferAudit([
+                'actor_user_id' => $userId,
+                'actor_email' => $userEmail,
+                'action_code' => 'ADMISSION_TECHNOLOGY_TRANSFER_REQUESTED',
+                'target_type' => 'student_transfer_request',
+                'target_id' => (string)$requestId,
+                'severity' => 'notice',
+                'summary' => 'Admission technology transfer requested.',
+                'details' => "Created technology transfer request {$requestId} for admission {$admissionId}.",
+                'changes' => [
+                    'department_id' => ['before' => $oldDeptId, 'after' => $newDeptId],
+                    'technology_id' => ['before' => $oldTechId, 'after' => $newTechId],
+                    'roll_number' => ['before' => $oldRollNumber, 'after' => $newRollNumber],
+                ],
+                'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'invoice_id' => $invoiceId, 'fee' => $feeToCharge, 'reason' => $reason],
+                'idempotency_key' => "admission-technology-transfer-requested:{$requestId}",
+            ]);
+
             if ($feeToCharge <= 0) {
                 $this->completeTechnologyTransferRequest($requestId, $userId, $userEmail);
             }
@@ -1053,6 +1106,23 @@ class AdmissionTransferService {
             }
             $histStmt->close();
 
+            $this->recordTransferAudit([
+                'actor_user_id' => $userId,
+                'actor_email' => $userEmail,
+                'action_code' => 'ADMISSION_SHIFT_TRANSFER_REQUESTED',
+                'target_type' => 'student_transfer_request',
+                'target_id' => (string)$requestId,
+                'severity' => 'notice',
+                'summary' => 'Admission shift transfer requested.',
+                'details' => "Created shift transfer request {$requestId} for admission {$admissionId}.",
+                'changes' => [
+                    'shift' => ['before' => $oldShift, 'after' => $newShift],
+                    'roll_number' => ['before' => $oldRollNumber, 'after' => $newRollNumber],
+                ],
+                'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'invoice_id' => $invoiceId, 'fee' => $feeToCharge, 'reason' => $reason],
+                'idempotency_key' => "admission-shift-transfer-requested:{$requestId}",
+            ]);
+
             if ($feeToCharge <= 0) {
                 $this->completeShiftTransferRequest($requestId, $userId, $userEmail);
             }
@@ -1210,7 +1280,9 @@ class AdmissionTransferService {
                 $effectiveDate, $reason, $remarks,
                 $userId
             );
-            $histOld->execute();
+            if (!$histOld->execute()) {
+                throw new Exception("Failed to record old admission conversion history: " . $histOld->error);
+            }
             $histOld->close();
 
             // 5. Status history for new admission
@@ -1229,7 +1301,9 @@ class AdmissionTransferService {
                 $effectiveDate, $reason, $remarks,
                 $newRollNumber, $userId
             );
-            $histNew->execute();
+            if (!$histNew->execute()) {
+                throw new Exception("Failed to record new admission conversion history: " . $histNew->error);
+            }
             $histNew->close();
 
             // 6. Roll history
@@ -1248,8 +1322,27 @@ class AdmissionTransferService {
                 $effectiveDate, $reason, $remarks,
                 $userId
             );
-            $rollHist->execute();
+            if (!$rollHist->execute()) {
+                throw new Exception("Failed to record conversion roll history: " . $rollHist->error);
+            }
             $rollHist->close();
+
+            $this->recordTransferAudit([
+                'actor_user_id' => $userId,
+                'action_code' => 'ADMISSION_DIRECT_TO_REGULAR_COMPLETED',
+                'target_type' => 'student_admission',
+                'target_id' => (string)$newAdmissionId,
+                'severity' => 'notice',
+                'summary' => 'Direct admission converted to regular.',
+                'details' => "Converted admission {$admissionId} to regular admission {$newAdmissionId}.",
+                'changes' => [
+                    'admission_type' => ['before' => $oldAdm['admission_type'], 'after' => 'regular'],
+                    'class_name' => ['before' => $oldAdm['class_name'], 'after' => $newClassName],
+                    'roll_number' => ['before' => $oldRollNumber, 'after' => $newRollNumber],
+                ],
+                'metadata' => ['previous_admission_id' => $admissionId, 'student_id' => $studentId, 'reason' => $reason],
+                'idempotency_key' => "admission-direct-to-regular:{$newAdmissionId}",
+            ]);
 
             $this->conn->commit();
             return [
@@ -1302,13 +1395,17 @@ class AdmissionTransferService {
             // Update admission
             $updAdm = $this->conn->prepare("UPDATE student_admissions SET roll_number = ?, updated_by_user_id = ? WHERE id = ? AND institution_id = ?");
             $updAdm->bind_param("siii", $newRoll, $userId, $admissionId, $this->institutionId);
-            $updAdm->execute();
+            if (!$updAdm->execute()) {
+                throw new Exception("Failed to update admission roll number: " . $updAdm->error);
+            }
             $updAdm->close();
 
             // Update student
             $updStu = $this->conn->prepare("UPDATE students SET roll_no = ? WHERE id = ? AND institution_id = ?");
             $updStu->bind_param("sii", $newRoll, $studentId, $this->institutionId);
-            $updStu->execute();
+            if (!$updStu->execute()) {
+                throw new Exception("Failed to update student roll number: " . $updStu->error);
+            }
             $updStu->close();
 
             $today = date('Y-m-d');
@@ -1327,7 +1424,10 @@ class AdmissionTransferService {
                 $oldRoll, $newRoll, $changeType,
                 $today, $reason, $userId
             );
-            $rollHist->execute();
+            if (!$rollHist->execute()) {
+                throw new Exception("Failed to record roll history: " . $rollHist->error);
+            }
+            $rollHistoryId = (int)$rollHist->insert_id;
             $rollHist->close();
 
             // Record status history
@@ -1349,8 +1449,23 @@ class AdmissionTransferService {
                 $oldRoll, $newRoll,
                 $userId
             );
-            $statHist->execute();
+            if (!$statHist->execute()) {
+                throw new Exception("Failed to record roll change history: " . $statHist->error);
+            }
             $statHist->close();
+
+            $this->recordTransferAudit([
+                'actor_user_id' => $userId,
+                'action_code' => 'ADMISSION_ROLL_NUMBER_CHANGED',
+                'target_type' => 'student_admission',
+                'target_id' => (string)$admissionId,
+                'severity' => 'notice',
+                'summary' => 'Admission roll number changed.',
+                'details' => "Changed the roll number for admission {$admissionId}.",
+                'changes' => ['roll_number' => ['before' => $oldRoll, 'after' => $newRoll]],
+                'metadata' => ['student_id' => $studentId, 'change_type' => $changeType, 'reason' => $reason],
+                'idempotency_key' => "admission-roll-history:{$rollHistoryId}",
+            ]);
 
             $this->conn->commit();
             return [

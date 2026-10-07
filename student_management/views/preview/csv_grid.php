@@ -29,7 +29,7 @@
             <button type="button" class="btn btn-sm btn-outline-secondary rounded-3 px-3 fw-bold" id="btnCopyCsv" title="Copy table to clipboard">
                 <i class="fas fa-copy me-1"></i> Copy Data
             </button>
-            <button type="button" class="btn btn-sm btn-preview-success rounded-3 px-3 fw-bold" id="btnDownloadCsv" data-filename="<?= htmlspecialchars($doc_filename, ENT_QUOTES, 'UTF-8') ?>" title="Download CSV file">
+            <button type="button" class="btn btn-sm btn-preview-success rounded-3 px-3 fw-bold" id="btnDownloadCsv" data-filename="<?= htmlspecialchars($doc_filename, ENT_QUOTES, 'UTF-8') ?>" data-csv-notice="<?= htmlspecialchars((string)($csv_notice ?? ''), ENT_QUOTES, 'UTF-8') ?>" title="Download CSV file">
                 <i class="fas fa-download me-1"></i> Download .CSV
             </button>
         </div>

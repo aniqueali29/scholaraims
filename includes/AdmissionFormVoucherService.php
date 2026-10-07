@@ -46,13 +46,33 @@ class AdmissionFormVoucherService {
         } elseif ($admissionStage === 'waitlisted') {
             $where[] = "v.workflow_status = 'waitlisted'";
         } elseif ($admissionStage === 'pending_payment') {
-            $where[] = "EXISTS (SELECT 1 FROM students stage_student WHERE stage_student.id = v.student_id AND stage_student.institution_id = v.institution_id AND stage_student.status = 'pending_payment')";
+            $where[] = "v.workflow_status = 'provisional' AND EXISTS (SELECT 1 FROM students stage_student WHERE stage_student.id = v.student_id AND stage_student.institution_id = v.institution_id AND stage_student.status = 'pending_payment')";
         } elseif ($admissionStage === 'pending_confirmation') {
-            $where[] = "EXISTS (SELECT 1 FROM students stage_student WHERE stage_student.id = v.student_id AND stage_student.institution_id = v.institution_id AND stage_student.status = 'pending_confirmation')";
+            $where[] = "v.workflow_status = 'provisional' AND EXISTS (SELECT 1 FROM students stage_student WHERE stage_student.id = v.student_id AND stage_student.institution_id = v.institution_id AND stage_student.status = 'pending_confirmation')";
         } elseif (in_array($admissionStage, ['converted', 'expired'], true)) {
             $where[] = 'v.workflow_status = ?';
             $types .= 's';
             $params[] = $admissionStage;
+        }
+
+        $lifecycleStatus = trim((string)($filters['lifecycle_status'] ?? 'all'));
+        if ($lifecycleStatus !== '' && $lifecycleStatus !== 'all' && in_array($lifecycleStatus, ['active', 'completed', 'cancelled', 'dropped_out', 'transferred', 'frozen'], true)) {
+            $where[] = "EXISTS (
+                SELECT 1 FROM student_admissions sa_filter
+                WHERE sa_filter.institution_id = v.institution_id
+                  AND sa_filter.student_id = v.student_id
+                  AND (v.session_id IS NULL OR sa_filter.academic_session_id = v.session_id)
+                  AND sa_filter.status = ?
+            )";
+            $types .= 's';
+            $params[] = $lifecycleStatus;
+        }
+
+        $origin = trim((string)($filters['origin'] ?? 'all'));
+        if ($origin === 'historical') {
+            $where[] = 'v.is_historical = 1';
+        } elseif ($origin === 'current') {
+            $where[] = 'v.is_historical = 0';
         }
 
         $sessionId = (int)($filters['session_id'] ?? 0);
@@ -86,15 +106,15 @@ class AdmissionFormVoucherService {
         $q = trim((string)($filters['q'] ?? ''));
         if ($q !== '') {
             $like = '%' . $q . '%';
-            $where[] = '(v.voucher_no LIKE ? OR v.candidate_name LIKE ? OR v.father_name LIKE ? OR v.phone LIKE ?
+            $where[] = '(v.voucher_no LIKE ? OR v.legacy_form_no LIKE ? OR v.candidate_name LIKE ? OR v.father_name LIKE ? OR v.phone LIKE ?
                 OR EXISTS (
                     SELECT 1 FROM students search_student
                     WHERE search_student.id = v.student_id
                       AND search_student.institution_id = v.institution_id
                       AND (search_student.name LIKE ? OR search_student.roll_no LIKE ?)
                 ))';
-            $types .= 'ssssss';
-            array_push($params, $like, $like, $like, $like, $like, $like);
+            $types .= 'sssssss';
+            array_push($params, $like, $like, $like, $like, $like, $like, $like);
         }
 
         return $where;
@@ -130,8 +150,8 @@ class AdmissionFormVoucherService {
         $sql = "SELECT
                     COUNT(*) AS total,
                     COALESCE(SUM(v.status = 'paid' AND v.workflow_status = 'form_paid' AND (v.student_id IS NULL OR v.student_id = 0)), 0) AS ready_fee_setup,
-                    COALESCE(SUM(stage_student.status = 'pending_payment'), 0) AS pending_payment,
-                    COALESCE(SUM(stage_student.status = 'pending_confirmation'), 0) AS pending_confirmation,
+                    COALESCE(SUM(v.workflow_status = 'provisional' AND stage_student.status = 'pending_payment'), 0) AS pending_payment,
+                    COALESCE(SUM(v.workflow_status = 'provisional' AND stage_student.status = 'pending_confirmation'), 0) AS pending_confirmation,
                     COALESCE(SUM(v.workflow_status = 'converted'), 0) AS converted
                 FROM admission_form_vouchers v
                 LEFT JOIN students stage_student
@@ -169,7 +189,18 @@ class AdmissionFormVoucherService {
                         st.name AS linked_student_name, st.roll_no AS linked_roll_no,
                         st.status AS linked_student_status,
                         sa.status AS linked_admission_status,
+                        sa.roll_number AS linked_admission_roll_no,
+                        sa.cancellation_date AS linked_cancellation_date,
+                        sa.cancellation_reason AS linked_cancellation_reason,
                         sa.seat_reserved_until,
+                        fe.status AS exemption_status,
+                        fe.authority_reference AS exemption_request_number,
+                        fe.requested_concession_type AS concession_request_type,
+                        (SELECT GROUP_CONCAT(u.name ORDER BY u.name SEPARATOR ', ')
+                         FROM fee_exemption_assignees fea
+                         INNER JOIN users u ON u.id = fea.approver_user_id AND u.institution_id = fea.institution_id
+                         WHERE fea.exemption_id = fe.id AND fea.institution_id = fe.institution_id AND fea.assignment_status = 'pending'
+                        ) AS assigned_approver_names,
                         CASE WHEN v.workflow_status = 'waitlisted' THEN (
                             SELECT COUNT(*)
                             FROM admission_form_vouchers w
@@ -193,10 +224,15 @@ class AdmissionFormVoucherService {
                       FROM student_admissions sa2
                       WHERE sa2.institution_id = v.institution_id
                         AND sa2.student_id = v.student_id
+                        AND (v.session_id IS NULL OR sa2.academic_session_id = v.session_id)
                       ORDER BY (sa2.status IN ('pending_payment','pending_confirmation','active')) DESC, sa2.id DESC
                       LIMIT 1
-                  )
+                 )
                  AND sa.institution_id = v.institution_id
+                LEFT JOIN fee_exemptions fe
+                  ON fe.institution_id = v.institution_id
+                 AND fe.student_id = v.student_id
+                 AND fe.session_id = v.session_id
                 WHERE " . implode(' AND ', $where) . "
                 ORDER BY v.id DESC
                 LIMIT ? OFFSET ?";
@@ -235,6 +271,9 @@ class AdmissionFormVoucherService {
                 $row['provisional_requirements_configured'] = !empty($eligibility['requirements_configured']);
                 $row['provisional_admission_paid'] = !empty($eligibility['admission_paid']);
                 $row['provisional_tuition_first_paid'] = !empty($eligibility['tuition_first_paid']);
+                $row['provisional_fee_summary'] = is_array($eligibility['fee_summary'] ?? null)
+                    ? $eligibility['fee_summary']
+                    : [];
                 $row['provisional_next_invoice'] = is_array($eligibility['next_invoice'] ?? null)
                     ? $eligibility['next_invoice']
                     : null;
@@ -245,7 +284,71 @@ class AdmissionFormVoucherService {
             }
             unset($row);
         }
+
+        $confirmedStudentIds = [];
+        foreach ($rows as $row) {
+            if (($row['workflow_status'] ?? '') === 'converted' && (int)($row['student_id'] ?? 0) > 0) {
+                $confirmedStudentIds[] = (int)$row['student_id'];
+            }
+        }
+        if ($confirmedStudentIds) {
+            $feeSummaries = $this->getConfirmedFeeSummaries($confirmedStudentIds);
+            foreach ($rows as &$row) {
+                $key = (int)($row['student_id'] ?? 0) . ':' . (int)($row['session_id'] ?? 0);
+                if (($row['workflow_status'] ?? '') === 'converted' && isset($feeSummaries[$key])) {
+                    $row['confirmed_fee_summary'] = $feeSummaries[$key];
+                }
+            }
+            unset($row);
+        }
         return $rows;
+    }
+
+    private function getConfirmedFeeSummaries(array $studentIds): array {
+        $studentIds = array_values(array_unique(array_map('intval', $studentIds)));
+        $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
+        $stmt = $this->conn->prepare("
+            SELECT fi.student_id, fi.session_id,
+                   SUM(fi.total_amount) AS academic_total,
+                   SUM(fi.paid_amount) AS paid_total,
+                   SUM(GREATEST(0, fi.total_amount - fi.paid_amount)) AS outstanding_total
+            FROM fee_invoices fi
+            LEFT JOIN fee_plans fp
+              ON fp.id = fi.fee_plan_id
+             AND fp.institution_id = fi.institution_id
+            WHERE fi.institution_id = ?
+              AND fi.student_id IN ({$placeholders})
+              AND fi.status != 'cancelled'
+              AND (
+                    fp.plan_type IN ('admission', 'tuition', 'monthly', 'scholarship')
+                    OR EXISTS (
+                        SELECT 1
+                        FROM fee_invoice_items fii
+                        WHERE fii.institution_id = fi.institution_id
+                          AND fii.invoice_id = fi.id
+                          AND fii.category_type = 'tuition_academic'
+                    )
+              )
+            GROUP BY fi.student_id, fi.session_id
+        ");
+        if (!$stmt) {
+            return [];
+        }
+        $params = array_merge([$this->institutionId], $studentIds);
+        $stmt->bind_param('i' . str_repeat('i', count($studentIds)), ...$params);
+        $stmt->execute();
+        $summaryRows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $summaries = [];
+        foreach ($summaryRows as $summary) {
+            $summaries[(int)$summary['student_id'] . ':' . (int)$summary['session_id']] = [
+                'academic_total' => (float)$summary['academic_total'],
+                'paid_total' => (float)$summary['paid_total'],
+                'outstanding_total' => (float)$summary['outstanding_total'],
+            ];
+        }
+        return $summaries;
     }
 
     public function getFilterOptions(): array {
@@ -361,7 +464,7 @@ class AdmissionFormVoucherService {
             $id = (int)$stmt->insert_id;
             $stmt->close();
 
-            $voucherNo = 'FORM-' . date('y', strtotime($issueDate)) . '-' . str_pad((string)$id, 5, '0', STR_PAD_LEFT);
+            $voucherNo = 'AF-' . str_pad((string)$id, 5, '0', STR_PAD_LEFT);
             $upd = $this->conn->prepare("UPDATE admission_form_vouchers SET voucher_no = ? WHERE id = ? AND institution_id = ?");
             if (!$upd) {
                 throw new RuntimeException($this->conn->error);
@@ -396,7 +499,7 @@ class AdmissionFormVoucherService {
         try {
             $this->conn->begin_transaction();
             $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
-                SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
+                SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, fee_verified = 1, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
             if (!$stmt) {
                 throw new RuntimeException('Unable to update voucher.');
@@ -553,7 +656,7 @@ class AdmissionFormVoucherService {
         return ['status' => 'error', 'message' => 'Voucher could not be deleted.'];
     }
 
-    public function revertPaid(int $id, string $confirmVoucherNo, string $reason, string $userEmail): array {
+    public function revertPaid(int $id, string $confirmVoucherNo, string $reason, string $userEmail, int $actorUserId = 0): array {
         if ($id <= 0) {
             return ['status' => 'error', 'message' => 'Invalid voucher.'];
         }
@@ -593,7 +696,7 @@ class AdmissionFormVoucherService {
         try {
             $upd = $this->conn->prepare("
                 UPDATE admission_form_vouchers
-                SET status = 'unpaid', workflow_status = 'form_issued', paid_amount = 0.00, payment_method = NULL, paid_at = NULL, waitlisted_at = NULL, updated_at = CURRENT_TIMESTAMP
+                SET status = 'unpaid', workflow_status = 'form_issued', paid_amount = 0.00, payment_method = NULL, fee_verified = 0, paid_at = NULL, waitlisted_at = NULL, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND institution_id = ? AND status = 'paid' AND (student_id IS NULL OR student_id = 0)
             ");
             if (!$upd) {
@@ -607,7 +710,21 @@ class AdmissionFormVoucherService {
                 throw new DomainException('Voucher could not be reverted.');
             }
 
-            $accounting = (new DaybookService($this->conn, $this->institutionId))->voidAdmissionFormCollectionVoucher($id, $reason);
+            $actorId = $actorUserId;
+            if ($actorId <= 0 && $userEmail !== '') {
+                $uStmt = $this->conn->prepare("SELECT id FROM users WHERE institution_id = ? AND email = ? LIMIT 1");
+                if ($uStmt) {
+                    $uStmt->bind_param("is", $this->institutionId, $userEmail);
+                    $uStmt->execute();
+                    $uRow = $uStmt->get_result()->fetch_assoc();
+                    $uStmt->close();
+                    if ($uRow) {
+                        $actorId = (int)$uRow['id'];
+                    }
+                }
+            }
+
+            $accounting = (new DaybookService($this->conn, $this->institutionId, $actorId))->voidAdmissionFormCollectionVoucher($id, $reason, false, $actorId);
             if (empty($accounting['success'])) {
                 throw new RuntimeException($accounting['message'] ?? 'Unable to reverse the accounting voucher.');
             }

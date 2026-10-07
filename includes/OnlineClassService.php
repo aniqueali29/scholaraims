@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/StudentNotificationService.php';
 require_once __DIR__ . '/AcademicClassService.php';
+require_once __DIR__ . '/AuditEventService.php';
 
 class OnlineClassService {
     private $conn;
@@ -358,6 +359,28 @@ class OnlineClassService {
                     'online_class', $class_id, $title, date('M j, Y g:i A', $start->getTimestamp()), 'online_classes',
                     $audience, (int)$sess_id
                 );
+                $auditRecorded = (new AuditEventService($this->conn))->record([
+                    'institution_id' => $this->institution_id,
+                    'actor_user_id' => $this->user_id,
+                    'action_code' => 'ONLINE_CLASS_CREATED',
+                    'module' => 'learning',
+                    'target_type' => 'online_class',
+                    'target_id' => (string)$class_id,
+                    'target_label' => $title,
+                    'severity' => 'notice',
+                    'summary' => 'Online class scheduled.',
+                    'metadata' => [
+                        'session_id' => $sess_id,
+                        'class_name' => $class_name,
+                        'section' => $section,
+                        'technology_id' => $tech_id,
+                        'subject_id' => $subject_id,
+                        'class_date' => $class_date,
+                        'start_time' => $start_time,
+                        'duration_minutes' => $duration,
+                    ],
+                ]);
+                if (!$auditRecorded) throw new RuntimeException('Online class could not be scheduled because audit evidence was unavailable.');
                 $this->conn->commit();
             } catch (Throwable $e) {
                 $this->conn->rollback();
@@ -535,6 +558,20 @@ class OnlineClassService {
             $stmt->close();
             if ($deleted > 0) {
                 (new StudentNotificationService($this->conn, $this->institution_id))->deleteBySource('online_class', $id);
+                $auditRecorded = (new AuditEventService($this->conn))->record([
+                    'institution_id' => $this->institution_id,
+                    'actor_user_id' => $this->user_id,
+                    'action_code' => 'ONLINE_CLASS_DELETED',
+                    'module' => 'learning',
+                    'target_type' => 'online_class',
+                    'target_id' => (string)$id,
+                    'severity' => 'warning',
+                    'summary' => 'Online class deleted.',
+                ]);
+                if (!$auditRecorded) {
+                    $this->conn->rollback();
+                    return ['success' => false, 'message' => 'Class could not be deleted because audit evidence was unavailable.'];
+                }
                 $this->conn->commit();
             } else {
                 $this->conn->rollback();

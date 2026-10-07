@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/audit_helpers.php';
+
 class SectionManagementService {
     private mysqli $conn;
     private int $institutionId;
@@ -285,20 +287,9 @@ class SectionManagementService {
                 array_keys($summary),
                 array_values($summary)
             ));
-            $ipAddress = (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
-            $auditStmt = $this->conn->prepare("
-                INSERT INTO admin_logs (institution_id, admin_email, action, details, ip_address)
-                VALUES (?, ?, 'STUDENT_SECTION_BULK_ASSIGN', ?, ?)
-            ");
-            if (!$auditStmt) {
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'STUDENT_SECTION_BULK_ASSIGN', $details)) {
                 throw new RuntimeException('The section update could not be audited.');
             }
-            $auditStmt->bind_param('isss', $this->institutionId, $userEmail, $details, $ipAddress);
-            if (!$auditStmt->execute() || $auditStmt->affected_rows !== 1) {
-                $auditStmt->close();
-                throw new RuntimeException('The section update could not be audited.');
-            }
-            $auditStmt->close();
 
             $this->conn->commit();
             return [

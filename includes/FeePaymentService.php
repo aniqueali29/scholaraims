@@ -269,7 +269,7 @@ class FeePaymentService {
     /**
      * Void Payment
      */
-    public function voidPayment(int $paymentId, string $userEmail): array {
+    public function voidPayment(int $paymentId, string $userEmail, int $actorUserId = 0): array {
         $this->conn->begin_transaction();
         try {
             $p_stmt = $this->conn->prepare("SELECT amount, invoice_id, institution_id, status, recorded_by FROM fee_payments WHERE id = ? AND institution_id = ? FOR UPDATE");
@@ -370,8 +370,21 @@ class FeePaymentService {
             // Automated Daybook hook: reverse/void associated accounting voucher if one was posted
             $daybookNotice = '';
             require_once __DIR__ . '/DaybookService.php';
-            $daybookService = new DaybookService($this->conn, $this->institutionId);
-            $daybookRes = $daybookService->voidFeePaymentVoucher($paymentId, "Voided by {$userEmail}");
+            $actorId = $actorUserId;
+            if ($actorId <= 0 && $userEmail !== '') {
+                $uStmt = $this->conn->prepare("SELECT id FROM users WHERE institution_id = ? AND email = ? LIMIT 1");
+                if ($uStmt) {
+                    $uStmt->bind_param("is", $this->institutionId, $userEmail);
+                    $uStmt->execute();
+                    $uRow = $uStmt->get_result()->fetch_assoc();
+                    $uStmt->close();
+                    if ($uRow) {
+                        $actorId = (int)$uRow['id'];
+                    }
+                }
+            }
+            $daybookService = new DaybookService($this->conn, $this->institutionId, $actorId);
+            $daybookRes = $daybookService->voidFeePaymentVoucher($paymentId, "Voided by {$userEmail}", false, $actorId);
             if (isset($daybookRes['success']) && !$daybookRes['success']) {
                 throw new Exception($daybookRes['message'] ?? 'Failed to void accounting voucher.');
             }

@@ -11,6 +11,8 @@ $checks = [
     strpos($rows, 'id="studentsGrid" data-layout="card"') !== false,
     strpos($script, 'window.setStudentLayout') !== false,
     strpos($script, "localStorage.setItem('scholaraims.students.layout'") !== false,
+    strpos($script, "window.SAUrls.appPath('print-id-cards')") !== false,
+    strpos($script, "['ids', String(studentId)]") !== false,
     strpos($styles, '#studentsGrid.student-list-view .student-card') !== false,
     strpos($styles, '.student-actions { grid-row: 1; }') !== false,
     strpos($styles, 'border-radius: 0;') !== false,

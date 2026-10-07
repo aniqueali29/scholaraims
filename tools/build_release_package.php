@@ -82,7 +82,7 @@ $excludedPatterns = [
     '^student_management\/addons\/scholaraims_addon\.json$',
     '^strix_runs',
     '^scratch',
-    '^playwright-screenshots',
+    '^playwright(?:\/|$)',
     '\.log$',
     '(?:^|\/)(?:\.DS_Store|Thumbs\.db)$',
     '^\.semgrepignore',
@@ -94,8 +94,6 @@ $excludedPatterns = [
     '^tests',
     '^node_modules',
     '^\.env\.e2e',
-    '^playwright-report',
-    '^test-results',
     '^tools\/(?!cli_only\.php$|run_database_migrations\.php$|run_email_queue_worker\.php$|reconcile_uncertain_email\.php$|install_email_queue_scheduler\.ps1$|run_sms_queue_worker\.php$|install_sms_queue_scheduler\.ps1$|install_queue_workers\.sh$)',
 ];
 

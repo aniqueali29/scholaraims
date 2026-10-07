@@ -22,7 +22,7 @@ if (!$can_manage_payroll) {
     die("Access Denied: Insufficient permissions for Payroll & EOBI management.");
 }
 
-$payrollService = new PayrollService($conn);
+$payrollService = new PayrollService($conn, (int)($_SESSION['user_id'] ?? 0));
 
 // Fetch data for view presentation via service layer
 $eobi_slabs = $payrollService->getEobiSlabs($institution_id);

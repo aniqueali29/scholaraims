@@ -1213,7 +1213,7 @@ class StudentCredentialService {
     /**
      * Update user password for student portal self-service
      */
-    public function updatePortalPassword(int $userId, string $newPassword): bool {
+    public function updatePortalPassword(int $userId, string $newPassword, ?int $studentId = null): bool {
         if ($userId <= 0 || $newPassword === '') return false;
         $hashed = password_hash($newPassword, PASSWORD_DEFAULT);
         $stmt = $this->conn->prepare("UPDATE users SET password = ?, force_password_change = 0, last_password_change = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ?");
@@ -1221,6 +1221,29 @@ class StudentCredentialService {
         $stmt->bind_param("sii", $hashed, $userId, $this->institutionId);
         $success = $stmt->execute() && ($stmt->affected_rows === 1);
         $stmt->close();
+        if ($success) {
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($this->conn))->record([
+                'institution_id' => $this->institutionId,
+                'actor_category' => 'student',
+                'actor_user_id' => $userId,
+                'actor_student_id' => $studentId,
+                'action_code' => 'STUDENT_PASSWORD_CHANGED',
+                'module' => 'student',
+                'target_type' => 'user',
+                'target_id' => (string)$userId,
+                'target_label' => 'Student User #' . $userId,
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'student_activity',
+                'summary' => "Student updated portal password",
+                'details' => "Student self-service portal password updated successfully for user ID {$userId}.",
+                'metadata' => [
+                    'user_id' => $userId,
+                    'student_id' => $studentId,
+                ],
+            ]);
+        }
         return $success;
     }
 }

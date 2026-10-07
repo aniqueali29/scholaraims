@@ -315,6 +315,13 @@
                                                  <i class="fas fa-file-csv me-2 text-success"></i>Export CSV
                                              </a>
                                          </li>
+                                         <?php if (!empty($can_export_student_id_card)): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item js-btn-export-id-card" data-student-id="<?php echo (int)$student['id']; ?>">
+                                                 <i class="fas fa-id-card me-2 text-primary"></i>ID Card
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
                                           <?php if (!empty($can_access_admission_form) && in_array(($student['status'] ?? 'active'), ['pending_confirmation', 'active'], true)): ?>
                                           <li>
                                               <a href="<?php echo htmlspecialchars($uniformFormUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" class="dropdown-item">

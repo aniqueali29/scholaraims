@@ -156,8 +156,6 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <option value="Half" <?php echo ($concession_filter ?? '') === 'Half' ? 'selected' : ''; ?>>Half Freeship</option>
                     <option value="Quarter" <?php echo ($concession_filter ?? '') === 'Quarter' ? 'selected' : ''; ?>>Quarter Freeship</option>
                     <option value="Full" <?php echo ($concession_filter ?? '') === 'Full' ? 'selected' : ''; ?>>Full Freeship</option>
-                    <option value="Re-Adm" <?php echo ($concession_filter ?? '') === 'Re-Adm' ? 'selected' : ''; ?>>Re-Admission</option>
-                    <option value="Custom/Legacy" <?php echo ($concession_filter ?? '') === 'Custom/Legacy' ? 'selected' : ''; ?>>Custom / Legacy</option>
                     <option value="None" <?php echo ($concession_filter ?? '') === 'None' ? 'selected' : ''; ?>>No Concession</option>
                 </select>
 

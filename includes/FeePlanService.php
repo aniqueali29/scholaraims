@@ -248,17 +248,6 @@ class FeePlanService {
             $appliesClass = null;
         }
 
-        if ($shortCode !== null) {
-            $codeCheck = $this->conn->prepare("SELECT id FROM fee_plans WHERE institution_id = ? AND short_code = ? AND id <> ? LIMIT 1");
-            $codeCheck->bind_param("isi", $this->institutionId, $shortCode, $planId);
-            $codeCheck->execute();
-            $codeTaken = $codeCheck->get_result()->num_rows > 0;
-            $codeCheck->close();
-            if ($codeTaken) {
-                return ['status' => 'error', 'message' => 'Fee plan short code already exists for this institution.'];
-            }
-        }
-
         foreach ($itemLabels as $i => $label) {
             $label = trim($label);
             if (empty($label)) continue;
@@ -325,6 +314,58 @@ class FeePlanService {
             }
         }
 
+        $submittedPlan = [
+            'name' => $name,
+            'short_code' => $shortCode,
+            'plan_type' => $planType,
+            'description' => $description,
+            'applies_to_class' => $appliesClass,
+            'department_id' => $deptId,
+            'technology_id' => $techId,
+            'session_id' => $planSessionId,
+        ];
+        $submittedItems = [];
+        foreach ($itemLabels as $i => $label) {
+            $label = trim((string)$label);
+            if ($label === '') continue;
+            $headId = trim((string)($feeHeadIds[$i] ?? ''));
+            $installmentNo = trim((string)($installmentNos[$i] ?? ''));
+            $academicYearNo = trim((string)($academicYearNos[$i] ?? ''));
+            $submittedItems[] = [
+                'fee_head_id' => $headId === '' ? null : (int)$headId,
+                'label' => $label,
+                'amount' => number_format((float)($itemAmounts[$i] ?? 0), 2, '.', ''),
+                'installment_no' => $installmentNo === '' ? null : (int)$installmentNo,
+                'academic_year_no' => $academicYearNo === '' ? null : (int)$academicYearNo,
+                'notes' => trim((string)($itemNotes[$i] ?? '')),
+                'is_mandatory' => isset($itemMandatory[$i]) ? 1 : 0,
+            ];
+        }
+        if ($planId > 0 && $this->planMatchesSubmission($planId, $submittedPlan, $submittedItems)) {
+            return ['status' => 'success', 'message' => 'No changes were made to the fee package.', 'unchanged' => true];
+        }
+        $rewriteItems = $planId === 0 || !$this->planItemsMatchSubmission($planId, $submittedItems);
+
+        $shortCodeChanged = $shortCode !== null;
+        if ($planId > 0 && $shortCode !== null) {
+            $currentCodeStmt = $this->conn->prepare("SELECT short_code FROM fee_plans WHERE id = ? AND institution_id = ? LIMIT 1");
+            $currentCodeStmt->bind_param("ii", $planId, $this->institutionId);
+            $currentCodeStmt->execute();
+            $currentCode = $currentCodeStmt->get_result()->fetch_assoc();
+            $currentCodeStmt->close();
+            $shortCodeChanged = !$currentCode || (string)($currentCode['short_code'] ?? '') !== $shortCode;
+        }
+        if ($shortCodeChanged) {
+            $codeCheck = $this->conn->prepare("SELECT id FROM fee_plans WHERE institution_id = ? AND short_code = ? AND id <> ? LIMIT 1");
+            $codeCheck->bind_param("isi", $this->institutionId, $shortCode, $planId);
+            $codeCheck->execute();
+            $codeTaken = $codeCheck->get_result()->num_rows > 0;
+            $codeCheck->close();
+            if ($codeTaken) {
+                return ['status' => 'error', 'message' => 'Fee plan short code already exists for this institution.'];
+            }
+        }
+
         $this->conn->begin_transaction();
         try {
             if ($planId > 0) {
@@ -339,7 +380,7 @@ class FeePlanService {
                 $usage->execute();
                 $invoiceCount = (int)($usage->get_result()->fetch_assoc()['c'] ?? 0);
                 $usage->close();
-                if ($invoiceCount > 0) {
+                if ($invoiceCount > 0 && $rewriteItems) {
                     throw new Exception("This fee package already has invoices. Clone it for changes or deactivate it instead.");
                 }
 
@@ -352,7 +393,7 @@ class FeePlanService {
                     $assignmentCount = (int)($assignmentStmt->get_result()->fetch_assoc()['c'] ?? 0);
                     $assignmentStmt->close();
                 }
-                if ($assignmentCount > 0) {
+                if ($assignmentCount > 0 && $rewriteItems) {
                     throw new Exception("This fee package already has active student assignments. Clone it for changes or deactivate it instead.");
                 }
 
@@ -361,10 +402,12 @@ class FeePlanService {
                 $upd->execute();
                 $upd->close();
 
-                $del = $this->conn->prepare("DELETE FROM fee_plan_items WHERE plan_id = ?");
-                $del->bind_param("i", $planId);
-                $del->execute();
-                $del->close();
+                if ($rewriteItems) {
+                    $del = $this->conn->prepare("DELETE FROM fee_plan_items WHERE plan_id = ?");
+                    $del->bind_param("i", $planId);
+                    $del->execute();
+                    $del->close();
+                }
                 $log_action = "FEE_PLAN_UPDATE";
                 $log_msg = "Updated fee package: $name (ID: $planId)";
             } else {
@@ -377,9 +420,11 @@ class FeePlanService {
                 $log_msg = "Created fee package: $name (ID: $planId)";
             }
 
-            $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $valid_items = 0;
-            foreach ($itemLabels as $i => $label) {
+            $valid_items = count($submittedItems);
+            if ($rewriteItems) {
+                $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $valid_items = 0;
+                foreach ($itemLabels as $i => $label) {
                 $label = trim($label);
                 if (empty($label)) continue;
                 $amt = floatval($itemAmounts[$i] ?? 0);
@@ -407,20 +452,23 @@ class FeePlanService {
                 $inst_no = ($rawInst !== '' && ctype_digit($rawInst)) ? intval($rawInst) : null;
                 $rawAy = isset($academicYearNos[$i]) ? trim((string)$academicYearNos[$i]) : '';
                 $acad_yr = ($rawAy !== '' && ctype_digit($rawAy)) ? intval($rawAy) : null;
-                $skip_dir = !empty($skipForDirectEntry[$i]) ? 1 : 0;
+                // Direct 2nd Year follows the same fee package as Regular admission.
+                // Keep the legacy column at zero for schema compatibility.
+                $skip_dir = 0;
                 $note = trim($itemNotes[$i] ?? '');
                 $mand = isset($itemMandatory[$i]) ? 1 : 0;
                 $ins_item->bind_param("iisdiiisii", $planId, $fee_head_id, $label, $amt, $inst_no, $acad_yr, $skip_dir, $note, $mand, $i);
-                $ins_item->execute();
-                $valid_items++;
-            }
-            $ins_item->close();
-            if ($valid_items === 0) throw new Exception("No valid fee items were provided.");
+                    $ins_item->execute();
+                    $valid_items++;
+                }
+                $ins_item->close();
+                if ($valid_items === 0) throw new Exception("No valid fee items were provided.");
 
-            $sum_stmt = $this->conn->prepare("UPDATE fee_plans SET total_amount = (SELECT COALESCE(SUM(amount), 0) FROM fee_plan_items WHERE plan_id = ?) WHERE id = ? AND institution_id = ?");
-            $sum_stmt->bind_param("iii", $planId, $planId, $this->institutionId);
-            $sum_stmt->execute();
-            $sum_stmt->close();
+                $sum_stmt = $this->conn->prepare("UPDATE fee_plans SET total_amount = (SELECT COALESCE(SUM(amount), 0) FROM fee_plan_items WHERE plan_id = ?) WHERE id = ? AND institution_id = ?");
+                $sum_stmt->bind_param("iii", $planId, $planId, $this->institutionId);
+                $sum_stmt->execute();
+                $sum_stmt->close();
+            }
 
             $this->conn->commit();
             logAdminAction($this->conn, $this->institutionId, $userEmail, $log_action, $log_msg . " | Items: $valid_items");
@@ -429,6 +477,51 @@ class FeePlanService {
             $this->conn->rollback();
             return ['status' => 'error', 'message' => $e->getMessage()];
         }
+    }
+
+    private function planMatchesSubmission(int $planId, array $submittedPlan, array $submittedItems): bool {
+        $stmt = $this->conn->prepare("SELECT name, short_code, plan_type, description, applies_to_class, department_id, technology_id, session_id FROM fee_plans WHERE id = ? AND institution_id = ? LIMIT 1");
+        if (!$stmt) return false;
+        $stmt->bind_param('ii', $planId, $this->institutionId);
+        $stmt->execute();
+        $storedPlan = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$storedPlan) return false;
+
+        foreach (['department_id', 'technology_id', 'session_id'] as $key) {
+            $storedPlan[$key] = $storedPlan[$key] === null ? null : (int)$storedPlan[$key];
+        }
+        foreach (['name', 'plan_type', 'description'] as $key) {
+            $storedPlan[$key] = (string)($storedPlan[$key] ?? '');
+        }
+        foreach (['short_code', 'applies_to_class'] as $key) {
+            $storedPlan[$key] = ($storedPlan[$key] ?? '') === '' ? null : (string)$storedPlan[$key];
+        }
+
+        return $storedPlan === $submittedPlan && $this->planItemsMatchSubmission($planId, $submittedItems);
+    }
+
+    private function planItemsMatchSubmission(int $planId, array $submittedItems): bool {
+        $itemsStmt = $this->conn->prepare("SELECT pi.fee_head_id, pi.label, pi.amount, pi.installment_no, pi.academic_year_no, pi.notes, pi.is_mandatory FROM fee_plan_items pi JOIN fee_plans fp ON fp.id = pi.plan_id WHERE pi.plan_id = ? AND fp.institution_id = ? ORDER BY pi.sort_order, pi.id");
+        if (!$itemsStmt) return false;
+        $itemsStmt->bind_param('ii', $planId, $this->institutionId);
+        $itemsStmt->execute();
+        $storedItems = [];
+        $result = $itemsStmt->get_result();
+        while ($item = $result->fetch_assoc()) {
+            $storedItems[] = [
+                'fee_head_id' => $item['fee_head_id'] === null ? null : (int)$item['fee_head_id'],
+                'label' => trim((string)$item['label']),
+                'amount' => number_format((float)$item['amount'], 2, '.', ''),
+                'installment_no' => $item['installment_no'] === null ? null : (int)$item['installment_no'],
+                'academic_year_no' => $item['academic_year_no'] === null ? null : (int)$item['academic_year_no'],
+                'notes' => trim((string)($item['notes'] ?? '')),
+                'is_mandatory' => (int)$item['is_mandatory'],
+            ];
+        }
+        $itemsStmt->close();
+
+        return $storedItems === $submittedItems;
     }
 
     /**
@@ -516,14 +609,15 @@ class FeePlanService {
             $new_plan_id = $this->conn->insert_id;
             $ins->close();
 
-            $items_stmt = $this->conn->prepare("SELECT fee_head_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order FROM fee_plan_items WHERE plan_id = ?");
+            $items_stmt = $this->conn->prepare("SELECT fee_head_id, label, amount, installment_no, academic_year_no, notes, is_mandatory, sort_order FROM fee_plan_items WHERE plan_id = ?");
             $items_stmt->bind_param("i", $sourceId);
             $items_stmt->execute();
             $items_res = $items_stmt->get_result();
 
             $ins_item = $this->conn->prepare("INSERT INTO fee_plan_items (plan_id, fee_head_id, label, amount, installment_no, academic_year_no, skip_for_direct_entry, notes, is_mandatory, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             while ($item = $items_res->fetch_assoc()) {
-                $ins_item->bind_param("iisdiiisii", $new_plan_id, $item['fee_head_id'], $item['label'], $item['amount'], $item['installment_no'], $item['academic_year_no'], $item['skip_for_direct_entry'], $item['notes'], $item['is_mandatory'], $item['sort_order']);
+                $skipDirectEntry = 0;
+                $ins_item->bind_param("iisdiiisii", $new_plan_id, $item['fee_head_id'], $item['label'], $item['amount'], $item['installment_no'], $item['academic_year_no'], $skipDirectEntry, $item['notes'], $item['is_mandatory'], $item['sort_order']);
                 $ins_item->execute();
             }
             $items_stmt->close();
@@ -556,18 +650,8 @@ class FeePlanService {
             return ['status' => 'error', 'message' => 'Plan not found'];
         }
 
-        $is_direct_entry = false;
-        if ($studentId && $studentId > 0) {
-            $adm_stmt = $this->conn->prepare("SELECT admission_type FROM students WHERE id = ? AND institution_id = ?");
-            $adm_stmt->bind_param("ii", $studentId, $this->institutionId);
-            $adm_stmt->execute();
-            $adm_res = $adm_stmt->get_result()->fetch_assoc();
-            $adm_stmt->close();
-            $is_direct_entry = (($adm_res['admission_type'] ?? '') === 'direct_2nd_year');
-        }
-
         $items = [];
-        $i_stmt = $this->conn->prepare("SELECT pi.id, pi.label, pi.amount, pi.skip_for_direct_entry
+        $i_stmt = $this->conn->prepare("SELECT pi.id, pi.label, pi.amount
                                         FROM fee_plan_items pi
                                         JOIN fee_plans fp ON pi.plan_id = fp.id
                                         WHERE pi.plan_id = ? AND fp.institution_id = ?
@@ -576,17 +660,9 @@ class FeePlanService {
         $i_stmt->execute();
         $res = $i_stmt->get_result();
         while ($row = $res->fetch_assoc()) {
-            if ($is_direct_entry && !empty($row['skip_for_direct_entry'])) {
-                continue;
-            }
-            unset($row['skip_for_direct_entry']);
             $items[] = $row;
         }
         $i_stmt->close();
-
-        if ($is_direct_entry) {
-            $plan['total_amount'] = (string)round((float)array_sum(array_column($items, 'amount')), 2);
-        }
 
         return ['status' => 'success', 'plan' => $plan, 'items' => $items];
     }

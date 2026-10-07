@@ -18,6 +18,7 @@ requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'mes
 
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/StudentCredentialService.php');
+require_once(__DIR__ . '/../includes/AuditEventService.php');
 
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
@@ -403,6 +404,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         }
 
         if (!empty($_POST['download_csv']) && ($res['status'] ?? '') === 'success' && !empty($res['csv'])) {
+            $exportCount = (int)($res['count'] ?? count($res['slips'] ?? []));
+            $auditService = new AuditEventService($conn);
+            $auditService->record([
+                'institution_id' => $institution_id,
+                'actor_user_id' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+                'actor_email' => $admin_email,
+                'action_code' => 'STUDENT_CREDENTIALS_EXPORTED',
+                'module' => 'students',
+                'target_type' => 'students',
+                'target_id' => (string)$exportCount,
+                'outcome' => 'success',
+                'severity' => 'warning',
+                'retention_class' => 'critical',
+                'summary' => "Exported student credentials CSV for {$exportCount} students",
+                'metadata' => [
+                    'count' => $exportCount,
+                ],
+            ]);
             while (ob_get_level()) ob_end_clean();
             $filename = 'Student_Credentials_' . date('Y-m-d_His') . '.csv';
             header('Content-Type: text/csv; charset=utf-8');

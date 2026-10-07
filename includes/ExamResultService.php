@@ -1,4 +1,6 @@
 <?php
+
+require_once __DIR__ . '/AuditEventService.php';
 /**
  * ScholarAIMS - Examination Results & Sessional Marks Domain Service
  *
@@ -96,7 +98,7 @@ class ExamResultService {
         }
 
         // 3. Resolve policy
-        $policyService = new ExamPolicyService($this->conn, $this->institutionId);
+        $policyService = new ExamPolicyService($this->conn, $this->institutionId, (int)($userId ?? 0));
         $policy = null;
         if ($policyId > 0) {
             $policy = $policyService->getPolicyById($policyId);
@@ -232,7 +234,7 @@ class ExamResultService {
         }
 
         // 2. Resolve policy
-        $policyService = new ExamPolicyService($this->conn, $this->institutionId);
+        $policyService = new ExamPolicyService($this->conn, $this->institutionId, (int)($userId ?? 0));
         $policy = null;
         if ($policyId > 0) {
             $policy = $policyService->getPolicyById($policyId);
@@ -406,6 +408,25 @@ class ExamResultService {
             }
             $stmt->close();
 
+            $auditRecorded = (new AuditEventService($this->conn))->record([
+                'institution_id' => $this->institutionId,
+                'actor_user_id' => (int)($userId ?? 0),
+                'action_code' => 'EXAM_RESULTS_SAVED',
+                'module' => 'examination',
+                'target_type' => 'subject_results',
+                'target_id' => $sessionId . ':' . $subjectId,
+                'target_label' => (string)$subject['subject_name'],
+                'severity' => 'notice',
+                'summary' => 'Examination results saved.',
+                'metadata' => [
+                    'academic_session_id' => $sessionId,
+                    'subject_id' => $subjectId,
+                    'policy_id' => $resolvedPolicyId,
+                    'submitted_count' => count($entries),
+                    'saved_count' => $savedCount,
+                ],
+            ]);
+            if (!$auditRecorded) throw new RuntimeException('Results were not saved because audit evidence was unavailable.');
             $this->conn->commit();
             return ['success' => true, 'updated_count' => $savedCount];
         } catch (Throwable $e) {
@@ -476,7 +497,7 @@ class ExamResultService {
     /**
      * Update individual result status (e.g. withhold or mark absent)
      */
-    public function setResultStatus(int $resultId, string $status, ?string $reason = null): array {
+    public function setResultStatus(int $resultId, string $status, ?string $reason = null, ?int $userId = null): array {
         $allowed = ['not_entered', 'pass', 'fail', 'grace', 'absent', 'withheld'];
         if (!in_array($status, $allowed, true)) {
             return ['success' => false, 'message' => 'Invalid status value.'];
@@ -485,6 +506,7 @@ class ExamResultService {
         $isAbsent = ($status === 'absent') ? 1 : 0;
         $isWithheld = ($status === 'withheld') ? 1 : 0;
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("UPDATE examination_results SET status = ?, is_absent = ?, is_withheld = ?, withheld_reason = ? WHERE id = ? AND institution_id = ?");
         $stmt->bind_param('siisii', $status, $isAbsent, $isWithheld, $reason, $resultId, $this->institutionId);
         $stmt->execute();
@@ -492,8 +514,26 @@ class ExamResultService {
         $stmt->close();
 
         if ($affected <= 0) {
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Record not found or already in specified status.'];
         }
+
+        $auditRecorded = (new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => (int)($userId ?? 0),
+            'action_code' => 'EXAM_RESULT_STATUS_UPDATED',
+            'module' => 'examination',
+            'target_type' => 'examination_result',
+            'target_id' => (string)$resultId,
+            'severity' => in_array($status, ['withheld', 'absent'], true) ? 'warning' : 'notice',
+            'summary' => 'Examination result status updated.',
+            'metadata' => ['status' => $status, 'reason_supplied' => $reason !== null && trim($reason) !== ''],
+        ]);
+        if (!$auditRecorded) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => 'Status was not changed because audit evidence was unavailable.'];
+        }
+        $this->conn->commit();
 
         return ['success' => true];
     }
@@ -550,15 +590,74 @@ class ExamResultService {
     }
 
     /**
+     * Record access to an exported examination gazette after its roster is authorized.
+     */
+    public function recordExport(int $sessionId, int $subjectId, ?int $policyId, int $rowCount, ?int $userId = null): bool {
+        $stmt = $this->conn->prepare(
+            'SELECT s.subject_name
+             FROM subjects s
+             INNER JOIN academic_sessions a ON a.id = ? AND a.institution_id = s.institution_id
+             WHERE s.id = ? AND s.institution_id = ?
+             LIMIT 1'
+        );
+        if (!$stmt) return false;
+        $stmt->bind_param('iii', $sessionId, $subjectId, $this->institutionId);
+        $stmt->execute();
+        $subject = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$subject) return false;
+
+        return (new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => (int)($userId ?? 0),
+            'action_code' => 'EXAM_RESULTS_EXPORTED',
+            'module' => 'examination',
+            'target_type' => 'subject_results',
+            'target_id' => $sessionId . ':' . $subjectId,
+            'target_label' => (string)$subject['subject_name'],
+            'severity' => 'notice',
+            'summary' => 'Examination results exported.',
+            'metadata' => [
+                'academic_session_id' => $sessionId,
+                'subject_id' => $subjectId,
+                'policy_id' => $policyId,
+                'row_count' => max(0, $rowCount),
+                'format' => 'csv',
+            ],
+        ]);
+    }
+
+    /**
      * Delete an examination result record
      */
-    public function deleteResult(int $resultId): array {
+    public function deleteResult(int $resultId, ?int $userId = null): array {
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("DELETE FROM examination_results WHERE id = ? AND institution_id = ?");
         $stmt->bind_param('ii', $resultId, $this->institutionId);
         $stmt->execute();
         $affected = $stmt->affected_rows;
         $stmt->close();
 
-        return ['success' => $affected > 0];
+        if ($affected <= 0) {
+            $this->conn->rollback();
+            return ['success' => false];
+        }
+        $auditRecorded = (new AuditEventService($this->conn))->record([
+            'institution_id' => $this->institutionId,
+            'actor_user_id' => (int)($userId ?? 0),
+            'action_code' => 'EXAM_RESULT_DELETED',
+            'module' => 'examination',
+            'target_type' => 'examination_result',
+            'target_id' => (string)$resultId,
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'summary' => 'Examination result deleted.',
+        ]);
+        if (!$auditRecorded) {
+            $this->conn->rollback();
+            return ['success' => false, 'message' => 'Result was not deleted because audit evidence was unavailable.'];
+        }
+        $this->conn->commit();
+        return ['success' => true];
     }
 }

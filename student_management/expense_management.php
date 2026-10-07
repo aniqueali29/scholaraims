@@ -17,6 +17,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/url_helpers.php');
 require_once('../includes/FeeService.php');
 require_once('../includes/ExpenseService.php');
+require_once('../includes/AuditEventService.php');
 
 // Canonical Clean URL Enforcement
 enforceCleanAppRoute('expense_management.php');
@@ -162,6 +163,25 @@ $action = trim($_GET['action'] ?? '');
 
 // Handle CSV export request
 if (in_array($action, ['export_csv', 'export'], true)) {
+    $auditService = new AuditEventService($conn);
+    $auditService->record([
+        'institution_id' => $institution_id,
+        'actor_user_id' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+        'actor_email' => (string)($_SESSION['email'] ?? ''),
+        'action_code' => 'EXPENSES_EXPORTED',
+        'module' => 'finance',
+        'target_type' => 'expenses',
+        'outcome' => 'success',
+        'severity' => 'notice',
+        'retention_class' => 'critical',
+        'summary' => 'Exported expense records CSV',
+        'metadata' => [
+            'filter' => $filter_preset,
+            'start_date' => $custom_start ?: null,
+            'end_date' => $custom_end ?: null,
+            'category' => $category_filter ?: null,
+        ],
+    ]);
     $feeService->exportExpensesCsv([
         'filter'     => $filter_preset,
         'start_date' => $custom_start,

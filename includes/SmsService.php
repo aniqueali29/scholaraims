@@ -561,10 +561,8 @@ class SmsService {
         string $channel,
         string $actorEmail
     ): array {
-        $result = MessagingQueueService::clearSuppression($conn, $institutionId, $phone, $channel);
+        $result = MessagingQueueService::clearSuppression($conn, $institutionId, $phone, $channel, $actorEmail);
         if (!empty($result['success'])) {
-            $normalized = MessagingQueueService::normalizePhoneForInstitution($conn, $institutionId, $phone);
-            logAdminAction($conn, $institutionId, $actorEmail, 'MESSAGE_SUPPRESSION_CLEARED', "Cleared {$channel} suppression for {$normalized}");
             $result['message'] = 'Recipient suppression cleared.';
         }
         return $result;

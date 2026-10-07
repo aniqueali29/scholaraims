@@ -92,6 +92,14 @@ try {
     $check->close();
     assertAuthMailScope(password_verify($newPassword, $rows[$userId] ?? ''), 'Target account must receive the new password.');
     assertAuthMailScope(password_verify($oldPassword, $rows[$decoyId] ?? ''), 'Another account must remain unchanged.');
+    $stmt = $conn->prepare("SELECT COUNT(*) AS total FROM authentication_events
+                            WHERE institution_id = ? AND user_id = ? AND event_type = 'password_reset_completed'
+                              AND outcome = 'success' AND reason_code = 'password_updated'");
+    $stmt->bind_param('ii', $institutionId, $userId);
+    $stmt->execute();
+    $resetEvent = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    assertAuthMailScope((int)($resetEvent['total'] ?? 0) === 1, 'Successful password reset must create one canonical authentication event.');
 
     $service->clearPasswordResetState();
     $service->requestPasswordResetOTP('missing_' . $userEmail);
@@ -150,6 +158,14 @@ try {
     $secureTokenRow = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     assertAuthMailScope(!empty($secureTokenRow['used_at']), 'Successful verification must consume the hashed token atomically.');
+    $stmt = $conn->prepare("SELECT COUNT(*) AS total FROM authentication_events
+                            WHERE institution_id = ? AND user_id IN (?, ?) AND event_type = 'email_verification'
+                              AND outcome = 'success' AND reason_code = 'email_verified'");
+    $stmt->bind_param('iii', $institutionId, $userId, $decoyId);
+    $stmt->execute();
+    $verificationEvents = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    assertAuthMailScope((int)($verificationEvents['total'] ?? 0) === 2, 'Legacy and secure email verification paths must create canonical success events.');
 
     $expiredVerifyToken = bin2hex(random_bytes(32));
     $expiredVerifyHash = hash('sha256', $expiredVerifyToken);
@@ -174,7 +190,15 @@ try {
 
     echo "Authentication email tenant-scope checks passed.\n";
 } finally {
+    $stmt = $conn->prepare('DELETE FROM authentication_events WHERE institution_id IS NULL AND ip_address = ?');
+    $stmt->bind_param('s', $_SERVER['REMOTE_ADDR']);
+    $stmt->execute();
+    $stmt->close();
     if ($institutionId > 0) {
+        $stmt = $conn->prepare('DELETE FROM authentication_events WHERE institution_id = ?');
+        $stmt->bind_param('i', $institutionId);
+        $stmt->execute();
+        $stmt->close();
         $stmt = $conn->prepare('DELETE FROM email_logs WHERE institution_id = ?');
         $stmt->bind_param('i', $institutionId);
         $stmt->execute();

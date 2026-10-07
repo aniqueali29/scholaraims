@@ -19,6 +19,15 @@ if (!$institution) {
 $institutionId = (int)$institution['id'];
 $prefix = 'DEV_TEST_LOC_' . strtoupper(bin2hex(random_bytes(4)));
 $service = new StudentLocationService($conn, $institutionId);
+$sidebar = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php');
+$admissionModal = file_get_contents(__DIR__ . '/../student_management/views/students/modals/edit_student_modal.php');
+
+$assert(!str_contains($sidebar, '>Locations<'), 'Locations is not exposed as an Admission sidebar item');
+$assert(
+    str_contains($admissionModal, 'href="admission-locations"')
+        && str_contains($admissionModal, 'Add more locations from here'),
+    'Admission details provide a direct link beneath Domicile Location'
+);
 
 try {
     $created = $service->create([

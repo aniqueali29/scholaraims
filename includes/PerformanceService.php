@@ -22,7 +22,7 @@ class PerformanceService {
             return self::$tableExistsCache[$table];
         }
 
-        $stmt = $conn->prepare("SHOW TABLES LIKE ?");
+        $stmt = $conn->prepare("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1");
         if (!$stmt) {
             return self::$tableExistsCache[$table] = false;
         }
@@ -622,11 +622,39 @@ class PerformanceService {
             $fee_stmt->close();
         }
 
-        // 10. Strongest & Weakest Subjects
+        // 10. Concession approval record for the current admission/session.
+        $concession_approval = null;
+        if (self::tableExists($conn, 'fee_exemptions')) {
+            $approval_stmt = $conn->prepare("SELECT fe.requested_concession_type, fe.status, fe.reason,
+                    fe.authority_reference, fe.external_reference, fe.requested_at, fe.approved_at,
+                    fe.rejected_at, fe.rejection_reason, ru.name AS requested_by_name,
+                    au.name AS approved_by_name, ju.name AS rejected_by_name,
+                    (SELECT GROUP_CONCAT(u.name ORDER BY u.name SEPARATOR ', ')
+                     FROM fee_exemption_assignees fea
+                     INNER JOIN users u ON u.id = fea.approver_user_id AND u.institution_id = fea.institution_id
+                     WHERE fea.exemption_id = fe.id AND fea.institution_id = fe.institution_id
+                    ) AS assigned_approver_names
+                FROM fee_exemptions fe
+                LEFT JOIN users ru ON ru.id = fe.requested_by_user_id AND ru.institution_id = fe.institution_id
+                LEFT JOIN users au ON au.id = fe.approved_by_user_id AND au.institution_id = fe.institution_id
+                LEFT JOIN users ju ON ju.id = fe.rejected_by_user_id AND ju.institution_id = fe.institution_id
+                WHERE fe.institution_id = ? AND fe.student_id = ? AND fe.session_id = ?
+                ORDER BY (fe.admission_id = ?) DESC, fe.id DESC
+                LIMIT 1");
+            if ($approval_stmt) {
+                $admission_id = (int)($student['admission_id'] ?? 0);
+                $approval_stmt->bind_param('iiii', $institution_id, $student_id, $student_session, $admission_id);
+                $approval_stmt->execute();
+                $concession_approval = $approval_stmt->get_result()->fetch_assoc() ?: null;
+                $approval_stmt->close();
+            }
+        }
+
+        // 11. Strongest & Weakest Subjects
         $strongest_subject = empty($subject_perf) ? null : $subject_perf[0];
         $weakest_subject = empty($subject_perf) ? null : end($subject_perf);
 
-        // 11. Performance Trend Data
+        // 12. Performance Trend Data
         $trend_labels = [];
         $trend_data = [];
         $trend_names = [];
@@ -647,7 +675,7 @@ class PerformanceService {
             $t_stmt->close();
         }
 
-        // 12. Student Attachments from Registration Submission
+        // 13. Student Attachments from Registration Submission
         $attachments = [];
         $submission_id = 0;
         $sub_stmt = null;
@@ -706,6 +734,7 @@ class PerformanceService {
             'class_rank'              => $class_rank,
             'total_students_in_class' => $total_students_in_class,
             'fee_summary'             => $fee_summary,
+            'concession_approval'     => $concession_approval,
             'strongest_subject'       => $strongest_subject,
             'weakest_subject'         => $weakest_subject,
             'trend_labels'            => $trend_labels,

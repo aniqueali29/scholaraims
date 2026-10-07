@@ -401,6 +401,14 @@ try {
     // ----------------------------------------------------------------------
     echo "\n--- 9. Item-Level Discount Allocation & Remainder Handling ---\n";
     // Create a student for Inst A
+    $cStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, 'DAE-1', NULL, 1, 1)");
+    $cStmt->bind_param('i', $instIdA);
+    $cStmt->execute();
+    $cStmt->close();
+    $secStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, 'DAE-1', 'A', 1)");
+    $secStmt->bind_param('i', $instIdA);
+    $secStmt->execute();
+    $secStmt->close();
     $roll = "DEV_TEST_STU_{$suffix}";
     $conn->query("INSERT INTO students (institution_id, roll_no, name, gender, class_name, section, status) VALUES ({$instIdA}, '{$roll}', 'Test Concession Student', 'Male', 'DAE-1', 'A', 'active')");
     $testStudentId = (int)$conn->insert_id;

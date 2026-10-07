@@ -11,6 +11,7 @@ require_once('../../connection/db_config.php');
 require_once('../../includes/app_context.php');
 require_once('../../includes/StaffProfileService.php');
 require_once('../../includes/StaffService.php');
+require_once('../../includes/AuditEventService.php');
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
 
@@ -97,6 +98,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'expor
         die('<div class="alert alert-danger">Security Verification Failed (CSRF). Export denied.</div>');
     }
 
+    $auditService = new AuditEventService($conn);
+    $auditService->record([
+        'institution_id' => $institution_id,
+        'actor_user_id' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+        'actor_email' => (string)($_SESSION['email'] ?? ''),
+        'action_code' => 'STAFF_DOSSIER_EXPORTED',
+        'module' => 'staff',
+        'target_type' => 'staff',
+        'target_id' => (string)$staff['id'],
+        'target_label' => $staff['name'],
+        'outcome' => 'success',
+        'severity' => 'notice',
+        'retention_class' => 'critical',
+        'summary' => "Exported full HR dossier for staff: {$staff['name']} (ID: {$staff['id']})",
+        'metadata' => [
+            'staff_id' => (int)$staff['id'],
+            'staff_name' => $staff['name'],
+            'staff_role' => $staff['role'] ?? null,
+        ],
+    ]);
     if (function_exists('logAdminAction')) {
         logAdminAction($conn, $institution_id, $_SESSION['email'], "HR_DOSSIER_EXPORT", "Exported full HR record for: " . $staff['name'] . " (ID: " . $staff['id'] . ")");
     }

@@ -181,6 +181,7 @@ $total_structures = count($structures ?? []);
         const primaryBtn = document.getElementById('structuresPrimaryBtn');
         const plansToggle = document.getElementById('feePlansLayoutToggle');
         if (primaryBtn) {
+            primaryBtn.classList.remove('d-none');
             if (subview === 'scholarships') {
                 primaryBtn.dataset.feesAction = 'open-concession-modal';
                 delete primaryBtn.dataset.defaultPlanType;
@@ -389,9 +390,6 @@ $total_structures = count($structures ?? []);
                                                                         <td class="py-2">
                                                                             <?php if (!$item['is_mandatory']): ?>
                                                                                 <span class="badge bg-light text-muted border rounded-pill px-2 py-0.5" style="font-size:0.68rem;">Optional</span>
-                                                                            <?php endif; ?>
-                                                                            <?php if (!empty($item['skip_for_direct_entry'])): ?>
-                                                                                <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-10 rounded-pill px-2 py-0.5 ms-1" style="font-size:0.68rem;">Direct Skip</span>
                                                                             <?php endif; ?>
                                                                         </td>
                                                                         <td class="pe-3 py-2 text-end fw-bold text-dark">

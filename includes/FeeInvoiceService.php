@@ -188,7 +188,6 @@ class FeeInvoiceService {
             }
         }
         $studentRollNo = (string)($studentRow['roll_no'] ?? '');
-        $is_direct_entry = (($studentRow['admission_type'] ?? '') === 'direct_2nd_year');
         if ($academicYearNo === null && !empty($studentRow['class_name'])) {
             $yearStmt = $this->conn->prepare("SELECT academic_year_no FROM academic_classes WHERE institution_id = ? AND class_name = ? AND is_active = 1 LIMIT 1");
             if ($yearStmt) {
@@ -224,7 +223,7 @@ class FeeInvoiceService {
                 }
             }
 
-            $piStmt = $this->conn->prepare("SELECT pi.id, pi.fee_head_id, pi.label, pi.amount, pi.academic_year_no, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
+            $piStmt = $this->conn->prepare("SELECT pi.id, pi.fee_head_id, pi.label, pi.amount, pi.academic_year_no, pi.sort_order, fh.category_type AS head_category
                                             FROM fee_plan_items pi
                                             JOIN fee_plans fp ON pi.plan_id = fp.id
                                             LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
@@ -240,9 +239,6 @@ class FeeInvoiceService {
             $filterIds = ($submittedUniqueIds !== null) ? array_flip($submittedUniqueIds) : null;
 
             while ($pir = $piRes->fetch_assoc()) {
-                if ($is_direct_entry && !empty($pir['skip_for_direct_entry'])) {
-                    continue;
-                }
                 if ($academicYearNo !== null && !empty($pir['academic_year_no']) && (int)$pir['academic_year_no'] !== $academicYearNo) {
                     continue;
                 }
@@ -1024,23 +1020,21 @@ class FeeInvoiceService {
         return intval($res['count'] ?? 0);
     }
 
-    private function calculateBulkPlanAmount(int $planId, ?int $academicYearNo, bool $isDirectEntry): float {
+    private function calculateBulkPlanAmount(int $planId, ?int $academicYearNo): float {
         static $cache = [];
-        $cacheKey = $this->institutionId . '|' . $planId . '|' . ($academicYearNo ?? 'all') . '|' . ($isDirectEntry ? 'direct' : 'regular');
+        $cacheKey = $this->institutionId . '|' . $planId . '|' . ($academicYearNo ?? 'all');
         if (array_key_exists($cacheKey, $cache)) {
             return $cache[$cacheKey];
         }
 
-        $directFlag = $isDirectEntry ? 1 : 0;
         $stmt = $this->conn->prepare("
             SELECT COALESCE(SUM(pi.amount), 0) AS total
             FROM fee_plan_items pi
             JOIN fee_plans fp ON fp.id = pi.plan_id AND fp.institution_id = ?
             WHERE pi.plan_id = ?
               AND (? IS NULL OR pi.academic_year_no IS NULL OR pi.academic_year_no = ?)
-              AND (? = 0 OR pi.skip_for_direct_entry = 0)
         ");
-        $stmt->bind_param("iiiii", $this->institutionId, $planId, $academicYearNo, $academicYearNo, $directFlag);
+        $stmt->bind_param("iiii", $this->institutionId, $planId, $academicYearNo, $academicYearNo);
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc() ?: [];
         $stmt->close();
@@ -1094,13 +1088,11 @@ class FeeInvoiceService {
             if (!$plan_data) return ['status' => 'error', 'message' => 'Invalid fee package selected'];
         }
 
-        $directPlanAmount = null;
         $regularPlanAmount = null;
         if ($billingMode === 'plan' && $feePlanId) {
             $sum_stmt = $this->conn->prepare("
                 SELECT
-                    COALESCE(SUM(amount), 0) AS regular_total,
-                    COALESCE(SUM(CASE WHEN skip_for_direct_entry = 0 THEN amount ELSE 0 END), 0) AS direct_total
+                    COALESCE(SUM(amount), 0) AS regular_total
                 FROM fee_plan_items pi
                 JOIN fee_plans fp ON fp.id = pi.plan_id
                 WHERE pi.plan_id = ? AND fp.institution_id = ?
@@ -1109,7 +1101,6 @@ class FeeInvoiceService {
             $sum_stmt->execute();
             $sumRow = $sum_stmt->get_result()->fetch_assoc() ?: [];
             $regularPlanAmount = floatval($sumRow['regular_total'] ?? 0);
-            $directPlanAmount = floatval($sumRow['direct_total'] ?? 0);
             $sum_stmt->close();
             if ($regularPlanAmount <= 0) {
                 return ['status' => 'error', 'message' => 'Selected fee package has no valid fee items'];
@@ -1120,7 +1111,7 @@ class FeeInvoiceService {
         if ($billingMode === 'auto') {
             $query = "SELECT s.id, s.institution_id, s.session_id, s.name, s.roll_no, s.parent_phone, s.class_name, s.section, s.admission_type,
                              ap.fee_plan_id, fp.name as plan_title, fp.plan_type,
-                             ps.regular_total as plan_amount, ps.regular_total as regular_plan_amount, ps.direct_total as direct_plan_amount,
+                             ps.regular_total as plan_amount,
                              ac.academic_year_no,
                              sa_conc.concession_type
                       FROM students s
@@ -1149,8 +1140,7 @@ class FeeInvoiceService {
                       JOIN fee_plans fp ON ap.fee_plan_id = fp.id AND fp.institution_id = s.institution_id AND fp.is_active = 1
                       JOIN (
                           SELECT pi.plan_id,
-                                 COALESCE(SUM(pi.amount), 0) AS regular_total,
-                                 COALESCE(SUM(CASE WHEN pi.skip_for_direct_entry = 0 THEN pi.amount ELSE 0 END), 0) AS direct_total
+                                 COALESCE(SUM(pi.amount), 0) AS regular_total
                           FROM fee_plan_items pi
                           JOIN fee_plans fp2 ON fp2.id = pi.plan_id AND fp2.institution_id = ?
                           GROUP BY pi.plan_id
@@ -1300,7 +1290,7 @@ class FeeInvoiceService {
                             $pPlaceholders = implode(',', array_fill(0, count($planIds), '?'));
                             $pTypes = str_repeat('i', count($planIds)) . 'i';
                             $pParams = array_merge($planIds, [$this->institutionId]);
-                            $pStmt = $this->conn->prepare("SELECT pi.id, pi.plan_id, pi.label, pi.amount, pi.academic_year_no, pi.skip_for_direct_entry, pi.sort_order, fh.category_type AS head_category
+                            $pStmt = $this->conn->prepare("SELECT pi.id, pi.plan_id, pi.label, pi.amount, pi.academic_year_no, pi.sort_order, fh.category_type AS head_category
                                                            FROM fee_plan_items pi
                                                            JOIN fee_plans fp ON pi.plan_id = fp.id
                                                            LEFT JOIN fee_heads fh ON pi.fee_head_id = fh.id AND fh.institution_id = fp.institution_id
@@ -1327,15 +1317,11 @@ class FeeInvoiceService {
                                 $bMeta = $batchByToken[$inv['token']] ?? [];
                                 $grossTotal = (float)($bMeta['gross_amount'] ?? $invTotal);
                                 $discountTotal = (float)($bMeta['discount_amount'] ?? 0.0);
-                                $isDirect = (($bMeta['admission_type'] ?? '') === 'direct_2nd_year');
                                 $invoiceYearNo = !empty($bMeta['academic_year_no'] ?? $inv['academic_year_no'] ?? null) ? (int)($bMeta['academic_year_no'] ?? $inv['academic_year_no']) : null;
 
                                 $rawPlanItems = $planItemsByPlan[$planId] ?? [];
                                 $applicableItems = [];
                                 foreach ($rawPlanItems as $pi) {
-                                    if ($isDirect && !empty($pi['skip_for_direct_entry'])) {
-                                        continue;
-                                    }
                                     if ($invoiceYearNo !== null && !empty($pi['academic_year_no']) && (int)$pi['academic_year_no'] !== $invoiceYearNo) {
                                         continue;
                                     }
@@ -1399,7 +1385,7 @@ class FeeInvoiceService {
                 $amount = floatval($row['plan_amount']);
                 $academicYearNo = !empty($row['academic_year_no']) ? (int)$row['academic_year_no'] : null;
                 if ($billingMode === 'plan' || $billingMode === 'auto') {
-                    $amount = $this->calculateBulkPlanAmount((int)$row['fee_plan_id'], $academicYearNo, ($row['admission_type'] ?? '') === 'direct_2nd_year');
+                    $amount = $this->calculateBulkPlanAmount((int)$row['fee_plan_id'], $academicYearNo);
                 }
 
                 if (empty($title) || $amount <= 0) continue;

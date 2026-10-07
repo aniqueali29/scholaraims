@@ -515,6 +515,24 @@ try {
     $linkedSummary = $payrollService->getHistoricalPayrollSummary($testInstId);
     assertCondition(($linkedSummary['linked_records_count'] ?? 0) >= 1, "Historical summary accurately reports linked_records_count >= 1.");
 
+    $auditStmt = $conn->prepare("SELECT DISTINCT action_code FROM audit_events WHERE institution_id = ? AND module = 'payroll'");
+    $auditStmt->bind_param('i', $testInstId);
+    $auditStmt->execute();
+    $auditCodes = array_column($auditStmt->get_result()->fetch_all(MYSQLI_ASSOC), 'action_code');
+    $auditStmt->close();
+    foreach ([
+        'SALARY_STRUCTURE_CREATED',
+        'PAYROLL_RUN_CREATED',
+        'PAYROLL_RUN_FINALIZED',
+        'PAYROLL_PF_POLICY_CREATED',
+        'PAYROLL_MONTH_ADJUSTMENT_SAVED',
+        'PAYROLL_BANK_LETTER_CREATED',
+        'STAFF_EXPENSE_ADVANCE_CREATED',
+        'STAFF_EXPENSE_ADVANCE_SETTLED',
+    ] as $expectedCode) {
+        assertCondition(in_array($expectedCode, $auditCodes, true), "Canonical payroll audit contains {$expectedCode}.");
+    }
+
 } catch (Throwable $e) {
     echo "\n[ERROR] Test Exception: " . $e->getMessage() . "\n";
     echo $e->getTraceAsString() . "\n";
@@ -528,6 +546,7 @@ try {
         @unlink($syntheticDbfPath);
     }
     if ($testInstId > 0) {
+        $conn->query("DELETE FROM audit_events WHERE institution_id = $testInstId");
         $conn->query("DELETE FROM payroll_staff_legacy_aliases WHERE institution_id = $testInstId");
         $conn->query("DELETE FROM legacy_payroll_archive WHERE institution_id = $testInstId");
         $conn->query("DELETE FROM staff_expense_advances WHERE institution_id = $testInstId");

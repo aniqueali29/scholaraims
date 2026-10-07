@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/MailSecureIntent.php';
 require_once __DIR__ . '/MailSuppression.php';
+require_once dirname(__DIR__) . '/audit_helpers.php';
 
 class MailQueue
 {
@@ -658,16 +659,10 @@ class MailQueue
             }
 
             $details = "Message {$messageId} reconciled as {$outcome}; evidence: {$safeEvidence}";
-            $ip = '127.0.0.1';
             $action = 'EMAIL_UNCERTAIN_RECONCILED';
-            $stmt = $conn->prepare(
-                'INSERT INTO admin_logs (institution_id, admin_email, action, details, ip_address)
-                 VALUES (?, ?, ?, ?, ?)'
-            );
-            if (!$stmt) throw new RuntimeException('Reconciliation audit could not be written.');
-            $stmt->bind_param('issss', $institutionId, $operatorEmail, $action, $details, $ip);
-            $stmt->execute();
-            $stmt->close();
+            if (!logAdminAction($conn, $institutionId, $operatorEmail, $action, $details)) {
+                throw new RuntimeException('Reconciliation audit could not be written.');
+            }
 
             $conn->commit();
             return ['success' => true, 'status' => $outcome, 'message_id' => $messageId];

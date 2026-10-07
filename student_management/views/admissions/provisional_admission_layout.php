@@ -2,7 +2,7 @@
 defined('APP_SECURE') or define('APP_SECURE', true);
 $isCreated = ($result['status'] ?? '') === 'success' && !empty($result['student_id']);
 $challanTokens = $result['challan_tokens'] ?? [];
-$printUrl = $challanTokens
+$printUrl = $challanTokens && empty($result['fee_exemption_pending'])
     ? 'print-bulk-challans?' . http_build_query(['tokens' => implode(',', $challanTokens)])
     : '';
 $isModal = !empty($_GET['modal']);
@@ -133,7 +133,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                             <select class="form-select" name="class_name" id="provisionalClass" required>
                                 <option value="">Select class</option>
                                 <?php foreach ($classes as $class): ?>
-                                    <option value="<?= htmlspecialchars((string)$class, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$class, ENT_QUOTES, 'UTF-8') ?></option>
+                                    <option value="<?= htmlspecialchars((string)$class, ENT_QUOTES, 'UTF-8') ?>" data-academic-year="<?= (int)($classYears[(string)$class] ?? 0) ?>"><?= htmlspecialchars((string)$class, ENT_QUOTES, 'UTF-8') ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>
@@ -156,9 +156,8 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                             <select class="form-select" name="admission_type" id="provisionalAdmissionType">
                                 <option value="regular">Regular</option>
                                 <option value="direct_2nd_year">Direct 2nd Year</option>
-                                <option value="transfer">Transfer</option>
-                                <option value="readmission">Readmission</option>
                             </select>
+                            <div class="form-text" id="provisionalAdmissionTypeHelp">Regular starts in the selected class. Direct entry must start in an academic Year 2 class.</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-muted" for="provisionalEnrollmentDate">Enrollment Date</label>
@@ -166,21 +165,63 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                         </div>
                         <div class="col-12">
                             <div class="fee-plans-builder-card provisional-fee-plans-builder">
-                                <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 pb-2 mb-3 border-bottom border-light-subtle">
-                                    <div class="d-flex align-items-center gap-2">
+                                <div class="provisional-fee-header">
+                                    <div class="provisional-fee-heading">
                                         <div class="fee-plans-header-icon"><i class="fas fa-file-invoice-dollar"></i></div>
                                         <div>
                                             <div class="small text-dark fw-bold">Assigned Fee Packages</div>
-                                            <div class="text-muted" style="font-size: 0.775rem;">Admission is billed once; tuition can be paid at once or divided into installments.</div>
+                                            <div class="provisional-fee-heading-copy">Admission is billed once; tuition can be paid at once or divided into installments.</div>
                                         </div>
                                     </div>
                                     <div class="provisional-fee-concession">
                                         <label class="fee-plan-label" for="provisionalConcession">Concession</label>
                                         <select class="form-select fee-plan-control" name="concession_type" id="provisionalConcession">
-                                            <?php foreach (['None', 'Quarter', 'Half', 'Full', 'Re-Adm', 'Custom/Legacy'] as $concession): ?>
+                                            <?php foreach (['None', 'Quarter', 'Half', 'Full', 'Exempted'] as $concession): ?>
                                                 <option value="<?= htmlspecialchars($concession, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($concession, ENT_QUOTES, 'UTF-8') ?></option>
                                             <?php endforeach; ?>
                                         </select>
+                                    </div>
+                                </div>
+                                <div class="provisional-approval-fields d-none" id="provisionalExemptionFields">
+                                    <div class="provisional-approval-reason">
+                                        <label class="fee-plan-label provisional-field-label" for="provisionalExemptionReason"><span>Concession reason <span class="text-danger">*</span></span></label>
+                                        <textarea class="form-control fee-plan-control" name="exemption_reason" id="provisionalExemptionReason" maxlength="500" rows="2" placeholder="Why should this concession be approved?"></textarea>
+                                    </div>
+                                    <div class="provisional-approval-reference">
+                                        <label class="fee-plan-label provisional-field-label" for="provisionalExemptionReference"><span>External office-order reference</span><span class="provisional-optional-label">Optional</span></label>
+                                        <input class="form-control fee-plan-control" name="exemption_external_reference" id="provisionalExemptionReference" maxlength="150" placeholder="Only if a written order already exists">
+                                        <div class="form-text">ScholarAIMS generates the request number automatically. The selected concession is applied only after authorized approval.</div>
+                                    </div>
+                                    <div class="provisional-approval-approvers" id="provisionalApproverContainer">
+                                        <label class="fee-plan-label provisional-field-label" for="provisionalApproverSearch"><span>Send approval to <span class="text-danger">*</span></span></label>
+                                        <?php if (empty($eligibleApprovers)): ?>
+                                            <div class="alert alert-warning py-2 px-3 small border-0 mb-0">
+                                                <i class="fas fa-triangle-exclamation me-1"></i> No other active staff members with Concession Approval permission were found. An administrator must grant 'Approve Fee Concessions' to an authorized staff account before submitting this request.
+                                            </div>
+                                        <?php else: ?>
+                                            <div class="provisional-approver-box" id="provisionalApproverBox">
+                                                <div class="provisional-approver-search">
+                                                    <i class="fas fa-search" aria-hidden="true"></i>
+                                                    <input type="text" id="provisionalApproverSearch" placeholder="Search eligible approvers by name or designation..." autocomplete="off" aria-label="Search eligible approvers">
+                                                </div>
+                                                <div class="provisional-approvers-list" role="group" aria-label="Send approval to eligible approvers">
+                                                    <?php foreach ($eligibleApprovers as $approver): ?>
+                                                        <div class="form-check approver-item" data-approver-name="<?= htmlspecialchars(strtolower((string)$approver['name'] . ' ' . (string)($approver['designation'] ?? '') . ' ' . (string)($approver['role'] ?? '')), ENT_QUOTES, 'UTF-8') ?>">
+                                                            <input class="form-check-input js-approver-checkbox" type="checkbox" name="approver_user_ids[]" value="<?= (int)$approver['id'] ?>" id="approver_<?= (int)$approver['id'] ?>">
+                                                            <label class="form-check-label w-100 cursor-pointer d-flex justify-content-between align-items-center" for="approver_<?= (int)$approver['id'] ?>">
+                                                                <span class="fw-medium text-dark"><?= htmlspecialchars((string)$approver['name'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                                <span class="provisional-approver-role"><?= htmlspecialchars(!empty($approver['designation']) ? (string)$approver['designation'] : ucwords(str_replace('_', ' ', (string)$approver['role'])), ENT_QUOTES, 'UTF-8') ?></span>
+                                                            </label>
+                                                        </div>
+                                                    <?php endforeach; ?>
+                                                </div>
+                                                <div class="provisional-approver-summary">
+                                                    <span id="provisionalApproverSelectedCount">0 approvers selected</span>
+                                                    <span>First decision wins atomically</span>
+                                                </div>
+                                            </div>
+                                            <div class="form-text">Select one or more authorized approvers. Any one assigned approver may finalize the request.</div>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
 

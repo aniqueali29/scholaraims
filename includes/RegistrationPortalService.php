@@ -379,6 +379,27 @@ class RegistrationPortalService {
                     throw new RuntimeException('Registration confirmation could not be staged for delivery.');
                 }
             }
+            require_once __DIR__ . '/AuditEventService.php';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $resolvedInstId,
+                'actor_category' => 'unknown',
+                'action_code' => 'ONLINE_REGISTRATION_SUBMITTED',
+                'module' => 'admission',
+                'target_type' => 'admission_registration',
+                'target_id' => $refId,
+                'target_label' => $refId,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Online registration submitted (Ref: {$refId})",
+                'details' => "Online registration form submitted for program '{$identity['program']}'. Reference ID: {$refId}.",
+                'metadata' => [
+                    'reference_id' => $refId,
+                    'submission_id' => $submissionId,
+                    'program' => $identity['program'],
+                    'session_id' => $sessionId,
+                ],
+            ]);
             $conn->commit();
             try {
                 $emailDelivery = EmailService::dispatchStagedResult($resolvedInstId, $emailDelivery);

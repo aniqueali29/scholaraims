@@ -301,7 +301,7 @@ try {
     assertTest(
         ($incompleteProfileConfirm['status'] ?? '') === 'error'
         && in_array('Previous academic record', $incompleteProfileConfirm['missing_fields'] ?? [], true)
-        && in_array('Student photograph', $incompleteProfileConfirm['missing_fields'] ?? [], true),
+        && !in_array('Student photograph', $incompleteProfileConfirm['missing_fields'] ?? [], true),
         "Final confirmation blocks an incomplete student profile"
     );
     $pendingList = $serviceA->getStudentsPaginated([
@@ -329,11 +329,13 @@ try {
 
     $completeProfileStmt = $conn->prepare("
         UPDATE students SET
-            student_image = 'DEV_TEST_admission_photo.jpg',
+            father_cnic = '', address = '', student_image = 'student_default.png',
+            nationality = 'Pakistani', place_of_birth = 'Karachi', permanent_address = 'DEV_TEST Permanent Address',
             previous_academic_record_status = 'complete',
             ssc_exam_passed = 'SSC', ssc_board = 'Matric', ssc_roll_no = 'SSC-12345',
             ssc_passing_year = '2024', ssc_marks_obtained = '850', ssc_total_marks = '1100',
-            docs_marks_sheet = 1, docs_photographs = 1, docs_cnic_bform = 1
+            ssc_grade = '77.27', ssc_letter_grade = 'A+',
+            docs_marks_sheet = 1, docs_photographs = 0, docs_cnic_bform = 1
         WHERE institution_id = ? AND id = ?
     ");
     $completeProfileStmt->bind_param('ii', $instIdA, $rowA1['id']);
@@ -350,7 +352,7 @@ try {
         $readyList['students'] ?? [],
         fn(array $row): bool => (int)($row['id'] ?? 0) === (int)$rowA1['id']
     ))[0] ?? [];
-    assertTest(!empty($readyStudent['admission_readiness']['complete']), "Admission list exposes confirmation-ready state");
+    assertTest(!empty($readyStudent['admission_readiness']['complete']), "Minimal admission profile reaches confirmation-ready state");
     $queueCounts = $serviceA->getAdmissionQueueCounts($sessIdA, [], false);
     assertTest(($queueCounts['ready'] ?? 0) === 1 && ($queueCounts['details_missing'] ?? 0) === 0, "Admission queue moves completed profile to ready state");
 

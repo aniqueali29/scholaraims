@@ -1129,7 +1129,9 @@
                 (examRollInput && examRollInput.value.trim()) &&
                 (passingYearInput && passingYearInput.value.trim()) &&
                 (marksObtainedInput && marksObtainedInput.value.trim()) &&
-                (totalMarksInput && totalMarksInput.value.trim())
+                (totalMarksInput && totalMarksInput.value.trim()) &&
+                (form.querySelector('[name="ssc_grade"]')?.value.trim()) &&
+                (form.querySelector('[name="ssc_letter_grade"]')?.value.trim())
             );
 
             if (!hasRequiredAcademicData && !isSkippedPending) {

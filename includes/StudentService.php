@@ -319,7 +319,7 @@ class StudentService {
             $admission_type = 'regular';
         }
 
-        $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'];
+        $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Exempted'];
         $concession_type = trim((string)($postData['concession_type'] ?? 'None'));
         if ($concession_type === 'Re - Adm') {
             $concession_type = 'Re-Adm';
@@ -885,6 +885,61 @@ class StudentService {
     /**
      * Update Student Details
      */
+    public function updateStudentPhoto(int $studentId, array $file, string $userEmail, ?int $userTechId = null, bool $isRestrictedRole = false): array {
+        if ($studentId <= 0) {
+            return ['status' => 'error', 'message' => 'Invalid student record.'];
+        }
+        if (empty($file['name']) || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            return ['status' => 'error', 'message' => 'Capture or select a student photo first.'];
+        }
+
+        if ($isRestrictedRole) {
+            if (!$userTechId) {
+                return ['status' => 'error', 'message' => 'Your account is not assigned to a program.'];
+            }
+            $stmt = $this->conn->prepare('SELECT student_image, name, roll_no FROM students WHERE id = ? AND institution_id = ? AND technology_id = ? LIMIT 1');
+            $stmt->bind_param('iii', $studentId, $this->institutionId, $userTechId);
+        } else {
+            $stmt = $this->conn->prepare('SELECT student_image, name, roll_no FROM students WHERE id = ? AND institution_id = ? LIMIT 1');
+            $stmt->bind_param('ii', $studentId, $this->institutionId);
+        }
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$student) {
+            return ['status' => 'error', 'message' => 'Student record not found or access denied.'];
+        }
+
+        $validation = validateImageUploadSecure($file);
+        if (!$validation['valid']) {
+            return ['status' => 'error', 'message' => $validation['error']];
+        }
+
+        $newImage = (string)$validation['filename'];
+        $oldImage = (string)($student['student_image'] ?? '');
+        try {
+            $this->conn->begin_transaction();
+            $update = $this->conn->prepare('UPDATE students SET student_image = ? WHERE id = ? AND institution_id = ?');
+            $update->bind_param('sii', $newImage, $studentId, $this->institutionId);
+            if (!$update->execute() || $update->affected_rows !== 1) {
+                throw new RuntimeException('Unable to update student photo.');
+            }
+            $update->close();
+            logAdminAction($this->conn, $this->institutionId, $userEmail, 'STUDENT_PHOTO_UPDATE', "Updated student photo for ID $studentId: {$student['name']} ({$student['roll_no']})");
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            $this->deleteStudentImageFile($newImage);
+            error_log('Student photo update failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to save the student photo. Please try again.'];
+        }
+
+        if ($oldImage !== $newImage) {
+            $this->deleteStudentImageFile($oldImage);
+        }
+        return ['status' => 'success', 'message' => 'Student photo saved successfully.', 'filename' => $newImage];
+    }
+
     public function updateStudent(array $postData, array $fileData, ?int $userTechId, bool $isRestrictedRole, string $userEmail, bool $canEditAdmissionForm = true): array {
         $student_id = intval($postData['student_id'] ?? 0);
         if ($student_id <= 0) return ['status' => 'error', 'message' => 'Invalid student record.'];
@@ -1234,7 +1289,7 @@ class StudentService {
 
             // Update concession_type on active admission if lifecycle schema is present
             if (LifecycleFeature::isAvailable($this->conn) && isset($postData['concession_type'])) {
-                $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'];
+                $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Exempted'];
                 $updConcession = trim((string)$postData['concession_type']);
                 if ($updConcession === 'Re - Adm') {
                     $updConcession = 'Re-Adm';
@@ -1259,6 +1314,10 @@ class StudentService {
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_UPDATE", "Updated student ID $student_id: $student_name ($roll_no)");
             $this->conn->commit();
 
+            if (!empty($uploadedStudentImage) && (string)($currData['student_image'] ?? '') !== $uploadedStudentImage) {
+                $this->deleteStudentImageFile((string)($currData['student_image'] ?? ''));
+            }
+
             return ['status' => 'success', 'message' => 'Student updated successfully!'];
         } catch (DomainException $e) {
             $this->conn->rollback();
@@ -1279,6 +1338,17 @@ class StudentService {
             }
             error_log('Student update failed: ' . $e->getMessage());
             return ['status' => 'error', 'message' => 'Unable to update the student. Please try again or contact an administrator.'];
+        }
+    }
+
+    private function deleteStudentImageFile(string $filename): void {
+        $basename = basename(trim($filename));
+        if (!preg_match('/^student_\d{8}_\d{6}_[a-f0-9]{12}\.[a-z0-9]+$/i', $basename)) {
+            return;
+        }
+        $path = dirname(__DIR__) . '/uploads/student_images/' . $basename;
+        if (is_file($path)) {
+            @unlink($path);
         }
     }
 
@@ -1350,6 +1420,8 @@ class StudentService {
             'ssc_passing_year',
             'ssc_marks_obtained',
             'ssc_total_marks',
+            'ssc_grade',
+            'ssc_letter_grade',
         ];
     }
 
@@ -2058,19 +2130,19 @@ class StudentService {
     }
 
     private function admissionProfileRequirements(): array {
+        // Keep final confirmation lean; optional profile enrichment must not block admission.
         return [
             'personal' => [
                 'name' => 'Student name',
                 'father_name' => 'Father/guardian name',
-                'father_cnic' => 'Father/guardian CNIC',
                 'gender' => 'Gender',
                 'dob' => 'Date of birth',
                 'cnic' => 'Student CNIC/B-Form',
                 'phone' => 'Student phone',
                 'parent_phone' => 'Parent/guardian phone',
-                'address' => 'Residential address',
                 'nationality' => 'Nationality',
-                'student_image' => 'Student photograph',
+                'place_of_birth' => 'Place of birth',
+                'permanent_address' => 'Permanent address',
             ],
             'placement' => [
                 'admission_form_no' => 'Admission form number',
@@ -2089,10 +2161,11 @@ class StudentService {
                 'ssc_passing_year' => 'Previous exam passing year',
                 'ssc_marks_obtained' => 'Previous exam marks obtained',
                 'ssc_total_marks' => 'Previous exam total marks',
+                'ssc_grade' => 'Previous exam percentage',
+                'ssc_letter_grade' => 'Previous exam grade',
             ],
             'documents' => [
                 'docs_marks_sheet' => 'Marks sheet document',
-                'docs_photographs' => 'Photographs',
                 'docs_cnic_bform' => 'CNIC/B-Form document',
             ],
         ];
@@ -2223,6 +2296,23 @@ class StudentService {
             }
             $stmt->close();
 
+            $auditService = new AuditEventService($this->conn);
+            $auditService->record([
+                'institution_id' => $this->institutionId,
+                'actor_email' => $userEmail,
+                'action_code' => 'STUDENT_CREDENTIALS_EXPORTED',
+                'module' => 'students',
+                'target_type' => 'students',
+                'target_id' => (string)count($cleanIds),
+                'outcome' => 'success',
+                'severity' => 'warning',
+                'retention_class' => 'critical',
+                'summary' => 'Reset and exported credentials for ' . count($cleanIds) . ' students',
+                'metadata' => [
+                    'student_count' => count($cleanIds),
+                    'student_ids' => array_slice($cleanIds, 0, 50),
+                ],
+            ]);
             logAdminAction($this->conn, $this->institutionId, $userEmail, "STUDENT_BULK_CREDENTIALS", "Reset credentials for " . count($cleanIds) . " students");
             $this->conn->commit();
 
@@ -3213,7 +3303,7 @@ class StudentService {
         // Concession filter (uses student_admissions.concession_type when lifecycle schema available)
         $concession_filter = trim($filters['concession'] ?? '');
         if ($concession_filter !== '' && $concession_filter !== 'all') {
-            $validConcessionFilterValues = ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'];
+            $validConcessionFilterValues = ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy', 'Exempted'];
             if ($concession_filter === 'any') {
                 // Any student with a non-None concession
                 if ($sessionScopedLifecycle) {
@@ -3492,7 +3582,7 @@ class StudentService {
      */
     public function getFilterOptions(array $userTechIds, bool $isRestrictedRole): array {
         static $staticCache = [];
-        $cacheKey = "fo_v3_" . $this->institutionId . "_" . $this->activeSessionId . "_" . ($isRestrictedRole ? '1' : '0') . "_" . implode(',', $userTechIds);
+        $cacheKey = "fo_v4_" . $this->institutionId . "_" . $this->activeSessionId . "_" . ($isRestrictedRole ? '1' : '0') . "_" . implode(',', $userTechIds);
 
         if (isset($staticCache[$cacheKey])) {
             return $staticCache[$cacheKey];
@@ -3507,6 +3597,10 @@ class StudentService {
         // only for installations that have not configured a class master yet.
         $classRows = (new AcademicClassService($this->conn, $this->institutionId))->getActiveClasses();
         $classes = array_column($classRows, 'class_name');
+        $class_years = [];
+        foreach ($classRows as $classRow) {
+            $class_years[(string)$classRow['class_name']] = (int)($classRow['academic_year_no'] ?? 0);
+        }
         if (!$classes) {
             $c_sql = "SELECT DISTINCT class_name FROM students WHERE status = 'active' AND institution_id = ? AND class_name != '' AND class_name IS NOT NULL";
             $c_params = [$this->institutionId];
@@ -3767,6 +3861,7 @@ class StudentService {
 
         $resultData = [
             'classes' => $classes,
+            'class_years' => $class_years,
             'sections' => $sections,
             'class_sections' => $class_sections,
             'technologies' => $all_technologies,

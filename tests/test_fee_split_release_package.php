@@ -224,7 +224,7 @@ foreach ($entries as $e) {
         $leakedSecrets[] = $e;
     } elseif (preg_match('#\.log$#i', $e)) {
         $leakedSecrets[] = $e;
-    } elseif (str_starts_with($e, 'playwright-screenshots/')) {
+    } elseif (str_starts_with($e, 'playwright/')) {
         $leakedSecrets[] = $e;
     } elseif (str_starts_with($e, 'storage/locks/')) {
         $leakedSecrets[] = $e;

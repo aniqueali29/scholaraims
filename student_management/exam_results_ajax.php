@@ -67,7 +67,7 @@ if (in_array($action, $stateActions, true)) {
 }
 
 $resultService = new ExamResultService($conn, $institutionId);
-$policyService = new ExamPolicyService($conn, $institutionId);
+$policyService = new ExamPolicyService($conn, $institutionId, $userId);
 
 switch ($action) {
     case 'get_roster':
@@ -102,8 +102,18 @@ switch ($action) {
         $status = trim((string)($requestData['status'] ?? ''));
         $reason = !empty($requestData['reason']) ? trim((string)$requestData['reason']) : null;
 
-        $res = $resultService->setResultStatus($resultId, $status, $reason);
+        $res = $resultService->setResultStatus($resultId, $status, $reason, $userId);
         echo json_encode($res);
+        exit;
+
+    case 'delete_result':
+        header('Content-Type: application/json');
+        $resultId = (int)($requestData['result_id'] ?? 0);
+        if ($resultId <= 0) {
+            echo json_encode(['success' => false, 'message' => 'A valid result is required.']);
+            exit;
+        }
+        echo json_encode($resultService->deleteResult($resultId, $userId));
         exit;
 
     case 'get_summary':
@@ -140,6 +150,11 @@ switch ($action) {
         $subject = $roster['subject'] ?? [];
         $policy = $roster['policy'] ?? [];
         $students = $roster['students'] ?? [];
+
+        if (!$resultService->recordExport($sessionId, $subjectId, $policyId, count($students), $userId)) {
+            http_response_code(500);
+            die('The export was stopped because audit evidence could not be recorded.');
+        }
 
         $subjectName = preg_replace('/[^a-zA-Z0-9_-]/', '_', $subject['subject_name'] ?? 'subject');
         $filename = "exam_gazette_{$subjectName}_" . date('Ymd_His') . ".csv";

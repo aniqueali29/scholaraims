@@ -59,6 +59,20 @@ try {
     $conn->query("UPDATE institutions SET challan_sequence_scope = 'year', challan_serial_pattern = '{YEAR_4}-{SEQ_PAD4}' WHERE id = {$tenantA}");
     $conn->query("UPDATE institutions SET challan_sequence_scope = 'session', challan_serial_pattern = 'S-{SEQ_PAD4}' WHERE id = {$tenantB}");
 
+    $cStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, 'Grade 10', NULL, 1, 1)");
+    $cStmt->bind_param('i', $tenantA);
+    $cStmt->execute();
+    $cStmt->bind_param('i', $tenantB);
+    $cStmt->execute();
+    $cStmt->close();
+
+    $secStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, 'Grade 10', 'A', 1)");
+    $secStmt->bind_param('i', $tenantA);
+    $secStmt->execute();
+    $secStmt->bind_param('i', $tenantB);
+    $secStmt->execute();
+    $secStmt->close();
+
     // Users
     $uStmt = $conn->prepare("INSERT INTO users (institution_id, username, email, password, role) VALUES (?, ?, ?, 'hash', 'admin')");
     $uNameA = "admin_a_{$suffix}";
@@ -184,7 +198,7 @@ try {
     fin_test_assert((int)$scheduleRows[0]['fee_head_id'] === $tuitionHeadId, "Fee plan item did not preserve linked fee head.");
     fin_test_assert((int)$scheduleRows[2]['installment_no'] === 4, "Fee plan item installment number was not saved.");
     fin_test_assert((int)$scheduleRows[2]['academic_year_no'] === 2, "Fee plan item academic year was not saved.");
-    fin_test_assert((int)$scheduleRows[2]['skip_for_direct_entry'] === 1, "Direct-entry skip rule was not saved.");
+    fin_test_assert((int)$scheduleRows[2]['skip_for_direct_entry'] === 0, "Direct-entry skip input was not normalized to the shared fee policy.");
     $planDetailsA = $feeServiceA->getPlanDetails($planA);
     fin_test_assert((int)$planDetailsA['items'][2]['installment_no'] === 4, "Plan detail API did not return installment metadata.");
 
@@ -193,7 +207,7 @@ try {
     $clonePlanId = (int)$cloneRes['new_plan_id'];
     $cloneSchedule = $conn->query("SELECT fee_head_id, installment_no, academic_year_no, skip_for_direct_entry FROM fee_plan_items WHERE plan_id = {$clonePlanId} ORDER BY sort_order ASC")->fetch_all(MYSQLI_ASSOC);
     fin_test_assert((int)$cloneSchedule[0]['fee_head_id'] === $tuitionHeadId, "Cloned fee plan did not preserve linked fee head.");
-    fin_test_assert((int)$cloneSchedule[2]['installment_no'] === 4 && (int)$cloneSchedule[2]['skip_for_direct_entry'] === 1, "Cloned fee plan did not preserve schedule metadata.");
+    fin_test_assert((int)$cloneSchedule[2]['installment_no'] === 4 && (int)$cloneSchedule[2]['skip_for_direct_entry'] === 0, "Cloned fee plan did not preserve the shared fee policy.");
     echo "  [PASS] Fee plan created, cloned, and automatically rolled up total_amount to 650.00\n";
 
     // Create plan for Tenant B
@@ -222,11 +236,12 @@ try {
         'roll_no' => $rollA1,
         'name' => $nameA1,
         'class_name' => 'Grade 10',
+        'section' => 'A',
         'fee_plan_id' => $planB // Foreign plan!
     ];
     $foreignAssign = $studentServiceA->updateStudent($updatePost, [], null, false, $uEmailA);
     fin_test_assert(($foreignAssign['status'] ?? '') === 'error', "Foreign fee package assignment was permitted in updateStudent.");
-    fin_test_assert(strpos($foreignAssign['message'] ?? '', 'Invalid fee package') !== false, "Unexpected error message on foreign plan assignment.");
+    fin_test_assert(strpos($foreignAssign['message'] ?? '', 'Invalid fee package') !== false, "Unexpected error message on foreign plan assignment: " . ($foreignAssign['message'] ?? ''));
 
     // Assign legitimate plan A to student A1
     $updatePost['fee_plan_id'] = $planA;
@@ -266,7 +281,7 @@ try {
     fin_test_assert(($directInvRes['status'] ?? '') === 'success', "Failed to create direct-entry invoice with inherited plan: " . ($directInvRes['message'] ?? ''));
     $directInvId = (int)$directInvRes['invoice_id'];
     $directInvRow = $conn->query("SELECT total_amount, challan_sequence_no FROM fee_invoices WHERE id = {$directInvId}")->fetch_assoc();
-    fin_test_assert(abs((float)$directInvRow['total_amount'] - 600.00) < 0.01, "Direct-entry invoice did not skip configured fee line (expected 600.00, got {$directInvRow['total_amount']}).");
+    fin_test_assert(abs((float)$directInvRow['total_amount'] - 650.00) < 0.01, "Direct 2nd Year invoice did not use the complete fee plan (expected 650.00, got {$directInvRow['total_amount']}).");
     fin_test_assert((int)$directInvRow['challan_sequence_no'] === 3, "Year-scoped challan sequence did not increment across single invoices.");
 
     // Verify Phase 4: fee_invoice_items persistence on single invoices
@@ -279,7 +294,7 @@ try {
     fin_test_assert(count($inv2Items) === 1, "Custom invoice #{$inv2Id} expected 1 item, got " . count($inv2Items));
     fin_test_assert(abs((float)$inv2Items[0]['amount'] - 1000.00) < 0.01, "Custom invoice item amount mismatch");
 
-    echo "  [PASS] Single invoices created cleanly with inherited plan total, direct-entry skip rules, and custom amount\n";
+    echo "  [PASS] Single invoices created cleanly with the shared plan total and custom amount\n";
 
     // -----------------------------------------------------------------
     // CASE 4: Bulk Invoice Generation with Fixed Batch Types
@@ -303,7 +318,7 @@ try {
     fin_test_assert(count($bulkRows) > 0, "No bulk generated invoices found for future due date.");
     foreach ($bulkRows as $bRow) {
         fin_test_assert($bRow['due_date'] === $futureDue, "Bulk invoice due_date corrupted (expected {$futureDue}, got {$bRow['due_date']}).");
-        $expectedBulkAmount = ((int)$bRow['student_id'] === $studentA2) ? 600.00 : 650.00;
+        $expectedBulkAmount = 650.00;
         fin_test_assert(abs((float)$bRow['total_amount'] - $expectedBulkAmount) < 0.01, "Bulk invoice total_amount mismatch.");
         fin_test_assert((int)$bRow['challan_sequence_no'] >= 4, "Bulk invoice did not receive dedicated challan sequence.");
         fin_test_assert(strlen($bRow['consumer_number']) >= 10, "Bulk invoice consumer_number invalid.");
@@ -915,6 +930,9 @@ try {
             $conn->query("DELETE FROM students WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM admin_logs WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM academic_classes WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$tId}");
+            $conn->query("DELETE FROM audit_events WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM users WHERE institution_id = {$tId}");
             $conn->query("DELETE FROM institutions WHERE id = {$tId}");
         }

@@ -7,6 +7,7 @@ require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/SecurityHelper.php';
 require_once __DIR__ . '/ModuleService.php';
 require_once __DIR__ . '/url_helpers.php';
+require_once __DIR__ . '/RolePermissionCatalog.php';
 
 // Direct Browser Route Guard:
 // If a module inside student_management/ is accessed directly via browser GET,
@@ -19,6 +20,7 @@ if (PHP_SAPI !== 'cli' && !defined('APP_SHELL_LOADED')) {
             $scriptBase = basename($scriptName);
             $standalonePrintables = [
                 'attendance_export.php',
+                'audit_logs_export.php',
                 'performance_export.php',
                 'library_report_export.php',
                 'export_payroll.php',
@@ -26,6 +28,7 @@ if (PHP_SAPI !== 'cli' && !defined('APP_SHELL_LOADED')) {
                 'print_challan.php',
                 'print_admission_form_voucher.php',
                 'print_bulk_challans.php',
+                'fee_concession_case.php',
                 'print_timetable.php',
                 'print_student_dossier.php',
                 'print_uniform_form.php',
@@ -478,13 +481,13 @@ function checkPermission($module) {
     // Note: Some modules/actions are core or sub-permissions and shouldn't be blocked if not in the global modules list
     $core_modules = [
         'students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management',
-        'institution_profile', 'email_administration', 'audit_logs', 'edit_past_attendance', 'module_management',
+        'institution_profile', 'email_administration', 'audit_logs', 'audit_admin_activity', 'audit_staff_activity', 'audit_student_activity', 'audit_login_history', 'audit_authentication', 'audit_system_events', 'audit_sensitive', 'audit_sensitive_data', 'audit_export', 'audit_dpa_export', 'audit_dpa_redact', 'edit_past_attendance', 'module_management',
         'attendance_records', 'attendance_scanning', 'attendance_scan_records',
-        'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help',
+        'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help', 'approve_fee_exemption',
         'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
         'communication_logs', 'roll_number_settings', 'exam_results',
         'student_credentials', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
-        'admission_intake', 'admission_collect_fees', 'admission_reports', 'admission_locations',
+        'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees', 'admission_reports', 'admission_locations',
         'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
         'transfer_student', 'issue_refund', 'reinstate_admission', 'override_seat_capacity',
         'promotion_management', 'dashboard_executive', 'dashboard_faculty',
@@ -538,31 +541,12 @@ function checkPermission($module) {
                 if (!in_array($_SESSION['role'], ['super_admin', 'owner'])) {
                     
                     // 1. PRIORITY 1: User-Specific Overrides (Granular fine-tuning)
-                    if ($row['permissions'] !== null) {
-                         // NULL inherits from the role; an empty string is an
-                         // explicit deny-all user override.
-                         $_SESSION['permissions'] = array_values(array_filter(array_map('trim', explode(',', (string)$row['permissions']))));
-                    } else {
-                        // 2. PRIORITY 2: Centralized Dynamic Roles Table
-                        $r_stmt = $conn->prepare("SELECT permissions FROM roles WHERE role_slug = ? AND institution_id = ?");
-                        $role_slug = $_SESSION['role'];
-                        $r_stmt->bind_param("si", $role_slug, $inst_id);
-                        $r_stmt->execute();
-                        $r_res = $r_stmt->get_result();
-                        if ($r_row = $r_res->fetch_assoc()) {
-                            $_SESSION['permissions'] = !empty($r_row['permissions']) ? explode(',', $r_row['permissions']) : [];
-                        } else {
-                            // 3. PRIORITY 3: Hardcoded Platform Defaults (Sync with 2025 Architecture)
-                            if ($_SESSION['role'] === 'admin') {
-                                $_SESSION['permissions'] = ['all'];
-                            } elseif (in_array($_SESSION['role'], ['teacher', 'staff', 'hod'])) {
-                                $_SESSION['permissions'] = ['students', 'attendance', 'performance', 'subjects', 'homework', 'quizzes', 'online_classes'];
-                            } else {
-                                $_SESSION['permissions'] = [];
-                            }
-                        }
-                        $r_stmt->close();
-                    }
+                    $_SESSION['permissions'] = RolePermissionCatalog::resolveEffectivePermissions(
+                        $conn,
+                        (int)$inst_id,
+                        (string)$_SESSION['role'],
+                        $row['permissions'] !== null ? (string)$row['permissions'] : null
+                    );
                 } else {
                     $_SESSION['permissions'] = ['all']; // Root access
                 }

@@ -14,6 +14,7 @@ $show_dashboard = checkPermission('dashboard_executive')
     || checkPermission('dashboard_faculty')
     || checkPermission('dashboard_finance')
     || checkPermission('dashboard_admissions');
+$can_see_my_approvals = checkPermission('approve_fee_exemption');
 
 // 2. Academic
 $can_see_students = isModuleEnabled('students', $institution) && checkPermission('students');
@@ -65,9 +66,8 @@ $can_see_admission_students = $can_add_students && (checkPermission('admission_l
 $can_see_admission_vouchers = checkPermission('admission_intake') || ($has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant'], true)));
 $can_see_admission_collect = checkPermission('admission_collect_fees') || $can_see_admission_vouchers || $can_see_admission_students;
 $can_see_admission_reports = checkPermission('admission_reports') || $can_see_admission_students || $can_see_admission_vouchers || $can_see_registration_records || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant'], true);
-$can_see_admission_locations = checkPermission('admission_locations') || $can_see_admission_students || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true);
 $can_see_admissions_dashboard = checkPermission('dashboard_admissions');
-$show_admission = ($can_see_admissions_dashboard || $can_see_admission_directory || $can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_collect || $can_see_admission_reports || $can_see_admission_locations);
+$show_admission = ($can_see_admissions_dashboard || $can_see_admission_directory || $can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_collect || $can_see_admission_reports);
 
 // 7. Exams & IDs
 $can_see_roll_numbers = (checkPermission('roll_number_settings') || checkPermission('admit_card_builder') || checkPermission('students') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true));
@@ -140,10 +140,11 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
           <ul id="sidebarnav">
 
             <!-- Category: Core -->
-            <?php if ($show_dashboard): ?>
+            <?php if ($show_dashboard || $can_see_my_approvals): ?>
               <li class="nav-small-cap">
                 <span class="hide-menu">Core</span>
               </li>
+              <?php if ($show_dashboard): ?>
               <!-- 1. Dashboard -->
               <li class="sidebar-item">
                 <a class="sidebar-link active" href="dashboard_home.php" data-module="dashboard_home.php">
@@ -153,6 +154,18 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                   <span class="hide-menu">Dashboard</span>
                 </a>
               </li>
+              <?php endif; ?>
+              <?php if ($can_see_my_approvals): ?>
+                <!-- My Approvals -->
+                <li class="sidebar-item">
+                  <a class="sidebar-link" href="my_approvals.php" data-module="my_approvals.php">
+                    <span class="sidebar-icon">
+                      <i class="ti ti-checklist"></i>
+                    </span>
+                    <span class="hide-menu">My Approvals</span>
+                  </a>
+                </li>
+              <?php endif; ?>
             <?php endif; ?>
 
             <!-- Category: Academic Operations -->
@@ -374,14 +387,6 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="admission_reports.php" data-module="admission_reports.php">
                         <span><i class="ti ti-report-analytics"></i></span>
                         <span class="hide-menu">Reports</span>
-                      </a>
-                    </li>
-                  <?php endif; ?>
-                  <?php if ($can_see_admission_locations): ?>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="admission-locations" data-module="student_locations.php">
-                        <span><i class="ti ti-map-pin"></i></span>
-                        <span class="hide-menu">Locations</span>
                       </a>
                     </li>
                   <?php endif; ?>

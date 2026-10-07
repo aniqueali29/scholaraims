@@ -29,6 +29,27 @@ class MailSuppression
         $stmt->bind_param('isssis', $institutionId, $recipient, $reason, $source, $allow, $details);
         $ok = $stmt->execute();
         $stmt->close();
+        if ($ok) {
+            require_once __DIR__ . '/../AuditEventService.php';
+            (new AuditEventService($conn))->record([
+                'institution_id' => $institutionId,
+                'action_code' => 'EMAIL_SUPPRESSION_RECORDED',
+                'module' => 'communication',
+                'target_type' => 'email_suppression',
+                'target_id' => $recipient,
+                'target_label' => $recipient,
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'operational',
+                'summary' => "Recorded email suppression for recipient ({$reason})",
+                'details' => "Email suppression recorded. Reason: {$reason}, Source: {$source}, Allow essential: " . ($allowEssential ? 'yes' : 'no') . ($details ? ", Details: {$details}" : ''),
+                'metadata' => [
+                    'reason' => $reason,
+                    'source' => $source,
+                    'allow_essential' => $allowEssential,
+                ],
+            ]);
+        }
         return $ok;
     }
 

@@ -695,6 +695,7 @@
     });
 
     window.editStudent = function(btn) {
+        window.currentEditStudentButton = btn;
         const data = btn.dataset;
         const isProvisional = data.provisional === '1';
         const editForm = document.getElementById('editStudentForm');
@@ -1313,9 +1314,12 @@
                 const editPassingYear = (document.getElementById('edit_ssc_passing_year')?.value || '').trim();
                 const editMarksObt = (document.getElementById('edit_ssc_marks_obtained')?.value || '').trim();
                 const editMarksTot = (document.getElementById('edit_ssc_total_marks')?.value || '').trim();
+                const editPercentage = (document.getElementById('edit_ssc_grade')?.value || '').trim();
+                const editGrade = (document.getElementById('edit_ssc_letter_grade')?.value || '').trim();
                 const hasRequiredAcademicData = !!(
                     editExamPassed && editExamBoard && editExamRoll &&
-                    editPassingYear && editMarksObt && editMarksTot
+                    editPassingYear && editMarksObt && editMarksTot &&
+                    editPercentage && editGrade
                 );
 
                 if (!hasRequiredAcademicData && !isSkippedPending) {
@@ -2781,6 +2785,27 @@
         const viewBtn = e.target.closest('.js-btn-view-details');
         if (viewBtn) {
             window.viewStudentDetails(viewBtn.dataset.username || viewBtn.dataset.studentToken);
+            return;
+        }
+
+        const idCardBtn = e.target.closest('.js-btn-export-id-card');
+        if (idCardBtn) {
+            const studentId = Number.parseInt(idCardBtn.dataset.studentId || '0', 10);
+            if (studentId < 1) return;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = window.SAUrls ? window.SAUrls.appPath('print-id-cards') : 'print-id-cards';
+            form.target = '_blank';
+            [['ids', String(studentId)], ['csrf_token', window.currentCsrfToken || '']].forEach(([name, value]) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value;
+                form.appendChild(input);
+            });
+            document.body.appendChild(form);
+            form.submit();
+            form.remove();
             return;
         }
 

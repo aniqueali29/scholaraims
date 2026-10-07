@@ -106,6 +106,17 @@ if (!is_dir($exportDir)) {
     mkdir($exportDir, 0755, true);
 }
 
+// Credential exports are temporary and should not accumulate indefinitely.
+$exportCutoff = time() - (7 * 86400);
+foreach (array_merge(
+    glob($exportDir . '/*student_credentials_*.csv') ?: [],
+    glob($exportDir . '/imported_student_slips_*.html') ?: []
+) as $oldExport) {
+    if (is_file($oldExport) && filemtime($oldExport) < $exportCutoff) {
+        @unlink($oldExport);
+    }
+}
+
 $dateSlug = date('Ymd_His');
 $csvFile = $exportDir . "/imported_students_credentials_{$dateSlug}.csv";
 $htmlFile = $exportDir . "/imported_student_slips_{$dateSlug}.html";

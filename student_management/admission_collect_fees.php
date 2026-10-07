@@ -182,7 +182,7 @@ if (empty($_GET['ajax'])):
             <form method="get" action="admission_collect_fees.php" class="row g-3 align-items-end">
                 <div class="col-md-9">
                     <label class="form-label small fw-bold text-muted">Voucher / Challan Reference</label>
-                    <input type="text" name="ref" class="form-control rounded-pill" value="<?php echo htmlspecialchars($ref, ENT_QUOTES, 'UTF-8'); ?>" placeholder="FORM-26-00013, challan number, or invoice ID" required>
+                    <input type="text" name="ref" class="form-control rounded-pill" value="<?php echo htmlspecialchars($ref, ENT_QUOTES, 'UTF-8'); ?>" placeholder="AF-00013, challan number, or invoice ID" required>
                 </div>
                 <div class="col-md-3 d-grid">
                     <button type="submit" class="btn btn-primary rounded-pill fw-semibold">

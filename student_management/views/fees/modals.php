@@ -225,6 +225,7 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
                 <form id="planForm" method="POST" data-ajax-self="true">
                     <input type="hidden" name="action" value="save_plan">
                     <input type="hidden" name="plan_id" id="planId" value="0">
+                    <input type="hidden" name="plan_session_id" id="planSessionId" value="">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
 
                     <div class="row g-3 mb-4">
@@ -297,7 +298,6 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
                             <div class="plan-item-amount-cell">Amount (<?php echo INST_CURRENCY_CODE; ?>)</div>
                             <div class="plan-item-period-cell">Period / Year</div>
                             <div class="plan-item-installment-cell">Installment #</div>
-                            <div class="plan-item-direct-cell text-center" title="Exclude for Direct / Transfer Entry">Direct Skip</div>
                             <div class="plan-item-notes-cell">Notes</div>
                             <div class="plan-item-required-cell text-center">Required</div>
                             <div class="plan-item-remove-cell"></div>

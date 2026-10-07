@@ -17,6 +17,7 @@ $checks = [
     'Admission context requires admission lifecycle permission' => str_contains($controller, "\$students_context === 'admission' && !\$can_manage_admissions"),
     'Credential capability uses dedicated permission' => str_contains($controller, "checkPermission('student_credentials')"),
     'Performance capability uses dedicated permission' => str_contains($controller, "checkPermission('performance')"),
+    'ID card export requires module and dedicated permission' => str_contains($controller, "isModuleEnabled('id_cards', " . '$institution' . ") && checkPermission('id_card_builder')"),
     'Physical deletion is administrator-only' => str_contains($controller, '$can_delete_students = $is_student_admin'),
     'Single delete is guarded server-side' => (bool)preg_match('/\$can_delete_students\s*\?\s*\$studentService->deleteStudent/', $controller),
     'Bulk delete is guarded server-side' => (bool)preg_match('/\$can_delete_students\s*\?\s*\$studentService->bulkDelete/', $controller),
@@ -27,6 +28,8 @@ $checks = [
     'Performance save is guarded server-side' => (bool)preg_match('/\$can_manage_student_performance\s*\?\s*\$studentService->saveBulkPerformanceConfigurable/', $controller),
     'Password menu is capability-gated' => str_contains($table, 'if (!empty($can_manage_student_credentials))'),
     'Suspend menu is capability-gated' => str_contains($table, 'if (!empty($can_change_student_status))'),
+    'ID card menu is capability-gated' => str_contains($table, 'if (!empty($can_export_student_id_card))')
+        && str_contains($table, 'js-btn-export-id-card'),
     'Sensitive modals are capability-gated' => str_contains($modals, 'if (!empty($can_manage_student_credentials))')
         && str_contains($modals, 'if (!empty($can_change_student_status))'),
     'Bulk controls are capability-gated' => str_contains($toolbar, 'if (!empty($can_change_student_status)')

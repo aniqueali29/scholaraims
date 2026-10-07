@@ -14,6 +14,7 @@ EnvLoader::load(__DIR__ . '/../.env');
 
 class BackupEngine {
     private const BACKUP_FORMAT = 'SA_BACKUP_V2';
+    private const STALE_ARTIFACT_SECONDS = 21600;
     private const DATA_DIRECTORIES = [
         'uploads',
         'storage/registration_uploads',
@@ -348,6 +349,7 @@ class BackupEngine {
      */
     public static function executeJob($jobToken, $conn, $isManual = false, $includeCode = false, $syncCloud = true) {
         $dir = self::getBackupDir();
+        self::cleanupStaleArtifacts($dir);
         $timestamp = self::getDatabaseClock($conn)['stamp'];
         $settings = self::getSettings($conn);
 
@@ -504,6 +506,13 @@ class BackupEngine {
                 'drive_id' => $driveFileId
             ];
 
+        } catch (Throwable $e) {
+            self::updateJob($conn, $jobToken, [
+                'status' => 'failed',
+                'current_stage' => 'failed',
+                'error_message' => 'Backup process stopped before completion.'
+            ]);
+            throw $e;
         } finally {
             // Guarantee staging folder cleanup even on abort or exception
             self::deleteRecursive($tempFolder);
@@ -678,6 +687,23 @@ class BackupEngine {
         @rmdir($dir);
     }
 
+    private static function cleanupStaleArtifacts(string $dir): void {
+        $cutoff = time() - self::STALE_ARTIFACT_SECONDS;
+        foreach (scandir($dir) ?: [] as $item) {
+            if ($item === '.' || $item === '..') continue;
+
+            $path = $dir . DIRECTORY_SEPARATOR . $item;
+            $modified = @filemtime($path);
+            if ($modified === false || $modified >= $cutoff) continue;
+
+            if (is_dir($path) && preg_match('/^(?:temp_[a-f0-9]{32}|restore_temp_\d{8}-\d{6})$/', $item)) {
+                self::deleteRecursive($path);
+            } elseif (is_file($path) && preg_match('/^scholaraims-backup-\d{8}-\d{6}\.zip(?:\.[a-f0-9]+)?$/', $item)) {
+                @unlink($path);
+            }
+        }
+    }
+
     /**
      * Enforce Retention Rules (Keep last X daily backups & purge cloud files)
      */
@@ -711,9 +737,11 @@ class BackupEngine {
         $dir = self::getBackupDir();
         if (!is_dir($dir)) return;
 
-        // Clean up stale interrupted jobs or restored ghost jobs stuck in 'running' state > 2 minutes
-        $conn->query("UPDATE backup_jobs SET status = 'completed', current_stage = 'completed', progress = 100 WHERE status = 'running' AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
-        $conn->query("DELETE FROM backup_jobs WHERE status = 'running' AND (file_path IS NULL OR file_path = '') AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)");
+        self::cleanupStaleArtifacts($dir);
+
+        // Interrupted jobs without an archive are failures, never completed backups.
+        $conn->query("UPDATE backup_jobs SET status = 'failed', current_stage = 'failed', error_message = COALESCE(NULLIF(error_message, ''), 'Backup process stopped before completion.') WHERE status IN ('pending', 'running') AND (file_path IS NULL OR file_path = '') AND updated_at < DATE_SUB(NOW(), INTERVAL 6 HOUR)");
+        $conn->query("UPDATE backup_jobs SET status = 'failed', current_stage = 'failed', error_message = COALESCE(NULLIF(error_message, ''), 'Backup archive was not created.') WHERE status = 'completed' AND (file_path IS NULL OR file_path = '') AND (drive_file_id IS NULL OR drive_file_id = '')");
 
         // Auto-discover and re-link Google Drive File IDs if explicit cloud sync requested
         if ($syncCloud) {

@@ -8,6 +8,40 @@
     return window.currentModule || 'admission_form_vouchers.php';
   }
 
+  function initIssueVoucherPhone() {
+    var input = document.getElementById('issueVoucherPhone');
+    var form = document.getElementById('issueFormVoucherForm');
+    if (!input || !form || typeof window.intlTelInput !== 'function') return;
+
+    var existing = window.intlTelInputGlobals && window.intlTelInputGlobals.getInstance(input);
+    if (existing) return;
+
+    var phone = window.intlTelInput(input, {
+      separateDialCode: true,
+      initialCountry: 'pk',
+      preferredCountries: ['pk', 'us', 'ae', 'gb'],
+      utilsScript: 'assets/vendors/intl-tel-input/js/utils.js'
+    });
+    input.classList.add('iti-input-active');
+
+    function validatePhone() {
+      var hasValue = input.value.trim() !== '';
+      input.classList.toggle('is-valid', hasValue && phone.isValidNumber() === true);
+      input.classList.toggle('is-invalid', hasValue && phone.isValidNumber() === false);
+    }
+
+    input.addEventListener('keyup', validatePhone);
+    input.addEventListener('change', validatePhone);
+    input.addEventListener('countrychange', validatePhone);
+    input.addEventListener('blur', function () {
+      if (phone.isValidNumber()) input.value = phone.getNumber();
+      validatePhone();
+    });
+    form.addEventListener('submit', function () {
+      if (phone.isValidNumber()) input.value = phone.getNumber();
+    });
+  }
+
   function submitVoucherAction(form) {
     var data = new FormData(form);
     data.set('response_format', 'json');
@@ -210,6 +244,11 @@
         }
       });
   }, true);
+
+  initIssueVoucherPhone();
+  document.addEventListener('shown.bs.modal', function (event) {
+    if (event.target && event.target.id === 'issueFormVoucherModal') initIssueVoucherPhone();
+  });
 
   document.addEventListener('hidden.bs.modal', function (event) {
     if (!event.target || event.target.id !== 'provisionalAdmissionModal') return;

@@ -14,6 +14,7 @@ function admission_preview_assert(bool $condition, string $message): void {
 $preview = file_get_contents(__DIR__ . '/../student_management/preview.php');
 $intake = file_get_contents(__DIR__ . '/../student_management/admission_form_vouchers.php');
 $intakeStyles = file_get_contents(__DIR__ . '/../student_management/assets/css/student_owner_portal.css');
+$intakeScript = file_get_contents(__DIR__ . '/../student_management/assets/js/admission_form_vouchers.js');
 $studentTable = file_get_contents(__DIR__ . '/../student_management/views/students/student_table.php');
 $provisionalLayout = file_get_contents(__DIR__ . '/../student_management/views/admissions/provisional_admission_layout.php');
 $provisionalScript = file_get_contents(__DIR__ . '/../student_management/assets/js/provisional_admission.js');
@@ -36,6 +37,20 @@ admission_preview_assert(
 admission_preview_assert(
     $intake !== false && str_contains($intake, "'source' => 'admission_form_vouchers'"),
     'Admission Intake export uses the permission-aligned preview source'
+);
+admission_preview_assert(
+    $intake !== false
+    && str_contains($intake, 'assets/vendors/intl-tel-input/css/intlTelInput.css')
+    && str_contains($intake, 'id="issueVoucherPhone"')
+    && str_contains($intake, 'assets/js/admission_form_vouchers.js'),
+    'Issue Form Voucher loads the shared international phone control'
+);
+admission_preview_assert(
+    $intakeScript !== false
+    && str_contains($intakeScript, "initialCountry: 'pk'")
+    && str_contains($intakeScript, 'phone.getNumber()')
+    && str_contains($intakeScript, 'intlTelInputGlobals.getInstance(input)'),
+    'Issue Form Voucher initializes once and submits a normalized international phone number'
 );
 admission_preview_assert(
     $studentTable !== false && str_contains($studentTable, "'source' => 'student_record'"),

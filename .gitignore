@@ -48,21 +48,12 @@ package-lock.json
 
 # E2E Test artifacts and dependencies
 node_modules/
-tests/node_modules/
-tests/e2e/node_modules/
-playwright-report/
-tests/playwright-report/
-tests/e2e/playwright-report/
-playwright-screenshots/
-tests/playwright-screenshots/
-tests/e2e/playwright-screenshots/
-test-results/
-tests/test-results/
-tests/e2e/test-results/
+playwright/node_modules/
+playwright/report/
+playwright/screenshots/
+playwright/test-results/
 .env.e2e
-tests/.env.e2e
-tests/e2e/.env.e2e
-tests/e2e/debug.log
+playwright/debug.log
 
 # Runtime locks and generated license-server packages
 storage/locks/

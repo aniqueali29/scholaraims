@@ -14,6 +14,7 @@ require_once __DIR__ . '/../includes/FeeService.php';
 require_once __DIR__ . '/../includes/AdmissionFormVoucherService.php';
 require_once __DIR__ . '/../includes/PaymentMethodService.php';
 require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
+require_once __DIR__ . '/../includes/AuditEventService.php';
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -132,6 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         echo json_encode(['status' => 'error', 'message' => 'Unauthorized access. Invoice permission required.']);
         exit;
     }
+
 
     // Rate Limiting on search & lookup
     if (in_array($action, ['find_invoice_by_ref', 'search_students'])) {
@@ -291,7 +293,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'void_payment':
-            $response = $feeService->voidPayment(intval($_POST['payment_id'] ?? 0), $userEmail);
+            $response = $feeService->voidPayment(intval($_POST['payment_id'] ?? 0), $userEmail, $userId);
             break;
 
         case 'find_invoice_by_ref':
@@ -425,11 +427,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'export_invoices':
+            $auditService = new AuditEventService($conn);
+            $auditService->record([
+                'institution_id' => $institution_id,
+                'actor_user_id' => $userId > 0 ? $userId : null,
+                'actor_email' => $userEmail,
+                'action_code' => 'FEE_INVOICES_EXPORTED',
+                'module' => 'finance',
+                'target_type' => 'invoices',
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'critical',
+                'summary' => 'Exported fee invoices CSV',
+                'metadata' => [
+                    'filters' => array_intersect_key($_POST, array_flip(['q_inv', 'f_sess', 'filter_dt', 'f_status', 'f_type']))
+                ],
+            ]);
             $feeService->exportInvoicesCsv($_POST);
             exit;
 
         // --- Finance Settings ---
         case 'save_settings':
+            $_POST['actor_user_id'] = $userId;
             $response = $feeService->saveFinanceSettings($_POST);
             break;
 

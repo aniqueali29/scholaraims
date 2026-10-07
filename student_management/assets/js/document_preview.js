@@ -145,8 +145,13 @@
     if (btnDownloadCsv) {
         btnDownloadCsv.addEventListener('click', function () {
             const filename = this.dataset.filename || 'export.csv';
-            const csvContent = generateCsvString();
+            let csvContent = generateCsvString();
             if (!csvContent) return;
+
+            const notice = (this.dataset.csvNotice || '').trim();
+            if (notice) {
+                csvContent = `"${notice.replace(/"/g, '""')}"\r\n${csvContent}`;
+            }
 
             const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);

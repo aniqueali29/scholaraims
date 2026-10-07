@@ -19,7 +19,7 @@
  *    - createInvoice (itemized items, server-derived plan amounts, transactional integrity)
  *    - getInvoicesOverview (filters, pagination, overview structures)
  *    - getBulkStudentCount (class/tech filtering, tenant scoping)
- *    - bulkGenerateInvoices (batch inserts, plan items, discount allocation, direct entry)
+ *    - bulkGenerateInvoices (batch inserts, plan items, discount allocation)
  *    - bulkGetTokens (token array retrieval)
  *    - normalizePhone (Pakistani phone normalizer: 03xx, +923xx, 00923xx)
  *    - resendInvoiceEmail & resendInvoiceSMS
@@ -302,6 +302,17 @@ try {
     $adminUserId = (int)$stmt->insert_id;
     $stmt->close();
 
+    // Configured academic class levels drive year-aware fee plan item billing.
+    $stmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '1st Year', 1, 1, 1), (?, '2nd Year', 2, 2, 1), (?, 'Bulk Year', 1, 1, 1), (?, '1st Year', 1, 1, 1)");
+    $stmt->bind_param('iiii', $tenantA, $tenantA, $tenantA, $tenantB);
+    $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, '1st Year', 'Morning', 1), (?, '2nd Year', 'Morning', 1), (?, 'Bulk Year', 'Morning', 1), (?, '1st Year', 'Morning', 1)");
+    $stmt->bind_param('iiii', $tenantA, $tenantA, $tenantA, $tenantB);
+    $stmt->execute();
+    $stmt->close();
+
     // Create Students in Tenant A
     // Student 1 (Morning regular)
     $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, shift, status) VALUES (?, ?, ?, ?, ?, '1st Year', 'Morning', 'active')");
@@ -341,12 +352,6 @@ try {
     $stmt->execute();
     $studentB1 = (int)$stmt->insert_id;
     $studentIds[] = $studentB1;
-    $stmt->close();
-
-    // Configured academic class levels drive year-aware fee plan item billing.
-    $stmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '1st Year', 1, 1, 1), (?, '2nd Year', 2, 2, 1), (?, 'Bulk Year', 1, 1, 1)");
-    $stmt->bind_param('iii', $tenantA, $tenantA, $tenantA);
-    $stmt->execute();
     $stmt->close();
 
     // Create Fee Heads in Tenant A
@@ -537,7 +542,7 @@ try {
     invoice_test_assert(abs((float)$yearInv['total_amount'] - 13000.00) < 0.01, "Year-aware invoice includes Year 1 + unscoped items only (actual: {$yearInv['total_amount']})");
     invoice_test_assert((int)$yearInv['academic_year_no'] === 1, 'Year-aware invoice stores academic_year_no = 1');
 
-    // Test createInvoice via FeeService façade (Direct Entry Student: skips admission fee 2000 -> total 8000)
+    // Test createInvoice via FeeService façade (Direct 2nd Year uses the complete plan)
     $createFaçade = $feeServiceA->createInvoice(
         $studentA2,
         'Direct Entry Invoice',
@@ -557,7 +562,7 @@ try {
     $stmt->execute();
     $inv2Row = $stmt->get_result()->fetch_assoc();
     $stmt->close();
-    invoice_test_assert(abs((float)$inv2Row['total_amount'] - 8000.00) < 0.01, "Direct entry student skipped admission fee: total 8000.00 (actual: {$inv2Row['total_amount']})");
+    invoice_test_assert(abs((float)$inv2Row['total_amount'] - 10000.00) < 0.01, "Direct 2nd Year student uses the complete fee plan: total 10000.00 (actual: {$inv2Row['total_amount']})");
     invoice_test_assert(abs((float)$inv2Row['discount_amount'] - 0.00) < 0.01, "Direct entry plan invoice has no implicit discount (actual: {$inv2Row['discount_amount']})");
 
     // A plan without item rows is rejected; plan invoices must be item-backed for auditability.
@@ -639,18 +644,23 @@ try {
     $invalidItemRes = $invoiceServiceA->createInvoice($studentA1, 'Invalid Item Test', 0.0, $dueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId, 999999]);
     invoice_test_assert(($invalidItemRes['status'] ?? '') === 'error' && strpos($invalidItemRes['message'] ?? '', 'invalid or not applicable') !== false, 'createInvoice rejects non-existent or foreign fee plan item ID');
 
-    // 5. Direct entry student: submitting skip_for_direct_entry item (Admission Fee) is rejected
-    $directEntryInvalidRes = $invoiceServiceA->createInvoice($studentA2, 'Direct Entry Invalid', 0.0, $dueDate, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId, $admissionItemId]);
-    invoice_test_assert(($directEntryInvalidRes['status'] ?? '') === 'error' && strpos($directEntryInvalidRes['message'] ?? '', 'invalid or not applicable') !== false, 'createInvoice rejects skip_for_direct_entry item for direct entry student');
+    // 5. Direct 2nd Year follows the same fee package as Regular admission.
+    $directSameFeeDue = date('Y-m-d', strtotime($dueDate . ' +1 day'));
+    $directEntryRes = $invoiceServiceA->createInvoice($studentA2, 'Direct Entry Same Fees', 0.0, $directSameFeeDue, $planId, $adminUserId, $adminEmail, $instData, null, false, [$tuitionItemId, $admissionItemId]);
+    invoice_test_assert(($directEntryRes['status'] ?? '') === 'success', 'createInvoice accepts the complete fee package for a Direct 2nd Year student');
+    if (!empty($directEntryRes['invoice_id'])) {
+        $conn->query('DELETE FROM fee_invoice_items WHERE invoice_id = ' . (int)$directEntryRes['invoice_id']);
+        $conn->query('DELETE FROM fee_invoices WHERE id = ' . (int)$directEntryRes['invoice_id']);
+    }
 
-    // 6. Direct entry student: getFeePlanDetails omits skip_for_direct_entry items and updates total
+    // 6. Direct and Regular students receive identical plan details.
     $planDetailsA1 = $feeServiceA->getFeePlanDetails($planId, $studentA1);
     invoice_test_assert(count($planDetailsA1['items'] ?? []) === 2, 'Regular student sees all 2 plan items in getFeePlanDetails');
     invoice_test_assert((float)($planDetailsA1['plan']['total_amount'] ?? 0) === 10000.00, 'Regular student sees full plan total (10000.00)');
 
     $planDetailsA2 = $feeServiceA->getFeePlanDetails($planId, $studentA2);
-    invoice_test_assert(count($planDetailsA2['items'] ?? []) === 1, 'Direct entry student sees only applicable items in getFeePlanDetails (Admission skipped)');
-    invoice_test_assert((float)($planDetailsA2['plan']['total_amount'] ?? 0) === 8000.00, 'Direct entry student sees adjusted plan total (8000.00)');
+    invoice_test_assert(count($planDetailsA2['items'] ?? []) === 2, 'Direct 2nd Year student sees all plan items in getFeePlanDetails');
+    invoice_test_assert((float)($planDetailsA2['plan']['total_amount'] ?? 0) === 10000.00, 'Direct 2nd Year student sees the full plan total (10000.00)');
 
     // 7. Tenant isolation in getFeePlanDetails
     $planDetailsIso = (new FeePlanService($conn, $tenantB, new FeeCatalogService($conn, $tenantB)))->getFeePlanDetails($planId);
@@ -796,7 +806,7 @@ try {
 
     // 4.9 Test splitInvoice (Installments)
     echo "\n--- 4.9 splitInvoice (Installments) ---\n";
-    // Split inv2 (total 8000.00, discount 0.00) into 3 installments
+    // Split inv2 (total 10000.00, discount 0.00) into 3 installments
     $dueDates = [
         date('Y-m-d', strtotime('+30 days')),
         date('Y-m-d', strtotime('+60 days')),
@@ -828,7 +838,7 @@ try {
 
     $allPayableSum = array_sum(array_column($allParts, 'total_amount'));
     $allDiscSum = array_sum(array_column($allParts, 'discount_amount'));
-    invoice_test_assert(abs($allPayableSum - 8000.00) < 0.01, "Sum of installments equals parent payable total (8000.00, actual: $allPayableSum)");
+    invoice_test_assert(abs($allPayableSum - 10000.00) < 0.01, "Sum of installments equals parent payable total (10000.00, actual: $allPayableSum)");
     invoice_test_assert(abs($allDiscSum - 0.00) < 0.01, "Sum of installments equals parent discount total (0.00, actual: $allDiscSum)");
 
     $groupedOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $rollA2, 'f_status' => 'all', 'f_sess' => 'all'], 1, 5);
@@ -1113,6 +1123,7 @@ PHP;
     if (!empty($institutionIds)) {
         $instList = implode(',', array_map('intval', $institutionIds));
         $conn->query("DELETE FROM fee_heads WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM academic_class_sections WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM academic_classes WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM fee_challan_sequences WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM admin_audit_logs WHERE institution_id IN ($instList)");

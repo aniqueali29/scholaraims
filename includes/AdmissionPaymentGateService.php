@@ -110,7 +110,7 @@ class AdmissionPaymentGateService {
                 break;
             }
             foreach ($invoices as $invoice) {
-                if (strtolower((string)$invoice['invoice_status']) !== 'paid') {
+                if (!in_array(strtolower((string)$invoice['invoice_status']), ['paid', 'exempted'], true)) {
                     $admissionPaid = false;
                     break 2;
                 }
@@ -137,7 +137,7 @@ class AdmissionPaymentGateService {
             }
             array_push($tuitionRequiredInvoices, ...$requiredInvoices);
             foreach ($requiredInvoices as $invoice) {
-                if (strtolower((string)$invoice['invoice_status']) !== 'paid') {
+                if (!in_array(strtolower((string)$invoice['invoice_status']), ['paid', 'exempted'], true)) {
                     $tuitionFirstPaid = false;
                     break 2;
                 }
@@ -163,9 +163,26 @@ class AdmissionPaymentGateService {
             static fn(array $row): bool => !empty($row['invoice_id'])
         ));
         $tuitionFirstInvoices = $tuitionRequiredInvoices;
+        $tuitionInvoices = [];
+        foreach ($tuitionPlans as $planRows) {
+            foreach ($planRows as $row) {
+                if (!empty($row['invoice_id'])) $tuitionInvoices[(int)$row['invoice_id']] = $row;
+            }
+        }
+        $requiredNow = [];
+        foreach (array_merge($admissionInvoices, $tuitionFirstInvoices) as $row) {
+            $requiredNow[(int)$row['invoice_id']] = $row;
+        }
+        $sum = static function(array $invoices, string $field): float {
+            return round(array_sum(array_map(static fn(array $invoice): float => (float)($invoice[$field] ?? 0), $invoices)), 2);
+        };
+        $outstanding = static function(array $invoices): float {
+            return round(array_sum(array_map(static fn(array $invoice): float => max(0, (float)($invoice['total_amount'] ?? 0) - (float)($invoice['paid_amount'] ?? 0)), $invoices)), 2);
+        };
+        $allInvoices = array_values($admissionInvoices + $tuitionInvoices);
         $nextInvoice = null;
         foreach (array_merge($admissionInvoices, $tuitionFirstInvoices) as $invoice) {
-            if (strtolower((string)$invoice['invoice_status']) !== 'paid') {
+            if (!in_array(strtolower((string)$invoice['invoice_status']), ['paid', 'exempted'], true)) {
                 $nextInvoice = $invoice;
                 break;
             }
@@ -185,11 +202,19 @@ class AdmissionPaymentGateService {
             'tuition_first_paid' => $tuitionFirstPaid,
             'admission_invoices' => $admissionInvoices,
             'tuition_first_invoices' => $tuitionFirstInvoices,
+            'fee_summary' => [
+                'admission_total' => $sum($admissionInvoices, 'total_amount'),
+                'tuition_total' => $sum(array_values($tuitionInvoices), 'total_amount'),
+                'total_payable' => $sum($allInvoices, 'total_amount'),
+                'total_paid' => $sum($allInvoices, 'paid_amount'),
+                'total_outstanding' => $outstanding($allInvoices),
+                'due_now' => $outstanding(array_values($requiredNow)),
+            ],
             'next_invoice' => $nextInvoice,
             'challan_tokens' => array_keys($challanTokens),
             'missing' => $missing,
             'message' => $eligible
-                ? 'Required admission payments are complete.'
+                ? 'Required admission fees are paid or authority-exempted.'
                 : 'Admission requires ' . implode(' and ', $missing) . '.',
         ];
     }
@@ -374,6 +399,14 @@ class AdmissionPaymentGateService {
             'tuition_first_paid' => false,
             'admission_invoices' => [],
             'tuition_first_invoices' => [],
+            'fee_summary' => [
+                'admission_total' => 0.0,
+                'tuition_total' => 0.0,
+                'total_payable' => 0.0,
+                'total_paid' => 0.0,
+                'total_outstanding' => 0.0,
+                'due_now' => 0.0,
+            ],
             'next_invoice' => null,
             'challan_tokens' => [],
             'missing' => ['valid student'],

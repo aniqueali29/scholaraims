@@ -228,13 +228,18 @@ try {
 
     echo "\n--- Test 6: Ledger-Backed Fee Collection Reconciliation ---\n";
     // Create students & invoices for reconciliation testing
+    $className = 'BSCS';
+    $classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 1, 1)");
+    $classStmt->bind_param('is', $tenantA, $className);
+    ledger_assert($classStmt->execute(), 'Active academic class fixture inserted: ' . ($classStmt->error ?: 'ok'));
+    $classStmt->close();
     $stIns = $conn->prepare("INSERT INTO students (institution_id, name, roll_no, class_name) VALUES (?, ?, ?, 'BSCS')");
     $stNames = ['Alice', 'Bob', 'Charlie', 'David'];
     $stIds = [];
     foreach ($stNames as $sName) {
         $rNo = "R_" . rand(1000, 9999);
         $stIns->bind_param('iss', $tenantA, $sName, $rNo);
-        $stIns->execute();
+        ledger_assert($stIns->execute(), 'Student fixture inserted: ' . ($stIns->error ?: 'ok'));
         $stIds[] = (int)$conn->insert_id;
     }
     $stIns->close();
@@ -248,7 +253,7 @@ try {
         $paid = 1000.00;
         $stat = 'paid';
         $invIns->bind_param('iisddss', $tenantA, $sId, $title, $amt, $paid, $stat, $token);
-        $invIns->execute();
+        ledger_assert($invIns->execute(), 'Invoice fixture inserted: ' . ($invIns->error ?: 'ok'));
         $invIds[] = (int)$conn->insert_id;
         $createdInvoicesA[] = (int)$conn->insert_id;
     }
@@ -260,12 +265,15 @@ try {
     $pAmt1 = 1000.00;
     $pMeth1 = 'cash';
     $payIns->bind_param('iiidss', $tenantA, $invIds[0], $stIds[0], $pAmt1, $pDate1, $pMeth1);
-    $payIns->execute();
+    ledger_assert($payIns->execute(), 'Payment 1 fixture inserted: ' . ($payIns->error ?: 'ok'));
     $pId1 = (int)$conn->insert_id;
     $createdPaymentsA[] = $pId1;
     // Post Daybook hook for Payment 1
     $hookRes = $svcA->postFeeCollectionVoucher($pId1);
-    ledger_assert($hookRes['success'] === true, "Posted Daybook hook for Payment 1");
+    ledger_assert(
+        $hookRes['success'] === true,
+        "Posted Daybook hook for Payment 1: " . ($hookRes['message'] ?? 'no service message')
+    );
 
     // Payment 2: Missing Daybook Voucher (Bank $500, no voucher posted)
     $pDate2 = '2026-09-05';
@@ -457,6 +465,8 @@ try {
         $conn->query("DELETE FROM fee_invoice_items WHERE institution_id IN ($tIn)");
         $conn->query("DELETE FROM fee_invoices WHERE institution_id IN ($tIn)");
         $conn->query("DELETE FROM students WHERE institution_id IN ($tIn)");
+        $conn->query("DELETE FROM academic_classes WHERE institution_id IN ($tIn)");
+        $conn->query("DELETE FROM audit_events WHERE institution_id IN ($tIn)");
         $conn->query("DELETE FROM institutions WHERE id IN ($tIn)");
     }
     echo "Teardown complete.\n";

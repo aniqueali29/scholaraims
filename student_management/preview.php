@@ -9,6 +9,7 @@ require_once('../includes/session_config.php');
 require_once('../connection/db_config.php');
 require_once('../includes/security.php');
 require_once('../includes/app_context.php');
+require_once('../includes/student_security_helpers.php');
 require_once('../includes/SessionService.php');
 require_once('../includes/PreviewService.php');
 
@@ -100,7 +101,8 @@ $allowedSources = [
     'library_transactions' => ['permission' => 'library'],
     'library_analytics' => ['permission' => 'library'],
     'staff_payroll' => ['permission' => 'staff_management'],
-    'student_credentials' => ['permission' => 'student_credentials']
+    'student_credentials' => ['permission' => 'student_credentials'],
+    'audit_logs' => ['permission' => 'audit_export']
 ];
 
 if (!isset($allowedSources[$source])) {
@@ -146,6 +148,28 @@ if (in_array($source, $financeSources, true)) {
     $hasPreviewPermission = checkPermission('library_transactions') || checkPermission('library');
 } elseif ($source === 'library_analytics') {
     $hasPreviewPermission = checkPermission('library_analytics') || checkPermission('library');
+} elseif ($source === 'audit_logs') {
+    $auditTab = strtolower(trim((string)($_GET['tab'] ?? $_POST['tab'] ?? 'admin')));
+    $hasAuditTabPermission = match ($auditTab) {
+        'all' => checkPermission('audit_admin_activity')
+            && checkPermission('audit_staff_activity')
+            && checkPermission('audit_student_activity')
+            && (checkPermission('audit_login_history') || checkPermission('audit_authentication')),
+        'admin' => checkPermission('audit_admin_activity'),
+        'activity' => checkPermission('audit_staff_activity'),
+        'student' => checkPermission('audit_student_activity'),
+        'login' => checkPermission('audit_login_history') || checkPermission('audit_authentication'),
+        default => false,
+    };
+    $hasPreviewPermission = checkPermission('audit_export') && $hasAuditTabPermission;
+    if ($hasPreviewPermission) {
+        $rateLimit = checkRateLimit('audit_logs_export', 5, 300);
+        if (is_array($rateLimit) && empty($rateLimit['allowed'])) {
+            http_response_code(429);
+            header('Retry-After: ' . (int)($rateLimit['retry_after'] ?? 300));
+            exit('Too many export previews. Please try again later.');
+        }
+    }
 } else {
     $hasPreviewPermission = checkPermission($allowedSources[$source]['permission']);
 }
@@ -199,6 +223,9 @@ try {
     http_response_code(400);
     $message = htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
     die("<div class='container py-5 text-center'><div class='alert alert-warning shadow-sm fw-bold'>{$message}</div></div>");
+} catch (RuntimeException $e) {
+    http_response_code(503);
+    die("<div class='container py-5 text-center'><div class='alert alert-danger shadow-sm fw-bold'>The requested preview could not be released safely.</div></div>");
 }
 
 if (!$previewData) {
@@ -219,6 +246,7 @@ $pdf_columns     = $previewData['pdf_columns'] ?? $columns;
 $filters         = $previewData['filters'];
 $report_details  = $previewData['report_details'] ?? [];
 $signature_labels = $previewData['signature_labels'] ?? [];
+$csv_notice      = $previewData['csv_notice'] ?? '';
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/preview/preview_layout.php');

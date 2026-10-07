@@ -1399,6 +1399,15 @@ try {
     payroll_assert(str_starts_with($chqVoucher['voucher_no'], 'BPV-'), "Cheque disbursement voucher uses BPV prefix.");
     echo "[PASS] Automated accounting hook created dedicated BPV voucher for Cheque disbursement (payroll_run_cheque)\n";
 
+    $auditStmt = $conn->prepare("SELECT DISTINCT action_code FROM audit_events WHERE institution_id = ? AND module = 'payroll'");
+    $auditStmt->bind_param('i', $institutionId);
+    $auditStmt->execute();
+    $auditCodes = array_column($auditStmt->get_result()->fetch_all(MYSQLI_ASSOC), 'action_code');
+    $auditStmt->close();
+    foreach (['STAFF_LOAN_CREATED', 'STAFF_LOAN_RECOVERY_RECORDED', 'PAYROLL_RUN_FINALIZED'] as $expectedCode) {
+        payroll_assert(in_array($expectedCode, $auditCodes, true), "Canonical payroll audit contains {$expectedCode}.");
+    }
+
     echo "\n>>> ALL PAYROLL, EOBI, LOAN RECOVERY, ATTENDANCE, INCOME TAX, SESSI & CHEQUE PARITY TESTS PASSED! <<<\n";
 
 } catch (Throwable $e) {
@@ -1407,6 +1416,7 @@ try {
 } finally {
     // Teardown test data
     if ($institutionId > 0) {
+        $conn->query("DELETE FROM audit_events WHERE institution_id = $institutionId");
         $conn->query("DELETE FROM payroll_sessi_policies WHERE institution_id = $institutionId");
         $conn->query("DELETE FROM payroll_tax_slabs WHERE institution_id = $institutionId");
         $conn->query("DELETE FROM staff_payroll_month_adjustments WHERE institution_id = $institutionId");
@@ -1428,6 +1438,7 @@ try {
         echo "[TEARDOWN] Test records cleaned up.\n";
     }
     if ($institutionId2 > 0) {
+        $conn->query("DELETE FROM audit_events WHERE institution_id = $institutionId2");
         $conn->query("DELETE FROM payroll_sessi_policies WHERE institution_id = $institutionId2");
         $conn->query("DELETE FROM payroll_tax_slabs WHERE institution_id = $institutionId2");
         $conn->query("DELETE FROM staff_payroll_month_adjustments WHERE institution_id = $institutionId2");

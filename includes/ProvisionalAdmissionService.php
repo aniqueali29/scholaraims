@@ -6,6 +6,7 @@
 require_once __DIR__ . '/ProgramCapacityService.php';
 require_once __DIR__ . '/StudentFeePlanService.php';
 require_once __DIR__ . '/AdmissionPaymentGateService.php';
+require_once __DIR__ . '/FeeExemptionService.php';
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/audit_helpers.php';
 
@@ -30,6 +31,8 @@ class ProvisionalAdmissionService {
         $shift = trim((string)($data['shift'] ?? ''));
         $admissionType = trim((string)($data['admission_type'] ?? 'regular'));
         $concessionType = trim((string)($data['concession_type'] ?? 'None'));
+        $exemptionReason = trim((string)($data['exemption_reason'] ?? ''));
+        $exemptionExternalReference = trim((string)($data['exemption_external_reference'] ?? ''));
         $enrollmentDate = trim((string)($data['enrollment_date'] ?? ''));
 
         if ($voucherRef === '' || $className === '' || $section === '') {
@@ -38,11 +41,17 @@ class ProvisionalAdmissionService {
         if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
             return ['status' => 'error', 'message' => 'Select a valid shift.'];
         }
-        if (!in_array($admissionType, ['regular', 'direct_2nd_year', 'transfer', 'readmission'], true)) {
-            return ['status' => 'error', 'message' => 'Select a valid admission type.'];
+        if (!in_array($admissionType, ['regular', 'direct_2nd_year'], true)) {
+            return ['status' => 'error', 'message' => 'New admissions support only Regular or Direct 2nd Year. Use the student lifecycle workflow for transfers and readmissions.'];
         }
-        if (!in_array($concessionType, ['None', 'Half', 'Quarter', 'Full', 'Re-Adm', 'Custom/Legacy'], true)) {
+        if (!in_array($concessionType, ['None', 'Half', 'Quarter', 'Full', 'Exempted'], true)) {
             $concessionType = 'None';
+        }
+        if ($concessionType !== 'None' && mb_strlen($exemptionReason) < 5) {
+            return ['status' => 'error', 'message' => 'Concession requests require a reason of at least 5 characters.'];
+        }
+        if (mb_strlen($exemptionExternalReference) > 150) {
+            return ['status' => 'error', 'message' => 'External office-order reference cannot exceed 150 characters.'];
         }
 
         $today = (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
@@ -77,7 +86,7 @@ class ProvisionalAdmissionService {
             unset($assignment);
 
             [$departmentId, $technologyName] = $this->resolveTechnology($technologyId);
-            $academicClassId = $this->validatePlacement($className, $section);
+            $academicClassId = $this->validatePlacement($className, $section, $admissionType);
 
             $validated = $feePlanService->validateAssignments(
                 $assignments,
@@ -155,7 +164,7 @@ class ProvisionalAdmissionService {
                 $section,
                 $shift,
                 $admissionType,
-                $concessionType,
+                'None',
                 $enrollmentDate,
                 (string)$voucher['voucher_no'],
                 $provisionalReference,
@@ -177,6 +186,18 @@ class ProvisionalAdmissionService {
             );
             if (($feeResult['status'] ?? '') !== 'success' || empty($feeResult['invoice_ids'])) {
                 throw new RuntimeException($feeResult['message'] ?? 'Unable to generate provisional admission challans.');
+            }
+
+            $concessionRequest = null;
+            if ($concessionType !== 'None') {
+                $approverUserIds = (array)($data['approver_user_ids'] ?? []);
+                $concessionRequest = (new FeeExemptionService($this->conn, $this->institutionId, $sessionId))->request(
+                    $studentId, $admissionId, $sessionId, $concessionType, $exemptionReason, $exemptionExternalReference,
+                    $userId, $userEmail, false, $approverUserIds
+                );
+                if (($concessionRequest['status'] ?? '') !== 'success') {
+                    throw new DomainException($concessionRequest['message'] ?? 'Unable to submit fee concession request.');
+                }
             }
 
             $link = $this->conn->prepare("
@@ -243,7 +264,9 @@ class ProvisionalAdmissionService {
             $requiredChallanTokens = $requiredPayment['challan_tokens'] ?? [];
             $invoiceIds = array_values(array_map('intval', $feeResult['invoice_ids']));
             $delivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No candidate email address.'];
-            if (!empty($voucher['email']) && !$requiredChallanTokens) {
+            if ($concessionRequest) {
+                $delivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'Payment email held until fee concession approval.'];
+            } elseif (!empty($voucher['email']) && !$requiredChallanTokens) {
                 throw new RuntimeException('No required challan links were generated.');
             } elseif (!empty($voucher['email'])) {
                 $challanUrl = count($requiredChallanTokens) > 1
@@ -278,10 +301,18 @@ class ProvisionalAdmissionService {
                 'failed' => ' Reservation email could not be delivered.',
             ];
             $deliveryNotice = $deliveryLabels[$delivery['status'] ?? 'failed'] ?? $deliveryLabels['failed'];
+            if ($concessionRequest) {
+                $deliveryNotice = ' Payment email held until the concession is decided.';
+            }
+
+            $approverNames = $concessionRequest['approver_names'] ?? [];
+            $approverMsg = !empty($approverNames) ? ' Pending approval from: ' . implode(', ', $approverNames) . '.' : '';
 
             return [
                 'status' => 'success',
-                'message' => 'Seat reserved and admission fee challans generated.' . $deliveryNotice,
+                'message' => ($concessionRequest
+                    ? ('Seat reserved.' . $approverMsg)
+                    : 'Seat reserved and admission fee challans generated.') . $deliveryNotice,
                 'student_id' => $studentId,
                 'admission_id' => $admissionId,
                 'provisional_reference' => $provisionalReference,
@@ -290,6 +321,9 @@ class ProvisionalAdmissionService {
                 'invoice_ids' => $invoiceIds,
                 'challan_tokens' => $requiredChallanTokens,
                 'email_delivery' => $delivery,
+                'fee_exemption' => $concessionRequest,
+                'fee_exemption_pending' => $concessionRequest !== null,
+                'approver_names' => $approverNames,
             ];
         } catch (DomainException $e) {
             $this->conn->rollback();
@@ -529,17 +563,21 @@ class ProvisionalAdmissionService {
         return [(int)$technology['dept_id'], (string)$technology['name']];
     }
 
-    private function validatePlacement(string $className, string &$section): int {
-        $stmt = $this->conn->prepare("SELECT id FROM academic_classes WHERE institution_id = ? AND class_name = ? AND is_active = 1 LIMIT 1");
+    private function validatePlacement(string $className, string &$section, string $admissionType): int {
+        $stmt = $this->conn->prepare("SELECT id, academic_year_no FROM academic_classes WHERE institution_id = ? AND class_name = ? AND is_active = 1 LIMIT 1");
         if (!$stmt) {
             throw new RuntimeException('Unable to prepare class validation: ' . $this->conn->error);
         }
         $stmt->bind_param('is', $this->institutionId, $className);
         $stmt->execute();
-        $classId = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
+        $class = $stmt->get_result()->fetch_assoc() ?: [];
+        $classId = (int)($class['id'] ?? 0);
         $stmt->close();
         if ($classId <= 0) {
             throw new DomainException('Selected class is not active for this institution.');
+        }
+        if ($admissionType === 'direct_2nd_year' && (int)($class['academic_year_no'] ?? 0) !== 2) {
+            throw new DomainException('Direct 2nd Year admission must be placed in a class configured as academic year 2.');
         }
 
         $sections = [];

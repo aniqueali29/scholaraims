@@ -11,6 +11,7 @@ require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/QuizService.php');
 require_once('../includes/SecurityHelper.php');
+require_once('../includes/AuditEventService.php');
 
 // 1. Require Authentication
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
@@ -83,6 +84,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $attemptsData = $quizService->getStudentAttempts($quiz_id, [], 1, 5000);
+        $auditService = new AuditEventService($conn);
+        $auditService->record([
+            'institution_id' => $institution_id,
+            'actor_user_id' => $user_id > 0 ? $user_id : null,
+            'actor_email' => (string)($_SESSION['email'] ?? ''),
+            'action_code' => 'QUIZ_RESULTS_EXPORTED',
+            'module' => 'quizzes',
+            'target_type' => 'quiz',
+            'target_id' => (string)$quiz_id,
+            'target_label' => $quiz['title'],
+            'outcome' => 'success',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'summary' => "Exported quiz results CSV for {$quiz['title']} (" . count($attemptsData['attempts'] ?? []) . " attempts)",
+            'metadata' => [
+                'quiz_id' => (int)$quiz_id,
+                'quiz_title' => $quiz['title'],
+                'attempt_count' => count($attemptsData['attempts'] ?? []),
+            ],
+        ]);
         $filename = "Quiz_Results_" . preg_replace('/[^a-zA-Z0-9]/', '_', $quiz['title']) . "_" . date('Y-m-d') . ".csv";
 
         if (ob_get_level()) ob_end_clean();
@@ -133,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $res = $quizService->deleteAttempts($attempt_ids, $quiz_id);
         if ($res) {
-            logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "QUIZ_ATTEMPTS_RESET", "Reset " . count($attempt_ids) . " attempts for quiz ID: $quiz_id");
+
             echo json_encode(['success' => true, 'message' => 'Selected attempts reset successfully.']);
         } else {
             echo json_encode(['error' => 'Failed to delete attempts.']);

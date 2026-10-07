@@ -30,7 +30,7 @@ if (!$can_manage) {
     die("Access Denied: Insufficient permissions.");
 }
 
-$daybookService = new DaybookService($conn, $institution_id);
+$daybookService = new DaybookService($conn, $institution_id, (int)($_SESSION['user_id'] ?? 0));
 $daybookService->ensureDefaultVoucherTypes();
 
 if (empty($_SESSION['csrf_token'])) {
