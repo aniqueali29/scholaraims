@@ -87,6 +87,17 @@ class AdmissionFormVoucherService {
             $where[] = 'v.technology_id = ?';
             $types .= 'i';
             $params[] = $technologyId;
+        } else {
+            $departmentId = (int)($filters['department_id'] ?? 0);
+            if ($departmentId > 0) {
+                $where[] = 'EXISTS (
+                    SELECT 1 FROM technologies filter_technology
+                    WHERE filter_technology.id = v.technology_id
+                      AND filter_technology.dept_id = ?
+                )';
+                $types .= 'i';
+                $params[] = $departmentId;
+            }
         }
 
         $dateFrom = $this->safeDate((string)($filters['date_from'] ?? ''), '');
@@ -105,7 +116,7 @@ class AdmissionFormVoucherService {
 
         $q = trim((string)($filters['q'] ?? ''));
         if ($q !== '') {
-            $like = '%' . $q . '%';
+            $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $q) . '%';
             $where[] = '(v.voucher_no LIKE ? OR v.legacy_form_no LIKE ? OR v.candidate_name LIKE ? OR v.father_name LIKE ? OR v.phone LIKE ?
                 OR EXISTS (
                     SELECT 1 FROM students search_student
@@ -176,14 +187,14 @@ class AdmissionFormVoucherService {
         ]);
     }
 
-    public function list(array $filters = [], int $page = 1, int $limit = 300): array {
+    public function list(array $filters = [], int $page = 1, int $limit = 300, ?int $offsetOverride = null): array {
         $types = '';
         $params = [];
         $where = $this->buildListWhere($filters, $types, $params);
 
         $page = max(1, $page);
-        $limit = max(5, min(2000, $limit));
-        $offset = ($page - 1) * $limit;
+        $limit = max(1, min(2000, $limit));
+        $offset = $offsetOverride === null ? (($page - 1) * $limit) : max(0, $offsetOverride);
 
         $sql = "SELECT v.*, s.session_name, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS technology_name,
                         st.name AS linked_student_name, st.roll_no AS linked_roll_no,
@@ -307,6 +318,45 @@ class AdmissionFormVoucherService {
     private function getConfirmedFeeSummaries(array $studentIds): array {
         $studentIds = array_values(array_unique(array_map('intval', $studentIds)));
         $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
+        $summaries = [];
+
+        $contractStmt = $this->conn->prepare("SELECT a.student_id, a.session_id,
+                   SUM(a.contract_net_amount) AS academic_total,
+                   SUM(
+                       COALESCE((SELECT SUM(fi.paid_amount) FROM fee_invoices fi
+                           WHERE fi.institution_id = a.institution_id
+                             AND fi.fee_assignment_id = a.id
+                             AND fi.status NOT IN ('cancelled','exempted')), 0)
+                       + COALESCE((SELECT SUM(fii.paid_amount) FROM fee_invoice_items fii
+                           JOIN fee_invoices legacy
+                             ON legacy.id = fii.invoice_id AND legacy.institution_id = fii.institution_id
+                           WHERE fii.institution_id = a.institution_id
+                             AND fii.fee_assignment_id = a.id
+                             AND legacy.fee_assignment_id IS NULL
+                             AND legacy.status NOT IN ('cancelled','exempted')), 0)
+                   ) AS paid_total
+            FROM student_fee_plan_assignments a
+            WHERE a.institution_id = ?
+              AND a.student_id IN ({$placeholders})
+              AND a.status = 'active'
+              AND a.contract_net_amount IS NOT NULL
+            GROUP BY a.student_id, a.session_id");
+        if ($contractStmt) {
+            $params = array_merge([$this->institutionId], $studentIds);
+            $contractStmt->bind_param('i' . str_repeat('i', count($studentIds)), ...$params);
+            $contractStmt->execute();
+            foreach ($contractStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $summary) {
+                $total = (float)$summary['academic_total'];
+                $paid = (float)$summary['paid_total'];
+                $summaries[(int)$summary['student_id'] . ':' . (int)$summary['session_id']] = [
+                    'academic_total' => $total,
+                    'paid_total' => $paid,
+                    'outstanding_total' => max(0.0, $total - $paid),
+                ];
+            }
+            $contractStmt->close();
+        }
+
         $stmt = $this->conn->prepare("
             SELECT fi.student_id, fi.session_id,
                    SUM(fi.total_amount) AS academic_total,
@@ -340,9 +390,10 @@ class AdmissionFormVoucherService {
         $summaryRows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
 
-        $summaries = [];
         foreach ($summaryRows as $summary) {
-            $summaries[(int)$summary['student_id'] . ':' . (int)$summary['session_id']] = [
+            $key = (int)$summary['student_id'] . ':' . (int)$summary['session_id'];
+            if (isset($summaries[$key])) continue;
+            $summaries[$key] = [
                 'academic_total' => (float)$summary['academic_total'],
                 'paid_total' => (float)$summary['paid_total'],
                 'outstanding_total' => (float)$summary['outstanding_total'],

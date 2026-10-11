@@ -226,8 +226,11 @@ class FeeCatalogService {
      */
     public function getFeeStructures(): array {
         $structures = [];
-        $q = "SELECT fs.*, d.name as dept_name, t.name as tech_name
+        $q = "SELECT fs.*, d.name as dept_name, t.name as tech_name,
+                     fh.head_code AS fee_head_code, fh.title AS fee_head_title,
+                     fh.category_type AS fee_head_category
               FROM fee_structures fs
+              LEFT JOIN fee_heads fh ON fh.id = fs.fee_head_id AND fh.institution_id = fs.institution_id
               LEFT JOIN departments d ON fs.department_id = d.id AND d.institution_id = fs.institution_id
               LEFT JOIN technologies t ON fs.technology_id = t.id AND EXISTS (
                   SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = fs.institution_id
@@ -284,7 +287,7 @@ class FeeCatalogService {
     /**
      * Save Fee Structure
      */
-    public function saveStructure(string $title, float $amount, string $frequency, ?string $className, ?int $deptId, ?int $techId, string $userEmail, string $category = 'General', string $description = ''): array {
+    public function saveStructure(string $title, float $amount, string $frequency, ?string $className, ?int $deptId, ?int $techId, string $userEmail, string $category = 'General', string $description = '', ?int $feeHeadId = null): array {
         if (empty($title) || strlen($title) > 255) {
             return ['status' => 'error', 'message' => 'Fee title is required (max 255 chars)'];
         }
@@ -294,6 +297,9 @@ class FeeCatalogService {
         $frequency = $frequency === 'one_time' ? 'one-time' : $frequency;
         if (!in_array($frequency, ['monthly', 'yearly', 'one-time'], true)) {
             return ['status' => 'error', 'message' => 'Invalid frequency'];
+        }
+        if ($feeHeadId !== null && !$this->feeHeadBelongsToInstitution($feeHeadId)) {
+            return ['status' => 'error', 'message' => 'Invalid fee head selected'];
         }
         if ($className !== null && trim($className) !== '') {
             $classResolution = (new AcademicClassService($this->conn, $this->institutionId))->resolveForWrite($className);
@@ -314,8 +320,8 @@ class FeeCatalogService {
             }
             $chk_stmt->close();
 
-            $stmt = $this->conn->prepare("INSERT INTO fee_structures (institution_id, title, amount, frequency, class_name, department_id, technology_id, category, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->bind_param("isdssiiss", $this->institutionId, $title, $amount, $frequency, $className, $deptId, $techId, $category, $description);
+            $stmt = $this->conn->prepare("INSERT INTO fee_structures (institution_id, fee_head_id, title, amount, frequency, class_name, department_id, technology_id, category, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->bind_param("iisdssiiss", $this->institutionId, $feeHeadId, $title, $amount, $frequency, $className, $deptId, $techId, $category, $description);
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error);
             }
@@ -333,12 +339,15 @@ class FeeCatalogService {
     /**
      * Update Fee Structure
      */
-    public function updateStructure(int $id, string $title, float $amount, string $frequency, string $category, string $description, ?string $className, ?int $deptId, ?int $techId, string $userEmail): array {
+    public function updateStructure(int $id, string $title, float $amount, string $frequency, string $category, string $description, ?string $className, ?int $deptId, ?int $techId, string $userEmail, ?int $feeHeadId = null): array {
         if ($id <= 0) return ['status' => 'error', 'message' => 'Invalid structure ID'];
         if (empty($title) || strlen($title) > 255) return ['status' => 'error', 'message' => 'Fee title is required (max 255 chars)'];
         if ($amount <= 0 || $amount > 10000000) return ['status' => 'error', 'message' => 'Amount must be between 0 and 10,000,000'];
         $frequency = $frequency === 'one_time' ? 'one-time' : $frequency;
         if (!in_array($frequency, ['monthly', 'yearly', 'one-time'], true)) return ['status' => 'error', 'message' => 'Invalid frequency'];
+        if ($feeHeadId !== null && !$this->feeHeadBelongsToInstitution($feeHeadId)) {
+            return ['status' => 'error', 'message' => 'Invalid fee head selected'];
+        }
         if ($className !== null && trim($className) !== '') {
             $classResolution = (new AcademicClassService($this->conn, $this->institutionId))->resolveForWrite($className);
             if (!$classResolution['valid']) {
@@ -367,8 +376,8 @@ class FeeCatalogService {
             }
             $chk->close();
 
-            $stmt = $this->conn->prepare("UPDATE fee_structures SET title=?, amount=?, frequency=?, class_name=?, department_id=?, technology_id=?, category=?, description=? WHERE id=? AND institution_id=?");
-            $stmt->bind_param("sdssiissii", $title, $amount, $frequency, $className, $deptId, $techId, $category, $description, $id, $this->institutionId);
+            $stmt = $this->conn->prepare("UPDATE fee_structures SET fee_head_id=?, title=?, amount=?, frequency=?, class_name=?, department_id=?, technology_id=?, category=?, description=? WHERE id=? AND institution_id=?");
+            $stmt->bind_param("isdssiissii", $feeHeadId, $title, $amount, $frequency, $className, $deptId, $techId, $category, $description, $id, $this->institutionId);
             if (!$stmt->execute()) {
                 throw new Exception($stmt->error);
             }
@@ -417,5 +426,16 @@ class FeeCatalogService {
         $success = $stmt->execute() && $stmt->affected_rows === 1;
         $stmt->close();
         return $success ? ['status' => 'success'] : ['status' => 'error', 'message' => 'Failed to toggle status'];
+    }
+
+    private function feeHeadBelongsToInstitution(int $feeHeadId): bool {
+        if ($feeHeadId <= 0) return false;
+        $stmt = $this->conn->prepare('SELECT id FROM fee_heads WHERE id = ? AND institution_id = ? AND is_active = 1');
+        if (!$stmt) return false;
+        $stmt->bind_param('ii', $feeHeadId, $this->institutionId);
+        $stmt->execute();
+        $exists = $stmt->get_result()->num_rows === 1;
+        $stmt->close();
+        return $exists;
     }
 }

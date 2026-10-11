@@ -104,6 +104,16 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
                         <input type="text" name="title" id="structTitle" class="form-control" placeholder="e.g. Monthly Tuition">
                     </div>
                     <div class="mb-3">
+                        <label class="form-label">Fee Head</label>
+                        <select name="fee_head_id" class="form-select" required>
+                            <option value="">Select fee head</option>
+                            <?php foreach ($fee_heads as $head): ?>
+                                <option value="<?php echo (int)$head['id']; ?>"><?php echo htmlspecialchars($head['title']); ?> (<?php echo htmlspecialchars($head['head_code']); ?>)</option>
+                            <?php endforeach; ?>
+                        </select>
+                        <div class="form-text">Controls ledger classification, reporting, and exports.</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label">Amount</label>
                         <input type="number" step="0.01" name="amount" id="structAmount" class="form-control">
                     </div>
@@ -165,6 +175,15 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
                         <div class="col-12">
                             <label class="form-label fw-bold small text-secondary">TEMPLATE TITLE <span class="text-danger">*</span></label>
                             <input type="text" name="title" id="editStructTitle" class="form-control rounded-3 border-0 bg-light fw-bold" maxlength="255">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-bold small text-secondary">FEE HEAD <span class="text-danger">*</span></label>
+                            <select name="fee_head_id" id="editStructFeeHead" class="form-select rounded-3 border-0 bg-light" required>
+                                <option value="">Select fee head</option>
+                                <?php foreach ($fee_heads as $head): ?>
+                                    <option value="<?php echo (int)$head['id']; ?>"><?php echo htmlspecialchars($head['title']); ?> (<?php echo htmlspecialchars($head['head_code']); ?>)</option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
                         <div class="col-6">
                             <label class="form-label fw-bold small text-secondary">AMOUNT <span class="text-danger">*</span></label>
@@ -344,7 +363,6 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
                 <select class="form-select rounded-3" name="fee_plan_id" id="concessionPolicyPlanId" required>
                     <option value="">Select fee package...</option>
                     <?php foreach ($fee_plans as $plan): ?>
-                        <?php if (strtolower((string)($plan['plan_type'] ?? '')) === 'scholarship') continue; ?>
                         <option value="<?php echo (int)$plan['id']; ?>">
                             <?php echo htmlspecialchars(($plan['short_code'] ?? '') !== '' ? '[' . $plan['short_code'] . '] ' . $plan['name'] : $plan['name'], ENT_QUOTES, 'UTF-8'); ?>
                         </option>
@@ -364,6 +382,56 @@ $defaultPaymentMethod = array_key_first($paymentMethods ?? []) ?: 'cash';
                 <div class="col-7">
                     <label class="form-label fw-bold small text-secondary" for="concessionPolicyValue">Value <span class="text-danger">*</span></label>
                     <input type="number" class="form-control rounded-3" name="discount_value" id="concessionPolicyValue" min="0.01" step="0.01" required placeholder="25">
+                </div>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-6">
+                    <label class="form-label fw-bold small text-secondary" for="concessionDiscountScope">Discount Scope</label>
+                    <select class="form-select rounded-3" name="discount_scope" id="concessionDiscountScope">
+                        <option value="package">Whole Package</option>
+                        <option value="tuition">Tuition Only</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label fw-bold small text-secondary" for="concessionPaymentCondition">Payment Condition</label>
+                    <select class="form-select rounded-3" name="payment_condition" id="concessionPaymentCondition">
+                        <option value="none">Any Approved Payment Plan</option>
+                        <option value="lump_sum">Pay at Once / Lump Sum</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-6">
+                    <label class="form-label fw-bold small text-secondary" for="concessionSessionId">Academic Session</label>
+                    <select class="form-select rounded-3" name="session_id" id="concessionSessionId">
+                        <option value="">All Sessions</option>
+                        <?php foreach (($sessions ?? []) as $session): ?>
+                            <option value="<?php echo (int)$session['id']; ?>"><?php echo htmlspecialchars($session['name'] ?? $session['session_name'] ?? '', ENT_QUOTES, 'UTF-8'); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label fw-bold small text-secondary" for="concessionAcademicYear">Academic Year</label>
+                    <select class="form-select rounded-3" name="academic_year_no" id="concessionAcademicYear">
+                        <option value="">All Years</option>
+                        <option value="1">1st Year</option>
+                        <option value="2">2nd Year</option>
+                        <option value="3">3rd Year</option>
+                        <option value="4">4th Year</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-6">
+                    <label class="form-label fw-bold small text-secondary" for="concessionEffectiveFrom">Effective From</label>
+                    <input type="date" class="form-control rounded-3" name="effective_from" id="concessionEffectiveFrom">
+                </div>
+                <div class="col-6">
+                    <label class="form-label fw-bold small text-secondary" for="concessionEffectiveTo">Effective To</label>
+                    <input type="date" class="form-control rounded-3" name="effective_to" id="concessionEffectiveTo">
                 </div>
             </div>
 

@@ -463,6 +463,103 @@ body.doc-preview-body {
     white-space: nowrap;
 }
 
+/* Wide invoice exports keep finance fields legible instead of squeezing every column equally. */
+.preview-source-invoices .doc-scale-wrapper {
+    max-width: 1380px;
+}
+
+.preview-source-invoices.preview-columns-wide .doc-scale-wrapper {
+    max-width: 1720px;
+}
+
+.preview-source-invoices .invoice-report-table th,
+.preview-source-invoices .invoice-report-table td {
+    font-size: 0.74rem;
+    hyphens: none;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+    padding: 7px 8px;
+    word-break: normal;
+}
+
+.preview-source-invoices .invoice-report-table th {
+    background: #eaf0f8;
+    border-bottom: 2px solid #cbd5e1;
+    color: #1e293b;
+    font-size: 0.7rem;
+    font-weight: 750;
+    height: 48px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+    white-space: normal;
+    word-break: normal;
+}
+
+.preview-source-invoices .invoice-report-table td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    word-break: normal;
+}
+
+.preview-source-invoices .invoice-report-table td .preview-status-pill {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    word-break: normal;
+}
+
+.preview-source-invoices .invoice-report-table thead {
+    display: table-header-group;
+}
+
+.preview-source-invoices .invoice-report-table tr {
+    break-inside: avoid;
+}
+
+.preview-source-invoices:not(.preview-columns-wide) .invoice-report-table .col-discount_reason {
+    width: 14%;
+}
+
+.preview-source-invoices.preview-columns-wide .invoice-report-table {
+    font-size: 0.68rem;
+    min-width: 1640px;
+}
+
+.preview-source-invoices.preview-columns-wide .invoice-report-table th,
+.preview-source-invoices.preview-columns-wide .invoice-report-table td {
+    font-size: 0.68rem;
+    padding: 6px;
+}
+
+.preview-source-invoices.preview-columns-wide .invoice-report-table th {
+    font-size: 0.64rem;
+}
+
+.preview-source-invoices.preview-columns-wide .report-table-card {
+    overflow-x: auto;
+}
+
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-narrow { width: 34px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-id { width: 55px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-consumer_number { width: 78px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-session_name { width: 64px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-title { width: 150px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-student_name { width: 180px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-roll_no { width: 72px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-class_name { width: 70px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-section { width: 50px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-prog_name { width: 120px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-total_amount,
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-discount_amount,
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-paid_amount,
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-balance_amount { width: 82px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-discount_reason { width: 120px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-account_status { width: 80px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-status { width: 76px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-due_date { width: 74px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-created_at { width: 86px; }
+
 /* Audit PDF is a readable operational report; CSV retains the full forensic schema. */
 .preview-source-audit_logs .doc-scale-wrapper {
     max-width: 1380px;
@@ -694,6 +791,49 @@ body.doc-preview-body {
         margin: 7mm;
         size: A4 landscape;
     }
+
+    @page invoices-wide {
+        margin: 8mm;
+        size: A3 landscape;
+    }
+
+    .preview-source-invoices.preview-columns-wide .doc-paper-sheet {
+        page: invoices-wide;
+    }
+
+    .preview-source-invoices.preview-columns-wide .invoice-report-table {
+        font-size: 0.58rem;
+        min-width: 0;
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    .preview-source-invoices.preview-columns-wide .invoice-report-table th,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table td {
+        font-size: 0.58rem;
+        line-height: 1.2;
+        padding: 4px;
+    }
+
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-narrow { width: 2%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-id { width: 3%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-consumer_number { width: 5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-session_name { width: 4%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-title { width: 9%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-student_name { width: 11%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-roll_no { width: 4.5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-class_name { width: 4%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-section { width: 3%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-prog_name { width: 7.5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-total_amount,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-discount_amount,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-paid_amount,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-balance_amount { width: 5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-discount_reason { width: 7.5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-account_status,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-status { width: 5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-due_date { width: 4.5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-created_at { width: 5%; }
 
     .preview-source-admission_workflow .doc-paper-sheet {
         page: admission-workflow;

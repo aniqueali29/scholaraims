@@ -15,6 +15,7 @@ require_once __DIR__ . '/../includes/AdmissionFormVoucherService.php';
 require_once __DIR__ . '/../includes/PaymentMethodService.php';
 require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
 require_once __DIR__ . '/../includes/AuditEventService.php';
+require_once __DIR__ . '/../includes/StudentFeePlanService.php';
 
 $rateLimiter = new DatabaseRateLimiter($conn);
 $securityHelper = new SecurityHelper($conn);
@@ -36,6 +37,8 @@ $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_t
 $admissionFormVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
 $admissionLifecycleService = new AdmissionLifecycleService($conn, $institution_id, $active_session_id, $inst_tz);
 $paymentMethods = PaymentMethodService::all();
+$studentFeePlanService = new StudentFeePlanService($conn, $institution_id, $active_session_id, $inst_tz);
+$businessDate = (new DateTimeImmutable('now', $inst_tz))->format('Y-m-d');
 
 // Global Attendance / Finance Settings
 $sms_settings = $feeService->getFinanceSettings();
@@ -77,7 +80,19 @@ if (empty($_SESSION['csrf_token'])) {
 }
 
 // RBAC Permission Check
+$financePermissions = [
+    'fee_invoice_view', 'fee_invoice_issue',
+    'fee_payment_collect', 'fee_payment_reverse', 'fee_invoice_discount', 'fee_invoice_adjust',
+    'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
+    'approve_fee_exemption', 'finance_settings',
+];
 $can_manage_finance = checkPermission('fee_management') || checkPermission('finance') || checkPermission('fee_invoices');
+foreach ($financePermissions as $financePermission) {
+    if (checkPermission($financePermission)) {
+        $can_manage_finance = true;
+        break;
+    }
+}
 if (!$can_manage_finance) {
     if ($isAjax || ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']))) {
         header('Content-Type: application/json');
@@ -104,33 +119,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         ]));
     }
 
-    $invoiceActions = [
-        'create_invoice',
-        'record_payment',
-        'void_payment',
-        'find_invoice_by_ref',
-        'collect_admission_form_voucher',
-        'create_admission_form_voucher',
-        'search_students',
-        'get_student_ledger',
-        'get_bulk_student_count',
-        'get_fee_plan_details',
-        'bulk_generate',
-        'delete_invoice',
-        'bulk_delete_invoices',
-        'bulk_mark_paid',
-        'bulk_get_tokens',
-        'resend_invoice_email',
-        'resend_invoice_sms',
-        'apply_discount',
-        'split_invoice',
-        'scan_late_fees',
-        'apply_late_fees',
-        'export_invoices',
+    $actionPermissions = [
+        'save_structure' => ['fee_plan_configure'],
+        'update_structure' => ['fee_plan_configure'],
+        'delete_structure' => ['fee_plan_configure'],
+        'toggle_structure' => ['fee_plan_configure'],
+        'save_plan' => ['fee_plan_configure'],
+        'get_plan_details' => ['fee_management', 'fee_plan_configure'],
+        'delete_plan' => ['fee_plan_configure'],
+        'clone_fee_plan' => ['fee_plan_configure'],
+        'save_concession_policy' => ['approve_fee_exemption'],
+        'toggle_concession_policy' => ['approve_fee_exemption'],
+        'delete_concession_policy' => ['approve_fee_exemption'],
+        'create_invoice' => ['fee_invoice_issue'],
+        'record_payment' => ['fee_payment_collect'],
+        'void_payment' => ['fee_payment_reverse'],
+        'find_invoice_by_ref' => ['fee_invoice_view', 'fee_invoices'],
+        'collect_admission_form_voucher' => ['fee_payment_collect', 'admission_collect_fees'],
+        'create_admission_form_voucher' => ['fee_invoice_issue', 'issue_admission_form_voucher'],
+        'search_students' => ['fee_invoice_view', 'fee_invoices'],
+        'get_student_ledger' => ['fee_invoice_view', 'fee_invoices'],
+        'get_bulk_student_count' => ['fee_invoice_issue'],
+        'preview_bulk_one_off_run' => ['fee_invoice_issue'],
+        'export_bulk_one_off_preview' => ['fee_invoice_export'],
+        'preview_scheduled_billing_run' => ['fee_invoice_issue'],
+        'export_scheduled_billing_preview' => ['fee_invoice_export'],
+        'issue_scheduled_billing_run' => ['fee_invoice_issue'],
+        'get_promise_date_candidates' => ['fee_invoice_adjust'],
+        'assign_promise_dates' => ['fee_invoice_adjust'],
+        'preview_package_balance_run' => ['fee_invoice_issue'],
+        'issue_package_balance_run' => ['fee_invoice_issue'],
+        'get_fee_plan_details' => ['fee_invoice_view', 'fee_invoices'],
+        'bulk_generate' => ['fee_invoice_issue'],
+        'delete_invoice' => ['fee_invoice_delete'],
+        'bulk_delete_invoices' => ['fee_invoice_delete'],
+        'bulk_mark_paid' => ['fee_payment_collect'],
+        'bulk_get_tokens' => ['fee_invoice_view', 'fee_invoices'],
+        'resend_invoice_email' => ['fee_invoice_notify'],
+        'resend_invoice_sms' => ['fee_invoice_notify'],
+        'apply_discount' => ['fee_invoice_discount'],
+        'split_invoice' => ['fee_invoice_adjust'],
+        'reschedule_package_invoices' => ['fee_invoice_adjust'],
+        'update_future_fee_arrangement' => ['fee_invoice_adjust'],
+        'get_fee_arrangement_history' => ['fee_invoice_adjust'],
+        'scan_late_fees' => ['fee_invoice_view', 'fee_invoices'],
+        'apply_late_fees' => ['fee_invoice_adjust'],
+        'export_invoices' => ['fee_invoice_export'],
+        'save_settings' => ['finance_settings'],
+        'upload_bank_scroll' => ['fee_invoice_view', 'fee_invoices'],
+        'get_bank_scroll_batches' => ['fee_invoice_view', 'fee_invoices'],
+        'get_bank_scroll_batch_rows' => ['fee_invoice_view', 'fee_invoices'],
+        'post_bank_scroll_rows' => ['fee_invoice_view', 'fee_invoices'],
+        'export_bank_scroll_exceptions' => ['fee_invoice_view', 'fee_invoices'],
     ];
-    if (in_array($action, $invoiceActions, true) && !checkPermission('fee_invoices')) {
+    $requiredPermissions = $actionPermissions[$action] ?? [];
+    $actionAuthorized = $requiredPermissions === [];
+    foreach ($requiredPermissions as $requiredPermission) {
+        if (checkPermission($requiredPermission)) {
+            $actionAuthorized = true;
+            break;
+        }
+    }
+    if (!$actionAuthorized) {
         header('Content-Type: application/json');
-        echo json_encode(['status' => 'error', 'message' => 'Unauthorized access. Invoice permission required.']);
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Unauthorized access for this finance action.']);
+        exit;
+    }
+    if (in_array($action, ['preview_scheduled_billing_run', 'export_scheduled_billing_preview', 'issue_scheduled_billing_run'], true)
+        && ($_POST['run_type'] ?? '') === 'final_settlement'
+        && !checkPermission('fee_invoice_adjust')) {
+        header('Content-Type: application/json');
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Final settlement requires both invoice issue and schedule-adjustment permission.']);
         exit;
     }
 
@@ -142,6 +203,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         if (!$limit_check['allowed']) {
             header('Content-Type: application/json');
             die(json_encode(['status' => 'error', 'message' => 'Too many requests. Please wait a minute.']));
+        }
+    }
+
+    $bulkMutationActions = ['issue_scheduled_billing_run', 'assign_promise_dates', 'issue_package_balance_run', 'bulk_generate', 'bulk_delete_invoices', 'bulk_mark_paid'];
+    if (in_array($action, $bulkMutationActions, true)) {
+        $bulkIdentifier = hash('sha256', $institution_id . '|' . $userId . '|' . ($_SERVER['REMOTE_ADDR'] ?? ''));
+        $limitCheck = $rateLimiter->check($bulkIdentifier, 'fees_' . $action, 10, 60);
+        if (!$limitCheck['allowed']) {
+            header('Content-Type: application/json');
+            die(json_encode(['status' => 'error', 'message' => 'Too many bulk finance requests. Please wait one minute.']));
+        }
+    }
+
+    $notificationActions = ['resend_invoice_email', 'resend_invoice_sms'];
+    if (in_array($action, $notificationActions, true)) {
+        $invoiceId = (int)($_POST['id'] ?? 0);
+        $notificationIdentifier = hash('sha256', $institution_id . '|' . $userId . '|' . $invoiceId);
+        $limitCheck = $rateLimiter->check($notificationIdentifier, 'fees_' . $action, 3, 300);
+        if (!$limitCheck['allowed']) {
+            header('Content-Type: application/json');
+            http_response_code(429);
+            die(json_encode(['status' => 'error', 'message' => 'Too many notification requests for this invoice. Please wait five minutes.']));
         }
     }
 
@@ -162,7 +245,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $tech_id,
                 $userEmail,
                 trim($_POST['category'] ?? 'General'),
-                trim($_POST['description'] ?? '')
+                trim($_POST['description'] ?? ''),
+                !empty($_POST['fee_head_id']) ? (int)$_POST['fee_head_id'] : null
             );
             break;
 
@@ -180,7 +264,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $_POST['class_name'] ?? null,
                 $dept_id,
                 $tech_id,
-                $userEmail
+                $userEmail,
+                !empty($_POST['fee_head_id']) ? (int)$_POST['fee_head_id'] : null
             );
             break;
 
@@ -244,7 +329,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 floatval($_POST['discount_value'] ?? 0),
                 trim($_POST['reason'] ?? ''),
                 !empty($_POST['is_active']),
-                !empty($_POST['policy_id']) ? intval($_POST['policy_id']) : null
+                !empty($_POST['policy_id']) ? intval($_POST['policy_id']) : null,
+                [
+                    'discount_scope' => $_POST['discount_scope'] ?? 'package',
+                    'payment_condition' => $_POST['payment_condition'] ?? 'none',
+                    'academic_year_no' => $_POST['academic_year_no'] ?? null,
+                    'session_id' => $_POST['session_id'] ?? null,
+                    'effective_from' => $_POST['effective_from'] ?? null,
+                    'effective_to' => $_POST['effective_to'] ?? null,
+                ]
             );
             break;
 
@@ -258,6 +351,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         // --- Invoicing & Payments ---
         case 'create_invoice':
+            $assignmentId = intval($_POST['fee_assignment_id'] ?? 0);
+            if ($assignmentId > 0) {
+                $response = $feeService->createAssignmentCharge(
+                    intval($_POST['student_id'] ?? 0),
+                    $assignmentId,
+                    trim((string)($_POST['package_amount_mode'] ?? 'scheduled')),
+                    floatval($_POST['package_fixed_amount'] ?? 0),
+                    trim((string)($_POST['due_date'] ?? $businessDate)),
+                    $userId,
+                    $userEmail,
+                    $institution,
+                    $sms_settings
+                );
+                break;
+            }
             $feePlanId = !empty($_POST['fee_plan_id']) ? intval($_POST['fee_plan_id']) : null;
             $selectedPlanItemIds = null;
             if ($feePlanId !== null) {
@@ -268,14 +376,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 intval($_POST['student_id'] ?? 0),
                 trim($_POST['title'] ?? ''),
                 floatval($_POST['amount'] ?? 0),
-                $_POST['due_date'] ?? date('Y-m-d'),
+                $_POST['due_date'] ?? $businessDate,
                 $feePlanId,
                 $userId,
                 $userEmail,
                 $institution,
                 $sms_settings,
                 false,
-                $selectedPlanItemIds
+                $selectedPlanItemIds,
+                null,
+                0.0,
+                null,
+                null,
+                !empty($_POST['structure_id']) ? (int)$_POST['structure_id'] : null
             );
             break;
 
@@ -339,17 +452,168 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'get_student_ledger':
-            $response = $feeService->getStudentLedger(intval($_POST['student_id'] ?? 0));
+            $ledgerSession = trim((string)($_POST['session_id'] ?? ''));
+            $allLedgerSessions = $ledgerSession === 'all';
+            $response = $feeService->getStudentLedger(
+                intval($_POST['student_id'] ?? 0),
+                !$allLedgerSessions && ctype_digit($ledgerSession) && (int)$ledgerSession > 0 ? (int)$ledgerSession : null,
+                $allLedgerSessions
+            );
             break;
 
         case 'get_bulk_student_count':
             $dt_parts = explode('_', $_POST['target_dept_tech'] ?? '');
             $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
             $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
-            $count = $feeService->getBulkStudentCount($_POST['target_class'] ?? 'All', $dept_id, $tech_id);
+            $count = $feeService->getBulkStudentCount(
+                $_POST['target_class'] ?? 'All',
+                $dept_id,
+                $tech_id,
+                !empty($_POST['structure_id']) ? (int)$_POST['structure_id'] : null,
+                !empty($_POST['due_date']) ? trim((string)$_POST['due_date']) : null
+            );
             header('Content-Type: application/json');
             echo json_encode(['status' => 'success', 'count' => $count]);
             exit;
+
+        case 'preview_bulk_one_off_run':
+        case 'export_bulk_one_off_preview':
+            $dt_parts = explode('_', $_POST['target_dept_tech'] ?? '');
+            $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
+            $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
+            $structureId = !empty($_POST['structure_id']) ? (int)$_POST['structure_id'] : null;
+            $targetClass = trim((string)($_POST['target_class'] ?? 'All'));
+            $dueDate = trim((string)($_POST['due_date'] ?? ''));
+            if ($action === 'preview_bulk_one_off_run') {
+                $response = $feeService->getBulkOneOffRunPreview($structureId, $targetClass, $dept_id, $tech_id, $dueDate);
+                break;
+            }
+            $csv = $feeService->buildBulkOneOffPreviewCsv(
+                $structureId,
+                $targetClass,
+                $dept_id,
+                $tech_id,
+                $dueDate,
+                trim((string)($_POST['preview_key'] ?? '')),
+                (string)($institution['institution_name'] ?? $institution['name'] ?? 'Institution')
+            );
+            if (($csv['status'] ?? '') !== 'success') {
+                $response = $csv;
+                break;
+            }
+            header('Content-Type: text/csv; charset=UTF-8');
+            header('Content-Disposition: attachment; filename="' . basename((string)$csv['filename']) . '"');
+            header('X-Content-Type-Options: nosniff');
+            echo "\xEF\xBB\xBF" . (string)$csv['content'];
+            exit;
+
+        case 'preview_scheduled_billing_run':
+        case 'export_scheduled_billing_preview':
+        case 'issue_scheduled_billing_run':
+            $dt_parts = explode('_', $_POST['target_dept_tech'] ?? '');
+            $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
+            $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
+            $billingMonth = trim((string)($_POST['billing_month'] ?? ''));
+            $targetClass = trim((string)($_POST['target_class'] ?? 'All'));
+            $runType = trim((string)($_POST['run_type'] ?? 'monthly_installments'));
+            $studentId = !empty($_POST['student_id']) ? (int)$_POST['student_id'] : null;
+            if ($action === 'export_scheduled_billing_preview') {
+                $csv = $feeService->buildScheduledBillingPreviewCsv(
+                    $billingMonth,
+                    $targetClass,
+                    $dept_id,
+                    $tech_id,
+                    $runType,
+                    $studentId,
+                    trim((string)($_POST['preview_key'] ?? '')),
+                    (string)($institution['institution_name'] ?? $institution['name'] ?? 'Institution')
+                );
+                if (($csv['status'] ?? '') !== 'success') {
+                    $response = $csv;
+                    break;
+                }
+                header('Content-Type: text/csv; charset=UTF-8');
+                header('Content-Disposition: attachment; filename="' . basename((string)$csv['filename']) . '"');
+                header('X-Content-Type-Options: nosniff');
+                echo "\xEF\xBB\xBF" . (string)$csv['content'];
+                exit;
+            }
+            $response = $action === 'issue_scheduled_billing_run'
+                ? $feeService->issueScheduledBillingRun(
+                    $billingMonth,
+                    $targetClass,
+                    $dept_id,
+                    $tech_id,
+                    $userId,
+                    $userEmail,
+                    $institution,
+                    $sms_settings,
+                    !empty($_POST['notify_email']),
+                    !empty($_POST['notify_phone']),
+                    trim((string)($_POST['preview_key'] ?? '')),
+                    $runType,
+                    $studentId
+                )
+                : $feeService->getScheduledBillingRunPreview($billingMonth, $targetClass, $dept_id, $tech_id, $runType, $studentId);
+            break;
+
+        case 'update_future_fee_arrangement':
+            $response = $studentFeePlanService->updateFutureArrangement(
+                (int)($_POST['student_id'] ?? 0),
+                (int)($_POST['assignment_id'] ?? 0),
+                [
+                    'billing_mode' => $_POST['billing_mode'] ?? '',
+                    'installment_count' => $_POST['installment_count'] ?? null,
+                    'recurring_amount' => $_POST['recurring_amount'] ?? null,
+                    'interval_months' => $_POST['interval_months'] ?? 1,
+                    'next_due_date' => $_POST['next_due_date'] ?? null,
+                    'promise_due_date' => $_POST['promise_due_date'] ?? null,
+                    'arrangement_notes' => $_POST['arrangement_notes'] ?? '',
+                ],
+                $userEmail
+            );
+            break;
+
+        case 'get_promise_date_candidates':
+            $dt_parts = explode('_', $_POST['target_dept_tech'] ?? '');
+            $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
+            $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
+            $response = $studentFeePlanService->getDeferredPromiseCandidates(
+                trim((string)($_POST['target_class'] ?? 'All')),
+                $dept_id,
+                $tech_id,
+                !empty($_POST['student_id']) ? (int)$_POST['student_id'] : null
+            );
+            break;
+
+        case 'assign_promise_dates':
+            $rawAssignmentIds = $_POST['assignment_ids'] ?? [];
+            $response = $studentFeePlanService->assignDeferredPromiseDates(
+                is_array($rawAssignmentIds) ? $rawAssignmentIds : [],
+                trim((string)($_POST['promise_due_date'] ?? '')),
+                trim((string)($_POST['reason'] ?? '')),
+                !empty($_POST['override_existing']),
+                $userEmail
+            );
+            break;
+
+        case 'get_fee_arrangement_history':
+            $response = $studentFeePlanService->getArrangementHistory((int)($_POST['student_id'] ?? 0));
+            break;
+
+        case 'preview_package_balance_run':
+        case 'issue_package_balance_run':
+            $dt_parts = explode('_', $_POST['target_dept_tech'] ?? '');
+            $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
+            $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
+            $amountMode = ($_POST['billing_mode'] ?? '') === 'package_remaining' ? 'remaining' : 'fixed';
+            $fixedAmount = floatval($_POST['custom_amount'] ?? 0);
+            $targetClass = trim((string)($_POST['target_class'] ?? 'All'));
+            $dueDate = trim((string)($_POST['due_date'] ?? ''));
+            $response = $action === 'issue_package_balance_run'
+                ? $feeService->issuePackageBalanceRun($amountMode, $fixedAmount, $targetClass, $dept_id, $tech_id, $dueDate, $userId, $userEmail, $institution, $sms_settings, trim((string)($_POST['preview_key'] ?? '')))
+                : $feeService->getPackageBalanceRunPreview($amountMode, $fixedAmount, $targetClass, $dept_id, $tech_id, $dueDate);
+            break;
 
         case 'get_fee_plan_details':
             $studentId = !empty($_POST['student_id']) ? intval($_POST['student_id']) : null;
@@ -361,7 +625,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
             $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
             $response = $feeService->bulkGenerateInvoices(
-                $_POST['billing_mode'] ?? 'auto',
+                $_POST['billing_mode'] ?? 'fixed',
                 !empty($_POST['fee_plan_id']) ? intval($_POST['fee_plan_id']) : null,
                 !empty($_POST['structure_id']) ? intval($_POST['structure_id']) : null,
                 floatval($_POST['custom_amount'] ?? 0),
@@ -372,7 +636,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $userId,
                 $userEmail,
                 $institution,
-                $sms_settings
+                $sms_settings,
+                trim((string)($_POST['preview_key'] ?? ''))
             );
             break;
 
@@ -393,11 +658,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'resend_invoice_email':
-            $response = $feeService->resendInvoiceEmail(intval($_POST['id'] ?? 0), $institution);
+            $response = $feeService->resendInvoiceEmail(intval($_POST['id'] ?? 0), $institution, $userId, $userEmail);
             break;
 
         case 'resend_invoice_sms':
-            $response = $feeService->resendInvoiceSMS(intval($_POST['id'] ?? 0), $institution, $sms_settings);
+            $response = $feeService->resendInvoiceSMS(intval($_POST['id'] ?? 0), $institution, $sms_settings, $userId, $userEmail);
             break;
 
         case 'apply_discount':
@@ -418,6 +683,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             );
             break;
 
+        case 'reschedule_package_invoices':
+            $response = $feeService->reschedulePackageInvoices(
+                intval($_POST['student_id'] ?? 0),
+                $_POST['invoice_ids'] ?? [],
+                $_POST['due_dates'] ?? [],
+                trim($_POST['reason'] ?? ''),
+                $userEmail
+            );
+            break;
+
         case 'scan_late_fees':
             $response = $feeService->scanLateFees();
             break;
@@ -427,23 +702,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             break;
 
         case 'export_invoices':
-            $auditService = new AuditEventService($conn);
-            $auditService->record([
-                'institution_id' => $institution_id,
-                'actor_user_id' => $userId > 0 ? $userId : null,
-                'actor_email' => $userEmail,
-                'action_code' => 'FEE_INVOICES_EXPORTED',
-                'module' => 'finance',
-                'target_type' => 'invoices',
-                'outcome' => 'success',
-                'severity' => 'notice',
-                'retention_class' => 'critical',
-                'summary' => 'Exported fee invoices CSV',
-                'metadata' => [
-                    'filters' => array_intersect_key($_POST, array_flip(['q_inv', 'f_sess', 'filter_dt', 'f_status', 'f_type']))
-                ],
-            ]);
-            $feeService->exportInvoicesCsv($_POST);
+            $feeService->exportInvoicesCsv($_POST, static function(int $rowCount) use ($conn, $institution_id, $userId, $userEmail): void {
+                $auditService = new AuditEventService($conn);
+                if (!$auditService->record([
+                    'institution_id' => $institution_id,
+                    'actor_user_id' => $userId > 0 ? $userId : null,
+                    'actor_email' => $userEmail,
+                    'action_code' => 'FEE_INVOICES_EXPORTED',
+                    'module' => 'finance',
+                    'target_type' => 'invoices',
+                    'outcome' => 'success',
+                    'severity' => 'notice',
+                    'retention_class' => 'critical',
+                    'summary' => 'Exported fee invoices CSV',
+                    'metadata' => [
+                        'format' => 'csv',
+                        'row_count' => $rowCount,
+                        'filters' => array_intersect_key($_POST, array_flip(['q_inv', 'f_sess', 'filter_dt', 'f_status', 'f_type', 'fee_head_id']))
+                    ],
+                ])) {
+                    throw new RuntimeException('Unable to record the invoice export audit event.');
+                }
+            });
             exit;
 
         // --- Finance Settings ---

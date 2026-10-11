@@ -65,6 +65,10 @@ try {
     endpoint_guard_assert(str_contains($bulkPrintContent, 'getStudentIdForSession($conn)'), 'Bulk challan printing does not resolve the authenticated student id.');
     endpoint_guard_assert(str_contains($bulkPrintContent, '$student_id, $isStudentRole'), 'Bulk challan printing does not pass student scope into FeeService.');
     endpoint_guard_assert(str_contains($bulkPrintContent, "/^[a-f0-9]{32,64}$/i"), 'Bulk challan printing accepts overly broad token shapes.');
+    endpoint_guard_assert(str_contains($bulkPrintContent, "define('SCHOLARAIMS_STATELESS_PUBLIC_REQUEST', true)"), 'Public bulk challan GET still acquires the authenticated PHP session lock.');
+
+    $securityHeadersContent = file_get_contents(__DIR__ . '/../includes/security_headers.php');
+    endpoint_guard_assert($securityHeadersContent !== false && str_contains($securityHeadersContent, "!defined('SCHOLARAIMS_STATELESS_PUBLIC_REQUEST')"), 'Security headers ignore the stateless public-route guard.');
 
     $feeServiceContent = file_get_contents(__DIR__ . '/../includes/FeeService.php');
     $feePrintContent = file_get_contents(__DIR__ . '/../includes/FeePrintService.php');
@@ -127,6 +131,7 @@ try {
         'student_management/index.php',
         'student_management/dashboard_home.php',
         'student_management/students.php',
+        'student_management/alumni.php',
         'student_management/student_create.php',
         'student_management/attendance.php',
         'student_management/announcements.php',

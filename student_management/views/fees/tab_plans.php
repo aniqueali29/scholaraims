@@ -169,6 +169,10 @@ $total_structures = count($structures ?? []);
 
     window.switchStructuresSubview = window.switchStructuresSubview || function(subview) {
         subview = subview || 'plans';
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', 'structures');
+        url.searchParams.set('subview', subview);
+        window.history.replaceState(window.history.state, '', url);
         document.querySelectorAll('#structuresSubTabs [data-fees-subview]').forEach(btn => {
             btn.classList.toggle('active', btn.dataset.feesSubview === subview);
         });

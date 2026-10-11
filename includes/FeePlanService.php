@@ -52,6 +52,7 @@ class FeePlanService {
         while ($r = $res->fetch_assoc()) {
             $r['items'] = [];
             $r['concession_policy'] = null;
+            $r['discount_policies'] = [];
             $r['invoice_count'] = 0;
             $r['student_count'] = 0;
             $fee_plans[$r['id']] = $r;
@@ -89,7 +90,8 @@ class FeePlanService {
                 $resConc = $stmtConc->get_result();
                 while ($c = $resConc->fetch_assoc()) {
                     if (isset($fee_plans[$c['fee_plan_id']])) {
-                        $fee_plans[$c['fee_plan_id']]['concession_policy'] = $c;
+                        $fee_plans[$c['fee_plan_id']]['discount_policies'][] = $c;
+                        $fee_plans[$c['fee_plan_id']]['concession_policy'] ??= $c;
                     }
                 }
                 $stmtConc->close();

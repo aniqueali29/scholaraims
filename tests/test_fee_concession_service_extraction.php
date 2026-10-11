@@ -99,7 +99,7 @@ $expectedMethods = [
     'saveConcessionPolicy' => [
         'isStatic' => false,
         'feeVisibility' => 'public',
-        'params' => 7,
+        'params' => 8,
         'return' => 'array'
     ],
     'toggleConcessionPolicy' => [
@@ -236,7 +236,7 @@ foreach ($expectedMethods as $mName => $mSpec) {
 // --------------------------------------------------------------------------
 echo "\n--- 6. FeeService Method Count & Property Verification ---\n";
 $feeMethods = $rcFee->getMethods(ReflectionMethod::IS_PUBLIC);
-assertConcCheck(count($feeMethods) === 89, "FeeService public API remains exactly 89 methods (Count: " . count($feeMethods) . ")");
+assertConcCheck(count($feeMethods) === 96, "FeeService public API remains exactly 96 methods (Count: " . count($feeMethods) . ")");
 
 assertConcCheck($rcFee->hasProperty('settingsService'), "FeeService retains required Phase 2.1 property \$settingsService");
 assertConcCheck($rcFee->hasProperty('catalogService'), "FeeService retains required Phase 2.2 property \$catalogService");
@@ -395,6 +395,31 @@ try {
     $activeUpdated = $concSvcA->getActiveConcessionPolicyForPlan($planIdA);
     assertConcCheck($activeUpdated['name'] === "Inst A Merit Concession Updated", "Policy name updated successfully");
     assertConcCheck($activeUpdated['discount_type'] === "fixed" && (float)$activeUpdated['discount_value'] === 500.00, "Discount type and value updated");
+
+    $secondPolicy = $concSvcA->saveConcessionPolicy(
+        $planIdA,
+        "Inst A Lump Sum 15%",
+        "percent",
+        15.0,
+        "Pay-at-once incentive",
+        true,
+        null,
+        [
+            'discount_scope' => 'tuition',
+            'payment_condition' => 'lump_sum',
+            'academic_year_no' => 1,
+            'effective_from' => '2026-01-01',
+            'effective_to' => '2026-12-31',
+        ]
+    );
+    assertConcCheck(($secondPolicy['status'] ?? '') === 'success', 'A second selectable policy can be created on the same package');
+    $secondPolicyId = (int)($secondPolicy['policy_id'] ?? 0);
+    $allPoliciesA = $concSvcA->getConcessionPolicies();
+    assertConcCheck(count($allPoliciesA) === 2, 'Both independent package policies are returned by the catalogue');
+    $savedSecond = array_values(array_filter($allPoliciesA, static fn(array $row): bool => (int)$row['id'] === $secondPolicyId))[0] ?? [];
+    assertConcCheck(($savedSecond['discount_scope'] ?? '') === 'tuition' && ($savedSecond['payment_condition'] ?? '') === 'lump_sum', 'Policy scope and payment condition are persisted');
+    assertConcCheck((int)($savedSecond['academic_year_no'] ?? 0) === 1 && ($savedSecond['effective_to'] ?? '') === '2026-12-31', 'Policy academic-year and effective-period eligibility are persisted');
+    assertConcCheck(($concSvcA->deleteConcessionPolicy($secondPolicyId)['status'] ?? '') === 'success', 'Second policy can be removed independently without changing the first policy');
 
     // ----------------------------------------------------------------------
     // 9. Item-Level Discount Allocation & Remainder Handling

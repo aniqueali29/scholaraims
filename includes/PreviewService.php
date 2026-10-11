@@ -29,7 +29,7 @@ class PreviewService {
      * Resolve Preview Payload for Whitelisted Sources
      */
     public function resolvePreviewData(string $source, string $docType, array $params, string $institutionName): ?array {
-        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'admission_form_vouchers', 'admission_reports', 'admissions_comparison', 'admission_workflow', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials', 'audit_logs'];
+        $allowedSources = ['invoices', 'fee_reports', 'fee_heads', 'trial_balance', 'cash_book', 'bank_book', 'voucher_summary', 'fee_reconciliation', 'receivable_aging', 'performance', 'student_record', 'attendance_records', 'global_attendance', 'global_session_details', 'homework_submissions', 'quiz_results', 'students_directory', 'alumni_directory', 'admission_form_vouchers', 'admission_reports', 'admissions_comparison', 'admission_workflow', 'admissions', 'library_books', 'library_transactions', 'library_analytics', 'staff_payroll', 'finance_rollup', 'student_credentials', 'audit_logs'];
         if (!in_array($source, $allowedSources, true)) {
             return null;
         }
@@ -74,6 +74,8 @@ class PreviewService {
                 return $this->resolveQuizResultsData($docType, $params, $institutionName);
             case 'students_directory':
                 return $this->resolveStudentsDirectoryData($docType, $params, $institutionName);
+            case 'alumni_directory':
+                return $this->resolveAlumniDirectoryData($docType, $params, $institutionName);
             case 'admission_form_vouchers':
                 return $this->resolveAdmissionFormVouchersData($docType, $params, $institutionName);
             case 'admission_reports':
@@ -108,15 +110,50 @@ class PreviewService {
      */
     private function resolveInvoicesData(string $docType, array $params, string $institutionName): array {
         $feeService = new FeeService($this->conn, $this->institutionId);
-        $invoices = $feeService->getInvoicesForExport($params, 2000);
+        $rowLimit = $docType === 'csv' ? 50000 : 2000;
+        $invoices = $feeService->getInvoicesForExport($params, $rowLimit + 1);
+        if (count($invoices) > $rowLimit) {
+            $message = $docType === 'csv'
+                ? 'This CSV export contains more than 50,000 rows. Narrow the filters before exporting.'
+                : 'This PDF preview contains more than 2,000 rows. Narrow the filters or use the CSV export.';
+            throw new RuntimeException($message);
+        }
 
+        $recordType = (string)($params['f_type'] ?? 'all');
+        $emptyMessage = in_array($recordType, ['transfer', 'shift_transfer', 'technology_transfer'], true)
+            ? 'No issued transfer-fee invoices were found for the selected filters. Configured fee templates are not invoice records.'
+            : 'No records found for these filters.';
         $totalAmount = 0.0;
         $totalPaid = 0.0;
+        $totalBalance = 0.0;
+        $invoiceRowCount = 0;
+        $formRowCount = 0;
+        $studentIds = [];
         foreach ($invoices as $inv) {
             $totalAmount += floatval($inv['total_amount'] ?? 0);
             $totalPaid += floatval($inv['paid_amount'] ?? 0);
+            $totalBalance += floatval($inv['balance_amount'] ?? 0);
+            if (str_starts_with((string)($inv['id'] ?? ''), 'F-')) {
+                $formRowCount++;
+            } else {
+                $invoiceRowCount++;
+                $studentId = (int)($inv['student_id'] ?? 0);
+                if ($studentId > 0) $studentIds[$studentId] = true;
+            }
         }
-        $totalBalance = max(0, $totalAmount - $totalPaid);
+        $uniqueStudentCount = count($studentIds);
+        $sourceInvoiceRowCount = $invoiceRowCount;
+        if ($recordType !== 'admission_forms') {
+            $invoices = self::groupInvoiceRowsByStudent($invoices);
+        }
+        $recordLabel = $recordType === 'admission_forms' ? 'form records' : ($recordType === 'student_invoices' ? 'student rows' : 'records');
+        $recordContext = $recordType === 'student_invoices'
+            ? $uniqueStudentCount . ' students • ' . $sourceInvoiceRowCount . ' invoices combined'
+            : implode(' • ', array_filter([
+                $invoiceRowCount > 0 ? $invoiceRowCount . ' invoices' : null,
+                $formRowCount > 0 ? $formRowCount . ' forms' : null,
+                $uniqueStudentCount > 0 ? $uniqueStudentCount . ' students' : null,
+            ]));
 
         // Columns definition for CSV spreadsheet grid preview
         $columns = [
@@ -125,48 +162,166 @@ class PreviewService {
             ['key' => 'session_name', 'label' => 'Session'],
             ['key' => 'title', 'label' => 'Fee Title'],
             ['key' => 'student_name', 'label' => 'Student Name'],
+            ['key' => 'roll_no', 'label' => 'Roll No'],
             ['key' => 'class_name', 'label' => 'Class'],
+            ['key' => 'section', 'label' => 'Section'],
             ['key' => 'prog_name', 'label' => 'Technology / Dept'],
+            ['key' => 'contract_gross_amount', 'label' => 'Package Gross', 'type' => 'currency'],
             ['key' => 'total_amount', 'label' => 'Total Amount', 'type' => 'currency'],
+            ['key' => 'contract_discount_amount', 'label' => 'Package Concession / Discount', 'type' => 'currency'],
+            ['key' => 'concession_rate', 'label' => 'Concession / Discount Rate'],
+            ['key' => 'concession_policy', 'label' => 'Concession / Discount Policy'],
+            ['key' => 'discount_amount', 'label' => 'Concession / Discount', 'type' => 'currency'],
+            ['key' => 'discount_reason', 'label' => 'Concession Reason'],
             ['key' => 'paid_amount', 'label' => 'Paid Amount', 'type' => 'currency'],
-            ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+            ['key' => 'balance_amount', 'label' => 'Balance', 'type' => 'currency'],
+            ['key' => 'account_status', 'label' => 'Account Status', 'type' => 'status'],
+            ['key' => 'status', 'label' => 'Invoice Status', 'type' => 'status'],
             ['key' => 'due_date', 'label' => 'Due Date', 'type' => 'date'],
             ['key' => 'created_at', 'label' => 'Created Date', 'type' => 'datetime']
         ];
+        $columns = self::selectExportColumns($columns, $params['export_columns'] ?? null);
 
         return [
             'source' => 'invoices',
             'doc_type' => $docType,
             'title' => 'Fee Invoices Report',
-            'subtitle' => 'Financial Records & Payment Summary',
+            'subtitle' => 'Financial Records & Payment Summary' . ($uniqueStudentCount > 0 ? ' • ' . $uniqueStudentCount . ' unique students' : ''),
             'institution_name' => $institutionName,
             'filename' => 'fee_invoices_export_' . date('Y-m-d_His'),
             'columns' => $columns,
             'rows' => $invoices,
             'total_records' => count($invoices),
+            'record_label' => $recordLabel,
+            'record_context' => $recordContext,
+            'empty_message' => $emptyMessage,
             'metrics' => [
                 'total_amount' => $totalAmount,
                 'total_paid' => $totalPaid,
                 'total_balance' => $totalBalance
             ],
             'summary_cards' => [
-                ['label' => 'Total Invoices', 'value' => (string)count($invoices)],
+                ['label' => $recordType === 'admission_forms' ? 'Form Records' : ($recordType === 'student_invoices' ? 'Student Rows' : 'Export Rows'), 'value' => (string)count($invoices)],
                 ['label' => 'Total Billed', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format($totalAmount, 2)],
                 ['label' => 'Total Collected', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format($totalPaid, 2), 'class' => 'text-positive'],
                 ['label' => 'Balance Due', 'value' => INST_CURRENCY_SYMBOL . ' ' . number_format($totalBalance, 2), 'class' => 'text-danger'],
             ],
-            'pdf_columns' => [
-                ['key' => 'id', 'label' => 'Ref'],
-                ['key' => 'consumer_number', 'label' => 'Consumer #'],
-                ['key' => 'student_name', 'label' => 'Student'],
-                ['key' => 'title', 'label' => 'Fee Title'],
-                ['key' => 'due_date', 'label' => 'Due Date', 'type' => 'date'],
-                ['key' => 'total_amount', 'label' => 'Amount', 'type' => 'currency'],
-                ['key' => 'paid_amount', 'label' => 'Paid', 'type' => 'currency'],
-                ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
-            ],
+            'pdf_columns' => $columns,
             'filters' => $params
         ];
+    }
+
+    /**
+     * Keep one export row per student while retaining every invoice as a compact
+     * title/amount breakdown. Admission-form rows remain independent records.
+     */
+    private static function groupInvoiceRowsByStudent(array $rows): array {
+        $result = [];
+        $studentPositions = [];
+        $details = [];
+        $currencySymbol = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
+
+        foreach ($rows as $row) {
+            $studentId = (int)($row['student_id'] ?? 0);
+            $isForm = str_starts_with((string)($row['id'] ?? ''), 'F-');
+            if ($studentId <= 0 || $isForm) {
+                $result[] = $row;
+                continue;
+            }
+
+            if (!isset($studentPositions[$studentId])) {
+                $studentPositions[$studentId] = count($result);
+                $result[] = $row;
+                $details[$studentId] = [
+                    'ids' => [], 'consumers' => [], 'titles' => [], 'plain_titles' => [], 'reasons' => [],
+                    'policies' => [], 'rates' => [], 'due_dates' => [], 'created_dates' => [],
+                ];
+                $position = $studentPositions[$studentId];
+                $result[$position]['total_amount'] = 0.0;
+                $result[$position]['paid_amount'] = 0.0;
+                $result[$position]['balance_amount'] = 0.0;
+                $result[$position]['discount_amount'] = 0.0;
+                $result[$position]['contract_gross_amount'] = 0.0;
+                $result[$position]['contract_discount_amount'] = 0.0;
+                $result[$position]['invoice_count'] = 0;
+            }
+
+            $position = $studentPositions[$studentId];
+            $result[$position]['total_amount'] += (float)($row['total_amount'] ?? 0);
+            $result[$position]['paid_amount'] += (float)($row['paid_amount'] ?? 0);
+            $result[$position]['balance_amount'] += (float)($row['balance_amount'] ?? 0);
+            $result[$position]['discount_amount'] += (float)($row['discount_amount'] ?? 0);
+            $result[$position]['contract_gross_amount'] = max(
+                (float)$result[$position]['contract_gross_amount'],
+                (float)($row['contract_gross_amount'] ?? 0)
+            );
+            $result[$position]['contract_discount_amount'] = max(
+                (float)$result[$position]['contract_discount_amount'],
+                (float)($row['contract_discount_amount'] ?? 0)
+            );
+            $result[$position]['invoice_count']++;
+            $result[$position]['status'] = (string)($row['account_status'] ?? $result[$position]['status'] ?? $row['status'] ?? 'unpaid');
+            $result[$position]['account_status'] = $result[$position]['status'];
+
+            $details[$studentId]['ids'][] = (string)($row['id'] ?? '');
+            $details[$studentId]['consumers'][] = (string)($row['consumer_number'] ?? '');
+            $details[$studentId]['titles'][] = trim((string)($row['title'] ?? 'Invoice'))
+                . ' (' . $currencySymbol . ' ' . number_format((float)($row['total_amount'] ?? 0), 2) . ')';
+            $details[$studentId]['plain_titles'][] = trim((string)($row['title'] ?? 'Invoice'));
+            foreach (['discount_reason' => 'reasons', 'concession_policy' => 'policies', 'concession_rate' => 'rates'] as $key => $bucket) {
+                $value = trim((string)($row[$key] ?? ''));
+                if ($value !== '' && !in_array($value, $details[$studentId][$bucket], true)) {
+                    $details[$studentId][$bucket][] = $value;
+                }
+            }
+            if (!empty($row['due_date'])) $details[$studentId]['due_dates'][] = (string)$row['due_date'];
+            if (!empty($row['created_at'])) $details[$studentId]['created_dates'][] = (string)$row['created_at'];
+        }
+
+        foreach ($studentPositions as $studentId => $position) {
+            $detail = $details[$studentId];
+            $result[$position]['id'] = implode(' / ', array_values(array_unique(array_filter($detail['ids']))));
+            $result[$position]['consumer_number'] = implode(' / ', array_values(array_unique(array_filter($detail['consumers']))));
+            $result[$position]['title'] = (int)$result[$position]['invoice_count'] > 1
+                ? implode('; ', $detail['titles'])
+                : (string)($detail['plain_titles'][0] ?? 'Invoice');
+            $result[$position]['discount_reason'] = implode('; ', $detail['reasons']);
+            $result[$position]['concession_policy'] = implode('; ', $detail['policies']);
+            $result[$position]['concession_rate'] = implode('; ', $detail['rates']);
+            if ($detail['due_dates']) $result[$position]['due_date'] = min($detail['due_dates']);
+            if ($detail['created_dates']) $result[$position]['created_at'] = min($detail['created_dates']);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Keep invoice exports restricted to the report's declared column schema.
+     */
+    private static function selectExportColumns(array $columns, mixed $selection): array {
+        if ($selection === null || $selection === '' || $selection === []) {
+            return $columns;
+        }
+
+        $requested = is_array($selection) ? $selection : explode(',', (string)$selection);
+        $requestedKeys = [];
+        foreach ($requested as $key) {
+            $key = trim((string)$key);
+            if ($key !== '') {
+                $requestedKeys[$key] = true;
+            }
+        }
+
+        $selected = array_values(array_filter(
+            $columns,
+            static fn(array $column): bool => isset($requestedKeys[(string)($column['key'] ?? '')])
+        ));
+
+        if ($selected === []) {
+            throw new InvalidArgumentException('Select at least one valid column to export.');
+        }
+
+        return $selected;
     }
 
     /**
@@ -1011,6 +1166,7 @@ class PreviewService {
         $add('Admission & Program Record', 'Admission Type', $student['admission_type'] ?? '');
         $add('Admission & Program Record', 'Shift', $student['shift'] ?? '');
         $add('Admission & Program Record', 'Concession / Scholarship', $student['concession_type'] ?? 'None');
+        $add('Admission & Program Record', 'Remarks', $student['admission_remarks'] ?? '');
         $add('Admission & Program Record', 'Status', $student['status'] ?? '');
 
         $acadStatus = (strtolower(trim((string)($student['previous_academic_record_status'] ?? 'complete'))) === 'pending') ? 'Pending' : 'Complete';
@@ -1355,6 +1511,52 @@ class PreviewService {
             ],
             'pdf_columns' => $columns,
             'filters' => $params
+        ];
+    }
+
+    private function resolveAlumniDirectoryData(string $docType, array $params, string $institutionName): array {
+        require_once __DIR__ . '/AlumniService.php';
+        require_once __DIR__ . '/DepartmentService.php';
+
+        $role = strtolower((string)($_SESSION['role'] ?? ''));
+        $restricted = in_array($role, ['teacher', 'staff', 'hod', 'coordinator'], true);
+        $technologyIds = DepartmentService::getUserTechnologyIds($this->conn, (int)($_SESSION['user_id'] ?? 0));
+        $params['limit'] = 'all';
+        $params['page'] = 1;
+        $result = (new AlumniService($this->conn, $this->institutionId))->getDirectory($params, $technologyIds, $restricted);
+        $rows = [];
+        foreach ($result['rows'] as $row) {
+            $rows[] = [
+                'student_name' => $row['student_name'],
+                'final_roll_no' => $row['final_roll_no'],
+                'program' => $row['technology_name'],
+                'department' => $row['department_name'],
+                'entry_route' => ucwords(str_replace('_', ' ', (string)$row['entry_route'])),
+                'academic_path' => $row['attended_classes'],
+                'completion_date' => $row['completion_date'],
+                'relationship' => $row['current_relationship'] === 'current_student' ? 'Alumni + Current Student' : 'Alumni',
+                'phone' => $row['phone'],
+                'email' => $row['email'],
+                'data_quality' => $row['data_quality'] === 'verified' ? 'Verified' : 'Needs Review',
+            ];
+        }
+        $columns = [
+            ['key' => 'student_name', 'label' => 'Name'], ['key' => 'final_roll_no', 'label' => 'Final Roll No'],
+            ['key' => 'program', 'label' => 'Program'], ['key' => 'department', 'label' => 'Department'],
+            ['key' => 'entry_route', 'label' => 'Entry Route'],
+            ['key' => 'academic_path', 'label' => 'Academic Path'], ['key' => 'completion_date', 'label' => 'Completion Date', 'type' => 'date'],
+            ['key' => 'relationship', 'label' => 'Current Relationship'], ['key' => 'phone', 'label' => 'Phone'],
+            ['key' => 'email', 'label' => 'Email'], ['key' => 'data_quality', 'label' => 'Data Quality'],
+        ];
+        return [
+            'source' => 'alumni_directory', 'doc_type' => $docType, 'title' => 'Alumni Directory',
+            'subtitle' => 'Official completed awards', 'institution_name' => $institutionName,
+            'filename' => 'alumni_' . date('Y-m-d_His'), 'columns' => $columns, 'rows' => $rows,
+            'total_records' => count($rows), 'summary_cards' => [
+                ['label' => 'Completed Awards', 'value' => (string)count($rows)],
+                ['label' => 'Direct Entry', 'value' => (string)($result['kpis']['direct_entry'] ?? 0)],
+                ['label' => 'Currently Re-admitted', 'value' => (string)($result['kpis']['readmitted'] ?? 0)],
+            ], 'pdf_columns' => $columns, 'filters' => $params,
         ];
     }
 

@@ -12,6 +12,7 @@ require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/SessionService.php');
 require_once('../includes/PreviewService.php');
+require_once('../includes/AuditEventService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
@@ -74,7 +75,7 @@ $doc_type = strtolower(trim($_POST['doc_type'] ?? $_GET['doc_type'] ?? 'pdf'));
 
 // Whitelist checks for supported preview sources.
 $allowedSources = [
-    'invoices' => ['permission' => 'fee_invoices'],
+    'invoices' => ['permission' => 'fee_invoice_export'],
     'fee_reports' => ['permission' => 'finance'],
     'fee_heads' => ['permission' => 'finance'],
     'trial_balance' => ['permission' => 'finance'],
@@ -92,6 +93,7 @@ $allowedSources = [
     'homework_submissions' => ['permission' => 'homework'],
     'quiz_results' => ['permission' => 'quizzes'],
     'students_directory' => ['permission' => 'students'],
+    'alumni_directory' => ['permission' => 'students'],
     'admission_form_vouchers' => ['permission' => 'fee_invoices'],
     'admission_reports' => ['permission' => 'students'],
     'admissions_comparison' => ['permission' => 'students'],
@@ -184,7 +186,7 @@ if (!in_array($doc_type, ['pdf', 'csv'], true)) {
 
 // 4. Resolve Filter Parameters
 $params = array_merge($_GET, $_POST);
-if ($source === 'students_directory') {
+if (in_array($source, ['students_directory', 'alumni_directory'], true)) {
     $params['limit'] = 'all';
     $params['page'] = 1;
 }
@@ -219,6 +221,29 @@ if ($source === 'homework_submissions') {
 $previewService = new PreviewService($conn, $institution_id, $active_session_id, $inst_tz);
 try {
     $previewData = $previewService->resolvePreviewData($source, $doc_type, $params, $institution_name);
+    if ($source === 'invoices' && $previewData) {
+        $auditService = new AuditEventService($conn);
+        $auditRecorded = $auditService->record([
+            'institution_id' => $institution_id,
+            'actor_user_id' => (int)($_SESSION['user_id'] ?? 0) ?: null,
+            'actor_email' => (string)($_SESSION['email'] ?? ''),
+            'action_code' => 'FEE_INVOICES_EXPORTED',
+            'module' => 'finance',
+            'target_type' => 'invoices',
+            'outcome' => 'success',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'summary' => 'Prepared fee invoice ' . strtoupper($doc_type) . ' export',
+            'metadata' => [
+                'format' => $doc_type,
+                'row_count' => (int)($previewData['total_records'] ?? 0),
+                'filters' => array_intersect_key($params, array_flip(['q_inv', 'f_sess', 'filter_dt', 'f_status', 'f_type', 'fee_head_id'])),
+            ],
+        ]);
+        if (!$auditRecorded) {
+            throw new RuntimeException('Unable to record the invoice export audit event.');
+        }
+    }
 } catch (InvalidArgumentException $e) {
     http_response_code(400);
     $message = htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
@@ -240,6 +265,9 @@ $doc_filename    = $previewData['filename'];
 $columns         = $previewData['columns'];
 $rows            = $previewData['rows'];
 $total_records   = $previewData['total_records'];
+$record_label    = $previewData['record_label'] ?? 'records';
+$record_context  = $previewData['record_context'] ?? '';
+$empty_message   = $previewData['empty_message'] ?? 'No records found for these filters.';
 $metrics         = $previewData['metrics'] ?? [];
 $summary_cards   = $previewData['summary_cards'] ?? [];
 $pdf_columns     = $previewData['pdf_columns'] ?? $columns;

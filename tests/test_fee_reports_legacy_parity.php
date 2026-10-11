@@ -27,6 +27,7 @@ $suffix = strtoupper(bin2hex(random_bytes(4)));
 $prefix = "DEV_TEST_FRP_{$suffix}_";
 $institutionIds = [];
 $sessionIds = [];
+$academicClassIds = [];
 $userIds = [];
 $studentIds = [];
 $invoiceIds = [];
@@ -78,6 +79,16 @@ try {
         $sStmt->close();
         $sessionIds[$tIdx] = $sId;
 
+        foreach (($tIdx === 1 ? ['Class 10', '1st Year', '2nd Year', '3rd Year'] : ['Class 10']) as $classIndex => $className) {
+            $academicYearNo = $className === 'Class 10' ? null : $classIndex;
+            $sequenceNo = $classIndex + 1;
+            $classStmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, ?, ?, 1)');
+            $classStmt->bind_param('isii', $tId, $className, $academicYearNo, $sequenceNo);
+            test_assert($classStmt->execute(), 'Could not create report academic class: ' . $classStmt->error);
+            $academicClassIds[] = (int)$classStmt->insert_id;
+            $classStmt->close();
+        }
+
         $upd = $conn->prepare("UPDATE institutions SET active_session_id = ? WHERE id = ?");
         $upd->bind_param('ii', $sId, $tId);
         $upd->execute();
@@ -86,7 +97,7 @@ try {
         // Create a Cashier User for each tenant
         $uName = "{$prefix}Cashier_{$tIdx}";
         $uEmail = strtolower($prefix) . "cashier{$tIdx}@example.invalid";
-        $uStmt = $conn->prepare("INSERT INTO users (name, email, username, institution_id, role, password) VALUES (?, ?, ?, ?, 'staff', 'dummy_hash')");
+        $uStmt = $conn->prepare("INSERT INTO users (name, email, username, institution_id, role, password) VALUES (?, ?, ?, ?, 'accountant', 'dummy_hash')");
         $uStmt->bind_param('sssi', $uName, $uEmail, $uName, $tId);
         $uStmt->execute();
         $uId = (int)$uStmt->insert_id;
@@ -1304,6 +1315,10 @@ try {
     if (!empty($studentIds)) {
         $sList = implode(',', array_map('intval', $studentIds));
         $conn->query("DELETE FROM students WHERE id IN ({$sList})");
+    }
+    if (!empty($academicClassIds)) {
+        $classList = implode(',', array_map('intval', $academicClassIds));
+        $conn->query("DELETE FROM academic_classes WHERE id IN ({$classList})");
     }
     if (!empty($techIds)) {
         $techList = implode(',', array_map('intval', $techIds));

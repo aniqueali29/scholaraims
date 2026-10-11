@@ -24,12 +24,19 @@ afv_assert($techId > 0, 'Technology exists');
 $tz = new DateTimeZone('Asia/Karachi');
 $service = new AdmissionFormVoucherService($conn, $institutionId, $sessionId, $tz);
 $prefix = 'DEV_TEST_AFV_CORR_' . bin2hex(random_bytes(4));
-$email = 'dev_test_afv_corrections@example.invalid';
+$email = strtolower($prefix) . '@example.invalid';
 $createdIds = [];
+$createdUserId = 0;
 $previousSmtpEnabled = $_ENV['SMTP_ENABLED'] ?? null;
 
 try {
     $_ENV['SMTP_ENABLED'] = 'false';
+    $passwordHash = password_hash('DEV_TEST_not_for_login', PASSWORD_DEFAULT);
+    $userStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role) VALUES (?, 'DEV_TEST AFV Actor', ?, ?, 'admin')");
+    $userStmt->bind_param('iss', $institutionId, $email, $passwordHash);
+    $userStmt->execute();
+    $createdUserId = (int)$userStmt->insert_id;
+    $userStmt->close();
     $makeVoucher = function (string $name) use ($service, $techId, $sessionId, $prefix, $email, &$createdIds): array {
         $res = $service->create([
             'candidate_name' => $prefix . '_' . $name,
@@ -53,6 +60,16 @@ try {
     afv_assert(($deleteRes['status'] ?? '') === 'success', 'Unused unpaid voucher can be deleted');
     $gone = (int)($conn->query("SELECT COUNT(*) AS c FROM admission_form_vouchers WHERE id = " . (int)$deleteVoucher['id'])->fetch_assoc()['c'] ?? 1);
     afv_assert($gone === 0, 'Deleted unpaid voucher is removed');
+
+    $literalWildcardVoucher = $makeVoucher('LITERAL%_WILDCARD');
+    $literalWildcardRows = $service->list([
+        'q' => '%_',
+        'session_id' => $sessionId,
+    ], 1, 20);
+    afv_assert(
+        count($literalWildcardRows) === 1 && (int)$literalWildcardRows[0]['id'] === (int)$literalWildcardVoucher['id'],
+        'Admission-voucher search treats percent and underscore as literal characters'
+    );
 
     $cancelVoucher = $makeVoucher('CANCEL_PRINT');
     afv_assert($service->getPrintableByToken((string)$cancelVoucher['token']) !== null, 'Unpaid active voucher is printable');
@@ -118,6 +135,9 @@ try {
     $candidateEmail = $conn->real_escape_string('dev_test_correction_' . strtolower($prefix) . '@example.invalid');
     $conn->query("DELETE FROM email_queue WHERE institution_id = {$institutionId} AND recipient = '{$candidateEmail}'");
     $conn->query("DELETE FROM email_logs WHERE institution_id = {$institutionId} AND recipient = '{$candidateEmail}'");
+    if ($createdUserId > 0) {
+        $conn->query("DELETE FROM users WHERE institution_id = {$institutionId} AND id = {$createdUserId}");
+    }
 }
 
 echo "All admission form voucher correction checks passed.\n";

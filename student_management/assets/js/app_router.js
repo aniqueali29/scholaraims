@@ -405,11 +405,8 @@
     $('#top-loader').removeClass('finished').addClass('loading');
     $('#module-content').addClass('is-loading');
 
-    // PUSH STATE TO BROWSER HISTORY (Clean URL without student_management, index.php or .php)
-    if (pushState) {
-      const displayUrl = getCleanDisplayUrl(url);
-      window.history.pushState({ module: fileUrl }, '', displayUrl);
-    }
+    // Commit browser history only after the requested module loads successfully.
+    const pendingDisplayUrl = pushState ? getCleanDisplayUrl(url) : null;
 
     // Fetch content through the physical student_management path.
     let ajaxTarget = getAjaxTargetUrl(fileUrl);
@@ -449,6 +446,9 @@
 
         preloadModuleStyles(normalizeModuleCspNonces(response), function (readyResponse) {
           if (requestSerial !== moduleRequestSerial) return;
+          if (pendingDisplayUrl) {
+            window.history.pushState({ module: fileUrl }, '', pendingDisplayUrl);
+          }
           clearStaleModuleModals();
           $('#module-content').html(readyResponse);
           $('#module-content select[data-current-status]').each(function () {
@@ -500,6 +500,7 @@
         if (requestSerial === moduleRequestSerial) activeModuleRequest = null;
       }
     });
+    return activeModuleRequest;
   }
 
   // Expose loadModule globally

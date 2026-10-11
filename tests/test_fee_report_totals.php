@@ -10,6 +10,7 @@ function report_assert(bool $condition, string $message): void {
 $suffix = strtoupper(bin2hex(random_bytes(4)));
 $institutionIds = [];
 $sessionIds = [];
+$academicClassIds = [];
 $studentIds = [];
 $invoiceIds = [];
 $exitCode = 0;
@@ -31,11 +32,18 @@ try {
         $sessionIds[] = (int)$stmt->insert_id;
         $stmt->close();
 
+        $className = 'E2E Report';
+        $stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 1, 1)');
+        $stmt->bind_param('is', $institutionIds[$tenant - 1], $className);
+        report_assert($stmt->execute(), 'Could not create report academic class: ' . $stmt->error);
+        $academicClassIds[] = (int)$stmt->insert_id;
+        $stmt->close();
+
         $roll = "RPT-{$tenant}-{$suffix}";
         $studentName = "E2E_TEST_Report_Student_{$tenant}_{$suffix}";
         $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, status) VALUES (?, ?, ?, ?, 'E2E Report', 'active')");
         $stmt->bind_param('iiss', $institutionIds[$tenant - 1], $sessionIds[$tenant - 1], $roll, $studentName);
-        report_assert($stmt->execute(), 'Could not create report student.');
+        report_assert($stmt->execute(), 'Could not create report student: ' . $stmt->error);
         $studentIds[] = (int)$stmt->insert_id;
         $stmt->close();
     }
@@ -101,6 +109,10 @@ try {
             $stmt->execute();
             $stmt->close();
         }
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id = ?');
+        $stmt->bind_param('i', $institutionId);
+        $stmt->execute();
+        $stmt->close();
         $stmt = $conn->prepare('DELETE FROM institutions WHERE id = ?');
         $stmt->bind_param('i', $institutionId);
         $stmt->execute();

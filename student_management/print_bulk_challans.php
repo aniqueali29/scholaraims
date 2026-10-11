@@ -4,7 +4,15 @@
  * Thin controller managing authentication, authorization, token validation, FeeService delegation, and layout rendering.
  */
 
-require_once __DIR__ . '/../includes/session_config.php';
+$isPublicTokenGet = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET'
+    && isset($_GET['tokens']);
+if ($isPublicTokenGet) {
+    // Token print links are intentionally public. Avoid the authenticated PHP
+    // session lock so another long-running portal request cannot block printing.
+    define('SCHOLARAIMS_STATELESS_PUBLIC_REQUEST', true);
+} else {
+    require_once __DIR__ . '/../includes/session_config.php';
+}
 require_once __DIR__ . '/../includes/security_headers.php';
 require_once __DIR__ . '/../includes/security.php';
 require_once __DIR__ . '/../connection/db_config.php';
@@ -35,7 +43,7 @@ if (empty($tokens)) {
     die("Invalid tokens provided.");
 }
 
-$isPublicTokenView = $_SERVER['REQUEST_METHOD'] === 'GET' && !isLoggedIn();
+$isPublicTokenView = $isPublicTokenGet;
 if ($isPublicTokenView) {
     $firstToken = $tokens[0];
     $institution = FeePrintService::resolvePublicInvoiceInstitution($conn, $firstToken);
@@ -65,10 +73,10 @@ $user_role = $_SESSION['role'] ?? '';
 $isStudentRole = ($user_role === 'student');
 
 if (!$isPublicTokenView) {
-    $can_manage_finance = $isStudentRole || checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'super_admin', 'accountant'], true);
+    $can_manage_finance = $isStudentRole || checkPermission('fee_invoice_view');
     if (!$can_manage_finance) {
         http_response_code(403);
-        exit("Access Denied: Permission 'finance' or 'fee_invoices' required.");
+        exit("Access Denied: Permission 'fee_invoice_view' required.");
     }
 }
 

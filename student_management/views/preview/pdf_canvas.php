@@ -113,7 +113,7 @@ $isWorkflowReport = ($previewSourceClass ?? '') === 'admission_workflow';
                 <tbody>
                     <?php if (empty($rows)): ?>
                         <tr>
-                            <td colspan="<?= count($reportColumns) + 1 ?>" class="report-empty">No records found for these filters.</td>
+                            <td colspan="<?= count($reportColumns) + 1 ?>" class="report-empty"><?= $e($empty_message ?? 'No records found for these filters.') ?></td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($rows as $index => $inv): ?>

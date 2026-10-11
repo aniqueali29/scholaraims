@@ -71,6 +71,7 @@ $instArray = [
 ];
 
 try {
+    $futureDueDate = (new DateTimeImmutable('+10 days'))->format('Y-m-d');
     // 2. Setup Fee Plans (Admission Package: 20k, Tuition Package: 40k, Scholarship Package: 25k)
     $conn->query("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES ({$instId}, '{$prefix}Admission', 'admission', 20000.00, 1)");
     $admPlanId = (int)$conn->insert_id;
@@ -106,17 +107,17 @@ try {
             'fee_plan_id' => $admPlanId,
             'plan_name'   => '1st Year - Admission Fee',
             'plan_type'   => 'admission',
-            'billing_mode'=> 'single',
+            'billing_mode'=> 'one_time',
             'total_amount'=> 20000.00,
-            'first_due_date' => '2026-10-01'
+            'first_due_date' => $futureDueDate
         ],
         [
             'fee_plan_id' => $tuiPlanId,
             'plan_name'   => '1st Year - Tuition Fee',
             'plan_type'   => 'tuition',
-            'billing_mode'=> 'single',
+            'billing_mode'=> 'one_time',
             'total_amount'=> 40000.00,
-            'first_due_date' => '2026-10-01'
+            'first_due_date' => $futureDueDate
         ]
     ];
 

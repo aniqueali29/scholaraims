@@ -753,7 +753,7 @@
                 form.reset();
                 if (fm.structModal) fm.structModal.hide();
                 if (typeof showToast === 'function') showToast('One-off template saved successfully.', 'success');
-                if (typeof loadModule === 'function') loadModule('fees.php?tab=structures');
+                if (typeof loadModule === 'function') loadModule('fees.php?tab=structures&subview=catalog');
                 else window.location.reload();
             } else {
                 if (typeof showToast === 'function') showToast(d.message || 'Error saving structure', 'danger');
@@ -778,6 +778,8 @@
         document.getElementById('editStructAmount').value   = st.amount || '';
         document.getElementById('editStructCategory').value = st.category || 'General';
         document.getElementById('editStructDesc').value     = st.description || '';
+        const headSel = document.getElementById('editStructFeeHead');
+        if (headSel) headSel.value = st.fee_head_id || '';
 
         const freqSel = document.getElementById('editStructFreq');
         if (freqSel) freqSel.value = st.frequency || 'monthly';
@@ -832,7 +834,7 @@
             if (d.status === 'success') {
                 if (fm.editStructModal) fm.editStructModal.hide();
                 if (typeof showToast === 'function') showToast('Fee type updated successfully.', 'success');
-                if (typeof loadModule === 'function') loadModule('fees.php?tab=structures');
+                if (typeof loadModule === 'function') loadModule('fees.php?tab=structures&subview=catalog');
                 else window.location.reload();
             } else {
                 if (typeof showToast === 'function') showToast(d.message || 'Error updating fee type', 'danger');
@@ -860,7 +862,7 @@
                 if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                 if (d.status === 'success') {
                     if (typeof showToast === 'function') showToast('One-off template deleted.', 'success');
-                    if (typeof loadModule === 'function') loadModule('fees.php?tab=structures');
+                    if (typeof loadModule === 'function') loadModule('fees.php?tab=structures&subview=catalog');
                     else window.location.reload();
                 } else {
                     if (typeof showToast === 'function') showToast(d.message || 'Error deleting structure', 'danger');
@@ -1236,6 +1238,12 @@
             const valInput = document.getElementById('concessionPolicyValue');
             const reasonInput = document.getElementById('concessionPolicyReason');
             const activeCheck = document.getElementById('concessionPolicyActive');
+            const scopeSelect = document.getElementById('concessionDiscountScope');
+            const conditionSelect = document.getElementById('concessionPaymentCondition');
+            const sessionSelect = document.getElementById('concessionSessionId');
+            const academicYearSelect = document.getElementById('concessionAcademicYear');
+            const effectiveFromInput = document.getElementById('concessionEffectiveFrom');
+            const effectiveToInput = document.getElementById('concessionEffectiveTo');
 
             if (idInput) idInput.value = policy.id;
             if (nameInput) nameInput.value = policy.name || '';
@@ -1244,6 +1252,12 @@
             if (valInput) valInput.value = policy.discount_value || '';
             if (reasonInput) reasonInput.value = policy.reason || '';
             if (activeCheck) activeCheck.checked = (parseInt(policy.is_active, 10) === 1);
+            if (scopeSelect) scopeSelect.value = policy.discount_scope || 'package';
+            if (conditionSelect) conditionSelect.value = policy.payment_condition || 'none';
+            if (sessionSelect) sessionSelect.value = policy.session_id || '';
+            if (academicYearSelect) academicYearSelect.value = policy.academic_year_no || '';
+            if (effectiveFromInput) effectiveFromInput.value = policy.effective_from || '';
+            if (effectiveToInput) effectiveToInput.value = policy.effective_to || '';
         } else {
             if (titleEl) titleEl.textContent = 'Add Scholarship';
             if (submitText) submitText.textContent = 'Save Scholarship';
@@ -1341,6 +1355,10 @@
 
     window.switchStructuresSubview = function(subview) {
         if (!subview) subview = 'plans';
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', 'structures');
+        url.searchParams.set('subview', subview);
+        window.history.replaceState(window.history.state, '', url);
         // Update nav buttons
         document.querySelectorAll('#structuresSubTabs [data-fees-subview]').forEach(btn => {
             if (btn.dataset.feesSubview === subview) {

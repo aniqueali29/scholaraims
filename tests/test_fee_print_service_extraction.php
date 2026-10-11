@@ -31,6 +31,8 @@
 
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/FeeService.php';
+
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 require_once __DIR__ . '/../includes/FeePrintService.php';
 
 $passed = 0;
@@ -81,6 +83,7 @@ $targetMethods = [
     'numberToWords'                     => ['public', true],
     'convertSubNumberToWords'           => ['private', true],
     'getBulkVoucherData'                => ['public', true],
+    'getFinalSettlementStatements'      => ['public', true],
     'resolvePublicInvoiceInstitution'   => ['public', true]
 ];
 
@@ -137,9 +140,13 @@ print_test_assert(!$feeRef->hasMethod('formatChallanSerial'), "FeeService no lon
 // 2. The extracted private implementation must not remain duplicated in FeeService.
 print_test_assert(!$feeRef->hasMethod('convertSubNumberToWords'), "FeeService no longer duplicates convertSubNumberToWords");
 
-// 3. Verify total public methods on FeeService remains strictly 89
-$feePublicCount = count($feeRef->getMethods(ReflectionMethod::IS_PUBLIC));
-print_test_assert($feePublicCount === 89, "FeeService public API remains strictly 89 methods (actual: $feePublicCount)");
+// 3. FeeService may grow in unrelated domains; lock only the required print façade.
+$missingPrintFacadeMethods = array_values(array_filter(
+    $publicMethods,
+    fn(string $methodName): bool => !$feeRef->hasMethod($methodName)
+        || !$feeRef->getMethod($methodName)->isPublic()
+));
+print_test_assert($missingPrintFacadeMethods === [], 'FeeService exposes every required public print façade method');
 
 // 4. Verify FeeService retains all extracted domain properties
 print_test_assert($feeRef->hasProperty('settingsService'), "FeeService retains Phase 2.1 property \$settingsService");
@@ -276,9 +283,19 @@ try {
                   ON DUPLICATE KEY UPDATE institution_name = '{$pfx}Tenant B', email = 'tenantB@example.invalid', approval_status = 'approved'");
 
     // 2. Setup active session for Tenant A
-    $conn->query("INSERT INTO academic_sessions (institution_id, session_name, is_active)
-                  VALUES ($instA, '{$pfx}Session 2026', 1)");
+    $conn->query("INSERT INTO academic_sessions (institution_id, name, session_name, is_active)
+                  VALUES ($instA, '{$pfx}Session 2026', '{$pfx}Session 2026', 1)");
     $sessA = (int)$conn->insert_id;
+    $conn->query("INSERT INTO academic_sessions (institution_id, name, session_name, is_active)
+                  VALUES ($instB, '{$pfx}Session B 2026', '{$pfx}Session B 2026', 1)");
+    $sessB = (int)$conn->insert_id;
+
+    $conn->query("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active)
+                  VALUES ($instA, 'Class 10', 1, 1, 1)");
+    $classA = (int)$conn->insert_id;
+    $conn->query("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active)
+                  VALUES ($instB, 'Class 10', 1, 1, 1)");
+    $classB = (int)$conn->insert_id;
 
     // 3. Setup global attendance settings for late fee on Tenant A
     $conn->query("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print)
@@ -286,16 +303,16 @@ try {
                   ON DUPLICATE KEY UPDATE late_fee_type = 'fixed', late_fee_value = 50.00, late_fee_grace_days = 0, late_fee_enabled = 1, late_fee_apply_on_print = 1");
 
     // 4. Setup students
-    $conn->query("INSERT INTO students (institution_id, name, roll_no, class_name, status)
-                  VALUES ($instA, '{$pfx}Student A1', 'R-01', 'Class 10', 'active')");
+    $conn->query("INSERT INTO students (institution_id, session_id, academic_class_id, name, roll_no, class_name, status)
+                  VALUES ($instA, $sessA, $classA, '{$pfx}Student A1', 'R-01', 'Class 10', 'active')");
     $studA1 = (int)$conn->insert_id;
 
-    $conn->query("INSERT INTO students (institution_id, name, roll_no, class_name, status)
-                  VALUES ($instA, '{$pfx}Student A2', 'R-02', 'Class 10', 'active')");
+    $conn->query("INSERT INTO students (institution_id, session_id, academic_class_id, name, roll_no, class_name, status)
+                  VALUES ($instA, $sessA, $classA, '{$pfx}Student A2', 'R-02', 'Class 10', 'active')");
     $studA2 = (int)$conn->insert_id;
 
-    $conn->query("INSERT INTO students (institution_id, name, roll_no, class_name, status)
-                  VALUES ($instB, '{$pfx}Student B1', 'RB-01', 'Class 10', 'active')");
+    $conn->query("INSERT INTO students (institution_id, session_id, academic_class_id, name, roll_no, class_name, status)
+                  VALUES ($instB, $sessB, $classB, '{$pfx}Student B1', 'RB-01', 'Class 10', 'active')");
     $studB1 = (int)$conn->insert_id;
 
     // 5. Setup invoices
@@ -310,7 +327,8 @@ try {
                   VALUES ($instA, $sessA, $studA1, '{$pfx}Tuition Fee', 2000.00, 0.00, '$futureDue', '$tokA1', 101, 0)");
     $invA1 = (int)$conn->insert_id;
 
-    // Invoice A2: Past due date (overdue, triggers JIT late fee)
+    // Invoice A2: Past due date. Printing is read-only; authorized billing jobs
+    // are the only paths allowed to apply a late fee.
     $pastDue = date('Y-m-d', strtotime('-5 days'));
     $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, due_date, token, challan_sequence_no, late_fee_applied)
                   VALUES ($instA, $sessA, $studA2, '{$pfx}Term Fee', 1500.00, 0.00, '$pastDue', '$tokA2', 102, 0)");
@@ -321,9 +339,17 @@ try {
                   VALUES ($instA, $sessA, $studA1, '{$pfx}Paid Term Fee', 900.00, 900.00, 'paid', '$pastDue', '$tokA3', 103, 0)");
     $invA3 = (int)$conn->insert_id;
 
+    $tokA4 = bin2hex(random_bytes(16));
+    $tokA5 = bin2hex(random_bytes(16));
+    $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, status, due_date, token, challan_sequence_no)
+                  VALUES ($instA, $sessA, $studA1, '{$pfx}Cancelled Fee', 700.00, 0.00, 'cancelled', '$futureDue', '$tokA4', 104),
+                         ($instA, $sessA, $studA1, '{$pfx}Exempted Fee', 0.00, 0.00, 'exempted', '$futureDue', '$tokA5', 105)");
+    $invA4 = (int)$conn->insert_id;
+    $invA5 = $invA4 + 1;
+
     // Invoice B1: Tenant B
     $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, due_date, token, challan_sequence_no, late_fee_applied)
-                  VALUES ($instB, 1, $studB1, '{$pfx}Tenant B Fee', 3000.00, 0.00, '$futureDue', '$tokB1', 201, 0)");
+                  VALUES ($instB, $sessB, $studB1, '{$pfx}Tenant B Fee', 3000.00, 0.00, '$futureDue', '$tokB1', 201, 0)");
     $invB1 = (int)$conn->insert_id;
 
     // Add invoice items for Invoice A1
@@ -370,22 +396,24 @@ try {
     print_test_assert($printServiceA->getPrintChallanData(str_repeat('x', 32), null, false) === null, "Non-hex token rejected");
     print_test_assert($printServiceA->getPrintChallanData(bin2hex(random_bytes(16)), null, false) === null, "Unknown token rejected");
 
-    // Test Case 8.8: Just-in-Time Late Fee Calculation on Overdue Invoice A2
+    // Test Case 8.8: Printing an overdue invoice remains strictly read-only.
     $beforeRow = $conn->query("SELECT total_amount, late_fee_applied FROM fee_invoices WHERE id = $invA2")->fetch_assoc();
-    print_test_assert((float)$beforeRow['total_amount'] === 1500.00, "Invoice A2 total before JIT is 1500.00");
+    print_test_assert((float)$beforeRow['total_amount'] === 1500.00, "Invoice A2 total before print is 1500.00");
     print_test_assert((int)$beforeRow['late_fee_applied'] === 0, "Invoice A2 late_fee_applied is 0 before print");
 
     $challanA2 = $printServiceA->getPrintChallanData($tokA2, null, false, ['id' => $instA]);
     print_test_assert(!empty($challanA2), "Retrieved overdue challan A2");
-    print_test_assert((float)$challanA2['data']['total_amount'] === 1550.00, "Overdue challan applied 50.00 late fee (total: 1550.00)");
-    print_test_assert(str_contains($challanA2['data']['title'], 'Late Fee'), "Challan title appended '+ Late Fee'");
-    print_test_assert(str_contains($challanA2['amount_in_words'], 'Fifty'), "Amount in words reflects updated late fee total");
+    print_test_assert((float)$challanA2['data']['total_amount'] === 1500.00, "Overdue challan preserves the authoritative total");
+    print_test_assert(!str_contains($challanA2['data']['title'], 'Late Fee'), "Print does not append an unapproved late fee");
 
-    // Verify persisted in DB
+    // Verify the GET/print read made no database mutation.
     $afterRow = $conn->query("SELECT total_amount, late_fee_applied, late_fee_amount FROM fee_invoices WHERE id = $invA2")->fetch_assoc();
-    print_test_assert((float)$afterRow['total_amount'] === 1550.00, "Invoice A2 total updated in database to 1550.00");
-    print_test_assert((int)$afterRow['late_fee_applied'] === 1, "Invoice A2 late_fee_applied set to 1 in database");
-    print_test_assert((float)$afterRow['late_fee_amount'] === 50.00, "Invoice A2 late_fee_amount recorded as 50.00");
+    print_test_assert((float)$afterRow['total_amount'] === 1500.00, "Single print did not mutate the overdue invoice total");
+    print_test_assert((int)$afterRow['late_fee_applied'] === 0, "Single print did not mark a late fee as applied");
+    print_test_assert((float)$afterRow['late_fee_amount'] === 0.00, "Single print did not persist a late-fee amount");
+
+    print_test_assert($printServiceA->getPrintChallanData($tokA4, null, false, ['id' => $instA]) === null, 'Cancelled invoice is not printable');
+    print_test_assert($printServiceA->getPrintChallanData($tokA5, null, false, ['id' => $instA]) === null, 'Exempted invoice is not printable');
 
     // Test Case 8.9: Fully paid overdue invoices remain immutable when printed.
     $paidChallan = $printServiceA->getPrintChallanData($tokA3, null, false, ['id' => $instA]);
@@ -403,6 +431,11 @@ try {
     // Valid bulk request (Tenant A, both tokens)
     $bulkValid = FeePrintService::getBulkVoucherData($conn, $instA, [$tokA1, $tokA2], ['id' => $instA]);
     print_test_assert(count($bulkValid) === 2, "Valid bulk request returned 2 invoices");
+    $bulkAfterRow = $conn->query("SELECT total_amount, late_fee_applied, late_fee_amount FROM fee_invoices WHERE id = $invA2")->fetch_assoc();
+    print_test_assert((float)$bulkAfterRow['total_amount'] === 1500.00 && (int)$bulkAfterRow['late_fee_applied'] === 0 && (float)$bulkAfterRow['late_fee_amount'] === 0.00, 'Bulk print also leaves overdue invoice money unchanged');
+
+    print_test_assert(empty(FeePrintService::getBulkVoucherData($conn, $instA, [$tokA1, $tokA4], ['id' => $instA])), 'Bulk print fails closed when one invoice is cancelled');
+    print_test_assert(empty(FeePrintService::getBulkVoucherData($conn, $instA, [$tokA1, $tokA5], ['id' => $instA])), 'Bulk print fails closed when one invoice is exempted');
 
     // Token deduplication
     $bulkDup = FeePrintService::getBulkVoucherData($conn, $instA, [$tokA1, $tokA1, $tokA1], ['id' => $instA]);
@@ -451,6 +484,40 @@ try {
     $resolvedInvalid = FeePrintService::resolvePublicInvoiceInstitution($conn, 'invalid_tok_12345678901234567890123456');
     print_test_assert($resolvedInvalid === null, "resolvePublicInvoiceInstitution returns null for nonexistent token");
 
+    // Final-settlement statements consolidate open balances without mutating
+    // or replacing the underlying invoices.
+    $settlementRunKey = bin2hex(random_bytes(16));
+    $settlementToken = bin2hex(random_bytes(16));
+    $conn->query("INSERT INTO fee_invoices
+        (institution_id, session_id, student_id, title, total_amount, paid_amount, due_date, token,
+         billing_period_key, billing_run_key, issued_at)
+        VALUES ($instA, $sessA, $studA1, '{$pfx}Final Settlement', 18000.00, 0.00, '$futureDue',
+                '$settlementToken', 'settlement:2026-04', '$settlementRunKey', NOW())");
+    $settlementInvoiceId = (int)$conn->insert_id;
+
+    $settlementStatements = FeePrintService::getFinalSettlementStatements($conn, $instA, $settlementRunKey);
+    print_test_assert(count($settlementStatements) === 1, 'Final-settlement run returns one student account statement');
+    if ($settlementStatements) {
+        $statement = $settlementStatements[0];
+        print_test_assert((float)$statement['existing_open_total'] === 2000.00, 'Statement preserves the existing open challan total');
+        print_test_assert((float)$statement['new_settlement_total'] === 18000.00, 'Statement identifies the newly issued settlement charge');
+        print_test_assert((float)$statement['account_outstanding_total'] === 20000.00, 'Statement reconciles existing and new balances exactly');
+        $newRows = array_values(array_filter($statement['invoices'], static fn(array $row): bool => !empty($row['is_new_settlement'])));
+        print_test_assert(count($newRows) === 1 && (int)$newRows[0]['invoice_id'] === $settlementInvoiceId, 'Statement labels only the run invoice as the new settlement');
+    }
+    $afterStatement = $conn->query("SELECT total_amount, paid_amount FROM fee_invoices WHERE id = $invA1")->fetch_assoc();
+    print_test_assert((float)$afterStatement['total_amount'] === 2000.00 && (float)$afterStatement['paid_amount'] === 0.00, 'Statement generation does not mutate historical invoice money');
+    print_test_assert(FeePrintService::getFinalSettlementStatements($conn, $instB, $settlementRunKey) === [], 'Settlement run is tenant scoped and fails closed cross-tenant');
+    print_test_assert(FeePrintService::getFinalSettlementStatements($conn, $instA, 'invalid') === [], 'Malformed settlement run key is rejected');
+
+    $conn->query("UPDATE fee_invoices SET paid_amount = total_amount, status = 'paid' WHERE id = $settlementInvoiceId");
+    $paidSettlementStatements = FeePrintService::getFinalSettlementStatements($conn, $instA, $settlementRunKey);
+    print_test_assert(count($paidSettlementStatements) === 1 && (float)$paidSettlementStatements[0]['new_settlement_total'] === 0.00, 'Paid settlement remains reprintable with its current zero open balance');
+
+    $nonSettlementRunKey = bin2hex(random_bytes(16));
+    $conn->query("UPDATE fee_invoices SET billing_run_key = '$nonSettlementRunKey', billing_period_key = 'installment:1' WHERE id = $invA2");
+    print_test_assert(FeePrintService::getFinalSettlementStatements($conn, $instA, $nonSettlementRunKey) === [], 'Non-settlement billing runs cannot be rendered as settlement statements');
+
     // =========================================================================
     // SECTION 10: Façade End-to-End Delegation Verification
     // =========================================================================
@@ -476,6 +543,7 @@ try {
     $conn->query("DELETE FROM fee_invoice_items WHERE institution_id IN ($instA, $instB)");
     $conn->query("DELETE FROM fee_invoices WHERE institution_id IN ($instA, $instB)");
     $conn->query("DELETE FROM students WHERE institution_id IN ($instA, $instB)");
+    $conn->query("DELETE FROM academic_classes WHERE institution_id IN ($instA, $instB)");
     $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ($instA, $instB)");
     $conn->query("DELETE FROM global_attendance_settings WHERE institution_id IN ($instA, $instB)");
     $conn->query("DELETE FROM institutions WHERE id IN ($instA, $instB)");

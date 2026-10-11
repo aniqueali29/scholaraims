@@ -141,6 +141,11 @@ try {
         'late_fee_grace_days' => 7,
         'late_fee_enabled' => 1,
         'late_fee_apply_on_print' => 1,
+        'billing_cycle_start_month' => 8,
+        'billing_final_settlement_month' => 5,
+        'billing_default_due_days' => 17,
+        'billing_final_settlement_enabled' => 0,
+        'billing_catch_up_policy' => 'all_due_charges',
         'actor_user_id' => $actorUserId,
     ]);
     feeSettingsAuditExpect($printRes['status'] === 'success', 'saveChallanPrintSettings completed successfully');
@@ -157,6 +162,31 @@ try {
     feeSettingsAuditExpect(isset($printChanges['challan_instructions']), 'challan_instructions diff captured');
     feeSettingsAuditExpect(isset($printChanges['challan_serial_pattern']), 'challan_serial_pattern diff captured');
     feeSettingsAuditExpect((int)$printChanges['challan_line_padding']['to'] === 2, 'challan_line_padding updated to 2');
+    feeSettingsAuditExpect((int)$printChanges['billing_cycle_start_month']['to'] === 8, 'billing cycle start month captured in audit');
+    feeSettingsAuditExpect((int)$printChanges['billing_final_settlement_month']['to'] === 5, 'final settlement month captured in audit');
+    feeSettingsAuditExpect((int)$printChanges['billing_default_due_days']['to'] === 17, 'default due period captured in audit');
+    feeSettingsAuditExpect((int)$printChanges['billing_final_settlement_enabled']['to'] === 0, 'final settlement toggle captured in audit');
+    feeSettingsAuditExpect($printChanges['billing_catch_up_policy']['to'] === 'all_due_charges', 'catch-up policy captured in audit');
+
+    $savedBillingSettings = $settingsSvcA->getFinanceSettings();
+    feeSettingsAuditExpect((int)$savedBillingSettings['billing_cycle_start_month'] === 8, 'billing cycle start month persisted');
+    feeSettingsAuditExpect((int)$savedBillingSettings['billing_final_settlement_month'] === 5, 'final settlement month persisted');
+    feeSettingsAuditExpect((int)$savedBillingSettings['billing_default_due_days'] === 17, 'default due period persisted');
+    feeSettingsAuditExpect((int)$savedBillingSettings['billing_final_settlement_enabled'] === 0, 'final settlement toggle persisted');
+    feeSettingsAuditExpect($savedBillingSettings['billing_catch_up_policy'] === 'all_due_charges', 'catch-up policy persisted');
+
+    $invalidBilling = $settingsSvcA->saveChallanPrintSettings([
+        'billing_cycle_start_month' => 13,
+        'actor_user_id' => $actorUserId,
+    ]);
+    feeSettingsAuditExpect($invalidBilling['status'] === 'error', 'invalid billing month rejected');
+    feeSettingsAuditExpect((int)$settingsSvcA->getFinanceSettings()['billing_cycle_start_month'] === 8, 'invalid billing settings did not mutate saved policy');
+
+    $settingsSvcB = new FeeSettingsService($conn, $institutionIdB);
+    $tenantBDefaults = $settingsSvcB->getFinanceSettings();
+    feeSettingsAuditExpect((int)$tenantBDefaults['billing_cycle_start_month'] === 7, 'second tenant retains default billing start month');
+    feeSettingsAuditExpect((int)$tenantBDefaults['billing_final_settlement_month'] === 4, 'second tenant retains default final settlement month');
+    feeSettingsAuditExpect((int)$tenantBDefaults['billing_default_due_days'] === 15, 'second tenant retains default due period');
 
     // 5. Test Concession Policy Creation Auditing
     echo "--- Test 4: saveConcessionPolicy (Create) Audit Event ---\n";

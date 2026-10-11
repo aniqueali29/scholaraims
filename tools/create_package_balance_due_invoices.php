@@ -3,21 +3,28 @@
  * Creates unpaid invoices for package balances not yet recorded as fee invoices.
  *
  * Usage:
- *   php tools/create_package_balance_due_invoices.php --dry-run --session-id=3
- *   php tools/create_package_balance_due_invoices.php --execute --session-id=3
+ *   php tools/create_package_balance_due_invoices.php --dry-run --institution-id=1 --session-id=3
+ *   php tools/create_package_balance_due_invoices.php --execute --institution-id=1 --session-id=3
  */
 
 require_once __DIR__ . '/cli_only.php';
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/audit_helpers.php';
 
-$institutionId = 1;
+$institutionId = 0;
 $isExecute = in_array('--execute', $argv, true);
 $sessionId = 0;
 foreach ($argv as $arg) {
+    if (str_starts_with($arg, '--institution-id=')) {
+        $institutionId = (int)substr($arg, strlen('--institution-id='));
+    }
     if (str_starts_with($arg, '--session-id=')) {
         $sessionId = (int)substr($arg, strlen('--session-id='));
     }
+}
+if ($institutionId <= 0) {
+    fwrite(STDERR, "FATAL: Pass --institution-id=ID. Example: --institution-id=1\n");
+    exit(1);
 }
 if ($sessionId <= 0) {
     fwrite(STDERR, "FATAL: Pass --session-id=ID. Example: --session-id=3\n");

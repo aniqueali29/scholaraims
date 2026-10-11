@@ -14,6 +14,7 @@ if (!defined('CSP_NONCE')) exit;
     <button class="action-btn print" data-fee-action="bulk-print">
         <i class="fas fa-print"></i> <span>Bulk Print</span>
     </button>
+    <?php if (!empty($can_collect_payments)): ?>
     <select class="form-select form-select-sm rounded-pill w-auto" id="bulkPaymentMethod" aria-label="Bulk payment method">
         <?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?>
             <option value="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></option>
@@ -22,7 +23,10 @@ if (!defined('CSP_NONCE')) exit;
     <button class="action-btn paid" data-fee-action="bulk-mark-paid">
         <i class="fas fa-check-double"></i> <span>Mark Paid</span>
     </button>
+    <?php endif; ?>
+    <?php if (!empty($can_delete_invoices)): ?>
     <button class="action-btn delete" data-fee-action="bulk-delete">
         <i class="fas fa-trash-alt"></i> <span>Delete</span>
     </button>
+    <?php endif; ?>
 </div>

@@ -5,6 +5,7 @@ const path = require('path');
 const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
 
 const credentials = getTestCredentials();
+const operatorCredentials = credentials.admin;
 const widths = [320, 360, 375, 390, 768, 1024, 1440];
 const prefix = `E2E_TEST_INV_${Date.now().toString(36).toUpperCase()}_`;
 const fixtureScript = path.resolve(__dirname, '../setup_fee_invoice_responsive_fixtures.php');
@@ -12,7 +13,7 @@ const phpBinary = process.env.PHP_BINARY || 'C:\\xampp\\php\\php.exe';
 let fixture;
 
 function runFixture(action) {
-  return JSON.parse(execFileSync(phpBinary, [fixtureScript, action, credentials.accountant.email, prefix], { encoding: 'utf8' }).trim());
+  return JSON.parse(execFileSync(phpBinary, [fixtureScript, action, operatorCredentials.email, prefix], { encoding: 'utf8' }).trim());
 }
 
 async function openInvoices(page, width = 1280, search = prefix, limit = 25) {
@@ -53,7 +54,7 @@ async function closeModal(page, modalId) {
 test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
   test.use({ hasTouch: true });
   test.beforeAll(() => {
-    if (!credentials.accountant?.email || !credentials.accountant?.password) return;
+    if (!operatorCredentials?.email || !operatorCredentials?.password) return;
     fixture = runFixture('setup');
   });
 
@@ -62,8 +63,8 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
   });
 
   test.beforeEach(async ({ page }) => {
-    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
-    await new AuthHelper(page).login(credentials.accountant.email, credentials.accountant.password);
+    test.skip(!operatorCredentials?.email || !operatorCredentials?.password, 'Administrator test credentials not configured');
+    await new AuthHelper(page).login(operatorCredentials.email, operatorCredentials.password);
   });
 
   for (const width of widths) {
@@ -142,6 +143,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await expect(row.locator('.invoice-cell-due')).toBeVisible();
     await expect(row.locator('.invoice-cell-amount')).toBeVisible();
     await expect(row.locator('.invoice-cell-paid')).toBeVisible();
+    await expect(row.locator('.invoice-cell-balance')).toBeVisible();
     await expect(row.locator('.invoice-cell-status')).toBeVisible();
     await expect(row.locator('.invoice-cell-action')).toBeVisible();
   });
@@ -150,16 +152,14 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await openInvoices(page, 320);
     await expectModalFrom(page, 'open-voucher-ref', 'voucherRefModal');
     await expectModalFrom(page, 'show-create-invoice-modal', 'createInvoiceModal');
-    await expectModalFrom(page, 'show-bulk-modal', 'bulkModal');
+    await expectModalFrom(page, 'show-scheduled-billing-modal', 'scheduledBillingModal');
     await expectModalFrom(page, 'open-scanner-modal', 'scannerModal');
 
-    const exportButton = page.locator('.sa-btn-export');
+    const exportButton = page.locator('[data-fee-action="open-export-modal"]');
     await exportButton.focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('.sa-export-menu')).toBeVisible();
-    await expect(page.locator('[data-fee-action="export-pdf"]')).toBeVisible();
-    await expect(page.locator('[data-fee-action="export-csv"]')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await expect(page.locator('#invoiceExportModal')).toBeVisible();
+    await closeModal(page, 'invoiceExportModal');
 
     const toggle = page.locator('.invoice-installment-toggle').first();
     if (await toggle.isVisible().catch(() => false)) {
@@ -222,11 +222,15 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
   });
 
   test('21.12: PDF and CSV exports submit current filters to the preview route', async ({ page }) => {
-    await openInvoices(page, 390);
     for (const format of ['pdf', 'csv']) {
-      await page.locator('.sa-btn-export').click();
+      await openInvoices(page, 390);
+      await page.locator('[data-fee-action="open-export-modal"]').click();
+      const exportModal = page.locator('#invoiceExportModal');
+      await expect(exportModal).toBeVisible();
+      await expect(exportModal).toHaveClass(/show/);
+      await page.locator(`#invoiceExportForm input[name="doc_type"][value="${format}"]`).check();
       const requestPromise = page.context().waitForEvent('request', { predicate: request => request.url().includes('/preview') && request.method() === 'POST' });
-      await page.locator(`[data-fee-action="export-${format}"]`).click();
+      await page.locator('#invoiceExportForm button[type="submit"]').click();
       const request = await requestPromise;
       const body = request.postData() || '';
       expect(body).toContain(`doc_type=${format}`);
@@ -277,5 +281,189 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await page.locator('#smartConfirmBtn').click();
     expect((await deleteResponse).ok()).toBe(true);
     await expect(page.locator(`.invoice-row[data-invoice-id="${targetId}"]`)).toHaveCount(0, { timeout: 15000 });
+  });
+
+  test('21.14: repeated SPA initialization keeps one delegated invoice action handler', async ({ page }) => {
+    await openInvoices(page, 390);
+    await page.waitForFunction(() => typeof window.loadModule === 'function');
+
+    for (const moduleFile of ['dashboard_home.php', 'fee_invoices.php', 'dashboard_home.php', 'fee_invoices.php']) {
+      await Promise.all([
+        page.waitForResponse(response => response.url().includes(moduleFile) && response.status() === 200),
+        page.evaluate(file => window.loadModule(file), moduleFile),
+      ]);
+    }
+
+    expect(await page.evaluate(() => window.feeInvoicesDelegatedEventsBound)).toBe(true);
+    let refreshRequests = 0;
+    page.on('request', request => {
+      if (request.method() === 'GET' && request.url().includes('fee_invoices.php')) refreshRequests++;
+    });
+    await expect(page.locator('#scheduledBillingModal')).toHaveCount(1);
+    await expect(page.locator('link[href*="fee_invoices.css"]')).toHaveCount(1);
+    const fragmentResponse = page.waitForResponse(response => response.url().includes('fragment=invoice-list') && response.request().method() === 'GET');
+    await page.locator('[data-fee-action="refresh-module"]').click();
+    const response = await fragmentResponse;
+    expect(await response.text()).not.toContain('scheduledBillingModal');
+    await expect.poll(() => refreshRequests).toBe(1);
+    await expect(page.locator('#scheduledBillingModal')).toHaveCount(1);
+    await expect(page.locator('link[href*="fee_invoices.css"]')).toHaveCount(1);
+  });
+
+  test('21.15: scheduled and one-off billing modals share a responsive header and footer', async ({ page }) => {
+    await openInvoices(page, 320);
+
+    for (const [action, modalId] of [
+      ['show-scheduled-billing-modal', 'scheduledBillingModal'],
+      ['show-bulk-modal', 'bulkModal'],
+    ]) {
+      const trigger = page.locator(`[data-fee-action="${action}"]`).first();
+      if (!(await trigger.isVisible())) {
+        await page.locator('.invoice-btn-create').tap();
+      }
+      await trigger.tap();
+
+      const modal = page.locator(`#${modalId}`);
+      await expect(modal).toBeVisible();
+      await expect(modal.locator('.billing-run-header')).toBeVisible();
+      await expect(modal.locator('.billing-run-footer')).toBeVisible();
+
+      const layout = await modal.evaluate(element => {
+        const content = element.querySelector('.billing-run-modal');
+        const footer = element.querySelector('.billing-run-footer');
+        const buttons = [...footer.querySelectorAll('.btn')];
+        const contentRect = content.getBoundingClientRect();
+        const buttonRects = buttons.map(button => button.getBoundingClientRect());
+        return {
+          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          contentInsideViewport: contentRect.left >= 0 && contentRect.right <= document.documentElement.clientWidth + 1,
+          contentFitsHeight: contentRect.height <= window.innerHeight,
+          buttonsEqualWidth: Math.max(...buttonRects.map(rect => rect.width)) - Math.min(...buttonRects.map(rect => rect.width)) <= 2,
+          buttonsStacked: buttonRects.every((rect, index) => index === 0 || rect.top > buttonRects[index - 1].top),
+        };
+      });
+
+      expect(layout.pageOverflow).toBeLessThanOrEqual(1);
+      expect(layout.contentInsideViewport).toBe(true);
+      expect(layout.contentFitsHeight).toBe(true);
+      expect(layout.buttonsEqualWidth).toBe(true);
+      expect(layout.buttonsStacked).toBe(true);
+      await closeModal(page, modalId);
+    }
+  });
+
+  test('21.16: scheduled preview reveals additional rows through Load More', async ({ page }) => {
+    await openInvoices(page, 1024);
+    const rows = Array.from({ length: 260 }, (_, index) => ({
+      student_name: `E2E_TEST_LOAD_MORE_${index + 1}`,
+      roll_no: `ROLL-${index + 1}`,
+      arrangement_label: 'Scheduled installment',
+      installment_no: 2,
+      installment_count: 8,
+      due_date: '2026-11-01',
+      existing_open_amount: 0,
+      unbilled_amount: 35000,
+      balance_amount: 5000,
+      issued_at: null,
+    }));
+    await page.evaluate(previewRows => {
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = (url, options) => {
+        if (options?.body instanceof FormData && options.body.get('action') === 'preview_scheduled_billing_run') {
+          return Promise.resolve(new Response(JSON.stringify({
+            status: 'success', preview_key: 'E2E_TEST_LOAD_MORE', run_type: 'monthly_installments',
+            count: 260, unissued_count: 260, total: 1300000, account_outstanding_total: 9100000,
+            rows: previewRows,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return originalFetch(url, options);
+      };
+    }, rows);
+
+    const scheduledTrigger = page.locator('[data-fee-action="show-scheduled-billing-modal"]').first();
+    if (!(await scheduledTrigger.isVisible())) await page.locator('.invoice-btn-create').click();
+    await scheduledTrigger.click();
+    await page.locator('[data-fee-action="preview-scheduled-billing"]').click();
+    const tableRows = page.locator('#scheduledBillingRows > tr');
+    await expect(tableRows).toHaveCount(251);
+    const loadMore = page.getByRole('button', { name: 'Load More (10)' });
+    await expect(loadMore).toBeVisible();
+    await loadMore.click();
+    await expect(tableRows).toHaveCount(260);
+    await expect(loadMore).toHaveCount(0);
+  });
+
+  test('21.17: promised-balance setup supports safe student selection on mobile', async ({ page }) => {
+    await openInvoices(page, 390);
+    await page.evaluate(() => {
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = (url, options) => {
+        if (options?.body instanceof FormData && options.body.get('action') === 'get_promise_date_candidates') {
+          return Promise.resolve(new Response(JSON.stringify({
+            status: 'success', count: 2, blocked_open_count: 1,
+            rows: [
+              { assignment_id: 101, student_name: 'E2E_TEST Promise One', roll_no: 'P-1', plan_name: 'Tuition', unbilled_amount: 35000, has_existing_promise: false },
+              { assignment_id: 102, student_name: 'E2E_TEST Promise Two', roll_no: 'P-2', plan_name: 'Tuition', unbilled_amount: 21000, promise_due_date: '2026-12-01', has_existing_promise: true },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return originalFetch(url, options);
+      };
+    });
+
+    const trigger = page.locator('[data-fee-action="show-scheduled-billing-modal"]').first();
+    if (!(await trigger.isVisible())) await page.locator('.invoice-btn-create').tap();
+    await trigger.tap();
+    const modal = page.locator('#scheduledBillingModal');
+    await modal.locator('[name="run_type"]').selectOption('promised_balances');
+    await expect(modal.locator('#scheduledPromiseSetup')).toBeVisible();
+    await expect(modal.locator('#scheduledBillingControls')).toBeVisible();
+    await expect(modal.locator('#promiseManagerContent')).toBeHidden();
+    await modal.locator('[data-fee-action="load-promise-candidates"]').click();
+    await expect(modal.locator('#promiseManagerContent')).toBeVisible();
+    await expect(modal.locator('#scheduledBillingControls')).toBeHidden();
+    await expect(modal.locator('[data-fee-action="preview-scheduled-billing"]')).toBeHidden();
+    await expect(modal.locator('.promise-candidate-check')).toHaveCount(2);
+    await expect(modal.locator('#promiseCandidateSummary')).toContainText('1 excluded');
+    await modal.locator('[data-fee-action="close-promise-manager"]').click();
+    await expect(modal.locator('#scheduledBillingControls')).toBeVisible();
+    await expect(modal.locator('#promiseManagerContent')).toBeHidden();
+    await modal.locator('[data-fee-action="load-promise-candidates"]').click();
+    await expect(modal.locator('.promise-candidate-check').nth(1)).toBeDisabled();
+    await modal.locator('#bulkPromiseOverride').check();
+    await expect(modal.locator('.promise-candidate-check').nth(1)).toBeEnabled();
+    await modal.locator('#selectAllPromiseCandidates').check();
+    await expect(modal.locator('#assignPromiseDatesBtn')).toContainText('(2)');
+
+    const layout = await modal.evaluate(element => ({
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      modalOverflow: element.querySelector('.billing-run-modal').scrollWidth - element.querySelector('.billing-run-modal').clientWidth,
+    }));
+    expect(layout.pageOverflow).toBeLessThanOrEqual(1);
+    expect(layout.modalOverflow).toBeLessThanOrEqual(1);
+  });
+
+  test('21.18: exempted invoices keep audit reasons without widening the table or offering payment', async ({ page }) => {
+    await openInvoices(page, 1440);
+    const targetId = fixture.invoiceIds[7];
+    const summaryRow = page.locator(`.invoice-row.invoice-installment-summary[data-invoice-id="${targetId}"]`);
+    const toggle = summaryRow.locator('.invoice-installment-toggle');
+    if (await toggle.isVisible().catch(() => false)) {
+      await toggle.click();
+    }
+
+    const row = page.locator(`.invoice-row.invoice-installment-child[data-invoice-id="${targetId}"]`);
+    await expect(row).toBeVisible();
+    const badge = row.locator('.invoice-discount-badge');
+    await expect(badge).toHaveText(/Exempted\s*·\s*100%/);
+    await expect(badge).toHaveAttribute('title', /Full fee waiver approved/);
+    await expect(row.locator('[data-fee-action="open-payment-modal"]')).toHaveCount(0);
+
+    const layout = await page.evaluate(() => ({
+      pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      tableOverflow: document.querySelector('.invoice-table').scrollWidth - document.querySelector('.invoice-table').clientWidth,
+    }));
+    expect(layout.pageOverflow).toBeLessThanOrEqual(1);
+    expect(layout.tableOverflow).toBeLessThanOrEqual(1);
   });
 });

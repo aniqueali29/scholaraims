@@ -178,7 +178,8 @@ class FeePrintService {
                 FROM fee_invoices i
                 LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
-                WHERE i.token = ? AND i.student_id = ? AND i.institution_id = ?";
+                WHERE i.token = ? AND i.student_id = ? AND i.institution_id = ?
+                  AND i.status NOT IN ('cancelled', 'exempted')";
             $stmt = $this->conn->prepare($sql);
             if (!$stmt) return null;
             $stmt->bind_param("sii", $token, $sid, $this->institutionId);
@@ -193,7 +194,8 @@ class FeePrintService {
                 FROM fee_invoices i
                 LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
-                WHERE i.token = ? AND i.institution_id = ?";
+                WHERE i.token = ? AND i.institution_id = ?
+                  AND i.status NOT IN ('cancelled', 'exempted')";
             $stmt = $this->conn->prepare($sql);
             if (!$stmt) return null;
             $stmt->bind_param("si", $token, $this->institutionId);
@@ -208,44 +210,6 @@ class FeePrintService {
         // Double-check student IDOR
         if ($isStudentRole && (int)($data['student_id'] ?? 0) !== (int)$studentId) {
             return null;
-        }
-
-        // Auto-Penalty Engine: Just-in-Time Late Fee Application
-        if (($data['late_fee_applied'] ?? 0) == 0
-            && ($data['status'] ?? '') !== 'paid'
-            && (float)($data['paid_amount'] ?? 0) < (float)$data['total_amount']) {
-            $policy_stmt = $this->conn->prepare("SELECT late_fee_enabled, late_fee_apply_on_print, late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
-            if ($policy_stmt) {
-                $policy_stmt->bind_param("i", $this->institutionId);
-                $policy_stmt->execute();
-                $policy = $policy_stmt->get_result()->fetch_assoc();
-                $policy_stmt->close();
-
-                if ($policy && !empty($policy['late_fee_enabled']) && !empty($policy['late_fee_apply_on_print']) && floatval($policy['late_fee_value'] ?? 0) > 0) {
-                    $grace = intval($policy['late_fee_grace_days'] ?? 0);
-                    $due_dt = new DateTime($data['due_date']);
-                    $today = new DateTime('now', $this->instTz);
-
-                    $threshold = clone $due_dt;
-                    if ($grace > 0) $threshold->modify("+$grace days");
-
-                    if ($today->format('Y-m-d') > $threshold->format('Y-m-d')) {
-                        $fee_rate = floatval($policy['late_fee_value']);
-                        $fee_amt = ($policy['late_fee_type'] === 'fixed') ? $fee_rate : ($data['total_amount'] * ($fee_rate / 100));
-                        $fee_amt = round($fee_amt, 2);
-
-                        $upd = $this->conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, ' + Late Fee') WHERE id = ? AND institution_id = ? AND status != 'paid' AND paid_amount < total_amount AND late_fee_applied = 0");
-                        if ($upd) {
-                            $upd->bind_param("ddii", $fee_amt, $fee_amt, $data['invoice_id'], $this->institutionId);
-                            if ($upd->execute() && $upd->affected_rows > 0) {
-                                $data['total_amount'] += $fee_amt;
-                                $data['title'] .= ' + Late Fee';
-                            }
-                            $upd->close();
-                        }
-                    }
-                }
-            }
         }
 
         // Sanitize consumer number
@@ -354,7 +318,8 @@ class FeePrintService {
                 FROM fee_invoices i
                 LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
-                WHERE i.token IN ($placeholders) AND i.institution_id = ?";
+                WHERE i.token IN ($placeholders) AND i.institution_id = ?
+                  AND i.status NOT IN ('cancelled', 'exempted')";
 
         $types = str_repeat('s', count($uniqueTokens)) . 'i';
         $params = array_merge($uniqueTokens, [$instId]);
@@ -389,24 +354,6 @@ class FeePrintService {
             return [];
         }
 
-        // Fetch late fee policy
-        $policy = null;
-        $policy_stmt = $conn->prepare("SELECT late_fee_enabled, late_fee_apply_on_print, late_fee_type, late_fee_value, late_fee_grace_days FROM global_attendance_settings WHERE institution_id = ?");
-        if ($policy_stmt) {
-            $policy_stmt->bind_param("i", $instId);
-            $policy_stmt->execute();
-            $policy = $policy_stmt->get_result()->fetch_assoc();
-            $policy_stmt->close();
-        }
-
-        $timezone = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
-        $today = new DateTime('now', $timezone);
-
-        $upd_stmt = null;
-        if ($policy && !empty($policy['late_fee_enabled']) && !empty($policy['late_fee_apply_on_print']) && floatval($policy['late_fee_value'] ?? 0) > 0) {
-            $upd_stmt = $conn->prepare("UPDATE fee_invoices SET total_amount = total_amount + ?, late_fee_applied = 1, late_fee_amount = ?, title = CONCAT(title, ' + Late Fee') WHERE id = ? AND institution_id = ? AND status != 'paid' AND paid_amount < total_amount AND late_fee_applied = 0");
-        }
-
         // Fetch fee_invoice_items for all loaded invoices
         $invoiceIds = array_column($invoices, 'invoice_id');
         $itemsByInvoice = [];
@@ -428,30 +375,6 @@ class FeePrintService {
 
         foreach ($invoices as &$data) {
             $data['items'] = $itemsByInvoice[$data['invoice_id']] ?? [];
-
-            // Just-in-Time Late Fee Application
-            if (($data['late_fee_applied'] ?? 0) == 0
-                && ($data['status'] ?? '') !== 'paid'
-                && (float)($data['paid_amount'] ?? 0) < (float)$data['total_amount']
-                && $upd_stmt) {
-                $grace = intval($policy['late_fee_grace_days'] ?? 0);
-                $due_dt = new DateTime($data['due_date']);
-                $threshold = clone $due_dt;
-                if ($grace > 0) $threshold->modify("+$grace days");
-
-                if ($today->format('Y-m-d') > $threshold->format('Y-m-d')) {
-                    $fee_rate = floatval($policy['late_fee_value']);
-                    $fee_amt = ($policy['late_fee_type'] === 'fixed') ? $fee_rate : ($data['total_amount'] * ($fee_rate / 100));
-                    $fee_amt = round($fee_amt, 2);
-
-                    $inv_id = (int)$data['invoice_id'];
-                    $upd_stmt->bind_param("ddii", $fee_amt, $fee_amt, $inv_id, $instId);
-                    if ($upd_stmt->execute() && $upd_stmt->affected_rows > 0) {
-                        $data['total_amount'] += $fee_amt;
-                        $data['title'] .= ' + Late Fee';
-                    }
-                }
-            }
 
             $currency_name = defined('INST_CURRENCY_NAME') ? INST_CURRENCY_NAME : 'PKR';
             $data['amount_in_words'] = self::numberToWords((float)$data['total_amount'], $currency_name);
@@ -486,11 +409,96 @@ class FeePrintService {
         }
         unset($data);
 
-        if ($upd_stmt) {
-            $upd_stmt->close();
+        return $invoices;
+    }
+
+    /**
+     * Build read-only final-settlement account statements for one issued run.
+     * Existing challans remain separate legal records; this only consolidates
+     * their current open balances for review and printing.
+     */
+    public static function getFinalSettlementStatements(mysqli $conn, int $instId, string $runKey): array {
+        $runKey = trim($runKey);
+        if ($instId <= 0 || !preg_match('/^[a-f0-9]{32}$/i', $runKey)) {
+            return [];
         }
 
-        return $invoices;
+        $runStmt = $conn->prepare("SELECT i.id, i.student_id, i.session_id, i.billing_period_key
+            FROM fee_invoices i
+            WHERE i.institution_id = ? AND i.billing_run_key = ?
+              AND i.status NOT IN ('cancelled', 'exempted')
+            ORDER BY i.student_id, i.session_id, i.id");
+        if (!$runStmt) return [];
+        $runStmt->bind_param('is', $instId, $runKey);
+        $runStmt->execute();
+        $issuedRows = $runStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $runStmt->close();
+        if (!$issuedRows) return [];
+
+        $accountKeys = [];
+        foreach ($issuedRows as $row) {
+            if (!str_starts_with((string)($row['billing_period_key'] ?? ''), 'settlement:')) {
+                return [];
+            }
+            $studentId = (int)$row['student_id'];
+            $sessionId = (int)$row['session_id'];
+            if ($studentId <= 0 || $sessionId <= 0) return [];
+            $accountKeys[$studentId . ':' . $sessionId] = [$studentId, $sessionId];
+        }
+
+        $statements = [];
+        $invoiceStmt = $conn->prepare("SELECT i.id AS invoice_id, i.student_id, i.session_id, i.title, i.due_date,
+                   i.total_amount, i.paid_amount, i.consumer_number, i.billing_run_key,
+                   i.created_at AS issue_date, s.name AS student_name, s.roll_no, s.class_name,
+                   ses.session_name
+            FROM fee_invoices i
+            JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+            LEFT JOIN academic_sessions ses ON ses.id = i.session_id AND ses.institution_id = i.institution_id
+            WHERE i.institution_id = ? AND i.student_id = ? AND i.session_id = ?
+              AND i.status NOT IN ('cancelled', 'exempted')
+              AND (ROUND(i.total_amount - i.paid_amount, 2) > 0 OR i.billing_run_key = ?)
+            ORDER BY i.due_date, i.id");
+        if (!$invoiceStmt) return [];
+
+        foreach ($accountKeys as [$studentId, $sessionId]) {
+            $invoiceStmt->bind_param('iiis', $instId, $studentId, $sessionId, $runKey);
+            $invoiceStmt->execute();
+            $rows = $invoiceStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            if (!$rows) continue;
+
+            $existingTotal = 0.0;
+            $newTotal = 0.0;
+            $hasRunInvoice = false;
+            foreach ($rows as &$row) {
+                $row['open_amount'] = round(max(0, (float)$row['total_amount'] - (float)$row['paid_amount']), 2);
+                $row['is_new_settlement'] = hash_equals($runKey, (string)($row['billing_run_key'] ?? ''));
+                if ($row['is_new_settlement']) {
+                    $hasRunInvoice = true;
+                    $newTotal += $row['open_amount'];
+                } else {
+                    $existingTotal += $row['open_amount'];
+                }
+            }
+            unset($row);
+            if (!$hasRunInvoice) continue;
+
+            $head = $rows[0];
+            $statements[] = [
+                'student_id' => $studentId,
+                'session_id' => $sessionId,
+                'student_name' => (string)$head['student_name'],
+                'roll_no' => (string)($head['roll_no'] ?? ''),
+                'class_name' => (string)($head['class_name'] ?? ''),
+                'session_name' => (string)($head['session_name'] ?? ''),
+                'existing_open_total' => round($existingTotal, 2),
+                'new_settlement_total' => round($newTotal, 2),
+                'account_outstanding_total' => round($existingTotal + $newTotal, 2),
+                'invoices' => $rows,
+            ];
+        }
+        $invoiceStmt->close();
+
+        return $statements;
     }
 
     /**

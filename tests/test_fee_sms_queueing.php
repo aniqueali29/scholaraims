@@ -33,6 +33,7 @@ $tz = new DateTimeZone('Asia/Karachi');
 $testInstitutionId = 1;
 $testSessionId = 1;
 $testUserId = 1;
+$testUserEmail = 'aniqueali000@gmail.com';
 
 $createdStudentIds = [];
 $createdInvoiceIds = [];
@@ -64,13 +65,13 @@ try {
 
     // Create Isolated Test Fixtures
     $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, class_name, section, parent_phone, phone, status) 
-                  VALUES ($testInstitutionId, $testSessionId, '$validStudentName', '$rn1', 'Class 10', 'A', '03162439395', '03162439395', 'active')");
-    test_assert($conn->affected_rows === 1, 'Created valid isolated student fixture');
+                  VALUES ($testInstitutionId, $testSessionId, '$validStudentName', '$rn1', '1st Year', 'A', '03162439395', '03162439395', 'active')");
+    test_assert($conn->affected_rows === 1, 'Created valid isolated student fixture: ' . $conn->error);
     $validStudentId = $conn->insert_id;
     $createdStudentIds[] = $validStudentId;
 
     $invalidInsert = $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, class_name, section, parent_phone, phone, status) 
-                  VALUES ($testInstitutionId, $testSessionId, '$invalidStudentName', '$rn2', 'Class 10', 'B', '+abc', 'invalid', 'active')");
+                  VALUES ($testInstitutionId, $testSessionId, '$invalidStudentName', '$rn2', '1st Year', 'B', '+abc', 'invalid', 'active')");
     test_assert($invalidInsert === true, 'Created invalid isolated student fixture: ' . $conn->error);
     $invalidStudentId = $conn->insert_id;
     $createdStudentIds[] = $invalidStudentId;
@@ -93,7 +94,7 @@ try {
         'enable_sms_fees' => 0,
         'messaging_mode' => 'sms'
     ];
-    $resOptOut = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $disabledFeeSettings);
+    $resOptOut = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $disabledFeeSettings, $testUserId, $testUserEmail);
     test_assert($resOptOut['status'] === 'error', "resendInvoiceSMS fails closed when enable_sms_fees = 0");
     test_assert(strpos($resOptOut['message'], 'disabled') !== false, "Error message informs user fee SMS is disabled");
 
@@ -103,7 +104,7 @@ try {
         'enable_sms_fees' => 1,
         'messaging_mode' => 'sms'
     ];
-    $resGlobal = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $disabledGlobalSettings);
+    $resGlobal = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $disabledGlobalSettings, $testUserId, $testUserEmail);
     test_assert($resGlobal['status'] === 'error', "resendInvoiceSMS fails closed when global enable_sms = 0");
 
     echo "--- Step 4: Testing Invalid Phone Rejection ---\n";
@@ -113,12 +114,12 @@ try {
         'messaging_mode' => 'sms',
         'sms_template_fees' => 'Fee Alert: [Student Name], invoice [Invoice #] for [Amount] is due on [Due Date].'
     ];
-    $resInvalidPhone = $feeService->resendInvoiceSMS($invalidInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings);
+    $resInvalidPhone = $feeService->resendInvoiceSMS($invalidInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings, $testUserId, $testUserEmail);
     test_assert($resInvalidPhone['status'] === 'error', "resendInvoiceSMS rejects student with non-digit phone number");
     test_assert(strpos($resInvalidPhone['message'], 'valid') !== false, "Error message indicates no valid phone number found");
 
     echo "--- Step 5: Testing Successful Invoice SMS Enqueuing on Isolated Fixture ---\n";
-    $resSuccess = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings);
+    $resSuccess = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings, $testUserId, $testUserEmail);
     test_assert($resSuccess['status'] === 'success', "resendInvoiceSMS returns success for valid test invoice");
 
     $qCheck = $conn->query("SELECT * FROM sms_queue WHERE institution_id = $testInstitutionId AND student_id = $validStudentId ORDER BY id DESC LIMIT 1")->fetch_assoc();
@@ -127,9 +128,35 @@ try {
     test_assert(strpos($qCheck['message'], 'Fee Alert:') !== false, "Message contains formatted fee template");
     test_assert($qCheck['phone_number'] === '+923162439395', "Recipient phone is normalized to +923162439395");
     $createdQueueIds[] = (int)$qCheck['id'];
-    $duplicateNotice = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings);
+    $duplicateNotice = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings, $testUserId, $testUserEmail);
     $invoiceQueueCount = (int)$conn->query("SELECT COUNT(*) AS total FROM sms_queue WHERE institution_id={$testInstitutionId} AND business_type='fee_invoice' AND business_id='{$validInvoiceId}'")->fetch_assoc()['total'];
     test_assert(($duplicateNotice['status'] ?? '') === 'success' && $invoiceQueueCount === 1, 'Repeated fee notice submission is idempotent');
+    $auditStmt = $conn->prepare("SELECT actor_user_id, metadata_json FROM audit_events WHERE institution_id = ? AND action_code = 'FEE_INVOICE_NOTIFICATION_REQUESTED' AND target_id = ? ORDER BY id DESC LIMIT 1");
+    $invoiceTarget = (string)$validInvoiceId;
+    $auditStmt->bind_param('is', $testInstitutionId, $invoiceTarget);
+    $auditStmt->execute();
+    $notificationAudit = $auditStmt->get_result()->fetch_assoc() ?: [];
+    $auditStmt->close();
+    test_assert((int)($notificationAudit['actor_user_id'] ?? 0) === $testUserId, 'Fee notification audit identifies the acting user');
+    test_assert(str_contains((string)($notificationAudit['metadata_json'] ?? ''), 'sms'), 'Fee notification audit records the requested channel');
+
+    $secondInvoiceTitle = 'DEV_TEST_SMS_' . $fixtureId . '_SECOND';
+    $secondTitleEscaped = $conn->real_escape_string($secondInvoiceTitle);
+    $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, due_date, status)
+                  VALUES ($testInstitutionId, $testSessionId, $validStudentId, '$secondTitleEscaped', 2500.00, 0.00, '2026-10-15', 'unpaid')");
+    test_assert($conn->affected_rows === 1, 'Created second invoice for independent notification scope');
+    $secondInvoiceId = (int)$conn->insert_id;
+    $createdInvoiceIds[] = $secondInvoiceId;
+    $secondNotice = $feeService->resendInvoiceSMS($secondInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings, $testUserId, $testUserEmail);
+    $secondQueue = $conn->query("SELECT id FROM sms_queue WHERE institution_id = $testInstitutionId AND business_type = 'fee_invoice' AND business_id = '$secondInvoiceId' ORDER BY id DESC LIMIT 1")->fetch_assoc();
+    test_assert(($secondNotice['status'] ?? '') === 'success' && !empty($secondQueue['id']), 'Different invoices remain independently sendable in the same window');
+    $createdQueueIds[] = (int)$secondQueue['id'];
+
+    $feesController = file_get_contents(__DIR__ . '/../student_management/fees.php');
+    test_assert($feesController !== false
+        && str_contains($feesController, '$notificationActions = [\'resend_invoice_email\', \'resend_invoice_sms\']')
+        && str_contains($feesController, "'fees_' . \$action, 3, 300"),
+        'Invoice resend endpoints enforce the shared five-minute tenant/user/invoice throttle');
 
     echo "--- Step 6: Testing Attendance Queue Empty-Phone Guard ---\n";
     // Invoke triggerSmsQueue via Reflection to test the guard directly
@@ -158,6 +185,10 @@ try {
     echo "--- ALL FEE & ATTENDANCE SMS TESTS PASSED SUCCESSFULLY ---\n";
 
 } finally {
+    if (!empty($createdInvoiceIds)) {
+        $idsStr = implode(',', array_map('intval', $createdInvoiceIds));
+        $conn->query("DELETE FROM audit_events WHERE institution_id = $testInstitutionId AND action_code = 'FEE_INVOICE_NOTIFICATION_REQUESTED' AND source_table = 'fee_invoices' AND source_id IN ($idsStr)");
+    }
     // Guaranteed Teardown of Isolated Test Data
     if (!empty($createdQueueIds)) {
         $idsStr = implode(',', array_map('intval', $createdQueueIds));

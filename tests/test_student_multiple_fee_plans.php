@@ -8,7 +8,8 @@
  * 3. Persistence of assignment rows in student_fee_plan_assignments.
  * 4. Backward-compatible resolution of primary fee_plan_id on students table.
  * 5. Generation of single invoice for one_time admission package.
- * 6. Generation and splitting of installment invoices (installment_no 1..8, installment_count 8, total conservation).
+ * 6. Gradual installment issuance: only the amount due now is created; each
+ *    scheduled run issues one idempotent next obligation.
  * 7. Updating student fee package assignments via updateStudent.
  * 8. Backward compatibility when registering with legacy single fee_plan_id.
  */
@@ -18,6 +19,7 @@ require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/StudentService.php';
 require_once __DIR__ . '/../includes/StudentFeePlanService.php';
 require_once __DIR__ . '/../includes/FeeInvoiceService.php';
+require_once __DIR__ . '/../includes/FeePaymentService.php';
 
 echo "=== Running Multiple Fee Package Assignment & Installments Test Suite ===\n\n";
 
@@ -67,6 +69,24 @@ $sessIdB = (int)$conn->insert_id;
 $sessStmt->close();
 
 assertCondition($sessIdA > 0 && $sessIdB > 0, "Created academic sessions for both institutions");
+
+$adminUsername = 'dev_test_multi_' . strtolower($suffix);
+$adminPassword = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+$adminName = 'DEV_TEST Multi Plan Admin';
+$adminStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified, staff_status) VALUES (?, ?, ?, ?, ?, 'admin', 1, 'active')");
+$adminStmt->bind_param('issss', $instIdA, $adminName, $emailA, $adminUsername, $adminPassword);
+$adminStmt->execute();
+$adminUserId = (int)$conn->insert_id;
+$adminStmt->close();
+
+$classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '1st Year', 1, 1, 1)");
+$classStmt->bind_param('i', $instIdA);
+$classStmt->execute();
+$classStmt->close();
+$sectionStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, '1st Year', 'A', 1)");
+$sectionStmt->bind_param('i', $instIdA);
+$sectionStmt->execute();
+$sectionStmt->close();
 
 // Create Fee Packages for Institution A:
 // Plan 1: One-time Admission Package (5,000)
@@ -165,7 +185,7 @@ try {
 
     $rollMulti = "ROLL-MULTI-{$suffix}";
     $studentEmail = "charlie_{$suffix}@example.invalid";
-    $firstDueDate = '2026-09-20';
+    $firstDueDate = (new DateTimeImmutable('+10 days'))->format('Y-m-d');
     $resMulti = $serviceA->addStudent([
         'roll_no' => $rollMulti,
         'name' => 'Charlie Brown',
@@ -194,7 +214,7 @@ try {
         ]
     ], [], null, false, $emailA);
 
-    assertCondition(($resMulti['status'] ?? '') === 'success', "Student registered successfully with multiple fee packages");
+    assertCondition(($resMulti['status'] ?? '') === 'success', "Student registered successfully with multiple fee packages: " . ($resMulti['message'] ?? ''));
 
     // Verify student record in database
     $sStmt = $conn->prepare("SELECT id, roll_no, name, fee_plan_id FROM students WHERE roll_no = ? AND institution_id = ?");
@@ -243,37 +263,158 @@ try {
 
     assertCondition(count($admInvoices) === 1, "Admission invoice is created exactly once (1 invoice)");
     assertCondition((float)($admInvoices[0]['total_amount'] ?? 0) === 5000.00, "Admission invoice total_amount is exactly 5000.00");
-    assertCondition(empty($admInvoices[0]['installment_no']) && empty($admInvoices[0]['installment_count']), "Admission invoice has no installment metadata (installment_no/count is null)");
+    assertCondition((int)($admInvoices[0]['installment_no'] ?? 0) === 1, "Admission invoice is represented as the single current package charge");
 
-    // 2. Tuition Installment Invoices: Should be exactly 8 split invoices
+    // 2. Tuition installments are issued gradually, not eagerly.
     $tuiInvStmt = $conn->prepare("SELECT id, total_amount, installment_group_id, installment_no, installment_count, due_date, consumer_number FROM fee_invoices WHERE student_id = ? AND fee_plan_id = ? AND institution_id = ? ORDER BY installment_no ASC, id ASC");
     $tuiInvStmt->bind_param('iii', $studentId, $planIdA_Tuition, $instIdA);
     $tuiInvStmt->execute();
     $tuiInvoices = $tuiInvStmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $tuiInvStmt->close();
 
-    assertCondition(count($tuiInvoices) === 8, "Tuition invoices are created as exactly 8 split installment invoices");
+    assertCondition(count($tuiInvoices) === 1, "Only the currently due tuition installment is issued during admission");
 
     $installmentNos = array_map(fn($inv) => (int)$inv['installment_no'], $tuiInvoices);
-    assertCondition($installmentNos === [1, 2, 3, 4, 5, 6, 7, 8], "Tuition invoices have installment_no strictly spanning 1..8");
+    assertCondition($installmentNos === [1], "The initial tuition challan is installment 1/8");
 
     $allCount8 = true;
-    $parentGroupId = $tuiInvoices[0]['installment_group_id'];
-    $allSameGroup = !empty($parentGroupId);
     $totalBilledTuition = 0.0;
     foreach ($tuiInvoices as $tInv) {
         if ((int)$tInv['installment_count'] !== 8) $allCount8 = false;
-        if ($tInv['installment_group_id'] != $parentGroupId) $allSameGroup = false;
         $totalBilledTuition += (float)$tInv['total_amount'];
     }
 
-    assertCondition($allCount8, "All 8 installment invoices have installment_count = 8");
-    assertCondition($allSameGroup, "All 8 installment invoices share consistent installment_group_id ({$parentGroupId})");
-    assertCondition(abs($totalBilledTuition - 24000.00) < 0.01, "Sum of 8 installment invoice amounts exactly equals 24000.00 (Total Conservation: {$totalBilledTuition})");
+    assertCondition($allCount8, "The issued installment preserves installment_count = 8");
+    assertCondition(abs($totalBilledTuition - 3000.00) < 0.01, "Initial billed tuition is exactly one eighth of the Rs. 24,000 contract");
 
     $voucherCodes = array_column(array_merge($admInvoices, $tuiInvoices), 'consumer_number');
-    $expectedVoucherCodes = array_map(fn($n) => $rollMulti . '_' . $n, range(1, 9));
+    $expectedVoucherCodes = array_map(fn($n) => $rollMulti . '_' . $n, range(1, 2));
     assertCondition($voucherCodes === $expectedVoucherCodes, "Generated voucher numbers follow roll-based sequence: " . implode(', ', $expectedVoucherCodes));
+
+    $scheduleStmt = $conn->prepare("SELECT id, next_installment_no, next_due_date FROM student_fee_plan_assignments WHERE student_id = ? AND fee_plan_id = ? AND institution_id = ? AND status = 'active'");
+    $scheduleStmt->bind_param('iii', $studentId, $planIdA_Tuition, $instIdA);
+    $scheduleStmt->execute();
+    $schedule = $scheduleStmt->get_result()->fetch_assoc() ?: [];
+    $scheduleStmt->close();
+    assertCondition((int)($schedule['next_installment_no'] ?? 0) === 2 && !empty($schedule['next_due_date']), "Assignment advances to installment 2 after initial issuance");
+
+    $invoiceService = new FeeInvoiceService($conn, $instIdA, $sessIdA);
+    $billingMonth = substr((string)$schedule['next_due_date'], 0, 7);
+    $preview = $invoiceService->getScheduledBillingRunPreview($billingMonth, 'All', null, null);
+    assertCondition(($preview['status'] ?? '') === 'success' && ($preview['count'] ?? 0) === 1, "Scheduled preview finds exactly the next due installment");
+    $scheduledCsv = $invoiceService->buildScheduledBillingPreviewCsv($billingMonth, 'All', null, null, 'monthly_installments', null, (string)($preview['preview_key'] ?? ''), $nameA);
+    assertCondition(($scheduledCsv['status'] ?? '') === 'success' && str_contains((string)($scheduledCsv['content'] ?? ''), $rollMulti), "Scheduled preview CSV contains the reviewed student and roll number");
+    $studentScopedPreview = $invoiceService->getScheduledBillingRunPreview($billingMonth, 'All', null, null, 'monthly_installments', $studentId);
+    assertCondition(($studentScopedPreview['status'] ?? '') === 'success' && ($studentScopedPreview['count'] ?? 0) === 1, "Student action preview is restricted to its selected student");
+    $foreignStudentPreview = $invoiceService->getScheduledBillingRunPreview($billingMonth, 'All', null, null, 'monthly_installments', 2147483647);
+    assertCondition(($foreignStudentPreview['status'] ?? '') === 'success' && ($foreignStudentPreview['count'] ?? -1) === 0, "Student action preview fails closed when the student is outside the tenant");
+    $missingPreviewKey = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, '');
+    assertCondition(($missingPreviewKey['status'] ?? '') === 'error', "Scheduled issuance fails closed without the exact preview fingerprint");
+
+    $concurrentConn = new mysqli($servername, $username, $password, $dbname);
+    $concurrentConn->set_charset('utf8mb4');
+    $concurrentConn->query("SET time_zone = '+05:00'");
+    $concurrentConn->query('SET SESSION innodb_lock_wait_timeout = 1');
+    $conn->begin_transaction();
+    $lockedAssignmentId = (int)$schedule['id'];
+    $lockAssignment = $conn->prepare('SELECT id FROM student_fee_plan_assignments WHERE id = ? AND institution_id = ? FOR UPDATE');
+    $lockAssignment->bind_param('ii', $lockedAssignmentId, $instIdA);
+    $lockAssignment->execute();
+    $lockAssignment->get_result()->fetch_assoc();
+    $lockAssignment->close();
+    $concurrentRun = (new FeeInvoiceService($concurrentConn, $instIdA, $sessIdA))->issueScheduledBillingRun(
+        $billingMonth,
+        'All',
+        null,
+        null,
+        $adminUserId,
+        $emailA,
+        ['institution_name' => $nameA],
+        null,
+        false,
+        false,
+        (string)($preview['preview_key'] ?? '')
+    );
+    $conn->rollback();
+    $concurrentConn->close();
+    assertCondition(($concurrentRun['status'] ?? '') === 'error', 'A concurrent scheduled issue attempt waits on the assignment lock and fails closed');
+    $concurrentInvoiceCount = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId} AND fee_plan_id = {$planIdA_Tuition}")->fetch_row()[0];
+    assertCondition($concurrentInvoiceCount === 1, 'Timed-out concurrent issuance creates no duplicate challan');
+
+    $auditFailureTrigger = 'dev_test_sched_audit_' . strtolower($suffix);
+    $conn->query("DROP TRIGGER IF EXISTS `{$auditFailureTrigger}`");
+    $triggerCreated = $conn->query("CREATE TRIGGER `{$auditFailureTrigger}` BEFORE INSERT ON audit_events FOR EACH ROW
+        BEGIN
+            IF NEW.institution_id = {$instIdA} AND NEW.action_code = 'SCHEDULED_BILLING_RUN_ISSUED' THEN
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'DEV_TEST forced scheduled billing audit failure';
+            END IF;
+        END");
+    assertCondition($triggerCreated === true, 'Controlled scheduled-billing audit failure trigger is installed');
+    $auditFailureRun = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($preview['preview_key'] ?? ''));
+    $conn->query("DROP TRIGGER IF EXISTS `{$auditFailureTrigger}`");
+    assertCondition(($auditFailureRun['status'] ?? '') === 'error', 'Scheduled issuance fails when its canonical audit write fails');
+    $afterAuditFailure = $conn->query("SELECT next_installment_no FROM student_fee_plan_assignments WHERE id = {$lockedAssignmentId} AND institution_id = {$instIdA}")->fetch_assoc();
+    $afterAuditFailureInvoices = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId} AND fee_plan_id = {$planIdA_Tuition}")->fetch_row()[0];
+    assertCondition($afterAuditFailureInvoices === 1 && (int)($afterAuditFailure['next_installment_no'] ?? 0) === 2, 'Audit failure rolls back both the challan and schedule pointer');
+
+    $run = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($preview['preview_key'] ?? ''));
+    assertCondition(($run['status'] ?? '') === 'success' && ($run['count'] ?? 0) === 1, "Scheduled run issues exactly one next installment");
+    $staleRun = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($preview['preview_key'] ?? ''));
+    assertCondition(($staleRun['status'] ?? '') === 'error', "Scheduled issuance rejects a fingerprint after the candidate state changes");
+    $retryPreview = $invoiceService->getScheduledBillingRunPreview($billingMonth, 'All', null, null);
+    $retry = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($retryPreview['preview_key'] ?? ''));
+    assertCondition(($retry['status'] ?? '') === 'success' && ($retry['count'] ?? -1) === 0, "Retrying the same billing month is idempotent");
+
+    $issuedStmt = $conn->prepare("SELECT installment_no, installment_count, total_amount FROM fee_invoices WHERE student_id = ? AND fee_plan_id = ? AND institution_id = ? ORDER BY installment_no, id");
+    $issuedStmt->bind_param('iii', $studentId, $planIdA_Tuition, $instIdA);
+    $issuedStmt->execute();
+    $issuedTuition = $issuedStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $issuedStmt->close();
+    assertCondition(array_map(fn($row) => (int)$row['installment_no'], $issuedTuition) === [1, 2], "Gradual billing persists installments 1 and 2 only");
+    assertCondition(abs(array_sum(array_map(fn($row) => (float)$row['total_amount'], $issuedTuition)) - 6000.00) < 0.01, "Two issued installments conserve the expected Rs. 6,000 subtotal");
+
+    $conn->query("INSERT INTO global_attendance_settings
+        (institution_id, billing_cycle_start_month, billing_final_settlement_month, billing_final_settlement_enabled, billing_catch_up_policy)
+        VALUES ({$instIdA}, 1, 12, 1, 'one_current_charge')
+        ON DUPLICATE KEY UPDATE billing_cycle_start_month = 1, billing_final_settlement_month = 12,
+            billing_final_settlement_enabled = 1, billing_catch_up_policy = 'one_current_charge'");
+    $financeSettingsCache = new ReflectionProperty(FeeSettingsService::class, 'financeSettingsCache');
+    $financeSettingsCache->setAccessible(true);
+    $financeSettingsCache->setValue(null, []);
+    $catchUpSchedule = $conn->query("SELECT next_due_date FROM student_fee_plan_assignments WHERE id = " . (int)$schedule['id'])->fetch_assoc();
+    $catchUpMonth = (new DateTimeImmutable((string)$catchUpSchedule['next_due_date']))->modify('+2 months')->format('Y-m');
+    $oneCurrentPreview = $invoiceService->getScheduledBillingRunPreview($catchUpMonth, 'All', null, null, 'monthly_installments', $studentId);
+    assertCondition(abs((float)($oneCurrentPreview['total'] ?? 0) - 3000.00) < 0.01, 'One-current-charge policy previews only the next Rs. 3,000 installment');
+    $conn->query("UPDATE global_attendance_settings SET billing_catch_up_policy = 'all_due_charges' WHERE institution_id = {$instIdA}");
+    $financeSettingsCache->setValue(null, []);
+    $allDuePreview = $invoiceService->getScheduledBillingRunPreview($catchUpMonth, 'All', null, null, 'monthly_installments', $studentId);
+    assertCondition(abs((float)($allDuePreview['total'] ?? 0) - 9000.00) < 0.01 && (int)($allDuePreview['rows'][0]['advance_count'] ?? 0) === 3, 'All-due-charges policy previews every missed installment through the selected month');
+    $conn->query("UPDATE global_attendance_settings SET billing_cycle_start_month = 7, billing_final_settlement_month = 4,
+        billing_final_settlement_enabled = 1, billing_catch_up_policy = 'one_current_charge' WHERE institution_id = {$instIdA}");
+    $financeSettingsCache->setValue(null, []);
+
+    $promiseOnlyPreview = $invoiceService->getScheduledBillingRunPreview($billingMonth, 'All', null, null, 'promised_balances');
+    assertCondition(($promiseOnlyPreview['status'] ?? '') === 'success' && ($promiseOnlyPreview['count'] ?? -1) === 0, "Promised-balance run excludes monthly installment contracts");
+    $invalidRunType = $invoiceService->getScheduledBillingRunPreview($billingMonth, 'All', null, null, 'unknown');
+    assertCondition(($invalidRunType['status'] ?? '') === 'error', "Scheduled billing rejects an unknown run type");
+    $billingYear = (int)substr($billingMonth, 0, 4);
+    $finalBillingMonth = sprintf('%04d-04', ((int)substr($billingMonth, 5, 2)) > 4 ? $billingYear + 1 : $billingYear);
+    $sessionStartYear = (int)substr($finalBillingMonth, 0, 4) - 1;
+    $conn->query("UPDATE academic_sessions SET start_date = '{$sessionStartYear}-07-01', end_date = '" . ($sessionStartYear + 1) . "-06-30' WHERE id = {$sessIdA} AND institution_id = {$instIdA}");
+    $settlementPreview = $invoiceService->getScheduledBillingRunPreview('', 'All', null, null, 'final_settlement');
+    assertCondition(($settlementPreview['month'] ?? '') === $finalBillingMonth, 'Final settlement derives its billing month and year from Finance Settings and the active academic session');
+    assertCondition(($settlementPreview['status'] ?? '') === 'success' && ($settlementPreview['count'] ?? 0) === 1, "Configured closing month exposes the remaining installment contract for settlement");
+    assertCondition(abs((float)($settlementPreview['total'] ?? 0) - 18000.00) < 0.01, "Final settlement previews only the unbilled Rs. 18,000 component");
+    assertCondition(abs((float)($settlementPreview['rows'][0]['existing_open_amount'] ?? 0) - 6000.00) < 0.01, "Final settlement separately reports the Rs. 6,000 already-issued open amount");
+    assertCondition(abs((float)($settlementPreview['account_outstanding_total'] ?? 0) - 24000.00) < 0.01, "Final settlement account total reconciles open plus unbilled without duplicate invoicing");
+    assertCondition((int)($settlementPreview['existing_open_count'] ?? 0) === 1 && abs((float)($settlementPreview['existing_open_total'] ?? 0) - 6000.00) < 0.01, 'Final settlement reports already-issued unpaid challans separately');
+    assertCondition((int)($settlementPreview['covered_student_count'] ?? 0) === 1, 'Final settlement reports each covered student once when open and unbilled balances coexist');
+    $conn->query("UPDATE student_fee_plan_assignments SET billing_mode = 'one_time' WHERE id = " . (int)$schedule['id'] . " AND institution_id = {$instIdA}");
+    $oneTimeSettlementPreview = $invoiceService->getScheduledBillingRunPreview($finalBillingMonth, 'All', null, null, 'final_settlement', $studentId);
+    assertCondition(($oneTimeSettlementPreview['status'] ?? '') === 'success' && ($oneTimeSettlementPreview['count'] ?? 0) === 1 && abs((float)($oneTimeSettlementPreview['total'] ?? 0) - 18000.00) < 0.01, 'Closing-month settlement includes an active one-time contract with an unbilled balance');
+    $conn->query("UPDATE student_fee_plan_assignments SET billing_mode = 'installments' WHERE id = " . (int)$schedule['id'] . " AND institution_id = {$instIdA}");
+    $invoiceServiceSource = file_get_contents(__DIR__ . '/../includes/FeeInvoiceService.php');
+    assertCondition(!str_contains($invoiceServiceSource, 'LIMIT 2000'), "Scheduled billing has no silent 2,000-candidate cap");
 
     // =========================================================================
     // TEST 4: Student Update Fee Plan Assignments
@@ -293,10 +434,10 @@ try {
         ]
     ], [], null, false, $emailA);
 
-    assertCondition(($updateRes['status'] ?? '') === 'success', "Student assignments updated successfully");
+    assertCondition(($updateRes['status'] ?? '') === 'error', "Issued financial contracts cannot be silently replaced from Edit Student");
 
     $updAsgn = $serviceA->getStudentFeePlanAssignments($studentId);
-    assertCondition(count($updAsgn) === 1 && (int)$updAsgn[0]['fee_plan_id'] === $planIdA_Tuition && $updAsgn[0]['billing_mode'] === 'annual', "Updated active assignment verified via getStudentFeePlanAssignments");
+    assertCondition(count($updAsgn) === 2, "Rejected edit preserves both active package assignments");
 
     // =========================================================================
     // TEST 5: Backward Compatibility with Legacy Single fee_plan_id
@@ -396,7 +537,7 @@ try {
     // Verify existing assignments remain intact and active
     $preservedAsgn = $serviceA->getStudentFeePlanAssignments($studentId);
     assertCondition(
-        count($preservedAsgn) === 1 && (int)$preservedAsgn[0]['fee_plan_id'] === $planIdA_Tuition,
+        count($preservedAsgn) === 2,
         "Existing active assignments preserved intact after rejected edit"
     );
 
@@ -492,22 +633,206 @@ try {
     assertCondition(($dupActiveRes['status'] ?? '') === 'error', "saveAssignmentsAndGenerateInvoices prevents active duplicate collision: " . ($dupActiveRes['message'] ?? ''));
 
     // =========================================================================
-    // TEST 12: Deferred Notifications Filtering on Installment Schedule (P1)
+    // TEST 12: Finance Editor Changes Future Terms Only
     // =========================================================================
-    echo "\n--- Test 12: Deferred Notifications Filtering on Installment Schedule ---\n";
+    echo "\n--- Test 12: Finance Editor Changes Future Terms Only ---\n";
 
-    // Gather invoice IDs created for Charlie ($studentId): 1 admission invoice + 8 installment invoices
+    $tuitionAssignmentId = (int)($asgnTuition['id'] ?? 0);
+    $beforeTerms = $conn->query("SELECT contract_gross_amount, contract_discount_amount, contract_net_amount FROM student_fee_plan_assignments WHERE id = {$tuitionAssignmentId} AND institution_id = {$instIdA}")->fetch_assoc();
+    $beforeFinancials = $conn->query("SELECT COUNT(*) AS invoice_count, COALESCE(SUM(total_amount), 0) AS invoice_total, COALESCE(SUM(paid_amount), 0) AS paid_total FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId}")->fetch_assoc();
+    $futureService = new StudentFeePlanService($conn, $instIdA, $sessIdA);
+    $currentSchedule = $conn->query("SELECT next_due_date FROM student_fee_plan_assignments WHERE id = {$tuitionAssignmentId} AND institution_id = {$instIdA}")->fetch_assoc();
+    $editedNextDue = (new DateTimeImmutable((string)$currentSchedule['next_due_date']))->modify('+1 month')->format('Y-m-d');
+    $futureUpdate = $futureService->updateFutureArrangement($studentId, $tuitionAssignmentId, [
+        'billing_mode' => 'installments',
+        'installment_count' => 9,
+        'recurring_amount' => 2500,
+        'interval_months' => 2,
+        'next_due_date' => $editedNextDue,
+        'arrangement_notes' => 'DEV_TEST_ approved future schedule change',
+    ], $emailA);
+    assertCondition(($futureUpdate['status'] ?? '') === 'success' && !empty($futureUpdate['future_terms_updated']), 'Authorized future arrangement update succeeds');
+
+    $afterTerms = $conn->query("SELECT billing_mode, installment_count, recurring_amount, interval_months, next_due_date, arrangement_notes, contract_gross_amount, contract_discount_amount, contract_net_amount FROM student_fee_plan_assignments WHERE id = {$tuitionAssignmentId} AND institution_id = {$instIdA}")->fetch_assoc();
+    assertCondition($afterTerms['billing_mode'] === 'installments' && (int)$afterTerms['installment_count'] === 9 && abs((float)$afterTerms['recurring_amount'] - 2500.00) < 0.01 && (int)$afterTerms['interval_months'] === 2 && $afterTerms['next_due_date'] === $editedNextDue, 'Only requested future schedule fields are changed');
+    assertCondition((string)$afterTerms['contract_gross_amount'] === (string)$beforeTerms['contract_gross_amount'] && (string)$afterTerms['contract_discount_amount'] === (string)$beforeTerms['contract_discount_amount'] && (string)$afterTerms['contract_net_amount'] === (string)$beforeTerms['contract_net_amount'], 'Contract gross, discount, and net snapshots remain immutable');
+    $afterFinancials = $conn->query("SELECT COUNT(*) AS invoice_count, COALESCE(SUM(total_amount), 0) AS invoice_total, COALESCE(SUM(paid_amount), 0) AS paid_total FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId}")->fetch_assoc();
+    assertCondition($afterFinancials === $beforeFinancials, 'Issued invoice count, billed total, and paid total remain unchanged');
+
+    $shortReason = $futureService->updateFutureArrangement($studentId, $tuitionAssignmentId, [
+        'billing_mode' => 'installments', 'installment_count' => 9, 'recurring_amount' => 2500,
+        'interval_months' => 2, 'next_due_date' => $editedNextDue, 'arrangement_notes' => 'bad',
+    ], $emailA);
+    assertCondition(($shortReason['status'] ?? '') === 'error', 'Future arrangement update requires an audit reason');
+    $badCount = $futureService->updateFutureArrangement($studentId, $tuitionAssignmentId, [
+        'billing_mode' => 'installments', 'installment_count' => 15, 'recurring_amount' => 2500,
+        'interval_months' => 2, 'next_due_date' => $editedNextDue, 'arrangement_notes' => 'DEV_TEST_ invalid count',
+    ], $emailA);
+    assertCondition(($badCount['status'] ?? '') === 'error', 'Future arrangement update rejects counts outside 2 to 14');
+    $pastDate = $futureService->updateFutureArrangement($studentId, $tuitionAssignmentId, [
+        'billing_mode' => 'installments', 'installment_count' => 9, 'recurring_amount' => 2500,
+        'interval_months' => 2, 'next_due_date' => '2000-01-01', 'arrangement_notes' => 'DEV_TEST_ invalid past date',
+    ], $emailA);
+    assertCondition(($pastDate['status'] ?? '') === 'error', 'Future arrangement update rejects a past next-payment date');
+    $crossTenantUpdate = (new StudentFeePlanService($conn, $instIdB, $sessIdB))->updateFutureArrangement($studentId, $tuitionAssignmentId, [
+        'billing_mode' => 'installments', 'installment_count' => 9, 'recurring_amount' => 2500,
+        'interval_months' => 2, 'next_due_date' => $editedNextDue, 'arrangement_notes' => 'DEV_TEST_ cross-tenant attempt',
+    ], $emailB);
+    assertCondition(($crossTenantUpdate['status'] ?? '') === 'error', 'Cross-tenant future arrangement update fails closed');
+    $arrangementHistory = $futureService->getArrangementHistory($studentId);
+    assertCondition(($arrangementHistory['status'] ?? '') === 'success' && count($arrangementHistory['history'] ?? []) === 1, 'Tenant-scoped arrangement audit history records the successful change');
+    $studentSettlementPreview = $invoiceService->getScheduledBillingRunPreview($finalBillingMonth, 'All', null, null, 'final_settlement', $studentId);
+    $studentSettlementIssue = $invoiceService->issueScheduledBillingRun(
+        $finalBillingMonth,
+        'All',
+        null,
+        null,
+        $adminUserId,
+        $emailA,
+        ['institution_name' => $nameA],
+        null,
+        false,
+        false,
+        (string)($studentSettlementPreview['preview_key'] ?? ''),
+        'final_settlement',
+        $studentId
+    );
+    assertCondition(($studentSettlementIssue['status'] ?? '') === 'success' && ($studentSettlementIssue['count'] ?? 0) === 1 && count($studentSettlementIssue['tokens'] ?? []) === 1, 'Final settlement issues one printable challan for the unbilled component');
+    assertCondition(($studentSettlementIssue['run_type'] ?? '') === 'final_settlement' && preg_match('/^[a-f0-9]{32}$/', (string)($studentSettlementIssue['billing_run_key'] ?? '')) === 1, 'Final settlement returns a validated print-run reference');
+    $settlementInvoice = $conn->query("SELECT total_amount FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId} AND fee_assignment_id = {$tuitionAssignmentId} AND billing_period_key = 'settlement:{$finalBillingMonth}'")->fetch_assoc();
+    assertCondition(abs((float)($settlementInvoice['total_amount'] ?? 0) - 18000.00) < 0.01, 'Final settlement invoice contains only Rs. 18,000 unbilled—not the Rs. 6,000 already invoiced');
+    $settledLedger = (new FeePaymentService($conn, $instIdA))->getStudentLedger($studentId);
+    $settledArrangement = array_values(array_filter($settledLedger['package_arrangements'] ?? [], fn($row) => (int)$row['assignment_id'] === $tuitionAssignmentId))[0] ?? [];
+    assertCondition(abs((float)($settledArrangement['issued_total'] ?? 0) - 24000.00) < 0.01 && abs((float)($settledArrangement['unbilled_balance'] ?? -1)) < 0.01, 'Ledger reconciles the full contract as issued with zero unbilled balance after settlement');
+
+    // =========================================================================
+    // TEST 13: Promised Balance Eligibility and Required Note
+    // =========================================================================
+    echo "\n--- Test 13: Promised Balance Eligibility and Required Note ---\n";
+    $promiseFirstDue = (new DateTimeImmutable('+10 days'))->format('Y-m-d');
+    $promiseDue = (new DateTimeImmutable('+70 days'))->format('Y-m-d');
+    $invalidPromise = (new StudentFeePlanService($conn, $instIdA, $sessIdA))->validateAssignments([[
+        'fee_plan_id' => $planIdA_Tuition,
+        'billing_mode' => 'deferred',
+        'first_installment_amount' => 6000.00,
+        'first_due_date' => $promiseFirstDue,
+        'promise_due_date' => $promiseDue,
+        'arrangement_notes' => '',
+    ]], $sessIdA);
+    assertCondition(empty($invalidPromise['valid']) && str_contains((string)($invalidPromise['message'] ?? ''), 'note'), 'Promised balance is rejected when its mandatory note is missing');
+
+    $promiseRoll = "PR-{$suffix}";
+    $promiseStudentResult = $serviceA->addStudent([
+        'roll_no' => $promiseRoll,
+        'name' => 'Promise Balance Student',
+        'class_name' => '1st Year',
+        'section' => 'A',
+        'enrollment_date' => date('Y-m-d'),
+        'fee_plan_assignments' => [[
+            'fee_plan_id' => $planIdA_Tuition,
+            'billing_mode' => 'deferred',
+            'first_installment_amount' => 6000.00,
+            'first_due_date' => $promiseFirstDue,
+            'promise_due_date' => $promiseDue,
+            'arrangement_notes' => 'Balance promised after family commitment.',
+        ]],
+    ], [], null, false, $emailA);
+    assertCondition(($promiseStudentResult['status'] ?? '') === 'success', 'Promised-balance student is created with an explicit date and note');
+    $promiseStudentId = (int)($conn->query("SELECT id FROM students WHERE institution_id = {$instIdA} AND roll_no = '{$promiseRoll}'")->fetch_row()[0] ?? 0);
+    if ($promiseStudentId > 0) $createdStudentIds[] = $promiseStudentId;
+    $promiseAssignmentId = (int)($conn->query("SELECT id FROM student_fee_plan_assignments WHERE institution_id = {$instIdA} AND student_id = {$promiseStudentId} AND billing_mode = 'deferred' AND status = 'active' LIMIT 1")->fetch_row()[0] ?? 0);
+    $conn->query("UPDATE students SET status = 'active' WHERE id = {$promiseStudentId} AND institution_id = {$instIdA}");
+    $conn->query("UPDATE fee_invoices SET paid_amount = total_amount, status = 'paid' WHERE institution_id = {$instIdA} AND student_id = {$promiseStudentId} AND fee_assignment_id = {$promiseAssignmentId}");
+    $conn->query("UPDATE fee_invoice_items fii JOIN fee_invoices fi ON fi.id = fii.invoice_id AND fi.institution_id = fii.institution_id SET fii.paid_amount = fii.amount - fii.discount_amount WHERE fii.institution_id = {$instIdA} AND fi.student_id = {$promiseStudentId} AND fii.fee_assignment_id = {$promiseAssignmentId}");
+    $conn->query("UPDATE student_fee_plan_assignments SET promise_due_date = NULL, next_due_date = NULL WHERE id = {$promiseAssignmentId} AND institution_id = {$instIdA}");
+    $promisePlanService = new StudentFeePlanService($conn, $instIdA, $sessIdA);
+    $promiseCandidates = $promisePlanService->getDeferredPromiseCandidates('All', null, null, $promiseStudentId);
+    assertCondition(($promiseCandidates['count'] ?? 0) === 1 && (int)($promiseCandidates['rows'][0]['assignment_id'] ?? 0) === $promiseAssignmentId, 'Unscheduled deferred balance is available for explicit promise-date selection');
+    $bulkPromiseAssign = $promisePlanService->assignDeferredPromiseDates(
+        [$promiseAssignmentId],
+        $promiseDue,
+        'DEV_TEST_ parent confirmed the payment date',
+        false,
+        $emailA
+    );
+    assertCondition(($bulkPromiseAssign['status'] ?? '') === 'success' && ($bulkPromiseAssign['count'] ?? 0) === 1, 'Selected deferred balance receives one audited promise date');
+    $savedPromise = $conn->query("SELECT promise_due_date, next_due_date FROM student_fee_plan_assignments WHERE id = {$promiseAssignmentId} AND institution_id = {$instIdA}")->fetch_assoc();
+    assertCondition(($savedPromise['promise_due_date'] ?? '') === $promiseDue && ($savedPromise['next_due_date'] ?? '') === $promiseDue, 'Promise and billing due dates stay synchronized');
+    $protectedPromise = $promisePlanService->assignDeferredPromiseDates(
+        [$promiseAssignmentId],
+        (new DateTimeImmutable($promiseDue))->modify('+1 day')->format('Y-m-d'),
+        'DEV_TEST_ unintended replacement attempt',
+        false,
+        $emailA
+    );
+    assertCondition(($protectedPromise['status'] ?? '') === 'error', 'Existing promise date cannot be replaced without explicit override');
+    $crossTenantPromise = (new StudentFeePlanService($conn, $instIdB, $sessIdB))->assignDeferredPromiseDates(
+        [$promiseAssignmentId],
+        $promiseDue,
+        'DEV_TEST_ cross-tenant promise attempt',
+        true,
+        $emailB
+    );
+    assertCondition(($crossTenantPromise['status'] ?? '') === 'error', 'Bulk promise-date assignment fails closed across tenants');
+    $monthBeforePromise = (new DateTimeImmutable($promiseDue))->modify('-1 month')->format('Y-m');
+    $promiseMonth = substr($promiseDue, 0, 7);
+    $conn->query("UPDATE global_attendance_settings SET billing_cycle_start_month = 1, billing_final_settlement_month = 12 WHERE institution_id = {$instIdA}");
+    $financeSettingsCache->setValue(null, []);
+    $notYetDuePromise = $invoiceService->getScheduledBillingRunPreview($monthBeforePromise, 'All', null, null, 'promised_balances', $promiseStudentId);
+    assertCondition(($notYetDuePromise['count'] ?? -1) === 0, 'Promised balance stays excluded before its promised month');
+    $duePromise = $invoiceService->getScheduledBillingRunPreview($promiseMonth, 'All', null, null, 'promised_balances', $promiseStudentId);
+    assertCondition(($duePromise['count'] ?? 0) === 1 && abs((float)($duePromise['total'] ?? 0) - 18000.00) < 0.01, 'Promised balance becomes eligible in its promised month for the exact unbilled amount');
+    $conn->query("UPDATE student_fee_plan_assignments SET arrangement_notes = NULL WHERE institution_id = {$instIdA} AND student_id = {$promiseStudentId}");
+    $missingNotePreview = $invoiceService->getScheduledBillingRunPreview($promiseMonth, 'All', null, null, 'promised_balances', $promiseStudentId);
+    assertCondition(($missingNotePreview['count'] ?? -1) === 0 && (int)($missingNotePreview['skipped_reasons']['missing_promise_note'] ?? 0) === 1, 'Bulk promised-balance preview fails closed for legacy records missing the required note');
+    $conn->query("UPDATE student_fee_plan_assignments SET arrangement_notes = 'Balance promised after family commitment.' WHERE institution_id = {$instIdA} AND student_id = {$promiseStudentId}");
+    $notifiablePromisePreview = $invoiceService->getScheduledBillingRunPreview($promiseMonth, 'All', null, null, 'promised_balances', $promiseStudentId);
+    $notifiablePromiseRun = $invoiceService->issueScheduledBillingRun(
+        $promiseMonth,
+        'All',
+        null,
+        null,
+        $adminUserId,
+        $emailA,
+        ['institution_name' => $nameA],
+        null,
+        true,
+        false,
+        (string)($notifiablePromisePreview['preview_key'] ?? ''),
+        'promised_balances',
+        $promiseStudentId
+    );
+    assertCondition(($notifiablePromiseRun['status'] ?? '') === 'success' && ($notifiablePromiseRun['count'] ?? 0) === 1, 'Promised-balance challan commits even when its missing recipient email is skipped');
+    $promisedInvoiceCount = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$promiseStudentId} AND billing_run_key IS NOT NULL")->fetch_row()[0];
+    assertCondition($promisedInvoiceCount === 1 && (int)($notifiablePromiseRun['notifications']['email_skipped'] ?? 0) === 1, 'Notification failure is reported after commit without rolling back or duplicating the challan');
+
+    // =========================================================================
+    // TEST 14: Deferred Notifications Filtering on Installment Schedule (P1)
+    // =========================================================================
+    echo "\n--- Test 14: Deferred Notifications Filtering on Installment Schedule ---\n";
+
+    // Gather admission-time invoice IDs: one admission plus installment 1 only.
     $allCreatedInvs = array_merge(
         array_column($admInvoices, 'id'),
         array_column($tuiInvoices, 'id')
     );
-    assertCondition(count($allCreatedInvs) === 9, "Student Charlie has exactly 9 created invoices (1 admission + 8 installments)");
+    assertCondition(count($allCreatedInvs) === 2, "Admission creates exactly two current challans, not eight future installments");
 
     // Dispatch notifications with onlyInitialInstallments = true
     // Because SMTP is not mock-connected, this verifies the target query filtering logic
     $previousMailMode = $_ENV['MAIL_MODE'] ?? getenv('MAIL_MODE');
+    $previousMailLock = $_ENV['MAIL_CONFIG_LOCKED'] ?? getenv('MAIL_CONFIG_LOCKED');
+    $previousSmtpEnabled = $_ENV['SMTP_ENABLED'] ?? getenv('SMTP_ENABLED');
+    $previousFinanceEnabled = $_ENV['SMTP_FINANCE'] ?? getenv('SMTP_FINANCE');
+    $_ENV['MAIL_CONFIG_LOCKED'] = 'true';
+    $_ENV['SMTP_ENABLED'] = 'true';
+    $_ENV['SMTP_FINANCE'] = 'true';
     $_ENV['MAIL_MODE'] = 'log';
+    putenv('MAIL_CONFIG_LOCKED=true');
+    putenv('SMTP_ENABLED=true');
+    putenv('SMTP_FINANCE=true');
     putenv('MAIL_MODE=log');
+    $mailCountBefore = (int)($conn->query("SELECT COUNT(*) AS total FROM email_logs WHERE institution_id = {$instIdA} AND template_key = 'fee_invoice'")->fetch_assoc()['total'] ?? 0);
     $deferredCount = $feePlanServiceTest->dispatchInvoiceNotifications(
         $allCreatedInvs,
         ['institution_name' => 'Test Inst A'],
@@ -520,24 +845,38 @@ try {
         $_ENV['MAIL_MODE'] = (string)$previousMailMode;
         putenv('MAIL_MODE=' . (string)$previousMailMode);
     }
-    assertCondition($deferredCount === 0, "Simulation mode does not report a bundled invoice email as delivered");
-    $mailStmt = $conn->prepare("SELECT COUNT(*) AS total FROM email_logs WHERE institution_id = ? AND recipient = ? AND template_key = 'fee_invoice' AND status = 'simulated'");
-    $mailStmt->bind_param('is', $instIdA, $studentEmail);
+    foreach ([
+        'MAIL_CONFIG_LOCKED' => $previousMailLock,
+        'SMTP_ENABLED' => $previousSmtpEnabled,
+        'SMTP_FINANCE' => $previousFinanceEnabled,
+    ] as $environmentKey => $previousValue) {
+        if ($previousValue === false || $previousValue === null) {
+            unset($_ENV[$environmentKey]);
+            putenv($environmentKey);
+        } else {
+            $_ENV[$environmentKey] = (string)$previousValue;
+            putenv($environmentKey . '=' . (string)$previousValue);
+        }
+    }
+    assertCondition($deferredCount === 0, "Disabled/log mail mode does not report a bundled invoice email as delivered");
+    $mailStmt = $conn->prepare("SELECT COUNT(*) AS total FROM email_logs WHERE institution_id = ? AND template_key = 'fee_invoice' AND status IN ('simulated', 'skipped')");
+    $mailStmt->bind_param('i', $instIdA);
     $mailStmt->execute();
-    $simulatedMailCount = (int)($mailStmt->get_result()->fetch_assoc()['total'] ?? 0);
+    $simulatedMailCount = (int)($mailStmt->get_result()->fetch_assoc()['total'] ?? 0) - $mailCountBefore;
     $mailStmt->close();
     assertCondition($simulatedMailCount === 1, "Deferred registration invoices are bundled into one simulated notification");
     $invoiceIdList = implode(',', array_map('intval', $allCreatedInvs));
     $emailedCount = (int)($conn->query("SELECT COALESCE(SUM(email_sent), 0) AS total FROM fee_invoices WHERE institution_id = {$instIdA} AND id IN ({$invoiceIdList})")->fetch_assoc()['total'] ?? 0);
     assertCondition($emailedCount === 0, "Simulated invoice notifications do not mark invoices as emailed");
     // =========================================================================
-    // TEST 13: Database Engine Level Uniqueness Constraint on Active Key (P3)
+    // TEST 15: Database Engine Level Uniqueness Constraint on Active Key (P3)
     // =========================================================================
-    echo "\n--- Test 13: Database Engine Level Uniqueness Constraint on Active Key ---\n";
+    echo "\n--- Test 15: Database Engine Level Uniqueness Constraint on Active Key ---\n";
 
     // Direct SQL insert attempting to bypass application-level check with active status
-    $rawDupStmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, student_id, fee_plan_id, billing_mode, status) VALUES (?, ?, ?, ?, 'annual', 'active')");
-    $rawDupStmt->bind_param('iiii', $instIdA, $sessIdA, $studentId, $planIdA_Tuition);
+    $activeAdmissionId = (int)($conn->query("SELECT id FROM student_admissions WHERE institution_id = {$instIdA} AND student_id = {$studentId} ORDER BY id DESC LIMIT 1")->fetch_assoc()['id'] ?? 0);
+    $rawDupStmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode, status) VALUES (?, ?, ?, ?, ?, 'tuition', 'annual', 'active')");
+    $rawDupStmt->bind_param('iiiii', $instIdA, $sessIdA, $activeAdmissionId, $studentId, $planIdA_Tuition);
     $rawDupResult = $rawDupStmt->execute();
     $rawErrno = $conn->errno;
     $rawDupStmt->close();
@@ -545,8 +884,8 @@ try {
     assertCondition(!$rawDupResult && $rawErrno === 1062, "Database engine rejects duplicate active assignment with errno 1062 (Unique Key: uniq_sfpa_active_student_plan)");
 
     // Direct SQL insert with replaced status should succeed because active_unique_key generates NULL
-    $rawReplacedStmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, student_id, fee_plan_id, billing_mode, status) VALUES (?, ?, ?, ?, 'annual', 'replaced')");
-    $rawReplacedStmt->bind_param('iiii', $instIdA, $sessIdA, $studentId, $planIdA_Tuition);
+    $rawReplacedStmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose, billing_mode, status) VALUES (?, ?, ?, ?, ?, 'tuition', 'annual', 'replaced')");
+    $rawReplacedStmt->bind_param('iiiii', $instIdA, $sessIdA, $activeAdmissionId, $studentId, $planIdA_Tuition);
     $rawReplacedResult = $rawReplacedStmt->execute();
     $rawReplacedStmt->close();
 
@@ -563,8 +902,15 @@ try {
     }
     $conn->query("DELETE FROM users WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM email_logs WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM admin_logs WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM audit_events WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM student_admission_status_history WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM student_admissions WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM students WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM fee_plans WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM global_attendance_settings WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM academic_class_sections WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM academic_classes WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM institutions WHERE id IN ($instIdA, $instIdB)");
     echo "Teardown complete.\n";

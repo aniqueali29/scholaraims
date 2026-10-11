@@ -39,6 +39,8 @@ if (!defined('CSP_NONCE')) exit;
         <option value="partial" <?php echo ($f_status === 'partial') ? 'selected' : ''; ?>>Partial</option>
         <option value="installments" <?php echo ($f_status === 'installments') ? 'selected' : ''; ?>>Installments</option>
         <option value="overdue" <?php echo ($f_status === 'overdue') ? 'selected' : ''; ?>>Overdue</option>
+        <option value="cancelled" <?php echo ($f_status === 'cancelled') ? 'selected' : ''; ?>>Cancelled</option>
+        <option value="exempted" <?php echo ($f_status === 'exempted') ? 'selected' : ''; ?>>Exempted</option>
     </select>
     <select id="filterRecordType" class="form-select rounded-pill border-0 shadow-sm py-2 ps-3 pe-4 text-nowrap toolbar-status-select">
         <option value="all" <?php echo (($f_type ?? 'all') === 'all') ? 'selected' : ''; ?>>All Records</option>
@@ -49,38 +51,16 @@ if (!defined('CSP_NONCE')) exit;
         <option value="technology_transfer" <?php echo (($f_type ?? 'all') === 'technology_transfer') ? 'selected' : ''; ?>>Technology Transfer</option>
     </select>
     <div class="d-flex align-items-center gap-2 ms-auto invoice-filter-actions flex-shrink-0">
+        <?php if (!empty($can_adjust_invoices)): ?>
         <button class="btn btn-dark rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" data-fee-action="open-scanner-modal" data-tour="inv-btn-late-fees">
             <i class="fas fa-clock me-1.5 text-warning"></i> Late Fees
         </button>
-        <form id="exportCsvForm" method="POST" action="fees.php" class="d-none">
-            <input type="hidden" name="action" value="export_invoices">
-            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-            <input type="hidden" name="q_inv" id="export_q_inv">
-            <input type="hidden" name="f_sess" id="export_f_sess">
-            <input type="hidden" name="filter_dt" id="export_filter_dt">
-            <input type="hidden" name="f_status" id="export_f_status">
-            <input type="hidden" name="f_type" id="export_f_type">
-            <input type="hidden" name="page" id="export_page">
-            <input type="hidden" name="limit" id="export_limit">
-        </form>
-        <div class="dropdown sa-export-dropdown">
-            <button class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap dropdown-toggle sa-btn-export" type="button" data-fee-action="toggle-export-menu" aria-expanded="false" data-tour="inv-btn-export">
-                <i class="fas fa-file-export me-1.5"></i> Export
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu">
-                <li>
-                    <button type="button" class="dropdown-item py-2" data-fee-action="export-pdf" data-format="pdf">
-                        <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
-                    </button>
-                </li>
-                <li><hr class="dropdown-divider"></li>
-                <li>
-                    <button type="button" class="dropdown-item py-2" data-fee-action="export-csv" data-format="csv">
-                        <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
-                    </button>
-                </li>
-            </ul>
-        </div>
+        <?php endif; ?>
+        <?php if (!empty($can_export_invoices)): ?>
+        <button class="btn btn-outline-primary rounded-pill shadow-sm fw-bold px-3 py-2 text-nowrap" type="button" data-fee-action="open-export-modal" data-tour="inv-btn-export">
+            <i class="fas fa-file-export me-1.5"></i> Export
+        </button>
+        <?php endif; ?>
         <button class="btn btn-white rounded-circle shadow-sm flex-shrink-0 btn-refresh-module" title="Refresh" data-fee-action="refresh-module">
             <i class="fas fa-sync-alt text-primary"></i>
         </button>

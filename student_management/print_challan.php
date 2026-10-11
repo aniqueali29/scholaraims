@@ -73,10 +73,10 @@ $user_role = $_SESSION['role'] ?? '';
 $isStudentRole = ($user_role === 'student');
 
 if (!$isPublicTokenView) {
-    $can_manage_finance = $isStudentRole || checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'super_admin', 'accountant'], true);
+    $can_manage_finance = $isStudentRole || checkPermission('fee_invoice_view');
     if (!$can_manage_finance) {
         http_response_code(403);
-        die("Access Denied: Permission 'finance' or 'fee_invoices' required.");
+        die("Access Denied: Permission 'fee_invoice_view' required.");
     }
 }
 

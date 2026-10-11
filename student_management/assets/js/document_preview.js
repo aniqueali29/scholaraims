@@ -105,7 +105,8 @@
             });
 
             if (csvRowCount) {
-                csvRowCount.textContent = `${visibleCount} records visible`;
+                const recordLabel = csvRowCount.dataset.recordLabel || 'records';
+                csvRowCount.textContent = `${visibleCount} ${recordLabel} visible`;
             }
         }
 

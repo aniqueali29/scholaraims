@@ -56,6 +56,15 @@ if ($sessionId < 1) {
 }
 if ($sessionId < 1) fail('The E2E institution needs an academic session.');
 
+$stmt = $conn->prepare('SELECT id, class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 ORDER BY sequence_no, id LIMIT 1');
+$stmt->bind_param('i', $institutionId);
+$stmt->execute();
+$academicClass = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+if (!$academicClass) fail('The E2E institution needs an active academic class.');
+$academicClassId = (int)$academicClass['id'];
+$academicClassName = (string)$academicClass['class_name'];
+
 cleanup($conn, $institutionId, $prefix);
 if ($action === 'cleanup') {
     $like = $prefix . '%';
@@ -71,27 +80,31 @@ if ($action === 'cleanup') {
 
 $ids = [];
 $firstStudentId = 0;
-$statuses = ['unpaid', 'partial', 'paid', 'overdue', 'installments', 'unpaid', 'partial', 'unpaid'];
+$statuses = ['unpaid', 'partial', 'paid', 'overdue', 'unpaid', 'unpaid', 'partial', 'exempted'];
 for ($i = 1; $i <= 8; $i++) {
     $roll = 'E2E-' . substr(hash('sha256', $prefix . '_' . $i), 0, 12);
     $name = $prefix . sprintf('Student_%02d_With_A_Very_Long_Name', $i);
-    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, 'E2E Responsive Class', 'A', 'active')");
-    $stmt->bind_param('iiss', $institutionId, $sessionId, $roll, $name);
-    if (!$stmt->execute()) fail('Could not create invoice student fixture.');
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, academic_class_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, 'A', 'active')");
+    $stmt->bind_param('iiisss', $institutionId, $sessionId, $academicClassId, $roll, $name, $academicClassName);
+    if (!$stmt->execute()) fail('Could not create invoice student fixture: ' . $stmt->error);
     $sId = (int)$stmt->insert_id;
     if ($i === 1) $firstStudentId = $sId;
     $stmt->close();
 
     $title = $prefix . sprintf('%02d_Long_Invoice_Title_For_Responsive_Pagination', $i);
     $dueDate = date('Y-m-d', strtotime('+' . $i . ' days'));
-    $total = 9999990 + $i;
+    $total = $statuses[$i - 1] === 'exempted' ? 0 : 9999990 + $i;
     $paid = $statuses[$i - 1] === 'paid' ? $total : ($statuses[$i - 1] === 'partial' ? 1000 : 0);
     $status = $statuses[$i - 1];
-    $consumer = 'E2E-RSP-' . sprintf('%02d', $i);
+    $discountAmount = $status === 'exempted' ? 60000 : 0;
+    $discountReason = $status === 'exempted'
+        ? 'Exempted: Full fee waiver approved by the authorized approver due to documented financial hardship; this intentionally long audit note must not widen the invoice table.'
+        : null;
+    $consumer = 'E2E-RSP-' . strtoupper(substr(hash('sha256', $prefix), 0, 8)) . '-' . sprintf('%02d', $i);
     $token = hash('sha256', $prefix . $i);
-    $stmt = $conn->prepare('INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status, consumer_number, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $stmt->bind_param('iiissddsss', $institutionId, $sessionId, $sId, $title, $dueDate, $total, $paid, $status, $consumer, $token);
-    if (!$stmt->execute()) fail('Could not create invoice fixture.');
+    $stmt = $conn->prepare('INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, discount_amount, discount_reason, status, consumer_number, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmt->bind_param('iiissdddssss', $institutionId, $sessionId, $sId, $title, $dueDate, $total, $paid, $discountAmount, $discountReason, $status, $consumer, $token);
+    if (!$stmt->execute()) fail('Could not create invoice fixture: ' . $stmt->error);
     $ids[] = (int)$stmt->insert_id;
     $stmt->close();
 }

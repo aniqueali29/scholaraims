@@ -99,9 +99,11 @@ try {
     $s2Id = $sessionIds[2];
 
     // 2. Setup Student in Tenant 1 (Active Session)
-    $studStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, 'FH-101', 'Fee Heads Student', 'DAE Electrical 2nd Year', 'A', 'active')");
+    $studStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, section, status) VALUES (?, ?, 'FH-101', 'Fee Heads Student', 'A', 'active')");
     $studStmt->bind_param('ii', $t1Id, $s1Id);
-    $studStmt->execute();
+    if (!$studStmt->execute()) {
+        throw new RuntimeException('Fixture student insert failed: ' . $studStmt->error);
+    }
     $stud1Id = (int)$studStmt->insert_id;
     $studentIds[] = $stud1Id;
     $studStmt->close();
@@ -111,7 +113,9 @@ try {
     // Net/payable: 30000.00, Discount: 2000.00, Paid: 20000.00, Gross: 32000.00, Balance: 10000.00
     $inv1Stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, created_at) VALUES (?, ?, ?, 'Annual Tuition Fee Regular', '2026-09-25', 30000.00, 2000.00, 20000.00, 'partial', '2026-09-02 10:00:00')");
     $inv1Stmt->bind_param('iii', $t1Id, $s1Id, $stud1Id);
-    $inv1Stmt->execute();
+    if (!$inv1Stmt->execute()) {
+        throw new RuntimeException('Fixture invoice insert failed: ' . $inv1Stmt->error);
+    }
     $inv1Id = (int)$conn->insert_id;
     $invoiceIds[] = $inv1Id;
     $inv1Stmt->close();
@@ -366,9 +370,11 @@ try {
 
     // Test 10: Multi-Tenant Isolation on fee_invoice_items
     echo "\n--- Test 10: Multi-Tenant Isolation on fee_invoice_items ---\n";
-    $t2StudStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, 'FH-T2-101', 'Tenant 2 Student', 'DAE Electrical 2nd Year', 'A', 'active')");
+    $t2StudStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, section, status) VALUES (?, ?, 'FH-T2-101', 'Tenant 2 Student', 'A', 'active')");
     $t2StudStmt->bind_param('ii', $t2Id, $s2Id);
-    $t2StudStmt->execute();
+    if (!$t2StudStmt->execute()) {
+        throw new RuntimeException('Tenant 2 fixture student insert failed: ' . $t2StudStmt->error);
+    }
     $stud2Id = (int)$t2StudStmt->insert_id;
     $studentIds[] = $stud2Id;
     $t2StudStmt->close();
@@ -404,7 +410,17 @@ try {
     // Test 11: Bulk Generation Itemization & Idempotency
     echo "\n--- Test 11: Bulk Invoice Generation Itemization ---\n";
     $bulkFuture = '2026-11-20';
-    $bulkResult = $feeService1->bulkGenerateInvoices('plan', $testPlanId, null, 0, 'DAE Electrical 2nd Year', null, null, $bulkFuture, 1, $adminEmail, ['institution_name' => 'Tenant 1'], null);
+    $bulkHeadId = (int)$catalogHeads[0]['id'];
+    $bulkTemplate = $feeService1->saveStructure('Bulk Itemization Test Fee ' . $suffix, 28000.00, 'one-time', null, null, null, $adminEmail, 'General', '', $bulkHeadId);
+    fee_heads_test_assert(($bulkTemplate['status'] ?? '') === 'success', "Bulk template creation failed: " . ($bulkTemplate['message'] ?? ''));
+    $bulkTitle = 'Bulk Itemization Test Fee ' . $suffix;
+    $bulkIdStmt = $conn->prepare('SELECT id FROM fee_structures WHERE institution_id = ? AND title = ?');
+    $bulkIdStmt->bind_param('is', $t1Id, $bulkTitle);
+    $bulkIdStmt->execute();
+    $bulkStructureId = (int)($bulkIdStmt->get_result()->fetch_assoc()['id'] ?? 0);
+    $bulkIdStmt->close();
+    $bulkPreview = $feeService1->getBulkOneOffRunPreview($bulkStructureId, 'All', null, null, $bulkFuture);
+    $bulkResult = $feeService1->bulkGenerateInvoices('fixed', null, $bulkStructureId, 0, 'All', null, null, $bulkFuture, 1, $adminEmail, ['institution_name' => 'Tenant 1'], null, (string)($bulkPreview['preview_key'] ?? ''));
     fee_heads_test_assert(($bulkResult['status'] ?? '') === 'success', "Bulk generation failed: " . ($bulkResult['message'] ?? ''));
 
     $bulkInvs = $conn->query("SELECT id, total_amount FROM fee_invoices WHERE institution_id = {$t1Id} AND due_date = '{$bulkFuture}'")->fetch_all(MYSQLI_ASSOC);
@@ -412,7 +428,7 @@ try {
     foreach ($bulkInvs as $bInv) {
         $invoiceIds[] = (int)$bInv['id'];
         $bItems = $conn->query("SELECT id, fee_head_title, amount FROM fee_invoice_items WHERE invoice_id = {$bInv['id']} AND institution_id = {$t1Id}")->fetch_all(MYSQLI_ASSOC);
-        fee_heads_test_assert(count($bItems) === 3, "Bulk invoice #{$bInv['id']} missing fee_invoice_items rows (got " . count($bItems) . ")");
+        fee_heads_test_assert(count($bItems) === 1, "Bulk invoice #{$bInv['id']} missing its fee-head line item (got " . count($bItems) . ")");
         $bSum = (float)array_sum(array_column($bItems, 'amount'));
         fee_heads_test_assert(abs($bSum - (float)$bInv['total_amount']) < 0.01, "Bulk invoice #{$bInv['id']} item sum ({$bSum}) does not match invoice total ({$bInv['total_amount']})");
     }

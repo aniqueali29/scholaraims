@@ -106,7 +106,7 @@ class FeeConcessionService {
      * @param int|null $policyId
      * @return array
      */
-    public function saveConcessionPolicy(int $feePlanId, string $name, string $discountType, float $discountValue, string $reason, bool $isActive = true, ?int $policyId = null): array {
+    public function saveConcessionPolicy(int $feePlanId, string $name, string $discountType, float $discountValue, string $reason, bool $isActive = true, ?int $policyId = null, array $eligibility = []): array {
         $name = trim($name);
         $reason = trim($reason);
         if ($feePlanId <= 0 || $name === '' || strlen($name) > 150 || $reason === '' || strlen($reason) > 255) {
@@ -119,19 +119,57 @@ class FeeConcessionService {
             return ['status' => 'error', 'message' => 'Invalid concession value.'];
         }
 
-        $planStmt = $this->conn->prepare("SELECT id FROM fee_plans WHERE id = ? AND institution_id = ? AND is_active = 1 AND plan_type <> 'scholarship' LIMIT 1");
+        $discountScope = strtolower(trim((string)($eligibility['discount_scope'] ?? 'package')));
+        $paymentCondition = strtolower(trim((string)($eligibility['payment_condition'] ?? 'none')));
+        $academicYearNo = !empty($eligibility['academic_year_no']) ? (int)$eligibility['academic_year_no'] : null;
+        $sessionId = !empty($eligibility['session_id']) ? (int)$eligibility['session_id'] : null;
+        $effectiveFrom = trim((string)($eligibility['effective_from'] ?? '')) ?: null;
+        $effectiveTo = trim((string)($eligibility['effective_to'] ?? '')) ?: null;
+        if (!in_array($discountScope, ['package', 'tuition'], true)
+            || !in_array($paymentCondition, ['none', 'lump_sum'], true)
+            || ($academicYearNo !== null && ($academicYearNo < 1 || $academicYearNo > 10))) {
+            return ['status' => 'error', 'message' => 'Invalid concession eligibility settings.'];
+        }
+        foreach (['effective_from' => $effectiveFrom, 'effective_to' => $effectiveTo] as $field => $date) {
+            if ($date === null) continue;
+            $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+            if (!$parsed || $parsed->format('Y-m-d') !== $date) {
+                return ['status' => 'error', 'message' => 'Invalid ' . str_replace('_', ' ', $field) . '.'];
+            }
+        }
+        if ($effectiveFrom !== null && $effectiveTo !== null && $effectiveTo < $effectiveFrom) {
+            return ['status' => 'error', 'message' => 'Effective-to date cannot be before effective-from date.'];
+        }
+        if ($sessionId !== null) {
+            $sessionStmt = $this->conn->prepare('SELECT id FROM academic_sessions WHERE id = ? AND institution_id = ? LIMIT 1');
+            $sessionStmt->bind_param('ii', $sessionId, $this->institutionId);
+            $sessionStmt->execute();
+            $validSession = $sessionStmt->get_result()->num_rows === 1;
+            $sessionStmt->close();
+            if (!$validSession) return ['status' => 'error', 'message' => 'Academic session not found.'];
+        }
+
+        $planStmt = $this->conn->prepare("SELECT id, plan_type FROM fee_plans WHERE id = ? AND institution_id = ? AND is_active = 1 LIMIT 1");
         $planStmt->bind_param("ii", $feePlanId, $this->institutionId);
         $planStmt->execute();
-        $planExists = $planStmt->get_result()->num_rows > 0;
+        $plan = $planStmt->get_result()->fetch_assoc();
         $planStmt->close();
-        if (!$planExists) {
+        if (!$plan) {
             return ['status' => 'error', 'message' => 'Fee plan not found.'];
+        }
+        if (strtolower((string)($plan['plan_type'] ?? '')) === 'scholarship') {
+            return [
+                'status' => 'error',
+                'message' => 'A scholarship package already stores a reduced payable value and cannot receive another concession policy.',
+            ];
         }
 
         $active = $isActive ? 1 : 0;
 
         if ($policyId !== null && $policyId > 0) {
-            $checkStmt = $this->conn->prepare("SELECT id, fee_plan_id, name, discount_type, discount_value, reason, is_active FROM fee_concession_policies WHERE id = ? AND institution_id = ? LIMIT 1");
+            $checkStmt = $this->conn->prepare("SELECT id, fee_plan_id, name, discount_type, discount_value, discount_scope,
+                    payment_condition, academic_year_no, session_id, effective_from, effective_to, reason, is_active
+                FROM fee_concession_policies WHERE id = ? AND institution_id = ? LIMIT 1");
             $checkStmt->bind_param("ii", $policyId, $this->institutionId);
             $checkStmt->execute();
             $existingRow = $checkStmt->get_result()->fetch_assoc();
@@ -141,12 +179,13 @@ class FeeConcessionService {
                 return ['status' => 'error', 'message' => 'Concession policy not found.'];
             }
 
-            $dupStmt = $this->conn->prepare("SELECT id FROM fee_concession_policies WHERE institution_id = ? AND fee_plan_id = ? AND id != ? LIMIT 1");
-            $dupStmt->bind_param("iii", $this->institutionId, $feePlanId, $policyId);
+            $dupStmt = $this->conn->prepare("SELECT id FROM fee_concession_policies
+                WHERE institution_id = ? AND fee_plan_id = ? AND name = ? AND id != ? LIMIT 1");
+            $dupStmt->bind_param("iisi", $this->institutionId, $feePlanId, $name, $policyId);
             $dupStmt->execute();
             if ($dupStmt->get_result()->num_rows > 0) {
                 $dupStmt->close();
-                return ['status' => 'error', 'message' => 'The selected fee package already has another concession policy assigned.'];
+                return ['status' => 'error', 'message' => 'A concession policy with this name already exists for the selected package.'];
             }
             $dupStmt->close();
 
@@ -155,11 +194,14 @@ class FeeConcessionService {
 
             $stmt = $this->conn->prepare(
                 "UPDATE fee_concession_policies
-                 SET fee_plan_id = ?, name = ?, discount_type = ?, discount_value = ?, reason = ?, is_active = ?
+                 SET fee_plan_id = ?, name = ?, discount_type = ?, discount_value = ?, discount_scope = ?,
+                     payment_condition = ?, academic_year_no = ?, session_id = ?, effective_from = ?, effective_to = ?,
+                     reason = ?, is_active = ?
                  WHERE id = ? AND institution_id = ?"
             );
             if (!$stmt) throw new RuntimeException("Database error: " . $this->conn->error);
-            $stmt->bind_param("issdsiii", $feePlanId, $name, $discountType, $discountValue, $reason, $active, $policyId, $this->institutionId);
+            $stmt->bind_param("issdssiisssiii", $feePlanId, $name, $discountType, $discountValue, $discountScope,
+                $paymentCondition, $academicYearNo, $sessionId, $effectiveFrom, $effectiveTo, $reason, $active, $policyId, $this->institutionId);
             $stmt->execute();
             $stmt->close();
 
@@ -169,6 +211,12 @@ class FeeConcessionService {
                 'name' => [$existingRow['name'], $name],
                 'discount_type' => [$existingRow['discount_type'], $discountType],
                 'discount_value' => [(float)$existingRow['discount_value'], (float)$discountValue],
+                'discount_scope' => [$existingRow['discount_scope'], $discountScope],
+                'payment_condition' => [$existingRow['payment_condition'], $paymentCondition],
+                'academic_year_no' => [$existingRow['academic_year_no'], $academicYearNo],
+                'session_id' => [$existingRow['session_id'], $sessionId],
+                'effective_from' => [$existingRow['effective_from'], $effectiveFrom],
+                'effective_to' => [$existingRow['effective_to'], $effectiveTo],
                 'reason' => [$existingRow['reason'], $reason],
                 'is_active' => [(int)$existingRow['is_active'], $active],
             ];
@@ -203,13 +251,13 @@ class FeeConcessionService {
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare(
-            "INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE name = VALUES(name), discount_type = VALUES(discount_type),
-                 discount_value = VALUES(discount_value), reason = VALUES(reason), is_active = VALUES(is_active)"
+            "INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value,
+                    discount_scope, payment_condition, academic_year_no, session_id, effective_from, effective_to, reason, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         if (!$stmt) throw new RuntimeException("Database error: " . $this->conn->error);
-        $stmt->bind_param("iissdsi", $this->institutionId, $feePlanId, $name, $discountType, $discountValue, $reason, $active);
+        $stmt->bind_param("iissdssiisssi", $this->institutionId, $feePlanId, $name, $discountType, $discountValue,
+            $discountScope, $paymentCondition, $academicYearNo, $sessionId, $effectiveFrom, $effectiveTo, $reason, $active);
         $stmt->execute();
         $policyId = (int)($this->conn->insert_id ?: 0);
         $stmt->close();
@@ -219,6 +267,12 @@ class FeeConcessionService {
             'name' => $name,
             'discount_type' => $discountType,
             'discount_value' => $discountValue,
+            'discount_scope' => $discountScope,
+            'payment_condition' => $paymentCondition,
+            'academic_year_no' => $academicYearNo,
+            'session_id' => $sessionId,
+            'effective_from' => $effectiveFrom,
+            'effective_to' => $effectiveTo,
             'reason' => $reason,
             'is_active' => $active,
         ];

@@ -4,6 +4,8 @@ require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/FeeExemptionService.php';
 require_once __DIR__ . '/../includes/FeeReportService.php';
 require_once __DIR__ . '/../includes/PerformanceService.php';
+require_once __DIR__ . '/../includes/FeePaymentService.php';
+require_once __DIR__ . '/../includes/FeeInvoiceService.php';
 
 function exemptionAssert(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -118,15 +120,38 @@ try {
     $admissionId = (int)$stmt->insert_id;
     $stmt->close();
 
+    $exemptPlanName = "E2E_TEST Exempt Tuition Contract {$suffix}";
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES (?, ?, 'tuition', 60000, 1)");
+    $stmt->bind_param('is', $institutionId, $exemptPlanName);
+    $stmt->execute();
+    $exemptPlanId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments
+        (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose,
+         billing_mode, installment_count, contract_gross_amount, contract_discount_amount,
+         contract_net_amount, next_installment_no, next_due_date, status)
+        VALUES (?, ?, ?, ?, ?, 'tuition', 'installments', 8, 60000, 0, 60000, 1, CURDATE(), 'active')");
+    $stmt->bind_param('iiiii', $institutionId, $sessionId, $admissionId, $studentId, $exemptPlanId);
+    $stmt->execute();
+    $exemptAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
+
     $token = bin2hex(random_bytes(32));
-    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, token) VALUES (?, ?, ?, 'E2E_TEST Annual Fees', CURDATE(), 60000, 0, 0, 'unpaid', ?)");
-    $stmt->bind_param('iiis', $institutionId, $sessionId, $studentId, $token);
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, fee_assignment_id, billing_period_key, charge_scope, title, due_date, total_amount, discount_amount, paid_amount, status, token) VALUES (?, ?, ?, ?, ?, 'installment:1', 'package', 'E2E_TEST Annual Fees', CURDATE(), 60000, 0, 0, 'unpaid', ?)");
+    $stmt->bind_param('iiiiis', $institutionId, $sessionId, $studentId, $exemptPlanId, $exemptAssignmentId, $token);
     $stmt->execute();
     $invoiceId = (int)$stmt->insert_id;
     $stmt->close();
     $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Annual Fees', 'tuition', 60000, 0, 0, 0)");
     $stmt->bind_param('ii', $institutionId, $invoiceId);
     $stmt->execute();
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active) VALUES (?, ?, ?, 'percent', 10.00, 'E2E_TEST mutually exclusive payment discount', 1)");
+    $paymentDiscountName = "E2E_TEST Pay-at-once 10% {$suffix}";
+    $stmt->bind_param('iis', $institutionId, $exemptPlanId, $paymentDiscountName);
+    $stmt->execute();
+    $paymentDiscountPolicyId = (int)$stmt->insert_id;
     $stmt->close();
 
     $service = new FeeExemptionService($conn, $institutionId, $sessionId);
@@ -161,6 +186,15 @@ try {
     $invalidApprover = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [999999]);
     exemptionAssert(($invalidApprover['status'] ?? '') === 'error', 'Unregistered approver ID is rejected server-side.');
 
+    $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = {$paymentDiscountPolicyId} WHERE id = {$exemptAssignmentId}");
+    $stackedRequest = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id]);
+    exemptionAssert(
+        ($stackedRequest['status'] ?? '') === 'error'
+        && str_contains(strtolower((string)($stackedRequest['message'] ?? '')), 'payment discount'),
+        'Concession request is rejected when the targeted fee contract already has a payment discount.'
+    );
+    $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = NULL WHERE id = {$exemptAssignmentId}");
+
     // Submit with multiple eligible approvers (approverId and approver2Id)
     $request = $service->request($studentId, $admissionId, $sessionId, 'Exempted', 'Approved hardship case for full institutional support.', 'VP-' . $suffix, $requesterId, $requesterEmail, true, [$approverId, $approver2Id]);
     exemptionAssert(($request['status'] ?? '') === 'success', 'Concession request with multiple targeted approvers succeeds: ' . ($request['message'] ?? ''));
@@ -169,10 +203,70 @@ try {
     exemptionAssert((bool)preg_match('/^FEX-\d{4}-\d{6,}$/', $requestNumber), 'The system generates the exemption request number automatically.');
     exemptionAssert(str_contains((string)$request['message'], 'Pending approval from:'), 'Submission message clearly announces Pending approval from: staff names.');
 
+    $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = {$paymentDiscountPolicyId} WHERE id = {$exemptAssignmentId}");
+    $stackedApproval = $service->approve($exemptionId, $approverId, $approverEmail, true);
+    exemptionAssert(
+        ($stackedApproval['status'] ?? '') === 'error'
+        && str_contains(strtolower((string)($stackedApproval['message'] ?? '')), 'payment discount'),
+        'Approval rechecks and rejects a payment discount attached after the concession request was opened.'
+    );
+    $pendingAfterStackedApproval = $conn->query("SELECT status FROM fee_exemptions WHERE id = {$exemptionId}")->fetch_assoc();
+    exemptionAssert(($pendingAfterStackedApproval['status'] ?? '') === 'pending', 'Rejected stacked approval rolls back and leaves the concession pending.');
+    $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = NULL WHERE id = {$exemptAssignmentId}");
+
     // Verify assignees in database
     $assigneesInDb = $conn->query("SELECT approver_user_id, assignment_status FROM fee_exemption_assignees WHERE exemption_id = {$exemptionId} ORDER BY id ASC")->fetch_all(MYSQLI_ASSOC);
     exemptionAssert(count($assigneesInDb) === 2, 'Exactly two assignee rows were created in fee_exemption_assignees.');
     exemptionAssert($assigneesInDb[0]['assignment_status'] === 'pending' && $assigneesInDb[1]['assignment_status'] === 'pending', 'Both assignees begin with pending status.');
+
+    $paymentService = new FeePaymentService($conn, $institutionId, $sessionId);
+    $pendingSinglePayment = $paymentService->recordPayment($invoiceId, 100.00, 'cash', $requesterId, $requesterEmail, ['institution_name' => 'E2E_TEST']);
+    exemptionAssert(
+        ($pendingSinglePayment['status'] ?? '') === 'error'
+        && str_contains((string)($pendingSinglePayment['message'] ?? ''), 'pending concession'),
+        'Single payment is blocked while the admission has a pending concession request.'
+    );
+    $invoiceService = new FeeInvoiceService($conn, $institutionId, $sessionId);
+    $pendingBulkPayment = $invoiceService->bulkMarkPaid([$invoiceId], $requesterId, $requesterEmail, ['institution_name' => 'E2E_TEST']);
+    exemptionAssert(
+        ($pendingBulkPayment['status'] ?? '') === 'error'
+        && str_contains((string)($pendingBulkPayment['message'] ?? ''), 'pending concession'),
+        'Bulk payment is blocked while the admission has a pending concession request.'
+    );
+    $unchangedPendingInvoice = $conn->query("SELECT paid_amount, status FROM fee_invoices WHERE id = {$invoiceId} AND institution_id = {$institutionId}")->fetch_assoc() ?: [];
+    exemptionAssert((float)($unchangedPendingInvoice['paid_amount'] ?? -1) === 0.0 && ($unchangedPendingInvoice['status'] ?? '') === 'unpaid', 'Blocked payment attempts leave the invoice unchanged.');
+
+    $concurrentConn = new mysqli(
+        $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost',
+        $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root',
+        $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '',
+        $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: ''
+    );
+    $concurrentConn->set_charset('utf8mb4');
+    $concurrentConn->query("SET time_zone = '+05:00'");
+    $concurrentConn->query('SET SESSION innodb_lock_wait_timeout = 1');
+    $conn->begin_transaction();
+    $lockAdmission = $conn->prepare('SELECT id FROM student_admissions WHERE id = ? AND institution_id = ? FOR UPDATE');
+    $lockAdmission->bind_param('ii', $admissionId, $institutionId);
+    $lockAdmission->execute();
+    $lockAdmission->get_result()->fetch_assoc();
+    $lockAdmission->close();
+    $concurrentPayment = (new FeePaymentService($concurrentConn, $institutionId, $sessionId))->recordPayment(
+        $invoiceId,
+        100.00,
+        'cash',
+        $requesterId,
+        $requesterEmail,
+        ['institution_name' => 'E2E_TEST']
+    );
+    $conn->rollback();
+    $concurrentConn->close();
+    exemptionAssert(
+        ($concurrentPayment['status'] ?? '') === 'error',
+        'Concurrent payment waits on the admission-scope lock used by concession decisions.'
+    );
+    $concurrentWriteCount = (int)$conn->query("SELECT COUNT(*) FROM fee_payments WHERE institution_id = {$institutionId} AND invoice_id = {$invoiceId}")->fetch_row()[0];
+    exemptionAssert($concurrentWriteCount === 0, 'Timed-out concurrent payment leaves no payment or invoice mutation.');
 
     // Verify audit events recorded
     $assignAuditCount = (int)$conn->query("SELECT COUNT(*) FROM audit_events WHERE institution_id = {$institutionId} AND target_id = '{$exemptionId}' AND action_code = 'FEE_EXEMPTION_APPROVERS_ASSIGNED'")->fetch_row()[0];
@@ -251,6 +345,11 @@ try {
         && ($dossier['concession_approval']['approved_by_name'] ?? '') === 'E2E_TEST Finance Approver',
         'Student dossier includes the approved concession reason and deciding authority.');
     exemptionAssert($invoice['status'] === 'exempted' && (float)$invoice['paid_amount'] === 0.0, 'Invoice is exempted without recording a fake payment.');
+    $exemptContract = $conn->query("SELECT contract_gross_amount, contract_discount_amount, contract_net_amount FROM student_fee_plan_assignments WHERE id = {$exemptAssignmentId}")->fetch_assoc();
+    exemptionAssert((float)$exemptContract['contract_gross_amount'] === 60000.0
+        && (float)$exemptContract['contract_discount_amount'] === 60000.0
+        && (float)$exemptContract['contract_net_amount'] === 0.0,
+        'Full exemption settles the contract snapshot so scheduled billing cannot recreate the waived amount.');
 
     // 5. Test Backward-Compatibility (fail closed on requests without assignees)
     $legacySessionName = "E2E-LEGACY-{$suffix}";
@@ -577,7 +676,110 @@ try {
     }
     exemptionAssert($qStatusByApp[$approver2Id] === 'completed' && $qStatusByApp[$approverId] === 'closed', 'Rejection marks decider completed and closes other assignees.');
 
-    // 8. Payment activity guard
+    $replacementRequest = $quarterService->request($studentId, $quarterAdmissionId, $quarterSessionId, 'Half', 'Corrected replacement after rejected request.', '', $requesterId, $requesterEmail, true, [$approverId]);
+    exemptionAssert(($replacementRequest['status'] ?? '') === 'success'
+        && (int)($replacementRequest['exemption_id'] ?? 0) !== $quarterExemptionId,
+        'A corrected replacement request can be created after rejection while preserving history.');
+    $duplicatePending = $quarterService->request($studentId, $quarterAdmissionId, $quarterSessionId, 'Half', 'Second simultaneous pending request.', '', $requesterId, $requesterEmail, true, [$approver2Id]);
+    exemptionAssert(($duplicatePending['status'] ?? '') === 'error'
+        && str_contains((string)($duplicatePending['message'] ?? ''), 'pending concession request'),
+        'A second simultaneous pending request is rejected by the active-request uniqueness rule.');
+    $quarterHistory = $conn->query("SELECT id, status FROM fee_exemptions WHERE institution_id = {$institutionId} AND student_id = {$studentId} AND session_id = {$quarterSessionId} ORDER BY id")->fetch_all(MYSQLI_ASSOC);
+    exemptionAssert(count($quarterHistory) === 2
+        && $quarterHistory[0]['status'] === 'rejected'
+        && $quarterHistory[1]['status'] === 'pending',
+        'Rejected concession history remains immutable beside the new pending request.');
+
+    // 8. A paid admission invoice must not block a tuition-only concession.
+    $mixedSessionName = "E2E-CONCESSION-MIXED-{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
+    $stmt->bind_param('iss', $institutionId, $mixedSessionName, $mixedSessionName);
+    $stmt->execute();
+    $mixedSessionId = (int)$stmt->insert_id;
+    $stmt->close();
+    $mixedLegacyKey = "e2e:fee-concession:mixed:{$suffix}";
+    $stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, class_name, section, admission_type, shift, status, admission_date, concession_type, legacy_import_key, created_by_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'None', ?, ?)");
+    $stmt->bind_param('iisiissi', $institutionId, $studentId, $roll, $mixedSessionId, $departmentId, $className, $mixedLegacyKey, $requesterId);
+    $stmt->execute();
+    $mixedAdmissionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $mixedPlanName = "E2E_TEST Tuition Contract {$suffix}";
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES (?, ?, 'tuition', 40000, 1)");
+    $stmt->bind_param('is', $institutionId, $mixedPlanName);
+    $stmt->execute();
+    $mixedPlanId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments
+        (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose,
+         billing_mode, contract_gross_amount, contract_discount_amount, contract_net_amount, status)
+        VALUES (?, ?, ?, ?, ?, 'tuition', 'one_time', 40000, 0, 40000, 'active')");
+    $stmt->bind_param('iiiii', $institutionId, $mixedSessionId, $mixedAdmissionId, $studentId, $mixedPlanId);
+    $stmt->execute();
+    $mixedAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $paidAdmissionToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, discount_amount, paid_amount, status, token) VALUES (?, ?, ?, 'E2E_TEST Admission Fee', CURDATE(), 20000, 0, 20000, 'paid', ?)");
+    $stmt->bind_param('iiis', $institutionId, $mixedSessionId, $studentId, $paidAdmissionToken);
+    $stmt->execute();
+    $paidAdmissionInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Admission Fee', 'admission', 20000, 0, 20000, 0)");
+    $stmt->bind_param('ii', $institutionId, $paidAdmissionInvoiceId);
+    $stmt->execute();
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, recorded_by, status) VALUES (?, ?, ?, ?, 20000, 'cash', CURDATE(), ?, 'captured')");
+    $stmt->bind_param('iiiii', $institutionId, $mixedSessionId, $paidAdmissionInvoiceId, $studentId, $requesterId);
+    $stmt->execute();
+    $stmt->close();
+
+    $unpaidTuitionToken = bin2hex(random_bytes(32));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, fee_assignment_id, billing_period_key, charge_scope, title, due_date, total_amount, discount_amount, paid_amount, status, token) VALUES (?, ?, ?, ?, ?, 'installment:1', 'package', 'E2E_TEST Tuition Fee', CURDATE(), 40000, 0, 0, 'unpaid', ?)");
+    $stmt->bind_param('iiiiis', $institutionId, $mixedSessionId, $studentId, $mixedPlanId, $mixedAssignmentId, $unpaidTuitionToken);
+    $stmt->execute();
+    $unpaidTuitionInvoiceId = (int)$stmt->insert_id;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_head_title, category_type, amount, discount_amount, paid_amount, sort_order) VALUES (?, ?, 'Tuition Fee', 'tuition', 40000, 0, 0, 0)");
+    $stmt->bind_param('ii', $institutionId, $unpaidTuitionInvoiceId);
+    $stmt->execute();
+    $stmt->close();
+
+    $mixedService = new FeeExemptionService($conn, $institutionId, $mixedSessionId);
+    $mixedRequest = $mixedService->request($studentId, $mixedAdmissionId, $mixedSessionId, 'Half', 'Tuition-only concession with paid admission fee.', '', $requesterId, $requesterEmail, true, [$approverId]);
+    exemptionAssert(($mixedRequest['status'] ?? '') === 'success', 'Tuition-only concession request is accepted when the separate admission invoice is paid.');
+    $mixedExemptionId = (int)$mixedRequest['exemption_id'];
+    $mixedCase = $mixedService->getCaseFile($mixedExemptionId, $approverId, false);
+    $mixedPreviewById = [];
+    foreach (($mixedCase['invoices'] ?? []) as $previewInvoice) {
+        $mixedPreviewById[(int)$previewInvoice['id']] = $previewInvoice;
+    }
+    exemptionAssert(($mixedPreviewById[$paidAdmissionInvoiceId]['eligible'] ?? true) === false, 'Preview excludes the paid non-tuition admission invoice.');
+    exemptionAssert(($mixedPreviewById[$unpaidTuitionInvoiceId]['eligible'] ?? false) === true
+        && (float)($mixedPreviewById[$unpaidTuitionInvoiceId]['requested_discount'] ?? 0) === 20000.0,
+        'Preview targets only the unpaid tuition invoice at the requested concession rate.');
+    $mixedApproved = $mixedService->approve($mixedExemptionId, $approverId, $approverEmail, true);
+    exemptionAssert(($mixedApproved['status'] ?? '') === 'success', 'Paid non-tuition invoice does not block approval of an eligible tuition concession.');
+    $paidAdmissionAfter = $conn->query("SELECT total_amount, discount_amount, paid_amount, status FROM fee_invoices WHERE id = {$paidAdmissionInvoiceId}")->fetch_assoc();
+    $tuitionAfter = $conn->query("SELECT total_amount, discount_amount, paid_amount, status FROM fee_invoices WHERE id = {$unpaidTuitionInvoiceId}")->fetch_assoc();
+    exemptionAssert((float)$paidAdmissionAfter['total_amount'] === 20000.0
+        && (float)$paidAdmissionAfter['discount_amount'] === 0.0
+        && (float)$paidAdmissionAfter['paid_amount'] === 20000.0
+        && $paidAdmissionAfter['status'] === 'paid',
+        'Approval leaves the paid admission invoice unchanged.');
+    exemptionAssert((float)$tuitionAfter['total_amount'] === 20000.0
+        && (float)$tuitionAfter['discount_amount'] === 20000.0
+        && (float)$tuitionAfter['paid_amount'] === 0.0
+        && $tuitionAfter['status'] === 'unpaid',
+        'Approval applies the concession only to the unpaid tuition invoice.');
+    $mixedContract = $conn->query("SELECT contract_gross_amount, contract_discount_amount, contract_net_amount FROM student_fee_plan_assignments WHERE id = {$mixedAssignmentId}")->fetch_assoc();
+    exemptionAssert((float)$mixedContract['contract_gross_amount'] === 40000.0
+        && (float)$mixedContract['contract_discount_amount'] === 20000.0
+        && (float)$mixedContract['contract_net_amount'] === 20000.0,
+        'Approval updates the immutable tuition contract snapshot used by future billing.');
+
+    // 9. Payment activity guard for a targeted invoice
     $paidSessionName = "E2E-EXEMPT-PAID-{$suffix}";
     $stmt = $conn->prepare("INSERT INTO academic_sessions (institution_id, name, session_name, is_active) VALUES (?, ?, ?, 0)");
     $stmt->bind_param('iss', $institutionId, $paidSessionName, $paidSessionName);
@@ -599,11 +801,13 @@ try {
     $stmt->close();
     $paidService = new FeeExemptionService($conn, $institutionId, $paidSessionId);
     $paidRequest = $paidService->request($studentId, $paidAdmissionId, $paidSessionId, 'Exempted', 'Test request blocked by payment activity.', '', $requesterId, $requesterEmail, true, [$approverId]);
-    exemptionAssert(($paidRequest['status'] ?? '') === 'success', 'Request succeeds with valid approver.');
-    $blocked = $paidService->approve((int)($paidRequest['exemption_id'] ?? 0), $approverId, $approverEmail, true);
-    exemptionAssert(($blocked['status'] ?? '') === 'error', 'Approval is blocked when any session invoice has payment activity.');
+    exemptionAssert(
+        ($paidRequest['status'] ?? '') === 'error'
+        && str_contains((string)($paidRequest['message'] ?? ''), 'after payment activity'),
+        'A new concession request is blocked after session payment activity.'
+    );
 
-    // 9. Inspect View and Controller sources for required patterns
+    // 10. Inspect View and Controller sources for required patterns
     $requestView = file_get_contents(__DIR__ . '/../student_management/views/admissions/provisional_admission_layout.php');
     $requestJs = file_get_contents(__DIR__ . '/../student_management/assets/js/provisional_admission.js');
     $approvalController = file_get_contents(__DIR__ . '/../student_management/fees.php');
@@ -646,6 +850,9 @@ try {
         $conn->query("DELETE FROM fee_invoice_items WHERE institution_id = {$id}");
         $conn->query("DELETE FROM fee_payments WHERE institution_id = {$id}");
         $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM student_fee_plan_assignments WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM fee_concession_policies WHERE institution_id = {$id}");
+        $conn->query("DELETE FROM fee_plans WHERE institution_id = {$id}");
         $conn->query("DELETE FROM student_admissions WHERE institution_id = {$id}");
         $conn->query("DELETE FROM students WHERE institution_id = {$id}");
         $conn->query("DELETE FROM users WHERE institution_id = {$id}");

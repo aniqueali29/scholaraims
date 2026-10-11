@@ -268,8 +268,15 @@ try {
     putenv('MAIL_MODE=sync');
     $_ENV['MAIL_MODE'] = 'sync';
 
-    $claimed = MailQueue::claimPending($conn, 1, $institutionId);
-    assertQueuePolicy((int)($claimed[0]['id'] ?? 0) === $normalId, 'Oldest due mail must be claimed before newer high-priority mail.');
+    $fixtureOrder = $conn->query(
+        "SELECT id, message_id FROM email_queue
+         WHERE id IN ({$normalId}, {$highId})
+         ORDER BY scheduled_at ASC, FIELD(priority, 'high', 'normal', 'low'), id ASC"
+    );
+    $firstFixture = $fixtureOrder ? $fixtureOrder->fetch_assoc() : [];
+    assertQueuePolicy((int)($firstFixture['id'] ?? 0) === $normalId, 'Oldest due fixture must rank before newer high-priority fixture.');
+    $claimed = MailQueue::claimPending($conn, 1, $institutionId, (string)($firstFixture['message_id'] ?? ''));
+    assertQueuePolicy((int)($claimed[0]['id'] ?? 0) === $normalId, 'The explicitly selected oldest due mail must be claimable.');
 
     $conn->query("UPDATE email_queue SET status = 'failed', attempts = 3 WHERE id = {$normalId}");
     $retry = (new EmailCenterService($conn, $institutionId))->retryQueued($normalId);
@@ -560,16 +567,19 @@ try {
 
     $sessionId = (int)($conn->query("SELECT id FROM academic_sessions WHERE institution_id = {$institutionId} ORDER BY is_active DESC, id LIMIT 1")->fetch_assoc()['id'] ?? 0);
     $departmentId = (int)($conn->query("SELECT id FROM departments WHERE institution_id = {$institutionId} ORDER BY id LIMIT 1")->fetch_assoc()['id'] ?? 0);
-    assertQueuePolicy($sessionId > 0 && $departmentId > 0, 'Provisional delivery policy requires tenant session and department fixtures.');
+    $academicClass = $conn->query("SELECT id, class_name FROM academic_classes WHERE institution_id = {$institutionId} AND is_active = 1 ORDER BY id LIMIT 1")->fetch_assoc();
+    $academicClassId = (int)($academicClass['id'] ?? 0);
+    $academicClassName = (string)($academicClass['class_name'] ?? '');
+    assertQueuePolicy($sessionId > 0 && $departmentId > 0 && $academicClassId > 0, 'Provisional delivery policy requires tenant session, department, and active-class fixtures.');
     $policyAdmissionRoll = 'E2E_PA_' . $suffix;
     $policyImportKey = 'E2E_TEST_EMAIL_POLICY_' . $suffix;
     $admissionInsert = $conn->prepare(
         "INSERT INTO student_admissions
             (institution_id, student_id, roll_number, academic_session_id, department_id,
-             class_name, status, admission_date, seat_reserved_at, seat_reserved_until, legacy_import_key)
-         VALUES (?, ?, ?, ?, ?, 'E2E Queue Policy', 'pending_payment', CURDATE(), NOW(), DATE_ADD(NOW(), INTERVAL 1 DAY), ?)"
+             academic_class_id, class_name, status, admission_date, seat_reserved_at, seat_reserved_until, legacy_import_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending_payment', CURDATE(), NOW(), DATE_ADD(NOW(), INTERVAL 1 DAY), ?)"
     );
-    $admissionInsert->bind_param('iisiis', $institutionId, $policyStudentId, $policyAdmissionRoll, $sessionId, $departmentId, $policyImportKey);
+    $admissionInsert->bind_param('iisiiiss', $institutionId, $policyStudentId, $policyAdmissionRoll, $sessionId, $departmentId, $academicClassId, $academicClassName, $policyImportKey);
     assertQueuePolicy($admissionInsert->execute(), 'Provisional admission policy fixture must be created.');
     $policyAdmissionId = (int)$conn->insert_id;
     $admissionInsert->close();
@@ -708,6 +718,14 @@ try {
         !array_filter($reclaimed, static fn(array $row): bool => (int)$row['id'] === $uncertainId),
         'Uncertain delivery was reclaimed and could be duplicated.'
     );
+    $operatorRow = $conn->query(
+        "SELECT email FROM users
+         WHERE institution_id = {$institutionId} AND role IN ('super_admin', 'admin')
+           AND email IS NOT NULL AND email <> ''
+         ORDER BY id LIMIT 1"
+    )->fetch_assoc();
+    $operatorEmail = (string)($operatorRow['email'] ?? '');
+    assertQueuePolicy((bool)filter_var($operatorEmail, FILTER_VALIDATE_EMAIL), 'Uncertain-delivery reconciliation requires a real tenant administrator fixture.');
     $wrongTenantReconciliation = MailQueue::reconcileUncertain(
         $conn,
         $institutionId + 999,
@@ -715,7 +733,7 @@ try {
         'delivered',
         'provider-manual-e2e',
         'DEV_TEST verified Brevo delivery event reference 1001',
-        'e2e_operator@example.invalid'
+        $operatorEmail
     );
     assertQueuePolicy(empty($wrongTenantReconciliation['success']), 'Another tenant reconciled an uncertain message.');
     $reconciled = MailQueue::reconcileUncertain(
@@ -725,7 +743,7 @@ try {
         'delivered',
         'provider-manual-e2e',
         'DEV_TEST verified Brevo delivery event reference 1001',
-        'e2e_operator@example.invalid'
+        $operatorEmail
     );
     assertQueuePolicy(!empty($reconciled['success']), 'Verified uncertain delivery could not be reconciled: ' . ($reconciled['message'] ?? 'unknown error'));
     $reconciledQueue = $conn->query("SELECT status, body_html, provider_message_id, delivered_at FROM email_queue WHERE id = {$uncertainId}")->fetch_assoc();

@@ -122,6 +122,11 @@ class FeeSettingsService {
             'admission_collect_shift_transfer_enabled' => 1,
             'provisional_admission_enabled' => 1,
             'provisional_seat_hold_hours' => 72,
+            'billing_cycle_start_month' => 7,
+            'billing_final_settlement_month' => 4,
+            'billing_default_due_days' => 15,
+            'billing_final_settlement_enabled' => 1,
+            'billing_catch_up_policy' => 'one_current_charge',
         ];
         $stmt = $this->conn->prepare("SELECT * FROM global_attendance_settings WHERE institution_id = ?");
         $stmt->bind_param("i", $this->institutionId);
@@ -454,6 +459,32 @@ class FeeSettingsService {
         $provisional_seat_hold_hours = array_key_exists('provisional_seat_hold_hours', $params)
             ? max(1, min(720, (int)$params['provisional_seat_hold_hours']))
             : max(1, min(720, (int)($currentSettings['provisional_seat_hold_hours'] ?? 72)));
+        $billing_cycle_start_month = array_key_exists('billing_cycle_start_month', $params)
+            ? (int)$params['billing_cycle_start_month']
+            : (int)($currentSettings['billing_cycle_start_month'] ?? 7);
+        $billing_final_settlement_month = array_key_exists('billing_final_settlement_month', $params)
+            ? (int)$params['billing_final_settlement_month']
+            : (int)($currentSettings['billing_final_settlement_month'] ?? 4);
+        $billing_default_due_days = array_key_exists('billing_default_due_days', $params)
+            ? (int)$params['billing_default_due_days']
+            : (int)($currentSettings['billing_default_due_days'] ?? 15);
+        $billing_final_settlement_enabled = array_key_exists('billing_final_settlement_enabled', $params)
+            ? (int)(bool)$params['billing_final_settlement_enabled']
+            : (int)($currentSettings['billing_final_settlement_enabled'] ?? 1);
+        $billing_catch_up_policy = array_key_exists('billing_catch_up_policy', $params)
+            ? trim((string)$params['billing_catch_up_policy'])
+            : (string)($currentSettings['billing_catch_up_policy'] ?? 'one_current_charge');
+
+        if ($billing_cycle_start_month < 1 || $billing_cycle_start_month > 12
+            || $billing_final_settlement_month < 1 || $billing_final_settlement_month > 12) {
+            return ['status' => 'error', 'message' => 'Billing cycle months must be between January and December.'];
+        }
+        if ($billing_default_due_days < 1 || $billing_default_due_days > 60) {
+            return ['status' => 'error', 'message' => 'Default challan due days must be between 1 and 60.'];
+        }
+        if (!in_array($billing_catch_up_policy, ['one_current_charge', 'all_due_charges'], true)) {
+            return ['status' => 'error', 'message' => 'Invalid billing catch-up policy.'];
+        }
 
         $oldInstRow = [];
         $oldInstStmt = $this->conn->prepare("SELECT challan_instructions, challan_copy_labels, challan_line_padding, challan_serial_pattern, challan_sequence_scope FROM institutions WHERE id = ?");
@@ -476,13 +507,13 @@ class FeeSettingsService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ?, admission_collect_form_vouchers_enabled = ?, admission_collect_shift_transfer_enabled = ?, provisional_admission_enabled = ?, provisional_seat_hold_hours = ? WHERE institution_id = ?");
-                $upd->bind_param("sdiiiiiiii", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ?, admission_collect_form_vouchers_enabled = ?, admission_collect_shift_transfer_enabled = ?, provisional_admission_enabled = ?, provisional_seat_hold_hours = ?, billing_cycle_start_month = ?, billing_final_settlement_month = ?, billing_default_due_days = ?, billing_final_settlement_enabled = ?, billing_catch_up_policy = ? WHERE institution_id = ?");
+                $upd->bind_param("sdiiiiiiiiiiisi", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $billing_cycle_start_month, $billing_final_settlement_month, $billing_default_due_days, $billing_final_settlement_enabled, $billing_catch_up_policy, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, provisional_admission_enabled, provisional_seat_hold_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("isdiiiiiii", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, provisional_admission_enabled, provisional_seat_hold_hours, billing_cycle_start_month, billing_final_settlement_month, billing_default_due_days, billing_final_settlement_enabled, billing_catch_up_policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("isdiiiiiiiiiiis", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $billing_cycle_start_month, $billing_final_settlement_month, $billing_default_due_days, $billing_final_settlement_enabled, $billing_catch_up_policy);
                 $ins->execute();
                 $ins->close();
             }
@@ -513,6 +544,11 @@ class FeeSettingsService {
                 'admission_collect_shift_transfer_enabled' => [(int)($currentSettings['admission_collect_shift_transfer_enabled'] ?? 1), $admission_collect_shift_transfer_enabled],
                 'provisional_admission_enabled' => [(int)($currentSettings['provisional_admission_enabled'] ?? 1), $provisional_admission_enabled],
                 'provisional_seat_hold_hours' => [(int)($currentSettings['provisional_seat_hold_hours'] ?? 72), $provisional_seat_hold_hours],
+                'billing_cycle_start_month' => [(int)($currentSettings['billing_cycle_start_month'] ?? 7), $billing_cycle_start_month],
+                'billing_final_settlement_month' => [(int)($currentSettings['billing_final_settlement_month'] ?? 4), $billing_final_settlement_month],
+                'billing_default_due_days' => [(int)($currentSettings['billing_default_due_days'] ?? 15), $billing_default_due_days],
+                'billing_final_settlement_enabled' => [(int)($currentSettings['billing_final_settlement_enabled'] ?? 1), $billing_final_settlement_enabled],
+                'billing_catch_up_policy' => [(string)($currentSettings['billing_catch_up_policy'] ?? 'one_current_charge'), $billing_catch_up_policy],
             ];
             foreach ($checkKeys as $k => [$from, $to]) {
                 if ($from !== $to) {

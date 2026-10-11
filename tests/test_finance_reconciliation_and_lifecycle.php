@@ -102,7 +102,7 @@ try {
     $sStmt->close();
 
     // Students
-    $stdStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, class_name, status) VALUES (?, ?, ?, ?, 'Other', 'Grade 10', 'active')");
+    $stdStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, gender, class_name, section, shift, status) VALUES (?, ?, ?, ?, 'Other', 'Grade 10', 'A', 'Morning', 'active')");
     
     $suffixLetters = strtr($suffix, '0123456789', 'ABCDEFGHIJ');
     $rollA1 = "FIN-A1-{$suffix}";
@@ -124,6 +124,12 @@ try {
     $stdStmt->execute();
     $studentB1 = (int)$conn->insert_id;
     $stdStmt->close();
+
+    $admissionKeyA1 = "DEV_TEST:FINANCE:{$suffix}:A1";
+    $admissionA1 = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key) VALUES (?, ?, ?, ?, 'Grade 10', 'A', 'regular', 'Morning', 'active', CURDATE(), ?)");
+    $admissionA1->bind_param('iisis', $tenantA, $studentA1, $rollA1, $sessionA, $admissionKeyA1);
+    $admissionA1->execute();
+    $admissionA1->close();
 
     $feeServiceA = new FeeService($conn, $tenantA, $sessionA);
     $feeServiceB = new FeeService($conn, $tenantB, $sessionB);
@@ -231,12 +237,15 @@ try {
     echo "--- Case 2: Multi-Tenant Fee Plan Assignment Isolation ---\n";
     
     // Attempt to update Tenant A student with Tenant B's fee plan
+    $currentPlacement = $conn->query("SELECT class_name, section, shift, technology_id FROM students WHERE id = {$studentA1} AND institution_id = {$tenantA}")->fetch_assoc();
     $updatePost = [
         'student_id' => $studentA1,
         'roll_no' => $rollA1,
         'name' => $nameA1,
-        'class_name' => 'Grade 10',
-        'section' => 'A',
+        'class_name' => (string)($currentPlacement['class_name'] ?? 'Grade 10'),
+        'section' => (string)($currentPlacement['section'] ?? ''),
+        'shift' => (string)($currentPlacement['shift'] ?? ''),
+        'technology_id' => !empty($currentPlacement['technology_id']) ? (int)$currentPlacement['technology_id'] : null,
         'fee_plan_id' => $planB // Foreign plan!
     ];
     $foreignAssign = $studentServiceA->updateStudent($updatePost, [], null, false, $uEmailA);
@@ -301,10 +310,32 @@ try {
     // -----------------------------------------------------------------
     echo "--- Case 4: Bulk Invoice Generation ---\n";
     $futureDue = date('Y-m-d', strtotime('+30 days'));
-    // Generate bulk invoices for Grade 10 under plan mode
-    $bulkRes = $feeServiceA->bulkGenerateInvoices(
+    // Package totals must not be rebilled through the generic bulk endpoint.
+    $blockedPackageBulk = $feeServiceA->bulkGenerateInvoices(
         'plan', $planA, null, 0, 'Grade 10', null, null,
         $futureDue, $adminUserA, $uEmailA, ['institution_name' => $nameA], null
+    );
+    fin_test_assert(($blockedPackageBulk['status'] ?? '') === 'error', 'Generic bulk billing accepted a package total outside its student contract.');
+
+    $bulkTitle = "DEV_TEST Fixed Charge {$suffix}";
+    $bulkHeadCode = "DEV_TEST_BULK_{$suffix}";
+    $bulkHeadStmt = $conn->prepare("INSERT INTO fee_heads (institution_id, head_code, title, category_type, default_amount, is_active) VALUES (?, ?, ?, 'other_auxiliary', 650.00, 1)");
+    $bulkHeadStmt->bind_param('iss', $tenantA, $bulkHeadCode, $bulkTitle);
+    $bulkHeadStmt->execute();
+    $bulkHeadId = (int)$conn->insert_id;
+    $bulkHeadStmt->close();
+    $structureStmt = $conn->prepare("INSERT INTO fee_structures (institution_id, fee_head_id, title, amount, frequency, class_name, category, description, is_active) VALUES (?, ?, ?, 650.00, 'one-time', 'Grade 10', 'other', 'DEV_TEST standalone bulk fixture', 1)");
+    $structureStmt->bind_param('iis', $tenantA, $bulkHeadId, $bulkTitle);
+    $structureStmt->execute();
+    $bulkStructureId = (int)$conn->insert_id;
+    $structureStmt->close();
+
+    // Generate a legitimate standalone bulk charge from Fee Management.
+    $bulkPreview = $feeServiceA->getBulkOneOffRunPreview($bulkStructureId, 'Grade 10', null, null, $futureDue);
+    $bulkRes = $feeServiceA->bulkGenerateInvoices(
+        'fixed', null, $bulkStructureId, 0, 'Grade 10', null, null,
+        $futureDue, $adminUserA, $uEmailA, ['institution_name' => $nameA], null,
+        (string)($bulkPreview['preview_key'] ?? '')
     );
     fin_test_assert(($bulkRes['status'] ?? '') === 'success', "Bulk generation failed: " . ($bulkRes['message'] ?? ''));
     fin_test_assert(($bulkRes['count'] ?? 0) >= 1, "Bulk generation did not insert invoices.");
@@ -431,9 +462,11 @@ try {
     echo "  [PASS] Fixed late fee penalty applied and recorded late_fee_amount column for audit tracking\n";
 
     // Test percentage-based late fee: 10% on 100.00 must equal 10.00 (not 11.00)
-    $pctInvRes = $feeServiceA->createInvoice($studentA2, 'Percentage Test Fee', 100.00, $pastDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
+    $pctFutureDate = date('Y-m-d', strtotime('+1 day'));
+    $pctInvRes = $feeServiceA->createInvoice($studentA2, 'Percentage Test Fee', 100.00, $pctFutureDate, null, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
     fin_test_assert(($pctInvRes['status'] ?? '') === 'success', "Failed to create percentage test invoice");
     $pctInvId = (int)$pctInvRes['invoice_id'];
+    $conn->query("UPDATE fee_invoices SET due_date = '{$pastDate}' WHERE id = {$pctInvId} AND institution_id = {$tenantA}");
 
     $conn->query("UPDATE global_attendance_settings SET late_fee_type = 'percentage', late_fee_value = 10.00, late_fee_grace_days = 0, late_fee_enabled = 1 WHERE institution_id = {$tenantA}");
     $applyPctRes = $feeServiceA->applyLateFees($adminUserA, $uEmailA, null);
@@ -885,15 +918,9 @@ try {
     fin_test_assert(abs((float)$policyPaid['paid_amount'] - 1000.00) < 0.01 && $policyPaid['status'] === 'paid', "Policy invoice did not close as paid.");
     $policyBulkDate = date('Y-m-d', strtotime('+26 days'));
     $policyBulkRes = $feeServiceA->bulkGenerateInvoices('plan', $policyPlanId, null, 0.00, 'Grade 10', null, null, $policyBulkDate, $adminUserA, $uEmailA, ['institution_name' => $nameA], null);
-    fin_test_assert(($policyBulkRes['status'] ?? '') === 'success' && (int)$policyBulkRes['count'] >= 1, "Bulk policy invoice generation failed.");
-    $policyBulkRows = $conn->query("SELECT id, total_amount, discount_amount, discount_reason FROM fee_invoices WHERE institution_id = {$tenantA} AND fee_plan_id = {$policyPlanId} AND due_date = '{$policyBulkDate}'")->fetch_all(MYSQLI_ASSOC);
-    fin_test_assert(count($policyBulkRows) >= 1, "Bulk policy invoice rows were not created.");
-    foreach ($policyBulkRows as $bulkPolicyInv) {
-        fin_test_assert(abs((float)$bulkPolicyInv['total_amount'] - 1000.00) < 0.01, "Bulk package invoice total mismatch.");
-        fin_test_assert(abs((float)$bulkPolicyInv['discount_amount']) < 0.01, "Bulk package invoice should not auto-apply policy discount.");
-        $bulkItemNet = (float)$conn->query("SELECT COALESCE(SUM(amount - discount_amount), 0) FROM fee_invoice_items WHERE invoice_id = {$bulkPolicyInv['id']}")->fetch_row()[0];
-        fin_test_assert(abs($bulkItemNet - 1000.00) < 0.01, "Bulk package invoice item net mismatch.");
-    }
+    fin_test_assert(($policyBulkRes['status'] ?? '') === 'error', 'Generic bulk billing duplicated a package/concession contract.');
+    $policyBulkCount = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE institution_id = {$tenantA} AND fee_plan_id = {$policyPlanId} AND due_date = '{$policyBulkDate}'")->fetch_row()[0];
+    fin_test_assert($policyBulkCount === 0, 'Rejected package bulk billing still created invoice rows.');
     echo "  [PASS] Scholarship/concession plans bill their configured package value without hidden policy auto-discounts\n";
 
     echo "\n🎉 ALL 13 FINANCE & RECONCILIATION TEST CASES PASSED SUCCESSFULLY!\n";

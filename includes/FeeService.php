@@ -61,12 +61,13 @@ class FeeService {
         $this->planService = new FeePlanService($this->conn, $this->institutionId, $this->catalogService);
         $this->printService = new FeePrintService($this->conn, $this->institutionId, $this->instTz);
         $this->invoiceService = new FeeInvoiceService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz, $this->catalogService, $this->concessionService);
-        $this->paymentService = new FeePaymentService($this->conn, $this->institutionId, $this->activeSessionId);
+        $this->paymentService = new FeePaymentService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
     }
     /**
      * Get aggregate dashboard financial statistics
      */
     public function getDashboardMetrics(): array {
+        $this->invoiceService->syncOverdueStatuses();
         $inst_id = $this->institutionId;
         $sess_id = $this->activeSessionId;
 
@@ -240,15 +241,15 @@ class FeeService {
     /**
      * Create new fee structure
      */
-    public function saveStructure(string $title, float $amount, string $frequency, ?string $className, ?int $deptId, ?int $techId, string $userEmail, string $category = 'General', string $description = ''): array {
-        return $this->catalogService->saveStructure($title, $amount, $frequency, $className, $deptId, $techId, $userEmail, $category, $description);
+    public function saveStructure(string $title, float $amount, string $frequency, ?string $className, ?int $deptId, ?int $techId, string $userEmail, string $category = 'General', string $description = '', ?int $feeHeadId = null): array {
+        return $this->catalogService->saveStructure($title, $amount, $frequency, $className, $deptId, $techId, $userEmail, $category, $description, $feeHeadId);
     }
 
     /**
      * Update existing fee structure
      */
-    public function updateStructure(int $id, string $title, float $amount, string $frequency, string $category, string $description, ?string $className, ?int $deptId, ?int $techId, string $userEmail): array {
-        return $this->catalogService->updateStructure($id, $title, $amount, $frequency, $category, $description, $className, $deptId, $techId, $userEmail);
+    public function updateStructure(int $id, string $title, float $amount, string $frequency, string $category, string $description, ?string $className, ?int $deptId, ?int $techId, string $userEmail, ?int $feeHeadId = null): array {
+        return $this->catalogService->updateStructure($id, $title, $amount, $frequency, $category, $description, $className, $deptId, $techId, $userEmail, $feeHeadId);
     }
 
     /**
@@ -278,8 +279,8 @@ class FeeService {
     /**
      * Save or update a Concession Policy
      */
-    public function saveConcessionPolicy(int $feePlanId, string $name, string $discountType, float $discountValue, string $reason, bool $isActive = true, ?int $policyId = null): array {
-        return $this->concessionService->saveConcessionPolicy($feePlanId, $name, $discountType, $discountValue, $reason, $isActive, $policyId);
+    public function saveConcessionPolicy(int $feePlanId, string $name, string $discountType, float $discountValue, string $reason, bool $isActive = true, ?int $policyId = null, array $eligibility = []): array {
+        return $this->concessionService->saveConcessionPolicy($feePlanId, $name, $discountType, $discountValue, $reason, $isActive, $policyId, $eligibility);
     }
 
     /**
@@ -395,8 +396,8 @@ class FeeService {
     /**
      * Get Student Financial Ledger
      */
-    public function getStudentLedger(int $studentId): array {
-        return $this->paymentService->getStudentLedger($studentId);
+    public function getStudentLedger(int $studentId, ?int $sessionId = null, bool $allSessions = false): array {
+        return $this->paymentService->getStudentLedger($studentId, $sessionId, $allSessions);
     }
     // =========================================================================
     // SECTION 6: Retained Legacy Expense Management
@@ -1309,8 +1310,8 @@ class FeeService {
     /**
      * Create Single Invoice
      */
-    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null, ?int $academicYearNo = null, float $presetDiscountAmount = 0.0, ?string $presetDiscountReason = null): array {
-        return $this->invoiceService->createInvoice($studentId, $title, $amount, $dueDate, $feePlanId, $userId, $userEmail, $institution, $smsSettings, $hasActiveTransaction, $selectedPlanItemIds, $academicYearNo, $presetDiscountAmount, $presetDiscountReason);
+    public function createInvoice(int $studentId, string $title, float $amount, string $dueDate, ?int $feePlanId, int $userId, string $userEmail, array $institution, ?array $smsSettings = null, bool $hasActiveTransaction = false, ?array $selectedPlanItemIds = null, ?int $academicYearNo = null, float $presetDiscountAmount = 0.0, ?string $presetDiscountReason = null, ?array $billingContext = null, ?int $structureId = null): array {
+        return $this->invoiceService->createInvoice($studentId, $title, $amount, $dueDate, $feePlanId, $userId, $userEmail, $institution, $smsSettings, $hasActiveTransaction, $selectedPlanItemIds, $academicYearNo, $presetDiscountAmount, $presetDiscountReason, $billingContext, $structureId);
     }
 
     /**
@@ -1337,15 +1338,123 @@ class FeeService {
     /**
      * Fast pre-flight count for bulk invoice modal
      */
-    public function getBulkStudentCount(string $targetClass, ?int $deptId, ?int $techId): int {
-        return $this->invoiceService->getBulkStudentCount($targetClass, $deptId, $techId);
+    public function getBulkStudentCount(string $targetClass, ?int $deptId, ?int $techId, ?int $structureId = null, ?string $dueDate = null): int {
+        return $this->invoiceService->getBulkStudentCount($targetClass, $deptId, $techId, $structureId, $dueDate);
+    }
+
+    public function getBulkOneOffRunPreview(?int $structureId, string $targetClass, ?int $deptId, ?int $techId, string $dueDate): array {
+        return $this->invoiceService->getBulkOneOffRunPreview($structureId, $targetClass, $deptId, $techId, $dueDate);
+    }
+
+    public function buildBulkOneOffPreviewCsv(?int $structureId, string $targetClass, ?int $deptId, ?int $techId, string $dueDate, string $expectedPreviewKey, string $institutionName): array {
+        return $this->invoiceService->buildBulkOneOffPreviewCsv($structureId, $targetClass, $deptId, $techId, $dueDate, $expectedPreviewKey, $institutionName);
+    }
+
+    public function buildScheduledBillingPreviewCsv(string $billingMonth, string $targetClass, ?int $deptId, ?int $techId, string $runType, ?int $studentId, string $expectedPreviewKey, string $institutionName): array {
+        return $this->invoiceService->buildScheduledBillingPreviewCsv($billingMonth, $targetClass, $deptId, $techId, $runType, $studentId, $expectedPreviewKey, $institutionName);
+    }
+
+    public function createAssignmentCharge(
+        int $studentId,
+        int $assignmentId,
+        string $amountMode,
+        float $fixedAmount,
+        string $dueDate,
+        int $userId,
+        string $userEmail,
+        array $institution,
+        ?array $smsSettings = null,
+        bool $hasActiveTransaction = false,
+        ?string $billingPeriodKey = null
+    ): array {
+        return $this->invoiceService->createAssignmentCharge(
+            $studentId,
+            $assignmentId,
+            $amountMode,
+            $fixedAmount,
+            $dueDate,
+            $userId,
+            $userEmail,
+            $institution,
+            $smsSettings,
+            $hasActiveTransaction,
+            $billingPeriodKey
+        );
+    }
+
+    public function getPackageBalanceRunPreview(string $amountMode, float $fixedAmount, string $targetClass, ?int $deptId, ?int $techId, string $dueDate): array {
+        return $this->invoiceService->getPackageBalanceRunPreview($amountMode, $fixedAmount, $targetClass, $deptId, $techId, $dueDate);
+    }
+
+    public function issuePackageBalanceRun(
+        string $amountMode,
+        float $fixedAmount,
+        string $targetClass,
+        ?int $deptId,
+        ?int $techId,
+        string $dueDate,
+        int $userId,
+        string $userEmail,
+        array $institution,
+        ?array $smsSettings = null,
+        string $expectedPreviewKey = ''
+    ): array {
+        return $this->invoiceService->issuePackageBalanceRun(
+            $amountMode,
+            $fixedAmount,
+            $targetClass,
+            $deptId,
+            $techId,
+            $dueDate,
+            $userId,
+            $userEmail,
+            $institution,
+            $smsSettings,
+            $expectedPreviewKey
+        );
+    }
+
+    public function getScheduledBillingRunPreview(string $billingMonth, string $targetClass = 'All', ?int $deptId = null, ?int $techId = null, string $runType = 'monthly_installments', ?int $studentId = null): array {
+        return $this->invoiceService->getScheduledBillingRunPreview($billingMonth, $targetClass, $deptId, $techId, $runType, $studentId);
+    }
+
+    public function issueScheduledBillingRun(
+        string $billingMonth,
+        string $targetClass,
+        ?int $deptId,
+        ?int $techId,
+        int $userId,
+        string $userEmail,
+        array $institution = [],
+        ?array $smsSettings = null,
+        bool $notifyEmail = false,
+        bool $notifyPhone = false,
+        string $expectedPreviewKey = '',
+        string $runType = 'monthly_installments',
+        ?int $studentId = null
+    ): array {
+        return $this->invoiceService->issueScheduledBillingRun(
+            $billingMonth,
+            $targetClass,
+            $deptId,
+            $techId,
+            $userId,
+            $userEmail,
+            $institution,
+            $smsSettings,
+            $notifyEmail,
+            $notifyPhone,
+            $expectedPreviewKey,
+            $runType,
+            $studentId
+        );
     }
 
     /**
      * Bulk generate fee invoices for students matching criteria
      */
-    public function bulkGenerateInvoices(string $billingMode, ?int $feePlanId, ?int $structureId, float $customAmount, string $targetClass, ?int $deptId, ?int $techId, string $dueDate, int $userId, string $userEmail, array $institution, ?array $smsSettings): array {
-        return $this->invoiceService->bulkGenerateInvoices($billingMode, $feePlanId, $structureId, $customAmount, $targetClass, $deptId, $techId, $dueDate, $userId, $userEmail, $institution, $smsSettings);
+    public function bulkGenerateInvoices(string $billingMode, ?int $feePlanId, ?int $structureId, float $customAmount, string $targetClass, ?int $deptId, ?int $techId, string $dueDate, int $userId, string $userEmail, array $institution, ?array $smsSettings, string $expectedPreviewKey = ''): array {
+        return $this->invoiceService->bulkGenerateInvoices($billingMode, $feePlanId, $structureId, $customAmount, $targetClass, $deptId, $techId, $dueDate, $userId, $userEmail, $institution, $smsSettings, $expectedPreviewKey);
     }
 
     /**
@@ -1379,15 +1488,15 @@ class FeeService {
     /**
      * Resend Invoice Email Notification
      */
-    public function resendInvoiceEmail(int $id, array $institution): array {
-        return $this->invoiceService->resendInvoiceEmail($id, $institution);
+    public function resendInvoiceEmail(int $id, array $institution, int $actorUserId, string $actorEmail): array {
+        return $this->invoiceService->resendInvoiceEmail($id, $institution, $actorUserId, $actorEmail);
     }
 
     /**
      * Resend Invoice SMS Notification
      */
-    public function resendInvoiceSMS(int $id, array $institution, ?array $smsSettings): array {
-        return $this->invoiceService->resendInvoiceSMS($id, $institution, $smsSettings);
+    public function resendInvoiceSMS(int $id, array $institution, ?array $smsSettings, int $actorUserId, string $actorEmail): array {
+        return $this->invoiceService->resendInvoiceSMS($id, $institution, $smsSettings, $actorUserId, $actorEmail);
     }
 
     /**
@@ -1407,8 +1516,16 @@ class FeeService {
     /**
      * Split an Unpaid Invoice into Multiple Installment Invoices
      */
-    public function splitInvoice(int $id, int $parts, array $dueDates, string $userEmail, bool $hasActiveTransaction = false): array {
-        return $this->invoiceService->splitInvoice($id, $parts, $dueDates, $userEmail, $hasActiveTransaction);
+    public function splitInvoice(int $id, int $parts, array $dueDates, string $userEmail, bool $hasActiveTransaction = false, ?array $partAmounts = null): array {
+        return $this->invoiceService->splitInvoice($id, $parts, $dueDates, $userEmail, $hasActiveTransaction, $partAmounts);
+    }
+
+    public function syncOverdueStatuses(): int {
+        return $this->invoiceService->syncOverdueStatuses();
+    }
+
+    public function reschedulePackageInvoices(int $studentId, array $invoiceIds, array $dueDates, string $reason, string $userEmail): array {
+        return $this->invoiceService->reschedulePackageInvoices($studentId, $invoiceIds, $dueDates, $reason, $userEmail);
     }
 
     /**
@@ -1428,8 +1545,8 @@ class FeeService {
     /**
      * Export Filtered Invoices directly to CSV
      */
-    public function exportInvoicesCsv(array $filters): void {
-        $this->invoiceService->exportInvoicesCsv($filters);
+    public function exportInvoicesCsv(array $filters, ?callable $onPrepared = null): void {
+        $this->invoiceService->exportInvoicesCsv($filters, $onPrepared);
     }
 
     /**

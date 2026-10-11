@@ -754,6 +754,12 @@ CREATE TABLE `fee_concession_policies` (
   `name` varchar(150) NOT NULL,
   `discount_type` enum('fixed','percent') NOT NULL DEFAULT 'fixed',
   `discount_value` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `discount_scope` enum('package','tuition') NOT NULL DEFAULT 'package',
+  `payment_condition` enum('none','lump_sum') NOT NULL DEFAULT 'none',
+  `academic_year_no` tinyint(3) unsigned DEFAULT NULL,
+  `session_id` int(11) DEFAULT NULL,
+  `effective_from` date DEFAULT NULL,
+  `effective_to` date DEFAULT NULL,
   `reason` varchar(255) NOT NULL,
   `is_active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -773,6 +779,7 @@ CREATE TABLE `fee_exemptions` (
   `student_id` int(11) NOT NULL,
   `admission_id` int(11) NOT NULL,
   `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  `active_request_key` varchar(100) GENERATED ALWAYS AS (case when `status` = 'pending' then concat(`institution_id`,'_',`student_id`,'_',`session_id`) else NULL end) STORED,
   `requested_concession_type` enum('Quarter','Half','Full','Exempted') NOT NULL DEFAULT 'Exempted',
   `reason` varchar(500) NOT NULL,
   `authority_reference` varchar(150) NOT NULL,
@@ -787,7 +794,7 @@ CREATE TABLE `fee_exemptions` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uq_fee_exemption_student_session` (`institution_id`,`student_id`,`session_id`),
+  UNIQUE KEY `uq_fee_exemption_active_request` (`active_request_key`),
   KEY `idx_fee_exemption_queue` (`institution_id`,`status`,`requested_at`),
   KEY `idx_fee_exemption_admission` (`institution_id`,`admission_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -834,6 +841,9 @@ CREATE TABLE `fee_invoices` (
   `academic_year_no` tinyint(3) unsigned DEFAULT NULL,
   `title` varchar(255) NOT NULL,
   `due_date` date NOT NULL,
+  `issued_at` datetime DEFAULT NULL,
+  `issued_by` int(11) DEFAULT NULL,
+  `billing_run_key` varchar(64) DEFAULT NULL,
   `total_amount` decimal(10,2) NOT NULL,
   `discount_amount` decimal(10,2) DEFAULT 0.00,
   `discount_reason` varchar(255) DEFAULT NULL,
@@ -978,6 +988,7 @@ CREATE TABLE `fee_plan_items` (
 CREATE TABLE `fee_structures` (
   `id` int(11) NOT NULL,
   `institution_id` int(11) NOT NULL,
+  `fee_head_id` int(11) DEFAULT NULL,
   `class_name` varchar(50) DEFAULT NULL,
   `department_id` int(11) DEFAULT NULL,
   `technology_id` int(11) DEFAULT NULL,
@@ -1024,6 +1035,7 @@ CREATE TABLE `fee_invoice_items` (
   `institution_id` int(11) NOT NULL,
   `invoice_id` int(11) NOT NULL,
   `fee_plan_item_id` int(11) DEFAULT NULL,
+  `fee_head_id` int(11) DEFAULT NULL,
   `fee_head_code` varchar(50) DEFAULT NULL,
   `fee_head_title` varchar(255) NOT NULL,
   `category_type` enum('tuition_academic','other_auxiliary','sbte_board') NOT NULL DEFAULT 'tuition_academic',
@@ -1113,6 +1125,11 @@ CREATE TABLE `global_attendance_settings` (
   `admission_collect_shift_transfer_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `provisional_admission_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `provisional_seat_hold_hours` int(10) unsigned NOT NULL DEFAULT 72,
+  `billing_cycle_start_month` tinyint(3) unsigned NOT NULL DEFAULT 7,
+  `billing_final_settlement_month` tinyint(3) unsigned NOT NULL DEFAULT 4,
+  `billing_default_due_days` smallint(5) unsigned NOT NULL DEFAULT 15,
+  `billing_final_settlement_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `billing_catch_up_policy` varchar(32) NOT NULL DEFAULT 'one_current_charge',
   `smsgate_username` varchar(100) DEFAULT NULL,
   `smsgate_password` text DEFAULT NULL,
   `smsgate_local_ip` varchar(50) DEFAULT NULL,
@@ -2986,13 +3003,20 @@ CREATE TABLE `student_fee_plan_assignments` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `institution_id` int(11) NOT NULL,
   `session_id` int(11) DEFAULT NULL,
+  `admission_id` int(11) DEFAULT NULL,
   `student_id` int(11) NOT NULL,
   `fee_plan_id` int(11) NOT NULL,
+  `financial_purpose` enum('admission','tuition','other') NOT NULL DEFAULT 'other',
   `billing_mode` varchar(20) NOT NULL DEFAULT 'annual',
   `installment_count` tinyint(3) unsigned DEFAULT NULL,
+  `first_installment_amount` decimal(12,2) DEFAULT NULL,
+  `recurring_amount` decimal(12,2) DEFAULT NULL,
+  `interval_months` tinyint(3) unsigned NOT NULL DEFAULT 1,
   `academic_year_no` tinyint(3) unsigned DEFAULT NULL,
   `start_date` date DEFAULT NULL,
   `first_due_date` date DEFAULT NULL,
+  `promise_due_date` date DEFAULT NULL,
+  `arrangement_notes` varchar(500) DEFAULT NULL,
   `status` varchar(20) NOT NULL DEFAULT 'active',
   `active_unique_key` varchar(100) GENERATED ALWAYS AS (if(`status` = 'active',concat(`institution_id`,'_',`student_id`,'_',`fee_plan_id`),NULL)) STORED,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -3508,9 +3532,10 @@ ALTER TABLE `expense_items`
 --
 ALTER TABLE `fee_concession_policies`
   ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `uk_fee_concession_policy_plan` (`institution_id`,`fee_plan_id`),
+  ADD UNIQUE KEY `uk_fee_concession_policy_name` (`institution_id`,`fee_plan_id`,`name`),
   ADD KEY `idx_fee_concession_policy_plan` (`fee_plan_id`),
-  ADD KEY `idx_fee_concession_policy_active` (`institution_id`,`is_active`);
+  ADD KEY `idx_fee_concession_policy_active` (`institution_id`,`is_active`),
+  ADD KEY `idx_fee_discount_policy_session` (`institution_id`,`session_id`,`is_active`,`effective_from`,`effective_to`);
 
 --
 -- Indexes for table `fee_invoices`
@@ -3530,6 +3555,7 @@ ALTER TABLE `fee_invoices`
   ADD KEY `idx_fi_inst_sess_id` (`institution_id`,`session_id`,`id`),
   ADD KEY `idx_fi_inst_sess_status_id` (`institution_id`,`session_id`,`status`,`id`),
   ADD KEY `idx_fi_installment_group` (`institution_id`,`installment_group_id`,`installment_no`),
+  ADD KEY `idx_fee_invoice_billing_run` (`institution_id`,`billing_run_key`),
   ADD KEY `idx_fi_dashboard_created` (`institution_id`,`created_at`);
 
 ALTER TABLE `fee_legacy_year_balances`
@@ -3589,7 +3615,9 @@ ALTER TABLE `fee_plan_items`
 --
 ALTER TABLE `fee_structures`
   ADD PRIMARY KEY (`id`),
-  ADD KEY `institution_id` (`institution_id`);
+  ADD KEY `institution_id` (`institution_id`),
+  ADD KEY `idx_fee_structures_fee_head` (`institution_id`,`fee_head_id`),
+  ADD KEY `idx_fee_structures_fee_head_id` (`fee_head_id`);
 
 --
 -- Indexes for table `fee_heads`
@@ -3610,7 +3638,9 @@ ALTER TABLE `fee_invoice_items`
   ADD KEY `idx_inst_category` (`institution_id`, `category_type`),
   ADD KEY `idx_inst_head_title` (`institution_id`, `fee_head_title`),
   ADD KEY `idx_invoice_id` (`invoice_id`),
-  ADD KEY `idx_fee_plan_item_id` (`fee_plan_item_id`);
+  ADD KEY `idx_fee_plan_item_id` (`fee_plan_item_id`),
+  ADD KEY `idx_fee_invoice_items_fee_head` (`institution_id`,`fee_head_id`),
+  ADD KEY `idx_fee_invoice_items_fee_head_id` (`fee_head_id`);
 
 --
 -- Indexes for table `global_attendance`
@@ -4129,7 +4159,8 @@ ALTER TABLE `student_promotion_history`
   ADD PRIMARY KEY (`id`),
   ADD KEY `institution_id` (`institution_id`),
   ADD KEY `student_id` (`student_id`),
-  ADD KEY `idx_sph_inst_tech` (`institution_id`,`technology_id`);
+  ADD KEY `idx_sph_inst_tech` (`institution_id`,`technology_id`),
+  ADD KEY `idx_sph_inst_student_action_date` (`institution_id`,`student_id`,`action_type`,`promotion_date`);
 
 --
 -- Indexes for table `subjects`
@@ -4967,7 +4998,8 @@ ALTER TABLE `fee_plan_items`
 -- Constraints for table `fee_structures`
 --
 ALTER TABLE `fee_structures`
-  ADD CONSTRAINT `fee_structures_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE;
+  ADD CONSTRAINT `fee_structures_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_fee_structures_fee_head` FOREIGN KEY (`fee_head_id`) REFERENCES `fee_heads` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `fee_heads`
@@ -4980,7 +5012,8 @@ ALTER TABLE `fee_heads`
 --
 ALTER TABLE `fee_invoice_items`
   ADD CONSTRAINT `fee_invoice_items_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
-  ADD CONSTRAINT `fee_invoice_items_ibfk_2` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE CASCADE;
+  ADD CONSTRAINT `fee_invoice_items_ibfk_2` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_fee_invoice_items_fee_head` FOREIGN KEY (`fee_head_id`) REFERENCES `fee_heads` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `grading_categories`
@@ -5200,6 +5233,7 @@ CREATE TABLE IF NOT EXISTS `student_admissions` (
   UNIQUE KEY `uq_sa_inst_provisional_ref` (`institution_id`, `provisional_reference`),
   INDEX `idx_student` (`student_id`),
   INDEX `idx_sa_student_session_status` (`institution_id`, `student_id`, `academic_session_id`, `status`, `id`),
+  INDEX `idx_sa_inst_status_tech_session_student` (`institution_id`,`status`,`technology_id`,`academic_session_id`,`student_id`),
   INDEX `idx_session` (`academic_session_id`),
   INDEX `idx_status` (`status`),
   INDEX `idx_tech` (`technology_id`),
@@ -5210,6 +5244,9 @@ CREATE TABLE IF NOT EXISTS `student_admissions` (
   CONSTRAINT `fk_sa_session` FOREIGN KEY (`academic_session_id`) REFERENCES `academic_sessions` (`id`),
   CONSTRAINT `fk_sa_academic_class` FOREIGN KEY (`institution_id`, `academic_class_id`) REFERENCES `academic_classes` (`institution_id`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+ALTER TABLE `student_fee_plan_assignments`
+  ADD CONSTRAINT `fk_sfpa_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT;
 
 -- --------------------------------------------------------
 -- Table structure for table `student_admission_status_history`
@@ -5246,6 +5283,7 @@ CREATE TABLE IF NOT EXISTS `student_admission_status_history` (
   INDEX `idx_student` (`student_id`),
   INDEX `idx_action` (`action_type`),
   INDEX `idx_effective_date` (`effective_date`),
+  INDEX `idx_sash_inst_action_date_student` (`institution_id`,`action_type`,`effective_date`,`student_id`),
   CONSTRAINT `fk_sash_inst_student` FOREIGN KEY (`institution_id`, `student_id`) REFERENCES `students` (`institution_id`, `id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_sash_admission` FOREIGN KEY (`admission_id`) REFERENCES `student_admissions` (`id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

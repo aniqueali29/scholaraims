@@ -17,9 +17,14 @@
                 <i class="fas fa-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted csv-search-icon"></i>
                 <input type="text" class="csv-search-input" id="csvSearchInput" placeholder="Quick search in table rows...">
             </div>
-            <span class="badge bg-light text-secondary border px-3 py-2 fw-semibold csv-badge-count" id="csvVisibleRowCount">
-                <?= count($rows) ?> records
+            <span class="badge bg-light text-secondary border px-3 py-2 fw-semibold csv-badge-count" id="csvVisibleRowCount" data-record-label="<?= htmlspecialchars((string)($record_label ?? 'records'), ENT_QUOTES, 'UTF-8') ?>">
+                <?= count($rows) ?> <?= htmlspecialchars((string)($record_label ?? 'records'), ENT_QUOTES, 'UTF-8') ?>
             </span>
+            <?php if (!empty($record_context)): ?>
+                <span class="badge bg-light text-secondary border px-3 py-2 fw-semibold csv-badge-count" id="csvRecordContext">
+                    <?= htmlspecialchars((string)$record_context, ENT_QUOTES, 'UTF-8') ?>
+                </span>
+            <?php endif; ?>
             <span class="badge bg-light text-secondary border px-3 py-2 fw-semibold csv-badge-count">
                 <?= count($columns) ?> columns
             </span>
@@ -52,7 +57,7 @@
                     <tr>
                         <td colspan="<?= count($columns) ?>" class="text-center py-5 text-muted">
                             <i class="fas fa-table fa-2x mb-2 d-block opacity-25"></i>
-                            No dataset records found to display.
+                            <?= htmlspecialchars((string)($empty_message ?? 'No dataset records found to display.'), ENT_QUOTES, 'UTF-8') ?>
                         </td>
                     </tr>
                 <?php else: ?>

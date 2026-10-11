@@ -103,6 +103,26 @@ final class FeeExemptionService {
     private ?array $cachedEligibleApproverIds = null;
     private ?array $cachedEligiblePendingAssigneeIds = null;
 
+    private function concessionInvoiceEligibility(array $invoice, string $concessionType): array {
+        $gross = round((float)($invoice['total_amount'] ?? 0) + (float)($invoice['discount_amount'] ?? 0), 2);
+        $isTuition = strtolower((string)($invoice['plan_type'] ?? '')) === 'tuition'
+            || str_contains(strtolower((string)($invoice['title'] ?? '')), 'tuition');
+        $targeted = $concessionType === 'Exempted' || $isTuition;
+        $hasPayment = (float)($invoice['paid_amount'] ?? 0) > 0
+            || (int)($invoice['payment_count'] ?? 0) > 0
+            || in_array((string)($invoice['status'] ?? ''), ['paid', 'partial'], true);
+        $hasLateFee = (int)($invoice['late_fee_applied'] ?? 0) === 1
+            || (float)($invoice['late_fee_amount'] ?? 0) > 0;
+
+        return [
+            'gross' => $gross,
+            'targeted' => $targeted,
+            'has_payment' => $hasPayment,
+            'has_late_fee' => $hasLateFee,
+            'eligible' => $targeted && !$hasPayment && !$hasLateFee && $gross > 0,
+        ];
+    }
+
     /**
      * Resolves all eligible approver user IDs for the current institution.
      */
@@ -301,6 +321,49 @@ final class FeeExemptionService {
             $scope->close();
             if (!$valid) throw new DomainException('The admission does not belong to this institution and session.');
 
+            $discountPolicy = $this->conn->prepare("SELECT id
+                FROM student_fee_plan_assignments
+                WHERE institution_id = ? AND session_id = ? AND admission_id = ? AND student_id = ?
+                  AND status = 'active' AND discount_policy_id IS NOT NULL
+                  AND " . ($concessionType === 'Exempted'
+                    ? "financial_purpose IN ('admission','tuition')"
+                    : "financial_purpose = 'tuition'") . "
+                ORDER BY id
+                LIMIT 1 FOR UPDATE");
+            if (!$discountPolicy) throw new RuntimeException('Unable to verify payment discount eligibility.');
+            $discountPolicy->bind_param('iiii', $this->institutionId, $sessionId, $admissionId, $studentId);
+            $discountPolicy->execute();
+            $hasPaymentDiscount = (bool)$discountPolicy->get_result()->fetch_assoc();
+            $discountPolicy->close();
+            if ($hasPaymentDiscount) {
+                throw new DomainException('This fee contract already has a payment discount. Remove it through the controlled finance adjustment workflow before requesting a concession.');
+            }
+
+            $paymentActivity = $this->conn->prepare("SELECT i.id, i.title, i.total_amount, i.discount_amount,
+                    i.paid_amount, i.status, i.late_fee_applied, i.late_fee_amount, fp.plan_type,
+                    (SELECT COUNT(*) FROM fee_payments p
+                       WHERE p.invoice_id = i.id AND p.institution_id = i.institution_id) AS payment_count
+                FROM fee_invoices i
+                LEFT JOIN fee_plans fp ON fp.id = i.fee_plan_id AND fp.institution_id = i.institution_id
+                WHERE i.institution_id = ? AND i.student_id = ? AND i.session_id = ? AND i.status <> 'cancelled'
+                ORDER BY i.id FOR UPDATE");
+            if (!$paymentActivity) throw new RuntimeException('Unable to verify existing payment activity.');
+            $paymentActivity->bind_param('iii', $this->institutionId, $studentId, $sessionId);
+            $paymentActivity->execute();
+            $scopeInvoices = $paymentActivity->get_result()->fetch_all(MYSQLI_ASSOC);
+            $paymentActivity->close();
+            $hasTargetPaymentActivity = false;
+            foreach ($scopeInvoices as $scopeInvoice) {
+                $eligibility = $this->concessionInvoiceEligibility($scopeInvoice, $concessionType);
+                if ($eligibility['targeted'] && $eligibility['has_payment']) {
+                    $hasTargetPaymentActivity = true;
+                    break;
+                }
+            }
+            if ($hasTargetPaymentActivity) {
+                throw new DomainException('A concession request cannot be opened after payment activity. Use the refund or credit workflow.');
+            }
+
             $insert = $this->conn->prepare("INSERT INTO fee_exemptions
                 (institution_id, session_id, student_id, admission_id, requested_concession_type, reason, authority_reference, external_reference, requested_by_user_id)
                 VALUES (?, ?, ?, ?, ?, ?, '', ?, ?)");
@@ -311,7 +374,7 @@ final class FeeExemptionService {
                 $duplicate = $insert->errno === 1062;
                 $message = $insert->error;
                 $insert->close();
-                if ($duplicate) throw new DomainException('A concession request already exists for this student and session.');
+                if ($duplicate) throw new DomainException('A pending concession request already exists for this student and session.');
                 throw new RuntimeException('Unable to save concession request: ' . $message);
             }
             $requestId = (int)$this->conn->insert_id;
@@ -720,20 +783,15 @@ final class FeeExemptionService {
         $rate = match ((string)$request['requested_concession_type']) {
             'Quarter' => 0.25,
             'Half' => 0.50,
-            'Full' => 0.75,
+            'Full' => 1.0,
             'Exempted' => 1.0,
             default => 0.0,
         };
         $summary = ['gross_amount' => 0.0, 'requested_discount' => 0.0, 'projected_payable' => 0.0, 'paid_amount' => 0.0];
         foreach ($invoices as &$invoice) {
-            $gross = round((float)$invoice['total_amount'] + (float)$invoice['discount_amount'], 2);
-            $isTuition = strtolower((string)($invoice['plan_type'] ?? '')) === 'tuition'
-                || str_contains(strtolower((string)$invoice['title']), 'tuition');
-            $eligible = (float)$invoice['paid_amount'] <= 0
-                && (int)$invoice['payment_count'] === 0
-                && (int)$invoice['late_fee_applied'] === 0
-                && (float)$invoice['late_fee_amount'] <= 0
-                && ((string)$request['requested_concession_type'] === 'Exempted' || $isTuition);
+            $eligibility = $this->concessionInvoiceEligibility($invoice, (string)$request['requested_concession_type']);
+            $gross = $eligibility['gross'];
+            $eligible = $eligibility['eligible'];
             $requestedDiscount = $eligible ? round($gross * $rate, 2) : 0.0;
             $invoice['gross_amount'] = $gross;
             $invoice['eligible'] = $eligible;
@@ -824,7 +882,10 @@ final class FeeExemptionService {
                 $closeStmt = $this->conn->prepare($closeSql);
                 if (!$closeStmt) throw new RuntimeException('Unable to prepare closing removed assignees.');
                 $closeStmt->bind_param('ii', $exemptionId, $this->institutionId);
-                $closeStmt->execute();
+                if (!$closeStmt->execute() || $closeStmt->affected_rows !== count($toCloseIds)) {
+                    $closeStmt->close();
+                    throw new RuntimeException('One or more removed approver assignments could not be closed.');
+                }
                 $closeStmt->close();
             }
 
@@ -861,7 +922,7 @@ final class FeeExemptionService {
                     'previous_assignee_count' => count($existingAssignees),
                 ]);
 
-            $this->conn->commit();
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit concession approver assignments.');
             $this->cachedEligibleApproverIds = null;
             return [
                 'status' => 'success',
@@ -899,6 +960,21 @@ final class FeeExemptionService {
         $denial = null;
         $this->conn->begin_transaction();
         try {
+            $scopeStmt = $this->conn->prepare('SELECT admission_id, student_id, session_id FROM fee_exemptions WHERE id = ? AND institution_id = ? LIMIT 1');
+            if (!$scopeStmt) throw new RuntimeException('Unable to verify concession scope.');
+            $scopeStmt->bind_param('ii', $exemptionId, $this->institutionId);
+            $scopeStmt->execute();
+            $decisionScope = $scopeStmt->get_result()->fetch_assoc();
+            $scopeStmt->close();
+            if (!$decisionScope) throw new DomainException('Concession request not found.');
+            $admissionLock = $this->conn->prepare('SELECT id FROM student_admissions WHERE id = ? AND institution_id = ? AND student_id = ? AND academic_session_id = ? FOR UPDATE');
+            if (!$admissionLock) throw new RuntimeException('Unable to lock the concession admission scope.');
+            $admissionLock->bind_param('iiii', $decisionScope['admission_id'], $this->institutionId, $decisionScope['student_id'], $decisionScope['session_id']);
+            $admissionLock->execute();
+            $lockedAdmission = (bool)$admissionLock->get_result()->fetch_assoc();
+            $admissionLock->close();
+            if (!$lockedAdmission) throw new DomainException('The concession admission scope is no longer valid.');
+
             $stmt = $this->conn->prepare("SELECT fe.*, s.name AS student_name FROM fee_exemptions fe
                 INNER JOIN students s ON s.id = fe.student_id AND s.institution_id = fe.institution_id
                 WHERE fe.id = ? AND fe.institution_id = ? FOR UPDATE");
@@ -972,29 +1048,54 @@ final class FeeExemptionService {
             if (!$completeStmt) throw new RuntimeException('Unable to prepare assignee completion.');
             $myAssignmentId = (int)$myAssignment['id'];
             $completeStmt->bind_param('ii', $myAssignmentId, $this->institutionId);
-            $completeStmt->execute();
+            if (!$completeStmt->execute() || $completeStmt->affected_rows !== 1) {
+                $completeStmt->close();
+                throw new RuntimeException('The approver assignment changed before the decision was saved.');
+            }
             $completeStmt->close();
 
             $closeOthersStmt = $this->conn->prepare("UPDATE fee_exemption_assignees SET assignment_status = 'closed', closure_reason = 'peer_decided', completed_at = NOW() WHERE exemption_id = ? AND institution_id = ? AND id <> ? AND assignment_status = 'pending'");
             if (!$closeOthersStmt) throw new RuntimeException('Unable to prepare peer assignee closure.');
             $closeOthersStmt->bind_param('iii', $exemptionId, $this->institutionId, $myAssignmentId);
-            $closeOthersStmt->execute();
+            if (!$closeOthersStmt->execute()) {
+                $error = $closeOthersStmt->error;
+                $closeOthersStmt->close();
+                throw new RuntimeException('Unable to close peer approver assignments. ' . $error);
+            }
             $closeOthersStmt->close();
 
             $actorId = $actorUserId > 0 ? $actorUserId : null;
             if ($decision === 'rejected') {
                 $update = $this->conn->prepare("UPDATE fee_exemptions SET status = 'rejected', rejected_by_user_id = ?, rejection_reason = ?, rejected_at = NOW() WHERE id = ? AND institution_id = ? AND status = 'pending'");
                 $update->bind_param('isii', $actorId, $rejectionReason, $exemptionId, $this->institutionId);
-                $update->execute();
-                if ($update->affected_rows !== 1) throw new RuntimeException('The exemption request changed while it was being rejected.');
+                if (!$update->execute() || $update->affected_rows !== 1) throw new RuntimeException('The exemption request changed while it was being rejected.');
                 $update->close();
                 $this->recordAudit('FEE_EXEMPTION_REJECTED', $exemptionId, $studentId, $actorUserId, $actorEmail,
                     'Fee concession request rejected by an authorized user.', [
                         'requested_concession_type' => (string)$request['requested_concession_type'],
                         'rejection_reason' => $rejectionReason,
                     ]);
-                $this->conn->commit();
+                if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the concession rejection.');
                 return ['status' => 'success', 'message' => 'Fee concession request rejected.'];
+            }
+
+            $concessionType = (string)$request['requested_concession_type'];
+            $discountPolicy = $this->conn->prepare("SELECT id
+                FROM student_fee_plan_assignments
+                WHERE institution_id = ? AND session_id = ? AND admission_id = ? AND student_id = ?
+                  AND status = 'active' AND discount_policy_id IS NOT NULL
+                  AND " . ($concessionType === 'Exempted'
+                    ? "financial_purpose IN ('admission','tuition')"
+                    : "financial_purpose = 'tuition'") . "
+                ORDER BY id
+                LIMIT 1 FOR UPDATE");
+            if (!$discountPolicy) throw new RuntimeException('Unable to verify payment discount eligibility.');
+            $discountPolicy->bind_param('iiii', $this->institutionId, $request['session_id'], $request['admission_id'], $studentId);
+            $discountPolicy->execute();
+            $hasPaymentDiscount = (bool)$discountPolicy->get_result()->fetch_assoc();
+            $discountPolicy->close();
+            if ($hasPaymentDiscount) {
+                throw new DomainException('This concession cannot be approved because the fee contract has a payment discount. Remove it through the controlled finance adjustment workflow first.');
             }
 
             $invoiceStmt = $this->conn->prepare("SELECT i.id, i.title, i.total_amount, i.discount_amount, i.paid_amount, i.status,
@@ -1014,42 +1115,62 @@ final class FeeExemptionService {
 
             $invoiceIds = [];
             $discountTotal = 0.0;
-            $concessionType = (string)$request['requested_concession_type'];
             $discountRate = match ($concessionType) {
                 'Quarter' => 0.25,
                 'Half' => 0.50,
-                'Full' => 0.75,
+                'Full' => 1.0,
                 'Exempted' => 1.0,
                 default => throw new DomainException('The requested concession type is invalid.'),
             };
             $concessionService = new FeeConcessionService($this->conn, $this->institutionId);
             foreach ($invoices as $invoice) {
-                if ((float)$invoice['paid_amount'] > 0 || (int)$invoice['payment_count'] > 0 || in_array($invoice['status'], ['paid', 'partial'], true)) {
+                $eligibility = $this->concessionInvoiceEligibility($invoice, $concessionType);
+                if (!$eligibility['targeted']) continue;
+                if ($eligibility['has_payment']) {
                     throw new DomainException('Concession cannot be approved because at least one invoice has payment activity. Use the refund or credit workflow.');
                 }
-                if ((int)$invoice['late_fee_applied'] === 1 || (float)$invoice['late_fee_amount'] > 0) {
+                if ($eligibility['has_late_fee']) {
                     throw new DomainException('Concession cannot be approved while a late fee is applied. Remove it through the authorized finance workflow first.');
                 }
-                $isTuition = strtolower((string)($invoice['plan_type'] ?? '')) === 'tuition'
-                    || str_contains(strtolower((string)$invoice['title']), 'tuition');
-                if ($concessionType !== 'Exempted' && !$isTuition) continue;
-                $gross = round((float)$invoice['total_amount'] + (float)$invoice['discount_amount'], 2);
+                $gross = $eligibility['gross'];
                 if ($gross <= 0) continue;
                 $invoiceId = (int)$invoice['id'];
                 $discount = round($gross * $discountRate, 2);
                 $net = round(max(0.0, $gross - $discount), 2);
                 $reason = $concessionType . ': ' . $request['reason'] . ' [Request: ' . $request['authority_reference'] . ']';
                 if (!empty($request['external_reference'])) $reason .= ' [Office order: ' . $request['external_reference'] . ']';
-                $invoiceStatus = $concessionType === 'Exempted' ? 'exempted' : 'unpaid';
+                $invoiceStatus = $net <= 0.009 ? 'exempted' : 'unpaid';
                 $invoiceUpdate = $this->conn->prepare("UPDATE fee_invoices SET total_amount = ?, discount_amount = ?, discount_reason = ?, status = ? WHERE id = ? AND institution_id = ?");
                 $invoiceUpdate->bind_param('ddssii', $net, $discount, $reason, $invoiceStatus, $invoiceId, $this->institutionId);
-                $invoiceUpdate->execute();
+                if (!$invoiceUpdate->execute() || $invoiceUpdate->affected_rows !== 1) {
+                    $error = $invoiceUpdate->error;
+                    $invoiceUpdate->close();
+                    throw new RuntimeException('Unable to apply the approved concession to an invoice. ' . $error);
+                }
                 $invoiceUpdate->close();
                 $concessionService->allocateInvoiceDiscountToItems($invoiceId, $discount);
                 $invoiceIds[] = $invoiceId;
                 $discountTotal += $discount;
             }
             if (!$invoiceIds) throw new DomainException('No eligible unpaid invoice amount remains for this concession.');
+
+            $assignmentPurposeSql = $concessionType === 'Exempted'
+                ? "financial_purpose IN ('admission','tuition')"
+                : "financial_purpose = 'tuition'";
+            $assignmentUpdate = $this->conn->prepare("UPDATE student_fee_plan_assignments
+                SET contract_discount_amount = ROUND(contract_gross_amount * ?, 2),
+                    contract_net_amount = GREATEST(0, contract_gross_amount - ROUND(contract_gross_amount * ?, 2))
+                WHERE institution_id = ? AND session_id = ? AND admission_id = ? AND student_id = ?
+                  AND status = 'active' AND contract_gross_amount IS NOT NULL
+                  AND {$assignmentPurposeSql}");
+            if (!$assignmentUpdate) throw new RuntimeException('Unable to prepare the approved concession contract update.');
+            $assignmentUpdate->bind_param('ddiiii', $discountRate, $discountRate, $this->institutionId, $request['session_id'], $request['admission_id'], $studentId);
+            if (!$assignmentUpdate->execute()) {
+                $error = $assignmentUpdate->error;
+                $assignmentUpdate->close();
+                throw new RuntimeException('Unable to apply the approved concession to the student fee contract. ' . $error);
+            }
+            $assignmentUpdate->close();
 
             $admission = $this->conn->prepare("UPDATE student_admissions SET concession_type = ?, updated_by_user_id = ? WHERE id = ? AND institution_id = ?");
             if (!$admission) throw new RuntimeException('Unable to update the approved admission concession.');
@@ -1059,8 +1180,7 @@ final class FeeExemptionService {
 
             $update = $this->conn->prepare("UPDATE fee_exemptions SET status = 'approved', approved_by_user_id = ?, approved_at = NOW() WHERE id = ? AND institution_id = ? AND status = 'pending'");
             $update->bind_param('iii', $actorId, $exemptionId, $this->institutionId);
-            $update->execute();
-            if ($update->affected_rows !== 1) throw new RuntimeException('The exemption request changed while it was being approved.');
+            if (!$update->execute() || $update->affected_rows !== 1) throw new RuntimeException('The exemption request changed while it was being approved.');
             $update->close();
 
             (new AdmissionPaymentGateService($this->conn, $this->institutionId))->reconcile(
@@ -1077,7 +1197,7 @@ final class FeeExemptionService {
                     'request_number' => (string)$request['authority_reference'],
                     'external_reference' => (string)($request['external_reference'] ?? ''),
                 ]);
-            $this->conn->commit();
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the concession approval.');
             return ['status' => 'success', 'message' => $concessionType . ' concession approved and applied.', 'invoice_ids' => $invoiceIds];
         } catch (Throwable $e) {
             $this->conn->rollback();

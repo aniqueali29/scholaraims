@@ -19,19 +19,22 @@ $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 $active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 
-$can_manage_finance = checkPermission('finance') || checkPermission('fee_invoices');
+$can_manage_finance = checkPermission('fee_invoice_view') || checkPermission('fee_invoices');
 $can_view_intake = checkPermission('admission_intake');
-$can_issue_form_voucher = checkPermission('issue_admission_form_voucher') || $can_manage_finance;
-$can_delete_form_voucher = checkPermission('delete_admission_form_voucher') || $can_manage_finance;
+$can_issue_form_voucher = checkPermission('issue_admission_form_voucher') || checkPermission('fee_invoice_issue');
+$can_delete_form_voucher = checkPermission('delete_admission_form_voucher') || checkPermission('fee_invoice_delete');
+$can_cancel_form_voucher = checkPermission('delete_admission_form_voucher') || checkPermission('fee_invoice_adjust');
 $can_collect_admission_fees = checkPermission('admission_collect_fees')
     || checkPermission('admission_lifecycle')
-    || $can_manage_finance;
+    || checkPermission('fee_payment_collect');
 $userRole = strtolower((string)($_SESSION['role'] ?? ''));
 $can_manage_admissions = checkPermission('admission_lifecycle')
     || in_array($userRole, ['admin', 'super_admin'], true);
-$can_revert_paid_vouchers = checkPermission('finance')
-    || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
-if (!$can_view_intake && !$can_manage_finance && !$can_manage_admissions) {
+$can_revert_paid_vouchers = checkPermission('fee_payment_reverse');
+$can_access_page = $can_view_intake || $can_manage_finance || $can_manage_admissions
+    || $can_issue_form_voucher || $can_delete_form_voucher || $can_collect_admission_fees
+    || $can_revert_paid_vouchers;
+if (!$can_access_page) {
     http_response_code(403);
     die('Access Denied.');
 }
@@ -61,8 +64,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = trim((string)($_POST['action'] ?? ''));
         if ($action === 'create_voucher' && !$can_issue_form_voucher) {
             $notice = ['status' => 'error', 'message' => 'Issue Admission Form Voucher permission is required for this action.'];
-        } elseif ($action === 'cancel_voucher' && !$can_manage_finance) {
-            $notice = ['status' => 'error', 'message' => 'Finance permission is required for this form voucher action.'];
+        } elseif ($action === 'cancel_voucher' && !$can_cancel_form_voucher) {
+            $notice = ['status' => 'error', 'message' => 'Voucher adjustment permission is required for this action.'];
         } elseif ($action === 'delete_unpaid_voucher' && !$can_delete_form_voucher) {
             $notice = ['status' => 'error', 'message' => 'Delete Admission Form Voucher permission is required for this action.'];
         } elseif ($action === 'create_voucher') {
@@ -108,11 +111,6 @@ $filters = [
     'date_from' => $_GET['date_from'] ?? '',
     'date_to' => $_GET['date_to'] ?? '',
 ];
-try {
-    $provisionalService->expireStaleReservations($currentUserEmail, (int)($_SESSION['user_id'] ?? 0));
-} catch (Throwable $e) {
-    error_log('Admission Intake reservation expiry sweep failed: ' . $e->getMessage());
-}
 $page = max(1, (int)($_GET['page'] ?? 1));
 $limit = max(10, min(100, (int)($_GET['limit'] ?? 25)));
 $totalRows = $service->count($filters);

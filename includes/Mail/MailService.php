@@ -811,8 +811,10 @@ class MailService
         ], 'ENROLLMENT', 'normal', $context);
     }
 
-    public static function sendFeeInvoice(int $institutionId, string $email, string $studentName, string $invoiceTitle, float $amount, string $dueDate, $invoiceId, ?string $institutionName = null, string $rollNo = 'N/A', ?string $invoiceUrl = null, array $context = []): array
+    public static function sendFeeInvoice(int $institutionId, string $email, string $studentName, string $invoiceTitle, float $amount, string $dueDate, $invoiceId, ?string $institutionName = null, string $rollNo = 'N/A', ?string $invoiceUrl = null, array $context = [], ?float $originalAmount = null, ?float $paidAmount = null): array
     {
+        $originalAmount ??= $amount;
+        $paidAmount ??= max(0, $originalAmount - $amount);
         return self::sendTemplateResult($institutionId, $email, 'fee_invoice', [
             'institution_name' => $institutionName ?: self::institutionName($institutionId),
             'student_name' => $studentName,
@@ -820,6 +822,9 @@ class MailService
             'invoice_id' => $invoiceId,
             'invoice_title' => $invoiceTitle,
             'amount' => 'PKR ' . number_format((float)$amount, 2),
+            'original_amount' => 'PKR ' . number_format($originalAmount, 2),
+            'paid_amount' => 'PKR ' . number_format($paidAmount, 2),
+            'balance_amount' => 'PKR ' . number_format((float)$amount, 2),
             'due_date' => date('F j, Y', strtotime((string)$dueDate)),
             'login_url' => $invoiceUrl ?: self::getAppBaseUrl('auth/login.php'),
         ], 'FINANCE', 'high', $context);
