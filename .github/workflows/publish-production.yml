@@ -44,7 +44,7 @@ jobs:
           mkdir production-snapshot
           unzip -q "$archive" -d production-snapshot
 
-          forbidden='(^|/)(\.env|license_server|tests|playwright|node_modules)(/|$)|(^|/)config/(license\.key|backup_recovery\.key|addon_entitlements)(/|$)'
+          forbidden='(^|/)(\.env|license_server|Plan and Management of the Project|tests|playwright|node_modules)(/|$)|(^|/)config/(license\.key|backup_recovery\.key|addon_entitlements)(/|$)'
           if find production-snapshot -mindepth 1 -printf '%P\n' | grep -E "$forbidden"; then
             echo "A forbidden development or secret path entered the production snapshot."
             exit 1

@@ -68,6 +68,7 @@ $excludedPatterns = [
     '^config\/addon_entitlements\/',
     '^install\/install\.lock',
     '^license_server',
+    '^Plan and Management of the Project(?:\/|$)',
     '^graphify-out',
     '^documentation',
     '^uploads/(?!\\.htaccess$|\\.gitkeep$)',
