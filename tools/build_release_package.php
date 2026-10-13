@@ -57,6 +57,7 @@ if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
 // Exclusion rules (Sensitive files, dev notes, license server, local caches)
 $excludedPatterns = [
     '^\.git',
+    '^\.github',
     '^\.agents',
     '^\.claude',
     '^\.codex',

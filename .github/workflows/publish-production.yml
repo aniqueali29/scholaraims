@@ -1,0 +1,77 @@
+name: Publish production snapshot
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: production-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out ScholarAIMS source
+        uses: actions/checkout@v4
+
+      - name: Validate release configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(php -r 'require "includes/version.php"; echo SA_VERSION;')"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match SA_VERSION v$version."
+            exit 1
+          fi
+
+      - name: Build clean production package
+        run: php tools/build_release_package.php
+
+      - name: Extract and inspect production snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(find dist -maxdepth 1 -type f -name '*-production.zip' -print -quit)"
+          test -n "$archive" || { echo "Production archive was not created."; exit 1; }
+
+          mkdir production-snapshot
+          unzip -q "$archive" -d production-snapshot
+
+          forbidden='(^|/)(\.env|license_server|tests|playwright|node_modules)(/|$)|(^|/)config/(license\.key|backup_recovery\.key|addon_entitlements)(/|$)'
+          if find production-snapshot -mindepth 1 -printf '%P\n' | grep -E "$forbidden"; then
+            echo "A forbidden development or secret path entered the production snapshot."
+            exit 1
+          fi
+
+      - name: Check out production repository
+        uses: actions/checkout@v4
+        with:
+          ref: scholaraims-production
+          path: production-repository
+
+      - name: Publish snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          rsync -a --delete --exclude='.git/' production-snapshot/ production-repository/
+
+          cd production-repository
+          git config user.name "ScholarAIMS Release Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add --all
+
+          if git diff --cached --quiet; then
+            echo "Production repository is already current."
+            exit 0
+          fi
+
+          version="$(php -r 'require "includes/version.php"; echo SA_VERSION;')"
+          git commit -m "Publish ScholarAIMS v$version"
+          git push origin HEAD:scholaraims-production
