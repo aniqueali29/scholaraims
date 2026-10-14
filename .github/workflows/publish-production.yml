@@ -88,3 +88,28 @@ jobs:
           version="$(php -r 'require "includes/version.php"; echo SA_VERSION;')"
           git commit -m "Publish ScholarAIMS v$version"
           git push origin HEAD:scholaraims-production
+
+      - name: Deploy LMS to Hostinger
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_LMS_SSH_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/hostinger_lms
+          chmod 600 ~/.ssh/hostinger_lms
+          ssh-keyscan -p 65002 145.79.25.99 >> ~/.ssh/known_hosts
+
+          rsync -az --delete \
+            --exclude='.env' \
+            --exclude='storage/' \
+            --exclude='uploads/' \
+            --exclude='config/license.key' \
+            --exclude='config/backup_recovery.key' \
+            --exclude='config/addon_entitlements/' \
+            -e 'ssh -i ~/.ssh/hostinger_lms -p 65002' \
+            production-repository/ \
+            u350652960@145.79.25.99:/home/u350652960/domains/jpikhi.edu.pk/public_html/lms/
+
+          ssh -i ~/.ssh/hostinger_lms -p 65002 u350652960@145.79.25.99 \
+            'cd /home/u350652960/domains/jpikhi.edu.pk/public_html/lms && php tools/run_database_migrations.php'
