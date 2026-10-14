@@ -19,7 +19,9 @@
  * 15. Bulk mark-paid applies pending shift transfer.
  * 16. Bulk mark-paid applies pending technology transfer.
  * 17. Database unique guard rejects duplicate pending shift transfer requests.
- * 18. Paid technology transfer remains pending when the target program is full.
+ * 18. A transfer payment rolls back when the target program cannot accept the student.
+ * 19. Pending destination rolls are reserved and cannot be promised twice.
+ * 20. Cross-type pending transfers, inactive admissions, and voucher deletion are blocked.
  */
 
 require_once __DIR__ . '/../connection/db_config.php';
@@ -402,6 +404,53 @@ try {
     $invStmt8->close();
     assert_test(abs($amt8 - 1500.00) < 0.01, "Submitted technology fee ignored; configured fee (1500.00) applied");
 
+    // A pending request owns its destination roll until payment completes or the
+    // request is explicitly resolved; another student cannot receive that promise.
+    $reservedRoll = (string)$resTechUnauth['new_roll_number'];
+    $stReserved = $createStudent($testPrefix . '_RESERVED', 'Morning');
+    $reservedAttempt = $transferService->transferTechnology($stReserved['admission_id'], [
+        'new_technology_id' => $targetTechId,
+        'new_roll_number' => $reservedRoll,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Pending roll reservation collision test',
+    ], $userId);
+    assert_test($reservedAttempt['success'] === false, 'Pending transfer destination roll cannot be assigned twice');
+    assert_test(($reservedAttempt['error'] ?? '') === 'ROLL_COLLISION', 'Pending destination roll is rejected with ROLL_COLLISION');
+
+    $rollPreview = (new RollNumberService($conn, $institutionId))->generateRollNumber([
+        'session_id' => $sessionId,
+        'technology_id' => $targetTechId,
+        'shift' => 'Morning',
+        'admission_type' => 'regular',
+        'class_name' => $className,
+        'section' => $section,
+    ], null, false);
+    assert_test(($rollPreview['roll_no'] ?? '') !== $reservedRoll, 'Automatic roll preview skips rolls reserved by unpaid transfers');
+
+    $crossTypeBefore = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st2['student_id']}")->fetch_row()[0];
+    $crossTypeAttempt = $transferService->transferTechnology($st2['admission_id'], [
+        'new_technology_id' => $targetTechId,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Cross-type pending transfer test',
+    ], $userId);
+    $crossTypeAfter = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st2['student_id']}")->fetch_row()[0];
+    assert_test($crossTypeAttempt['success'] === false && ($crossTypeAttempt['error'] ?? '') === 'PENDING_TRANSFER', 'Technology transfer is blocked while a shift transfer is pending');
+    assert_test($crossTypeBefore === $crossTypeAfter, 'Cross-type pending guard creates no duplicate voucher');
+
+    $invoiceGuardService = new FeeInvoiceService($conn, $institutionId, $sessionId);
+    $deletePending = $invoiceGuardService->deleteInvoice($invId4, $userId, 'dev-test@example.invalid');
+    assert_test(($deletePending['status'] ?? '') === 'error', 'Pending transfer voucher cannot be deleted');
+    assert_test(str_contains((string)($deletePending['message'] ?? ''), 'pending admission transfer'), 'Voucher deletion explains the transfer integrity guard');
+
+    $inactiveStudent = $createStudent($testPrefix . '_INACTIVE', 'Morning');
+    $conn->query("UPDATE student_admissions SET status = 'cancelled' WHERE id = {$inactiveStudent['admission_id']} AND institution_id = $institutionId");
+    $inactiveAttempt = $transferService->transferShift($inactiveStudent['admission_id'], [
+        'new_shift' => 'Evening',
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Inactive admission bypass test',
+    ], $userId);
+    assert_test($inactiveAttempt['success'] === false && ($inactiveAttempt['error'] ?? '') === 'INVALID_STATE', 'Inactive admission cannot enter a transfer workflow');
+
     // -------------------------------------------------------------------------
     // TEST 9: Submitted Technology Fee Ignored (Override-Capable User)
     // -------------------------------------------------------------------------
@@ -608,7 +657,7 @@ try {
     assert_test($bulkTechReqStatus === 'completed', "Bulk-paid technology transfer request marked completed");
 
     // -------------------------------------------------------------------------
-    // TEST 18: Full Target Capacity Blocks Transfer Without Rolling Back Payment
+    // TEST 18: Full Target Capacity Rejects and Rolls Back Payment
     // -------------------------------------------------------------------------
     echo "\n--- TEST 18: Full Target Capacity Blocks Technology Transfer ---\n";
     $fullTechName = $testPrefix . '_FULL';
@@ -632,15 +681,17 @@ try {
     $createdInvoiceIds[] = $blockedInvoiceId;
 
     $blockedPayment = $paymentService->recordPayment($blockedInvoiceId, 1500.00, 'cash', $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution']);
-    assert_test(($blockedPayment['status'] ?? '') === 'success', 'Transfer payment remains recorded when target capacity is full');
+    assert_test(($blockedPayment['status'] ?? '') === 'error', 'Transfer payment is rejected when target capacity is full');
     $blockedStudentTech = (int)$conn->query("SELECT technology_id FROM students WHERE id = {$blockedCandidate['student_id']} AND institution_id = $institutionId")->fetch_assoc()['technology_id'];
     assert_test($blockedStudentTech === $sourceTechnologyId, 'Full target program did not receive the transferring student');
+    $blockedInvoice = $conn->query("SELECT status, paid_amount FROM fee_invoices WHERE id = $blockedInvoiceId AND institution_id = $institutionId")->fetch_assoc();
+    assert_test(($blockedInvoice['status'] ?? '') === 'unpaid' && abs((float)($blockedInvoice['paid_amount'] ?? 0)) < 0.01, 'Rejected transfer payment leaves the voucher unpaid');
+    $blockedPayments = (int)$conn->query("SELECT COUNT(*) FROM fee_payments WHERE invoice_id = $blockedInvoiceId AND institution_id = $institutionId")->fetch_row()[0];
+    assert_test($blockedPayments === 0, 'Rejected transfer payment creates no payment record');
     $blockedRequestStatus = $conn->query("SELECT status FROM student_transfer_requests WHERE invoice_id = $blockedInvoiceId AND institution_id = $institutionId")->fetch_assoc()['status'] ?? '';
-    assert_test($blockedRequestStatus === 'pending_payment', 'Capacity-blocked paid transfer remains pending for operator resolution');
-    $blockedRetry = $transferService->completePaidTransferForInvoice($blockedInvoiceId, $userId, 'dev-test@example.invalid');
-    assert_test(($blockedRetry['status'] ?? '') === 'capacity_blocked', 'Paid transfer retry reports the capacity block explicitly');
+    assert_test($blockedRequestStatus === 'pending_payment', 'Capacity-blocked transfer remains pending without false payment state');
 
-    echo "\n\033[32mALL 18 LIFECYCLE TRANSFER VOUCHER & SECURITY TESTS PASSED!\033[0m\n\n";
+    echo "\n\033[32mALL LIFECYCLE TRANSFER VOUCHER & SECURITY TESTS PASSED!\033[0m\n\n";
 
 } finally {
     // Teardown test artifacts
