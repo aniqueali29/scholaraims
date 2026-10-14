@@ -22,6 +22,9 @@
  * 18. A transfer payment rolls back when the target program cannot accept the student.
  * 19. Pending destination rolls are reserved and cannot be promised twice.
  * 20. Cross-type pending transfers, inactive admissions, and voucher deletion are blocked.
+ * 21. Browser-supplied effective dates are ignored and payment date is authoritative.
+ * 22. Cancelling an unpaid request preserves records and releases its destination roll.
+ * 23. A partially paid transfer request cannot be cancelled.
  */
 
 require_once __DIR__ . '/../connection/db_config.php';
@@ -691,6 +694,101 @@ try {
     $blockedRequestStatus = $conn->query("SELECT status FROM student_transfer_requests WHERE invoice_id = $blockedInvoiceId AND institution_id = $institutionId")->fetch_assoc()['status'] ?? '';
     assert_test($blockedRequestStatus === 'pending_payment', 'Capacity-blocked transfer remains pending without false payment state');
 
+    // -------------------------------------------------------------------------
+    // TEST 21: Payment Date Is the Authoritative Transfer Effective Date
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 21: Payment Date Controls Transfer Effective Date ---\n";
+    $dateCandidate = $createStudent($testPrefix . '_PAYDATE', 'Morning');
+    $dateTransfer = $transferService->transferShift($dateCandidate['admission_id'], [
+        'new_shift' => 'Evening',
+        'effective_date' => '2000-01-01',
+        'reason' => 'Authoritative payment date test',
+    ], $userId);
+    assert_test($dateTransfer['success'] === true && !empty($dateTransfer['invoice_id']), 'Transfer request ignores the browser-supplied effective date');
+    $dateInvoiceId = (int)$dateTransfer['invoice_id'];
+    $createdInvoiceIds[] = $dateInvoiceId;
+    $dateInvoiceTotal = (float)$conn->query("SELECT total_amount FROM fee_invoices WHERE id = $dateInvoiceId AND institution_id = $institutionId")->fetch_row()[0];
+    $requestDateBeforePayment = $conn->query("SELECT effective_date FROM student_transfer_requests WHERE invoice_id = $dateInvoiceId AND institution_id = $institutionId")->fetch_assoc()['effective_date'] ?? '';
+    assert_test($requestDateBeforePayment !== '2000-01-01', 'Forged browser effective date was not stored');
+
+    $authoritativePaymentDate = date('Y-m-d');
+    $datePayment = $paymentService->recordPayment(
+        $dateInvoiceId,
+        $dateInvoiceTotal,
+        'cash',
+        $userId,
+        'dev-test@example.invalid',
+        ['institution_name' => 'DEV_TEST Institution'],
+        $authoritativePaymentDate
+    );
+    assert_test(($datePayment['status'] ?? '') === 'success', 'Transfer voucher payment succeeded');
+    $completedDate = $conn->query("SELECT effective_date FROM student_transfer_requests WHERE invoice_id = $dateInvoiceId AND institution_id = $institutionId")->fetch_assoc()['effective_date'] ?? '';
+    assert_test($completedDate === $authoritativePaymentDate, 'Completed transfer stores the captured payment date as its effective date');
+    $historyDate = $conn->query("SELECT effective_date FROM student_admission_status_history WHERE institution_id = $institutionId AND admission_id = {$dateCandidate['admission_id']} AND action_type = 'transfer_shift' ORDER BY id DESC LIMIT 1")->fetch_assoc()['effective_date'] ?? '';
+    assert_test($historyDate === $authoritativePaymentDate, 'Transfer completion history uses the captured payment date');
+
+    // -------------------------------------------------------------------------
+    // TEST 22: Audited Cancellation Preserves Records and Releases Roll
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 22: Cancel Pending Transfer Without Deletion ---\n";
+    $cancelCandidate = $createStudent($testPrefix . '_CANCEL1', 'Morning');
+    $releasedRoll = $testPrefix . '_RELEASED';
+    $cancelTransfer = $transferService->transferShift($cancelCandidate['admission_id'], [
+        'new_shift' => 'Evening',
+        'new_roll_number' => $releasedRoll,
+        'reason' => 'Cancellation preservation test',
+    ], $userId);
+    assert_test($cancelTransfer['success'] === true && !empty($cancelTransfer['request_id']), 'Cancelable pending transfer request created');
+    $cancelInvoiceId = (int)$cancelTransfer['invoice_id'];
+    $createdInvoiceIds[] = $cancelInvoiceId;
+    $conn->query("UPDATE fee_invoices SET status = 'overdue' WHERE id = $cancelInvoiceId AND institution_id = $institutionId");
+    $overdueShift = $conn->query("SELECT shift FROM student_admissions WHERE id = {$cancelCandidate['admission_id']} AND institution_id = $institutionId")->fetch_assoc()['shift'] ?? '';
+    assert_test($overdueShift === 'Morning', 'Overdue voucher leaves the transfer unapplied');
+
+    $foreignTransferService = new AdmissionTransferService($conn, 99999, $sessionId);
+    $foreignCancel = $foreignTransferService->cancelPendingTransfer((int)$cancelTransfer['request_id'], $userId, 'dev-test@example.invalid', 'Cross-tenant cancellation attempt');
+    assert_test(($foreignCancel['success'] ?? true) === false, 'Cross-tenant transfer cancellation fails closed');
+    $cancelResult = $transferService->cancelPendingTransfer(
+        (int)$cancelTransfer['request_id'],
+        $userId,
+        'dev-test@example.invalid',
+        'Student withdrew the transfer request'
+    );
+    assert_test(($cancelResult['success'] ?? false) === true, 'Unpaid transfer request cancelled successfully: ' . json_encode($cancelResult));
+    $cancelledRecord = $conn->query("SELECT r.status AS request_status, i.status AS invoice_status FROM student_transfer_requests r JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id WHERE r.id = " . (int)$cancelTransfer['request_id'] . " AND r.institution_id = $institutionId")->fetch_assoc();
+    assert_test(($cancelledRecord['request_status'] ?? '') === 'cancelled', 'Transfer request remains stored with cancelled status');
+    assert_test(($cancelledRecord['invoice_status'] ?? '') === 'cancelled', 'Voucher remains stored with cancelled status');
+    $cancelHistory = (int)$conn->query("SELECT COUNT(*) FROM student_admission_status_history WHERE institution_id = $institutionId AND admission_id = {$cancelCandidate['admission_id']} AND action_type = 'cancel_transfer_request'")->fetch_row()[0];
+    assert_test($cancelHistory === 1, 'Cancellation is preserved in admission history');
+
+    $reuseCandidate = $createStudent($testPrefix . '_CANCEL2', 'Morning');
+    $reuseTransfer = $transferService->transferShift($reuseCandidate['admission_id'], [
+        'new_shift' => 'Evening',
+        'new_roll_number' => $releasedRoll,
+        'reason' => 'Released destination roll reuse test',
+    ], $userId);
+    assert_test(($reuseTransfer['success'] ?? false) === true, 'Cancelled request releases its destination roll for a new request');
+    $createdInvoiceIds[] = (int)$reuseTransfer['invoice_id'];
+
+    // -------------------------------------------------------------------------
+    // TEST 23: Partial Payments Block Transfer Cancellation
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 23: Partial Payment Protects Transfer Request ---\n";
+    $partialCandidate = $createStudent($testPrefix . '_PARTIAL', 'Morning');
+    $partialTransfer = $transferService->transferShift($partialCandidate['admission_id'], [
+        'new_shift' => 'Evening',
+        'reason' => 'Partial payment cancellation guard',
+    ], $userId);
+    assert_test($partialTransfer['success'] === true && !empty($partialTransfer['invoice_id']), 'Partial-payment transfer request created');
+    $partialInvoiceId = (int)$partialTransfer['invoice_id'];
+    $createdInvoiceIds[] = $partialInvoiceId;
+    $partialPayment = $paymentService->recordPayment($partialInvoiceId, 500.00, 'cash', $userId, 'dev-test@example.invalid', ['institution_name' => 'DEV_TEST Institution']);
+    assert_test(($partialPayment['status'] ?? '') === 'success', 'Partial transfer voucher payment recorded');
+    $partialCancel = $transferService->cancelPendingTransfer((int)$partialTransfer['request_id'], $userId, 'dev-test@example.invalid', 'Attempt after partial payment');
+    assert_test(($partialCancel['success'] ?? true) === false, 'Partially paid transfer request cannot be cancelled');
+    $partialState = $conn->query("SELECT r.status AS request_status, i.status AS invoice_status FROM student_transfer_requests r JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id WHERE r.id = " . (int)$partialTransfer['request_id'] . " AND r.institution_id = $institutionId")->fetch_assoc();
+    assert_test(($partialState['request_status'] ?? '') === 'pending_payment' && ($partialState['invoice_status'] ?? '') === 'partial', 'Failed cancellation leaves partial voucher and pending request unchanged');
+
     echo "\n\033[32mALL LIFECYCLE TRANSFER VOUCHER & SECURITY TESTS PASSED!\033[0m\n\n";
 
 } finally {
@@ -716,6 +814,7 @@ try {
                 $conn->query("DELETE FROM accounting_vouchers WHERE id IN ($accountingIdList)");
             }
         }
+        $conn->query("DELETE FROM audit_events WHERE institution_id = {$institutionId} AND target_type = 'student_transfer_request' AND target_id IN (SELECT CAST(id AS CHAR) FROM student_transfer_requests WHERE invoice_id IN ($idList))");
         $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN ($idList)");
         $conn->query("DELETE FROM fee_payments WHERE invoice_id IN ($idList)");
         $conn->query("DELETE FROM student_transfer_requests WHERE invoice_id IN ($idList)");

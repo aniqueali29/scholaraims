@@ -80,6 +80,12 @@ class AdmissionTransferService {
         return $parsed !== false && $parsed->format('Y-m-d') === $date;
     }
 
+    private function currentDatabaseDate(): string {
+        $result = $this->conn->query('SELECT CURDATE() AS today_value');
+        $row = $result ? $result->fetch_assoc() : null;
+        return (string)($row['today_value'] ?? date('Y-m-d'));
+    }
+
     /**
      * Resolve user email for audit logs and invoice generation
      */
@@ -307,7 +313,7 @@ class AdmissionTransferService {
         return $row ? $this->decorateTransferRequest($row) : null;
     }
 
-    private function completeShiftTransferRequest(int $requestId, int $userId, string $userEmail): ?array {
+    private function completeShiftTransferRequest(int $requestId, int $userId, string $userEmail, ?string $completionDate = null): ?array {
         $reqStmt = $this->conn->prepare("
             SELECT *
             FROM student_transfer_requests
@@ -329,7 +335,7 @@ class AdmissionTransferService {
         $admissionId = (int)$request['admission_id'];
         $studentId = (int)$request['student_id'];
         $newShift = (string)$request['new_shift'];
-        $effectiveDate = (string)$request['effective_date'];
+        $effectiveDate = $completionDate ?: $this->currentDatabaseDate();
         $reason = (string)($request['reason'] ?? 'Shift Transfer');
         $remarks = (string)($request['remarks'] ?? '');
 
@@ -441,10 +447,10 @@ class AdmissionTransferService {
 
         $done = $this->conn->prepare("
             UPDATE student_transfer_requests
-            SET status = 'completed', completed_by_user_id = ?, completed_at = NOW()
+            SET status = 'completed', effective_date = ?, completed_by_user_id = ?, completed_at = NOW()
             WHERE id = ? AND institution_id = ?
         ");
-        $done->bind_param("iii", $userId, $requestId, $this->institutionId);
+        $done->bind_param("siii", $effectiveDate, $userId, $requestId, $this->institutionId);
         if (!$done->execute()) {
             throw new Exception("Failed to complete shift transfer request: " . $done->error);
         }
@@ -470,7 +476,7 @@ class AdmissionTransferService {
         return $request;
     }
 
-    private function completeTechnologyTransferRequest(int $requestId, int $userId, string $userEmail): ?array {
+    private function completeTechnologyTransferRequest(int $requestId, int $userId, string $userEmail, ?string $completionDate = null): ?array {
         $reqStmt = $this->conn->prepare("
             SELECT *
             FROM student_transfer_requests
@@ -495,7 +501,7 @@ class AdmissionTransferService {
         $newDeptId = (int)($request['new_department_id'] ?? 0);
         $oldTechId = (int)($request['old_technology_id'] ?? 0);
         $oldDeptId = (int)($request['old_department_id'] ?? 0);
-        $effectiveDate = (string)$request['effective_date'];
+        $effectiveDate = $completionDate ?: $this->currentDatabaseDate();
         $reason = (string)($request['reason'] ?? 'Technology Transfer');
         $remarks = trim((string)($request['remarks'] ?? ''));
 
@@ -629,10 +635,10 @@ class AdmissionTransferService {
 
         $done = $this->conn->prepare("
             UPDATE student_transfer_requests
-            SET status = 'completed', completed_by_user_id = ?, completed_at = NOW()
+            SET status = 'completed', effective_date = ?, completed_by_user_id = ?, completed_at = NOW()
             WHERE id = ? AND institution_id = ?
         ");
-        $done->bind_param("iii", $userId, $requestId, $this->institutionId);
+        $done->bind_param("siii", $effectiveDate, $userId, $requestId, $this->institutionId);
         if (!$done->execute()) {
             throw new Exception("Failed to complete technology transfer request: " . $done->error);
         }
@@ -665,7 +671,14 @@ class AdmissionTransferService {
         }
 
         $stmt = $this->conn->prepare("
-            SELECT r.id, r.transfer_type
+            SELECT r.id, r.transfer_type,
+                   COALESCE((
+                       SELECT MAX(p.payment_date)
+                       FROM fee_payments p
+                       WHERE p.institution_id = r.institution_id
+                         AND p.invoice_id = r.invoice_id
+                         AND p.status = 'captured'
+                   ), CURDATE()) AS completion_date
             FROM student_transfer_requests r
             JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id
             WHERE r.institution_id = ? AND r.invoice_id = ? AND r.transfer_type IN ('shift', 'technology')
@@ -686,7 +699,7 @@ class AdmissionTransferService {
 
         if (($row['transfer_type'] ?? '') === 'technology') {
             try {
-                $request = $this->completeTechnologyTransferRequest((int)$row['id'], $userId, $userEmail);
+                $request = $this->completeTechnologyTransferRequest((int)$row['id'], $userId, $userEmail, (string)$row['completion_date']);
             } catch (DomainException $e) {
                 return [
                     'status' => 'capacity_blocked',
@@ -695,7 +708,7 @@ class AdmissionTransferService {
                 ];
             }
         } else {
-            $request = $this->completeShiftTransferRequest((int)$row['id'], $userId, $userEmail);
+            $request = $this->completeShiftTransferRequest((int)$row['id'], $userId, $userEmail, (string)$row['completion_date']);
         }
         return $request ? ['status' => 'success', 'request_id' => (int)$row['id']] : ['status' => 'noop'];
     }
@@ -716,6 +729,155 @@ class AdmissionTransferService {
     }
 
     /**
+     * Cancel an unpaid transfer request without deleting its voucher or history.
+     * The terminal request status releases the reserved destination roll.
+     */
+    public function cancelPendingTransfer(int $requestId, int $userId, string $userEmail, string $reason): array {
+        $reason = trim($reason);
+        if ($requestId <= 0) {
+            return ['success' => false, 'error' => 'INVALID_REQUEST', 'message' => 'Invalid transfer request.'];
+        }
+        if (mb_strlen($reason) < 5 || mb_strlen($reason) > 255) {
+            return ['success' => false, 'error' => 'INVALID_REASON', 'message' => 'Enter a cancellation reason between 5 and 255 characters.'];
+        }
+
+        $userEmail = $this->resolveUserEmail($userId, $userEmail);
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("
+                SELECT r.*, i.status AS invoice_status, i.paid_amount,
+                       a.status AS admission_status
+                FROM student_transfer_requests r
+                JOIN student_admissions a
+                  ON a.id = r.admission_id AND a.institution_id = r.institution_id
+                LEFT JOIN fee_invoices i
+                  ON i.id = r.invoice_id AND i.institution_id = r.institution_id
+                WHERE r.id = ? AND r.institution_id = ?
+                  AND r.transfer_type IN ('shift', 'technology')
+                LIMIT 1
+                FOR UPDATE
+            ");
+            if (!$stmt) {
+                throw new RuntimeException('Unable to prepare the transfer cancellation lookup.');
+            }
+            $stmt->bind_param('ii', $requestId, $this->institutionId);
+            $stmt->execute();
+            $request = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+
+            if (!$request) {
+                throw new DomainException('Transfer request not found or access denied.');
+            }
+            if (($request['status'] ?? '') !== 'pending_payment') {
+                throw new DomainException('Only a transfer that is still awaiting payment can be cancelled.');
+            }
+            if (empty($request['invoice_id'])) {
+                throw new DomainException('This transfer has no pending voucher to cancel.');
+            }
+            if ((float)($request['paid_amount'] ?? 0) > 0) {
+                throw new DomainException('This voucher already has a payment. Reconcile or refund it before cancelling the transfer request.');
+            }
+            if (!in_array((string)($request['invoice_status'] ?? ''), ['unpaid', 'overdue'], true)) {
+                throw new DomainException('This transfer voucher is no longer eligible for cancellation.');
+            }
+
+            $invoiceId = (int)$request['invoice_id'];
+            $cancelInvoice = $this->conn->prepare("
+                UPDATE fee_invoices
+                SET status = 'cancelled'
+                WHERE id = ? AND institution_id = ?
+                  AND status IN ('unpaid', 'overdue') AND paid_amount = 0
+            ");
+            $cancelInvoice->bind_param('ii', $invoiceId, $this->institutionId);
+            if (!$cancelInvoice->execute() || $cancelInvoice->affected_rows !== 1) {
+                throw new RuntimeException('The transfer voucher changed before it could be cancelled. Refresh and try again.');
+            }
+            $cancelInvoice->close();
+
+            $cancelRemarks = 'Transfer request cancelled by staff. Reason: ' . $reason;
+            $cancelRequest = $this->conn->prepare("
+                UPDATE student_transfer_requests
+                SET status = 'cancelled', completed_by_user_id = ?, completed_at = NOW(),
+                    remarks = CONCAT_WS('\n', NULLIF(remarks, ''), ?)
+                WHERE id = ? AND institution_id = ? AND status = 'pending_payment'
+            ");
+            $cancelRequest->bind_param('isii', $userId, $cancelRemarks, $requestId, $this->institutionId);
+            if (!$cancelRequest->execute() || $cancelRequest->affected_rows !== 1) {
+                throw new RuntimeException('The transfer request changed before it could be cancelled. Refresh and try again.');
+            }
+            $cancelRequest->close();
+
+            $effectiveDate = $this->currentDatabaseDate();
+            $admissionStatus = (string)($request['admission_status'] ?? 'active');
+            $oldRoll = (string)($request['old_roll_number'] ?? '');
+            $newRoll = (string)($request['new_roll_number'] ?? '');
+            $oldShift = $request['old_shift'] ?? null;
+            $newShift = $request['new_shift'] ?? null;
+            $oldDept = isset($request['old_department_id']) ? (int)$request['old_department_id'] : null;
+            $newDept = isset($request['new_department_id']) ? (int)$request['new_department_id'] : null;
+            $oldTech = isset($request['old_technology_id']) ? (int)$request['old_technology_id'] : null;
+            $newTech = isset($request['new_technology_id']) ? (int)$request['new_technology_id'] : null;
+
+            $history = $this->conn->prepare("
+                INSERT INTO student_admission_status_history (
+                    institution_id, student_id, admission_id,
+                    action_type, status_before, status_after,
+                    effective_date, reason, remarks,
+                    old_roll_number, new_roll_number, old_shift, new_shift,
+                    old_department_id, new_department_id,
+                    old_technology_id, new_technology_id, changed_by_user_id
+                ) VALUES (?, ?, ?, 'cancel_transfer_request', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $studentId = (int)$request['student_id'];
+            $admissionId = (int)$request['admission_id'];
+            $history->bind_param(
+                'iiisssssssssiiiii',
+                $this->institutionId, $studentId, $admissionId,
+                $admissionStatus, $admissionStatus, $effectiveDate, $reason, $cancelRemarks,
+                $oldRoll, $newRoll, $oldShift, $newShift,
+                $oldDept, $newDept, $oldTech, $newTech, $userId
+            );
+            if (!$history->execute()) {
+                throw new RuntimeException('Unable to record the transfer cancellation history. ' . $history->error);
+            }
+            $history->close();
+
+            $this->recordTransferAudit([
+                'actor_user_id' => $userId,
+                'actor_email' => $userEmail,
+                'action_code' => 'ADMISSION_TRANSFER_REQUEST_CANCELLED',
+                'target_type' => 'student_transfer_request',
+                'target_id' => (string)$requestId,
+                'severity' => 'notice',
+                'summary' => 'Pending admission transfer request cancelled.',
+                'details' => "Cancelled unpaid {$request['transfer_type']} transfer request {$requestId}; voucher {$invoiceId} retained as cancelled.",
+                'changes' => [
+                    'request_status' => ['before' => 'pending_payment', 'after' => 'cancelled'],
+                    'invoice_status' => ['before' => (string)$request['invoice_status'], 'after' => 'cancelled'],
+                ],
+                'metadata' => [
+                    'admission_id' => $admissionId,
+                    'student_id' => $studentId,
+                    'invoice_id' => $invoiceId,
+                    'reason' => $reason,
+                ],
+                'idempotency_key' => "admission-transfer-request-cancelled:{$requestId}",
+            ]);
+
+            $this->conn->commit();
+            return [
+                'success' => true,
+                'request_id' => $requestId,
+                'invoice_id' => $invoiceId,
+                'message' => 'Transfer request cancelled. The voucher and audit history were preserved, and the destination roll is available again.',
+            ];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'error' => 'CANCELLATION_FAILED', 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
      * Transfer Technology within the same intake
      */
     public function transferTechnology(int $admissionId, array $data, int $userId): array {
@@ -725,10 +887,9 @@ class AdmissionTransferService {
             return ['success' => false, 'error' => 'INVALID_TECHNOLOGY', 'message' => 'Please select a valid target technology.'];
         }
 
-        $effectiveDate = !empty($data['effective_date']) ? trim($data['effective_date']) : date('Y-m-d');
-        if (!$this->isValidEffectiveDate($effectiveDate)) {
-            return ['success' => false, 'error' => 'INVALID_EFFECTIVE_DATE', 'message' => 'Please enter a valid transfer effective date.'];
-        }
+        // A transfer becomes effective only when its voucher is fully paid. This
+        // request date is informational until completion and is never user supplied.
+        $effectiveDate = $this->currentDatabaseDate();
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Technology Transfer';
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
         $newRollNumber = !empty($data['new_roll_number']) ? trim($data['new_roll_number']) : '';
@@ -1005,10 +1166,9 @@ class AdmissionTransferService {
             return ['success' => false, 'error' => 'INVALID_SHIFT', 'message' => 'Invalid shift specified.'];
         }
 
-        $effectiveDate = !empty($data['effective_date']) ? trim($data['effective_date']) : date('Y-m-d');
-        if (!$this->isValidEffectiveDate($effectiveDate)) {
-            return ['success' => false, 'error' => 'INVALID_EFFECTIVE_DATE', 'message' => 'Please enter a valid transfer effective date.'];
-        }
+        // A transfer becomes effective only when its voucher is fully paid. This
+        // request date is informational until completion and is never user supplied.
+        $effectiveDate = $this->currentDatabaseDate();
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Shift Transfer';
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
         $newRollNumber = !empty($data['new_roll_number']) ? trim($data['new_roll_number']) : '';

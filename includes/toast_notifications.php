@@ -135,8 +135,9 @@ window.showToast = function(message, type = 'danger', delay = 5000) {
  * @param {string} title - Modal title
  * @param {string} message - Modal message
  * @param {function} onConfirm - Callback on confirmation
+ * @param {object} options - Optional confirmLabel and cancelLabel overrides
  */
-window.smartConfirm = function(title, message, onConfirm) {
+window.smartConfirm = function(title, message, onConfirm, options = {}) {
     let modalEl = document.getElementById('smartConfirmModal');
     
     // RESCUE: If modal is missing from DOM, recreate it on the fly (Issue 31)
@@ -198,8 +199,11 @@ window.smartConfirm = function(title, message, onConfirm) {
     }
     
     const isActionConfirm = (typeof onConfirm === 'function');
-    if (newCancelBtn) newCancelBtn.style.display = isActionConfirm ? '' : 'none';
-    newConfirmBtn.textContent = isActionConfirm ? 'Confirm' : 'OK';
+    if (newCancelBtn) {
+        newCancelBtn.style.display = isActionConfirm ? '' : 'none';
+        newCancelBtn.textContent = options.cancelLabel || 'Cancel';
+    }
+    newConfirmBtn.textContent = options.confirmLabel || (isActionConfirm ? 'Confirm' : 'OK');
     
     newConfirmBtn.addEventListener('click', function() {
         if (isActionConfirm) {
