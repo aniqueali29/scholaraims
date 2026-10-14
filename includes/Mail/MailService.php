@@ -667,15 +667,20 @@ class MailService
         }
     }
 
-    private static function triggerQueueWorker(): void
+    private static function triggerQueueWorker(): bool
     {
         $conn = self::db();
-        if (!$conn || !MailQueue::requestWorkerWake($conn)) return;
+        if (!$conn) return false;
+        if (!function_exists('exec')) {
+            error_log('Email queue on-demand wake is unavailable because PHP exec() is disabled; the scheduled worker will process pending mail.');
+            return false;
+        }
+        if (!MailQueue::requestWorkerWake($conn)) return true;
 
         $worker = realpath(__DIR__ . '/../../tools/run_email_queue_worker.php');
         if (!$worker) {
             error_log('Email queue worker script is unavailable.');
-            return;
+            return false;
         }
 
         $php = PHP_BINARY;
@@ -686,7 +691,7 @@ class MailService
             if ($exitCode !== 0) {
                 error_log('Email queue worker scheduled-task wake failed with exit code ' . $exitCode . '.');
             }
-            return;
+            return $exitCode === 0;
         }
 
         $output = [];
@@ -695,13 +700,15 @@ class MailService
         if ($exitCode !== 0) {
             error_log('Email queue worker launch failed with exit code ' . $exitCode . '.');
         }
+        return $exitCode === 0;
     }
 
-    public static function wakeQueueWorker(): void
+    public static function wakeQueueWorker(): bool
     {
         if (MailConfig::isEnabled() && MailConfig::mode() === 'queue') {
-            self::triggerQueueWorker();
+            return self::triggerQueueWorker();
         }
+        return false;
     }
 
     public static function sendVerificationLink($email, $token, ?int $institutionId = null): bool

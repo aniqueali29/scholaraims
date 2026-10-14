@@ -2209,6 +2209,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'FEE_PLAN_OVERWRITE' => [
+            'module' => 'fee',
+            'label' => 'Fee Plan Overwrite',
+            'severity' => 'warning',
+            'retention_class' => 'critical',
+            'target_type' => 'fee',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'FEE_STRUCTURE_DELETE' => [
             'module' => 'fee',
             'label' => 'Fee Structure Delete',

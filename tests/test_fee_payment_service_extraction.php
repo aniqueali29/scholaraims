@@ -1029,6 +1029,18 @@ try {
     ));
     payment_test_assert(count($remarkLedgerRows) === 1, "Ledger exposes the persisted payment remarks exactly once");
 
+    $snapshotInvoiceId = $createInvoiceSql($tenantA, $sessionA, $studentA2, "{$prefix}Imported Paid Snapshot", 2500.00);
+    $conn->query("UPDATE fee_invoices SET paid_amount = 2500.00, status = 'paid' WHERE id = {$snapshotInvoiceId} AND institution_id = {$tenantA}");
+    $snapshotLedger = $payServiceA->getStudentLedger($studentA2);
+    $snapshotRows = array_values(array_filter(
+        $snapshotLedger['payments'] ?? [],
+        fn(array $payment): bool => (int)($payment['invoice_id'] ?? 0) === $snapshotInvoiceId
+    ));
+    payment_test_assert(count($snapshotRows) === 1, "Ledger exposes an invoice paid balance that has no captured payment row");
+    payment_test_assert(!empty($snapshotRows[0]['is_snapshot']), "Unrecorded historical paid balance is explicitly identified as a snapshot");
+    payment_test_assert((float)($snapshotRows[0]['amount'] ?? 0) === 2500.00, "Historical payment snapshot reconciles to the invoice paid amount");
+    payment_test_assert(empty($snapshotRows[0]['id']), "Historical payment snapshot does not invent a receipt ID");
+
     $cashReport = FeeReportService::getDailyCashCollectionReport(
         $conn,
         $tenantA,
@@ -1067,6 +1079,10 @@ try {
         && str_contains($invoiceUiSource, "cancelled: ['bg-secondary', 'text-secondary', 'Cancelled']")
         && str_contains($invoiceUiSource, "exempted: ['bg-primary', 'text-primary', 'Exempted']"),
         "Ledger UI renders explicit overdue, cancelled, and exempted badges");
+    payment_test_assert($invoiceUiSource !== false
+        && str_contains($invoiceUiSource, 'const isSnapshot = Boolean(pay.is_snapshot)')
+        && str_contains($invoiceUiSource, 'No individual receipt record'),
+        "Ledger UI labels historical payment snapshots without inventing receipt actions");
 
     // Compare with FeeService façade wrapper response
     $ledgerFacade = $feeServiceA->getStudentLedger($studentA1);

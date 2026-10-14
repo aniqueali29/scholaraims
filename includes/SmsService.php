@@ -1616,7 +1616,15 @@ class SmsService {
 
         return [
             'status' => 'error', 
-            'message' => 'Failed to ' . ($messaging_mode === 'email' ? 'send email' : 'queue message') . '. System error.'
+            'message' => $messaging_mode === 'email'
+                ? match ((string)($delivery['status'] ?? 'failed')) {
+                    'skipped' => 'Email delivery is disabled in System Email settings.',
+                    'simulated' => 'System Email Mode is set to Log Only; no email was sent.',
+                    'suppressed' => 'This recipient is suppressed from email delivery.',
+                    'uncertain' => 'Email provider response is uncertain. Check Email Center before retrying.',
+                    default => 'Email delivery failed. Check Email Center for details.',
+                }
+                : 'Failed to queue message. System error.'
         ];
     }
 }

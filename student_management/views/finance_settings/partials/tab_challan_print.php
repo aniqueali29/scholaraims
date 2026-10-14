@@ -83,23 +83,30 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                     </div>
                     <div class="form-text small text-muted">Unpaid provisional seats expire after this period.</div>
                 </div>
-                <div class="col-md-6">
+                <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Form Voucher Access</label>
                     <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
                         <input class="form-check-input ms-0" type="checkbox" role="switch" id="admissionCollectFormVouchers" name="admission_collect_form_vouchers_enabled" value="1" <?= !empty($sms_settings['admission_collect_form_vouchers_enabled']) ? 'checked' : '' ?>>
                         <label class="form-check-label fw-semibold" for="admissionCollectFormVouchers">Allow admission form voucher collection</label>
                     </div>
                 </div>
-                <div class="col-md-6">
+                <div class="col-md-4">
                     <label class="form-label small text-muted mb-1">Transfer Challan Access</label>
                     <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
                         <input class="form-check-input ms-0" type="checkbox" role="switch" id="admissionCollectShiftTransfer" name="admission_collect_shift_transfer_enabled" value="1" <?= !empty($sms_settings['admission_collect_shift_transfer_enabled']) ? 'checked' : '' ?>>
                         <label class="form-check-label fw-semibold" for="admissionCollectShiftTransfer">Allow transfer challan collection</label>
                     </div>
                 </div>
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1">Student Invoice Access</label>
+                    <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
+                        <input class="form-check-input ms-0" type="checkbox" role="switch" id="admissionCollectStudentInvoices" name="admission_collect_student_invoices_enabled" value="1" <?= !empty($sms_settings['admission_collect_student_invoices_enabled']) ? 'checked' : '' ?>>
+                        <label class="form-check-label fw-semibold" for="admissionCollectStudentInvoices">Allow student invoice collection</label>
+                    </div>
+                </div>
                 <div class="col-12">
                     <div class="alert alert-light border small text-muted mb-0">
-                        Standard student fee challans remain restricted to Finance &gt; Invoices.
+                        Student invoice collection also requires the operator's <strong>Fee Invoices - Collect Payments</strong> role permission.
                     </div>
                 </div>
             </div>

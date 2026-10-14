@@ -311,7 +311,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $_POST['item_mandatory'] ?? [],
                 $userEmail,
                 $_POST['item_fee_head_id'] ?? [],
-                trim($_POST['short_code'] ?? '')
+                trim($_POST['short_code'] ?? ''),
+                !empty($_POST['force_overwrite'])
             );
             break;
 

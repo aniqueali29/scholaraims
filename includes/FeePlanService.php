@@ -212,6 +212,7 @@ class FeePlanService {
         $itemMandatory = [];
         $userEmail = '';
         $feeHeadIds = [];
+        $forceOverwrite = false;
 
         $shortCode = null;
         if (count($extraArgs) >= 6) {
@@ -226,6 +227,7 @@ class FeePlanService {
                 $rawCode = trim((string)$extraArgs[7]);
                 $shortCode = ($rawCode !== '') ? strtoupper($rawCode) : null;
             }
+            $forceOverwrite = !empty($extraArgs[8]);
         } else {
             $itemNotes = isset($extraArgs[0]) && is_array($extraArgs[0]) ? $extraArgs[0] : [];
             $itemMandatory = isset($extraArgs[1]) && is_array($extraArgs[1]) ? $extraArgs[1] : [];
@@ -382,8 +384,8 @@ class FeePlanService {
                 $usage->execute();
                 $invoiceCount = (int)($usage->get_result()->fetch_assoc()['c'] ?? 0);
                 $usage->close();
-                if ($invoiceCount > 0 && $rewriteItems) {
-                    throw new Exception("This fee package already has invoices. Clone it for changes or deactivate it instead.");
+                if ($invoiceCount > 0 && $rewriteItems && !$forceOverwrite) {
+                    throw new DomainException("This fee package already has invoices. Confirm overwrite to replace its live fee items while preserving issued vouchers.", 4091);
                 }
 
                 $assignmentCount = 0;
@@ -395,8 +397,8 @@ class FeePlanService {
                     $assignmentCount = (int)($assignmentStmt->get_result()->fetch_assoc()['c'] ?? 0);
                     $assignmentStmt->close();
                 }
-                if ($assignmentCount > 0 && $rewriteItems) {
-                    throw new Exception("This fee package already has active student assignments. Clone it for changes or deactivate it instead.");
+                if ($assignmentCount > 0 && $rewriteItems && !$forceOverwrite) {
+                    throw new DomainException("This fee package already has active student assignments. Confirm overwrite to replace the live fee items; existing contract and invoice amounts will not be repriced.", 4091);
                 }
 
                 $upd = $this->conn->prepare("UPDATE fee_plans SET name=?, short_code=?, plan_type=?, description=?, applies_to_class=?, department_id=?, technology_id=?, session_id=? WHERE id=? AND institution_id=?");
@@ -412,6 +414,10 @@ class FeePlanService {
                 }
                 $log_action = "FEE_PLAN_UPDATE";
                 $log_msg = "Updated fee package: $name (ID: $planId)";
+                if ($rewriteItems && $forceOverwrite && ($invoiceCount > 0 || $assignmentCount > 0)) {
+                    $log_action = "FEE_PLAN_OVERWRITE";
+                    $log_msg .= " | Force overwrite confirmed | Existing invoices: $invoiceCount | Active assignments: $assignmentCount";
+                }
             } else {
                 $ins = $this->conn->prepare("INSERT INTO fee_plans (institution_id, name, short_code, plan_type, description, applies_to_class, department_id, technology_id, session_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 $ins->bind_param("isssssiii", $this->institutionId, $name, $shortCode, $planType, $description, $appliesClass, $deptId, $techId, $planSessionId);
@@ -477,7 +483,11 @@ class FeePlanService {
             return ['status' => 'success', 'message' => 'Fee plan saved successfully'];
         } catch (Throwable $e) {
             $this->conn->rollback();
-            return ['status' => 'error', 'message' => $e->getMessage()];
+            $response = ['status' => 'error', 'message' => $e->getMessage()];
+            if ((int)$e->getCode() === 4091) {
+                $response['requires_force_overwrite'] = true;
+            }
+            return $response;
         }
     }
 

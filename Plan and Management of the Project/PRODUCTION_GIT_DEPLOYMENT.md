@@ -2,6 +2,8 @@
 
 This pipeline publishes a clean deployment snapshot from the development branch to the protected `scholaraims-production` branch in the same private repository. It reuses `tools/build_release_package.php`; it does not maintain a second packaging implementation.
 
+Normal pushes and pull requests run the `Validate source` workflow (PHP/JavaScript syntax plus production-package boundary checks). They do not deploy. Only a matching version tag or an explicitly dispatched `Publish production snapshot` workflow can update `scholaraims-production`.
+
 ## One-time GitHub setup
 
 1. Create the `scholaraims-production` branch in the existing private repository.

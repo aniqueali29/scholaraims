@@ -212,9 +212,12 @@
           notify(errMsg, 'error');
         }
       },
-      error: function () {
+      error: function (xhr) {
         btn.prop('disabled', false).html('<span>Send Message Now</span><i class="ti ti-send sa-send-icon"></i>');
-        notify('System Error: Unable to reach messaging server', 'error');
+        const errMsg = xhr && xhr.responseJSON && xhr.responseJSON.message
+          ? xhr.responseJSON.message
+          : 'System Error: Unable to reach messaging server';
+        notify(errMsg, 'error');
       }
     });
   }

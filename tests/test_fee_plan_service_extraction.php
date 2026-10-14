@@ -236,7 +236,7 @@ foreach ($expectedMethods as $mName => $mSpec) {
 // --------------------------------------------------------------------------
 echo "\n--- 6. FeeService Method Count & Property Verification ---\n";
 $feeMethods = $rcFee->getMethods(ReflectionMethod::IS_PUBLIC);
-assertPlanCheck(count($feeMethods) === 89, "FeeService public API remains exactly 89 methods (Count: " . count($feeMethods) . ")");
+assertPlanCheck(count($feeMethods) === 105, "FeeService public API remains exactly 105 methods (Count: " . count($feeMethods) . ")");
 
 assertPlanCheck($rcFee->hasProperty('settingsService'), "FeeService retains required Phase 2.1 property \$settingsService");
 assertPlanCheck($rcFee->hasProperty('catalogService'), "FeeService retains required Phase 2.2 property \$catalogService");
@@ -710,6 +710,7 @@ try {
     $usedConsumer = "DEV_USED_{$suffix}";
     $stmt->bind_param("iiiis", $instIdA, $sessIdA, $studentIdA, $planIdA, $usedConsumer);
     $stmt->execute();
+    $usedInvoiceId = (int)$conn->insert_id;
     $stmt->close();
     $usedDelete = $planSvcA->deletePlan($planIdA, $emailA);
     assertPlanCheck($usedDelete['status'] === 'error' && strpos($usedDelete['message'], 'already used') !== false, "deletePlan blocks plans linked to invoices");
@@ -733,7 +734,71 @@ try {
         [$headIdA],
         "DAE-X"
     );
-    assertPlanCheck($usedUpdate['status'] === 'error' && strpos($usedUpdate['message'], 'already has invoices') !== false, "savePlan blocks item rewrites for plans linked to invoices");
+    assertPlanCheck(
+        $usedUpdate['status'] === 'error'
+            && strpos($usedUpdate['message'], 'already has invoices') !== false
+            && !empty($usedUpdate['requires_force_overwrite']),
+        "savePlan requires explicit confirmation before rewriting plans linked to invoices"
+    );
+
+    $snapshotItem = $conn->query("SELECT id, fee_head_id, label, amount FROM fee_plan_items WHERE plan_id = {$planIdA} ORDER BY sort_order, id LIMIT 1")->fetch_assoc();
+    $snapshotTitle = (string)$snapshotItem['label'];
+    $snapshotAmount = (float)$snapshotItem['amount'];
+    $snapshotPlanItemId = (int)$snapshotItem['id'];
+    $snapshotHeadId = !empty($snapshotItem['fee_head_id']) ? (int)$snapshotItem['fee_head_id'] : null;
+    $snapshotInsert = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_plan_item_id, fee_head_id, fee_head_title, category_type, amount, sort_order) VALUES (?, ?, ?, ?, ?, 'tuition_academic', ?, 0)");
+    $snapshotInsert->bind_param('iiiisd', $instIdA, $usedInvoiceId, $snapshotPlanItemId, $snapshotHeadId, $snapshotTitle, $snapshotAmount);
+    $snapshotInsert->execute();
+    $snapshotInsert->close();
+
+    if ($assignmentTable && $assignmentTable->num_rows > 0) {
+        $activeAssignment = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, student_id, fee_plan_id, billing_mode, status) VALUES (?, ?, ?, ?, 'annual', 'active')");
+        $activeAssignment->bind_param('iiii', $instIdA, $sessIdA, $studentIdA, $planIdA);
+        $activeAssignment->execute();
+        $activeAssignment->close();
+    }
+
+    $forceUpdate = $planSvcA->savePlan(
+        $planIdA,
+        "Overwritten Used Plan {$suffix}",
+        "tuition",
+        "Explicitly overwritten plan items",
+        "DAE-1",
+        $deptIdA,
+        $techIdA,
+        $sessIdA,
+        ["Replacement Fee Head"],
+        [7250.00],
+        [1],
+        [1],
+        [0],
+        ["Replacement"],
+        [1],
+        $emailA,
+        [$headIdA],
+        "DAE-X",
+        true
+    );
+    $forceDetails = $planSvcA->getPlanDetails($planIdA);
+    $preservedInvoiceItem = $conn->query("SELECT fee_head_title, amount FROM fee_invoice_items WHERE institution_id = {$instIdA} AND invoice_id = {$usedInvoiceId} LIMIT 1")->fetch_assoc();
+    $preservedAssignmentCount = ($assignmentTable && $assignmentTable->num_rows > 0)
+        ? (int)$conn->query("SELECT COUNT(*) FROM student_fee_plan_assignments WHERE institution_id = {$instIdA} AND student_id = {$studentIdA} AND fee_plan_id = {$planIdA} AND status = 'active'")->fetch_row()[0]
+        : 0;
+    assertPlanCheck(($forceUpdate['status'] ?? '') === 'success', "savePlan accepts an explicitly confirmed force overwrite");
+    assertPlanCheck(
+        count($forceDetails['items'] ?? []) === 1
+            && ($forceDetails['items'][0]['label'] ?? '') === 'Replacement Fee Head'
+            && (float)($forceDetails['plan']['total_amount'] ?? 0) === 7250.00,
+        "force overwrite replaces live items on the same fee package ID"
+    );
+    assertPlanCheck(
+        ($preservedInvoiceItem['fee_head_title'] ?? '') === $snapshotTitle
+            && (float)($preservedInvoiceItem['amount'] ?? 0) === $snapshotAmount,
+        "force overwrite preserves the issued invoice fee-head snapshot"
+    );
+    if ($assignmentTable && $assignmentTable->num_rows > 0) {
+        assertPlanCheck($preservedAssignmentCount === 1, "force overwrite keeps the student's active assignment on the same package ID");
+    }
 
     // 9.2 Legitimate deletion by owner
     $legitDel = $planSvcA->deletePlan($clonedPlanId, $emailA);

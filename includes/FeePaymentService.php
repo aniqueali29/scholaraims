@@ -763,7 +763,7 @@ class FeePaymentService {
                                   JOIN fee_invoices i ON p.invoice_id = i.id AND i.institution_id = p.institution_id
                                   LEFT JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
                                   LEFT JOIN fee_plans fp ON fp.id = COALESCE(a.fee_plan_id, i.fee_plan_id) AND fp.institution_id = i.institution_id
-                                  WHERE p.student_id = ? AND p.institution_id = ? AND p.status = 'captured'{$paymentSessionSql}
+                                  WHERE i.student_id = ? AND p.institution_id = ? AND p.status = 'captured'{$paymentSessionSql}
                                   ORDER BY p.payment_date DESC");
         if ($ledgerSessionId !== null) {
             $p_stmt->bind_param("iii", $studentId, $this->institutionId, $ledgerSessionId);
@@ -772,9 +772,37 @@ class FeePaymentService {
         }
         $p_stmt->execute();
         $payments = [];
+        $capturedByInvoice = [];
         $res_p = $p_stmt->get_result();
-        while ($p = $res_p->fetch_assoc()) $payments[] = $p;
+        while ($p = $res_p->fetch_assoc()) {
+            $p['is_snapshot'] = false;
+            $payments[] = $p;
+            $invoiceId = (int)$p['invoice_id'];
+            $capturedByInvoice[$invoiceId] = ($capturedByInvoice[$invoiceId] ?? 0.0) + (float)$p['amount'];
+        }
         $p_stmt->close();
+
+        foreach ($invoices as $invoice) {
+            if (!empty($invoice['is_terminal_history'])) continue;
+            $invoiceId = (int)$invoice['id'];
+            $unrecordedPaid = round((float)$invoice['paid_amount'] - ($capturedByInvoice[$invoiceId] ?? 0.0), 2);
+            if ($unrecordedPaid <= 0.009) continue;
+            $payments[] = [
+                'id' => null,
+                'invoice_id' => $invoiceId,
+                'amount' => $unrecordedPaid,
+                'payment_method' => 'legacy',
+                'payment_date' => (string)$invoice['created_at'],
+                'status' => 'captured',
+                'notes' => 'Historical paid balance; original transaction details are unavailable.',
+                'invoice_title' => (string)$invoice['title'],
+                'payment_source' => 'Imported / legacy payment snapshot',
+                'is_snapshot' => true,
+            ];
+        }
+        usort($payments, static fn(array $a, array $b): int =>
+            strcmp((string)($b['payment_date'] ?? ''), (string)($a['payment_date'] ?? ''))
+        );
 
         return [
             'status' => 'success',

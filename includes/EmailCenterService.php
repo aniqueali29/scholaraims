@@ -330,13 +330,16 @@ class EmailCenterService
 
     public function dispatchQueue(): array
     {
-        EmailService::wakeQueueWorker();
+        $queueEnabled = MailConfig::isEnabled() && MailConfig::mode() === 'queue';
+        $workerNotified = $queueEnabled && EmailService::wakeQueueWorker();
         return [
-            'success' => MailConfig::isEnabled() && MailConfig::mode() === 'queue',
-            'dispatched' => true,
-            'message' => MailConfig::isEnabled() && MailConfig::mode() === 'queue'
-                ? 'The queue worker was notified. Pending delivery continues in the background.'
-                : 'Queue delivery requires SMTP enabled with MAIL_MODE=queue.',
+            'success' => $workerNotified,
+            'dispatched' => $workerNotified,
+            'message' => !$queueEnabled
+                ? 'Queue delivery requires SMTP enabled with MAIL_MODE=queue.'
+                : ($workerNotified
+                    ? 'The queue worker was notified. Pending delivery continues in the background.'
+                    : 'Pending emails remain queued. This host blocks on-demand worker launch; configure the scheduled email worker.'),
         ];
     }
 

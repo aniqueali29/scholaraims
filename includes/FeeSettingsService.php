@@ -120,6 +120,7 @@ class FeeSettingsService {
             'late_fee_apply_on_print' => 0,
             'admission_collect_form_vouchers_enabled' => 1,
             'admission_collect_shift_transfer_enabled' => 1,
+            'admission_collect_student_invoices_enabled' => 0,
             'provisional_admission_enabled' => 1,
             'provisional_seat_hold_hours' => 72,
             'admission_form_voucher_due_date' => null,
@@ -253,7 +254,7 @@ class FeeSettingsService {
         }
 
         $gasRow = [];
-        $gasStmt = $this->conn->prepare("SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, provisional_admission_enabled, provisional_seat_hold_hours FROM global_attendance_settings WHERE institution_id = ?");
+        $gasStmt = $this->conn->prepare("SELECT enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, admission_collect_student_invoices_enabled, provisional_admission_enabled, provisional_seat_hold_hours FROM global_attendance_settings WHERE institution_id = ?");
         if ($gasStmt) {
             $gasStmt->bind_param("i", $this->institutionId);
             $gasStmt->execute();
@@ -288,6 +289,9 @@ class FeeSettingsService {
         $admission_collect_shift_transfer_enabled = array_key_exists('admission_collect_shift_transfer_enabled', $params)
             ? (int)(bool)$params['admission_collect_shift_transfer_enabled']
             : (int)($gasRow['admission_collect_shift_transfer_enabled'] ?? 1);
+        $admission_collect_student_invoices_enabled = array_key_exists('admission_collect_student_invoices_enabled', $params)
+            ? (int)(bool)$params['admission_collect_student_invoices_enabled']
+            : (int)($gasRow['admission_collect_student_invoices_enabled'] ?? 0);
         $provisional_admission_enabled = array_key_exists('provisional_admission_enabled', $params)
             ? (int)(bool)$params['provisional_admission_enabled']
             : (int)($gasRow['provisional_admission_enabled'] ?? 1);
@@ -354,13 +358,13 @@ class FeeSettingsService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, late_fee_enabled=?, late_fee_apply_on_print=?, admission_collect_form_vouchers_enabled=?, admission_collect_shift_transfer_enabled=?, provisional_admission_enabled=?, provisional_seat_hold_hours=? WHERE institution_id=?");
-                $upd->bind_param("isissdiiiiiiii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET enable_sms=?, messaging_mode=?, enable_sms_fees=?, sms_template_fees=?, late_fee_type=?, late_fee_value=?, late_fee_grace_days=?, late_fee_enabled=?, late_fee_apply_on_print=?, admission_collect_form_vouchers_enabled=?, admission_collect_shift_transfer_enabled=?, admission_collect_student_invoices_enabled=?, provisional_admission_enabled=?, provisional_seat_hold_hours=? WHERE institution_id=?");
+                $upd->bind_param("isissdiiiiiiiii", $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $admission_collect_student_invoices_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, provisional_admission_enabled, provisional_seat_hold_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("iisissdiiiiiii", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, enable_sms, messaging_mode, enable_sms_fees, sms_template_fees, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, admission_collect_student_invoices_enabled, provisional_admission_enabled, provisional_seat_hold_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("iisissdiiiiiiii", $this->institutionId, $enable_sms, $msg_mode, $sms_fees, $template_fees, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $admission_collect_student_invoices_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours);
                 $ins->execute();
                 $ins->close();
             }
@@ -392,6 +396,7 @@ class FeeSettingsService {
                 'late_fee_apply_on_print' => [(int)($gasRow['late_fee_apply_on_print'] ?? 0), $late_fee_apply_on_print],
                 'admission_collect_form_vouchers_enabled' => [(int)($gasRow['admission_collect_form_vouchers_enabled'] ?? 1), $admission_collect_form_vouchers_enabled],
                 'admission_collect_shift_transfer_enabled' => [(int)($gasRow['admission_collect_shift_transfer_enabled'] ?? 1), $admission_collect_shift_transfer_enabled],
+                'admission_collect_student_invoices_enabled' => [(int)($gasRow['admission_collect_student_invoices_enabled'] ?? 0), $admission_collect_student_invoices_enabled],
                 'provisional_admission_enabled' => [(int)($gasRow['provisional_admission_enabled'] ?? 1), $provisional_admission_enabled],
                 'provisional_seat_hold_hours' => [(int)($gasRow['provisional_seat_hold_hours'] ?? 72), $provisional_seat_hold_hours],
                 'bank_name' => [$instRow['bank_name'] ?? '', $bank_name],
@@ -544,6 +549,7 @@ class FeeSettingsService {
         $late_fee_apply_on_print = !empty($params['late_fee_apply_on_print']) ? 1 : 0;
         $admission_collect_form_vouchers_enabled = !empty($params['admission_collect_form_vouchers_enabled']) ? 1 : 0;
         $admission_collect_shift_transfer_enabled = !empty($params['admission_collect_shift_transfer_enabled']) ? 1 : 0;
+        $admission_collect_student_invoices_enabled = !empty($params['admission_collect_student_invoices_enabled']) ? 1 : 0;
         $provisional_admission_enabled = array_key_exists('provisional_admission_enabled', $params)
             ? (int)(bool)$params['provisional_admission_enabled']
             : (int)($currentSettings['provisional_admission_enabled'] ?? 1);
@@ -598,13 +604,13 @@ class FeeSettingsService {
             $chk->close();
 
             if ($exists) {
-                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ?, admission_collect_form_vouchers_enabled = ?, admission_collect_shift_transfer_enabled = ?, provisional_admission_enabled = ?, provisional_seat_hold_hours = ?, billing_cycle_start_month = ?, billing_final_settlement_month = ?, billing_default_due_days = ?, billing_final_settlement_enabled = ?, billing_catch_up_policy = ? WHERE institution_id = ?");
-                $upd->bind_param("sdiiiiiiiiiiisi", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $billing_cycle_start_month, $billing_final_settlement_month, $billing_default_due_days, $billing_final_settlement_enabled, $billing_catch_up_policy, $this->institutionId);
+                $upd = $this->conn->prepare("UPDATE global_attendance_settings SET late_fee_type = ?, late_fee_value = ?, late_fee_grace_days = ?, late_fee_enabled = ?, late_fee_apply_on_print = ?, admission_collect_form_vouchers_enabled = ?, admission_collect_shift_transfer_enabled = ?, admission_collect_student_invoices_enabled = ?, provisional_admission_enabled = ?, provisional_seat_hold_hours = ?, billing_cycle_start_month = ?, billing_final_settlement_month = ?, billing_default_due_days = ?, billing_final_settlement_enabled = ?, billing_catch_up_policy = ? WHERE institution_id = ?");
+                $upd->bind_param("sdiiiiiiiiiiiisi", $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $admission_collect_student_invoices_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $billing_cycle_start_month, $billing_final_settlement_month, $billing_default_due_days, $billing_final_settlement_enabled, $billing_catch_up_policy, $this->institutionId);
                 $upd->execute();
                 $upd->close();
             } else {
-                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, provisional_admission_enabled, provisional_seat_hold_hours, billing_cycle_start_month, billing_final_settlement_month, billing_default_due_days, billing_final_settlement_enabled, billing_catch_up_policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                $ins->bind_param("isdiiiiiiiiiiis", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $billing_cycle_start_month, $billing_final_settlement_month, $billing_default_due_days, $billing_final_settlement_enabled, $billing_catch_up_policy);
+                $ins = $this->conn->prepare("INSERT INTO global_attendance_settings (institution_id, late_fee_type, late_fee_value, late_fee_grace_days, late_fee_enabled, late_fee_apply_on_print, admission_collect_form_vouchers_enabled, admission_collect_shift_transfer_enabled, admission_collect_student_invoices_enabled, provisional_admission_enabled, provisional_seat_hold_hours, billing_cycle_start_month, billing_final_settlement_month, billing_default_due_days, billing_final_settlement_enabled, billing_catch_up_policy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                $ins->bind_param("isdiiiiiiiiiiiis", $this->institutionId, $late_fee_type, $late_fee_value, $grace_days, $late_fee_enabled, $late_fee_apply_on_print, $admission_collect_form_vouchers_enabled, $admission_collect_shift_transfer_enabled, $admission_collect_student_invoices_enabled, $provisional_admission_enabled, $provisional_seat_hold_hours, $billing_cycle_start_month, $billing_final_settlement_month, $billing_default_due_days, $billing_final_settlement_enabled, $billing_catch_up_policy);
                 $ins->execute();
                 $ins->close();
             }
@@ -633,6 +639,7 @@ class FeeSettingsService {
                 'late_fee_apply_on_print' => [(int)($currentSettings['late_fee_apply_on_print'] ?? 0), $late_fee_apply_on_print],
                 'admission_collect_form_vouchers_enabled' => [(int)($currentSettings['admission_collect_form_vouchers_enabled'] ?? 1), $admission_collect_form_vouchers_enabled],
                 'admission_collect_shift_transfer_enabled' => [(int)($currentSettings['admission_collect_shift_transfer_enabled'] ?? 1), $admission_collect_shift_transfer_enabled],
+                'admission_collect_student_invoices_enabled' => [(int)($currentSettings['admission_collect_student_invoices_enabled'] ?? 0), $admission_collect_student_invoices_enabled],
                 'provisional_admission_enabled' => [(int)($currentSettings['provisional_admission_enabled'] ?? 1), $provisional_admission_enabled],
                 'provisional_seat_hold_hours' => [(int)($currentSettings['provisional_seat_hold_hours'] ?? 72), $provisional_seat_hold_hours],
                 'billing_cycle_start_month' => [(int)($currentSettings['billing_cycle_start_month'] ?? 7), $billing_cycle_start_month],

@@ -1,7 +1,7 @@
 <?php
 /**
  * Admission Collect Fees
- * Thin admission-side collection desk for form vouchers and lifecycle transfer challans.
+ * Thin admission-side collection desk for configured voucher and invoice collections.
  */
 
 ob_start();
@@ -49,6 +49,8 @@ $paymentMethods = PaymentMethodService::all();
 $financeSettings = $feeService->getFinanceSettings();
 $allowAdmissionFormVoucherCollection = !empty($financeSettings['admission_collect_form_vouchers_enabled']);
 $allowAdmissionShiftTransferCollection = !empty($financeSettings['admission_collect_shift_transfer_enabled']);
+$allowStudentInvoiceCollection = !empty($financeSettings['admission_collect_student_invoices_enabled']);
+$canCollectStudentInvoices = $allowStudentInvoiceCollection && checkPermission('fee_payment_collect');
 $notice = $_SESSION['admission_collect_fees_notice'] ?? null;
 unset($_SESSION['admission_collect_fees_notice']);
 $lookup = null;
@@ -64,11 +66,17 @@ function admissionCollectInvoiceType(AdmissionTransferService $transferService, 
     return in_array($title, ['shift transfer fee', 'technology transfer fee'], true) ? 'transfer' : 'student_invoice';
 }
 
-function admissionCollectInvoiceDeniedMessage(string $type, bool $shiftTransferEnabled): string {
+function admissionCollectInvoiceDeniedMessage(string $type, bool $shiftTransferEnabled, bool $studentInvoiceEnabled, bool $canCollectStudentInvoices): string {
     if ($type === 'transfer' && !$shiftTransferEnabled) {
         return 'Transfer challan collection is disabled for the Admission desk in Finance Settings.';
     }
-    return 'Standard student fee challans are restricted to Finance > Invoices. Admission Collect Fees only handles form vouchers and transfer challans.';
+    if (!$studentInvoiceEnabled) {
+        return 'Student invoice collection is disabled for the Admission desk in Finance Settings.';
+    }
+    if (!$canCollectStudentInvoices) {
+        return 'You do not have permission to collect student invoice payments.';
+    }
+    return 'This invoice cannot be collected from the Admission desk.';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -83,11 +91,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $invoiceLookup = $feeService->findInvoiceByRef((string)$invoiceId, true);
             $invoice = ($invoiceLookup['status'] ?? '') === 'success' ? ($invoiceLookup['invoice'] ?? []) : [];
             $invoiceType = $invoice ? admissionCollectInvoiceType($transferService, $invoice) : 'student_invoice';
-            if (!$invoice || $invoiceType !== 'transfer' || !$allowAdmissionShiftTransferCollection) {
+            $invoiceCollectionAllowed = $invoiceType === 'transfer'
+                ? $allowAdmissionShiftTransferCollection
+                : $canCollectStudentInvoices;
+            if (!$invoice || !$invoiceCollectionAllowed) {
                 $notice = [
                     'status' => 'error',
                     'message' => $invoice
-                        ? admissionCollectInvoiceDeniedMessage($invoiceType, $allowAdmissionShiftTransferCollection)
+                        ? admissionCollectInvoiceDeniedMessage($invoiceType, $allowAdmissionShiftTransferCollection, $allowStudentInvoiceCollection, $canCollectStudentInvoices)
                         : 'Challan not found. Please check the reference and try again.',
                 ];
             } else {
@@ -119,10 +130,13 @@ if ($ref !== '') {
     if (($invoiceLookup['status'] ?? '') === 'success') {
         $invoice = $invoiceLookup['invoice'];
         $invoiceType = admissionCollectInvoiceType($transferService, $invoice);
-        if ($invoiceType === 'transfer' && $allowAdmissionShiftTransferCollection) {
+        $invoiceCollectionAllowed = $invoiceType === 'transfer'
+            ? $allowAdmissionShiftTransferCollection
+            : $canCollectStudentInvoices;
+        if ($invoiceCollectionAllowed) {
             $lookup = ['type' => 'invoice', 'data' => $invoice];
         } elseif (!$notice) {
-            $notice = ['status' => 'error', 'message' => admissionCollectInvoiceDeniedMessage($invoiceType, $allowAdmissionShiftTransferCollection)];
+            $notice = ['status' => 'error', 'message' => admissionCollectInvoiceDeniedMessage($invoiceType, $allowAdmissionShiftTransferCollection, $allowStudentInvoiceCollection, $canCollectStudentInvoices)];
         }
     } else {
         if ($allowAdmissionFormVoucherCollection) {
@@ -168,7 +182,7 @@ if (empty($_GET['ajax'])):
                 <i class="fas fa-cash-register text-primary"></i>
                 <span>Collect Fees</span>
             </h4>
-            <div class="text-muted small">Collect admission intake payments and transfer fee challans from one admission desk.</div>
+            <div class="text-muted small">Collect configured admission intake, transfer, and student invoice payments from one admission desk.</div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mt-md-0">
             <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php" class="btn btn-outline-primary rounded-pill px-4">

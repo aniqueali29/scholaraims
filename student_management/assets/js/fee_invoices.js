@@ -8,7 +8,6 @@ window.ACTION_HUB = window.ACTION_HUB || 'fees.php?ajax=1';
 window.INST_CURRENCY_SYMBOL = window.INST_CURRENCY_SYMBOL || 'Rs.';
 window.INST_CURRENCY_CODE = window.INST_CURRENCY_CODE || 'PKR';
 window.currentCsrfToken = window.currentCsrfToken || '';
-const MAX_BULK_INVOICE_ACTIONS = 200;
 
 window.updateCsrfState = function(token) {
     if (!token || window.currentCsrfToken === token) return;
@@ -102,6 +101,7 @@ function safeConfirm(title, message, onConfirm) {
 window.FinanceModule = window.FinanceModule || {};
 
 (function(fm) {
+    const MAX_BULK_INVOICE_ACTIONS = 200;
     window.invoiceNavInflight = false;
 
     fm.payModal = fm.payModal || null;
@@ -2354,12 +2354,15 @@ window.FinanceModule = window.FinanceModule || {};
                         const safeMethod = escapeHtml(pay.payment_method || '');
                         const safeSource = escapeHtml(pay.payment_source || 'Other invoice');
                         const safeNotes = escapeHtml(pay.notes || 'No remarks');
+                        const isSnapshot = Boolean(pay.is_snapshot);
                         const tr = document.createElement('tr');
-                        const voidButton = window.CAN_REVERSE_FEE_PAYMENTS
+                        const voidButton = window.CAN_REVERSE_FEE_PAYMENTS && !isSnapshot
                             ? `<button type="button" class="btn btn-link text-danger p-0 text-decoration-none small" data-fee-action="void-payment" data-id="${pay.id}" data-amount="${parseFloat(pay.amount)}" title="Void Payment"><i class="fas fa-undo-alt"></i></button>`
                             : '';
-                        const receiptUrl = `${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}`;
-                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span><div><a href="${receiptUrl}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div></td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
+                        const receiptLink = isSnapshot
+                            ? '<div class="small fw-normal text-muted">No individual receipt record</div>'
+                            : `<div><a href="${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div>`;
+                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span>${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
                         payBody.appendChild(tr);
                     });
                 } else { payBody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }

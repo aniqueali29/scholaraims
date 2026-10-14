@@ -38,6 +38,11 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
+    // Re-enter through the SPA loader: invoice scripts must be safe to execute again.
+    await page.evaluate(() => window.loadModule('fee_invoices.php'));
+    await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
+    await page.waitForFunction(() => typeof window.filterStudents === 'function');
+
     // Assert table headers and rows
     const table = page.locator('.invoice-table');
     await expect(table).toBeVisible({ timeout: 8000 });
@@ -190,9 +195,12 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     expect(page.url()).toMatch(/(fee_invoices\.php|invoices)/);
     await expect(modal).toBeVisible();
 
-    // Fill valid form data
-    await modal.locator('#hiddenStudentId').evaluate((el, id) => { el.value = id; }, fixture.studentId);
+    // Fill valid form data through the student search dropdown.
     await modal.locator('#stdSearchInput').fill(`${prefix}Student`);
+    const studentMatch = modal.locator('#stdMatchList .list-group-item').first();
+    await expect(studentMatch).toBeVisible({ timeout: 8000 });
+    await studentMatch.click();
+    await expect(modal.locator('#hiddenStudentId')).not.toHaveValue('');
     const newInvoiceTitle = `${prefix}Single_Created_Invoice`;
     await modal.locator('input[name="title"]').fill(newInvoiceTitle);
     await modal.locator('input[name="amount"]').fill('2500.00');

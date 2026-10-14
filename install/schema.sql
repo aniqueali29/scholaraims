@@ -1148,6 +1148,7 @@ CREATE TABLE `global_attendance_settings` (
   `late_fee_apply_on_print` tinyint(1) NOT NULL DEFAULT 0,
   `admission_collect_form_vouchers_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `admission_collect_shift_transfer_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `admission_collect_student_invoices_enabled` tinyint(1) NOT NULL DEFAULT 0,
   `provisional_admission_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `provisional_seat_hold_hours` int(10) unsigned NOT NULL DEFAULT 72,
   `admission_form_voucher_due_date` date DEFAULT NULL,

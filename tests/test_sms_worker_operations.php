@@ -35,6 +35,12 @@ sms_worker_assert($monitor !== false && !str_contains($monitor, 'process_sms_que
 sms_worker_assert(!is_file($root . '/student_management/assets/js/app_sms_worker.js'), 'legacy browser worker asset is removed');
 sms_worker_assert($messenger !== false && str_contains($messenger, 'idempotency_key: composeRequestKey'), 'custom compose retries reuse a stable idempotency key');
 sms_worker_assert(
+    $messenger !== false
+        && str_contains($messenger, 'xhr.responseJSON.message')
+        && str_contains($smsService, 'Email delivery failed. Check Email Center for details.'),
+    'custom compose displays safe server delivery failures instead of reporting every HTTP error as unreachable'
+);
+sms_worker_assert(
     $smsService !== false
         && strpos($smsService, '$requestKey = trim') < strpos($smsService, "if (\$messaging_mode === 'email')")
         && str_contains($smsService, "['idempotency_key' => 'custom:' . \$requestKey]"),
@@ -45,6 +51,12 @@ sms_worker_assert(
         && str_contains($mailService, '?int $institutionId = null, array $context = []')
         && str_contains($mailService, "], null, 'normal', \$context);"),
     'custom email forwards idempotency context to centralized delivery policy'
+);
+sms_worker_assert(
+    $mailService !== false
+        && str_contains($mailService, "if (!function_exists('exec'))")
+        && str_contains($mailService, 'scheduled worker will process pending mail'),
+    'restricted hosts without exec keep email queued for the autonomous scheduler'
 );
 $liveTestStart = strpos((string)$smsService, 'public static function runLiveTest');
 $liveTestEnd = strpos((string)$smsService, 'public static function getSmsReportData', $liveTestStart ?: 0);

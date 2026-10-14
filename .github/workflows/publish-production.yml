@@ -21,6 +21,19 @@ jobs:
       - name: Check out ScholarAIMS source
         uses: actions/checkout@v4
 
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mysqli, zip
+
+      - name: Validate PHP and JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          git ls-files -z '*.php' | xargs -0 -n1 php -l >/dev/null
+          git ls-files -z '*.js' | xargs -0 -n1 node --check
+
       - name: Validate release configuration
         shell: bash
         run: |

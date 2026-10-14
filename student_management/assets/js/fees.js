@@ -1137,10 +1137,12 @@
         const orig = saveBtn ? saveBtn.innerHTML : '';
         if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...'; }
 
-        const fd = new FormData(form);
-        fd.set('csrf_token', window.currentCsrfToken);
+        const submit = function(forceOverwrite) {
+            const fd = new FormData(form);
+            fd.set('csrf_token', window.currentCsrfToken);
+            if (forceOverwrite) fd.set('force_overwrite', '1');
 
-        fetch('fees.php?ajax=1', { method: 'POST', body: fd })
+            fetch('fees.php?ajax=1', { method: 'POST', body: fd })
         .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
@@ -1150,6 +1152,15 @@
                 if (typeof showToast === 'function') showToast(d.message || 'Fee plan saved successfully!', 'success');
                 if (typeof loadModule === 'function') loadModule('fees.php?tab=structures');
                 else window.location.reload();
+            } else if (d.requires_force_overwrite) {
+                safeConfirm(
+                    'Overwrite Active Fee Package?',
+                    d.message + ' Already-issued vouchers will keep their stored fee heads and amounts. Continue?',
+                    function() {
+                        if (saveBtn) { saveBtn.disabled = true; saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Overwriting...'; }
+                        submit(true);
+                    }
+                );
             } else {
                 if (typeof showToast === 'function') showToast(d.message || 'Error saving plan', 'danger');
             }
@@ -1158,6 +1169,9 @@
             if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = orig; }
             if (typeof showToast === 'function') showToast('Network error. Please try again.', 'danger');
         });
+        };
+
+        submit(false);
     };
 
     window.deletePlan = function(id) {

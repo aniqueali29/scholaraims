@@ -22,7 +22,7 @@ function admission_collect_scope_assert(bool $condition, string $label): void {
 }
 
 $dbName = $conn->query("SELECT DATABASE()")->fetch_row()[0] ?? '';
-foreach (['admission_collect_form_vouchers_enabled', 'admission_collect_shift_transfer_enabled'] as $column) {
+foreach (['admission_collect_form_vouchers_enabled', 'admission_collect_shift_transfer_enabled', 'admission_collect_student_invoices_enabled'] as $column) {
     $stmt = $conn->prepare("
         SELECT 1
         FROM information_schema.COLUMNS
@@ -34,14 +34,20 @@ foreach (['admission_collect_form_vouchers_enabled', 'admission_collect_shift_tr
     admission_collect_scope_assert((bool)$stmt->get_result()->fetch_row(), "global_attendance_settings has {$column}");
     $stmt->close();
 }
+$defaultResult = $conn->query("SHOW COLUMNS FROM global_attendance_settings LIKE 'admission_collect_student_invoices_enabled'");
+$defaultRow = $defaultResult ? $defaultResult->fetch_assoc() : [];
+admission_collect_scope_assert((string)($defaultRow['Default'] ?? '') === '0', 'Student invoice collection defaults to disabled');
 
 $page = file_get_contents(__DIR__ . '/../student_management/admission_collect_fees.php') ?: '';
 $transferService = file_get_contents(__DIR__ . '/../includes/AdmissionTransferService.php') ?: '';
 admission_collect_scope_assert(strpos($page, 'getTransferTypeForInvoice') !== false, 'Admission collect invoice guard delegates transfer lookup to its service');
 admission_collect_scope_assert(strpos($transferService, "transfer_type IN ('shift', 'technology')") !== false, 'Admission collect service recognizes lifecycle transfer invoices');
-admission_collect_scope_assert(strpos($page, 'Standard student fee challans are restricted to Finance > Invoices') !== false, 'Admission collect page blocks standard fee challans');
 admission_collect_scope_assert(strpos($page, 'admission_collect_form_vouchers_enabled') !== false, 'Admission collect page reads form voucher permission');
 admission_collect_scope_assert(strpos($page, 'admission_collect_shift_transfer_enabled') !== false, 'Admission collect page reads shift transfer permission');
+admission_collect_scope_assert(strpos($page, 'admission_collect_student_invoices_enabled') !== false, 'Admission collect page reads student invoice setting');
+admission_collect_scope_assert(strpos($page, '$canCollectStudentInvoices = $allowStudentInvoiceCollection && checkPermission(\'fee_payment_collect\')') !== false, 'Student invoice collection requires both the setting and payment RBAC permission');
+admission_collect_scope_assert(strpos($page, '$invoiceCollectionAllowed') !== false, 'Configured standard invoices can pass the Admission desk scope guard');
+admission_collect_scope_assert(strpos($page, '$feeService->recordPayment(') !== false, 'Admission collect page uses centralized invoice payment recording');
 admission_collect_scope_assert(strpos($page, "checkPermission('admission_lifecycle')") !== false, 'Admission lifecycle permission can access configured admission-desk collection');
 admission_collect_scope_assert(strpos($page, "checkPermission('students')") === false, 'Broad academic students permission cannot access admission fee collection');
 

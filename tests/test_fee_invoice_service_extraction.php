@@ -185,7 +185,7 @@ echo "\n--- 2. FeeService Invariants & Signature Parity ---\n";
 
 // FeeService public method count includes the complete invoice façade.
 $feePublicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
-invoice_test_assert(count($feePublicMethods) === 104, "FeeService has exactly 104 public methods (actual: " . count($feePublicMethods) . ")");
+invoice_test_assert(count($feePublicMethods) === 105, "FeeService has exactly 105 public methods (actual: " . count($feePublicMethods) . ")");
 
 // FeeService private method count must be exactly 3
 $feePrivateMethods = $feeRef->getMethods(ReflectionMethod::IS_PRIVATE);
@@ -197,7 +197,7 @@ invoice_test_assert($privateNames === $expectedPrivates, "FeeService retains exa
 
 // FeeService total methods include the three retained private helpers.
 $feeTotalMethods = $feeRef->getMethods();
-invoice_test_assert(count($feeTotalMethods) === 107, "FeeService has exactly 107 total methods (actual: " . count($feeTotalMethods) . ")");
+invoice_test_assert(count($feeTotalMethods) === 108, "FeeService has exactly 108 total methods (actual: " . count($feeTotalMethods) . ")");
 
 // FeeService property check
 invoice_test_assert($feeRef->hasProperty('invoiceService'), "FeeService defines property invoiceService");
@@ -1116,6 +1116,9 @@ try {
     invoice_test_assert($oversizedStateAfter === $oversizedStateBefore, 'Oversized bulk requests cause zero invoice mutation');
     $invoiceUiSource = file_get_contents(__DIR__ . '/../student_management/assets/js/fee_invoices.js');
     invoice_test_assert($invoiceUiSource !== false && str_contains($invoiceUiSource, 'MAX_BULK_INVOICE_ACTIONS = 200'), 'Invoice UI mirrors the documented 200-record bulk action ceiling');
+    $invoiceUiIifePosition = (int)strpos($invoiceUiSource, '(function(fm)');
+    $bulkLimitPosition = (int)strpos($invoiceUiSource, 'const MAX_BULK_INVOICE_ACTIONS = 200');
+    invoice_test_assert($invoiceUiIifePosition > 0 && $bulkLimitPosition > $invoiceUiIifePosition, 'Invoice bulk limit is scoped inside the reload-safe SPA module');
     $searchEnhancerSource = file_get_contents(__DIR__ . '/../student_management/assets/js/search-box-enhancer.js');
     invoice_test_assert($searchEnhancerSource !== false
         && str_contains($searchEnhancerSource, "typeof window.searchInvoices === 'function'")
