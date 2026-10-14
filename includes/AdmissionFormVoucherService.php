@@ -664,8 +664,8 @@ class AdmissionFormVoucherService {
                 $voucher = $mailStmt->get_result()->fetch_assoc();
                 $mailStmt->close();
                 if ($voucher && filter_var($voucher['email'] ?? '', FILTER_VALIDATE_EMAIL)) {
-                    $voucherUrl = EmailService::getAppBaseUrl(
-                        'print-admission-form-voucher?token=' . rawurlencode((string)$voucher['token'])
+                    $receiptUrl = EmailService::getAppBaseUrl(
+                        'print-admission-form-voucher?token=' . rawurlencode((string)$voucher['token']) . '&document=receipt'
                     );
                     $emailDelivery = EmailService::sendPaymentConfirmation(
                         $this->institutionId,
@@ -676,7 +676,7 @@ class AdmissionFormVoucherService {
                         'paid',
                         (string)$voucher['voucher_no'],
                         (string)$voucher['institution_name'],
-                        $voucherUrl,
+                        $receiptUrl,
                         [
                             'business_type' => 'admission_form_voucher',
                             'business_id' => (string)$id,
@@ -1091,9 +1091,12 @@ class AdmissionFormVoucherService {
 
         $sql = "SELECT v.id AS invoice_id, v.session_id, v.candidate_name AS student_name, v.father_name,
                        '' AS roll_no, 'Admission Form Fee' AS title, v.amount AS total_amount,
-                       v.paid_amount, v.status, v.due_date, v.issue_date, v.voucher_no AS consumer_number,
+                       v.paid_amount, v.payment_method, v.payment_notes, v.paid_at, v.status,
+                       v.due_date, v.issue_date, v.voucher_no AS consumer_number,
                        v.voucher_no, NULL AS challan_sequence_no, CASE WHEN td.id IS NULL THEN NULL ELSE t.name END AS class_name,
-                       inst.institution_name AS inst_name, inst.logo_path, inst.voucher_logo_url,
+                       inst.institution_name AS inst_name, inst.address AS inst_address,
+                       inst.phone AS inst_phone, inst.email AS inst_email,
+                       inst.logo_path, inst.voucher_logo_url,
                        inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions,
                        inst.challan_copy_labels, inst.challan_line_padding, inst.challan_serial_pattern,
                        sess.session_name
