@@ -3,6 +3,8 @@ name: Publish production snapshot
 on:
   workflow_dispatch:
   push:
+    branches:
+      - '4.3.0-dev'
     tags:
       - 'v*'
 
