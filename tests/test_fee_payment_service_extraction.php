@@ -1084,6 +1084,13 @@ try {
         && str_contains($invoiceUiSource, 'No individual receipt record'),
         "Ledger UI labels historical payment snapshots without inventing receipt actions");
 
+    $receiptUiSource = file_get_contents(__DIR__ . '/../student_management/print_fee_payment_receipt.php');
+    payment_test_assert($receiptUiSource !== false
+        && str_contains($receiptUiSource, 'Official Payment Receipt')
+        && str_contains($receiptUiSource, 'FeeService::numberToWords')
+        && str_contains($receiptUiSource, '@page{size:A4'),
+        "Payment receipt keeps its official A4 print layout and amount-in-words verification");
+
     // Compare with FeeService façade wrapper response
     $ledgerFacade = $feeServiceA->getStudentLedger($studentA1);
     payment_test_assert($terminalLedger === $ledgerFacade, "FeeService::getStudentLedger façade returns identical response to FeePaymentService");
