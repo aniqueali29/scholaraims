@@ -78,14 +78,14 @@ $show_online_admissions = ($can_see_registration_records || $can_see_registratio
 // 6a. Admission Operations
 $can_see_admission_directory = $can_see_students && checkPermission('admission_lifecycle');
 $can_see_admission_students = $can_add_students && (checkPermission('admission_lifecycle') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true));
-$can_see_admission_vouchers = checkPermission('admission_intake') || ($has_finance_module && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant'], true)));
-$can_see_admission_collect = checkPermission('admission_collect_fees') || $can_see_admission_vouchers || $can_see_admission_students;
-$can_see_admission_reports = checkPermission('admission_reports') || $can_see_admission_students || $can_see_admission_vouchers || $can_see_registration_records || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'accountant'], true);
+$can_see_admission_vouchers = checkPermission('admission_intake');
+$can_see_admission_collect = checkPermission('admission_collect_fees');
+$can_see_admission_reports = checkPermission('admission_reports');
 $can_see_admissions_dashboard = checkPermission('dashboard_admissions');
 $show_admission = ($can_see_admissions_dashboard || $can_see_admission_directory || $can_see_admission_students || $can_see_admission_vouchers || $can_see_admission_collect || $can_see_admission_reports);
 
 // 7. Exams & IDs
-$can_see_roll_numbers = (checkPermission('roll_number_settings') || checkPermission('admit_card_builder') || checkPermission('students') || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true));
+$can_see_roll_numbers = checkPermission('roll_number_settings');
 $can_see_admit_cards = isModuleEnabled('admit_cards', $institution) && checkPermission('admit_card_builder');
 $can_see_exam_results = (checkPermission('exam_results') || checkPermission('grading') || checkPermission('performance'));
 $can_see_id = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');

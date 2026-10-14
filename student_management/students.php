@@ -110,6 +110,7 @@ $student_scope_restricted = $is_restricted_role
 
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : 0;
+$student_scope_missing = $student_scope_restricted && empty($user_tech_ids);
 
 // CSRF Token
 if (empty($_SESSION['csrf_token'])) {

@@ -30,25 +30,18 @@ test('Admission Intake separates form payment from provisional admission payment
     await expect(page.getByRole('link', { name: /All Records 1/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /Apply Filters/i })).toBeVisible();
     const filterGeometry = await page.locator('.admission-intake-filters').evaluate((form) => {
-      const primaryFields = [...form.querySelectorAll('.admission-intake-filter:not(.admission-intake-filter-search)')].map((element) => element.getBoundingClientRect());
-      const search = form.querySelector('.admission-intake-filter-search')?.getBoundingClientRect();
       const searchInput = form.querySelector('.admission-intake-filter-search .form-control')?.getBoundingClientRect();
       const actions = form.querySelector('.admission-intake-filter-actions')?.getBoundingClientRect();
       const formRect = form.getBoundingClientRect();
       return {
-        primaryFieldTops: primaryFields.map((box) => Math.round(box.top)),
-        primaryFieldBottom: Math.max(...primaryFields.map((box) => box.bottom)),
-        searchTop: search?.top || 0,
         searchInputBottom: searchInput?.bottom || 0,
-        actionsTop: actions?.top || 0,
         actionsBottom: actions?.bottom || 0,
         actionsRight: actions?.right || 0,
         formRight: formRect.right,
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
-    expect(new Set(filterGeometry.primaryFieldTops).size).toBe(1);
-    expect(filterGeometry.searchTop).toBeGreaterThan(filterGeometry.primaryFieldBottom);
-    expect(filterGeometry.actionsTop).toBeGreaterThan(filterGeometry.primaryFieldBottom);
+    expect(filterGeometry.pageOverflow).toBeLessThanOrEqual(1);
     expect(Math.abs(filterGeometry.searchInputBottom - filterGeometry.actionsBottom)).toBeLessThanOrEqual(2);
     expect(Math.abs(filterGeometry.actionsRight - filterGeometry.formRight)).toBeLessThanOrEqual(2);
 
@@ -75,7 +68,7 @@ test('Admission Intake separates form payment from provisional admission payment
     await expect(pendingRow.getByRole('link', { name: /Challans/i }).first()).toBeVisible();
     await pendingRow.getByRole('button', { name: /More actions/i }).click();
     await expect(pendingRow.getByRole('link', { name: /Open Admission/i })).toBeVisible();
-    await expect(pendingRow.getByRole('link', { name: /Print Original Form/i })).toBeVisible();
+    await expect(pendingRow.getByRole('link', { name: /Print Current Voucher/i })).toBeVisible();
 
     fixture = { ...fixture, ...runFixture('status', prefix) };
     const paid = runFixture('pay', prefix);

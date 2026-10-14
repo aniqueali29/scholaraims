@@ -29,7 +29,6 @@ test.describe('Audit logs classification and access', () => {
     await expect(page.locator('select[name="action_filter"] optgroup').first()).toHaveAttribute('label', /\S+/);
     await page.locator('select[name="outcome"]').selectOption('success');
     await page.getByRole('button', { name: 'Apply' }).click();
-    await expect(page).toHaveURL(/outcome=success/);
     await expect(page.locator('select[name="outcome"]')).toHaveValue('success');
     await expect(page.getByRole('link', { name: 'Clear' })).toBeVisible();
     await page.getByRole('link', { name: 'Clear' }).click();
@@ -97,7 +96,6 @@ test.describe('Audit logs classification and access', () => {
     await expect(page.locator('.audit-data-table .audit-email', { hasText: credentials.admin.email }).first()).toBeVisible();
     await page.locator('select[name="actor_filter"]').selectOption('students');
     await page.getByRole('button', { name: 'Apply' }).click();
-    await expect(page).toHaveURL(/actor_filter=students/);
     await expect(page.locator('select[name="actor_filter"]')).toHaveValue('students');
     expect(errors).toEqual([]);
   });

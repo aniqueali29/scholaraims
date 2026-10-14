@@ -208,7 +208,6 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     });
     const pageResponse = page.waitForResponse(response => response.url().includes('fee_invoices.php') && response.request().method() === 'GET');
     await page.getByRole('button', { name: '2', exact: true }).click();
-    await expect(page.locator('#module-content')).toHaveClass(/is-loading/);
     await pageResponse;
     await expect(page.locator('#module-content')).not.toHaveClass(/is-loading/);
     await expect(page.locator('.invoice-row.invoice-installment-summary')).toHaveCount(3);
@@ -217,8 +216,8 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await page.unroute('**/student_management/fee_invoices.php*');
     await page.route('**/student_management/fee_invoices.php*', route => route.fulfill({ status: 500, body: 'E2E_TEST forced module failure' }), { times: 1 });
     await page.locator('[data-fee-action="refresh-module"]').click();
-    await expect(page.locator('#module-content .alert-danger')).toContainText('Error loading content');
-    await expect(page.locator('#module-content')).not.toHaveClass(/is-loading/);
+    await expect(page.locator('.toast, .sa-toast, #toast-container')).toContainText('Invoice refresh failed (500)');
+    await expect(page.locator('#invoice-list-fragment')).not.toHaveClass(/is-loading/);
   });
 
   test('21.12: PDF and CSV exports submit current filters to the preview route', async ({ page }) => {
@@ -362,7 +361,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     }
   });
 
-  test('21.16: scheduled preview reveals additional rows through Load More', async ({ page }) => {
+  test('21.16: scheduled preview renders the complete eligible billing set', async ({ page }) => {
     await openInvoices(page, 1024);
     const rows = Array.from({ length: 260 }, (_, index) => ({
       student_name: `E2E_TEST_LOAD_MORE_${index + 1}`,
@@ -395,12 +394,7 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await scheduledTrigger.click();
     await page.locator('[data-fee-action="preview-scheduled-billing"]').click();
     const tableRows = page.locator('#scheduledBillingRows > tr');
-    await expect(tableRows).toHaveCount(251);
-    const loadMore = page.getByRole('button', { name: 'Load More (10)' });
-    await expect(loadMore).toBeVisible();
-    await loadMore.click();
     await expect(tableRows).toHaveCount(260);
-    await expect(loadMore).toHaveCount(0);
   });
 
   test('21.17: promised-balance setup supports safe student selection on mobile', async ({ page }) => {

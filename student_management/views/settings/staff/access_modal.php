@@ -30,6 +30,10 @@ if (!defined('CSP_NONCE')) exit;
                     <i class="ti ti-info-circle me-2 fs-5"></i>
                     <span id="staffAccessRule"><strong>Access rule:</strong> Saving with every box unchecked gives this user <span class="fw-bold">no module access</span>.</span>
                 </div>
+                <div class="alert alert-warning py-2 px-3 rounded-3 mb-4 d-flex align-items-start staff-access-scope-tip">
+                    <i class="ti ti-map-pin me-2 fs-5 mt-1"></i>
+                    <span><strong>Student data scope:</strong> Students and other academic permissions do not grant institution-wide records to restricted staff. Assign their permitted program(s) in <strong>Edit Profile</strong>; without a program assignment, student results intentionally remain empty.</span>
+                </div>
                 <nav class="staff-permission-jumpbar" aria-label="Permission categories">
                     <?php foreach($permission_categories as $category => $permissionKeys): $categoryId = 'acc_category_' . md5($category); ?>
                     <button type="button" class="staff-permission-jump" data-staff-action="jump-permission-category" data-target="<?= $categoryId ?>" aria-controls="<?= $categoryId ?>"><?= htmlspecialchars($category, ENT_QUOTES, 'UTF-8') ?></button>

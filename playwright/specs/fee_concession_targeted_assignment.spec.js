@@ -42,7 +42,7 @@ test.describe.serial('Fee concession targeted staff assignment workflow', () => 
     // Verify discovery of legacy pending request in Assignment Required tab outside Finance
     await page.goto('student_management/my_approvals.php?tab=assignment_required', { waitUntil: 'domcontentloaded' });
     await auth.assertNoPhpErrors();
-    await expect(page.locator('.nav-pills a.active')).toContainText('Assignment Required');
+    await expect(page.getByRole('link', { name: /Assignment Required/ })).toHaveClass(/active/);
     await expect(page.locator('body')).toContainText(fixture.legacyCase.ref);
     await expect(page.locator('body')).not.toContainText(fixture.adminOwnCase.ref);
 

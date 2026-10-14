@@ -11,8 +11,14 @@
         <div class="opacity-25 mb-3">
             <i class="fas fa-user-graduate fa-4x"></i>
         </div>
+        <?php if (!empty($student_scope_missing)): ?>
+        <h4 class="text-muted">No program access assigned</h4>
+        <p class="text-secondary mb-1">Your Students permission is active, but this account is not assigned to any academic program.</p>
+        <p class="text-secondary small">Ask an administrator to open Staff Management &gt; Edit Profile and assign the permitted program(s).</p>
+        <?php else: ?>
         <h4 class="text-muted">No students found</h4>
         <p class="text-secondary">Start an admission from a paid form voucher.</p>
+        <?php endif; ?>
         <?php if (!empty($can_access_admission_form)): ?>
         <a href="admission-form-vouchers" class="btn btn-primary rounded-pill mt-2 js-btn-load-module" data-module="admission_form_vouchers.php">
             <i class="fas fa-clipboard-list me-2"></i>Admission Intake

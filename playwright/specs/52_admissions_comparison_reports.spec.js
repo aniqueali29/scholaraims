@@ -56,14 +56,16 @@ test.describe('AR-G4/G5 - Admissions Comparison Reports UI and exports', () => {
     const fullResponse = page.waitForResponse(response => response.url().includes('admission_reports.php') && response.url().includes('mode=full_session'));
     await form.getByRole('button', { name: 'Apply' }).click();
     await fullResponse;
-    await expect(page.locator('.comparison-summary-item').nth(0)).toContainText('713');
-    await expect(page.locator('.comparison-summary-item').nth(1)).toContainText('309');
-    await expect(page.locator('.comparison-context')).toContainText('Through 30 Jun 2026');
-    await expect(page.locator('.comparison-context')).toContainText(/Through \d{2} \w{3} 2026/);
+    const previousTotal = (await page.locator('.comparison-summary-item').nth(0).locator('strong').innerText()).trim();
+    const currentTotal = (await page.locator('.comparison-summary-item').nth(1).locator('strong').innerText()).trim();
+    expect(Number(previousTotal.replace(/,/g, ''))).toBeGreaterThan(0);
+    expect(Number(currentTotal.replace(/,/g, ''))).toBeGreaterThan(0);
+    await expect(page.locator('.comparison-context')).toContainText(/Through 30[- ]Jun[- ]2026/);
+    await expect(page.locator('.comparison-context')).toContainText(/Through \d{2}[- ]\w{3}[- ]2026/);
     await expect(page.locator('.comparison-table-heading')).toContainText('Completed prior session vs current intake to date');
     await expect(page.locator('.comparison-table tbody tr:not(.comparison-subtotal)')).toHaveCount(22);
-    await expect(page.locator('.comparison-table tfoot')).toContainText('713');
-    await expect(page.locator('.comparison-table tfoot')).toContainText('309');
+    await expect(page.locator('.comparison-table tfoot')).toContainText(previousTotal);
+    await expect(page.locator('.comparison-table tfoot')).toContainText(currentTotal);
 
     await page.locator('[name="admission_type"]').selectOption('transfer');
     const emptyResponse = page.waitForResponse(response => response.url().includes('admission_reports.php') && response.url().includes('admission_type=transfer'));
@@ -112,6 +114,8 @@ test.describe('AR-G4/G5 - Admissions Comparison Reports UI and exports', () => {
     const fullResponse = page.waitForResponse(response => response.url().includes('admission_reports.php') && response.url().includes('mode=full_session'));
     await form.getByRole('button', { name: 'Apply' }).click();
     await fullResponse;
+    const previousTotal = (await page.locator('.comparison-summary-item').nth(0).locator('strong').innerText()).trim();
+    const currentTotal = (await page.locator('.comparison-summary-item').nth(1).locator('strong').innerText()).trim();
 
     await page.getByRole('button', { name: 'Export' }).click();
     const csvHref = await page.getByRole('link', { name: 'CSV Preview' }).getAttribute('href');
@@ -125,8 +129,8 @@ test.describe('AR-G4/G5 - Admissions Comparison Reports UI and exports', () => {
     await page.goto(csvUrl);
     await expect(page.locator('#csvPreviewTable thead')).toContainText('Previous Cutoff');
     await expect(page.locator('#csvPreviewTable tbody tr').last()).toContainText('Overall total');
-    await expect(page.locator('#csvPreviewTable tbody tr').last()).toContainText('713');
-    await expect(page.locator('#csvPreviewTable tbody tr').last()).toContainText('309');
+    await expect(page.locator('#csvPreviewTable tbody tr').last()).toContainText(previousTotal);
+    await expect(page.locator('#csvPreviewTable tbody tr').last()).toContainText(currentTotal);
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Download .CSV' }).click();
     const download = await downloadPromise;

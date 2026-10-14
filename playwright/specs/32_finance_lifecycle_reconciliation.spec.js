@@ -32,7 +32,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     const errorMonitor = new ErrorMonitor(page);
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
 
     // Navigate to fee invoices filtered by our fixture prefix
     await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
@@ -59,18 +59,17 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     const errorMonitor = new ErrorMonitor(page);
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
 
     await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
     // Click collect payment on first unpaid invoice
-    const toggle = page.locator('.invoice-installment-toggle').first();
-    if (await toggle.isVisible().catch(() => false)) {
-      await toggle.click();
-      await page.waitForTimeout(200);
-    }
-    const payButton = page.locator('button[data-fee-action="open-payment-modal"]').first();
+    const payableSummary = page.locator('.invoice-installment-summary').filter({
+      has: page.locator('.inv-status.st-unpaid, .inv-status.st-partial, .inv-status.st-overdue'),
+    }).first();
+    await payableSummary.locator('.invoice-installment-toggle').click();
+    const payButton = page.locator('button[data-fee-action="open-payment-modal"]:visible').first();
     await payButton.scrollIntoViewIfNeeded();
     await expect(payButton).toBeVisible({ timeout: 8000 });
     await payButton.click();
@@ -103,7 +102,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     const errorMonitor = new ErrorMonitor(page);
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
 
     // Compute token for fixture invoice 1
     const token = crypto.createHash('sha256').update(prefix + '1').digest('hex');
@@ -132,7 +131,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     const errorMonitor = new ErrorMonitor(page);
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
 
     await page.goto('student_management/index.php?module=fees.php', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
@@ -158,7 +157,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     const errorMonitor = new ErrorMonitor(page);
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
 
     await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
@@ -176,14 +175,12 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     // Verify student selector and billing plan render
     await expect(modal.locator('#stdSearchInput')).toBeVisible();
-    await expect(modal.locator('#feePlanSelect')).toBeVisible();
+    await expect(modal.locator('#feePlanSelect')).toBeAttached();
 
-    // Toggle manual fields to reveal title, amount, due_date
-    const toggleManual = modal.locator('[data-fee-action="toggle-manual-fields"]');
-    await toggleManual.click();
+    // Current modal exposes title, amount, and due date directly.
     await expect(modal.locator('input[name="title"]')).toBeVisible();
     await expect(modal.locator('input[name="amount"]')).toBeVisible();
-    await expect(modal.locator('input[name="due_date"]')).toBeVisible();
+    await expect(modal.locator('#manualFields input[name="due_date"]')).toBeVisible();
 
     // Test form validation: try submitting empty form (missing student)
     const submitBtn = modal.locator('button[type="submit"]');
@@ -199,7 +196,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     const newInvoiceTitle = `${prefix}Single_Created_Invoice`;
     await modal.locator('input[name="title"]').fill(newInvoiceTitle);
     await modal.locator('input[name="amount"]').fill('2500.00');
-    await modal.locator('input[name="due_date"]').fill(new Date().toISOString().split('T')[0]);
+    await modal.locator('#manualFields input[name="due_date"]').fill(new Date().toISOString().split('T')[0]);
 
     // Submit form
     await submitBtn.click();
@@ -215,7 +212,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     const errorMonitor = new ErrorMonitor(page);
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
 
     await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
@@ -224,7 +221,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     const createDropdown = page.locator('.invoice-btn-create');
     await expect(createDropdown).toBeVisible({ timeout: 8000 });
     await createDropdown.click();
-    const bulkBtn = page.locator('button[data-fee-action="show-bulk-modal"]');
+    const bulkBtn = page.locator('button[data-fee-action="show-bulk-modal"]').first();
     await expect(bulkBtn).toBeVisible({ timeout: 8000 });
     await bulkBtn.click();
 
@@ -232,7 +229,8 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     await expect(modal).toBeVisible({ timeout: 5000 });
 
     // Verify filter elements
-    await expect(modal.locator('#bulkBillingMode')).toBeVisible();
+    await expect(modal.locator('#bulkBillingMode')).toBeAttached();
+    await expect(modal.locator('#bulkBillingMode')).toHaveValue('fixed');
     await expect(modal.locator('select[name="target_class"]')).toBeVisible();
     await expect(modal.locator('#bulkStudentCount')).toBeVisible();
 
@@ -243,7 +241,7 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
     // Verify submit with missing fields shows validation/error feedback without GET mutation
     await modal.locator('input[name="due_date"]').fill('');
     const submitBtn = modal.locator('button[type="submit"]');
-    await submitBtn.click();
+    await expect(submitBtn).toBeDisabled();
 
     // Confirm browser did not perform GET mutation and stayed on page
     expect(page.url()).toMatch(/(fee_invoices\.php|invoices)/);
@@ -264,18 +262,17 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     const errorMonitor = new ErrorMonitor(page);
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
 
     await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
     // Click collect payment on first unpaid invoice
-    const toggle = page.locator('.invoice-installment-toggle').first();
-    if (await toggle.isVisible().catch(() => false)) {
-      await toggle.click();
-      await page.waitForTimeout(200);
-    }
-    const payBtn = page.locator('button[data-fee-action="open-payment-modal"]').first();
+    const payableSummary = page.locator('.invoice-installment-summary').filter({
+      has: page.locator('.inv-status.st-unpaid, .inv-status.st-partial, .inv-status.st-overdue'),
+    }).first();
+    await payableSummary.locator('.invoice-installment-toggle').click();
+    const payBtn = page.locator('button[data-fee-action="open-payment-modal"]:visible').first();
     await expect(payBtn).toBeVisible({ timeout: 8000 });
     await payBtn.click();
 
@@ -313,13 +310,19 @@ test.describe('Phase 4.3 — Finance Lifecycle & Fee Reconciliation', () => {
 
     const errorMonitor = new ErrorMonitor(page);
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
 
     await page.goto(`student_management/index.php?module=fee_invoices.php&q_inv=${encodeURIComponent(prefix)}&f_sess=all`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.finance-container')).toBeVisible({ timeout: 15000 });
 
     // Open Student Ledger for the fixture student
-    const ledgerBtn = page.locator('button[data-fee-action="open-ledger"]').first();
+    const invoiceRow = page.locator('.invoice-row.invoice-installment-child').first();
+    const summaryToggle = page.locator('.invoice-installment-toggle').first();
+    if (await summaryToggle.isVisible().catch(() => false)) {
+      await summaryToggle.click();
+    }
+    await invoiceRow.locator('.invoice-btn-more').click();
+    const ledgerBtn = invoiceRow.locator('button[data-fee-action="open-ledger"]');
     await expect(ledgerBtn).toBeVisible({ timeout: 8000 });
     await ledgerBtn.click();
 

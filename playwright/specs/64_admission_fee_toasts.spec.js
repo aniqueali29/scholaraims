@@ -49,12 +49,12 @@ test.describe('Admission fee workflow toasts', () => {
     const row = page.locator('tr', { hasText: unique }).first();
     await expect(row).toBeVisible({ timeout: 10000 });
     const rowText = await row.innerText();
-    const match = rowText.match(/AF-\d{5,}/);
+    const match = rowText.match(/V-\d{5,}/);
     expect(match, `Voucher reference missing from row: ${rowText}`).not.toBeNull();
     const voucherRef = match[0];
 
     await page.evaluate(() => { window.__admissionSpaMarker = 'still-here'; });
-    await page.locator('.sa-module-page a.btn[data-module="admission_collect_fees.php"]').click();
+    await page.getByRole('link', { name: /Collect Fees/ }).click();
     await expect(page.locator('h4:has-text("Collect Fees")')).toBeVisible({ timeout: 10000 });
     await expect.poll(() => page.evaluate(() => window.__admissionSpaMarker || null)).toBe('still-here');
 
@@ -74,7 +74,7 @@ test.describe('Admission fee workflow toasts', () => {
     await page.goto(`student_management/index.php?module=admission_form_vouchers.php&q=${encodeURIComponent(voucherRef)}`, { waitUntil: 'domcontentloaded' });
     const paidRow = page.locator('tr', { hasText: voucherRef }).first();
     await expect(paidRow).toBeVisible({ timeout: 10000 });
-    await expect(paidRow).toContainText(/Paid [A-Z][a-z]{2} \d{2}, \d{4}/);
+    await expect(paidRow).toContainText(/Paid \d{2}-[A-Z][a-z]{2}-\d{4}/);
   });
 
   test('Legacy Add Student route cannot bypass the provisional workflow', async ({ page }) => {

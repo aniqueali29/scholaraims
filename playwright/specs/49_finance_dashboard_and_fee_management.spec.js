@@ -15,7 +15,7 @@ function runFixture(action) {
 }
 
 test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Suite', () => {
-  test.beforeEach(async ({ page }) => {
+  test.beforeEach(async ({ page }, testInfo) => {
     test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
 
     page.on('dialog', dialog => {
@@ -23,8 +23,11 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
       throw new Error(`Forbidden native browser dialog detected (${dialog.type()}): "${dialog.message()}". ScholarAIMS must use smartConfirm or showToast.`);
     });
 
+    const useAdmin = testInfo.title.startsWith('49.05');
+    const account = useAdmin ? credentials.admin : credentials.accountant;
+    test.skip(!account?.email || !account?.password, 'Required test credentials not configured');
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(account.email, account.password);
   });
 
   test('49.01: Sidebar reflects Finance Dashboard and Fee Management under Finance menu', async ({ page }) => {
@@ -229,7 +232,10 @@ test.describe('Phase 4.4 — Finance Dashboard & Fee Management Separation QA Su
       // 3. Open Fee Package Edit modal for the fixture plan
       const editBtn = page.locator(`tr.fees-plan-row[data-plan-id="${fixture.planId}"] [data-fees-action="open-plan-modal"]`);
       await expect(editBtn).toBeVisible({ timeout: 10000 });
+      await page.waitForFunction(() => typeof window.openPlanModal === 'function');
+      const detailsResponse = page.waitForResponse(response => response.url().includes('fees.php?ajax=1') && response.request().postData()?.includes('get_plan_details'));
       await editBtn.click();
+      expect((await detailsResponse).ok()).toBe(true);
 
       // 4. Verify modal is visible, items loaded, and short_code field is available
       const modal = page.locator('#planModal');

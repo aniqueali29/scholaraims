@@ -17,14 +17,7 @@ $institution_id = (int)$institution['id'];
 $active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 $isAjax = isset($_GET['ajax']);
 
-$role = $_SESSION['role'] ?? '';
-$roleKey = strtolower((string)$role);
-$canViewAdmissionReports = checkPermission('admission_reports')
-    || checkPermission('students')
-    || checkPermission('registration_records')
-    || checkPermission('fee_invoices')
-    || checkPermission('finance')
-    || in_array($roleKey, ['admin', 'super_admin', 'accountant', 'admissions', 'admission_officer', 'registrar', 'registration', 'operator'], true);
+$canViewAdmissionReports = checkPermission('admission_reports');
 
 if (!$canViewAdmissionReports) {
     http_response_code(403);
