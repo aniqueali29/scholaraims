@@ -12,40 +12,61 @@ $includes = [
 ];
 foreach($includes as $inc) { if (file_exists($inc)) require_once($inc); }
 
+if (!headers_sent()) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+}
+
+function license_page_host_without_port($host) {
+    $host = strtolower(trim((string)$host));
+    $parts = @parse_url(strpos($host, '://') === false ? 'http://' . $host : $host);
+    return strtolower((string)($parts['host'] ?? $host));
+}
+
+function license_page_is_domain_conflict($message) {
+    $message = strtolower((string)$message);
+    return strpos($message, 'another installation') !== false
+        || strpos($message, 'another domain') !== false
+        || strpos($message, 'active elsewhere') !== false
+        || strpos($message, 'migration_required') !== false;
+}
+
 if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
 $error = $_GET['error'] ?? 'domain_mismatch';
 $activation_error = '';
 
 // Handle Manual Activation
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['activate_license'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         die("Security Violation.");
     }
     
     $license_key = trim($_POST['license_key'] ?? '');
     $email = trim($_POST['email'] ?? '');
+    $activation_token = trim($_POST['activation_token'] ?? '');
     
     try {
         if (file_exists('../connection/db_config.php')) require_once('../connection/db_config.php');
-        if (LicenseHelper::activate($license_key, $email)) {
+        if (LicenseHelper::activate($license_key, $email, $activation_token)) {
             $_SESSION['license_v_session'] = true;
             header("Location: ../dashboard?activated=1");
             exit;
         }
     } catch (Exception $e) {
         $activation_error = $e->getMessage();
-        $error = 'invalid_license';
+        $error = license_page_is_domain_conflict($activation_error) ? 'domain_mismatch' : 'invalid_license';
     }
 }
 
 // Enterprise Status & Error Meta Definitions
 $error_meta_map = [
     'domain_mismatch' => [
-        'title'       => 'Domain Mismatch Detected',
-        'subtitle'    => 'Secure this installation to continue',
-        'heading'     => 'License Registered to Alternate Host',
-        'detail'      => 'This license is currently registered to another domain or hostname. Re-activate below using your license key to migrate and bind this installation to the current host.',
+        'title'       => 'License Already Active Elsewhere',
+        'subtitle'    => 'This project is bound to another installation',
+        'heading'     => 'License Already Active Elsewhere',
+        'detail'      => 'Enter the same license key and registered email to transfer this license to the current host.',
         'icon'        => 'fa-triangle-exclamation',
         'theme'       => 'warning',
         'badge'       => 'Domain Lock'
@@ -97,6 +118,22 @@ $error_meta_map = [
     ]
 ];
 
+$local_license = class_exists('LicenseHelper') ? LicenseHelper::getLicenseData() : null;
+$current_raw_host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+$current_host_compare = license_page_host_without_port($current_raw_host);
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' && is_array($local_license) && !empty($local_license['domain'])) {
+    $cached_domain = (string)$local_license['domain'];
+    if (license_page_host_without_port($cached_domain) !== $current_host_compare) {
+        if ($error !== 'domain_mismatch' && !headers_sent()) {
+            header('Location: license_failed.php?error=domain_mismatch&t=' . time(), true, 302);
+            exit;
+        }
+        $error = 'domain_mismatch';
+        $activation_error = 'This license is currently active on another host (' . $cached_domain . '). Enter the same license key and registered email to transfer it here.';
+    }
+}
+
 $meta = $error_meta_map[$error] ?? $error_meta_map['domain_mismatch'];
 $error_title    = $meta['title'];
 $error_subtitle = $meta['subtitle'];
@@ -107,9 +144,14 @@ $error_theme    = $meta['theme'];
 $error_badge    = $meta['badge'];
 
 if (!empty($activation_error)) {
-    $error_detail   = $activation_error;
-    $status_heading = 'Activation Request Failed';
-    $error_theme    = 'danger';
+    $error_detail = $activation_error;
+    if ($error === 'domain_mismatch') {
+        $status_heading = 'License Already Active Elsewhere';
+        $error_theme = 'warning';
+    } else {
+        $status_heading = 'Activation Request Failed';
+        $error_theme = 'danger';
+    }
 } elseif (isset($_SESSION['sync_error'])) {
     $error_detail = $_SESSION['sync_error'];
     unset($_SESSION['sync_error']);

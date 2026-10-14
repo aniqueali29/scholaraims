@@ -13,10 +13,7 @@ require_once('../includes/QuizService.php');
 require_once('../includes/SecurityHelper.php');
 
 // 1. Require Authentication
-if (empty($_SESSION['user_id']) || empty($_SESSION['email'])) {
-    header("Location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
     header("Location: student_portal.php");
@@ -104,6 +101,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
     $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
 
+    if (($_POST['action'] ?? '') === 'preview_quiz_audience') {
+        $res = $quizService->getAudiencePreview([
+            'class_name' => $_POST['class_name'] ?? '',
+            'section' => $_POST['section'] ?? '',
+            'department_id' => $dept_id,
+            'technology_id' => $tech_id
+        ], $user_tech_ids, $is_restricted_role);
+        header('Content-Type: application/json');
+        echo json_encode($res);
+        exit;
+    }
+
     $quizData = [
         'title' => trim($_POST['title'] ?? ''),
         'description' => trim($_POST['description'] ?? ''),
@@ -122,8 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $edit_id = !empty($_POST['edit_quiz_id']) ? intval($_POST['edit_quiz_id']) : null;
 
     try {
-        $saved_id = $quizService->saveQuiz($quizData, $submitted_questions, $edit_id);
-        logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', $edit_id ? "QUIZ_UPDATE" : "QUIZ_CREATE", ($edit_id ? "Updated" : "Created") . " quiz ID: $saved_id");
+        $saved_id = $quizService->saveQuiz($quizData, $submitted_questions, $edit_id, $user_tech_ids, $is_restricted_role);
 
         $redirectQuery = ($edit_id ? "msg=updated" : "msg=created");
         if ($isAjax) {
@@ -146,6 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // 10. Fetch Dropdown Helper Data via Service Layer
 $classes = $quizService->getClasses();
+$class_sections = $quizService->getClassSections();
 $departments = $quizService->getDepartmentsWithPrograms();
 $subjects = $quizService->getSubjects();
 

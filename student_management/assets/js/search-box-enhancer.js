@@ -10,6 +10,7 @@
 
     function initSearchBox(input) {
         if (!input || input.dataset.searchEnhanced === 'true') return;
+        if (input.dataset.searchEnhancer === 'false') return;
         if (input.type === 'hidden' || input.type === 'password') return;
         if (input.id === 'globalSearchInput' || input.closest('.search-modal') || input.closest('.search-modal-overlay')) return;
         input.dataset.searchEnhanced = 'true';
@@ -100,12 +101,8 @@
         // Listen for input changes to toggle clear button
         input.addEventListener('input', updateClearState);
         input.addEventListener('change', updateClearState);
-        input.addEventListener('keyup', (e) => {
+        input.addEventListener('keyup', () => {
             updateClearState();
-            if (e.key === 'Enter') {
-                e.preventDefault();
-                triggerSearchExecution(input);
-            }
         });
 
         input.addEventListener('keydown', (e) => {
@@ -117,14 +114,6 @@
                 input.dispatchEvent(new Event('change', { bubbles: true }));
                 triggerSearchReset(input);
                 return;
-            }
-            if (e.key === 'Enter') {
-                // Prevent full page reload if inside a generic form
-                const form = input.closest('form');
-                if (form && !form.dataset.nativeSubmit) {
-                    e.preventDefault();
-                }
-                triggerSearchExecution(input);
             }
         });
 
@@ -173,7 +162,7 @@
             window.loadStaffList(1);
             return;
         }
-        if ((id === 'liveSearch' || id === 'studentSearch') && typeof window.fetchStudents === 'function') {
+        if (id === 'liveSearch' && typeof window.fetchStudents === 'function') {
             window.fetchStudents(1);
             return;
         }
@@ -255,7 +244,7 @@
             return;
         }
 
-        if ((id === 'liveSearch' || id === 'studentSearch')) {
+        if (id === 'liveSearch') {
             if (typeof window.filterStudents === 'function') {
                 window.filterStudents(1);
                 return;
@@ -280,9 +269,15 @@
             }
         }
 
-        if ((id === 'invoiceSearch' || id === 'invoiceSearchInput') && typeof window.filterInvoices === 'function') {
-            window.filterInvoices();
-            return;
+        if (id === 'invoiceSearch' || id === 'invoiceSearchInput') {
+            if (typeof window.searchInvoices === 'function') {
+                window.searchInvoices(null, 1);
+                return;
+            }
+            if (typeof window.filterInvoices === 'function') {
+                window.filterInvoices();
+                return;
+            }
         }
 
         if (id === 'subjectSearchInput' && typeof window.loadSubjects === 'function') {
@@ -368,6 +363,7 @@
         searchInputs.forEach(input => {
             // Exclude modal forms password inputs or non-search textareas or command palette
             if (input.type === 'password' || input.type === 'hidden') return;
+            if (input.dataset.searchEnhancer === 'false') return;
             if (input.id === 'globalSearchInput' || input.closest('.search-modal') || input.closest('.search-modal-overlay')) return;
             initSearchBox(input);
         });
@@ -382,6 +378,7 @@
     // Helper: Detect search input without Sizzle parser quirks
     function isSearchInput(el) {
         if (!el || el.tagName !== 'INPUT') return false;
+        if (el.dataset.searchEnhancer === 'false') return false;
         if (el.type === 'password' || el.type === 'hidden' || el.type === 'checkbox' || el.type === 'radio') return false;
         if (el.id === 'globalSearchInput' || el.closest('.search-modal') || el.closest('.search-modal-overlay')) return false;
         if (el.classList.contains('search-input-clearable') || el.classList.contains('pro-search-input')) return true;
@@ -411,10 +408,11 @@
         }
         if (e.key === 'Enter') {
             const form = input.closest('form');
-            if (form && !form.dataset.nativeSubmit) {
+            const hasExplicitSearch = typeof input.dataset.onSearch === 'string';
+            if (hasExplicitSearch || (form && form.id === 'filterForm')) {
                 e.preventDefault();
+                triggerSearchExecution(input);
             }
-            triggerSearchExecution(input);
         }
     }, true);
 

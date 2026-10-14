@@ -1,0 +1,48 @@
+/**
+ * ScholarAIMS Admin Typography Tokens
+ * Central baseline for admin modules. Module CSS should use these variables
+ * instead of declaring separate font stacks.
+ */
+
+#main-wrapper,
+#main-wrapper button,
+#main-wrapper input,
+#main-wrapper select,
+#main-wrapper textarea {
+  font-family: var(--sa-font-sans) !important;
+}
+
+#main-wrapper .head-header,
+#main-wrapper .page-title,
+#main-wrapper .fee-report-title,
+#main-wrapper .card-title {
+  font-weight: var(--sa-weight-bold);
+  letter-spacing: 0;
+}
+
+#main-wrapper .form-label,
+#main-wrapper label,
+#main-wrapper .btn,
+#main-wrapper .dropdown-item,
+#main-wrapper .form-control,
+#main-wrapper .form-select {
+  font-size: var(--sa-text-sm);
+}
+
+#main-wrapper table th,
+#main-wrapper .table th,
+#main-wrapper .lib-table th,
+#main-wrapper .fee-report-table th,
+#main-wrapper .invoice-table th {
+  font-size: var(--sa-text-xs);
+  font-weight: var(--sa-weight-bold);
+  letter-spacing: 0.035em;
+}
+
+#main-wrapper table td,
+#main-wrapper .table td,
+#main-wrapper .lib-table td,
+#main-wrapper .fee-report-table td,
+#main-wrapper .invoice-table td {
+  font-size: var(--sa-text-sm);
+}

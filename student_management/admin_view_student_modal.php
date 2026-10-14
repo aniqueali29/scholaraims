@@ -8,6 +8,7 @@
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/StudentService.php');
 
@@ -17,10 +18,7 @@ header("Cache-Control: post-check=0, pre-check=0", false);
 header("Pragma: no-cache");
 
 // Require Login
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    die('<div class="alert alert-danger">Access Denied: Please log in.</div>');
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, '<div class="alert alert-danger">Access Denied: Please log in.</div>');
 
 // Role Check - Dynamic permission system
 if (!checkPermission('students')) {

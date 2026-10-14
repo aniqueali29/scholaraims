@@ -45,24 +45,33 @@ class MailTemplate
         if (is_array($override)) {
             foreach (['subject', 'intro', 'note', 'button_text', 'button_url'] as $field) {
                 if (isset($override[$field]) && $override[$field] !== '') {
-                    $template[$field] = $override[$field];
+                    $template[$field] = in_array($field, ['intro', 'note'], true)
+                        ? self::e($override[$field])
+                        : $override[$field];
+                    if ($field === 'intro') {
+                        $template['intro_html'] = false;
+                    }
                 }
             }
         }
 
         $subject = self::subject((string)($template['subject'] ?? ''), $data);
-        $intro = !empty($template['intro_html'])
+        $introIsTrustedHtml = !empty($template['intro_html']);
+        $intro = $introIsTrustedHtml
             ? self::fillTrustedHtml((string)($template['intro'] ?? ''), $data)
             : self::fill((string)($template['intro'] ?? ''), $data);
+        if (!$introIsTrustedHtml && !empty($template['intro_multiline'])) {
+            $intro = nl2br($intro);
+        }
 
         $html = self::layout([
             'institution_name' => (string)($data['institution_name'] ?? 'ScholarAIMS'),
-            'eyebrow' => self::fill((string)($template['eyebrow'] ?? '{{institution_name}}'), $data),
-            'title' => self::fill((string)($template['title'] ?? $subject), $data),
+            'eyebrow' => self::fillRaw((string)($template['eyebrow'] ?? '{{institution_name}}'), $data),
+            'title' => self::fillRaw((string)($template['title'] ?? $subject), $data),
             'intro' => $intro,
             'rows' => self::rows($template['rows'] ?? [], $data),
-            'button_url' => self::fill((string)($template['button_url'] ?? ''), $data),
-            'button_text' => self::fill((string)($template['button_text'] ?? ''), $data),
+            'button_url' => self::buttonUrl(self::fillRaw((string)($template['button_url'] ?? ''), $data)),
+            'button_text' => self::fillRaw((string)($template['button_text'] ?? ''), $data),
             'note' => self::fill((string)($template['note'] ?? ''), $data),
         ]);
 
@@ -79,6 +88,33 @@ class MailTemplate
         return preg_replace_callback('/{{\s*([a-zA-Z0-9_]+)\s*}}/', function ($match) use ($data) {
             return self::e($data[$match[1]] ?? '');
         }, $text);
+    }
+
+    private static function fillRaw(string $text, array $data): string
+    {
+        return (string)preg_replace_callback('/{{\s*([a-zA-Z0-9_]+)\s*}}/', static function ($match) use ($data) {
+            return (string)($data[$match[1]] ?? '');
+        }, $text);
+    }
+
+    private static function buttonUrl(string $url): string
+    {
+        $url = trim($url);
+        if ($url === '') {
+            return '';
+        }
+        if (preg_match('/[\x00-\x1F\x7F]/', $url)) {
+            throw new InvalidArgumentException('Mail template button URL contains control characters.');
+        }
+        $parts = parse_url($url);
+        $scheme = strtolower((string)($parts['scheme'] ?? ''));
+        if (!in_array($scheme, ['http', 'https'], true) || empty($parts['host'])) {
+            throw new InvalidArgumentException('Mail template button URL must be an absolute HTTP or HTTPS URL.');
+        }
+        if (isset($parts['user']) || isset($parts['pass'])) {
+            throw new InvalidArgumentException('Mail template button URL must not contain credentials.');
+        }
+        return $url;
     }
 
     public static function subject(string $text, array $data): string

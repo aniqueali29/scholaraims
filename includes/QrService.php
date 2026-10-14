@@ -8,6 +8,7 @@
  */
 
 require_once(__DIR__ . '/app_context.php');
+require_once(__DIR__ . '/AcademicClassService.php');
 
 class QrService {
 
@@ -49,15 +50,15 @@ class QrService {
         $stmtSess->close();
 
         // Distinct Classes
-        $stmtClasses = $conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' ORDER BY class_name");
-        $stmtClasses->bind_param("i", $inst_id);
-        $stmtClasses->execute();
-        $resClasses = $stmtClasses->get_result();
-        $classes = [];
-        while ($row = $resClasses->fetch_assoc()) {
-            $classes[] = $row['class_name'];
+        $configured = (new AcademicClassService($conn, $inst_id))->getActiveClasses();
+        $classes = array_column($configured, 'class_name');
+        if (!$classes) {
+            $stmtClasses = $conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' ORDER BY class_name");
+            $stmtClasses->bind_param('i', $inst_id);
+            $stmtClasses->execute();
+            $classes = array_column($stmtClasses->get_result()->fetch_all(MYSQLI_ASSOC), 'class_name');
+            $stmtClasses->close();
         }
-        $stmtClasses->close();
 
         // Distinct Sections
         $stmtSections = $conn->prepare("SELECT DISTINCT section FROM students WHERE institution_id = ? AND section != '' ORDER BY section");

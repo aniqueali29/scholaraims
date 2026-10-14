@@ -16,21 +16,14 @@ require_once('../includes/QrService.php');
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        http_response_code(401);
-        exit(json_encode(['success' => false, 'message' => 'Unauthorized']));
-    }
-    header("Location: " . getLoginUrl());
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Unauthorized']);
 
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 if (!isModuleEnabled('qr_generator', $institution)) {
     echo "<script>if(typeof showToast === 'function') showToast('Module Disabled: Bulk QR Generator is currently inactive.', 'warning'); window.location.href='index.php';</script>";
     exit;
 }
-if (!checkPermission('qr_generator')) {
+if (!checkPermission('qr_generator') && !checkPermission('id_card_builder')) {
     http_response_code(403);
     die("Access denied.");
 }
@@ -69,15 +62,17 @@ if (!$isAjax): ?>
     <meta charset="UTF-8">
     <title>Bulk QR & Sticker Studio | Admin</title>
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
     <link rel="stylesheet" href="assets/css/qr_generator.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
 <?php else: ?>
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
     <link rel="stylesheet" href="assets/css/qr_generator.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="qr-studio-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+<div class="sa-module-page qr-studio-wrap" data-csrf-token="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
     <!-- Top Header Bar Partial -->
     <?php include(__DIR__ . '/views/tools/qr_generator/header.php'); ?>
 

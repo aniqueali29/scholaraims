@@ -1,0 +1,1257 @@
+/**
+ * ScholarAIMS - Document Preview Styles
+ */
+
+:root {
+    --preview-bg: #eef3f9;
+    --preview-toolbar-bg: #ffffff;
+    --preview-border: #d8e1ec;
+    --preview-ink: #172033;
+    --preview-muted: #62738a;
+    --preview-blue: #0d6efd;
+    --preview-green: #059669;
+    --preview-red: #dc2626;
+}
+
+html,
+body.doc-preview-body {
+    scrollbar-color: #c1c1c1 #f1f1f1;
+    scrollbar-width: auto;
+}
+
+::-webkit-scrollbar {
+    height: 12px;
+    width: 12px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border: 3px solid #f1f1f1;
+    border-radius: 999px;
+    min-height: 48px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
+body.doc-preview-body {
+    background: var(--preview-bg);
+    color: var(--preview-ink);
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    min-height: 100vh;
+    overflow-x: hidden;
+    overflow-y: scroll;
+}
+
+.doc-preview-body *,
+.doc-preview-body *::before,
+.doc-preview-body *::after {
+    box-sizing: border-box;
+}
+
+.preview-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 1050;
+    background: var(--preview-toolbar-bg);
+    border-bottom: 1px solid var(--preview-border);
+    box-shadow: 0 10px 24px rgba(23, 32, 51, 0.08);
+    padding: 10px 18px;
+}
+
+.preview-title-wrap {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.preview-title {
+    color: var(--preview-ink);
+    font-size: 1rem;
+    font-weight: 650;
+    letter-spacing: 0;
+    margin: 0;
+}
+
+.preview-title-limit {
+    max-width: 360px;
+}
+
+.preview-meta,
+.preview-meta-limit {
+    color: var(--preview-muted);
+    font-size: 0.78rem;
+}
+
+.preview-meta-limit {
+    max-width: 420px;
+}
+
+.doc-pill {
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    padding: 3px 8px;
+    text-transform: uppercase;
+}
+
+.doc-pill-pdf {
+    background: var(--preview-red);
+}
+
+.doc-pill-csv {
+    background: var(--preview-green);
+}
+
+.btn-preview-tool,
+.btn-preview-primary,
+.btn-preview-success {
+    align-items: center;
+    border-radius: 8px;
+    display: inline-flex;
+    font-size: 0.82rem;
+    font-weight: 600;
+    gap: 6px;
+    min-height: 34px;
+    padding: 6px 12px;
+}
+
+.btn-preview-tool {
+    background: #f7f9fc;
+    border: 1px solid var(--preview-border);
+    color: #334155;
+}
+
+.btn-preview-tool:hover {
+    background: #edf3fb;
+    color: var(--preview-ink);
+}
+
+.btn-preview-primary {
+    background: var(--preview-blue);
+    border: 1px solid var(--preview-blue);
+    color: #ffffff;
+}
+
+.btn-preview-primary:hover {
+    background: #0b5ed7;
+    color: #ffffff;
+}
+
+.btn-preview-success {
+    background: var(--preview-green);
+    border: 1px solid var(--preview-green);
+    color: #ffffff;
+}
+
+.btn-preview-success:hover {
+    background: #047857;
+    color: #ffffff;
+}
+
+.zoom-badge {
+    background: #eef3f9;
+    border: 1px solid var(--preview-border);
+    border-radius: 7px;
+    color: #334155;
+    font-size: 0.78rem;
+    font-weight: 600;
+    min-width: 52px;
+    padding: 6px 10px;
+    text-align: center;
+}
+
+.preview-workbench {
+    display: flex;
+    justify-content: center;
+    min-height: calc(100vh - 64px);
+    padding: 24px 20px 56px;
+    width: 100%;
+}
+
+.doc-scale-wrapper {
+    margin: 0 auto;
+    max-width: 1120px;
+    min-width: 0;
+    transform-origin: top center;
+    transition: transform 0.18s ease;
+    width: 100%;
+}
+
+.doc-paper-sheet {
+    background: #ffffff;
+    border: 1px solid #dce4ef;
+    box-shadow: 0 18px 45px rgba(23, 32, 51, 0.12);
+    color: var(--preview-ink);
+    margin: 0 auto;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.invoice-report-sheet {
+    padding: 34px 38px 28px;
+}
+
+.invoice-report-header {
+    align-items: start;
+    border-bottom: 2px solid #172033;
+    display: grid;
+    gap: 24px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-bottom: 18px;
+}
+
+.report-brand {
+    align-items: flex-start;
+    display: flex;
+    gap: 10px;
+    min-width: 0;
+}
+
+.report-logo {
+    border: 1px solid #dce4ef;
+    border-radius: 8px;
+    flex: 0 0 auto;
+    height: 38px;
+    object-fit: contain;
+    padding: 3px;
+    transform: translateY(20px);
+    width: 38px;
+}
+
+.report-kicker {
+    color: var(--preview-blue);
+    font-size: 0.72rem;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    margin: 0 0 3px;
+    text-transform: uppercase;
+}
+
+.report-title {
+    color: #0f172a;
+    font-size: 1.5rem;
+    font-weight: 650;
+    letter-spacing: 0;
+    line-height: 1.15;
+    margin: 0 0 4px;
+}
+
+.invoice-report-header p {
+    color: var(--preview-muted);
+    font-size: 0.88rem;
+    margin: 0;
+}
+
+.report-meta {
+    align-self: start;
+    display: grid;
+    gap: 2px 10px;
+    grid-template-columns: auto auto;
+    min-width: 220px;
+    padding-top: 2px;
+    text-align: right;
+}
+
+.report-meta span {
+    color: var(--preview-muted);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.report-meta strong {
+    color: #172033;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.report-summary-grid {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 14px 0 12px;
+}
+
+.report-summary-grid > div {
+    background: #f8fafc;
+    border: 1px solid #dce4ef;
+    border-radius: 6px;
+    min-height: 46px;
+    padding: 8px 10px;
+}
+
+.report-summary-grid span {
+    color: var(--preview-muted);
+    display: block;
+    font-size: 0.58rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    line-height: 1.1;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+}
+
+.report-summary-grid strong {
+    color: #0f172a;
+    font-size: 0.82rem;
+    font-weight: 600;
+    line-height: 1.15;
+}
+
+.report-detail-grid {
+    display: grid;
+    gap: 6px 14px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 10px 0 14px;
+}
+
+.report-detail-grid > div {
+    border-bottom: 1px solid #dce4ef;
+    display: grid;
+    gap: 2px;
+    padding: 5px 0;
+}
+
+.report-detail-grid span {
+    color: var(--preview-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.report-detail-grid strong {
+    color: #172033;
+    font-size: 0.78rem;
+}
+
+.text-positive {
+    color: #047857 !important;
+}
+
+.text-danger {
+    color: var(--preview-red) !important;
+}
+
+.report-table-card {
+    border: 1px solid #dce4ef;
+    border-radius: 8px;
+    overflow: hidden;
+    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-width: thin;
+}
+
+.report-table-card::-webkit-scrollbar,
+.preview-toolbar > .mx-auto::-webkit-scrollbar {
+    height: 6px;
+}
+
+.report-table-card::-webkit-scrollbar-track,
+.preview-toolbar > .mx-auto::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.report-table-card::-webkit-scrollbar-thumb,
+.preview-toolbar > .mx-auto::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+}
+
+.report-table-card::-webkit-scrollbar-thumb:hover,
+.preview-toolbar > .mx-auto::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+    background-clip: padding-box;
+}
+
+.invoice-report-table {
+    border-collapse: collapse;
+    font-size: 0.68rem;
+    table-layout: fixed;
+    width: 100%;
+}
+
+.invoice-report-table th,
+.invoice-report-table td {
+    border-bottom: 1px solid #e5ebf2;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    padding: 5px 6px;
+    vertical-align: top;
+    white-space: normal;
+}
+
+.invoice-report-table th {
+    background: #f2f6fb;
+    color: #27364a;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.invoice-report-table tbody tr:nth-child(even) {
+    background: #fbfdff;
+}
+
+.preview-source-admissions_comparison .invoice-report-table .report-overall-total {
+    background: #dbeafe;
+    border-top: 2px solid #2563eb;
+    color: #0f2f63;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.preview-source-admissions_comparison .invoice-report-table .report-overall-total td {
+    background: #dbeafe;
+    border-bottom: 0;
+    padding-bottom: 8px;
+    padding-top: 8px;
+}
+
+.invoice-report-table tfoot td {
+    background: #f8fafc;
+    border-bottom: 0;
+    font-weight: 600;
+}
+
+.invoice-report-table strong {
+    display: block;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.invoice-report-table small {
+    color: var(--preview-muted);
+    display: block;
+    font-size: 0.68rem;
+    margin-top: 2px;
+}
+
+.invoice-report-table .num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.invoice-report-table .col-student_name,
+.invoice-report-table .col-invoice_title,
+.invoice-report-table .col-title {
+    width: 18%;
+}
+
+.invoice-report-table .col-payment_method,
+.invoice-report-table .col-status {
+    width: 9%;
+}
+
+.invoice-report-table .mono {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+    font-weight: 500;
+}
+
+.invoice-report-table .col-narrow {
+    text-align: center;
+    width: 48px;
+    white-space: nowrap;
+}
+
+/* Wide invoice exports keep finance fields legible instead of squeezing every column equally. */
+.preview-source-invoices .doc-scale-wrapper {
+    max-width: 1380px;
+}
+
+.preview-source-invoices.preview-columns-wide .doc-scale-wrapper {
+    max-width: 1720px;
+}
+
+.preview-source-invoices .invoice-report-table th,
+.preview-source-invoices .invoice-report-table td {
+    font-size: 0.74rem;
+    hyphens: none;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+    padding: 7px 8px;
+    word-break: normal;
+}
+
+.preview-source-invoices .invoice-report-table th {
+    background: #eaf0f8;
+    border-bottom: 2px solid #cbd5e1;
+    color: #1e293b;
+    font-size: 0.7rem;
+    font-weight: 750;
+    height: 48px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+    vertical-align: middle;
+    white-space: normal;
+    word-break: normal;
+}
+
+.preview-source-invoices .invoice-report-table td {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    word-break: normal;
+}
+
+.preview-source-invoices .invoice-report-table td .preview-status-pill {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    word-break: normal;
+}
+
+.preview-source-invoices .invoice-report-table thead {
+    display: table-header-group;
+}
+
+.preview-source-invoices .invoice-report-table tr {
+    break-inside: avoid;
+}
+
+.preview-source-invoices:not(.preview-columns-wide) .invoice-report-table .col-discount_reason {
+    width: 14%;
+}
+
+.preview-source-invoices.preview-columns-wide .invoice-report-table {
+    font-size: 0.68rem;
+    min-width: 1640px;
+}
+
+.preview-source-invoices.preview-columns-wide .invoice-report-table th,
+.preview-source-invoices.preview-columns-wide .invoice-report-table td {
+    font-size: 0.68rem;
+    padding: 6px;
+}
+
+.preview-source-invoices.preview-columns-wide .invoice-report-table th {
+    font-size: 0.64rem;
+}
+
+.preview-source-invoices.preview-columns-wide .report-table-card {
+    overflow-x: auto;
+}
+
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-narrow { width: 34px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-id { width: 55px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-consumer_number { width: 78px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-session_name { width: 64px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-title { width: 150px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-student_name { width: 180px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-roll_no { width: 72px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-class_name { width: 70px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-section { width: 50px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-prog_name { width: 120px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-total_amount,
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-discount_amount,
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-paid_amount,
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-balance_amount { width: 82px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-discount_reason { width: 120px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-account_status { width: 80px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-status { width: 76px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-due_date { width: 74px; }
+.preview-source-invoices.preview-columns-wide .invoice-report-table .col-created_at { width: 86px; }
+
+/* Audit PDF is a readable operational report; CSV retains the full forensic schema. */
+.preview-source-audit_logs .doc-scale-wrapper {
+    max-width: 1380px;
+}
+
+.preview-source-audit_logs .invoice-report-table th,
+.preview-source-audit_logs .invoice-report-table td {
+    hyphens: none;
+    overflow-wrap: break-word;
+    word-break: normal;
+}
+
+.preview-source-audit_logs .invoice-report-table .col-narrow { width: 3.5%; }
+.preview-source-audit_logs .invoice-report-table .col-event_id { width: 6%; }
+.preview-source-audit_logs .invoice-report-table .col-timestamp { width: 10%; }
+.preview-source-audit_logs .invoice-report-table .col-integrity_status { width: 10%; }
+.preview-source-audit_logs .invoice-report-table .col-actor_context { width: 17%; }
+.preview-source-audit_logs .invoice-report-table .col-action_outcome { width: 13%; }
+.preview-source-audit_logs .invoice-report-table .col-scope_context { width: 15%; }
+.preview-source-audit_logs .invoice-report-table .col-summary { width: 19%; }
+.preview-source-audit_logs .invoice-report-table .col-ip_address { width: 6.5%; }
+
+.preview-source-audit_logs .invoice-report-table .col-event_id,
+.preview-source-audit_logs .invoice-report-table .col-timestamp,
+.preview-source-audit_logs .invoice-report-table .col-ip_address {
+    white-space: nowrap;
+}
+
+.report-empty {
+    color: var(--preview-muted);
+    padding: 28px !important;
+    text-align: center;
+}
+
+.invoice-report-footer {
+    align-items: center;
+    border-top: 1px solid #dce4ef;
+    color: var(--preview-muted);
+    display: flex;
+    font-size: 0.74rem;
+    justify-content: space-between;
+    margin-top: 24px;
+    padding-top: 14px;
+}
+
+.report-signatures {
+    break-inside: avoid;
+    display: grid;
+    gap: 28px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 42px 0 12px;
+}
+
+.report-signatures > div {
+    text-align: center;
+}
+
+.report-signatures span {
+    border-top: 1px solid #475569;
+    display: block;
+    margin-bottom: 6px;
+}
+
+.report-signatures strong {
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.csv-preview-container {
+    background: #ffffff;
+    border: 1px solid #dce4ef;
+    border-radius: 10px;
+    box-shadow: 0 18px 45px rgba(23, 32, 51, 0.12);
+    color: var(--preview-ink);
+    display: flex;
+    flex-direction: column;
+    margin: 0 auto;
+    max-width: 1400px;
+    overflow: hidden;
+    width: 100%;
+}
+
+.csv-toolbar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 14px 20px;
+}
+
+.csv-search-input {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: var(--preview-ink);
+    font-size: 0.85rem;
+    outline: none;
+    padding: 7px 12px 7px 34px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    width: 280px;
+}
+
+.csv-search-input:focus {
+    border-color: var(--preview-blue);
+    box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.14);
+}
+
+.csv-search-wrapper {
+    max-width: 480px;
+}
+
+.csv-search-icon {
+    font-size: 0.85rem;
+}
+
+.csv-badge-count {
+    font-size: 0.78rem;
+}
+
+.csv-table-wrapper {
+    max-height: 70vh;
+    overflow: auto;
+    scrollbar-color: #c9d5e3 #f5f8fc;
+    scrollbar-width: thin;
+}
+
+.csv-table-wrapper::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+}
+
+.csv-table-wrapper::-webkit-scrollbar-track {
+    background: #f5f8fc;
+    border-radius: 999px;
+}
+
+.csv-table-wrapper::-webkit-scrollbar-thumb {
+    background: #c9d5e3;
+    border: 2px solid #f5f8fc;
+    border-radius: 999px;
+}
+
+.csv-table-wrapper::-webkit-scrollbar-thumb:hover {
+    background: #9fb0c3;
+}
+
+.csv-preview-table {
+    border-collapse: collapse;
+    font-size: 0.84rem;
+    margin: 0;
+    width: 100%;
+}
+
+.csv-preview-table th {
+    background: #f1f5f9;
+    border-bottom: 2px solid #cbd5e1;
+    color: #334155;
+    font-weight: 600;
+    padding: 12px 14px;
+    position: sticky;
+    top: 0;
+    white-space: nowrap;
+    z-index: 10;
+}
+
+.csv-preview-table td {
+    border-bottom: 1px solid #f1f5f9;
+    color: #334155;
+    padding: 10px 14px;
+    white-space: nowrap;
+}
+
+.csv-preview-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.preview-status-pill {
+    border-radius: 999px;
+    display: inline-block;
+    font-size: 0.66rem;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+    padding: 4px 8px;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.status-paid {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.status-finalized,
+.status-disbursed {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.status-unpaid {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.status-draft {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.status-partial {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.status-overdue {
+    background: #fef2f2;
+    color: #991b1b;
+}
+
+@media print {
+    @page {
+        margin: 10mm;
+        size: landscape;
+    }
+
+    @page admissions-comparison {
+        margin: 5mm;
+        size: A4 landscape;
+    }
+
+    @page admission-workflow {
+        margin: 7mm;
+        size: A4 landscape;
+    }
+
+    @page invoices-wide {
+        margin: 8mm;
+        size: A3 landscape;
+    }
+
+    .preview-source-invoices.preview-columns-wide .doc-paper-sheet {
+        page: invoices-wide;
+    }
+
+    .preview-source-invoices.preview-columns-wide .invoice-report-table {
+        font-size: 0.58rem;
+        min-width: 0;
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    .preview-source-invoices.preview-columns-wide .invoice-report-table th,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table td {
+        font-size: 0.58rem;
+        line-height: 1.2;
+        padding: 4px;
+    }
+
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-narrow { width: 2%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-id { width: 3%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-consumer_number { width: 5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-session_name { width: 4%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-title { width: 9%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-student_name { width: 11%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-roll_no { width: 4.5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-class_name { width: 4%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-section { width: 3%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-prog_name { width: 7.5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-total_amount,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-discount_amount,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-paid_amount,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-balance_amount { width: 5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-discount_reason { width: 7.5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-account_status,
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-status { width: 5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-due_date { width: 4.5%; }
+    .preview-source-invoices.preview-columns-wide .invoice-report-table .col-created_at { width: 5%; }
+
+    .preview-source-admission_workflow .doc-paper-sheet {
+        page: admission-workflow;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table {
+        font-size: 0.58rem;
+        table-layout: fixed;
+        width: 100%;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table th,
+    .preview-source-admission_workflow .invoice-report-table td {
+        overflow-wrap: anywhere;
+        padding: 3px 4px;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table thead {
+        display: table-header-group;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table tr {
+        break-inside: avoid;
+    }
+
+    .preview-source-admission_workflow .invoice-report-table .col-narrow { width: 4%; }
+    .preview-source-admission_workflow .invoice-report-table .col-reference { width: 10%; }
+    .preview-source-admission_workflow .invoice-report-table .col-candidate { width: 14%; }
+    .preview-source-admission_workflow .invoice-report-table .col-program_shift { width: 17%; }
+    .preview-source-admission_workflow .invoice-report-table .col-stage { width: 13%; }
+    .preview-source-admission_workflow .invoice-report-table .col-payment_state { width: 17%; }
+    .preview-source-admission_workflow .invoice-report-table .col-hold_deadline { width: 15%; }
+    .preview-source-admission_workflow .invoice-report-table .col-next_action { width: 10%; }
+
+    .preview-source-admissions_comparison .doc-paper-sheet {
+        break-inside: avoid;
+        page: admissions-comparison;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-header {
+        gap: 10px;
+        padding-bottom: 4px;
+    }
+
+    .preview-source-admissions_comparison .report-logo {
+        height: 26px;
+        padding: 2px;
+        transform: none;
+        width: 26px;
+    }
+
+    .preview-source-admissions_comparison .report-kicker {
+        font-size: 0.54rem;
+        margin-bottom: 1px;
+    }
+
+    .preview-source-admissions_comparison .report-title {
+        font-size: 1.05rem;
+        line-height: 1.05;
+        margin-bottom: 1px;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-header p,
+    .preview-source-admissions_comparison .report-meta strong {
+        font-size: 0.6rem;
+        line-height: 1.1;
+    }
+
+    .preview-source-admissions_comparison .report-meta {
+        gap: 1px 6px;
+        min-width: 160px;
+        padding-top: 0;
+    }
+
+    .preview-source-admissions_comparison .report-meta span,
+    .preview-source-admissions_comparison .report-detail-grid span,
+    .preview-source-admissions_comparison .report-summary-grid span {
+        font-size: 0.5rem;
+        line-height: 1;
+    }
+
+    .preview-source-admissions_comparison .report-detail-grid {
+        gap: 2px 8px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        margin: 3px 0 4px;
+    }
+
+    .preview-source-admissions_comparison .report-detail-grid > div {
+        gap: 1px;
+        padding: 2px 0;
+    }
+
+    .preview-source-admissions_comparison .report-detail-grid strong {
+        font-size: 0.58rem;
+        line-height: 1.05;
+    }
+
+    .preview-source-admissions_comparison .report-summary-grid {
+        gap: 3px;
+        margin: 3px 0 4px;
+    }
+
+    .preview-source-admissions_comparison .report-summary-grid > div {
+        min-height: 0;
+        padding: 3px 5px;
+    }
+
+    .preview-source-admissions_comparison .report-summary-grid strong {
+        font-size: 0.64rem;
+        line-height: 1;
+    }
+
+    .preview-source-admissions_comparison .report-table-card {
+        border-radius: 0;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-table {
+        font-size: 0.56rem;
+        line-height: 1;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-table th,
+    .preview-source-admissions_comparison .invoice-report-table td {
+        font-size: 0.56rem;
+        line-height: 1;
+        padding: 1.5px 3px;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-table .report-overall-total,
+    .preview-source-admissions_comparison .invoice-report-table .report-overall-total td {
+        font-size: 0.66rem;
+        font-weight: 700;
+        padding-bottom: 3px;
+        padding-top: 3px;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-table .col-narrow {
+        width: 24px;
+    }
+
+    .preview-source-admissions_comparison .report-signatures {
+        gap: 18px;
+        margin: 24px 0 3px;
+    }
+
+    .preview-source-admissions_comparison .report-signatures span {
+        margin-bottom: 2px;
+    }
+
+    .preview-source-admissions_comparison .report-signatures strong,
+    .preview-source-admissions_comparison .invoice-report-footer {
+        font-size: 0.54rem;
+    }
+
+    .preview-source-admissions_comparison .invoice-report-footer {
+        margin-top: 3px;
+        padding-top: 3px;
+    }
+
+    .preview-toolbar,
+    .no-print,
+    .csv-toolbar {
+        display: none !important;
+    }
+
+    body.doc-preview-body {
+        background: #ffffff !important;
+        color: #000000 !important;
+    }
+
+    .preview-workbench {
+        display: block !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+    }
+
+    .doc-scale-wrapper {
+        margin: 0 !important;
+        max-width: none !important;
+        transform: none !important;
+        width: 100% !important;
+    }
+
+    .doc-paper-sheet,
+    .csv-preview-container {
+        border: 0 !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+
+    .invoice-report-table {
+        font-size: 0.60rem;
+    }
+
+    .report-summary-grid {
+        gap: 6px;
+        margin: 10px 0;
+    }
+
+    .report-summary-grid > div {
+        min-height: 38px;
+        padding: 6px 8px;
+    }
+
+    .csv-table-wrapper {
+        max-height: none !important;
+        overflow: visible !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .preview-toolbar {
+        padding: 8px 12px;
+    }
+
+    .preview-workbench {
+        padding: 14px 10px 32px;
+    }
+
+    .invoice-report-sheet {
+        padding: 20px 16px;
+    }
+
+    .invoice-report-header {
+        grid-template-columns: 1fr;
+    }
+
+    .invoice-report-footer {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .report-brand {
+        align-items: flex-start;
+    }
+
+    .report-meta {
+        text-align: left;
+    }
+
+    .report-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .report-table-card {
+        overflow-x: auto;
+    }
+
+    .invoice-report-table {
+        min-width: 920px;
+    }
+
+    .btn-preview-tool span,
+    .btn-preview-primary span,
+    .btn-preview-success span {
+        display: none;
+    }
+
+    .csv-search-input {
+        width: 100%;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .preview-toolbar {
+        align-items: stretch !important;
+        display: grid !important;
+        gap: 8px !important;
+        grid-template-columns: minmax(0, 1fr);
+        justify-content: stretch !important;
+        padding: 8px 10px;
+    }
+
+    .preview-title-wrap {
+        align-items: flex-start !important;
+        gap: 8px !important;
+        width: 100%;
+    }
+
+    .preview-title-wrap > .border-start {
+        border-left: 0 !important;
+        margin: 0 !important;
+        min-width: 0;
+        padding-left: 0 !important;
+    }
+
+    .preview-title-wrap .d-flex.align-items-center {
+        align-items: flex-start !important;
+    }
+
+    .preview-title {
+        font-size: 0.95rem;
+        line-height: 1.2;
+    }
+
+    .preview-title-limit,
+    .preview-meta-limit {
+        max-width: 100%;
+        overflow: visible !important;
+        text-overflow: clip !important;
+        white-space: normal !important;
+    }
+
+    .preview-meta,
+    .preview-meta-limit {
+        font-size: 0.72rem;
+        line-height: 1.25;
+    }
+
+    .doc-pill {
+        flex: 0 0 auto;
+        margin-top: 1px;
+    }
+
+    .preview-toolbar > .mx-auto,
+    .preview-toolbar > .ms-auto {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        width: 100%;
+    }
+
+    .preview-toolbar > .mx-auto {
+        justify-content: flex-start;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-color: #cbd5e1 transparent;
+        scrollbar-width: thin;
+    }
+
+    .preview-toolbar > .ms-auto {
+        justify-content: flex-end;
+    }
+
+    .btn-preview-tool,
+    .btn-preview-primary,
+    .btn-preview-success {
+        min-height: 34px;
+        padding: 6px 10px;
+    }
+
+    .zoom-badge {
+        min-width: 48px;
+        padding: 6px 8px;
+    }
+
+    .preview-workbench {
+        display: block;
+        min-height: 0;
+        overflow-x: hidden;
+        padding: 14px 8px 32px;
+    }
+
+    .doc-scale-wrapper {
+        margin: 0;
+        max-width: 100%;
+        transform-origin: top left;
+        width: 100%;
+    }
+
+    .invoice-report-sheet {
+        padding: 18px 12px;
+        width: 100%;
+    }
+
+    .invoice-report-header {
+        gap: 12px;
+        padding-bottom: 14px;
+    }
+
+    .report-logo {
+        height: 32px;
+        transform: none;
+        width: 32px;
+    }
+
+    .report-kicker {
+        font-size: 0.64rem;
+        letter-spacing: 0.06em;
+    }
+
+    .report-title {
+        font-size: 1.15rem;
+        overflow-wrap: anywhere;
+    }
+
+    .invoice-report-header p {
+        font-size: 0.76rem;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+    }
+
+    .report-meta {
+        grid-template-columns: auto minmax(0, 1fr);
+        min-width: 0;
+        text-align: left;
+    }
+
+    .report-summary-grid {
+        gap: 8px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .report-summary-grid > div {
+        min-height: 50px;
+        padding: 8px;
+    }
+
+    .report-table-card {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .invoice-report-table {
+        min-width: 680px;
+    }
+
+    .invoice-report-footer {
+        gap: 4px;
+        margin-top: 16px;
+    }
+}

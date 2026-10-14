@@ -9,6 +9,9 @@
 
 require_once __DIR__ . '/SecurityHelper.php';
 require_once __DIR__ . '/app_context.php';
+require_once __DIR__ . '/StudentNotificationService.php';
+require_once __DIR__ . '/AcademicClassService.php';
+require_once __DIR__ . '/AuditEventService.php';
 
 class QuizService {
     private mysqli $conn;
@@ -21,6 +24,14 @@ class QuizService {
         $this->institution_id = $institution_id;
         $this->active_session_id = $active_session_id;
         $this->user_id = $user_id;
+    }
+
+    public function setUserId(int $userId): void {
+        $this->user_id = $userId;
+    }
+
+    private function audit(): AuditEventService {
+        return new AuditEventService($this->conn);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -159,7 +170,7 @@ class QuizService {
     }
 
     /**
-     * Fetch questions for a quiz
+     * Fetch questions for a quiz (Admin/Teacher view with answer key)
      */
     public function getQuizQuestions(int $quiz_id): array {
         $stmt = $this->conn->prepare("SELECT * FROM quiz_questions WHERE quiz_id = ? ORDER BY id ASC");
@@ -173,9 +184,28 @@ class QuizService {
     }
 
     /**
+     * Fetch questions for an active student exam attempt (strictly omits correct_option and explanation for defense-in-depth)
+     */
+    public function getStudentExamQuestions(int $quiz_id): array {
+        $stmt = $this->conn->prepare("
+            SELECT id, quiz_id, question_text, option_a, option_b, option_c, option_d, marks
+            FROM quiz_questions
+            WHERE quiz_id = ?
+            ORDER BY id ASC
+        ");
+        if (!$stmt) return [];
+        $stmt->bind_param("i", $quiz_id);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $questions = $res->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $questions;
+    }
+
+    /**
      * Create or Update a Quiz with full ACID transaction for Questions synchronization
      */
-    public function saveQuiz(array $quizData, array $questions, ?int $edit_id = null): int {
+    public function saveQuiz(array $quizData, array $questions, ?int $edit_id = null, array $allowedTechnologyIds = [], bool $isRestricted = false): int {
         $this->conn->begin_transaction();
         try {
             $class_name = trim($quizData['class_name'] ?? '');
@@ -191,11 +221,79 @@ class QuizService {
             $passing_percentage = intval($quizData['passing_percentage'] ?? 50);
             $session_id = $this->active_session_id > 0 ? $this->active_session_id : ($quizData['session_id'] ?? null);
 
+            if ($class_name === '' || $title === '' || $subject_id <= 0 || $duration < 1 || $duration > 480 || $passing_percentage < 1 || $passing_percentage > 100 || strtotime($end_time) <= strtotime($start_time)) {
+                throw new Exception('Invalid quiz details.');
+            }
+            $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($class_name);
+            if (!$classResolution['valid']) throw new Exception($classResolution['message']);
+            $class_name = $classResolution['class_name'];
+            $quizData['class_name'] = $class_name;
+            if (!$edit_id && strtotime($start_time) <= time()) {
+                throw new Exception('Quiz start time must be in the future.');
+            }
+            $audience = $this->getAudiencePreview($quizData, $allowedTechnologyIds, $isRestricted);
+            if (!$audience['success']) throw new Exception($audience['message']);
+
+            $subjectStmt = $this->conn->prepare("SELECT id FROM subjects WHERE id = ? AND institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0
+                                                 AND (? IS NULL OR technology_id IS NULL OR technology_id = 0 OR technology_id = ?)
+                                                 AND (? = '' OR section IS NULL OR section = '' OR section = ?)");
+            $subjectStmt->bind_param('iisiiss', $subject_id, $this->institution_id, $class_name, $tech_id, $tech_id, $section, $section);
+            $subjectStmt->execute();
+            $subjectExists = (bool)$subjectStmt->get_result()->fetch_assoc();
+            $subjectStmt->close();
+            if (!$subjectExists) {
+                throw new Exception('Selected subject does not belong to this class.');
+            }
+
+            if ($dept_id !== null) {
+                $departmentStmt = $this->conn->prepare('SELECT id FROM departments WHERE id = ? AND institution_id = ?');
+                $departmentStmt->bind_param('ii', $dept_id, $this->institution_id);
+                $departmentStmt->execute();
+                $departmentExists = (bool)$departmentStmt->get_result()->fetch_assoc();
+                $departmentStmt->close();
+                if (!$departmentExists) throw new Exception('Invalid department selected.');
+            }
+
+            if ($tech_id !== null) {
+                $technologyStmt = $this->conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ?');
+                $technologyStmt->bind_param('ii', $tech_id, $this->institution_id);
+                $technologyStmt->execute();
+                $technologyExists = (bool)$technologyStmt->get_result()->fetch_assoc();
+                $technologyStmt->close();
+                if (!$technologyExists) throw new Exception('Invalid technology selected.');
+            }
+
+            if ($edit_id && $edit_id > 0) {
+                $ownershipStmt = $this->conn->prepare('SELECT id FROM quizzes WHERE id = ? AND institution_id = ? FOR UPDATE');
+                $ownershipStmt->bind_param('ii', $edit_id, $this->institution_id);
+                $ownershipStmt->execute();
+                $ownedQuiz = (bool)$ownershipStmt->get_result()->fetch_assoc();
+                $ownershipStmt->close();
+                if (!$ownedQuiz) throw new Exception('Quiz not found.');
+            }
+
             // Compute total marks from questions
             $total_marks = 0;
+            $validQuestionCount = 0;
             foreach ($questions as $q) {
-                $total_marks += intval($q['marks'] ?? 1);
+                $questionText = trim($q['question_text'] ?? $q['text'] ?? '');
+                if ($questionText === '') continue;
+                $options = $q['options'] ?? [];
+                $optionValues = [
+                    trim($q['option_a'] ?? $options['A'] ?? ''),
+                    trim($q['option_b'] ?? $options['B'] ?? ''),
+                    trim($q['option_c'] ?? $options['C'] ?? ''),
+                    trim($q['option_d'] ?? $options['D'] ?? '')
+                ];
+                $correct = strtoupper(trim($q['correct_option'] ?? $q['correct'] ?? ''));
+                $marks = intval($q['marks'] ?? 1);
+                if (in_array('', $optionValues, true) || !in_array($correct, ['A', 'B', 'C', 'D'], true) || $marks < 1 || $marks > 50) {
+                    throw new Exception('Complete every question, option, answer, and mark value.');
+                }
+                $total_marks += $marks;
+                $validQuestionCount++;
             }
+            if ($validQuestionCount === 0) throw new Exception('Add at least one question before publishing.');
 
             if ($edit_id && $edit_id > 0) {
                 // Update Quiz
@@ -271,6 +369,41 @@ class QuizService {
                 }
             }
 
+            $notificationService = new StudentNotificationService($this->conn, $this->institution_id);
+            $notificationMethod = $edit_id ? 'replaceAudience' : 'notifyAudience';
+            $notificationService->{$notificationMethod}(
+                'quiz', $quiz_id, $title, 'Opens ' . date('M j, Y g:i A', strtotime($start_time)), 'quizzes',
+                ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
+                (int)$session_id
+            );
+
+            $actionCode = $edit_id ? 'QUIZ_UPDATED' : 'QUIZ_CREATED';
+            $auditOk = $this->audit()->record([
+                'institution_id' => $this->institution_id,
+                'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                'action_code' => $actionCode,
+                'module' => 'quiz',
+                'target_type' => 'quiz',
+                'target_id' => (string)$quiz_id,
+                'target_label' => $title,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => ($edit_id ? "Updated" : "Created") . " quiz '{$title}' for Class {$class_name}",
+                'details' => ($edit_id ? "Updated" : "Created") . " quiz ID: {$quiz_id}. Subject ID: {$subject_id}, Total marks: {$total_marks}, Questions: {$validQuestionCount}",
+                'metadata' => [
+                    'quiz_id' => $quiz_id,
+                    'subject_id' => $subject_id,
+                    'class_name' => $class_name,
+                    'section' => $section,
+                    'total_marks' => $total_marks,
+                    'question_count' => $validQuestionCount,
+                    'is_update' => !empty($edit_id),
+                ],
+            ]);
+            if (!$auditOk) {
+                throw new Exception('Unable to record quiz audit event.');
+            }
             $this->conn->commit();
             return $quiz_id;
         } catch (Exception $e) {
@@ -294,12 +427,41 @@ class QuizService {
             }
         }
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("DELETE FROM quizzes WHERE id = ? AND institution_id = ?");
         if (!$stmt) return false;
         $stmt->bind_param("ii", $quiz_id, $this->institution_id);
         $res = $stmt->execute();
+        $deleted = $stmt->affected_rows;
         $stmt->close();
-        return $res;
+        if (!$res || $deleted === 0) {
+            $this->conn->rollback();
+            return false;
+        }
+        (new StudentNotificationService($this->conn, $this->institution_id))->deleteBySource('quiz', $quiz_id);
+        $auditOk = $this->audit()->record([
+            'institution_id' => $this->institution_id,
+            'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+            'action_code' => 'QUIZ_DELETED',
+            'module' => 'quiz',
+            'target_type' => 'quiz',
+            'target_id' => (string)$quiz_id,
+            'target_label' => 'Quiz #' . $quiz_id,
+            'outcome' => 'success',
+            'severity' => 'notice',
+            'retention_class' => 'operational',
+            'summary' => "Deleted quiz ID: {$quiz_id}",
+            'details' => "Quiz ID {$quiz_id} deleted with associated questions and notification cleanup.",
+            'metadata' => [
+                'quiz_id' => $quiz_id,
+            ],
+        ]);
+        if (!$auditOk) {
+            $this->conn->rollback();
+            return false;
+        }
+        $this->conn->commit();
+        return true;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -334,9 +496,15 @@ class QuizService {
         while ($row = $res->fetch_assoc()) {
             $start = $row['start_time'];
             $end = $row['end_time'];
+            $row['total_questions'] = (int)($row['question_count'] ?? 0);
+            $row['pass_percentage'] = (int)($row['passing_percentage'] ?? 50);
+            $row['pass_marks'] = (int)ceil(((int)$row['total_marks'] * $row['pass_percentage']) / 100);
+            $row['percentage'] = ((int)$row['total_marks'] > 0)
+                ? (((float)($row['score'] ?? 0) / (int)$row['total_marks']) * 100)
+                : 0.0;
 
             if ($row['attempt_status'] === 'completed') {
-                $percentage = ($row['total_marks'] > 0) ? (($row['score'] / $row['total_marks']) * 100) : 0;
+                $percentage = $row['percentage'];
                 $passing = $row['passing_percentage'] ?? 50;
                 $row['display_status'] = ($percentage >= $passing) ? 'Passed' : 'Failed';
                 $row['display_class'] = ($percentage >= $passing) ? 'success' : 'danger';
@@ -368,6 +536,23 @@ class QuizService {
      * Start or Resume a Quiz Attempt for a student
      */
     public function startOrResumeAttempt(int $quiz_id, int $student_id): array {
+        $audienceStmt = $this->conn->prepare("SELECT q.id
+                                              FROM quizzes q
+                                              JOIN students s ON s.id = ? AND s.institution_id = q.institution_id AND s.status = 'active'
+                                              WHERE q.id = ? AND q.institution_id = ?
+                                                AND q.class_name = s.class_name
+                                                AND (q.section = s.section OR q.section = '' OR q.section = '0' OR q.section IS NULL)
+                                                AND (q.session_id = s.session_id OR q.session_id = 0 OR q.session_id IS NULL)
+                                                AND (q.department_id = s.department_id OR q.department_id = 0 OR q.department_id IS NULL)
+                                                AND (q.technology_id = s.technology_id OR q.technology_id = 0 OR q.technology_id IS NULL)");
+        $audienceStmt->bind_param('iii', $student_id, $quiz_id, $this->institution_id);
+        $audienceStmt->execute();
+        $authorized = (bool)$audienceStmt->get_result()->fetch_row();
+        $audienceStmt->close();
+        if (!$authorized) {
+            return ['status' => 'error', 'message' => 'Quiz is not assigned to this student.'];
+        }
+
         $quiz = $this->getQuizById($quiz_id);
         if (!$quiz) {
             return ['status' => 'error', 'message' => 'Quiz not found'];
@@ -411,6 +596,28 @@ class QuizService {
         $attempt_id = $this->conn->insert_id;
         $stmt->close();
 
+        $this->audit()->record([
+            'institution_id' => $this->institution_id,
+            'actor_category' => 'student',
+            'actor_student_id' => $student_id,
+            'action_code' => 'QUIZ_ATTEMPT_STARTED',
+            'module' => 'quiz',
+            'target_type' => 'quiz_attempt',
+            'target_id' => (string)$attempt_id,
+            'target_label' => 'Quiz #' . $quiz_id . ' Attempt #' . $attempt_id,
+            'outcome' => 'success',
+            'severity' => 'info',
+            'retention_class' => 'student_activity',
+            'summary' => "Student started quiz attempt #{$attempt_id} for '{$quiz['title']}'",
+            'details' => "Started attempt #{$attempt_id} for quiz '{$quiz['title']}' (ID: {$quiz_id}). Clamped end time: {$end_time}",
+            'metadata' => [
+                'quiz_id' => $quiz_id,
+                'attempt_id' => $attempt_id,
+                'student_id' => $student_id,
+                'duration_minutes' => $duration,
+            ],
+        ]);
+
         $attempt = [
             'id' => $attempt_id,
             'quiz_id' => $quiz_id,
@@ -445,8 +652,12 @@ class QuizService {
         }
 
         // Verify question & determine correctness
-        $q_stmt = $this->conn->prepare("SELECT correct_option FROM quiz_questions WHERE id = ?");
-        $q_stmt->bind_param("i", $question_id);
+        $q_stmt = $this->conn->prepare("SELECT qq.correct_option
+                                       FROM quiz_questions qq
+                                       JOIN quiz_attempts qa ON qa.quiz_id = qq.quiz_id
+                                       JOIN quizzes q ON q.id = qa.quiz_id
+                                       WHERE qq.id = ? AND qa.id = ? AND qa.student_id = ? AND q.institution_id = ?");
+        $q_stmt->bind_param("iiii", $question_id, $attempt_id, $student_id, $this->institution_id);
         $q_stmt->execute();
         $q_res = $q_stmt->get_result()->fetch_assoc();
         $q_stmt->close();
@@ -556,6 +767,32 @@ class QuizService {
         $total_marks = floatval($attempt['total_marks'] ?? 1);
         $percentage = ($total_marks > 0) ? (($score / $total_marks) * 100) : 0;
         $passed = ($percentage >= ($attempt['passing_percentage'] ?? 50));
+
+        $this->audit()->record([
+            'institution_id' => $this->institution_id,
+            'actor_category' => 'student',
+            'actor_student_id' => $student_id,
+            'action_code' => 'QUIZ_ATTEMPT_SUBMITTED',
+            'module' => 'quiz',
+            'target_type' => 'quiz_attempt',
+            'target_id' => (string)$attempt_id,
+            'target_label' => 'Quiz #' . ($attempt['quiz_id'] ?? 0) . ' Attempt #' . $attempt_id,
+            'outcome' => 'success',
+            'severity' => 'info',
+            'retention_class' => 'student_activity',
+            'summary' => "Student submitted quiz attempt #{$attempt_id} (Score: {$score}/{$total_marks})",
+            'details' => "Quiz attempt #{$attempt_id} submitted. Score: {$score}/{$total_marks} (" . round($percentage, 1) . "%). Passed: " . ($passed ? 'yes' : 'no') . ". Forced timeout: " . ($forced_timeout ? 'yes' : 'no'),
+            'metadata' => [
+                'attempt_id' => $attempt_id,
+                'quiz_id' => (int)($attempt['quiz_id'] ?? 0),
+                'student_id' => $student_id,
+                'score' => $score,
+                'total_marks' => $total_marks,
+                'percentage' => round($percentage, 1),
+                'passed' => $passed,
+                'forced_timeout' => $forced_timeout,
+            ],
+        ]);
 
         return [
             'status' => 'success',
@@ -751,6 +988,27 @@ class QuizService {
         $stmt->bind_param($types, ...$params);
         $res = $stmt->execute();
         $stmt->close();
+        if ($res) {
+            $this->audit()->record([
+                'institution_id' => $this->institution_id,
+                'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                'action_code' => 'QUIZ_ATTEMPTS_RESET',
+                'module' => 'quiz',
+                'target_type' => 'quiz',
+                'target_id' => (string)$quiz_id,
+                'target_label' => 'Quiz #' . $quiz_id,
+                'outcome' => 'success',
+                'severity' => 'warning',
+                'retention_class' => 'operational',
+                'summary' => "Reset " . count($attempt_ids) . " attempts for quiz ID: {$quiz_id}",
+                'details' => "Reset attempts for quiz ID {$quiz_id}. Attempt IDs: " . implode(', ', array_map('intval', $attempt_ids)),
+                'metadata' => [
+                    'quiz_id' => $quiz_id,
+                    'attempt_count' => count($attempt_ids),
+                    'attempt_ids' => array_values(array_map('intval', $attempt_ids)),
+                ],
+            ]);
+        }
         return $res;
     }
 
@@ -758,6 +1016,9 @@ class QuizService {
      * Retrieve active class names for institution
      */
     public function getClasses(): array {
+        $configured = (new AcademicClassService($this->conn, $this->institution_id))->getActiveClasses();
+        if ($configured) return array_column($configured, 'class_name');
+
         $classes = [];
         $stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active'");
         if ($stmt) {
@@ -770,6 +1031,58 @@ class QuizService {
             $stmt->close();
         }
         return $classes;
+    }
+
+    public function getClassSections(): array {
+        $rows = [];
+        $sessionId = $this->active_session_id > 0 ? $this->active_session_id : -1;
+        $stmt = $this->conn->prepare("SELECT DISTINCT class_name, section, department_id, technology_id FROM students
+                                     WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND status = 'active' AND section IS NOT NULL AND section != ''");
+        $stmt->bind_param('iii', $this->institution_id, $sessionId, $sessionId);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return $rows;
+    }
+
+    public function getAudiencePreview(array $data, array $allowedTechnologyIds = [], bool $isRestricted = false): array {
+        $className = trim($data['class_name'] ?? '');
+        $section = trim($data['section'] ?? '');
+        $departmentId = !empty($data['department_id']) ? (int)$data['department_id'] : null;
+        $technologyId = !empty($data['technology_id']) ? (int)$data['technology_id'] : null;
+        if ($className === '') return ['success' => false, 'message' => 'Select a class first.'];
+        $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($className);
+        if (!$classResolution['valid']) return ['success' => false, 'message' => $classResolution['message']];
+        $className = $classResolution['class_name'];
+
+        if ($technologyId) {
+            $stmt = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? AND (? IS NULL OR d.id = ?) LIMIT 1');
+            $stmt->bind_param('iiii', $technologyId, $this->institution_id, $departmentId, $departmentId);
+            $stmt->execute();
+            $valid = (bool)$stmt->get_result()->fetch_row();
+            $stmt->close();
+            if (!$valid) return ['success' => false, 'message' => 'Select a valid department or program.'];
+        }
+        $allowedTechnologyIds = array_values(array_unique(array_filter(array_map('intval', $allowedTechnologyIds))));
+        if ($isRestricted && (!$technologyId || !in_array($technologyId, $allowedTechnologyIds, true))) {
+            return ['success' => false, 'message' => 'You can only publish quizzes for an assigned program.'];
+        }
+
+        $sql = "SELECT COUNT(*) AS total FROM students WHERE institution_id = ? AND class_name = ? AND status = 'active'";
+        $params = [$this->institution_id, $className];
+        $types = 'is';
+        if ($this->active_session_id > 0) { $sql .= ' AND session_id = ?'; $params[] = $this->active_session_id; $types .= 'i'; }
+        if ($departmentId) { $sql .= ' AND department_id = ?'; $params[] = $departmentId; $types .= 'i'; }
+        if ($technologyId) { $sql .= ' AND technology_id = ?'; $params[] = $technologyId; $types .= 'i'; }
+        if ($section !== '') { $sql .= ' AND section = ?'; $params[] = $section; $types .= 's'; }
+        $stmt = $this->conn->prepare($sql);
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $count = (int)($stmt->get_result()->fetch_assoc()['total'] ?? 0);
+        $stmt->close();
+        return $count > 0
+            ? ['success' => true, 'count' => $count]
+            : ['success' => false, 'count' => 0, 'message' => 'No active students match this quiz audience.'];
     }
 
     /**
@@ -809,7 +1122,7 @@ class QuizService {
      */
     public function getSubjects(): array {
         $subjects = [];
-        $stmt = $this->conn->prepare("SELECT id, subject_name FROM subjects WHERE institution_id = ? ORDER BY subject_name ASC");
+        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0 ORDER BY subject_name ASC");
         if ($stmt) {
             $stmt->bind_param("i", $this->institution_id);
             $stmt->execute();
@@ -828,9 +1141,9 @@ class QuizService {
     public function getUserAssignedTechnologyIds(int $userId): array {
         if ($userId <= 0) return [];
         $tech_ids = [];
-        $stmt = $this->conn->prepare("SELECT technology_id FROM user_technologies WHERE user_id = ?");
+        $stmt = $this->conn->prepare("SELECT ut.technology_id FROM user_technologies ut JOIN technologies t ON t.id = ut.technology_id JOIN departments d ON d.id = t.dept_id WHERE ut.user_id = ? AND d.institution_id = ?");
         if ($stmt) {
-            $stmt->bind_param("i", $userId);
+            $stmt->bind_param("ii", $userId, $this->institution_id);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($r = $res->fetch_assoc()) {
@@ -920,6 +1233,9 @@ class QuizService {
      * Get distinct active class names for filter dropdowns.
      */
     public function getActiveClassNames(): array {
+        $configured = (new AcademicClassService($this->conn, $this->institution_id))->getActiveClasses();
+        if ($configured) return array_column($configured, 'class_name');
+
         $classes = [];
         $stmt = $this->conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active' ORDER BY class_name ASC");
         if ($stmt) {

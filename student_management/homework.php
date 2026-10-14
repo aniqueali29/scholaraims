@@ -15,10 +15,7 @@ require_once('../includes/DepartmentService.php');
 require_once('../includes/HomeworkService.php');
 
 // Require Authentication
-if (empty($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
     header("Location: student_portal.php");
@@ -47,6 +44,8 @@ $csrf_token = $_SESSION['csrf_token'];
 
 // User Roles & Assigned Technologies
 $user_role = strtolower($_SESSION['role'] ?? '');
+$admin_roles = ['admin', 'owner', 'super_admin'];
+$is_admin = in_array($user_role, $admin_roles, true);
 $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 
@@ -60,48 +59,31 @@ $messageType = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_suspended) {
     $action = $_POST['action'];
 
-    if ($action === 'get_assigned_students') {
-        header('Content-Type: application/json');
-        if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
-            echo json_encode(['error' => 'Invalid Request Token']);
-            exit;
-        }
-
-        $class_name = trim($_POST['class_name'] ?? '');
-        $section = trim($_POST['section'] ?? '');
-        $filter_dt = $_POST['filter_dt'] ?? '';
-        $dt_parts = explode('_', $filter_dt);
-        $f_dept = (isset($dt_parts[0]) && $dt_parts[0] !== '') ? intval($dt_parts[0]) : null;
-        $f_tech = (isset($dt_parts[1]) && $dt_parts[1] !== '') ? intval($dt_parts[1]) : null;
-
-        $students = $homeworkService->getAssignedStudents($class_name, $section, $f_tech, $f_dept);
-        echo json_encode($students);
-        exit;
-    }
-
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         $message = "Invalid CSRF token.";
         $messageType = 'error';
     } else {
-        $ip_hash = md5($_SERVER['REMOTE_ADDR'] ?? '');
-        $limit_check = $rateLimiter->check($ip_hash, 'homework_action', 10, 60);
-        if (!$limit_check['allowed']) {
-            die("Too many requests. Please wait " . $limit_check['reset_in'] . "s.");
-        }
-
         $dt_input = $_POST['dept_tech'] ?? '';
         $dt_parts = explode('_', $dt_input);
         $dept_id = !empty($dt_parts[0]) ? intval($dt_parts[0]) : null;
         $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
 
-        if ($is_restricted_role && !empty($user_tech_ids)) {
-            if ($tech_id && !in_array($tech_id, $user_tech_ids)) {
-                $tech_id = $user_tech_ids[0];
-                $dept_id = $_SESSION['department_id'] ?? null;
-            } elseif (!$tech_id) {
-                $tech_id = $user_tech_ids[0];
-                $dept_id = $_SESSION['department_id'] ?? null;
-            }
+        if ($action === 'preview_homework_audience') {
+            $res = $homeworkService->getAudiencePreview([
+                'class_name' => $_POST['class_name'] ?? '',
+                'section' => $_POST['section'] ?? '',
+                'dept_id' => $dept_id,
+                'tech_id' => $tech_id
+            ], $user_tech_ids, $is_restricted_role);
+            header('Content-Type: application/json');
+            echo json_encode($res);
+            exit;
+        }
+
+        $ip_hash = md5($_SERVER['REMOTE_ADDR'] ?? '');
+        $limit_check = $rateLimiter->check($ip_hash, 'homework_action', 10, 60);
+        if (!$limit_check['allowed']) {
+            die("Too many requests. Please wait " . $limit_check['reset_in'] . "s.");
         }
 
         // File Upload Handler
@@ -151,9 +133,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
             ];
 
             if ($action === 'add_homework') {
-                $res = $homeworkService->addHomework($hwData, $file_path);
+                $res = $homeworkService->addHomework($hwData, $file_path, $user_tech_ids, $is_restricted_role);
                 if ($res['success']) {
-                    logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "HOMEWORK_ADD", "Assigned homework: {$res['title']} to Class {$res['class_name']}");
+
                     $message = $res['message'];
                     $messageType = 'success';
                 } else {
@@ -162,9 +144,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                 }
             } elseif ($action === 'edit_homework') {
                 $hw_id = intval($_POST['homework_id'] ?? 0);
-                $res = $homeworkService->updateHomework($hw_id, $hwData, $file_path, $update_file);
+                $existingHw = $homeworkService->getHomeworkDetails($hw_id);
+                if (!$existingHw || (!$is_admin && (int)($existingHw['created_by'] ?? 0) !== $user_id)) {
+                    $res = ['success' => false, 'message' => 'Unauthorized: You can only edit homework you created.'];
+                } else {
+                    $res = $homeworkService->updateHomework($hw_id, $hwData, $file_path, $update_file, $user_tech_ids, $is_restricted_role);
+                }
                 if ($res['success']) {
-                    logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "HOMEWORK_EDIT", "Updated homework: {$res['title']} (Class: {$res['class_name']}) (ID: $hw_id)");
+
                     $message = $res['message'];
                     $messageType = 'success';
                 } else {
@@ -173,9 +160,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && !$is_sus
                 }
             } elseif ($action === 'delete_homework') {
                 $hw_id = intval($_POST['homework_id'] ?? 0);
-                $res = $homeworkService->deleteHomework($hw_id);
+                $existingHw = $homeworkService->getHomeworkDetails($hw_id);
+                if (!$existingHw || (!$is_admin && (int)($existingHw['created_by'] ?? 0) !== $user_id)) {
+                    $res = ['success' => false, 'message' => 'Unauthorized: You can only delete homework you created.'];
+                } else {
+                    $res = $homeworkService->deleteHomework($hw_id);
+                }
                 if ($res['success']) {
-                    logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "HOMEWORK_DELETE", "Deleted homework: {$res['title']} (Class: {$res['class_name']}) (ID: $hw_id)");
+
                     $message = $res['message'];
                     $messageType = 'success';
                 } else {

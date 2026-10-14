@@ -10,30 +10,32 @@
     window.getCsrf = window.getCsrf || ((form) => form ? (form.querySelector('input[name=csrf_token]')?.value || window.currentCsrfToken) : (window.currentCsrfToken || ''));
     var _modAdd, _modEdit;
 
-    let searchTimer;
+    const syncRenderedStaffStatusFilter = () => {
+        const el = document.getElementById('staffStatusFilter');
+        if (el && el.dataset.currentStatus) el.value = el.dataset.currentStatus;
+    };
+    syncRenderedStaffStatusFilter();
+
     const triggerStaffSearch = () => {
         if ($('.modal.show').length > 0) return;
         loadStaffList(1);
     };
 
-    $(document).on('keydown', '#staffSearchInput', function(e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            clearTimeout(searchTimer);
-            triggerStaffSearch();
-        }
-    });
+    if (!window.staffManagementFilterEventsBound) {
+        window.staffManagementFilterEventsBound = true;
 
-    $(document).on('input keyup', '#staffSearchInput', function(e) {
-        if (e.key === 'Enter') return;
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(triggerStaffSearch, 800);
-    });
+        $(document).on('keydown.staffManagementFilters', '#staffSearchInput', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                triggerStaffSearch();
+            }
+        });
 
-    $(document).on('change', '#roleFilter, #deptFilter', function() {
-        if ($('.modal.show').length > 0) return;
-        loadStaffList(1);
-    });
+        $(document).on('change.staffManagementFilters', '#roleFilter, #deptFilter, #designationFilter, #staffStatusFilter', function() {
+            if ($('.modal.show').length > 0) return;
+            loadStaffList(1);
+        });
+    }
 
     function cleanupModalEffects() {
         document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
@@ -52,16 +54,18 @@
         }
     }
 
-    function loadStaffList(p = 1, r = '', d = '', s = undefined, sort = '', order = '') {
+    function loadStaffList(p = 1, r = '', d = '', st = '', s = undefined, sort = '', order = '', desig = '') {
         if ($('.modal.show').length > 0) return;
 
         var role = (r !== '' && r !== undefined) ? r : ($('#roleFilter').val() || '');
         var dept = (d !== '' && d !== undefined) ? d : ($('#deptFilter').val() || '');
+        var designation = (desig !== '' && desig !== undefined) ? desig : ($('#designationFilter').val() || '');
+        var status = (st !== '' && st !== undefined) ? st : ($('#staffStatusFilter').val() || 'active');
         var search = (s !== undefined) ? s : ($('#staffSearchInput').val() || '');
         var curSort = sort || (window.currentStaffSort || 'u.created_at');
         var curOrder = order || (window.currentStaffOrder || 'DESC');
         
-        var url = 'settings/staff_management.php?page='+p+'&role='+encodeURIComponent(role)+'&dept='+encodeURIComponent(dept)+'&search='+encodeURIComponent(search)+'&sort='+encodeURIComponent(curSort)+'&order='+encodeURIComponent(curOrder);
+        var url = 'settings/staff_management.php?page='+p+'&role='+encodeURIComponent(role)+'&dept='+encodeURIComponent(dept)+'&designation='+encodeURIComponent(designation)+'&status='+encodeURIComponent(status)+'&search='+encodeURIComponent(search)+'&sort='+encodeURIComponent(curSort)+'&order='+encodeURIComponent(curOrder);
         
         refreshStaffModule(url);
     }
@@ -70,8 +74,10 @@
     function resetFilters() {
         $('#roleFilter').val('');
         $('#deptFilter').val('');
+        $('#designationFilter').val('');
+        $('#staffStatusFilter').val('active');
         $('#staffSearchInput').val('');
-        loadStaffList(1, '', '', '', 'u.created_at', 'DESC');
+        loadStaffList(1, '', '', 'active', '', 'u.created_at', 'DESC');
     }
 
     function previewAvatar(input, previewId) {
@@ -91,10 +97,18 @@
     }
 
     function openAddStaffModal() {
+        var firstTab = document.querySelector('[data-bs-target="#add-details-tab"]');
+        if (firstTab) bootstrap.Tab.getOrCreateInstance(firstTab).show();
         var preview = document.getElementById('add_staff_photo_preview');
-        if (preview) preview.innerHTML = `<i class="ti ti-camera fs-6 text-slate-300"></i>`;
+        if (preview) preview.innerHTML = `<i class="ti ti-camera fs-5 text-muted"></i>`;
         var form = document.getElementById('addStaffForm');
         if (form) form.reset();
+        var roleEl = document.getElementById('add_role');
+        if (roleEl) roleEl.dataset.userModified = 'false';
+        var usernameEl = document.getElementById('add_username');
+        if (usernameEl) usernameEl.dataset.userModified = 'false';
+        var hintEl = document.getElementById('add_role_rec_hint');
+        if (hintEl) hintEl.classList.add('d-none');
         _modAdd = bootstrap.Modal.getOrCreateInstance(document.getElementById('addStaffModal'));
         _modAdd.show();
     }
@@ -122,13 +136,14 @@
                 if (typeof showToast === 'function') showToast("Staff member added successfully!", "success");
                 
                 const email = formData.get('email') || 'staff email';
+                const username = data.username || formData.get('username') || '';
                 var titleEl = document.getElementById('pwdModalTitle');
                 var descEl = document.getElementById('pwdModalDesc');
                 if (titleEl) titleEl.innerText = 'Account Created';
                 if (descEl) {
                     descEl.innerText = data.email_sent
-                        ? 'A secure password setup link has been sent to ' + email
-                        : 'Account created, but the setup email was not delivered. Check Email Center logs and SMTP settings.';
+                        ? 'Username: ' + username + '. A secure password setup link has been sent to ' + email
+                        : 'Account created with username ' + username + ', but the setup email was not delivered. Check Email Center logs and SMTP settings.';
                 }
                 var pwdModal = new bootstrap.Modal(document.getElementById('passwordDisplayModal'));
                 var closeBtn = document.getElementById('pwdModalCloseBtn');
@@ -175,15 +190,46 @@
                 setVal('edit_staff_id', staff.id);
                 setVal('edit_name', staff.name);
                 setVal('edit_email', staff.email);
+                setVal('edit_username', staff.username);
                 if (typeof setEditStaffPhone === 'function') setEditStaffPhone(staff.phone || '');
                 setVal('edit_role', staff.role);
-                setVal('edit_designation', staff.designation);
-                setVal('edit_employment_type', staff.employment_type);
+                const editRoleEl = document.getElementById('edit_role');
+                if (editRoleEl) editRoleEl.dataset.userModified = 'true';
+                const editHintEl = document.getElementById('edit_role_rec_hint');
+                if (editHintEl) editHintEl.classList.add('d-none');
+                const editDesigEl = document.getElementById('edit_designation');
+                if (editDesigEl && staff.designation) {
+                    let exists = Array.from(editDesigEl.options).some(opt => opt.value === staff.designation);
+                    if (!exists) {
+                        const opt = document.createElement('option');
+                        opt.value = staff.designation;
+                        opt.textContent = staff.designation;
+                        editDesigEl.appendChild(opt);
+                    }
+                    editDesigEl.value = staff.designation;
+                } else if (editDesigEl) {
+                    editDesigEl.value = staff.designation || '';
+                }
+
+                const rawEmp = (staff.employment_type || 'full_time').toLowerCase().replace(/[-\s]/g, '_');
+                const empEl = document.getElementById('edit_employment_type');
+                if (empEl) {
+                    empEl.value = rawEmp;
+                    if (!empEl.value) {
+                        Array.from(empEl.options).forEach(opt => {
+                            if (opt.value.toLowerCase().replace(/[-\s]/g, '_') === rawEmp) {
+                                empEl.value = opt.value;
+                            }
+                        });
+                    }
+                }
+
+                setVal('edit_staff_status', staff.staff_status || 'active');
                 setVal('edit_base_salary', staff.base_salary);
                 setVal('edit_joining_date', staff.joining_date);
                 setVal('edit_cnic', staff.cnic);
                 setVal('edit_dob', staff.dob);
-                setVal('edit_gender', staff.gender);
+                setVal('edit_gender', String(staff.gender || '').trim().toLowerCase());
                 setVal('edit_bank_account', staff.bank_account);
                 setVal('edit_emergency_contact', staff.emergency_contact);
                 setVal('edit_address', staff.address);
@@ -198,19 +244,27 @@
                 filterTechOptions(deptEl, 'edit_tech_select');
 
                 const techIds = Array.isArray(staff.technology_ids) ? staff.technology_ids.map(String) : [];
-                $('#edit_tech_select').val(techIds).trigger('change');
+                const $techSelect = $('#edit_tech_select');
+                if (typeof $.fn.select2 === 'function' && !$techSelect.hasClass('select2-hidden-accessible')) {
+                    $techSelect.select2({ placeholder: 'Select Programs', allowClear: true, width: '100%', dropdownParent: $('#editStaffModal') });
+                }
+                $techSelect.val(techIds).trigger('change').trigger('change.select2');
                 
                 var preview = document.getElementById('edit_staff_photo_preview');
                 if (preview) {
                     preview.innerHTML = '';
                     if (staff.profile_photo) {
+                        const appBase = window.SA_BASE_URL || (window.location.pathname.includes('/scholaraims/') ? '/scholaraims/' : '/');
                         const img = document.createElement('img');
-                        img.src = `../api/view_attachment.php?file=${encodeURIComponent(staff.profile_photo)}`;
+                        img.src = `${appBase}api/view_avatar.php?user_id=${encodeURIComponent(staff.id)}&v=${Date.now()}`;
                         img.className = 'staff-photo-preview-img';
+                        img.onerror = function() {
+                            preview.innerHTML = '<i class="ti ti-camera fs-5 text-muted"></i>';
+                        };
                         preview.appendChild(img);
                     } else {
                         const icon = document.createElement('i');
-                        icon.className = 'fas fa-camera fa-2x text-slate-300 staff-photo-placeholder-icon';
+                        icon.className = 'ti ti-camera fs-5 text-muted';
                         preview.appendChild(icon);
                     }
                 }
@@ -248,6 +302,12 @@
                         var el = document.getElementById('acc_p_' + p);
                         if(el) el.checked = true;
                     });
+                }
+                var accessRule = document.getElementById('staffAccessRule');
+                if (accessRule) {
+                    accessRule.innerHTML = staff.permissions_inherited
+                        ? '<strong>Inherited access:</strong> Checked boxes are the current <span class="fw-bold">role defaults</span>. Change them and save to create a custom authorization.'
+                        : '<strong>Custom access:</strong> Checked boxes are assigned directly to this account. Saving with every box unchecked gives <span class="fw-bold">no module access</span>.';
                 }
                 new bootstrap.Modal(document.getElementById('manageAccessModal')).show();
             } else {
@@ -324,7 +384,7 @@
                     });
                 }
                 setTimeout(() => {
-                    refreshStaffModule();
+                    loadStaffList(1);
                 }, 250);
             } else {
                 if (typeof showToast === 'function') showToast(data.message || "Error updating staff.", "danger");
@@ -348,9 +408,84 @@
         });
     }
 
+    function changeStaffStatus(id, name, targetStatus, currentStatus) {
+        if (!id || !targetStatus) return;
+        if (targetStatus === currentStatus) return;
+
+        if (typeof smartConfirm !== 'function') {
+            if (typeof showToast === 'function') {
+                showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
+            }
+            return;
+        }
+
+        if (targetStatus === 'inactive') {
+            smartConfirm(
+                'Mark Staff Inactive?',
+                'Are you sure you want to mark ' + name + ' as Inactive? Their login access will be disabled, but their profile and historical records will be retained.',
+                () => executeChangeStaffStatus(id, 'inactive')
+            );
+        } else if (targetStatus === 'left') {
+            smartConfirm(
+                'Mark Staff as Left?',
+                'Are you sure you want to mark ' + name + ' as Left (Departed)? Their login access will be disabled and they will be excluded from future payroll runs.',
+                () => executeChangeStaffStatus(id, 'left')
+            );
+        } else if (targetStatus === 'active') {
+            if (currentStatus === 'left') {
+                smartConfirm(
+                    'Reactivate Staff Member?',
+                    'Are you sure you want to reactivate ' + name + '? Their login access will be restored and they will become eligible for operational workflows and payroll.',
+                    () => executeChangeStaffStatus(id, 'active')
+                );
+            } else {
+                smartConfirm(
+                    'Activate Staff Member?',
+                    'Are you sure you want to activate ' + name + '? Their login access will be restored.',
+                    () => executeChangeStaffStatus(id, 'active')
+                );
+            }
+        }
+    }
+
+    function executeChangeStaffStatus(id, targetStatus) {
+        var formData = new FormData();
+        formData.append('action', 'change_status');
+        formData.append('id', id);
+        formData.append('status', targetStatus);
+        formData.append('csrf_token', getCsrf());
+
+        fetch('settings/save_staff.php', {
+            method: 'POST',
+            body: formData,
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                if (typeof showToast === 'function') {
+                    showToast(data.message || 'Staff status updated successfully.', 'success');
+                }
+                setTimeout(() => {
+                    loadStaffList();
+                }, 300);
+            } else {
+                if (typeof showToast === 'function') {
+                    showToast(data.message || 'Failed to update staff status.', 'danger');
+                }
+            }
+        })
+        .catch(err => {
+            console.error(err);
+            if (typeof showToast === 'function') {
+                showToast('Network error while updating status.', 'danger');
+            }
+        });
+    }
+
     function deleteStaff(id, name) {
         if (typeof smartConfirm === 'function') {
-            smartConfirm('Remove Personnel?', 'Are you sure you want to remove ' + name + '? They will no longer be able to login.', () => {
+            smartConfirm('Delete Staff Member?', 'Are you sure you want to permanently delete ' + name + '? This will permanently remove their profile. (If they should only lose login access, set their status to Inactive or Left in Edit Profile).', () => {
                 executeDeleteStaff(id);
             });
         } else if (typeof showToast === 'function') {
@@ -367,7 +502,7 @@
         .then(response => response.json())
         .then(data => {
             if (data.success) {
-                if (typeof showToast === 'function') showToast("Staff access removed.", "success");
+                if (typeof showToast === 'function') showToast("Staff member deleted successfully.", "success");
                 setTimeout(() => {
                     refreshStaffModule();
                 }, 300);
@@ -384,7 +519,31 @@
     function resetStaffPassword(id) {
         var staffIdEl = document.getElementById('reset_staff_id');
         if (staffIdEl) staffIdEl.value = id;
+        syncResetPasswordMode('link');
         new bootstrap.Modal(document.getElementById('resetPasswordModal')).show();
+    }
+
+    function syncResetPasswordMode(mode) {
+        var direct = mode === 'direct';
+        var linkRadio = document.getElementById('reset_mode_link');
+        var directRadio = document.getElementById('reset_mode_direct');
+        var fields = document.getElementById('directPasswordFields');
+        var help = document.getElementById('resetPasswordHelp');
+        var submit = document.getElementById('resetPasswordSubmit');
+        var inputs = fields ? fields.querySelectorAll('input[type="password"]') : [];
+        if (linkRadio) linkRadio.checked = !direct;
+        if (directRadio) directRadio.checked = direct;
+        if (fields) fields.classList.toggle('d-none', !direct);
+        inputs.forEach(input => {
+            input.required = direct;
+            if (!direct) input.value = '';
+        });
+        if (help) {
+            help.textContent = direct
+                ? 'Set a new password immediately for this staff account.'
+                : 'This will disable the current password and email a secure one-time link to the staff member.';
+        }
+        if (submit) submit.textContent = direct ? 'Set New Password' : 'Send Reset Link';
     }
 
     function submitResetPassword(e) {
@@ -394,6 +553,7 @@
         var formData = new FormData(form);
         formData.append('action', 'reset_password');
         formData.append('csrf_token', getCsrf(form));
+        var resetMode = formData.get('reset_mode') || 'link';
         
         var btn = form.querySelector('[type=submit]');
         var orig = btn ? btn.innerHTML : '';
@@ -412,15 +572,19 @@
                     btn.innerHTML = orig;
                 }
                 form.reset();
-                
                 if (typeof showToast === 'function') showToast("Password reset successfully.", "success");
                 var titleEl = document.getElementById('pwdModalTitle');
                 var descEl = document.getElementById('pwdModalDesc');
-                if (titleEl) titleEl.innerText = 'Password Reset';
-                if (descEl) {
-                    descEl.innerText = data.email_sent
-                        ? 'The old password has been disabled and a secure reset link was emailed to the staff member.'
-                        : 'The old password was disabled, but the reset email was not delivered. Check Email Center logs and SMTP settings.';
+                if (resetMode === 'direct') {
+                    if (titleEl) titleEl.innerText = 'Password Updated';
+                    if (descEl) descEl.innerText = 'The new password is active and older reset links are no longer valid.';
+                } else {
+                    if (titleEl) titleEl.innerText = data.email_sent ? 'Reset Link Sent' : 'Password Disabled';
+                    if (descEl) {
+                        descEl.innerText = data.email_sent
+                            ? 'The old password has been disabled and a secure reset link was emailed to the staff member.'
+                            : 'The old password was disabled, but the reset email was not delivered. Check Email Center logs and SMTP settings.';
+                    }
                 }
                 new bootstrap.Modal(document.getElementById('passwordDisplayModal')).show();
             } else {
@@ -443,6 +607,7 @@
     function initStaffManagement() {
         _modAdd = null;
         _modEdit = null;
+        syncRenderedStaffStatusFilter();
 
         var phoneConfig = {
             separateDialCode: true,
@@ -456,7 +621,7 @@
                 const $el = $(this);
                 if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
                 const modalId = $el.closest('.modal').attr('id');
-                const config = { placeholder: 'Select Technologies', allowClear: true, width: '100%' };
+                const config = { placeholder: 'Select Programs', allowClear: true, width: '100%' };
                 if (modalId) config.dropdownParent = $('#' + modalId);
                 $el.select2(config);
             });
@@ -550,17 +715,49 @@
                 if (data.success && data.permissions) {
                     var container = document.querySelector(containerSelector);
                     if (!container) return;
-                    container.querySelectorAll('.form-check-input').forEach(cb => {
+                    container.querySelectorAll('input.access-perm').forEach(cb => {
                         cb.checked = data.permissions.includes(cb.value);
                     });
                 }
             });
         }
+        window.syncRolePermissions = syncRolePermissions;
+
+        function getRoleDefaultTitle(roleSlug) {
+            if (!roleSlug) return '';
+            const map = window.roleDefaultDesignations || {};
+            const slug = String(roleSlug).toLowerCase();
+            if (map[slug]) return map[slug];
+            return slug.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        }
+
+        function handleRoleChange(roleId, desigId) {
+            const roleEl = document.getElementById(roleId);
+            const desigEl = document.getElementById(desigId);
+            if (!roleEl || !desigEl) return;
+
+            // Only auto-fill if the designation dropdown has nothing selected yet
+            if (!desigEl.value || desigEl.value.trim() === '') {
+                const roleSlug = (roleEl.value || '').trim();
+                const targetDesig = getRoleDefaultTitle(roleSlug);
+                if (targetDesig) {
+                    let exists = Array.from(desigEl.options).some(opt => opt.value === targetDesig);
+                    if (!exists) {
+                        const opt = document.createElement('option');
+                        opt.value = targetDesig;
+                        opt.textContent = targetDesig;
+                        desigEl.appendChild(opt);
+                    }
+                    desigEl.value = targetDesig;
+                }
+            }
+        }
 
         const addRoleEl = document.getElementById('add_role');
         if (addRoleEl) {
             addRoleEl.addEventListener('change', function() {
-                applyRolePermissions(this.value, 'addStaffForm');
+                syncRolePermissions(this.value, '#addStaffForm');
+                handleRoleChange('add_role', 'add_designation');
             });
         }
 
@@ -570,6 +767,24 @@
                 syncRolePermissions(this.value, '#manageAccessModal');
             });
         }
+
+        $('#addStaffModal').on('show.bs.modal', function () {
+            const desigEl = document.getElementById('add_designation');
+            const roleEl = document.getElementById('add_role');
+            if (desigEl && roleEl && !desigEl.value) {
+                const targetDesig = getRoleDefaultTitle(roleEl.value);
+                if (targetDesig) {
+                    let exists = Array.from(desigEl.options).some(opt => opt.value === targetDesig);
+                    if (!exists) {
+                        const opt = document.createElement('option');
+                        opt.value = targetDesig;
+                        opt.textContent = targetDesig;
+                        desigEl.appendChild(opt);
+                    }
+                    desigEl.value = targetDesig;
+                }
+            }
+        });
 
         if (typeof bootstrap !== 'undefined') {
             document.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(el => bootstrap.Dropdown.getOrCreateInstance(el));
@@ -620,6 +835,7 @@
     window.openEditStaff = openEditStaff;
     window.openManageAccess = openManageAccess;
     window.resetStaffPassword = resetStaffPassword;
+    window.changeStaffStatus = changeStaffStatus;
     window.deleteStaff = deleteStaff;
     window.loadStaffList = loadStaffList;
     window.resetFilters = resetFilters;
@@ -630,62 +846,111 @@
     window.filterTechOptions = filterTechOptions;
     window.previewStaffAvatar = previewAvatar;
 
-    const roleDefaultPermissions = {
-        'teacher': ['students', 'attendance', 'performance', 'homework', 'online_classes', 'quizzes', 'subjects', 'timetable'],
-        'accountant': ['finance', 'fee_invoices'],
-        'staff': ['students', 'attendance', 'registration_records', 'id_card_builder'],
-        'hod': ['students', 'attendance', 'performance', 'homework', 'quizzes', 'registration_records', 'departments', 'manage_classes', 'subjects', 'timetable', 'announcements'],
-        'coordinator': ['students', 'attendance', 'performance', 'homework', 'quizzes', 'registration_records', 'manage_classes', 'subjects', 'timetable', 'announcements'],
-        'operator': ['registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'announcements'],
-        'admin': ['students', 'attendance', 'performance', 'homework', 'online_classes', 'quizzes', 'registration_form', 'registration_records', 'admit_card_builder', 'id_card_builder', 'finance', 'fee_invoices', 'departments', 'manage_classes', 'subjects', 'timetable', 'announcements', 'staff_management']
-    };
-
-    function applyRolePermissions(role, containerId) {
-        if (!role || !roleDefaultPermissions[role]) return;
-        
-        const perms = roleDefaultPermissions[role];
-        const container = document.getElementById(containerId);
-        if (!container) return;
-
-        container.querySelectorAll('input.access-perm').forEach(cb => cb.checked = false);
-        
-        perms.forEach(p => {
-            const cb = container.querySelector(`input.access-perm[value="${p}"]`);
-            if (cb) cb.checked = true;
-        });
-    }
-
     if (!window.staffManagementDelegatedEventsBound) {
         window.staffManagementDelegatedEventsBound = true;
 
         document.addEventListener('click', function(e) {
+            const roleSuggestion = e.target.closest('#add_role_rec_apply, #edit_role_rec_apply');
+            if (roleSuggestion) {
+                e.preventDefault();
+                e.stopPropagation();
+
+                const isAdd = roleSuggestion.id === 'add_role_rec_apply';
+                const roleEl = document.getElementById(isAdd ? 'add_role' : 'edit_role');
+                if (roleEl && roleSuggestion.dataset.role) {
+                    roleEl.value = roleSuggestion.dataset.role;
+                    roleEl.dataset.userModified = 'true';
+                    roleEl.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                const hint = document.getElementById(isAdd ? 'add_role_rec_hint' : 'edit_role_rec_hint');
+                if (hint) hint.classList.add('d-none');
+                return;
+            }
+
             const el = e.target.closest('[data-staff-action]');
             if (!el) return;
 
             const action = el.dataset.staffAction;
             e.preventDefault();
 
+            const hideParentDropdown = () => {
+                const parentDropdown = el.closest('.dropdown');
+                if (!parentDropdown || typeof bootstrap === 'undefined' || !bootstrap.Dropdown) return;
+                const toggleBtn = parentDropdown.querySelector('[data-bs-toggle="dropdown"]');
+                const bsDropdown = toggleBtn ? bootstrap.Dropdown.getInstance(toggleBtn) : null;
+                if (bsDropdown) bsDropdown.hide();
+            };
+
             if (action === 'sort') {
+                const curStatus = el.dataset.status || $('#staffStatusFilter').val() || 'active';
                 window.loadStaffList(
                     Number(el.dataset.page || 1),
                     el.dataset.role || '',
                     el.dataset.dept || '',
+                    curStatus,
                     el.dataset.search || '',
                     el.dataset.sort || '',
-                    el.dataset.order || ''
+                    el.dataset.order || '',
+                    el.dataset.designation || ''
                 );
             } else if (action === 'load-profile') {
                 if (typeof loadModule === 'function') {
-                    loadModule('settings/staff_profile.php?id=' + encodeURIComponent(el.dataset.id || ''), null);
+                    loadModule('settings/staff_profile.php?id=' + encodeURIComponent(el.dataset.id || '') + '&profile_token=' + encodeURIComponent(el.dataset.profileToken || ''), null);
                 }
+                hideParentDropdown();
             } else if (action === 'open-add') {
                 window.openAddStaffModal();
             } else if (action === 'edit-staff') {
                 window.openEditStaff(Number(el.dataset.id || 0));
+                hideParentDropdown();
             } else if (action === 'manage-access') {
                 window.openManageAccess(Number(el.dataset.id || 0));
+                hideParentDropdown();
             } else if (action === 'reset-password') {
                 window.resetStaffPassword(Number(el.dataset.id || 0));
+                hideParentDropdown();
+            } else if (action === 'toggle-status-submenu') {
+                e.preventDefault();
+                e.stopPropagation();
+                const submenu = el.closest('.dropdown-submenu');
+                if (submenu) {
+                    const wasOpen = submenu.classList.contains('is-open');
+                    submenu.closest('.dropdown-menu')?.querySelectorAll('.dropdown-submenu.is-open').forEach(sm => {
+                        sm.classList.remove('is-open');
+                        sm.querySelector('.staff-submenu-toggle')?.setAttribute('aria-expanded', 'false');
+                    });
+                    if (!wasOpen) {
+                        submenu.classList.add('is-open');
+                        el.setAttribute('aria-expanded', 'true');
+                        const menu = submenu.querySelector('.dropdown-submenu-menu');
+                        if (menu) {
+                            menu.style.left = '';
+                            menu.style.right = '';
+                        }
+                    } else {
+                        el.setAttribute('aria-expanded', 'false');
+                    }
+                }
+            } else if (action === 'change-status') {
+                const parentDropdown = el.closest('.dropdown');
+                if (parentDropdown) {
+                    const toggleBtn = parentDropdown.querySelector('[data-bs-toggle="dropdown"]');
+                    if (toggleBtn && typeof bootstrap !== 'undefined' && bootstrap.Dropdown) {
+                        const bsDropdown = bootstrap.Dropdown.getInstance(toggleBtn);
+                        if (bsDropdown) bsDropdown.hide();
+                    }
+                    parentDropdown.querySelectorAll('.dropdown-submenu.is-open').forEach(sm => {
+                        sm.classList.remove('is-open');
+                        sm.querySelector('.staff-submenu-toggle')?.setAttribute('aria-expanded', 'false');
+                    });
+                }
+                window.changeStaffStatus(
+                    Number(el.dataset.id || 0),
+                    el.dataset.name || 'this staff member',
+                    el.dataset.status || '',
+                    el.dataset.currentStatus || ''
+                );
             } else if (action === 'delete-staff') {
                 window.deleteStaff(Number(el.dataset.id || 0), el.dataset.name || '');
             } else if (action === 'load-page') {
@@ -696,7 +961,10 @@
                 document.querySelectorAll('.access-perm').forEach(cb => {
                     cb.checked = el.dataset.checked === '1';
                 });
+            } else if (action === 'jump-permission-category') {
+                document.getElementById(el.dataset.target || '')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
+
         });
 
         document.addEventListener('submit', function(e) {
@@ -710,7 +978,79 @@
             else if (action === 'reset-password') window.submitResetPassword(e);
         });
 
+        document.addEventListener('input', function(e) {
+            if (e.target && e.target.id === 'add_username') {
+                e.target.dataset.userModified = 'true';
+            }
+            if (e.target && e.target.id === 'add_email') {
+                var usernameEl = document.getElementById('add_username');
+                if (usernameEl && usernameEl.dataset.userModified !== 'true') {
+                    usernameEl.value = (e.target.value.split('@')[0] || '')
+                        .toLowerCase()
+                        .replace(/[^a-z0-9._-]+/g, '.')
+                        .replace(/^[._-]+|[._-]+$/g, '')
+                        .slice(0, 50);
+                }
+            }
+        });
+
         document.addEventListener('change', function(e) {
+            if (e.target && e.target.name === 'reset_mode') {
+                syncResetPasswordMode(e.target.value);
+            }
+            if (e.target && e.target.id === 'add_role') {
+                e.target.dataset.userModified = 'true';
+                var hint = document.getElementById('add_role_rec_hint');
+                if (hint) hint.classList.add('d-none');
+            }
+            if (e.target && e.target.id === 'add_designation') {
+                var selOpt = e.target.options[e.target.selectedIndex];
+                var recRole = selOpt ? (selOpt.dataset.recommendedRole || '') : '';
+                var rEl = document.getElementById('add_role');
+                var hint = document.getElementById('add_role_rec_hint');
+                var hintLink = document.getElementById('add_role_rec_apply');
+
+                if (recRole && rEl) {
+                    if (rEl.dataset.userModified !== 'true') {
+                        rEl.value = recRole;
+                        window.syncRolePermissions?.(recRole, '#addStaffForm');
+                        if (hint) hint.classList.add('d-none');
+                    } else if (rEl.value !== recRole) {
+                        if (hint && hintLink) {
+                            hintLink.textContent = recRole;
+                            hintLink.dataset.role = recRole;
+                            hint.classList.remove('d-none');
+                        }
+                    } else {
+                        if (hint) hint.classList.add('d-none');
+                    }
+                } else {
+                    if (hint) hint.classList.add('d-none');
+                }
+            }
+            if (e.target && e.target.id === 'edit_role') {
+                e.target.dataset.userModified = 'true';
+                var hint = document.getElementById('edit_role_rec_hint');
+                if (hint) hint.classList.add('d-none');
+            }
+            if (e.target && e.target.id === 'edit_designation') {
+                var selOpt = e.target.options[e.target.selectedIndex];
+                var recRole = selOpt ? (selOpt.dataset.recommendedRole || '') : '';
+                var rEl = document.getElementById('edit_role');
+                var hint = document.getElementById('edit_role_rec_hint');
+                var hintLink = document.getElementById('edit_role_rec_apply');
+
+                if (recRole && rEl && rEl.value !== recRole) {
+                    if (hint && hintLink) {
+                        hintLink.textContent = recRole;
+                        hintLink.dataset.role = recRole;
+                        hint.classList.remove('d-none');
+                    }
+                } else {
+                    if (hint) hint.classList.add('d-none');
+                }
+            }
+
             const el = e.target.closest('[data-staff-change]');
             if (!el) return;
 
@@ -718,6 +1058,28 @@
                 window.previewStaffAvatar(el, el.dataset.preview || '');
             } else if (el.dataset.staffChange === 'filter-tech') {
                 window.filterTechOptions(el, el.dataset.target || '');
+            }
+        });
+
+        document.addEventListener('hide.bs.dropdown', function(e) {
+            if (e.target && e.target.querySelectorAll) {
+                e.target.querySelectorAll('.dropdown-submenu.is-open').forEach(sm => {
+                    sm.classList.remove('is-open');
+                    sm.querySelector('.staff-submenu-toggle')?.setAttribute('aria-expanded', 'false');
+                });
+            }
+        });
+
+        document.addEventListener('mouseover', function(e) {
+            const item = e.target.closest('.staff-dropdown > li > .dropdown-item');
+            if (item && !item.closest('.dropdown-submenu')) {
+                const parentMenu = item.closest('.staff-dropdown');
+                if (parentMenu) {
+                    parentMenu.querySelectorAll('.dropdown-submenu.is-open').forEach(sm => {
+                        sm.classList.remove('is-open');
+                        sm.querySelector('.staff-submenu-toggle')?.setAttribute('aria-expanded', 'false');
+                    });
+                }
             }
         });
     }

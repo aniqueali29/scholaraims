@@ -6,13 +6,12 @@ header('Content-Type: application/json');
 require_once('../../includes/security_headers.php');
 include('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
+require_once('../../includes/security.php');
 require_once('../../includes/app_context.php');
 require_once('../../includes/ModuleService.php');
 
 // 1. AUTHENTICATION CHECK
-if (!isset($_SESSION['user_id'])) {
-    die(json_encode(['success' => false, 'message' => 'Session expired. Please login again.']));
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, true, ['success' => false, 'message' => 'Session expired. Please login again.']);
 
 // 2. CSRF VALIDATION
 $csrf_token = $_POST['csrf_token'] ?? '';

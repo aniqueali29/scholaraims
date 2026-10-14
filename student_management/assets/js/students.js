@@ -4,32 +4,832 @@
  */
 
 (function() {
+    const supportsCheckedCardSelector = false;
+    let bulkSelectionFrame = 0;
+    const bulkSelectionChunkSize = 180;
+    let editEmailCheckTimer = 0;
+    let editEmailCheckController = null;
+
+    function setEditEmailAvailability(state, message) {
+        const input = document.getElementById('edit_email');
+        const status = document.getElementById('edit_email_availability');
+        if (!input || !status) return;
+
+        input.dataset.availability = state;
+        input.classList.toggle('is-valid', state === 'available' && input.value.trim() !== '');
+        input.classList.toggle('is-invalid', state === 'unavailable');
+        status.className = 'form-text small ' + (
+            state === 'available' ? 'text-success' :
+            state === 'unavailable' ? 'text-danger' :
+            state === 'checking' ? 'text-primary' : 'text-muted'
+        );
+        const icon = state === 'available' ? 'fa-check-circle'
+            : state === 'unavailable' ? 'fa-times-circle'
+            : state === 'checking' ? 'fa-spinner fa-spin'
+            : 'fa-circle-info';
+        status.innerHTML = `<i class="fas ${icon} me-1" aria-hidden="true"></i>${window.escapeHTML(message || '')}`;
+    }
+
+    function checkEditStudentEmailAvailability() {
+        const input = document.getElementById('edit_email');
+        const studentId = document.getElementById('edit_student_id')?.value || '';
+        if (!input) return;
+
+        const email = input.value.trim();
+        if (editEmailCheckController) {
+            editEmailCheckController.abort();
+            editEmailCheckController = null;
+        }
+        if (email === '') {
+            setEditEmailAvailability('unknown', 'Email is optional. No account setup email will be sent.');
+            return;
+        }
+        if (!input.validity.valid) {
+            setEditEmailAvailability('unavailable', 'Enter a valid email address.');
+            return;
+        }
+        editEmailCheckController = new AbortController();
+        setEditEmailAvailability('checking', 'Checking email availability...');
+
+        const body = new FormData();
+        body.append('action_fetch', 'student_email_availability');
+        body.append('student_id', studentId);
+        body.append('email', email);
+        body.append('csrf_token', window.currentCsrfToken || '');
+        const context = document.getElementById('studentsContext')?.value === 'admission' ? '?context=admission' : '';
+
+        fetch('students.php' + context, {
+            method: 'POST',
+            body,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            signal: editEmailCheckController.signal
+        })
+        .then(response => response.json())
+        .then(data => {
+            setEditEmailAvailability(data.available ? 'available' : 'unavailable', data.message || (data.available ? 'Email is available.' : 'Email is already in use.'));
+        })
+        .catch(error => {
+            if (error.name !== 'AbortError') {
+                setEditEmailAvailability('unknown', 'Could not check now. Saving will verify it again.');
+            }
+        });
+    }
+
     // Utility: HTML Escaping
     window.escapeHTML = (str) => {
         if (!str) return "";
         return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
     };
 
+    window.setStudentLayout = function(layout, remember = true) {
+        const selectedLayout = layout === 'list' ? 'list' : 'card';
+        const grid = document.getElementById('studentsGrid');
+        const wrap = document.getElementById('studentResultsWrap');
+        if (grid) {
+            grid.dataset.layout = selectedLayout;
+            grid.classList.toggle('student-list-view', selectedLayout === 'list');
+        }
+        if (wrap) wrap.classList.toggle('is-list-view', selectedLayout === 'list');
+        document.querySelectorAll('.js-student-layout-toggle').forEach(function(button) {
+            const active = button.dataset.layout === selectedLayout;
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        const header = document.getElementById('studentsListHeader');
+        if (header) header.setAttribute('aria-hidden', selectedLayout === 'list' ? 'false' : 'true');
+        if (remember) {
+            try { localStorage.setItem('scholaraims.students.layout', selectedLayout); } catch (e) { }
+        }
+    };
+
+    function bindPercentageAutoCalc(obtainedId, totalId, targetId) {
+        const obtained = document.getElementById(obtainedId);
+        const total = document.getElementById(totalId);
+        const target = document.getElementById(targetId);
+        if (!obtained || !total || !target || target.dataset.percentCalcBound === '1') return;
+        target.dataset.percentCalcBound = '1';
+
+        const update = function() {
+            const obtainedValue = Number(obtained.value);
+            const totalValue = Number(total.value);
+            if (!Number.isFinite(obtainedValue) || !Number.isFinite(totalValue) || totalValue <= 0) return;
+            target.value = ((obtainedValue / totalValue) * 100).toFixed(2).replace(/\.?0+$/, '');
+        };
+
+        obtained.addEventListener('input', update);
+        total.addEventListener('input', update);
+        update();
+    }
+
+    bindPercentageAutoCalc('edit_ssc_marks_obtained', 'edit_ssc_total_marks', 'edit_ssc_grade');
+
+    function syncEditSscExamPassedControl(value) {
+        const allowedValues = ['SSC/KHI', 'TSC', 'Ziauddin Board', 'Federal Board', 'O Level', 'Aga Khan Board'];
+        const target = document.getElementById('edit_ssc_exam_passed');
+        const choice = document.getElementById('edit_ssc_exam_passed_choice');
+        const other = document.getElementById('edit_ssc_exam_passed_other');
+        if (!target || !choice) return;
+        if (value !== undefined) target.value = value || '';
+        const currentValue = (target.value || '').trim();
+        const useOther = currentValue !== '' && !allowedValues.includes(currentValue);
+        choice.value = useOther ? 'Other' : currentValue;
+        if (other) {
+            other.value = useOther ? currentValue : '';
+            other.classList.toggle('d-none', choice.value !== 'Other');
+            other.disabled = choice.disabled || choice.value !== 'Other';
+        }
+        target.value = choice.value === 'Other' ? (other?.value || '').trim() : choice.value;
+    }
+
+    document.getElementById('edit_ssc_exam_passed_choice')?.addEventListener('change', function() {
+        const other = document.getElementById('edit_ssc_exam_passed_other');
+        const target = document.getElementById('edit_ssc_exam_passed');
+        const useOther = this.value === 'Other';
+        if (other) {
+            other.value = useOther ? other.value : '';
+            other.classList.toggle('d-none', !useOther);
+            other.disabled = !useOther;
+            if (useOther) other.focus();
+        }
+        if (target) target.value = useOther ? (other?.value || '').trim() : this.value;
+    });
+    document.getElementById('edit_ssc_exam_passed_other')?.addEventListener('input', function() {
+        const target = document.getElementById('edit_ssc_exam_passed');
+        if (target) target.value = this.value.trim();
+    });
+
+    let studentLocationData = {
+        "Sindh": {
+            "Karachi Central": ["Liaquatabad", "North Nazimabad", "Nazimabad", "Gulberg", "New Karachi"],
+            "Karachi East": ["Gulshan-e-Iqbal", "Gulzar-e-Hijri", "Ferozabad", "Jamshed Quarters"],
+            "Karachi South": ["Saddar", "Aram Bagh", "Civil Lines", "Lyari", "Garden"],
+            "Karachi West": ["Manghopir", "Orangi Town", "Mominabad"],
+            "Korangi": ["Korangi", "Landhi", "Model Colony", "Shah Faisal Town"],
+            "Malir": ["Airport", "Bin Qasim", "Ibrahim Hyderi", "Murad Memon", "Gadap", "Shah Mureed"],
+            "Keamari": ["Baldia", "Harbour", "Mauripur"],
+            "Hyderabad": ["Hyderabad City", "Hyderabad Latifabad", "Hyderabad Qasimabad", "Hyderabad Rural"],
+            "Dadu": ["Dadu", "Johi", "Khairpur Nathan Shah", "Mehar"],
+            "Sukkur": ["Sukkur City", "New Sukkur", "Rohri", "Pano Aqil", "Salehpat"],
+            "Larkana": ["Larkana", "Ratodero", "Dokri", "Bakrani"]
+        },
+        "Punjab": {
+            "Lahore": ["Lahore City", "Shalimar", "Model Town", "Raiwind", "Cantonment"],
+            "Faisalabad": ["Faisalabad City", "Faisalabad Sadar", "Chak Jhumra", "Jaranwala", "Sammundri", "Tandlianwala"],
+            "Rawalpindi": ["Rawalpindi", "Gujar Khan", "Kahuta", "Kotli Sattian", "Taxila", "Kallar Syedan"]
+        },
+        "Balochistan": {
+            "Quetta": ["Cantt", "Satellite Town", "Sariab Road", "Hazara Town"],
+            "Gwadar": ["Gwadar City", "Pasni", "Ormara"],
+            "Khuzdar": ["Khuzdar City", "Wadh", "Zehri"]
+        },
+        "Khyber Pakhtunkhwa": {
+            "Peshawar": ["University Town", "Hayatabad", "Cantt", "Saddar"],
+            "Mardan": ["Mardan City", "Takht-i-Bahi"],
+            "Abbottabad": ["Abbottabad City", "Havelian"],
+            "Swat": ["Mingora", "Kabal", "Matta"]
+        },
+        "Islamabad Capital Territory": {
+            "Islamabad": ["G-6", "G-7", "G-8", "G-9", "G-10", "F-6", "F-7", "F-8", "F-10", "I-8", "I-9", "I-10"]
+        },
+        "Gilgit-Baltistan": {
+            "Gilgit": ["Gilgit City", "Danyore"],
+            "Skardu": ["Skardu City", "Shigar"],
+            "Hunza": ["Aliabad", "Karimabad"]
+        },
+        "Azad Jammu and Kashmir": {
+            "Muzaffarabad": ["Muzaffarabad City", "Patika"],
+            "Mirpur": ["Mirpur City", "Dadyal"],
+            "Kotli": ["Kotli City", "Sehnsa"]
+        }
+    };
+    function normalizeStudentLocationTree(tree) {
+        const normalized = {};
+        const karachiDistricts = new Set(['Karachi Central', 'Karachi East', 'Karachi South', 'Karachi West', 'Keamari', 'Korangi', 'Malir']);
+        Object.entries(tree || {}).forEach(([province, cities]) => {
+            normalized[province] = normalized[province] || {};
+            Object.entries(cities || {}).forEach(([cityOrDistrict, districtsOrAreas]) => {
+                if (!Array.isArray(districtsOrAreas)) {
+                    normalized[province][cityOrDistrict] = districtsOrAreas;
+                } else if (province === 'Sindh' && karachiDistricts.has(cityOrDistrict)) {
+                    normalized[province].Karachi = normalized[province].Karachi || {};
+                    normalized[province].Karachi[cityOrDistrict] = districtsOrAreas;
+                } else {
+                    normalized[province][cityOrDistrict] = { '': districtsOrAreas };
+                }
+            });
+        });
+        return normalized;
+    }
+    studentLocationData = normalizeStudentLocationTree(studentLocationData);
+    let studentLocationDataLoaded = false;
+
+    function loadStudentLocationData() {
+        if (studentLocationDataLoaded || !document.querySelector('.js-location-picker')) {
+            return Promise.resolve(studentLocationData);
+        }
+        studentLocationDataLoaded = true;
+        const dataUrl = typeof window.getAjaxTargetUrl === 'function'
+            ? window.getAjaxTargetUrl('student_locations.php?action=data')
+            : 'student_locations.php?action=data';
+        return fetch(dataUrl, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+        })
+            .then(res => res.ok ? res.json() : null)
+            .then(data => {
+                if (data && data.status === 'success' && data.locations && Object.keys(data.locations).length) {
+                    studentLocationData = normalizeStudentLocationTree(data.locations);
+                }
+                return studentLocationData;
+            })
+            .catch(() => studentLocationData);
+    }
+
+    function clearStudentLocation(group) {
+        const inputs = getLocationInputs(group);
+        if (inputs.province) {
+            inputs.province.value = '';
+            inputs.province.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (inputs.city) {
+            inputs.city.value = '';
+            inputs.city.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (inputs.district) {
+            inputs.district.value = '';
+            inputs.district.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (inputs.area) {
+            inputs.area.value = '';
+            inputs.area.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (inputs.display) {
+            inputs.display.value = '';
+            inputs.display.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        const clearBtn = inputs.display?.parentElement?.querySelector('.location-picker-clear-btn');
+        if (clearBtn) {
+            clearBtn.classList.add('d-none');
+        }
+    }
+
+    function initStudentLocationPicker() {
+        const fields = document.querySelectorAll('.js-location-picker:not([data-location-ready="1"])');
+        if (!fields.length) return;
+        ensureStudentLocationModal();
+        fields.forEach(input => {
+            input.dataset.locationReady = '1';
+            input.addEventListener('click', () => openStudentLocationPicker(input.dataset.locationGroup || 'domicile'));
+            const wrap = document.createElement('div');
+            wrap.className = 'location-picker-wrap';
+            input.parentNode.insertBefore(wrap, input);
+            wrap.appendChild(input);
+
+            const clearBtn = document.createElement('button');
+            clearBtn.type = 'button';
+            clearBtn.className = 'location-picker-clear-btn' + (input.value.trim() ? '' : ' d-none');
+            clearBtn.innerHTML = '<i class="fas fa-times"></i>';
+            clearBtn.title = 'Clear location';
+            clearBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                clearStudentLocation(input.dataset.locationGroup || 'domicile');
+            });
+            wrap.appendChild(clearBtn);
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'location-picker-btn';
+            btn.innerHTML = '<i class="fas fa-map-marker-alt"></i>';
+            btn.title = 'Select location';
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openStudentLocationPicker(input.dataset.locationGroup || 'domicile');
+            });
+            wrap.appendChild(btn);
+
+            input.addEventListener('input', () => {
+                clearBtn.classList.toggle('d-none', !input.value.trim());
+            });
+        });
+    }
+
+    function ensureStudentLocationModal() {
+        if (document.getElementById('studentLocationPickerModal')) return;
+        document.body.insertAdjacentHTML('beforeend', `
+            <div class="modal fade" id="studentLocationPickerModal" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-xl">
+                    <div class="modal-content location-picker-modal">
+                        <div class="modal-header">
+                            <div>
+                                <h5 class="modal-title mb-1">Select Student Location</h5>
+                                <div class="text-muted small">Step 1: Province / State, Step 2: City, Step 3: District (when available), Step 4: Area / Town.</div>
+                            </div>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="location-picker-current mb-3" id="studentLocationCurrent"></div>
+                            <div class="row g-3">
+                                <div class="col-12 col-md-6 col-xl-3">
+                                    <div class="location-picker-panel">
+                                        <div class="location-picker-panel-title">Province / State</div>
+                                        <div id="studentLocationProvinces" class="location-picker-options"></div>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-6 col-xl-3">
+                                    <div class="location-picker-panel">
+                                        <div class="location-picker-panel-title">City</div>
+                                        <div id="studentLocationCities" class="location-picker-options"></div>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-6 col-xl-3">
+                                    <div class="location-picker-panel">
+                                        <div class="location-picker-panel-title">District</div>
+                                        <div id="studentLocationDistricts" class="location-picker-options"></div>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-md-6 col-xl-3">
+                                    <div class="location-picker-panel">
+                                        <div class="location-picker-panel-title">Area / Town</div>
+                                        <div id="studentLocationAreas" class="location-picker-options"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="location-picker-manual mt-3">
+                                <div class="location-picker-panel-title border-0 bg-transparent px-0 pt-0">Manual entry if missing from list</div>
+                                <div class="row g-2">
+                                    <div class="col-12 col-md-6 col-xl-3">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualProvince" placeholder="Province / State">
+                                    </div>
+                                    <div class="col-12 col-md-6 col-xl-3">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualCity" placeholder="City">
+                                    </div>
+                                    <div class="col-12 col-md-6 col-xl-3">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualDistrict" placeholder="District (optional)">
+                                    </div>
+                                    <div class="col-12 col-md-6 col-xl-3">
+                                        <input type="text" class="form-control rounded-pill" id="studentLocationManualArea" placeholder="Area / Town">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer justify-content-between">
+                            <button type="button" class="btn btn-outline-secondary rounded-pill" id="studentLocationClear">Clear</button>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                                <button type="button" class="btn btn-primary rounded-pill px-4" id="studentLocationApply">Apply Location</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `);
+    }
+
+    let activeLocationGroup = 'domicile';
+    let selectedLocation = { province: '', city: '', district: '', area: '' };
+
+    function getLocationInputs(group) {
+        const grp = group || 'domicile';
+        const maps = {
+            domicile: { province: 'domicile_province', city: 'domicile_city', district: 'domicile_district', area: 'domicile_town' },
+            residential: { province: 'residential_province', city: 'residential_city', district: null, area: 'residential_area' }
+        };
+        const map = maps[grp] || {
+            province: `${grp}_province`,
+            city: `${grp}_city`,
+            district: `${grp}_district`,
+            area: `${grp}_town`
+        };
+        return {
+            province: document.querySelector(`[name="${map.province}"]`),
+            city: map.city ? document.querySelector(`[name="${map.city}"]`) : null,
+            district: map.district ? document.querySelector(`[name="${map.district}"]`) : null,
+            area: document.querySelector(`[name="${map.area}"]`),
+            display: document.querySelector(`.js-location-picker[data-location-group="${grp}"]`)
+        };
+    }
+
+    function formatStudentLocation(location) {
+        return [location.province, location.city, location.district, location.area].filter(Boolean).join(' / ');
+    }
+
+    function updateLocationDisplay(group) {
+        const inputs = getLocationInputs(group);
+        if (!inputs.display) return;
+        const val = formatStudentLocation({
+            province: inputs.province?.value || '',
+            city: inputs.city?.value || '',
+            district: inputs.district?.value || '',
+            area: inputs.area?.value || ''
+        });
+        inputs.display.value = val;
+        inputs.display.dispatchEvent(new Event('change', { bubbles: true }));
+        const clearBtn = inputs.display.parentElement?.querySelector('.location-picker-clear-btn');
+        if (clearBtn) {
+            clearBtn.classList.toggle('d-none', !val);
+        }
+    }
+
+    function openStudentLocationPicker(group) {
+        activeLocationGroup = group || 'domicile';
+        const inputs = getLocationInputs(activeLocationGroup);
+        selectedLocation = {
+            province: inputs.province?.value || '',
+            city: inputs.city?.value || '',
+            district: inputs.district?.value || '',
+            area: inputs.area?.value || ''
+        };
+        renderStudentLocationPicker();
+        syncStudentLocationManualInputs();
+        const modalEl = document.getElementById('studentLocationPickerModal');
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        setTimeout(() => {
+            const backdrops = document.querySelectorAll('.modal-backdrop');
+            const topBackdrop = backdrops[backdrops.length - 1];
+            if (topBackdrop) topBackdrop.classList.add('location-picker-backdrop');
+        }, 0);
+        loadStudentLocationData().then(renderStudentLocationPicker);
+    }
+
+    function optionButton(label, type, active) {
+        return `<button type="button" class="location-picker-option${active ? ' active' : ''}" data-location-type="${type}" data-location-value="${window.escapeHTML(label)}">${window.escapeHTML(label)}</button>`;
+    }
+
+    function renderStudentLocationPicker() {
+        const provincesEl = document.getElementById('studentLocationProvinces');
+        const citiesEl = document.getElementById('studentLocationCities');
+        const districtsEl = document.getElementById('studentLocationDistricts');
+        const areasEl = document.getElementById('studentLocationAreas');
+        const currentEl = document.getElementById('studentLocationCurrent');
+        if (!provincesEl || !citiesEl || !districtsEl || !areasEl || !currentEl) return;
+
+        const provinceNames = Object.keys(studentLocationData);
+        const cityNames = selectedLocation.province ? Object.keys(studentLocationData[selectedLocation.province] || {}) : [];
+        const districtMap = selectedLocation.province && selectedLocation.city
+            ? (studentLocationData[selectedLocation.province]?.[selectedLocation.city] || {})
+            : {};
+        const districtNames = Object.keys(districtMap).filter(Boolean);
+        const areaNames = selectedLocation.city
+            ? (districtMap[selectedLocation.district || ''] || [])
+            : [];
+
+        provincesEl.innerHTML = provinceNames.map(name => optionButton(name, 'province', name === selectedLocation.province)).join('');
+        citiesEl.innerHTML = cityNames.length
+            ? cityNames.map(name => optionButton(name, 'city', name === selectedLocation.city)).join('')
+            : '<div class="location-picker-empty">Select province first.</div>';
+        districtsEl.innerHTML = districtNames.length
+            ? districtNames.map(name => optionButton(name, 'district', name === selectedLocation.district)).join('')
+            : `<div class="location-picker-empty">${selectedLocation.city ? 'No district required for this city.' : 'Select city first.'}</div>`;
+        areasEl.innerHTML = areaNames.length
+            ? areaNames.map(name => optionButton(name, 'area', name === selectedLocation.area)).join('')
+            : `<div class="location-picker-empty">${districtNames.length && !selectedLocation.district ? 'Select district first.' : 'Select city first.'}</div>`;
+
+        currentEl.innerHTML = `
+            <span>${activeLocationGroup === 'residential' ? 'Residential' : 'Domicile'}</span>
+            <strong>${window.escapeHTML(formatStudentLocation(selectedLocation) || 'Nothing selected')}</strong>
+        `;
+        syncStudentLocationManualInputs(false);
+    }
+
+    function syncStudentLocationManualInputs(overwriteFocused = true) {
+        const fields = {
+            province: document.getElementById('studentLocationManualProvince'),
+            city: document.getElementById('studentLocationManualCity'),
+            district: document.getElementById('studentLocationManualDistrict'),
+            area: document.getElementById('studentLocationManualArea')
+        };
+        Object.keys(fields).forEach(key => {
+            const field = fields[key];
+            if (!field || (!overwriteFocused && document.activeElement === field)) return;
+            field.value = selectedLocation[key] || '';
+        });
+    }
+
+    function readStudentLocationManualInputs() {
+        selectedLocation = {
+            province: (document.getElementById('studentLocationManualProvince')?.value || '').trim(),
+            city: (document.getElementById('studentLocationManualCity')?.value || '').trim(),
+            district: (document.getElementById('studentLocationManualDistrict')?.value || '').trim(),
+            area: (document.getElementById('studentLocationManualArea')?.value || '').trim()
+        };
+    }
+
+    if (!window.studentsLocationHandlersBound) {
+        window.studentsLocationHandlersBound = true;
+        document.addEventListener('click', function(event) {
+            const option = event.target.closest('.location-picker-option');
+            if (option) {
+                const type = option.dataset.locationType;
+                const value = option.dataset.locationValue || '';
+                if (type === 'province') {
+                    selectedLocation = { province: value, city: '', district: '', area: '' };
+                } else if (type === 'city') {
+                    selectedLocation.city = value;
+                    selectedLocation.district = '';
+                    selectedLocation.area = '';
+                } else if (type === 'district') {
+                    selectedLocation.district = value;
+                    selectedLocation.area = '';
+                } else if (type === 'area') {
+                    selectedLocation.area = value;
+                }
+                renderStudentLocationPicker();
+                syncStudentLocationManualInputs();
+                return;
+            }
+
+            if (event.target.closest('#studentLocationApply')) {
+                readStudentLocationManualInputs();
+                const inputs = getLocationInputs(activeLocationGroup);
+                if (inputs.province) {
+                    inputs.province.value = selectedLocation.province;
+                    inputs.province.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (inputs.city) {
+                    inputs.city.value = selectedLocation.city;
+                    inputs.city.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (inputs.district) {
+                    inputs.district.value = selectedLocation.district;
+                    inputs.district.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (inputs.area) {
+                    inputs.area.value = selectedLocation.area;
+                    inputs.area.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                updateLocationDisplay(activeLocationGroup);
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('studentLocationPickerModal')).hide();
+                return;
+            }
+
+            if (event.target.closest('#studentLocationClear')) {
+                selectedLocation = { province: '', city: '', district: '', area: '' };
+                renderStudentLocationPicker();
+                syncStudentLocationManualInputs();
+            }
+        });
+    }
+
+    initStudentLocationPicker();
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function () {
+            initStudentLocationPicker();
+            loadStudentLocationData();
+        }, { once: true });
+    } else {
+        loadStudentLocationData();
+    }
+
+    function syncEditAcademicRecordState(isPending) {
+        const statusInput = document.getElementById('edit_previous_academic_record_status');
+        const note = document.getElementById('edit_academic_record_pending_note');
+        const badge = document.getElementById('edit_academic_record_status_badge');
+        const wrap = document.getElementById('edit_academic_record_fields_wrap');
+        const overlay = document.getElementById('edit_academic_record_overlay');
+        const fields = document.getElementById('edit_academic_record_fields')?.querySelectorAll('input, select');
+
+        if (statusInput) statusInput.value = isPending ? 'pending' : 'complete';
+        if (note) note.style.display = isPending ? '' : 'none';
+        if (badge) badge.classList.toggle('d-none', !isPending);
+        if (wrap) wrap.classList.toggle('is-skipped', isPending);
+        if (overlay) overlay.classList.toggle('d-none', !isPending);
+        if (fields) {
+            fields.forEach(el => {
+                el.disabled = isPending;
+                if (isPending) el.classList.remove('is-invalid');
+            });
+        }
+    }
+
+    if (!window.studentsAcademicRecordHandlersBound) {
+        window.studentsAcademicRecordHandlersBound = true;
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.id === 'edit_skip_previous_academic') {
+                syncEditAcademicRecordState(e.target.checked);
+            }
+        });
+        document.addEventListener('click', function(e) {
+            if (e.target && e.target.closest('#edit_academic_record_overlay')) {
+                document.getElementById('edit_skip_previous_academic')?.focus();
+            }
+        });
+    }
+
     // Edit Modal Logic
+    function populateEditSectionOptions(className, selectedSection = '') {
+        const sectionSelect = document.getElementById('edit_section');
+        if (!sectionSelect) return;
+
+        const sections = window.scholarStudentClassSections?.[className] || [];
+        sectionSelect.innerHTML = '<option value="">-- Select Section --</option>';
+        sections.forEach(function(section) {
+            const option = document.createElement('option');
+            option.value = section;
+            option.textContent = 'Section ' + section;
+            sectionSelect.appendChild(option);
+        });
+        sectionSelect.value = sections.includes(selectedSection) ? selectedSection : '';
+    }
+
+    let editRollPreviewTimer = null;
+    function setEditRollHint(message, isError = false) {
+        const hint = document.getElementById('edit_roll_number_hint');
+        if (!hint) return;
+        hint.textContent = message;
+        hint.classList.toggle('text-danger', isError);
+        hint.classList.toggle('text-muted', !isError);
+    }
+
+    function previewEditRollNumber() {
+        const form = document.getElementById('editStudentForm');
+        const rollInput = document.getElementById('edit_roll_no');
+        if (!form || !rollInput || form.dataset.provisional !== '1') return;
+
+        const placement = {
+            admission_form_no: document.getElementById('edit_admission_form_no')?.value.trim() || '',
+            session_id: document.getElementById('edit_session_id')?.value || '',
+            technology_id: document.getElementById('edit_technology_id')?.value || document.getElementById('edit_technology_id_hidden')?.value || '',
+            class_name: document.getElementById('edit_class_name')?.value.trim() || '',
+            section: document.getElementById('edit_section')?.value || '',
+            shift: document.getElementById('edit_shift')?.value || '',
+        };
+        const original = JSON.parse(form.dataset.originalPlacement || '{}');
+        const changed = Object.keys(placement).some(key => placement[key] !== (original[key] || ''));
+        if (!changed) {
+            rollInput.value = form.dataset.originalRoll || '';
+            setEditRollHint('Current official roll number. Placement changes generate a new number; code-only corrections use Admission Lifecycle > Change Roll No.');
+            return;
+        }
+        if (Object.values(placement).some(value => !value)) {
+            rollInput.value = '';
+            setEditRollHint('Complete Form No, Session, Program, Class, Section, and Shift to generate the roll number.');
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('action_fetch', 'preview_roll_number');
+        fd.append('csrf_token', window.currentCsrfToken || '');
+        Object.entries(placement).forEach(([key, value]) => fd.append(key, value));
+        fd.append('admission_type', form.dataset.admissionType || 'regular');
+        setEditRollHint('Generating roll number from the updated placement...');
+        fetch('students.php?context=admission', {
+            method: 'POST',
+            body: fd,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status !== 'success') throw new Error(data.message || 'Unable to generate roll number.');
+            rollInput.value = data.roll_no || '';
+            setEditRollHint('Preview generated from Roll Number Settings. The final number is reserved when you save.');
+        })
+        .catch(error => {
+            rollInput.value = '';
+            setEditRollHint(error.message || 'Unable to generate roll number.', true);
+        });
+    }
+
+    function scheduleEditRollPreview() {
+        clearTimeout(editRollPreviewTimer);
+        editRollPreviewTimer = setTimeout(previewEditRollNumber, 200);
+    }
+
+    document.addEventListener('input', function(event) {
+        if (event.target?.id === 'edit_class_name') {
+            populateEditSectionOptions(event.target.value.trim());
+            scheduleEditRollPreview();
+        }
+    });
+
     window.editStudent = function(btn) {
+        window.currentEditStudentButton = btn;
         const data = btn.dataset;
+        const isProvisional = data.provisional === '1';
+        const editForm = document.getElementById('editStudentForm');
+        if (editForm) {
+            editForm.dataset.provisional = isProvisional ? '1' : '0';
+            editForm.dataset.admissionType = data.admissionType || 'regular';
+            editForm.dataset.originalRoll = data.roll || '';
+        }
+        const modalTitle = document.getElementById('editStudentModalTitle');
+        if (modalTitle) {
+            modalTitle.innerHTML = isProvisional
+                ? '<i class="fas fa-clipboard-check me-2 text-primary"></i>Complete Admission Details'
+                : '<i class="fas fa-user-edit me-2 text-primary"></i>Edit Student';
+        }
+        const modalSubmit = document.getElementById('editStudentSubmitButton');
+        if (modalSubmit) modalSubmit.textContent = isProvisional ? 'Save Admission Details' : 'Update Student';
+        const feePlansSection = document.getElementById('editStudentFeePlansSection');
+        if (feePlansSection) feePlansSection.classList.toggle('d-none', isProvisional);
+        const rollInput = document.getElementById('edit_roll_no');
+        if (rollInput) rollInput.readOnly = isProvisional || rollInput.dataset.baseReadonly === '1';
         document.getElementById('edit_student_id').value = data.id;
+        document.getElementById('edit_admission_id').value = data.admissionId || '';
         document.getElementById('edit_roll_no').value = data.roll;
         document.getElementById('edit_name').value = data.name;
         document.getElementById('edit_father_name').value = data.father;
+        document.getElementById('edit_father_cnic').value = data.father_cnic || '';
+        document.getElementById('edit_father_profession').value = data.father_profession || '';
         document.getElementById('edit_email').value = data.email;
+        checkEditStudentEmailAvailability();
         document.getElementById('edit_phone').value = data.phone;
         document.getElementById('edit_parent_phone').value = data.parent_phone;
         document.getElementById('edit_gender').value = data.gender;
         document.getElementById('edit_dob').value = data.dob;
         document.getElementById('edit_address').value = data.address;
+        if (document.getElementById('edit_nationality')) document.getElementById('edit_nationality').value = data.nationality || '';
+        if (document.getElementById('edit_place_of_birth')) document.getElementById('edit_place_of_birth').value = data.place_of_birth || '';
+        if (document.getElementById('edit_permanent_address')) document.getElementById('edit_permanent_address').value = data.permanent_address || '';
+        if (document.getElementById('edit_domicile_province')) document.getElementById('edit_domicile_province').value = data.domicile_province || '';
+        if (document.getElementById('edit_domicile_city')) document.getElementById('edit_domicile_city').value = data.domicile_city || '';
+        if (document.getElementById('edit_domicile_district')) document.getElementById('edit_domicile_district').value = data.domicile_district || '';
+        if (document.getElementById('edit_domicile_town')) document.getElementById('edit_domicile_town').value = data.domicile_town || '';
+        updateLocationDisplay('domicile');
         document.getElementById('edit_cnic').value = data.cnic;
+        document.getElementById('edit_religion').value = data.religion || '';
+        if (document.getElementById('edit_admission_form_no')) document.getElementById('edit_admission_form_no').value = data.admission_form_no || '';
+        if (document.getElementById('edit_admission_remarks')) document.getElementById('edit_admission_remarks').value = data.admission_remarks || '';
+        if (document.getElementById('edit_session_id')) document.getElementById('edit_session_id').value = data.session_id || '';
         document.getElementById('edit_class_name').value = data.class;
-        document.getElementById('edit_section').value = data.section;
+        populateEditSectionOptions(data.class || '', data.section || '');
+        if (document.getElementById('edit_shift')) document.getElementById('edit_shift').value = data.shift || 'Morning';
         document.getElementById('edit_department_id').value = data.department;
         window.filterTechByDept(data.department, 'editStudentForm');
         document.getElementById('edit_technology_id').value = data.technology;
-        document.getElementById('edit_fee_plan_id').value = data.plan;
+        if (editForm) {
+            editForm.dataset.originalPlacement = JSON.stringify({
+                admission_form_no: data.admission_form_no || '',
+                session_id: data.session_id || '',
+                technology_id: data.technology || '',
+                class_name: data.class || '',
+                section: data.section || '',
+                shift: data.shift || 'Morning',
+            });
+
+            const placementLocked = !isProvisional && String(data.status || 'active').toLowerCase() === 'active';
+            editForm.querySelectorAll('[data-placement-shadow="1"]').forEach(function (input) { input.remove(); });
+            ['edit_session_id', 'edit_department_id', 'edit_technology_id', 'edit_class_name', 'edit_section', 'edit_shift'].forEach(function (id) {
+                const control = document.getElementById(id);
+                if (!control) return;
+                if (control.dataset.baseDisabled === undefined) control.dataset.baseDisabled = control.disabled ? '1' : '0';
+                if (control.dataset.baseReadonly === undefined) control.dataset.baseReadonly = control.readOnly ? '1' : '0';
+                if (control.tagName === 'SELECT') {
+                    control.disabled = placementLocked || control.dataset.baseDisabled === '1';
+                    if (placementLocked && control.name && !editForm.querySelector('input[type="hidden"][name="' + control.name + '"]:not([data-placement-shadow])')) {
+                        const shadow = document.createElement('input');
+                        shadow.type = 'hidden';
+                        shadow.name = control.name;
+                        shadow.value = control.value;
+                        shadow.dataset.placementShadow = '1';
+                        editForm.appendChild(shadow);
+                    }
+                } else {
+                    control.readOnly = placementLocked || control.dataset.baseReadonly === '1';
+                }
+            });
+            const lifecycleNotice = document.getElementById('editPlacementLifecycleNotice');
+            if (lifecycleNotice) lifecycleNotice.classList.toggle('d-none', !placementLocked);
+        }
+        setEditRollHint(isProvisional
+            ? 'Current official roll number. Placement changes generate a new number; code-only corrections use Admission Lifecycle > Change Roll No.'
+            : 'Roll number changes are managed by the admission lifecycle.');
+        if (document.getElementById('edit_enrollment_date')) document.getElementById('edit_enrollment_date').value = data.enrollment_date || '';
+        const feePlanInput = document.getElementById('edit_fee_plan_id');
+        if (feePlanInput) feePlanInput.value = data.plan;
+        if (document.getElementById('edit_concession_type_display')) document.getElementById('edit_concession_type_display').value = data.concession || 'None';
+        [
+            'ssc_exam_passed',
+            'ssc_board',
+            'ssc_roll_no',
+            'ssc_passing_year',
+            'ssc_marks_obtained',
+            'ssc_total_marks',
+            'ssc_grade',
+            'ssc_letter_grade'
+        ].forEach(function(field) {
+            const input = document.getElementById('edit_' + field);
+            if (input) input.value = data[field] || '';
+        });
+        syncEditSscExamPassedControl(data.ssc_exam_passed || '');
+        [
+            'docs_provisional_certificate',
+            'docs_marks_sheet',
+            'docs_photographs',
+            'docs_cnic_bform',
+            'docs_migration_certificate'
+        ].forEach(function(field) {
+            const input = document.getElementById('edit_' + field);
+            if (input) input.checked = data[field] === '1';
+        });
+
+        const isAcadPending = (data.previous_academic_record_status === 'pending');
+        const editSkipAcadCheck = document.getElementById('edit_skip_previous_academic');
+        if (editSkipAcadCheck) {
+            editSkipAcadCheck.checked = isAcadPending;
+        }
+        syncEditAcademicRecordState(isAcadPending);
+
         document.getElementById('edit_created_at').value = data.created_at || '';
         document.getElementById('edit_updated_at').value = data.updated_at || '';
 
@@ -41,6 +841,8 @@
         
         // Set Image Preview
         const editPreview = document.getElementById('edit_img_preview');
+        const editImageInput = document.getElementById('edit_image_input');
+        if (editImageInput) editImageInput.value = '';
         const studentImg = btn.dataset.image;
         if (studentImg && studentImg !== 'placeholder.png') {
             editPreview.src = '../api/view_attachment.php?file=' + encodeURIComponent(studentImg);
@@ -55,7 +857,710 @@
         if (typeof window.setEditPhone === 'function') {
             window.setEditPhone(data.phone, data.parent_phone);
         }
+
+        // Live FoxPro Concession Preview
+        if (typeof window.updateEditConcessionPreview === 'function') {
+            window.updateEditConcessionPreview();
+        }
+
+        // Multiple Fee Plans for Edit Modal
+        if (!isProvisional && typeof window.loadEditFeePlans === 'function') {
+            window.loadEditFeePlans(data.id, data.plan);
+        }
     };
+
+    // Multiple Fee Plans for Edit Modal
+    window.loadEditFeePlans = function(studentId, defaultPlanId) {
+        const container = document.getElementById('editFeePlansRowsContainer');
+        const emptyNotice = document.getElementById('editFeePlansEmptyNotice');
+        const hiddenPrimary = document.getElementById('edit_fee_plan_id');
+        const payableSummary = document.getElementById('editFeePlansPayableSummary');
+        const summaryRowsEl = document.getElementById('editFeePlansSummaryRows');
+        const ledgerEl = document.getElementById('editStudentFeeLedger');
+        const editForm = document.getElementById('editStudentForm');
+        const submitButton = document.getElementById('editStudentSubmitButton');
+        const addPackageButton = document.getElementById('btnEditAddFeePlanRow');
+        const currencySymbol = window.INST_CURRENCY_SYMBOL || 'Rs.';
+        if (!container) return;
+
+        container.innerHTML = '';
+        if (emptyNotice) emptyNotice.style.display = 'none';
+        if (editForm) {
+            editForm.dataset.feePlansStudentId = String(studentId);
+            editForm.dataset.feePlansState = 'loading';
+        }
+        if (hiddenPrimary) hiddenPrimary.disabled = true;
+        if (submitButton) submitButton.disabled = true;
+        if (addPackageButton) addPackageButton.disabled = true;
+
+        function setFeePlanLoadState(state, message = '') {
+            if (!editForm || editForm.dataset.feePlansStudentId !== String(studentId)) return false;
+            editForm.dataset.feePlansState = state;
+            const editable = window.canEditStudentFinancialContract === true && state === 'loaded';
+            if (hiddenPrimary) hiddenPrimary.disabled = !editable;
+            if (addPackageButton) addPackageButton.disabled = !editable;
+            if (submitButton) submitButton.disabled = state === 'loading';
+            if (state === 'failed' && emptyNotice) {
+                emptyNotice.innerHTML = `<i class="fas fa-triangle-exclamation fa-2x text-warning mb-2 d-block"></i>
+                    <div class="fw-semibold text-dark mb-1">Financial contract could not be loaded</div>
+                    <div class="small text-muted">${escapeHtml(message || 'You may save profile details, but fee-package fields will not be submitted or changed.')}</div>`;
+                emptyNotice.style.display = 'block';
+            }
+            return true;
+        }
+
+        function formatMoney(amount) {
+            return currencySymbol + ' ' + Number(amount || 0).toLocaleString(undefined, {
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2
+            });
+        }
+
+        function formatSignedMoney(sign, amount) {
+            return sign + ' ' + formatMoney(amount);
+        }
+
+        function renderRecordedLedger(data) {
+            if (!ledgerEl || data?.status !== 'success') return;
+            const summary = data.summary || {};
+            const history = Array.isArray(data.history) ? data.history : [];
+            const payments = Array.isArray(data.payments) ? data.payments : [];
+            const billed = Number(summary.total_billed || 0);
+            const paid = Number(summary.total_paid || 0);
+            const balance = Number(summary.balance || 0);
+            const sections = summary.ledger_sections || {};
+            const status = balance <= 0 && billed > 0 ? 'Paid' : (paid > 0 ? 'Partial' : (billed > 0 ? 'Unpaid' : 'No invoices'));
+            const statusClass = status === 'Paid' ? 'bg-success' : (status === 'Partial' ? 'bg-warning text-dark' : (status === 'Unpaid' ? 'bg-danger' : 'bg-light text-dark border'));
+
+            document.getElementById('editFeeLedgerBilled').textContent = formatMoney(billed);
+            document.getElementById('editFeeLedgerPaid').textContent = formatMoney(paid);
+            document.getElementById('editFeeLedgerBalance').textContent = formatMoney(balance);
+            document.getElementById('editFeeLedgerPackageBalance').textContent = formatMoney(sections.package?.balance || 0);
+            document.getElementById('editFeeLedgerOtherBalance').textContent = formatMoney(sections.standalone?.balance || 0);
+            const statusEl = document.getElementById('editFeeLedgerStatus');
+            statusEl.textContent = status;
+            statusEl.className = 'badge rounded-pill ' + statusClass;
+
+            const invoiceRows = document.getElementById('editFeeLedgerInvoiceRows');
+            invoiceRows.innerHTML = history.length ? history.map(invoice => {
+                const invoiceStatus = String(invoice.status || 'unpaid').toLowerCase();
+                const badgeClass = invoiceStatus === 'paid' ? 'bg-success' : (invoiceStatus === 'partial' ? 'bg-warning text-dark' : (invoiceStatus === 'exempted' ? 'bg-info text-dark' : 'bg-danger'));
+                return `<tr>
+                    <td><strong>${escapeHtml(invoice.title || ('Invoice #' + invoice.id))}</strong><div class="small text-muted">#${Number(invoice.id || 0)} · ${invoice.ledger_section === 'package' ? 'Fee Package' : 'Other Charge'}</div></td>
+                    <td class="text-nowrap">${escapeHtml(invoice.due_date || '—')}</td>
+                    <td class="text-end text-nowrap">${formatMoney(invoice.total_amount)}</td>
+                    <td class="text-end text-nowrap text-success">${formatMoney(invoice.paid_amount)}</td>
+                    <td class="text-end text-nowrap fw-semibold">${formatMoney(invoice.balance_amount)}</td>
+                    <td><span class="badge ${badgeClass}">${escapeHtml(invoiceStatus.toUpperCase())}</span></td>
+                </tr>`;
+            }).join('') : '<tr><td colspan="6" class="text-center text-muted py-3">No recorded invoices.</td></tr>';
+
+            const paymentDetails = document.getElementById('editFeeLedgerPayments');
+            const paymentRows = document.getElementById('editFeeLedgerPaymentRows');
+            document.getElementById('editFeeLedgerPaymentCount').textContent = String(payments.length);
+            paymentDetails.classList.toggle('d-none', payments.length === 0);
+            paymentRows.innerHTML = payments.map(payment => {
+                const reference = payment.transaction_ref || payment.reference_no || 'No reference';
+                return `<div class="d-flex flex-wrap justify-content-between gap-2 border-top py-2">
+                    <span><strong>${escapeHtml(payment.invoice_title || 'Fee payment')}</strong><br><span class="text-muted">${escapeHtml(payment.payment_date || '')} · ${escapeHtml(reference)}</span></span>
+                    <strong class="text-success">${formatMoney(payment.amount)}</strong>
+                </div>`;
+            }).join('');
+            ledgerEl.classList.remove('d-none');
+        }
+
+        function updateEmptyState() {
+            const rows = container.querySelectorAll('.edit-fee-plan-row');
+            if (emptyNotice) emptyNotice.style.display = rows.length === 0 ? 'block' : 'none';
+        }
+
+        function updatePayableSummary() {
+            if (!payableSummary) return;
+            const rows = container.querySelectorAll('.edit-fee-plan-row');
+            let grossPayable = 0;
+            let concessionTotal = 0;
+            let netPayable = 0;
+            let firstInvoiceTotal = 0;
+            let installmentMonthlyTotal = 0;
+            let maxInstallments = 0;
+            const summaryRows = [];
+
+            rows.forEach(row => {
+                const planSelect = row.querySelector('.fee-plan-select');
+                const mode = row.querySelector('.billing-mode-select')?.value || 'annual';
+                const selectedOpt = planSelect?.selectedOptions?.[0];
+                const amount = selectedOpt?.value ? Number(selectedOpt.dataset.amount || 0) : 0;
+                if (!amount) return;
+
+                const policyType = (selectedOpt?.dataset?.discountType || '').toLowerCase();
+                const policyValue = Number(selectedOpt?.dataset?.discountValue || 0);
+                const usesStoredContract = row.dataset.originalPlanId === String(planSelect?.value || '')
+                    && row.dataset.contractGross !== '';
+                const concessionAmount = usesStoredContract
+                    ? Number(row.dataset.contractDiscount || 0)
+                    : (policyValue > 0
+                        ? (policyType === 'percent' ? amount * Math.min(policyValue, 100) / 100 : Math.min(policyValue, amount))
+                        : 0);
+                const netAmount = usesStoredContract
+                    ? Number(row.dataset.contractNet || Math.max(0, amount - concessionAmount))
+                    : Math.max(0, amount - concessionAmount);
+                const grossAmount = usesStoredContract ? Number(row.dataset.contractGross || amount) : amount;
+                const planLabel = (selectedOpt?.text || 'Fee package').replace(/\s+/g, ' ').trim();
+                let firstInvoiceAmount = netAmount;
+                let installmentText = 'None';
+
+                grossPayable += grossAmount;
+                concessionTotal += concessionAmount;
+                netPayable += netAmount;
+                if (mode === 'installments') {
+                    const countInput = row.querySelector('.installment-count-input');
+                    const count = Math.min(14, Math.max(2, Number(countInput?.value || 8)));
+                    const configuredFirst = Number(row.querySelector('.first-installment-amount-input')?.value || 0);
+                    const configuredRecurring = Number(row.querySelector('.recurring-amount-input')?.value || 0);
+                    maxInstallments = Math.max(maxInstallments, count);
+                    const monthlyAmount = configuredRecurring > 0 ? configuredRecurring : (netAmount / count);
+                    installmentMonthlyTotal += monthlyAmount;
+                    firstInvoiceAmount = Math.min(netAmount, configuredFirst > 0 ? configuredFirst : monthlyAmount);
+                    firstInvoiceTotal += firstInvoiceAmount;
+                    installmentText = configuredRecurring > 0
+                        ? formatSignedMoney('=', monthlyAmount) + ' recurring; final auto-adjusts'
+                        : formatSignedMoney('=', monthlyAmount) + ' x ' + count;
+                } else if (mode === 'deferred') {
+                    const configuredFirst = Number(row.querySelector('.first-installment-amount-input')?.value || 0);
+                    firstInvoiceAmount = Math.min(netAmount, Math.max(0, configuredFirst));
+                    firstInvoiceTotal += firstInvoiceAmount;
+                    installmentText = formatSignedMoney('=', Math.max(0, netAmount - firstInvoiceAmount)) + ' promised balance';
+                } else {
+                    firstInvoiceTotal += netAmount;
+                }
+                summaryRows.push({
+                    label: planLabel,
+                    gross: grossAmount,
+                    concession: concessionAmount,
+                    net: netAmount,
+                    firstInvoice: firstInvoiceAmount,
+                    installments: installmentText,
+                    mode,
+                    count: mode === 'installments' ? Math.min(14, Math.max(2, Number(row.querySelector('.installment-count-input')?.value || 8))) : null,
+                    configuredFirst: Number(row.querySelector('.first-installment-amount-input')?.value || 0),
+                    configuredRecurring: Number(row.querySelector('.recurring-amount-input')?.value || 0)
+                });
+            });
+
+            const hasAmount = grossPayable > 0;
+            payableSummary.classList.toggle('d-none', !hasAmount);
+            if (summaryRowsEl) {
+                const rowHtml = summaryRows.map(row => `
+                    <div class="fee-plan-summary-row">
+                        <span class="fee-plan-summary-package" title="${escapeHtml(row.label)}">${escapeHtml(row.label)}</span>
+                        <strong>${formatSignedMoney('+', row.gross)}</strong>
+                        <strong>${formatSignedMoney('-', row.concession)}</strong>
+                        <strong>${formatSignedMoney('=', row.net)}</strong>
+                        <strong>${formatSignedMoney('=', row.firstInvoice)}</strong>
+                        <strong>${row.installments}</strong>
+                    </div>
+                `).join('');
+                const arrangedRows = summaryRows.filter(row => row.installments !== 'None');
+                const totalInstallments = arrangedRows.length === 0
+                    ? 'None'
+                    : (arrangedRows.length === 1 ? arrangedRows[0].installments : 'Mixed schedules');
+                summaryRowsEl.innerHTML = rowHtml + `
+                    <div class="fee-plan-summary-row fee-plan-summary-total">
+                        <span>Total</span>
+                        <strong>${formatSignedMoney('+', grossPayable)}</strong>
+                        <strong>${formatSignedMoney('-', concessionTotal)}</strong>
+                        <strong>${formatSignedMoney('=', netPayable)}</strong>
+                        <strong>${formatSignedMoney('=', firstInvoiceTotal)}</strong>
+                        <strong>${totalInstallments}</strong>
+                    </div>
+                `;
+            }
+        }
+
+        function syncPrimary() {
+            if (!hiddenPrimary) return;
+            const rows = container.querySelectorAll('.edit-fee-plan-row');
+            let primary = '';
+            for (const r of rows) {
+                const planId = r.querySelector('.fee-plan-select')?.value;
+                const mode = r.querySelector('.billing-mode-select')?.value;
+                const text = (r.querySelector('.fee-plan-select')?.selectedOptions[0]?.text || '').toLowerCase();
+                if (planId && (mode === 'installments' || text.includes('tuition') || text.includes('scholarship'))) {
+                    primary = planId;
+                    break;
+                }
+            }
+            if (!primary && rows.length > 0) {
+                primary = rows[0].querySelector('.fee-plan-select')?.value || '';
+            }
+            hiddenPrimary.value = primary;
+        }
+
+        function reindexRows() {
+            const rows = container.querySelectorAll('.edit-fee-plan-row');
+            rows.forEach((row, idx) => {
+                const selPlan = row.querySelector('.fee-plan-select');
+                const selMode = row.querySelector('.billing-mode-select');
+                const inpCount = row.querySelector('.installment-count-input');
+                const inpDate = row.querySelector('.schedule-due-input');
+                const immutableFirstDue = row.querySelector('.immutable-first-due-input');
+                const inpFirstAmount = row.querySelector('.first-installment-amount-input');
+                const inpRecurring = row.querySelector('.recurring-amount-input');
+                const inpInterval = row.querySelector('.interval-months-input');
+                const inpNotes = row.querySelector('.arrangement-notes-input');
+                const inpPromiseDate = row.querySelector('.promise-due-input');
+                const discountPolicyInput = row.querySelector('.discount-policy-input');
+                if (selPlan) selPlan.name = `fee_plan_assignments[${idx}][fee_plan_id]`;
+                if (selMode) selMode.name = `fee_plan_assignments[${idx}][billing_mode]`;
+                if (inpCount) inpCount.name = `fee_plan_assignments[${idx}][installment_count]`;
+                if (inpDate) inpDate.name = `fee_plan_assignments[${idx}][${inpDate.dataset.dueField || 'first_due_date'}]`;
+                if (immutableFirstDue) immutableFirstDue.name = `fee_plan_assignments[${idx}][first_due_date]`;
+                if (inpFirstAmount) inpFirstAmount.name = `fee_plan_assignments[${idx}][first_installment_amount]`;
+                if (inpRecurring) inpRecurring.name = `fee_plan_assignments[${idx}][recurring_amount]`;
+                if (inpInterval) inpInterval.name = `fee_plan_assignments[${idx}][interval_months]`;
+                if (inpNotes) inpNotes.name = `fee_plan_assignments[${idx}][arrangement_notes]`;
+                if (inpPromiseDate) inpPromiseDate.name = `fee_plan_assignments[${idx}][promise_due_date]`;
+                if (discountPolicyInput) discountPolicyInput.name = `fee_plan_assignments[${idx}][discount_policy_id]`;
+            });
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+        window.escapeHTML = window.escapeHTML || escapeHtml;
+
+        window.addEditFeePlanRow = function(planData) {
+            const index = container.querySelectorAll('.edit-fee-plan-row').length;
+            const planId = planData?.fee_plan_id || '';
+            const billingMode = planData?.billing_mode || 'annual';
+            const installmentCount = planData?.installment_count ?? '';
+            const firstInstallmentAmount = planData?.first_installment_amount || '';
+            const recurringAmount = planData?.recurring_amount || '';
+            const intervalMonths = planData?.interval_months || 1;
+            const promiseDueDate = planData?.promise_due_date || '';
+            const arrangementNotes = planData?.arrangement_notes || '';
+            const firstDueDate = planData?.first_due_date || planData?.start_date || new Date().toISOString().split('T')[0];
+            const hasIssuedSchedule = !!planData?.next_due_date;
+            const scheduleDueDate = hasIssuedSchedule ? planData.next_due_date : firstDueDate;
+            const scheduleDueField = hasIssuedSchedule ? 'next_due_date' : 'first_due_date';
+            const scheduleDueLabel = hasIssuedSchedule ? 'Next Due Date' : 'First Due Date';
+            const discountPolicyId = Number(planData?.discount_policy_id || 0);
+            let discountPolicySnapshot = {};
+            try {
+                discountPolicySnapshot = typeof planData?.discount_policy_snapshot === 'string'
+                    ? JSON.parse(planData.discount_policy_snapshot || '{}')
+                    : (planData?.discount_policy_snapshot || {});
+            } catch (_) {
+                discountPolicySnapshot = {};
+            }
+            const discountPolicyLabel = discountPolicyId > 0
+                ? (discountPolicySnapshot.name || `Policy #${discountPolicyId}`)
+                : '';
+
+            let optionsHtml = '<option value="">-- Select Package --</option>';
+            const plans = window.editStudentEligibleFeePlans || [];
+            plans.forEach(plan => {
+                if (plan.current_only && Number(planId) !== Number(plan.id)) return;
+                const isSel = (planId && Number(planId) === Number(plan.id)) ? ' selected' : '';
+                const label = plan.formatted_label || (plan.name + ' (' + (plan.plan_type || '') + ')');
+                const safeId = escapeHtml(String(plan.id ?? ''));
+                const safeType = escapeHtml(String(plan.plan_type ?? ''));
+                const safeAmount = Number(plan.total_amount) || 0;
+                const safeShortCode = escapeHtml(String(plan.short_code ?? ''));
+                const safeDiscountType = escapeHtml(String(plan.concession_discount_type ?? ''));
+                const safeDiscountValue = Number(plan.concession_discount_value) || 0;
+                const safeLabel = escapeHtml(String(label ?? ''));
+                optionsHtml += `<option value="${safeId}" data-type="${safeType}" data-amount="${safeAmount}" data-short-code="${safeShortCode}" data-discount-type="${safeDiscountType}" data-discount-value="${safeDiscountValue}"${isSel}>${safeLabel}</option>`;
+            });
+
+            const row = document.createElement('div');
+            row.className = 'edit-fee-plan-row fee-plan-row';
+            row.dataset.originalPlanId = String(planId || '');
+            row.dataset.contractGross = planData?.contract_gross_amount == null ? '' : String(planData.contract_gross_amount);
+            row.dataset.contractDiscount = planData?.contract_discount_amount == null ? '' : String(planData.contract_discount_amount);
+            row.dataset.contractNet = planData?.contract_net_amount == null ? '' : String(planData.contract_net_amount);
+            row.innerHTML = `
+                <div class="fee-plan-row-inner">
+                    <div class="fee-plan-col-plan">
+                        <div class="fee-plan-label">
+                            <span>Package <span class="text-danger">*</span></span>
+                            <span class="fee-plan-meta-badge plan-badge d-none"></span>
+                        </div>
+                        <select name="fee_plan_assignments[${index}][fee_plan_id]" class="form-select fee-plan-control fee-plan-select" required>
+                            ${optionsHtml}
+                        </select>
+                        ${discountPolicyId > 0 ? `<input type="hidden" name="fee_plan_assignments[${index}][discount_policy_id]" class="fee-plan-control discount-policy-input" value="${discountPolicyId}">
+                            <div class="small text-success mt-1"><i class="fas fa-percent me-1"></i>${escapeHtml(String(discountPolicyLabel))} (preserved)</div>` : ''}
+                    </div>
+                    <div class="fee-plan-col-mode">
+                        <div class="fee-plan-label">
+                            <span>Billing Mode</span>
+                        </div>
+                        <select name="fee_plan_assignments[${index}][billing_mode]" class="form-select fee-plan-control billing-mode-select">
+                            <option value="one_time"${billingMode === 'one_time' ? ' selected' : ''}>One-time</option>
+                            <option value="annual"${billingMode === 'annual' ? ' selected' : ''}>Annual</option>
+                            <option value="installments"${billingMode === 'installments' ? ' selected' : ''}>Installments</option>
+                            <option value="deferred"${billingMode === 'deferred' ? ' selected' : ''}>Promise / Deferred</option>
+                        </select>
+                    </div>
+                    <div class="fee-plan-col-installments installment-count-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                        <div class="fee-plan-label">
+                            <span>Installments</span>
+                        </div>
+                        <input type="number" name="fee_plan_assignments[${index}][installment_count]" class="form-control fee-plan-control text-center installment-count-input" value="${installmentCount}" min="2" max="14">
+                    </div>
+                    <div class="fee-plan-col-installments first-amount-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>First Amount</span></div>
+                        <input type="number" min="0.01" step="0.01" name="fee_plan_assignments[${index}][first_installment_amount]" class="form-control fee-plan-control first-installment-amount-input" value="${escapeHtml(String(firstInstallmentAmount))}" placeholder="Auto">
+                    </div>
+                    <div class="fee-plan-col-installments recurring-amount-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>Monthly Amount</span></div>
+                        <input type="number" min="0.01" step="0.01" name="fee_plan_assignments[${index}][recurring_amount]" class="form-control fee-plan-control recurring-amount-input" value="${escapeHtml(String(recurringAmount))}" placeholder="Auto">
+                    </div>
+                    <div class="fee-plan-col-installments interval-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>Every (months)</span></div>
+                        <input type="number" min="1" max="12" name="fee_plan_assignments[${index}][interval_months]" class="form-control fee-plan-control text-center interval-months-input" value="${intervalMonths}">
+                    </div>
+                    <div class="fee-plan-col-due first-due-wrapper">
+                        <div class="fee-plan-label">
+                            <span>${scheduleDueLabel}</span>
+                        </div>
+                        ${hasIssuedSchedule ? `<input type="hidden" name="fee_plan_assignments[${index}][first_due_date]" class="immutable-first-due-input" value="${escapeHtml(String(firstDueDate))}">` : ''}
+                        <input type="date" name="fee_plan_assignments[${index}][${scheduleDueField}]" data-due-field="${scheduleDueField}" class="form-control fee-plan-control schedule-due-input" value="${escapeHtml(String(scheduleDueDate))}">
+                    </div>
+                    <div class="fee-plan-col-due promise-due-wrapper" style="display: ${billingMode === 'deferred' ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>Promise Due Date</span></div>
+                        <input type="date" name="fee_plan_assignments[${index}][promise_due_date]" class="form-control fee-plan-control promise-due-input" value="${escapeHtml(String(promiseDueDate))}">
+                    </div>
+                    <div class="fee-plan-col-plan arrangement-notes-wrapper" style="display: ${['installments', 'deferred'].includes(billingMode) ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>Arrangement Notes</span></div>
+                        <input type="text" maxlength="500" name="fee_plan_assignments[${index}][arrangement_notes]" class="form-control fee-plan-control arrangement-notes-input" value="${escapeHtml(String(arrangementNotes))}" placeholder="Optional approved terms">
+                    </div>
+                    <div class="fee-plan-col-action">
+                        <button type="button" class="btn fee-plan-btn-remove btn-remove-plan" title="Remove package">
+                            <i class="fas fa-trash-alt fa-xs"></i>
+                            <span>Remove</span>
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            if (window.canEditStudentFinancialContract !== true) {
+                row.querySelectorAll('.fee-plan-control').forEach(control => { control.disabled = true; });
+                row.querySelector('.btn-remove-plan')?.remove();
+            }
+
+            const planSelect = row.querySelector('.fee-plan-select');
+            const modeSelect = row.querySelector('.billing-mode-select');
+            const countWrapper = row.querySelector('.installment-count-wrapper');
+            const installmentOnlyWrappers = row.querySelectorAll('.installment-count-wrapper, .recurring-amount-wrapper, .interval-wrapper');
+            const firstAmountWrapper = row.querySelector('.first-amount-wrapper');
+            const promiseDueWrapper = row.querySelector('.promise-due-wrapper');
+            const notesWrapper = row.querySelector('.arrangement-notes-wrapper');
+
+            function updateArrangementVisibility() {
+                const isInstallments = modeSelect.value === 'installments';
+                installmentOnlyWrappers.forEach(wrapper => { wrapper.style.display = isInstallments ? 'block' : 'none'; });
+                firstAmountWrapper.style.display = (isInstallments || modeSelect.value === 'deferred') ? 'block' : 'none';
+                promiseDueWrapper.style.display = modeSelect.value === 'deferred' ? 'block' : 'none';
+                notesWrapper.style.display = (isInstallments || modeSelect.value === 'deferred') ? 'block' : 'none';
+            }
+
+            function updateRowMeta() {
+                const selectedOpt = planSelect.options[planSelect.selectedIndex];
+                const badge = row.querySelector('.plan-badge');
+                if (!badge) return;
+                const amt = selectedOpt?.dataset?.amount ? Number(selectedOpt.dataset.amount) : 0;
+                const pType = (selectedOpt?.dataset?.type || '').toUpperCase();
+                if (selectedOpt && selectedOpt.value) {
+                    if (amt > 0) {
+                        badge.textContent = formatMoney(amt);
+                        badge.classList.remove('d-none');
+                    } else if (pType) {
+                        badge.textContent = pType;
+                        badge.classList.remove('d-none');
+                    } else {
+                        badge.classList.add('d-none');
+                    }
+                } else {
+                    badge.classList.add('d-none');
+                }
+            }
+
+            modeSelect.addEventListener('change', function() {
+                updateArrangementVisibility();
+                syncPrimary();
+                updatePayableSummary();
+            });
+
+            planSelect.addEventListener('change', function() {
+                const selectedOpt = this.options[this.selectedIndex];
+                const pType = (selectedOpt?.dataset?.type || '').toLowerCase();
+                const pText = (selectedOpt?.text || '').toLowerCase();
+                if (pType.includes('admission') || pText.includes('admission')) {
+                    modeSelect.value = 'one_time';
+                } else if (pText.includes('tuition') || pText.includes('scholarship') || pType.includes('regular') || pType.includes('scholarship')) {
+                    modeSelect.value = 'installments';
+                }
+                updateArrangementVisibility();
+                updateRowMeta();
+                syncPrimary();
+                updatePayableSummary();
+            });
+
+            const countInput = row.querySelector('.installment-count-input');
+            countInput.addEventListener('input', updatePayableSummary);
+            countInput.addEventListener('change', updatePayableSummary);
+
+            const dueInput = row.querySelector('.schedule-due-input');
+            dueInput.addEventListener('change', updatePayableSummary);
+            row.querySelectorAll('.first-installment-amount-input, .recurring-amount-input, .interval-months-input').forEach(input => {
+                input.addEventListener('input', updatePayableSummary);
+                input.addEventListener('change', updatePayableSummary);
+            });
+
+            row.querySelector('.btn-remove-plan')?.addEventListener('click', function() {
+                    row.remove();
+                    reindexRows();
+                    updateEmptyState();
+                    syncPrimary();
+                    updatePayableSummary();
+                });
+
+            container.appendChild(row);
+            updateRowMeta();
+            updateEmptyState();
+            syncPrimary();
+            updatePayableSummary();
+        };
+
+        // Fetch existing assignments from server
+        const formData = new FormData();
+        formData.append('action_fetch', 'student_fee_plans');
+        formData.append('student_id', studentId);
+        if (window.currentCsrfToken) {
+            formData.append('csrf_token', window.currentCsrfToken);
+        }
+
+        fetch('students.php', {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => {
+            if (!res.ok) throw new Error(`Unable to load the financial contract (HTTP ${res.status}).`);
+            return res.json();
+        })
+        .then(payload => {
+            if (!editForm || editForm.dataset.feePlansStudentId !== String(studentId)) return;
+            if (!payload || payload.status !== 'success' || !Array.isArray(payload.assignments) || !Array.isArray(payload.plans)) {
+                throw new Error(payload?.message || 'The financial contract response was invalid.');
+            }
+            const assignments = payload.assignments;
+            window.editStudentEligibleFeePlans = payload.plans;
+            container.innerHTML = '';
+            if (assignments.length > 0) {
+                assignments.forEach(a => window.addEditFeePlanRow(a));
+            } else {
+                if (defaultPlanId) throw new Error('The authoritative fee-package assignment is missing.');
+                updateEmptyState();
+                updatePayableSummary();
+            }
+            setFeePlanLoadState('loaded');
+        })
+        .catch(error => {
+            if (!editForm || editForm.dataset.feePlansStudentId !== String(studentId)) return;
+            container.innerHTML = '';
+            if (hiddenPrimary) hiddenPrimary.value = '';
+            setFeePlanLoadState('failed', error?.message || 'You may save profile details, but fee-package fields will not be submitted or changed.');
+        });
+
+        if (ledgerEl) {
+            ledgerEl.classList.add('d-none');
+            const ledgerData = new FormData();
+            ledgerData.append('action_fetch', 'student_fee_ledger');
+            ledgerData.append('student_id', studentId);
+            if (window.currentCsrfToken) ledgerData.append('csrf_token', window.currentCsrfToken);
+            fetch('students.php', {
+                method: 'POST',
+                body: ledgerData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(renderRecordedLedger)
+            .catch(() => {});
+        }
+    };
+
+    // Bind Edit Modal Add Package button and form validation
+    function bindEditStudentControls() {
+        const btnEditAdd = document.getElementById('btnEditAddFeePlanRow');
+        if (btnEditAdd && !btnEditAdd.dataset.ajaxBound) {
+            btnEditAdd.dataset.ajaxBound = '1';
+            btnEditAdd.addEventListener('click', function() {
+                if (typeof window.addEditFeePlanRow === 'function') {
+                    window.addEditFeePlanRow();
+                }
+            });
+        }
+
+        const editForm = document.getElementById('editStudentForm');
+        if (editForm && !editForm.dataset.ajaxBound) {
+            editForm.dataset.ajaxBound = '1';
+            const emailInput = document.getElementById('edit_email');
+            emailInput?.addEventListener('input', function() {
+                clearTimeout(editEmailCheckTimer);
+                setEditEmailAvailability('unknown', this.value.trim() ? 'Waiting to check...' : 'Email is optional.');
+                editEmailCheckTimer = window.setTimeout(checkEditStudentEmailAvailability, 450);
+            });
+            ['edit_admission_form_no', 'edit_session_id', 'edit_department_id', 'edit_technology_id', 'edit_section', 'edit_shift'].forEach(id => {
+                document.getElementById(id)?.addEventListener('change', scheduleEditRollPreview);
+            });
+            editForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                if (editForm.dataset.feePlansState === 'loading') {
+                    if (typeof showToast === 'function') showToast('Wait for the financial contract to finish loading.', 'warning');
+                    return;
+                }
+                let hasValidationError = false;
+                if (emailInput && (emailInput.dataset.availability === 'unavailable' || !emailInput.validity.valid)) {
+                    hasValidationError = true;
+                    emailInput.classList.add('is-invalid');
+                    if (typeof showToast === 'function') {
+                        showToast('Enter an available student email before saving.', 'error');
+                    }
+                    emailInput.focus();
+                }
+                const feeSelects = editForm.querySelectorAll('.fee-plan-select');
+                const seenFeePlans = new Set();
+                let duplicateFeePlanName = null;
+                let duplicateSelect = null;
+                let academicPackageSelect = null;
+                let academicPackageConflict = null;
+                feeSelects.forEach(sel => {
+                    sel.classList.remove('is-invalid');
+                    const pVal = sel.value;
+                    if (pVal && pVal !== '') {
+                        if (seenFeePlans.has(pVal)) {
+                            duplicateFeePlanName = sel.options[sel.selectedIndex]?.text || 'this plan';
+                            duplicateSelect = sel;
+                        }
+                        seenFeePlans.add(pVal);
+
+                        const opt = sel.options[sel.selectedIndex];
+                        const row = sel.closest('.edit-fee-plan-row, .fee-plan-row');
+                        const mode = row?.querySelector('.billing-mode-select')?.value || 'annual';
+                        const type = (opt?.dataset?.type || '').toLowerCase();
+                        const text = (opt?.text || '').toLowerCase();
+                        const isAcademicPackage = mode !== 'one_time' && (
+                            type.includes('tuition') ||
+                            type.includes('regular') ||
+                            type.includes('monthly') ||
+                            type.includes('scholarship') ||
+                            text.includes('tuition') ||
+                            text.includes('scholarship')
+                        );
+                        if (isAcademicPackage) {
+                            if (academicPackageSelect) {
+                                academicPackageConflict = sel;
+                            } else {
+                                academicPackageSelect = sel;
+                            }
+                        }
+                    }
+                });
+
+                if (duplicateFeePlanName) {
+                    hasValidationError = true;
+                    if (duplicateSelect) duplicateSelect.classList.add('is-invalid');
+                    if (typeof showToast === 'function') {
+                        showToast(`Duplicate package: "${duplicateFeePlanName}" can only be assigned once.`, 'error');
+                    }
+                }
+
+                if (academicPackageConflict) {
+                    hasValidationError = true;
+                    academicPackageConflict.classList.add('is-invalid');
+                    if (academicPackageSelect) academicPackageSelect.classList.add('is-invalid');
+                    if (typeof showToast === 'function') {
+                        showToast('Select only one tuition package. Use the concession field for scholarships.', 'error');
+                    }
+                }
+                // Previous Academic Record validation in Edit modal
+                const editSkipAcadCheck = document.getElementById('edit_skip_previous_academic');
+                const isSkippedPending = !!(editSkipAcadCheck && editSkipAcadCheck.checked);
+                const editExamPassed = (document.getElementById('edit_ssc_exam_passed')?.value || '').trim();
+                const editExamBoard = (document.getElementById('edit_ssc_board')?.value || '').trim();
+                const editExamRoll = (document.getElementById('edit_ssc_roll_no')?.value || '').trim();
+                const editPassingYear = (document.getElementById('edit_ssc_passing_year')?.value || '').trim();
+                const editMarksObt = (document.getElementById('edit_ssc_marks_obtained')?.value || '').trim();
+                const editMarksTot = (document.getElementById('edit_ssc_total_marks')?.value || '').trim();
+                const editPercentage = (document.getElementById('edit_ssc_grade')?.value || '').trim();
+                const editGrade = (document.getElementById('edit_ssc_letter_grade')?.value || '').trim();
+                const hasRequiredAcademicData = !!(
+                    editExamPassed && editExamBoard && editExamRoll &&
+                    editPassingYear && editMarksObt && editMarksTot &&
+                    editPercentage && editGrade
+                );
+
+                if (!hasRequiredAcademicData && !isSkippedPending) {
+                    hasValidationError = true;
+                    if (typeof showToast === 'function') {
+                        showToast('Fill required academic record fields or check "Mark Pending".', 'warning');
+                    }
+                    if (editSkipAcadCheck) editSkipAcadCheck.focus();
+                }
+
+                if (hasValidationError) {
+                    return;
+                }
+
+                const submit = editForm.querySelector('[type="submit"]');
+                const originalText = submit ? submit.innerHTML : '';
+                if (submit) {
+                    submit.disabled = true;
+                    submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+                }
+
+                const editContext = document.getElementById('studentsContext')?.value === 'admission'
+                    ? '?context=admission'
+                    : '';
+                fetch('students.php' + editContext, {
+                    method: 'POST',
+                    body: new FormData(editForm),
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(res => res.json())
+                .then(data => {
+                    const ok = data && data.status === 'success';
+                    if (typeof showToast === 'function') {
+                        showToast((data && data.message) || (ok ? 'Student updated.' : 'Unable to update student.'), ok ? 'success' : 'error');
+                    }
+                    if (ok) {
+                        const modalEl = document.getElementById('editStudentModal');
+                        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                        if (typeof window.loadModule === 'function') {
+                            window.loadModule(window.currentModule || 'students.php', null, false);
+                        }
+                    }
+                })
+                .catch(() => {
+                    if (typeof showToast === 'function') showToast('Unable to update student. Please try again.', 'error');
+                })
+                .finally(() => {
+                    if (submit) {
+                        submit.disabled = false;
+                        submit.innerHTML = originalText;
+                    }
+                });
+            });
+        }
+    }
+    bindEditStudentControls();
 
     window.previewImage = function(input, previewId) {
         const preview = document.getElementById(previewId);
@@ -110,25 +1615,6 @@
         }
     };
 
-    // Live Search Logic (SPA Delegated Listeners)
-    let studentSearchTimer = null;
-    $(document).on('input', '#liveSearch', function() {
-        clearTimeout(studentSearchTimer);
-        studentSearchTimer = setTimeout(function() {
-            window.filterStudents(1);
-        }, 400);
-    });
-    $(document).on('keydown', '#liveSearch', function(e) {
-        if (e.key === 'Enter') {
-            e.preventDefault();
-            clearTimeout(studentSearchTimer);
-            window.filterStudents(1);
-        }
-    });
-    $(document).on('click', '#clearSearchIcon', function() {
-        window.clearStudentSearch();
-    });
-
     window.clearStudentSearch = function() {
         const input = document.getElementById('liveSearch');
         if (input) {
@@ -139,10 +1625,9 @@
     };
 
     // Bulk Selection Logic
-    const selectAll = document.getElementById('selectAll');
-    const selectAllMobile = document.getElementById('selectAllMobile');
-    
     window.updateCardSelectionState = function(item) {
+        if (supportsCheckedCardSelector) return;
+
         const card = item.querySelector('.student-card');
         const checkbox = item.querySelector('.student-checkbox');
         if (card && checkbox) {
@@ -154,9 +1639,14 @@
         }
     };
 
-    window.updateBulkBtn = function() {
-        const studentCheckboxes = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
-        const checkedCount = Array.from(studentCheckboxes).filter(cb => cb.checked).length;
+    window.updateBulkBtn = function(knownCheckedCount, knownTotalCount) {
+        const needsCheckboxScan = !Number.isInteger(knownCheckedCount) || !Number.isInteger(knownTotalCount);
+        const studentCheckboxes = needsCheckboxScan
+            ? document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)')
+            : [];
+        const checkedCount = Number.isInteger(knownCheckedCount)
+            ? knownCheckedCount
+            : Array.from(studentCheckboxes).filter(cb => cb.checked).length;
         
         const toolbar = document.getElementById('bulkFloatingToolbar');
         
@@ -166,16 +1656,6 @@
                 const dText = document.getElementById('floatDeleteText');
                 if (dText) dText.innerText = `Delete (${checkedCount})`;
 
-                const pText = document.getElementById('floatPromoteText');
-                if (pText) {
-                    const status = document.getElementById('statusFilter')?.value;
-                    if (status === 'graduated') {
-                        pText.innerText = `Re-Enroll (${checkedCount})`;
-                    } else {
-                        pText.innerText = `Promote (${checkedCount})`;
-                    }
-                }
-
                 const perfText = document.getElementById('floatPerfText');
                 if (perfText) perfText.innerText = `Marks Entry (${checkedCount})`;
             } else {
@@ -184,11 +1664,11 @@
         }
         
         // Sync Select All Checkboxes state
-        const allCount = studentCheckboxes.length;
+        const allCount = Number.isInteger(knownTotalCount) ? knownTotalCount : studentCheckboxes.length;
         const isAll = allCount > 0 && checkedCount === allCount;
         const isIndeterminate = checkedCount > 0 && checkedCount < allCount;
         
-        [selectAll, selectAllMobile].forEach(el => {
+        [document.getElementById('selectAll'), document.getElementById('selectAllMobile')].forEach(el => {
             if (el) {
                 el.checked = isAll;
                 el.indeterminate = isIndeterminate;
@@ -196,58 +1676,88 @@
         });
     };
 
+    function stopPendingBulkSelection() {
+        if (bulkSelectionFrame) {
+            cancelAnimationFrame(bulkSelectionFrame);
+            bulkSelectionFrame = 0;
+        }
+        document.getElementById('studentsGrid')?.classList.remove('students-bulk-selecting');
+    }
+
     function toggleAll(checked) {
+        stopPendingBulkSelection();
         const checkboxes = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
-        checkboxes.forEach(cb => {
-            cb.checked = checked;
-            const item = cb.closest('.student-item');
-            if (item) window.updateCardSelectionState(item);
-        });
-        window.updateBulkBtn();
-    }
+        window.updateBulkBtn(checked ? checkboxes.length : 0, checkboxes.length);
 
-    if (selectAll) {
-        selectAll.addEventListener('change', function() {
-            toggleAll(this.checked);
-        });
-    }
-    
-    if (selectAllMobile) {
-        selectAllMobile.addEventListener('change', function() {
-            toggleAll(this.checked);
-        });
-    }
+        let index = 0;
+        const grid = document.getElementById('studentsGrid');
+        grid?.classList.add('students-bulk-selecting');
 
-    const studentChecks = document.querySelectorAll('.student-checkbox:not(#selectAll):not(#selectAllMobile)');
-    studentChecks.forEach(cb => {
-        cb.addEventListener('change', window.updateBulkBtn);
-    });
-
-    // Export to CSV
-    window.exportTableToCSV = function(filename) {
-        const csv = [];
-        const rows = document.querySelectorAll("#studentsGrid .student-item");
-        
-        // Header
-        csv.push(['Roll No', 'Name', 'Father Name', 'Class', 'Section', 'Email', 'Phone'].join(","));
-
-        // Data
-        rows.forEach(row => {
-            const editBtn = row.querySelector('.js-btn-edit-student') || row.querySelector('button[onclick^="editStudent"]');
-            if (editBtn) {
-                const data = editBtn.dataset;
-                csv.push([
-                    `"${data.roll}"`,
-                    `"${data.name}"`,
-                    `"${data.father || ''}"`,
-                    `"${data.class}"`,
-                    `"${data.section}"`,
-                    `"${data.email || ''}"`,
-                    `"${data.phone || ''}"`
-                ].join(","));
+        const applyChunk = () => {
+            const end = Math.min(index + bulkSelectionChunkSize, checkboxes.length);
+            for (; index < end; index++) {
+                const cb = checkboxes[index];
+                if (cb.checked !== checked) cb.checked = checked;
+                if (!supportsCheckedCardSelector) {
+                    const card = cb.closest('.student-card');
+                    if (card) card.classList.toggle('selected', checked);
+                }
             }
-        });
-        window.downloadCSV(csv.join("\n"), filename);
+
+            if (index < checkboxes.length) {
+                bulkSelectionFrame = requestAnimationFrame(applyChunk);
+                return;
+            }
+
+            bulkSelectionFrame = 0;
+            grid?.classList.remove('students-bulk-selecting');
+        };
+
+        applyChunk();
+    }
+
+    // Export to PDF/CSV
+    window.exportStudentsDirectory = function(format) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+        form.target = 'scholaraims_students_preview';
+
+        const addInput = (name, value) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        };
+
+        const params = new URLSearchParams(window.location.search);
+
+        addInput('source', 'students_directory');
+        addInput('doc_type', format);
+        addInput('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
+        addInput('class', params.get('class') || document.getElementById('filterClass')?.value || '');
+        addInput('section', params.get('section') || document.getElementById('filterSection')?.value || '');
+        addInput('status', params.get('status') || document.getElementById('filterStatus')?.value || 'active');
+        addInput('session', params.get('session') || document.getElementById('sessionFilter')?.value || '');
+        addInput('technology', params.get('technology') || document.getElementById('filterTech')?.value || '');
+        addInput('concession', params.get('concession') || document.getElementById('concessionFilter')?.value || 'all');
+        addInput('academic_record', params.get('academic_record') || document.getElementById('academicRecordFilter')?.value || 'all');
+        addInput('context', params.get('context') || document.querySelector('[data-students-context]')?.dataset.studentsContext || 'academic');
+        addInput('admission_queue', params.get('admission_queue') || '');
+        addInput('search_roll', params.get('search_roll') || document.getElementById('searchRoll')?.value || '');
+        addInput('limit', 'all');
+
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
+
+        if (typeof showToast === 'function') {
+            const msg = format === 'pdf'
+                ? 'Opening PDF document preview in new tab...'
+                : 'Opening CSV preview in new tab...';
+            showToast(msg, 'success');
+        }
     };
 
     window.downloadCSV = function(csv, filename) {
@@ -261,26 +1771,46 @@
         document.body.removeChild(downloadLink);
     };
 
-    window.filterStudents = function(page = 1) {
+    function buildStudentsListModuleUrl(page = null) {
         const classVal = document.getElementById('classFilter')?.value || '';
         const sectionVal = document.getElementById('sectionFilter')?.value || '';
         const statusVal = document.getElementById('statusFilter')?.value || 'active';
+        const sessionVal = document.getElementById('sessionFilter')?.value || '';
+        const concessionVal = document.getElementById('concessionFilter')?.value || 'all';
+        const academicRecordVal = document.getElementById('academicRecordFilter')?.value || 'all';
+        const admissionQueueVal = document.getElementById('admissionQueueFilter')?.value || '';
         const techFilterEl = document.getElementById('techFilter');
         const techVal = techFilterEl ? techFilterEl.value : (window.USER_TECH_ID || '');
         const searchVal = document.getElementById('liveSearch')?.value.trim() || '';
         const limitVal = document.getElementById('studentLimitFilter')?.value || '24';
-        let url = 'students.php?';
+        const currentParams = new URLSearchParams(window.location.search || '');
+        const contextVal = document.getElementById('studentsContext')?.value || currentParams.get('context') || 'academic';
+        const targetPage = page === null ? (parseInt(currentParams.get('page') || '1', 10) || 1) : page;
         
         const params = new URLSearchParams();
+        if (contextVal && contextVal !== 'academic') params.append('context', contextVal);
         if (classVal) params.append('class', classVal);
         if (sectionVal) params.append('section', sectionVal);
         if (statusVal) params.append('status', statusVal);
+        if (sessionVal) params.append('session', sessionVal);
         if (techVal) params.append('technology', techVal);
+        if (concessionVal && concessionVal !== 'all') params.append('concession', concessionVal);
+        if (academicRecordVal && academicRecordVal !== 'all') params.append('academic_record', academicRecordVal);
+        if (admissionQueueVal) params.append('admission_queue', admissionQueueVal);
         if (searchVal) params.append('search_roll', searchVal);
         if (limitVal) params.append('limit', limitVal);
-        if (page > 1) params.append('page', page);
+        if (targetPage > 1 && limitVal !== 'all') params.append('page', targetPage);
         
-        url += params.toString();
+        const query = params.toString();
+        return query ? 'students.php?' + query : 'students.php';
+    }
+
+    window.filterStudents = function(page = 1) {
+        if (window.studentsPageRequestLocked) return;
+        window.studentsPageRequestLocked = true;
+        setTimeout(() => { window.studentsPageRequestLocked = false; }, 900);
+
+        const url = buildStudentsListModuleUrl(page);
         
         if (typeof loadModule === 'function') {
             loadModule(url, null, true);
@@ -291,90 +1821,17 @@
 
     window.viewStudentDetails = function(studentToken) {
         const token = encodeURIComponent(studentToken);
+        const returnModule = encodeURIComponent(buildStudentsListModuleUrl());
+        const activeGroup = document.querySelector('#sidebarnav .sidebar-link[data-module^="students.php"].active')
+            ?.closest('ul.collapse')
+            ?.previousElementSibling
+            ?.dataset
+            ?.group || document.getElementById('studentsContext')?.value || 'academic';
+        const moduleUrl = 'student_performance_view.php?student_token=' + token + '&from=students.php&group=' + encodeURIComponent(activeGroup) + '&return=' + returnModule;
         if (typeof loadModule === 'function') {
-            loadModule('student_performance_view.php?student_token=' + token + '&from=students.php');
+            loadModule(moduleUrl);
         } else {
-            window.location.href = 'index.php?module=student_performance_view.php&student_token=' + token + '&from=students.php';
-        }
-    };
-
-    // Bulk Promote Logic
-    window.showPromoteModal = function() {
-        const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
-        if (checkboxes.length === 0) {
-            if (typeof showToast === 'function') showToast("Please select at least one student first.", 'warning');
-            return;
-        }
-        const container = document.getElementById('promoteIdsContainer');
-        if (container) {
-            container.innerHTML = '';
-            checkboxes.forEach(cb => {
-                const input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = 'selected_students[]';
-                input.value = cb.value;
-                container.appendChild(input);
-            });
-        }
-        
-        document.getElementById('promoteForm')?.reset();
-        
-        const status = document.getElementById('statusFilter')?.value;
-        const typePromote = document.getElementById('typePromote');
-        const typeGraduate = document.getElementById('typeGraduate');
-        const typeReadmit = document.getElementById('typeReadmit');
-        
-        const lblPromote = document.querySelector('label[for="typePromote"]');
-        const lblGraduate = document.querySelector('label[for="typeGraduate"]');
-        const lblReadmit = document.querySelector('label[for="typeReadmit"]');
-        const actionContainer = document.getElementById('actionTypeContainer');
-
-        if (status === 'graduated') {
-            if (typePromote) { typePromote.classList.add('is-hidden'); typePromote.checked = false; }
-            if (lblPromote) lblPromote.classList.add('is-hidden');
-            if (typeGraduate) { typeGraduate.classList.add('is-hidden'); typeGraduate.checked = false; }
-            if (lblGraduate) lblGraduate.classList.add('is-hidden');
-            if (typeReadmit) { typeReadmit.classList.remove('is-hidden'); typeReadmit.checked = true; }
-            if (lblReadmit) { lblReadmit.classList.remove('is-hidden'); lblReadmit.classList.remove('flex-fill'); lblReadmit.classList.add('w-100'); }
-            if (actionContainer) actionContainer.classList.add('justify-content-center');
-        } else if (status === 'suspended' || status === 'all') {
-            if (typePromote) { typePromote.classList.remove('is-hidden'); typePromote.checked = true; }
-            if (lblPromote) { lblPromote.classList.remove('is-hidden'); lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
-            if (typeGraduate) typeGraduate.classList.remove('is-hidden');
-            if (lblGraduate) lblGraduate.classList.remove('is-hidden');
-            if (typeReadmit) typeReadmit.classList.remove('is-hidden');
-            if (lblReadmit) { lblReadmit.classList.remove('is-hidden'); lblReadmit.classList.add('flex-fill'); lblReadmit.classList.remove('w-100'); }
-            if (actionContainer) actionContainer.classList.remove('justify-content-center');
-        } else {
-            if (typePromote) { typePromote.classList.remove('is-hidden'); typePromote.checked = true; }
-            if (lblPromote) { lblPromote.classList.remove('is-hidden'); lblPromote.classList.add('flex-fill'); lblPromote.classList.remove('w-100'); }
-            if (typeGraduate) typeGraduate.classList.remove('is-hidden');
-            if (lblGraduate) lblGraduate.classList.remove('is-hidden');
-            if (typeReadmit) typeReadmit.classList.add('is-hidden');
-            if (lblReadmit) lblReadmit.classList.add('is-hidden');
-            if (actionContainer) actionContainer.classList.remove('justify-content-center'); 
-        }
-        
-        window.togglePromoteFields();
-        const pModalEl = document.getElementById('promoteModal');
-        if (pModalEl) bootstrap.Modal.getOrCreateInstance(pModalEl).show();
-    };
-     
-    window.togglePromoteFields = function() {
-        const isPromote = document.getElementById('typePromote')?.checked;
-        const isReadmit = document.getElementById('typeReadmit') ? document.getElementById('typeReadmit').checked : false;
-        const fields = document.getElementById('promoteFields');
-        const alertMsg = document.getElementById('graduateAlert');
-        const classInput = document.getElementById('promoteClassInput');
-        
-        if (isPromote || isReadmit) {
-            if (fields) fields.classList.remove('is-hidden');
-            if (alertMsg) alertMsg.classList.add('d-none');
-            if (classInput) classInput.setAttribute('required', 'required');
-        } else {
-            if (fields) fields.classList.add('is-hidden');
-            if (alertMsg) alertMsg.classList.remove('d-none');
-            if (classInput) classInput.removeAttribute('required');
+            window.location.href = 'index.php?module=student_performance_view.php&student_token=' + token + '&from=students.php&group=' + encodeURIComponent(activeGroup) + '&return=' + returnModule;
         }
     };
 
@@ -448,6 +1905,7 @@
     window.fetchActiveAssessmentEvents = function() {
         const sel = document.getElementById('perfAssessmentEvent');
         if(!sel) return;
+        sel.innerHTML = '<option value="">Loading assessment events...</option>';
         
         const fd = new FormData();
         fd.append('action', 'get_active_events');
@@ -457,6 +1915,15 @@
         .then(r => r.json())
         .then(res => {
             if(res.status === 'success') {
+                if (!Array.isArray(res.data) || res.data.length === 0) {
+                    sel.innerHTML = '<option value="">No active assessment events for current session</option>';
+                    const container = document.getElementById('perfStudentsContainer');
+                    if (container) {
+                        container.innerHTML = '<p class="text-muted text-center small mt-4">No active assessment events found for the current academic session. Create an assessment event first, then return here.</p>';
+                    }
+                    return;
+                }
+
                 let html = '<option value="">Select Assessment Event...</option>';
                 res.data.forEach(e => {
                     const subj = window.escapeHTML(e.subject_name || '');
@@ -495,8 +1962,13 @@
                     document.getElementById('eventMetadataCard').classList.remove('d-none');
                     fetchAssessmentEventRoster(eventId);
                 };
+            } else {
+                sel.innerHTML = '<option value="">Unable to load assessment events</option>';
             }
-        }).catch(e => console.error(e));
+        }).catch(e => {
+            console.error(e);
+            sel.innerHTML = '<option value="">Unable to load assessment events</option>';
+        });
     };
 
     window.fetchAssessmentEventRoster = function(eventId) {
@@ -570,7 +2042,9 @@
                 // Add search listener
                 const searchInput = document.getElementById('perfStudentSearch');
                 if (searchInput) {
-                    searchInput.addEventListener('input', function() {
+                    searchInput.addEventListener('keydown', function(e) {
+                        if (e.key !== 'Enter') return;
+                        e.preventDefault();
                         const term = this.value.toLowerCase();
                         document.querySelectorAll('.roster-row').forEach(row => {
                             const txt = row.innerText.toLowerCase();
@@ -579,11 +2053,6 @@
                     });
                 }
                 
-                // Re-bind apply button
-                const btnApply = document.getElementById('btnApplyGlobalScore');
-                if (btnApply) {
-                    btnApply.addEventListener('click', applyGlobalScore);
-                }
             } else {
                 container.innerHTML = `<p class="text-danger text-center small mt-4">${window.escapeHTML(res.message || 'Failed to fetch roster')}</p>`;
             }
@@ -640,16 +2109,55 @@
             document.getElementById('hiddenAssessmentEventId').value = evt;
             
             const form = document.getElementById('bulkPerfForm');
-            if (form) form.submit();
+            if (!form) return;
+
+            const submitBtn = document.getElementById('btnSubmitBulkPerf');
+            const originalText = submitBtn ? submitBtn.innerHTML : '';
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+            }
+
+            const context = document.getElementById('studentsContext')?.value === 'admission'
+                ? '?context=admission'
+                : '';
+            fetch('students.php' + context, {
+                method: 'POST',
+                body: new FormData(form),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                const ok = data && data.status === 'success';
+                if (typeof showToast === 'function') {
+                    showToast((data && data.message) || (ok ? 'Performance saved.' : 'Unable to save performance.'), ok ? 'success' : 'error');
+                }
+                if (ok) {
+                    const modalEl = document.getElementById('bulkPerformanceModal');
+                    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Unable to save performance. Please try again.', 'error');
+            })
+            .finally(() => {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = originalText;
+                }
+            });
         } catch(e) {
             if (typeof showToast === 'function') showToast("JS Error: " + e.message, 'warning');
         }
     };
 
     window.downloadTemplate = function() {
-        const csvContent = "Roll No,Student Name,Father Name,Phone,Class,Section\n" +
-                         "101,John Doe,Richard Doe,+923001234567,10th,A\n" +
-                         "102,Jane Smith,Robert Smith,+923219876543,10th,B";
+        const csvContent = "Roll No,Student Name,Father Name,Father CNIC,Father Profession,Religion,Admission/Form No,Phone,Class,Section\n" +
+                         "101,John Doe,Richard Doe,42101-0000000-0,Engineer,Islam,FORM-101,+923001234567,10th,A\n" +
+                         "102,Jane Smith,Robert Smith,42101-1111111-1,Teacher,Islam,FORM-102,+923219876543,10th,B";
         
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const link = document.createElement("a");
@@ -661,6 +2169,20 @@
         link.click();
         document.body.removeChild(link);
         if (typeof showToast === 'function') showToast("Template downloaded successfully.", 'success');
+    };
+
+    window.openStudentCredentialBatchReset = function() {
+        const targetModule = 'student_credential_settings.php?tab=batch';
+        if (typeof window.loadModule === 'function') {
+            const sidebarLink = document.querySelector('[data-module="student_credential_settings.php"]');
+            window.loadModule(targetModule, sidebarLink || null);
+            return;
+        }
+
+        const targetUrl = window.SAUrls
+            ? window.SAUrls.appPath('settings/student-credentials?tab=batch')
+            : '/scholaraims/settings/student-credentials?tab=batch';
+        window.location.href = targetUrl;
     };
 
     window.confirmBulkResetExport = function() {
@@ -763,7 +2285,7 @@
         document.getElementById('bulkModalBody').innerHTML = `
             <p class="mb-3 lead fw-bold text-dark">You are about to DELETE <span class="text-danger">${checkboxes.length}</span> students permanently.</p>
             <div class="alert alert-danger border-0 rounded-3 small">
-                <i class="fas fa-exclamation-triangle me-2"></i> This action CANNOT be undone. All student records, user accounts, and history will be lost.
+                <i class="fas fa-exclamation-triangle me-2"></i> This only applies to records without admission lifecycle history. Lifecycle-backed students must be cancelled or archived instead.
             </div>
         `;
         
@@ -780,6 +2302,59 @@
         };
     };
 
+    const bulkForm = document.getElementById('bulkForm');
+    if (bulkForm && !bulkForm.dataset.ajaxBound) {
+        bulkForm.dataset.ajaxBound = '1';
+        bulkForm.addEventListener('submit', function(e) {
+            const action = bulkForm.querySelector('input[name="action"]')?.value || '';
+            if (action !== 'bulk_delete') return;
+
+            e.preventDefault();
+            e.stopPropagation();
+            const confirmBtn = document.getElementById('btnConfirmAction');
+            const originalText = confirmBtn ? confirmBtn.innerHTML : '';
+            if (confirmBtn) {
+                confirmBtn.disabled = true;
+                confirmBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Deleting...';
+            }
+
+            const formData = new FormData(bulkForm);
+            formData.delete('selected_students[]');
+            document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)').forEach(function(cb) {
+                formData.append('selected_students[]', cb.value);
+            });
+
+            fetch(bulkForm.getAttribute('action') || 'students.php', {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                const ok = data && data.status === 'success';
+                if (typeof showToast === 'function') {
+                    showToast((data && data.message) || (ok ? 'Students deleted.' : 'Unable to delete students.'), ok ? 'success' : 'error');
+                }
+                if (ok) {
+                    const modalEl = document.getElementById('bulkConfirmModal');
+                    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Unable to delete students. Please try again.', 'error');
+            })
+            .finally(() => {
+                if (confirmBtn) {
+                    confirmBtn.disabled = false;
+                    confirmBtn.innerHTML = originalText;
+                }
+            });
+        });
+    }
+
     window.openBulkStatusModal = function() {
         const checkboxes = document.querySelectorAll('.student-checkbox:checked:not(#selectAll):not(#selectAllMobile)');
         if (checkboxes.length === 0) {
@@ -795,6 +2370,7 @@
                 <label class="form-label-pro">Action</label>
                 <select class="form-control-pro" id="bulkStatusSelect">
                     <option value="active">Activate Accounts</option>
+                    <option value="pending_confirmation">Mark Pending Confirmation</option>
                     <option value="suspended">Suspend Accounts</option>
                 </select>
             </div>
@@ -815,6 +2391,10 @@
                 document.getElementById('bulkReasonDiv')?.classList.add('is-hidden');
                 btn.className = 'btn btn-success rounded-pill px-4';
                 btn.innerHTML = '<i class="fas fa-check-circle me-2"></i>Confirm Activation';
+            } else if (type === 'pending_confirmation') {
+                document.getElementById('bulkReasonDiv')?.classList.add('is-hidden');
+                btn.className = 'btn btn-warning rounded-pill px-4';
+                btn.innerHTML = '<i class="fas fa-clock me-2"></i>Mark Pending Confirmation';
             } else {
                 document.getElementById('bulkReasonDiv')?.classList.remove('is-hidden');
                 btn.className = 'btn btn-danger rounded-pill px-4';
@@ -859,30 +2439,9 @@
                 
                 if (data.status === 'success') {
                     if (typeof showToast === 'function') showToast(data.message, 'success');
-                    
-                    checkboxes.forEach(function(cb) {
-                        const card = cb.closest('.student-item');
-                        if (card) {
-                            const statusBadge = card.querySelector('.badge-pro-green, .badge-pro-red, .badge-pro-gold');
-                            if (statusBadge) {
-                                if (statusVal === 'suspended') {
-                                    statusBadge.className = 'badge-pro badge-pro-red';
-                                    statusBadge.innerHTML = 'SUSPENDED';
-                                } else if (statusVal === 'active') {
-                                    statusBadge.className = 'badge-pro badge-pro-green';
-                                    statusBadge.innerHTML = 'ACTIVE';
-                                }
-                            }
-                            cb.checked = false;
-                            if (typeof window.updateCardSelectionState === 'function') {
-                                window.updateCardSelectionState(card);
-                            }
-                        }
-                    });
-                    
-                    if (selectAll) selectAll.checked = false;
-                    if (selectAllMobile) selectAllMobile.checked = false;
-                    if (typeof window.updateBulkBtn === 'function') window.updateBulkBtn();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
                 } else {
                     if (typeof showToast === 'function') showToast(data.message || "An error occurred", 'error');
                 }
@@ -899,9 +2458,9 @@
 
     // Advanced CSV Import Logic
     window.downloadStudentTemplate = function() {
-        const header = "Roll No,Name,Father Name,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Department,Enrollment Date";
-        const row1 = "101,John Doe,Mark Doe,Male,2005-01-01,\"Main St, City\",42101-0000000-0,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Department,2024-03-15";
-        const row2 = "102,Jane Smith,David Smith,Female,2006-05-15,\"Park Ave, City\",42101-1111111-1,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Department,2024-03-16";
+        const header = "Roll No,Name,Father Name,Father CNIC,Father Profession,Religion,Admission/Form No,Gender,DOB,Address,CNIC,Phone,Parent Phone,Class,Section,Email,Technology,Program Group,Concession / Scholarship,Enrollment Date,Fee Package 1,Billing Mode 1,Installments 1,First Due Date 1,Fee Package 2,Billing Mode 2,Installments 2,First Due Date 2";
+        const row1 = "101,John Doe,Mark Doe,42101-0000000-0,Engineer,Islam,FORM-101,Male,2005-01-01,\"Main St, City\",42101-2222222-2,+923001234567,+923009876543,10th,A,john@example.com,Software Engineering,CS Program Group,None,2024-03-15,ADM,one_time,,2024-03-15,REG,installments,8,2024-03-15";
+        const row2 = "102,Jane Smith,David Smith,42101-1111111-1,Teacher,Islam,FORM-102,Female,2006-05-15,\"Park Ave, City\",42101-3333333-3,+923211234567,+923219876543,10th,B,,Electrical Engineering,EE Program Group,Half,2024-03-16,REG,annual,,2024-03-16,,,,";
         const csvContent = header + "\n" + row1 + "\n" + row2;
 
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -923,74 +2482,6 @@
         document.getElementById('csvPreviewContainer')?.classList.add('d-none');
         const btn = document.getElementById('btnImport');
         if (btn) btn.disabled = true;
-    };
-
-    window.showPromotionHistory = function() {
-        const promModalEl = document.getElementById('promoteModal');
-        if (promModalEl) {
-            const promModal = bootstrap.Modal.getInstance(promModalEl);
-            if (promModal) promModal.hide();
-        }
-        
-        const histModalEl = document.getElementById('promotionHistoryModal');
-        if (histModalEl) bootstrap.Modal.getOrCreateInstance(histModalEl).show();
-        
-        const container = document.getElementById('promHistoryContent');
-        if (!container) return;
-        container.innerHTML = '<div class="spinner-border text-primary"></div><p class="mt-2 text-muted">Loading...</p>';
-        
-        const token = window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value;
-        const formData = new FormData();
-        formData.append('csrf_token', token);
-        formData.append('action_fetch', 'promotion_history');
-
-        fetch('students.php', {
-            method: 'POST',
-            body: formData
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.error) {
-                container.innerHTML = '<div class="alert alert-danger m-3"><i class="fas fa-exclamation-triangle me-2"></i>Error: ' + window.escapeHTML(data.error) + '</div>';
-                return;
-            }
-
-            if (!data || data.length === 0) {
-                container.innerHTML = '<div class="p-4 text-muted"><i class="fas fa-info-circle fa-2x mb-3"></i><p>No promotion history found.</p></div>';
-                return;
-            }
-            
-            let html = '<div class="table-responsive"><table class="table table-sm table-hover text-start small mb-0">';
-            html += '<thead class="bg-light text-secondary"><tr><th>Date</th><th>Student</th><th>Action</th><th>Detail</th></tr></thead><tbody>';
-            
-            data.forEach(log => {
-                const date = window.escapeHTML(log.promotion_date || log.created_at || 'N/A');
-                const name = window.escapeHTML(log.student_name || 'Unknown');
-                const roll = window.escapeHTML(log.roll_no || '-');
-                const from_class = window.escapeHTML(log.from_class || '-');
-                const from_section = window.escapeHTML(log.from_section || '-');
-                const to_class = window.escapeHTML(log.to_class || '-');
-                const to_section = window.escapeHTML(log.to_section || '-');
-
-                const type = log.action_type === 'graduate' ? '<span class="badge bg-secondary">Graduated</span>' : '<span class="badge bg-success">Promoted</span>';
-                const detail = log.action_type === 'graduate' 
-                               ? `${from_class} ${from_section} <i class="fas fa-arrow-right mx-1 text-muted"></i> Alumni` 
-                               : `${from_class} ${from_section} <i class="fas fa-arrow-right mx-1 text-muted"></i> ${to_class} ${to_section}`;
-                
-                html += `<tr>
-                    <td class="text-nowrap text-muted">${date}</td>
-                    <td><span class="fw-bold">${name}</span> <span class="text-muted">(${roll})</span></td>
-                    <td>${type}</td>
-                    <td>${detail}</td>
-                </tr>`;
-            });
-            html += '</tbody></table></div>';
-            container.innerHTML = html;
-        })
-        .catch(e => {
-            console.error(e);
-            container.innerHTML = '<p class="text-danger">Error loading history.</p>';
-        });
     };
 
     window.handleStudentCSV = function(input) {
@@ -1155,6 +2646,51 @@
         if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
     };
 
+    const changePasswordForm = document.getElementById('changePasswordForm');
+    if (changePasswordForm && !changePasswordForm.dataset.ajaxBound) {
+        changePasswordForm.dataset.ajaxBound = '1';
+        changePasswordForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const submit = changePasswordForm.querySelector('[type="submit"]');
+            const originalText = submit ? submit.innerHTML : '';
+            if (submit) {
+                submit.disabled = true;
+                submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Updating...';
+            }
+
+            fetch(changePasswordForm.getAttribute('action') || 'students.php', {
+                method: 'POST',
+                body: new FormData(changePasswordForm),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                const ok = data && data.status === 'success';
+                if (typeof showToast === 'function') {
+                    showToast((data && data.message) || (ok ? 'Password updated.' : 'Unable to update password.'), ok ? 'success' : 'error');
+                }
+                if (ok) {
+                    const modalEl = document.getElementById('changePasswordModal');
+                    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    changePasswordForm.reset();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Unable to update password. Please try again.', 'error');
+            })
+            .finally(() => {
+                if (submit) {
+                    submit.disabled = false;
+                    submit.innerHTML = originalText;
+                }
+            });
+        });
+    }
+
     window.openSuspendModal = function(id, currentStatus, reason) {
         document.getElementById('sa_student_id').value = id;
         document.getElementById('sa_reason').value = reason || '';
@@ -1220,6 +2756,51 @@
         }
     };
 
+    const suspendAccountForm = document.getElementById('suspendAccountForm');
+    if (suspendAccountForm && !suspendAccountForm.dataset.ajaxBound) {
+        suspendAccountForm.dataset.ajaxBound = '1';
+        suspendAccountForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const submit = document.getElementById('sa_submit');
+            const originalText = submit ? submit.innerHTML : '';
+            if (submit) {
+                submit.disabled = true;
+                submit.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Saving...';
+            }
+
+            fetch(suspendAccountForm.getAttribute('action') || 'students.php', {
+                method: 'POST',
+                body: new FormData(suspendAccountForm),
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                const ok = data && data.status === 'success';
+                if (typeof showToast === 'function') {
+                    showToast((data && data.message) || (ok ? 'Student account updated.' : 'Unable to update account.'), ok ? 'success' : 'error');
+                }
+                if (ok) {
+                    const modalEl = document.getElementById('suspendAccountModal');
+                    if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    if (typeof window.loadModule === 'function') {
+                        window.loadModule(window.currentModule || 'students.php', null, false);
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Unable to update account. Please try again.', 'error');
+            })
+            .finally(() => {
+                if (submit) {
+                    submit.disabled = false;
+                    submit.innerHTML = originalText;
+                }
+            });
+        });
+    }
+
     // Phone Input Init
     const phoneConfig = {
         separateDialCode: true,
@@ -1278,11 +2859,237 @@
         if (editParentPhoneIti) editParentPhoneIti.setNumber(parentPhone || "");
     };
 
-    // Global Click Delegation
-    document.addEventListener('click', function(e) {
+    window.confirmStudentAdmission = function(studentId, studentName) {
+        if (!studentId) return;
+        const message = `Confirm final admission for ${studentName || 'this student'}? Required payments and student details will be checked before activation.`;
+        const runConfirm = function() {
+            const formData = new FormData();
+            formData.append('action', 'confirm_admission');
+            formData.append('student_id', studentId);
+            formData.append('csrf_token', window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value || '');
+
+            const context = document.getElementById('studentsContext')?.value === 'admission'
+                ? '?context=admission'
+                : '';
+            fetch('students.php' + context, {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    const delivery = data.email_delivery?.status || 'skipped';
+                    const messages = {
+                        sent: 'Admission confirmed and account setup email sent.',
+                        queued: 'Admission confirmed and account setup email queued.',
+                        simulated: 'Admission confirmed; email simulation is enabled, so no message was delivered.',
+                        skipped: 'Admission confirmed; email is disabled, so no message was delivered.',
+                        failed: 'Admission confirmed, but the account setup email failed.',
+                    };
+                    const message = messages[delivery] || messages.failed;
+                    if (typeof showToast === 'function') showToast(message, delivery === 'sent' || delivery === 'queued' ? 'success' : 'warning');
+                    window.studentsPageRequestLocked = false;
+                    if (typeof window.filterStudents === 'function') window.filterStudents();
+                } else if (typeof showToast === 'function') {
+                    showToast(data.message || 'Admission confirmation failed.', 'error');
+                }
+            })
+            .catch(() => {
+                if (typeof showToast === 'function') showToast('Admission confirmation failed. Please retry.', 'error');
+            });
+        };
+
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Confirm Admission', message, runConfirm);
+            return;
+        }
+        if (typeof showToast === 'function') showToast('Confirmation dialog unavailable. Please reload the page.', 'error');
+    };
+
+    window.studentsPermanentDeleteState = window.studentsPermanentDeleteState || { studentId: 0, ready: false, otpSent: false };
+    const permanentDeleteState = window.studentsPermanentDeleteState;
+
+    function permanentDeleteRequest(action, values) {
+        const body = new FormData();
+        body.append('action_fetch', action);
+        body.append('csrf_token', window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value || '');
+        Object.entries(values || {}).forEach(([key, value]) => body.append(key, value == null ? '' : String(value)));
+        const context = document.getElementById('studentsContext')?.value === 'admission' ? '?context=admission' : '';
+        return fetch('students.php' + context, {
+            method: 'POST',
+            body,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(async response => {
+            const data = await response.json().catch(() => ({ status: 'error', message: 'Invalid server response.' }));
+            if (!response.ok && !data.message) data.message = 'Request failed.';
+            return data;
+        });
+    }
+
+    function renderPermanentDeletePreview(data) {
+        const loading = document.getElementById('permanentDeleteLoading');
+        const content = document.getElementById('permanentDeleteContent');
+        const blocked = document.getElementById('permanentDeleteBlocked');
+        const confirm = document.getElementById('permanentDeleteConfirm');
+        if (loading) loading.classList.add('d-none');
+        if (content) content.classList.remove('d-none');
+        if (!data || data.status !== 'success') {
+            if (blocked) {
+                blocked.textContent = data?.message || 'Unable to inspect this student.';
+                blocked.classList.remove('d-none');
+            }
+            permanentDeleteState.ready = false;
+            if (confirm) confirm.disabled = true;
+            return;
+        }
+
+        const student = data.student || {};
+        const target = document.getElementById('permanentDeleteTarget');
+        if (target) target.textContent = `${student.name || 'Student'} (${student.roll_no || '-'})`;
+        const hint = document.getElementById('permanentDeleteOtpHint');
+        if (hint) hint.textContent = data.otp_email ? `Code will be sent to ${data.otp_email}.` : 'Registered license email is unavailable.';
+
+        const counts = Object.entries(data.dependencies || {}).filter(([, count]) => Number(count) > 0);
+        const summary = document.getElementById('permanentDeleteDependencySummary');
+        if (summary) summary.textContent = counts.length
+            ? 'Records that will be removed or anonymized: ' + counts.map(([table, count]) => `${table} (${count})`).join(', ')
+            : 'No dependent records found.';
+
+        permanentDeleteState.ready = Boolean(data.ready_to_delete);
+        permanentDeleteState.otpSent = false;
+        if (blocked) {
+            blocked.textContent = data.blocked_reason || '';
+            blocked.classList.toggle('d-none', permanentDeleteState.ready || !data.blocked_reason);
+        }
+        if (confirm) confirm.disabled = true;
+    }
+
+    function loadPermanentDeletePreview(studentId) {
+        return permanentDeleteRequest('student_delete_preview', { student_id: studentId })
+            .then(data => renderPermanentDeletePreview(data))
+            .catch(() => renderPermanentDeletePreview({ status: 'error', message: 'Unable to inspect this student.' }));
+    }
+
+    window.openPermanentDeleteModal = function(button) {
+        const modalElement = document.getElementById('permanentDeleteModal');
+        if (!modalElement) return;
+        Object.assign(permanentDeleteState, { studentId: Number.parseInt(button.dataset.studentId || '0', 10), ready: false, otpSent: false });
+        document.getElementById('permanentDeleteStudentId').value = String(permanentDeleteState.studentId);
+        ['permanentDeleteReason', 'permanentDeletePassword', 'permanentDeleteTypedRoll', 'permanentDeleteOtp'].forEach(id => {
+            const field = document.getElementById(id);
+            if (field) field.value = '';
+        });
+        const loading = document.getElementById('permanentDeleteLoading');
+        const content = document.getElementById('permanentDeleteContent');
+        const blocked = document.getElementById('permanentDeleteBlocked');
+        if (loading) loading.classList.remove('d-none');
+        if (content) content.classList.add('d-none');
+        if (blocked) blocked.classList.add('d-none');
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+        loadPermanentDeletePreview(permanentDeleteState.studentId);
+    };
+
+    function sendPermanentDeleteOtp() {
+        if (!permanentDeleteState.ready) {
+            if (typeof showToast === 'function') showToast('This student is not ready for permanent removal.', 'warning');
+            return;
+        }
+        const button = document.getElementById('permanentDeleteSendOtp');
+        if (button) button.disabled = true;
+        permanentDeleteRequest('student_delete_send_otp', {
+            student_id: permanentDeleteState.studentId
+        }).then(data => {
+            if (typeof showToast === 'function') showToast(data.message || 'Request completed.', data.status === 'success' ? 'success' : 'error');
+            permanentDeleteState.otpSent = data.status === 'success';
+            const confirm = document.getElementById('permanentDeleteConfirm');
+            if (confirm) confirm.disabled = !permanentDeleteState.otpSent;
+        }).catch(() => {
+            if (typeof showToast === 'function') showToast('Unable to send the verification code.', 'error');
+        }).finally(() => {
+            if (button) button.disabled = false;
+        });
+    }
+
+    function executePermanentDelete() {
+        const button = document.getElementById('permanentDeleteConfirm');
+        if (!permanentDeleteState.ready || !permanentDeleteState.otpSent) return;
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Removing…';
+        }
+        permanentDeleteRequest('student_delete_execute', {
+            student_id: permanentDeleteState.studentId,
+            password: document.getElementById('permanentDeletePassword')?.value || '',
+            otp: document.getElementById('permanentDeleteOtp')?.value || '',
+            typed_roll: document.getElementById('permanentDeleteTypedRoll')?.value || '',
+            reason: document.getElementById('permanentDeleteReason')?.value || ''
+        }).then(data => {
+            if (typeof showToast === 'function') showToast(data.message || 'Request completed.', data.status === 'success' ? 'success' : 'error');
+            if (data.status === 'success') {
+                const modal = document.getElementById('permanentDeleteModal');
+                if (modal) bootstrap.Modal.getInstance(modal)?.hide();
+                window.filterStudents?.();
+            } else if (button) {
+                button.disabled = false;
+            }
+        }).catch(() => {
+            if (typeof showToast === 'function') showToast('Unable to permanently remove this student.', 'error');
+            if (button) button.disabled = false;
+        }).finally(() => {
+            if (button) button.innerHTML = '<i class="fas fa-trash-alt me-1"></i>Permanently Remove Student';
+        });
+    }
+
+    // Global event delegation is bound once because this file can be re-executed by SPA navigation.
+    if (!window.studentsGlobalHandlersBound) {
+        window.studentsGlobalHandlersBound = true;
+
+        document.addEventListener('keydown', function(e) {
+            if (e.target && e.target.id === 'liveSearch' && e.key === 'Enter') {
+                e.preventDefault();
+                window.filterStudents(1);
+            }
+        });
+
+        document.addEventListener('click', function(e) {
+        const layoutBtn = e.target.closest('.js-student-layout-toggle');
+        if (layoutBtn) {
+            window.setStudentLayout(layoutBtn.dataset.layout);
+            return;
+        }
+
+        const lifecycleBtn = e.target.closest('.js-btn-lifecycle');
+        if (lifecycleBtn) {
+            if (typeof window.openLifecycleModal === 'function') {
+                window.openLifecycleModal(lifecycleBtn.dataset.studentId, lifecycleBtn.dataset.studentName);
+            } else if (typeof window.showToast === 'function') {
+                window.showToast('Admission lifecycle is unavailable. Please reload the page.', 'error');
+            }
+            return;
+        }
+
         const editBtn = e.target.closest('.js-btn-edit-student');
         if (editBtn) {
             window.editStudent(editBtn);
+            return;
+        }
+
+        const admissionQueueBtn = e.target.closest('.js-admission-queue-filter');
+        if (admissionQueueBtn) {
+            const queueInput = document.getElementById('admissionQueueFilter');
+            if (queueInput) queueInput.value = admissionQueueBtn.dataset.admissionQueue || '';
+            window.filterStudents(1);
+            return;
+        }
+
+        const missingDetailsBtn = e.target.closest('.js-btn-edit-missing-details');
+        if (missingDetailsBtn) {
+            const sourceEditBtn = document.getElementById(missingDetailsBtn.dataset.editTarget || '');
+            if (missingDetailsBtn.dataset.missingMessage && typeof window.showToast === 'function') {
+                window.showToast('Still required: ' + missingDetailsBtn.dataset.missingMessage, 'warning');
+            }
+            if (sourceEditBtn) window.editStudent(sourceEditBtn);
             return;
         }
 
@@ -1300,6 +3107,27 @@
             return;
         }
 
+        const idCardBtn = e.target.closest('.js-btn-export-id-card');
+        if (idCardBtn) {
+            const studentId = Number.parseInt(idCardBtn.dataset.studentId || '0', 10);
+            if (studentId < 1) return;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = window.SAUrls ? window.SAUrls.appPath('print-id-cards') : 'print-id-cards';
+            form.target = '_blank';
+            [['ids', String(studentId)], ['csrf_token', window.currentCsrfToken || '']].forEach(([name, value]) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value;
+                form.appendChild(input);
+            });
+            document.body.appendChild(form);
+            form.submit();
+            form.remove();
+            return;
+        }
+
         const passBtn = e.target.closest('.js-btn-change-pass');
         if (passBtn) {
             window.openChangePasswordModal(passBtn.dataset.studentId, passBtn.dataset.studentName);
@@ -1312,17 +3140,46 @@
             return;
         }
 
+        const permanentDeleteBtn = e.target.closest('.js-btn-permanent-delete');
+        if (permanentDeleteBtn) {
+            window.openPermanentDeleteModal(permanentDeleteBtn);
+            return;
+        }
+
+        if (e.target.closest('#permanentDeleteSendOtp')) {
+            sendPermanentDeleteOtp();
+            return;
+        }
+
+        if (e.target.closest('#permanentDeleteConfirm')) {
+            executePermanentDelete();
+            return;
+        }
+
+        const confirmAdmissionBtn = e.target.closest('.js-btn-confirm-admission');
+        if (confirmAdmissionBtn) {
+            window.confirmStudentAdmission(confirmAdmissionBtn.dataset.studentId, confirmAdmissionBtn.dataset.studentName);
+            return;
+        }
+
         if (e.target && e.target.id === 'btnApplyGlobalScore') {
             window.applyGlobalScore();
         }
-        if (e.target && e.target.id === 'exportBtn') {
-            window.exportTableToCSV('students.csv');
+
+        const exportBtn = e.target.closest('[data-students-action="export"]');
+        if (exportBtn) {
+            window.exportStudentsDirectory(exportBtn.dataset.format || 'csv');
+            return;
         }
         if (e.target && e.target.id === 'downloadTemplateBtn') {
             window.downloadStudentTemplate();
         }
-        if (e.target && e.target.id === 'btnPromotionHistory') {
-            window.showPromotionHistory();
+        const dropZone = e.target.closest('#dropZone');
+        if (dropZone && e.target.id !== 'resetImportBtn') {
+            document.getElementById('csvFileInput')?.click();
+        }
+        if (e.target && e.target.id === 'resetImportBtn') {
+            window.resetImport(e);
         }
         if (e.target && e.target.id === 'btnSubmitBulkPerf') {
             window.submitBulkPerf();
@@ -1330,24 +3187,31 @@
         if (e.target && e.target.id === 'clearSearchIcon') {
             window.clearStudentSearch();
         }
-        if (e.target && e.target.id === 'floatBtnStatus') {
+        if (e.target.closest('#floatBtnStatus')) {
             window.openBulkStatusModal();
         }
-        if (e.target && e.target.id === 'floatBtnResetExport') {
-            window.confirmBulkResetExport();
+        if (e.target.closest('#floatBtnPerf')) {
+            window.prepareBulkPerformance();
         }
-        if (e.target && e.target.id === 'floatBtnPerf') {
-            window.openBulkPerformanceToolkit();
-        }
-        if (e.target && (e.target.id === 'floatBtnReenroll' || e.target.id === 'floatBtnPromote')) {
-            window.showPromoteModal();
-        }
-        if (e.target && e.target.id === 'floatBtnDelete') {
+        if (e.target.closest('#floatBtnDelete')) {
             window.confirmBulkDelete();
         }
     });
 
-    document.addEventListener('change', function(e) {
+        document.addEventListener('change', function(e) {
+            if (e.target && (e.target.id === 'selectAll' || e.target.id === 'selectAllMobile')) {
+                toggleAll(e.target.checked);
+                return;
+            }
+
+            if (e.target && e.target.classList && e.target.classList.contains('student-checkbox')) {
+                stopPendingBulkSelection();
+                const item = e.target.closest('.student-item');
+                if (item) window.updateCardSelectionState(item);
+                window.updateBulkBtn();
+                return;
+            }
+
         if (e.target && e.target.id === 'toggleCustomPass') {
             const wrap = document.getElementById('customPassWrap');
             if (wrap) wrap.classList.toggle('d-none', !e.target.checked);
@@ -1367,17 +3231,71 @@
         if (e.target && e.target.id === 'sa_type') {
             window.toggleSuspendReason();
         }
-        if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'techFilter', 'studentLimitFilter'].includes(e.target.id)) {
+        if (e.target && ['classFilter', 'sectionFilter', 'statusFilter', 'sessionFilter', 'techFilter', 'concessionFilter', 'academicRecordFilter', 'studentLimitFilter'].includes(e.target.id)) {
+            if (e.target.id === 'statusFilter') {
+                const queueInput = document.getElementById('admissionQueueFilter');
+                if (queueInput) queueInput.value = '';
+            }
             window.filterStudents(1);
         }
-        if (e.target && e.target.name === 'promote_type') {
-            window.togglePromoteFields();
+        if (e.target && e.target.id === 'add_image_input') {
+            window.previewImage(e.target, 'add_img_preview');
         }
-    });
+        if (e.target && e.target.id === 'edit_image_input') {
+            window.previewImage(e.target, 'edit_img_preview');
+        }
+        if (e.target && e.target.id === 'csvFileInput') {
+            window.handleStudentCSV(e.target);
+        }
+        });
+
+        document.addEventListener('dragover', function(e) {
+            if (e.target.closest('#dropZone')) {
+                e.preventDefault();
+            }
+        });
+
+        document.addEventListener('drop', function(e) {
+            const dropZone = e.target.closest('#dropZone');
+            if (!dropZone) return;
+            e.preventDefault();
+            const input = document.getElementById('csvFileInput');
+            if (!input || !e.dataTransfer?.files?.length) return;
+            input.files = e.dataTransfer.files;
+            window.handleStudentCSV(input);
+        });
+    }
+
+    let initialStudentLayout = 'card';
+    try { initialStudentLayout = localStorage.getItem('scholaraims.students.layout') || 'card'; } catch (e) { }
+    window.setStudentLayout(initialStudentLayout, false);
 
     // Initial Department Filter Sync
     const addDeptSelect = document.querySelector('#addStudentForm select[name="department_id"]');
     if (addDeptSelect && addDeptSelect.value !== "") {
         window.filterTechByDept(addDeptSelect.value, 'addStudentForm');
     }
+
+    // Floating Add Button State Sync with New Registration Collapse
+    const addStudentCollapseEl = document.getElementById('addStudentCollapse');
+    const floatingAddBtn = document.querySelector('.floating-add-btn');
+    if (addStudentCollapseEl && floatingAddBtn) {
+        addStudentCollapseEl.addEventListener('show.bs.collapse', function() {
+            floatingAddBtn.classList.add('is-open');
+        });
+        addStudentCollapseEl.addEventListener('shown.bs.collapse', function() {
+            floatingAddBtn.classList.add('is-open');
+        });
+        addStudentCollapseEl.addEventListener('hide.bs.collapse', function() {
+            floatingAddBtn.classList.remove('is-open');
+        });
+        addStudentCollapseEl.addEventListener('hidden.bs.collapse', function() {
+            floatingAddBtn.classList.remove('is-open');
+        });
+
+        if (addStudentCollapseEl.classList.contains('show')) {
+            floatingAddBtn.classList.add('is-open');
+        }
+    }
+
 })();

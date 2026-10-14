@@ -78,7 +78,7 @@
                                                     echo '<optgroup label="Class ' . htmlspecialchars($current_class) . '">';
                                                 }
                                             ?>
-                                                <option value="<?php echo $sub['id']; ?>" data-tech="<?php echo $sub['technology_id'] ?? ''; ?>"><?php echo htmlspecialchars($sub['subject_name']); ?></option>
+                                                <option value="<?php echo (int)$sub['id']; ?>" data-tech="<?php echo (int)($sub['technology_id'] ?? 0); ?>" data-teacher="<?php echo (int)($sub['teacher_id'] ?? 0); ?>"><?php echo htmlspecialchars($sub['subject_name']); ?></option>
                                             <?php endforeach; if ($current_class !== '') echo '</optgroup>'; ?>
                                         </select>
                                     </div>
@@ -187,19 +187,47 @@
 
 <!-- Copy Timetable Modal -->
 <div class="modal fade" id="copyModal" tabindex="-1" aria-labelledby="copyModalTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog copy-timetable-dialog">
         <div class="modal-content modal-card">
             <div class="modal-header-clean">
                 <h5 id="copyModalTitle">Copy Timetable</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body-clean">
-                <p class="small text-muted mb-4">Copy <b><?php echo htmlspecialchars($selected_class); ?><?php echo !empty($selected_section) ? ' (Section ' . htmlspecialchars($selected_section) . ')' : ''; ?></b> schedule to:</p>
-                <form id="copyForm">
+            <form id="copyForm" class="copy-timetable-form">
+                <div class="modal-body-clean">
+                    <p class="small text-muted mb-4" id="copyTimetableSourceText">Copy <b><?php echo htmlspecialchars($selected_class); ?><?php echo !empty($selected_section) ? ' (Section ' . htmlspecialchars($selected_section) . ')' : ''; ?></b> schedule between academic sessions:</p>
+                    <div class="alert alert-warning py-2 px-3 small d-none" id="copySourceEmptyNotice">
+                        No source timetable slots are available for the currently selected class, section, and technology.
+                    </div>
                     <input type="hidden" name="action" value="copy_timetable">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                     <input type="hidden" name="from_class" value="<?php echo htmlspecialchars($selected_class); ?>">
                     <input type="hidden" name="from_section" value="<?php echo htmlspecialchars($selected_section); ?>">
+                    <input type="hidden" name="from_technology_id" value="<?php echo (int)$selected_technology; ?>">
+
+                    <div class="mb-3">
+                        <label class="form-label-sm">Source Session</label>
+                        <select name="from_session_id" id="fromSessionInp" class="form-select-clean" required>
+                            <?php foreach ($academic_sessions as $session): ?>
+                                <?php $session_label = $session['session_name'] ?: $session['name']; ?>
+                                <option value="<?php echo (int)$session['id']; ?>" <?php echo (int)$session['id'] === (int)$active_session_id ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($session_label); ?><?php echo !empty($session['is_active']) ? ' (Active)' : ''; ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-sm">Target Session</label>
+                        <select name="to_session_id" id="toSessionInp" class="form-select-clean js-update-target-sections" required>
+                            <?php foreach ($academic_sessions as $session): ?>
+                                <?php $session_label = $session['session_name'] ?: $session['name']; ?>
+                                <option value="<?php echo (int)$session['id']; ?>" <?php echo (int)$session['id'] === (int)$active_session_id ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($session_label); ?><?php echo !empty($session['is_active']) ? ' (Active)' : ''; ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
                     
                     <div class="mb-3">
                         <label class="form-label-sm">Target Class</label>
@@ -207,6 +235,19 @@
                             <option value="">Select Target Class</option>
                             <?php foreach ($classes as $cls): ?>
                                 <option value="<?php echo htmlspecialchars($cls); ?>" <?php echo $cls === $selected_class ? 'selected' : ''; ?>><?php echo htmlspecialchars($cls); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label-sm">Target Technology</label>
+                        <select name="to_technology_id" class="form-select-clean js-update-target-sections" required>
+                            <option value="">Select Target Technology</option>
+                            <?php foreach ($technologies as $tech): ?>
+                                <?php $tech_name = $tech['tech_name'] ?? $tech['name'] ?? ''; ?>
+                                <option value="<?php echo (int)$tech['id']; ?>" <?php echo (int)$tech['id'] === (int)$selected_technology ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($tech_name, ENT_QUOTES, 'UTF-8'); ?>
+                                </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -222,12 +263,14 @@
                     </div>
                     <div class="form-check mb-4">
                         <input class="form-check-input" type="checkbox" name="replace_existing" value="1" id="replaceCheck" checked>
-                        <label class="form-check-label small fw-semibold" for="replaceCheck">Replace existing entries in target class</label>
+                        <label class="form-check-label small fw-semibold" for="replaceCheck">Replace existing entries in target session and class</label>
                     </div>
-                    <button type="button" class="btn-modal-primary w-100 js-submit-copy">Confirm Copy</button>
-                    <button type="button" class="btn-modal-cancel w-100 mt-2" data-bs-dismiss="modal">Cancel</button>
-                </form>
-            </div>
+                </div>
+                <div class="modal-footer-clean copy-timetable-footer">
+                    <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn-modal-primary js-submit-copy">Confirm Copy</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

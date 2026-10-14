@@ -5,6 +5,14 @@
  */
 
 (function() {
+    // Teardown previous listeners & interval pollers for Dashboard Home
+    $(document).off('.dashboardHome');
+    $(window).off('.dashboardHome');
+    if (window.dashboardPoller) {
+        clearInterval(window.dashboardPoller);
+        window.dashboardPoller = null;
+    }
+
     // 1. Initialize Attendance Trend Chart
     function initAttendanceCharts() {
         if (typeof Chart === 'undefined') return;
@@ -134,7 +142,7 @@
         });
     }
 
-    function updateDashboardLiveStats() {
+    function updateDashboardLiveStats(includeStorage = false) {
         if (typeof currentModule !== 'undefined' && !currentModule.includes('dashboard_home.php')) {
             if (window.dashboardPoller) {
                 clearInterval(window.dashboardPoller);
@@ -143,8 +151,12 @@
             return;
         }
         
-        $.get('../api/dashboard_live_updates.php', function(res) {
+        $.get('../api/dashboard_live_updates.php', includeStorage ? { include_storage: 1 } : {}, function(res) {
             if (!res || !res.success) return;
+
+            if (res.storage && $('#count_storage_used').length) {
+                $('#count_storage_used').text(res.storage.formatted || '0 B');
+            }
             
             // Messaging Health
             if ($('#count_pending_sms').length && res.messaging) {
@@ -163,15 +175,16 @@
             }
 
             // Attendance & Students
-            if ($('#count_total_students').length && res.students && res.attendance) {
+            if ($('#count_total_students').length && (res.students || res.total_students !== undefined) && res.attendance) {
+                const totalStudentsCount = Number(res.students?.total ?? res.total_students ?? 0);
                 const pres = Number(res.attendance.present || 0);
                 const abs = Number(res.attendance.absent || 0);
                 const late = Number(res.attendance.late || 0);
                 const rate = res.attendance.presence_rate || 0;
 
-                $('#count_total_students').text(Number(res.students.total || 0).toLocaleString());
+                $('#count_total_students').text(totalStudentsCount.toLocaleString());
                 $('#count_attendance_present').text(pres.toLocaleString());
-                $('#count_total_students_attendance').text(Number(res.students.total || 0).toLocaleString());
+                $('#count_total_students_attendance').text(totalStudentsCount.toLocaleString());
                 $('#count_absent').text(abs.toLocaleString());
                 $('#count_late').text(late.toLocaleString());
 
@@ -186,12 +199,38 @@
             }
 
             // Financial Metrics
-            if ($('#count_monthly_revenue').length && res.revenue) {
-                const sym = res.revenue.currency_symbol || '';
+            if ($('#count_monthly_revenue').length && res.revenue !== undefined && res.revenue !== null) {
+                let monthlyVal = 0;
+                let formattedVal = null;
+                let sym = '';
+                let pendingDuesVal = null;
+
+                if (typeof res.revenue === 'object') {
+                    sym = res.revenue.currency_symbol || '';
+                    monthlyVal = Number(res.revenue.monthly ?? 0);
+                    formattedVal = res.revenue.monthly_formatted || monthlyVal.toLocaleString();
+                    if (res.revenue.pending_dues !== undefined) {
+                        pendingDuesVal = Number(res.revenue.pending_dues);
+                        if ($('#count_pending_dues').length) {
+                            $('#count_pending_dues').text(res.revenue.pending_dues_formatted || pendingDuesVal.toLocaleString());
+                        }
+                    }
+                } else if (typeof res.revenue === 'number' || typeof res.revenue === 'string') {
+                    monthlyVal = Number(res.revenue || 0);
+                    formattedVal = monthlyVal.toLocaleString();
+                }
+
                 if (sym) {
                     $('#db_currency_sym, #db_currency_sym2').text(sym);
                 }
-                $('#count_monthly_revenue').text(res.revenue.monthly_formatted || Number(res.revenue.monthly || 0).toLocaleString());
+                if (formattedVal !== null) {
+                    $('#count_monthly_revenue').text(formattedVal);
+                }
+                if (pendingDuesVal !== null) {
+                    const totalFin = monthlyVal + pendingDuesVal;
+                    const revPer = (totalFin > 0) ? ((monthlyVal / totalFin) * 100).toFixed(1) : 0;
+                    $('.db-prog-bar').css('width', revPer + '%');
+                }
             }
             
             // Activity Pulse Stream
@@ -227,97 +266,113 @@
     }
 
     // 3. Module Navigation Event Delegation
-    if (!window.dashboardHomeDelegatedEventsBound) {
-        window.dashboardHomeDelegatedEventsBound = true;
+    const openDashboardModule = function(target) {
+        if (!target) return;
+        if (typeof loadModule === 'function') loadModule(target);
+        else window.location.href = 'index.php?module=' + encodeURIComponent(target);
+    };
 
-        const openDashboardModule = function(target) {
-            if (!target) return;
-            if (typeof loadModule === 'function') loadModule(target);
-            else window.location.href = 'index.php?module=' + encodeURIComponent(target);
-        };
+    $(document).on('click.dashboardHome', '[data-dashboard-module]', function(e) {
+        e.preventDefault();
+        openDashboardModule($(this).data('dashboard-module'));
+    });
 
-        $(document).on('click', '[data-dashboard-module]', function(e) {
+    $(document).on('click.dashboardHome', '[data-dashboard-view-switch]', function(e) {
+        e.preventDefault();
+        var targetView = $(this).data('dashboard-view-switch');
+        if (!targetView) return;
+        openDashboardModule('dashboard_home.php?view=' + encodeURIComponent(targetView));
+    });
+
+    $(document).on('keydown.dashboardHome', '[data-dashboard-module]', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
             openDashboardModule($(this).data('dashboard-module'));
-        });
-
-        $(document).on('click', '[data-dashboard-view-switch]', function(e) {
-            e.preventDefault();
-            var targetView = $(this).data('dashboard-view-switch');
-            if (!targetView) return;
-            openDashboardModule('dashboard_home.php?view=' + encodeURIComponent(targetView));
-        });
-
-        $(document).on('keydown', '[data-dashboard-module]', function(e) {
-            if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                openDashboardModule($(this).data('dashboard-module'));
-            }
-        });
-    }
+        }
+    });
 
     // 4. Setup Wizard Form
-    const wizardForm = document.getElementById('setupWizardForm');
-    if (wizardForm) {
-        document.querySelectorAll('[data-session-focus]').forEach(function(input) {
-            const container = document.getElementById(input.dataset.sessionFocus);
-            if (!container) return;
-            input.addEventListener('focus', function() {
-                container.classList.add('border-primary', 'shadow-sm');
-            });
-            input.addEventListener('blur', function() {
-                container.classList.remove('border-primary', 'shadow-sm');
-            });
-        });
+    $(document).on('focus.dashboardHome', '[data-session-focus]', function() {
+        const container = document.getElementById(this.dataset.sessionFocus);
+        if (container) container.classList.add('border-primary', 'shadow-sm');
+    });
 
-        wizardForm.addEventListener('submit', function(e) {
-            e.preventDefault();
-            const btn = this.querySelector('button[type="submit"]');
-            const originalText = btn.innerHTML;
+    $(document).on('blur.dashboardHome', '[data-session-focus]', function() {
+        const container = document.getElementById(this.dataset.sessionFocus);
+        if (container) container.classList.remove('border-primary', 'shadow-sm');
+    });
+
+    $(document).on('submit.dashboardHome', '#setupWizardForm', function(e) {
+        e.preventDefault();
+        const btn = this.querySelector('button[type="submit"]');
+        const originalText = btn ? btn.innerHTML : '';
+        if (btn) {
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Setting up...';
             btn.disabled = true;
-            
-            const formData = $(this).serialize();
-            
-            $.ajax({
-                url: 'setup_wizard_ajax.php',
-                type: 'POST',
-                data: formData,
-                dataType: 'json',
-                success: function(data) {
-                    if (data.success) {
+        }
+
+        const formData = $(this).serialize();
+
+        $.ajax({
+            url: 'setup_wizard_ajax.php',
+            type: 'POST',
+            data: formData,
+            dataType: 'json',
+            success: function(data) {
+                if (data.success) {
+                    if (btn) {
                         btn.innerHTML = '<i class="fas fa-check"></i> Success!';
                         $(btn).removeClass('btn-primary').addClass('btn-success');
-                        if (typeof showToast === 'function') showToast('Session setup complete!', 'success');
-                        setTimeout(() => {
-                            window.location.reload();
-                        }, 1000);
-                    } else {
-                        if (typeof showToast === 'function') {
-                            showToast(data.message || 'Setup failed. Please try again.', 'error');
-                        }
+                    }
+                    if (typeof showToast === 'function') showToast('Session setup complete!', 'success');
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1000);
+                } else {
+                    if (typeof showToast === 'function') {
+                        showToast(data.message || 'Setup failed. Please try again.', 'error');
+                    }
+                    if (btn) {
                         btn.innerHTML = originalText;
                         btn.disabled = false;
                     }
-                },
-                error: function(xhr) {
-                    let msg = 'An error occurred. Please try again.';
-                    if (xhr.status === 401) msg = 'Session expired. Please login again.';
-                    else if (xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
-                    
-                    if (typeof showToast === 'function') {
-                        showToast(msg, 'error');
-                    }
+                }
+            },
+            error: function(xhr) {
+                let msg = 'An error occurred. Please try again.';
+                if (xhr.status === 401) msg = 'Session expired. Please login again.';
+                else if (xhr.responseJSON && xhr.responseJSON.message) msg = xhr.responseJSON.message;
+
+                if (typeof showToast === 'function') {
+                    showToast(msg, 'error');
+                }
+                if (btn) {
                     btn.innerHTML = originalText;
                     btn.disabled = false;
                 }
-            });
+            }
         });
-    }
+    });
 
-    // Auto-run on document ready or SPA re-entry
-    
-    // Smart Mobile Quick Actions Collapse Handler
+    // 5. Smart Mobile Quick Actions Collapse Delegation
+    $(document).on('click.dashboardHome', '.qa-toggle-btn', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrap = this.closest('.quick-actions-wrap');
+        if (!wrap) return;
+        const isExpanded = wrap.classList.toggle('qa-expanded');
+        const textSpan = this.querySelector('.qa-toggle-text');
+        const icon = this.querySelector('.qa-toggle-icon');
+        const items = wrap.querySelectorAll('.action-btn, .quick-action-btn');
+        if (isExpanded) {
+            if (textSpan) textSpan.textContent = 'Show Less';
+            if (icon) icon.className = 'fas fa-chevron-up ms-1 qa-toggle-icon';
+        } else {
+            if (textSpan) textSpan.textContent = `View All Actions (${items.length})`;
+            if (icon) icon.className = 'fas fa-chevron-down ms-1 qa-toggle-icon';
+        }
+    });
+
     function initQuickActionToggles() {
         document.querySelectorAll('.quick-actions-wrap').forEach(wrap => {
             const grid = wrap.querySelector('.actions-grid');
@@ -325,18 +380,15 @@
             const items = grid.querySelectorAll('.action-btn, .quick-action-btn');
             if (items.length <= 6) return;
 
-            // Remove existing toggle if already attached
             const existingToggle = wrap.querySelector('.qa-toggle-wrap');
             if (existingToggle) existingToggle.remove();
 
-            // Mark items beyond the 6th item as collapsible
             items.forEach((item, index) => {
                 if (index >= 6) {
                     item.classList.add('qa-collapsible-item');
                 }
             });
 
-            // Create pill toggle button
             const toggleWrap = document.createElement('div');
             toggleWrap.className = 'qa-toggle-wrap text-center mt-2';
             toggleWrap.innerHTML = `
@@ -345,23 +397,6 @@
                     <i class="fas fa-chevron-down ms-1 qa-toggle-icon" style="font-size: 0.68rem;"></i>
                 </button>
             `;
-
-            const btn = toggleWrap.querySelector('.qa-toggle-btn');
-            btn.addEventListener('click', function(e) {
-                e.preventDefault();
-                e.stopPropagation();
-                const isExpanded = wrap.classList.toggle('qa-expanded');
-                const textSpan = toggleWrap.querySelector('.qa-toggle-text');
-                const icon = toggleWrap.querySelector('.qa-toggle-icon');
-                if (isExpanded) {
-                    textSpan.textContent = 'Show Less';
-                    icon.className = 'fas fa-chevron-up ms-1 qa-toggle-icon';
-                } else {
-                    textSpan.textContent = `View All Actions (${items.length})`;
-                    icon.className = 'fas fa-chevron-down ms-1 qa-toggle-icon';
-                }
-            });
-
             wrap.appendChild(toggleWrap);
         });
     }
@@ -370,7 +405,14 @@
         initQuickActionToggles();
         // Detect dashboard view from a server-rendered data attribute
         const dbWrap = document.querySelector('[data-dashboard-view]');
-        const dashView = dbWrap ? dbWrap.getAttribute('data-dashboard-view') : 'institution_admin';
+        const dashView = dbWrap ? dbWrap.getAttribute('data-dashboard-view') : 'super_admin';
+
+        if (dbWrap && dbWrap.dataset.needsInitialSetup === '1') {
+            const setupModal = document.getElementById('setupWizardModal');
+            if (setupModal && typeof bootstrap !== 'undefined') {
+                bootstrap.Modal.getOrCreateInstance(setupModal).show();
+            }
+        }
 
         // Attendance chart and admin telemetry only on the executive/admin view
         if (dashView !== 'faculty' && dashView !== 'finance' && dashView !== 'admissions') {
@@ -378,7 +420,8 @@
 
             // Live telemetry polling — admin view only
             if (window.dashboardPoller) clearInterval(window.dashboardPoller);
-            setTimeout(updateDashboardLiveStats, 600);
+            // Keep storage/activity telemetry off the navigation critical path.
+            setTimeout(() => updateDashboardLiveStats(true), 1000);
             window.dashboardPoller = setInterval(updateDashboardLiveStats, 10000);
         } else {
             // Faculty, Finance & Admissions views: no admin telemetry polling.
@@ -461,4 +504,6 @@
             });
         }
     }
+
+    window.initFinanceCharts = initFinanceCharts;
 })();

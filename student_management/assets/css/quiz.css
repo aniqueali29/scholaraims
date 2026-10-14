@@ -258,54 +258,6 @@
     margin-bottom: 0;
 }
 
-/* ── 6. Header Buttons & Controls ─────────────────────────── */
-.btn-header-primary {
-    background-color: #2563eb;
-    color: #ffffff !important;
-    border: 1px solid #2563eb;
-    font-weight: 600;
-    padding: 8px 22px;
-    border-radius: 50px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    transition: all 0.2s ease;
-    text-decoration: none;
-    font-size: 0.88rem;
-    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.2);
-}
-
-.btn-header-primary:hover {
-    background-color: #1d4ed8;
-    border-color: #1d4ed8;
-    color: #ffffff !important;
-    transform: translateY(-1px);
-    box-shadow: 0 6px 14px rgba(37, 99, 235, 0.28);
-}
-
-.btn-header-outline {
-    background-color: #ffffff;
-    color: #2563eb !important;
-    border: 1px solid #cbd5e1;
-    font-weight: 600;
-    padding: 8px 22px;
-    border-radius: 50px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    transition: all 0.2s ease;
-    text-decoration: none;
-    font-size: 0.88rem;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
-}
-
-.btn-header-outline:hover {
-    background-color: #eff6ff;
-    color: #1d4ed8 !important;
-    border-color: #93c5fd;
-    transform: translateY(-1px);
-}
-
 .action-circle-btn {
     width: 34px;
     height: 34px;
@@ -324,6 +276,12 @@
     background: #f8fafc;
     color: #0f172a;
     border-color: #cbd5e1;
+}
+
+.quizzes-page-wrap .dropdown-menu .dropdown-item.active,
+.quizzes-page-wrap .dropdown-menu .dropdown-item:active {
+    background-color: #eff6ff;
+    color: #0f172a;
 }
 
 .dropdown-min-180 {
@@ -345,14 +303,6 @@
     font-size: 0.8rem !important;
     cursor: pointer !important;
     background-position: right 12px center !important;
-}
-
-.filter-class-select {
-    min-width: 140px;
-}
-
-.filter-program-select {
-    min-width: 180px;
 }
 
 .is-search-hidden {
@@ -468,8 +418,8 @@
 }
 
 .filter-tab-pill.active {
-    background: #0f172a;
-    border-color: #0f172a;
+    background: #0d6efd;
+    border-color: #0d6efd;
     color: #ffffff;
 }
 
@@ -654,9 +604,6 @@
         padding-top: 12px !important;
     }
 
-    .head-header {
-        font-size: 1.15rem !important;
-    }
 
     .kpi-stat-card {
         padding: 10px 12px;
@@ -684,13 +631,6 @@
         margin-top: 6px !important;
         padding-top: 4px !important;
     }
-
-    .btn-header-outline,
-    .btn-header-primary {
-        padding: 6px 12px;
-        font-size: 0.78rem;
-    }
-
     .custom-table-card {
         border-radius: 12px;
     }
@@ -717,5 +657,18 @@
         font-size: 0.8rem;
     }
 }
+.quiz-audience-preview {
+    min-height: 42px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #d9e2ec;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #52606d;
+    font-size: 0.82rem;
+}
 
-
+.quiz-audience-preview.is-valid { border-color: #a7e3c2; background: #f0fdf4; color: #087443; }
+.quiz-audience-preview.is-invalid { border-color: #fecaca; background: #fff7f7; color: #b42318; }

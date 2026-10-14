@@ -1,6 +1,6 @@
 /**
  * ScholarAIMS - SMS & Communication Timeline Report Script
- * Handles recipient auto-suggest, debounced searches, and seamless timeline navigation.
+ * Handles submitted recipient searches and seamless timeline navigation.
  */
 
 (function() {
@@ -16,15 +16,14 @@
             .replace(/'/g, '&#039;');
     }
 
-    // Auto-search suggestions
+    // Search suggestions are loaded only when Enter is pressed.
     const input = document.getElementById('reportRecipientSearch');
     const suggestions = document.getElementById('reportSearchSuggestions');
-    let searchTimer = null;
-
     if (input && suggestions) {
-        input.addEventListener('input', function() {
+        input.addEventListener('keydown', function(e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
             const query = this.value.trim();
-            clearTimeout(searchTimer);
 
             const clearBtn = document.querySelector('.btn-search-clear');
             if (clearBtn) {
@@ -36,8 +35,7 @@
                 return;
             }
 
-            searchTimer = setTimeout(() => {
-                fetch('../api/global_search.php?q=' + encodeURIComponent(query))
+            fetch('../api/global_search.php?q=' + encodeURIComponent(query))
                     .then(r => r.json())
                     .then(res => {
                         if (Array.isArray(res) && res.length > 0) {
@@ -52,14 +50,7 @@
                                             if (type === 'student') {
                                                 targetUrl = `sms_report.php?student_id=${safeId}`;
                                             } else {
-                                                const phoneMatch = (item.meta || '').match(/Ph:\s?(\+?\d+)/);
-                                                if (phoneMatch) {
-                                                    targetUrl = `sms_report.php?phone=${esc(phoneMatch[1])}`;
-                                                } else if (item.email) {
-                                                    targetUrl = `sms_report.php?email=${encodeURIComponent(item.email)}`;
-                                                } else {
-                                                    targetUrl = `settings/staff_profile.php?id=${safeId}`;
-                                                }
+                                                targetUrl = `sms_report.php?user_id=${safeId}`;
                                             }
                                         }
                                     }
@@ -68,10 +59,8 @@
                                         targetUrl = item.url;
                                     }
 
-                                    const isStudent = (type === 'student' || type === 'communication logs' || type === 'sms report');
-                                    const avatarHtml = isStudent
-                                        ? `<div class="rounded-circle overflow-hidden flex-shrink-0" style="width:42px;height:42px;border:2px solid #e0e7ff;"><img src="../api/view_attachment.php?file=student_default.png" style="width:100%;height:100%;object-fit:cover;" alt=""></div>`
-                                        : `<div class="rounded-circle flex-shrink-0 d-flex align-items-center justify-content-center" style="width:42px;height:42px;background:rgba(99,102,241,0.1);color:#6366f1;"><i class="ti ti-user-star fs-5"></i></div>`;
+                                    const avatarIcon = type === 'student' ? 'ti-school' : 'ti-user-star';
+                                    const avatarHtml = `<div class="rounded-circle flex-shrink-0 d-flex align-items-center justify-content-center" style="width:42px;height:42px;background:rgba(99,102,241,0.1);color:#6366f1;"><i class="ti ${avatarIcon} fs-5"></i></div>`;
 
                                     html += `
                                         <div class="p-3 border-bottom hover-bg-light cursor-pointer d-flex align-items-center gap-3 transition-all js-btn-load-module" 
@@ -100,7 +89,6 @@
                     .catch(() => {
                         suggestions.style.display = 'none';
                     });
-            }, 300);
         });
 
         // Click outside closes suggestions
@@ -110,10 +98,6 @@
             }
         });
 
-        // Trigger input if prefilled
-        if (input.value.trim().length >= 2) {
-            input.dispatchEvent(new Event('input'));
-        }
     }
 
     // Delegated Event Handlers

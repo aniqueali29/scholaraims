@@ -34,21 +34,7 @@
         </div>
     </div>
 
-    <!-- KPI 3: Students At Risk -->
-    <div class="perf-kpi-card kpi-risk-interactive" id="kpiCardRisk">
-        <div class="perf-kpi-header">
-            <h6 class="perf-kpi-title">Students At Risk</h6>
-            <div class="perf-kpi-icon" style="background: var(--perf-danger-light); color: var(--perf-danger);">
-                <i class="fas fa-triangle-exclamation"></i>
-            </div>
-        </div>
-        <div class="perf-kpi-value" id="stat-risk-count">&mdash;</div>
-        <div class="perf-kpi-context text-danger" id="stat-risk-sub">
-            <i class="fas fa-shield-halved"></i> Intervention needed
-        </div>
-    </div>
-
-    <!-- KPI 4: Assessment Coverage -->
+    <!-- KPI 3: Assessment Coverage -->
     <div class="perf-kpi-card">
         <div class="perf-kpi-header">
             <h6 class="perf-kpi-title">Coverage</h6>

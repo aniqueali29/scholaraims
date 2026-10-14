@@ -13,8 +13,8 @@
     }
 
     function applyStudentLibFilters() {
-        const search = encodeURIComponent(document.getElementById('studLibSearch')?.value || '');
-        const cat = encodeURIComponent(document.getElementById('studLibCat')?.value || '');
+        const search = encodeURIComponent(document.getElementById('libSearch')?.value || '');
+        const cat = encodeURIComponent(document.getElementById('libCategory')?.value || '');
 
         if (typeof loadModule === 'function') {
             loadModule('student_library.php?search=' + search + '&category=' + cat);
@@ -22,7 +22,7 @@
     }
 
     function reserveBook(bookId) {
-        const csrfToken = getLibraryPage()?.dataset.csrfToken || '';
+        const csrfToken = getLibraryPage()?.dataset.csrfToken || document.body.dataset.csrfToken || '';
 
         const doReserve = function() {
             $.ajax({
@@ -57,27 +57,32 @@
         }
     }
 
-    if (window.studentLibraryHandlersBound) return;
-    window.studentLibraryHandlersBound = true;
+    if (typeof $ !== 'undefined') {
+        $(document).off('.studentLibrary');
 
-    document.addEventListener('click', function(e) {
-        const tabBtn = e.target.closest('.library-nav-tab[data-tab]');
-        if (tabBtn) {
-            switchLibraryTab(tabBtn.dataset.tab);
-            return;
-        }
+        $(document).on('click.studentLibrary', '.library-nav-tab[data-tab]', function() {
+            switchLibraryTab(this.dataset.tab);
+        });
 
-        const resBtn = e.target.closest('.js-btn-reserve-book[data-book-id]');
-        if (resBtn) {
-            const bookId = parseInt(resBtn.dataset.bookId, 10);
+        $(document).on('click.studentLibrary', '.js-reserve-btn[data-book-id]', function() {
+            const bookId = parseInt(this.dataset.bookId, 10);
             if (bookId) reserveBook(bookId);
-        }
-    });
+        });
 
-    document.addEventListener('submit', function(e) {
-        if (e.target?.matches('#studentLibFilter')) {
+        $(document).on('submit.studentLibrary', '#studentLibFilter', function(e) {
             e.preventDefault();
             applyStudentLibFilters();
-        }
-    });
+        });
+
+        $(document).on('keydown.studentLibrary', '#libSearch', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                applyStudentLibFilters();
+            }
+        });
+
+        $(document).on('change.studentLibrary', '#libCategory', function() {
+            applyStudentLibFilters();
+        });
+    }
 })();

@@ -12,8 +12,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <div class="tt-header">
         <div class="tt-header-flex">
             <div class="tt-title-group">
-                <h2>Weekly Timetable</h2>
-                <div class="tt-subtitle">
+                <h2 class="text-white" style="color: #ffffff !important;">Weekly Timetable</h2>
+                <div class="tt-subtitle" style="color: rgba(255, 255, 255, 0.85) !important;">
                     Class: <?php echo htmlspecialchars($my_class); ?> • 
                     Academic Session <?php echo date('Y'); ?>-<?php echo date('Y')+1; ?>
                 </div>

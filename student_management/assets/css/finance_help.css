@@ -1,0 +1,826 @@
+/**
+ * ScholarAIMS - Finance Help & Training Guide Stylesheet
+ * Responsive Cards, Step-by-Step Lists, Clean Print Layout, Zero Inline Styles
+ */
+
+/* ==========================================================================
+   1. Page Container & Layout
+   ========================================================================== */
+.finance-help-page {
+    padding-bottom: 2.5rem;
+}
+
+.fh-banner-card {
+    background-color: #0f172a;
+    background-image:
+        radial-gradient(circle at 85% 15%, rgba(99, 102, 241, 0.28) 0%, transparent 55%),
+        linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #2563eb 100%);
+    color: #ffffff;
+    border-radius: 16px;
+    padding: 1.75rem 2rem;
+    box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.25);
+    border: none;
+    margin-bottom: 1.25rem;
+}
+
+.fh-banner-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.32rem 0.8rem;
+    border-radius: 30px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    color: #ffffff !important;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.65rem;
+    backdrop-filter: blur(6px);
+}
+
+.fh-banner-card .fh-banner-title,
+.fh-banner-title {
+    font-size: 1.5rem !important;
+    font-weight: 800 !important;
+    color: #ffffff !important;
+    margin-bottom: 0.45rem;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.fh-banner-card .fh-banner-desc,
+.fh-banner-desc {
+    font-size: 0.93rem;
+    color: rgba(255, 255, 255, 0.92) !important;
+    line-height: 1.6;
+    margin-bottom: 0;
+    max-width: 760px;
+}
+
+.fh-banner-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.fh-stat-pill {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 12px;
+    padding: 0.5rem 0.95rem;
+    min-width: 82px;
+    backdrop-filter: blur(8px);
+    text-align: center;
+}
+
+.fh-stat-num {
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1.1;
+}
+
+.fh-stat-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.75);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-top: 0.15rem;
+}
+
+.fh-stat-tour-btn {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.45rem;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    border-radius: 12px;
+    padding: 0.65rem 1.05rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-decoration: none;
+    outline: none;
+}
+
+.fh-stat-tour-btn:hover,
+.fh-stat-tour-btn:focus {
+    background: rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.42);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.fh-kbd {
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-family: inherit;
+    font-weight: 700;
+}
+
+/* ==========================================================================
+   2. Live Search & Controls Bar
+   ========================================================================== */
+.fh-controls-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 0.75rem 1rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    flex-wrap: wrap;
+}
+
+.fh-search-wrap {
+    position: relative;
+    flex: 1 1 340px;
+    max-width: 580px;
+}
+
+.fh-search-icon {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    pointer-events: none;
+    font-size: 0.95rem;
+}
+
+.fh-search-input {
+    width: 100%;
+    padding: 0.6rem 2.2rem 0.6rem 2.4rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 50px;
+    font-size: 0.88rem;
+    background: #f8fafc;
+    color: #1e293b;
+    transition: all 0.2s ease;
+}
+
+.fh-search-input:focus {
+    background: #ffffff;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    outline: none;
+}
+
+.fh-search-clear {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    border: none;
+    background: transparent;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 4px 6px;
+    font-size: 0.85rem;
+    border-radius: 50%;
+    transition: color 0.15s ease;
+}
+
+.fh-search-clear:hover {
+    color: #ef4444;
+}
+
+.fh-action-buttons {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.fh-btn-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.9rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.fh-btn-toggle:hover {
+    background: #eef2ff;
+    color: #4338ca;
+    border-color: #c7d2fe;
+    transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   3. Quick-Jump Navigation Pills
+   ========================================================================== */
+.fh-quick-nav-container {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 0.85rem 1.1rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    margin-bottom: 1.5rem;
+}
+
+.fh-quick-nav-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.65rem;
+}
+
+.fh-quick-nav-title {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    display: inline-flex;
+    align-items: center;
+}
+
+.fh-quick-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.fh-nav-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.85rem;
+    border-radius: 50px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #334155;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    text-decoration: none;
+    transition: all 0.18s ease;
+    cursor: pointer;
+    user-select: none;
+}
+
+.fh-nav-chip:hover,
+.fh-nav-chip:focus {
+    background: #ffffff;
+    color: #0f172a;
+    border-color: #cbd5e1;
+    text-decoration: none;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.fh-nav-chip.active {
+    background: #eef2ff;
+    color: #4338ca;
+    border-color: #a5b4fc;
+    box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.18);
+}
+
+.fh-nav-chip i {
+    font-size: 0.88rem;
+}
+
+.fh-nav-chip.chip-roles i { color: #6366f1; }
+.fh-nav-chip.chip-dashboard i { color: #0284c7; }
+.fh-nav-chip.chip-fees i { color: #10b981; }
+.fh-nav-chip.chip-challan i { color: #8b5cf6; }
+.fh-nav-chip.chip-bank-scroll i { color: #0d9488; }
+.fh-nav-chip.chip-expenses i { color: #f59e0b; }
+.fh-nav-chip.chip-approvals i { color: #059669; }
+.fh-nav-chip.chip-payroll i { color: #d97706; }
+.fh-nav-chip.chip-salary i { color: #4f46e5; }
+.fh-nav-chip.chip-daybook i { color: #2563eb; }
+.fh-nav-chip.chip-reports i { color: #7c3aed; }
+.fh-nav-chip.chip-statuses i { color: #ea580c; }
+.fh-nav-chip.chip-checklists i { color: #16a34a; }
+.fh-nav-chip.chip-troubleshoot i { color: #dc2626; }
+
+/* ==========================================================================
+   4. Role Responsibility Cards
+   ========================================================================== */
+.fh-role-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+@media (min-width: 1200px) {
+    .fh-role-grid {
+        grid-template-columns: repeat(5, 1fr);
+    }
+}
+
+.fh-role-card {
+    position: relative;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 1.2rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    cursor: pointer;
+    outline: none;
+}
+
+.fh-role-card:hover,
+.fh-role-card:focus-visible {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px -4px rgba(15, 23, 42, 0.1);
+    border-color: #cbd5e1;
+}
+
+.fh-role-header {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    margin-bottom: 0.65rem;
+}
+
+.fh-role-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    color: #ffffff;
+    flex-shrink: 0;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.fh-role-icon.cashier { background: #10b981; }
+.fh-role-icon.accountant { background: #3b82f6; }
+.fh-role-icon.clerk { background: #f59e0b; }
+.fh-role-icon.payroll { background: #8b5cf6; }
+.fh-role-icon.principal { background: #ef4444; }
+
+.fh-role-name {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #1e293b;
+    margin: 0;
+    line-height: 1.25;
+}
+
+.fh-role-screen {
+    font-size: 0.74rem;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.fh-role-desc {
+    font-size: 0.82rem;
+    color: #475569;
+    line-height: 1.48;
+    margin: 0;
+}
+
+.fh-role-action {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #4f46e5;
+    margin-top: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    transition: all 0.15s ease;
+}
+
+.fh-role-card:hover .fh-role-action {
+    color: #3730a3;
+}
+
+.fh-role-card:hover .fh-role-action i {
+    transform: translateX(3px);
+}
+
+/* ==========================================================================
+   5. Accordion & Content Sections
+   ========================================================================== */
+.fh-accordion-item {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    margin-bottom: 0.95rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    overflow: hidden;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fh-accordion-item:focus-within {
+    border-color: #cbd5e1;
+}
+
+@keyframes fhSectionPulse {
+    0% {
+        box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.45);
+    }
+    70% {
+        box-shadow: 0 0 0 12px rgba(79, 70, 229, 0);
+    }
+    100% {
+        box-shadow: 0 0 0 0 rgba(79, 70, 229, 0);
+    }
+}
+
+.fh-accordion-item.fh-highlight {
+    animation: fhSectionPulse 1.2s ease;
+    border-color: #818cf8;
+}
+
+.fh-accordion-header {
+    padding: 0;
+    margin: 0;
+}
+
+.fh-accordion-button {
+    width: 100%;
+    padding: 1.15rem 1.4rem;
+    background: #ffffff;
+    border: none;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: #0f172a;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.fh-accordion-button:hover {
+    background: #f8fafc;
+}
+
+.fh-accordion-button:not(.collapsed) {
+    background: #f8faff;
+    color: #1e293b;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.fh-accordion-button .fa-chevron-down {
+    font-size: 0.88rem;
+    color: #64748b;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s;
+}
+
+.fh-accordion-button:not(.collapsed) .fa-chevron-down {
+    transform: rotate(180deg);
+    color: #4f46e5;
+}
+
+.fh-header-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.fh-section-badge {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: #eef2ff;
+    color: #4338ca;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.92rem;
+    font-weight: 800;
+    border: 1px solid #e0e7ff;
+    transition: all 0.2s ease;
+}
+
+.fh-accordion-button:not(.collapsed) .fh-section-badge {
+    background: #4f46e5;
+    color: #ffffff;
+    border-color: #4338ca;
+}
+
+.fh-accordion-body {
+    padding: 1.5rem 1.5rem;
+    font-size: 0.9rem;
+    color: #334155;
+    line-height: 1.6;
+}
+
+/* ==========================================================================
+   6. Step-by-Step Workflow Styling
+   ========================================================================== */
+.fh-steps-list {
+    list-style: none;
+    padding: 0;
+    margin: 1rem 0;
+}
+
+.fh-step-item {
+    display: flex;
+    gap: 0.85rem;
+    margin-bottom: 0.95rem;
+    align-items: flex-start;
+}
+
+.fh-step-num {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    box-shadow: 0 2px 5px rgba(79, 70, 229, 0.28);
+    margin-top: 0.1rem;
+}
+
+.fh-step-content {
+    flex-grow: 1;
+}
+
+.fh-step-title {
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 0.2rem;
+}
+
+.fh-step-desc {
+    color: #475569;
+    font-size: 0.88rem;
+    margin: 0;
+}
+
+/* ==========================================================================
+   7. Callout Alert Boxes
+   ========================================================================== */
+.fh-alert {
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    margin: 1rem 0;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    font-size: 0.88rem;
+    line-height: 1.55;
+    border: 1px solid transparent;
+}
+
+.fh-alert i {
+    font-size: 1.15rem;
+    margin-top: 0.1rem;
+    flex-shrink: 0;
+}
+
+.fh-alert.tip {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #065f46;
+}
+.fh-alert.tip i { color: #059669; }
+
+.fh-alert.warn {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+.fh-alert.warn i { color: #d97706; }
+
+.fh-alert.info {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1e40af;
+}
+.fh-alert.info i { color: #2563eb; }
+
+.fh-alert.danger {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+.fh-alert.danger i { color: #dc2626; }
+
+/* ==========================================================================
+   8. Checklist & Tables
+   ========================================================================== */
+.fh-check-list {
+    list-style: none;
+    padding: 0;
+    margin: 0.75rem 0;
+}
+
+.fh-check-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    margin-bottom: 0.5rem;
+    font-size: 0.88rem;
+    color: #334155;
+}
+
+.fh-check-list li i {
+    color: #10b981;
+    font-size: 1rem;
+    margin-top: 0.15rem;
+    flex-shrink: 0;
+}
+
+.fh-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-size: 0.85rem;
+}
+
+.fh-table th {
+    background: #f8fafc;
+    color: #475569;
+    font-weight: 700;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    letter-spacing: 0.03em;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid #e2e8f0;
+}
+
+.fh-table td {
+    padding: 0.65rem 0.85rem;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    vertical-align: middle;
+}
+
+.fh-table tr:nth-child(even) td {
+    background: #fafafa;
+}
+
+.fh-badge {
+    display: inline-block;
+    padding: 0.25rem 0.55rem;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+}
+
+.fh-badge.draft { background: #e2e8f0; color: #475569; }
+.fh-badge.submitted { background: #fef3c7; color: #92400e; }
+.fh-badge.approved { background: #dbeafe; color: #1e40af; }
+.fh-badge.rejected { background: #fee2e2; color: #991b1b; }
+.fh-badge.paid { background: #d1fae5; color: #065f46; }
+.fh-badge.posted { background: #ede9fe; color: #5b21b6; }
+.fh-badge.locked { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; }
+
+.finance-help-page .badge.text-white {
+    color: #ffffff !important;
+}
+
+/* ==========================================================================
+   9. Print Media Query
+   ========================================================================== */
+@media print {
+    body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        font-size: 10pt !important;
+    }
+
+    /* Hide non-printable navigation, sidebar, navbar, and action buttons */
+    .left-sidebar,
+    .app-header,
+    .sa-page-header,
+    .fh-quick-nav,
+    .fh-controls-bar,
+    .top-loader,
+    .close-btn,
+    .btn,
+    .navbar,
+    footer,
+    #sidebarCollapse {
+        display: none !important;
+    }
+
+    .body-wrapper,
+    .page-wrapper,
+    .app-shell-content,
+    #module-content {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+    }
+
+    /* Expand all accordions during print */
+    .fh-accordion-collapse {
+        display: block !important;
+        height: auto !important;
+        visibility: visible !important;
+    }
+
+    .fh-accordion-button {
+        background: #f1f5f9 !important;
+        color: #000000 !important;
+        border-bottom: 1px solid #000000 !important;
+        page-break-after: avoid;
+    }
+
+    .fh-accordion-button::after {
+        display: none !important;
+    }
+
+    .fh-accordion-item {
+        page-break-inside: avoid;
+        border: 1px solid #cccccc !important;
+        margin-bottom: 1.5rem !important;
+    }
+
+    .fh-banner-card {
+        background: #f8fafc !important;
+        color: #000000 !important;
+        border: 1px solid #000000 !important;
+        box-shadow: none !important;
+    }
+
+    .fh-banner-title {
+        color: #000000 !important;
+    }
+
+    .fh-banner-desc {
+        color: #333333 !important;
+    }
+
+    .fh-step-num {
+        background: #333333 !important;
+        color: #ffffff !important;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
+    .fh-badge {
+        border: 1px solid #666666 !important;
+        color: #000000 !important;
+    }
+}
+
+/* ==========================================================================
+   10. Responsive Mobile Tweaks
+   ========================================================================== */
+@media (max-width: 768px) {
+    .fh-banner-card {
+        padding: 1.25rem 1.25rem;
+    }
+
+    .fh-banner-title {
+        font-size: 1.15rem !important;
+    }
+
+    .fh-controls-bar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .fh-search-wrap {
+        max-width: 100%;
+    }
+
+    .fh-action-buttons {
+        justify-content: flex-end;
+    }
+
+    .fh-accordion-button {
+        font-size: 0.95rem;
+        padding: 1rem 1rem;
+    }
+
+    .fh-accordion-body {
+        padding: 1.15rem 1rem;
+    }
+}

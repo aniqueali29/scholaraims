@@ -14,16 +14,10 @@
     --text-muted: #64748b;
 }
 
-body { 
-    background-color: #F4F6FA !important; 
-    font-family: 'Outfit', sans-serif;
-    min-height: 100vh; 
-}
-
-.head-header {
-    font-weight: 800;
-    letter-spacing: -1px;
-    color: var(--text-main);
+body {
+    background-color: #F4F6FA !important;
+    font-family: var(--sa-font-sans);
+    min-height: 100vh;
 }
 
 /* ── Announcement Card Styling ───────────────────────────────── */
@@ -51,24 +45,24 @@ body {
     height: 100%;
 }
 
-.p-info { 
-    background: #3b82f6; 
-    box-shadow: 0 0 8px rgba(59, 130, 246, 0.3); 
+.p-info {
+    background: #3b82f6;
+    box-shadow: 0 0 8px rgba(59, 130, 246, 0.3);
 }
-.p-warning { 
-    background: #f59e0b; 
-    box-shadow: 0 0 8px rgba(245, 158, 11, 0.3); 
+.p-warning {
+    background: #f59e0b;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.3);
 }
-.p-urgent { 
-    background: #ef4444; 
-    box-shadow: 0 0 8px rgba(239, 68, 68, 0.3); 
+.p-urgent {
+    background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.3);
 }
 
-.ann-header-icon { 
-    font-size: 1.8rem; 
+.ann-header-icon {
+    font-size: 1.8rem;
 }
-.is-hidden { 
-    display: none !important; 
+.is-hidden {
+    display: none !important;
 }
 
 .card-inner-content {
@@ -159,9 +153,9 @@ body {
     transition: all 0.2s;
     cursor: pointer;
 }
-.delete-ann-btn:hover { 
-    background: #fef2f2; 
-    color: #ef4444; 
+.delete-ann-btn:hover {
+    background: #fef2f2;
+    color: #ef4444;
 }
 
 .ann-title {
@@ -180,17 +174,75 @@ body {
 }
 
 /* ── Modal Customization ─────────────────────────────────────── */
+#newAnnouncementModal {
+    overflow: hidden;
+}
+#newAnnouncementModal .announcement-dialog {
+    width: min(1080px, calc(100vw - 32px));
+    max-width: none;
+    height: calc(100dvh - 32px);
+    margin: 16px auto;
+}
+#newAnnouncementModal .modal-content {
+    max-height: 100%;
+    overflow: hidden;
+}
+#newAnnouncementModal form {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 auto;
+    flex-direction: column;
+}
+#newAnnouncementModal .modal-body {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+#newAnnouncementModal .modal-footer {
+    flex: 0 0 auto;
+    padding: 14px var(--sa-modal-body-x) 18px;
+    background: #fff;
+}
+.announcement-delivery-panel {
+    padding: 14px 16px;
+    border: 1px solid var(--sa-control-border);
+    border-radius: var(--sa-card-radius);
+    background: var(--sa-control-bg-soft);
+}
+.announcement-delivery-panel legend {
+    float: none;
+    width: auto;
+    margin: 0 0 10px;
+    padding: 0;
+    color: var(--text-main);
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+.announcement-channel-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+.announcement-channel-option {
+    min-width: 0;
+}
+.announcement-phone-options {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--sa-control-border);
+}
 .modal-content {
-    border-radius: 24px;
+    border-radius: var(--sa-modal-radius);
     border: none;
-    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18);
 }
 .modal-header {
-    padding: 30px 40px 10px;
-    border-bottom: 1px solid #f1f5f9;
+    padding: var(--sa-modal-header-y) var(--sa-modal-header-x);
+    border-bottom: 1px solid var(--sa-table-row-border);
 }
-.modal-body { 
-    padding: 30px 40px; 
+.modal-body {
+    padding: var(--sa-modal-body-y) var(--sa-modal-body-x);
 }
 .form-label {
     font-size: 0.85rem;
@@ -200,16 +252,17 @@ body {
     padding-left: 2px;
 }
 .form-select, .form-control {
-    border: 1.5px solid #e2e8f0;
-    padding: 12px 20px;
-    border-radius: 12px;
-    font-size: 0.95rem;
+    border: 1px solid var(--sa-control-border);
+    padding: 0.58rem var(--sa-input-padding-x);
+    border-radius: var(--sa-input-radius);
+    font-size: var(--sa-text-sm);
+    min-height: var(--sa-input-height);
     transition: all 0.2s;
-    background-color: #f8fafc;
+    background-color: var(--sa-control-bg-soft);
 }
 .form-select:focus, .form-control:focus {
-    border-color: var(--primary);
-    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
+    border-color: var(--sa-primary);
+    box-shadow: var(--sa-focus-ring);
     background-color: #fff;
 }
 
@@ -229,9 +282,9 @@ body {
 .pro-search-input {
     padding-left: 45px !important;
     border-radius: 50px !important;
-    border: 1.5px solid #e2e8f0 !important;
+    border: 1px solid var(--sa-control-border) !important;
     background: #fff !important;
-    height: 48px;
+    height: var(--sa-input-height);
 }
 
 /* ── Floating Action Button ──────────────────────────────────── */
@@ -264,8 +317,10 @@ body {
 
 /* ── Mobile Responsive Modal ─────────────────────────────────── */
 @media (max-width: 768px) {
-    .modal-dialog {
-        margin: 10px;
+    #newAnnouncementModal .announcement-dialog {
+        width: calc(100vw - 20px);
+        height: calc(100dvh - 20px);
+        margin: 10px auto;
     }
     .modal-content {
         border-radius: 16px;
@@ -298,5 +353,8 @@ body {
         width: 50px;
         height: 50px;
         font-size: 1.2rem;
+    }
+    .announcement-channel-grid {
+        grid-template-columns: 1fr;
     }
 }

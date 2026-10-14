@@ -12,7 +12,7 @@
                 <h5 class="modal-title"><i class="fas fa-key me-2 text-primary"></i>Change Password</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST">
+            <form method="POST" action="students.php" id="changePasswordForm" data-ajax-self="1">
                 <div class="modal-body">
                     <input type="hidden" name="action" value="change_password">
                     <input type="hidden" name="student_id" id="cp_student_id">

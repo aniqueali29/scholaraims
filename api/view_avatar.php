@@ -6,13 +6,11 @@
 
 require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/session_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/StaffService.php');
 
-if (empty($_SESSION['user_id'])) {
-    http_response_code(401);
-    exit('Access denied');
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access denied');
 
 $institution = requireInstitutionApproval($conn);
 $institutionId = (int)$institution['id'];

@@ -610,9 +610,6 @@
         white-space: nowrap;
     }
     
-    .head-header {
-        font-size: 1.2rem !important;
-    }
     
     .builder-card-header {
         flex-direction: column;
@@ -814,4 +811,404 @@
 
 .btn-search-clear.d-none {
     display: none !important;
+}
+
+/* Admission Intake keeps one primary command visible and tucks secondary actions away. */
+.admission-intake-stage-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.65rem;
+    margin-bottom: 0.9rem;
+}
+
+.admission-intake-stage-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 54px;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid #dce4ef;
+    border-radius: 8px;
+    background: #fff;
+    color: #475569;
+    text-decoration: none;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.admission-intake-stage-card:hover,
+.admission-intake-stage-card:focus-visible {
+    border-color: #8eb8ff;
+    color: #0d6efd;
+}
+
+.admission-intake-stage-card.is-active {
+    border-color: #0d6efd;
+    background: #edf5ff;
+    color: #0756c9;
+}
+
+.admission-intake-stage-card-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: #eef2f7;
+    color: #64748b;
+}
+
+.admission-intake-stage-card.is-active .admission-intake-stage-card-icon {
+    background: #dceaff;
+    color: #0d6efd;
+}
+
+.admission-intake-stage-card-label {
+    overflow: hidden;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.admission-intake-stage-card strong {
+    font-size: 1rem;
+    color: #172033;
+}
+
+.admission-intake-card {
+    border-radius: 8px !important;
+}
+
+.admission-intake-filter-panel {
+    padding: 1.15rem 1.25rem 0.75rem;
+}
+
+.admission-intake-filters {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-areas:
+        "session program status stage lifecycle origin"
+        "from to limit search search actions";
+    gap: 0.85rem 0.9rem;
+    align-items: end;
+}
+
+.admission-intake-filter-search { grid-area: search; }
+.admission-intake-filter-session { grid-area: session; }
+.admission-intake-filter-program { grid-area: program; }
+.admission-intake-filter-status { grid-area: status; }
+.admission-intake-filter-stage { grid-area: stage; }
+.admission-intake-filter-lifecycle { grid-area: lifecycle; }
+.admission-intake-filter-origin { grid-area: origin; }
+.admission-intake-filter-from { grid-area: from; }
+.admission-intake-filter-to { grid-area: to; }
+.admission-intake-filter-limit { grid-area: limit; }
+
+.admission-intake-filter {
+    min-width: 0;
+}
+
+.admission-intake-filter-actions {
+    grid-area: actions;
+    display: grid;
+    grid-template-columns: minmax(90px, 0.7fr) minmax(130px, 1fr);
+    gap: 0.55rem;
+}
+
+.admission-intake-filter-actions .btn {
+    min-height: 42px;
+    padding-inline: 1rem;
+    border-radius: 7px;
+    white-space: nowrap;
+}
+
+.admission-intake-filters .form-label {
+    margin-bottom: 0.35rem;
+}
+
+.admission-intake-filters .form-control,
+.admission-intake-filters .form-select {
+    min-height: 42px;
+    border-radius: 7px;
+}
+
+.admission-intake-results-meta {
+    margin-top: 0.85rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid #edf0f4;
+}
+
+.admission-intake-card .table {
+    min-width: 1160px;
+}
+
+.admission-intake-card .table > :not(caption) > * > * {
+    padding-top: 0.85rem;
+    padding-bottom: 0.85rem;
+}
+
+.admission-intake-card thead th {
+    color: #3e4c63;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    vertical-align: middle;
+}
+
+.admission-intake-card tbody tr:hover {
+    background: #fafcff;
+}
+
+.admission-intake-voucher-column {
+    min-width: 155px;
+}
+
+.admission-intake-voucher-no {
+    white-space: nowrap;
+}
+
+.admission-intake-action-column {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    width: 1%;
+    min-width: 190px;
+    padding-right: 1rem !important;
+    white-space: nowrap;
+    background: #fff;
+    box-shadow: -8px 0 14px -14px rgba(15, 23, 42, 0.55);
+}
+
+.admission-intake-card thead .admission-intake-action-column {
+    z-index: 3;
+    background: var(--bs-table-bg, #f8f9fa);
+}
+
+.admission-intake-card tbody tr:hover .admission-intake-action-column {
+    background: #fafcff;
+}
+
+.admission-intake-action-column:has(.admission-intake-actions-menu.show) {
+    z-index: 4;
+}
+
+.admission-intake-row-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    min-width: max-content;
+}
+
+.admission-intake-row-actions > .btn,
+.admission-intake-row-actions > .dropdown,
+.admission-intake-row-actions > form {
+    flex: 0 0 auto;
+    margin: 0;
+}
+
+.admission-intake-row-actions .btn.rounded-circle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+}
+
+.admission-intake-actions-menu {
+    min-width: 230px;
+    z-index: 1080;
+}
+
+.admission-intake-actions-menu .dropdown-item {
+    padding: 0.55rem 0.9rem;
+    font-size: 0.84rem;
+}
+
+.admission-intake-correction-menu {
+    min-width: 260px;
+}
+
+.admission-intake-form-fee {
+    min-width: 145px;
+}
+
+.admission-intake-stage {
+    min-width: 245px;
+}
+
+.admission-intake-payment-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.admission-intake-payment-checks span {
+    white-space: nowrap;
+}
+
+.admission-intake-pagination-wrap {
+    padding: 0.75rem 0.25rem 1.25rem;
+}
+
+.admission-intake-pagination-wrap .text-muted {
+    color: #64748b !important;
+    font-weight: 600;
+}
+
+.admission-intake-pagination-nav .pagination {
+    gap: 0.35rem;
+    padding: 0.35rem;
+    border: 1px solid #dbe3ef;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
+}
+
+.admission-intake-pagination-nav .page-link {
+    min-width: 34px;
+    height: 34px;
+    border: 0 !important;
+    border-radius: 999px !important;
+    background: transparent;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 0.72rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    box-shadow: none !important;
+    transition: all 0.18s ease;
+}
+
+.admission-intake-pagination-nav .page-item:not(.disabled):not(.active) .page-link:hover {
+    background: #eff6ff;
+    color: #0d6efd;
+}
+
+.admission-intake-pagination-nav .page-item.active .page-link {
+    background: #0d6efd !important;
+    color: #fff !important;
+    box-shadow: 0 6px 14px rgba(13, 110, 253, 0.25) !important;
+}
+
+.admission-intake-pagination-nav .page-item.disabled .page-link {
+    color: #94a3b8;
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+
+@media (max-width: 1599.98px) {
+    .admission-intake-stage-nav {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .admission-intake-filters {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-areas: none;
+    }
+
+    .admission-intake-filter-search,
+    .admission-intake-filter-session,
+    .admission-intake-filter-program,
+    .admission-intake-filter-status,
+    .admission-intake-filter-stage,
+    .admission-intake-filter-lifecycle,
+    .admission-intake-filter-origin,
+    .admission-intake-filter-from,
+    .admission-intake-filter-to,
+    .admission-intake-filter-limit,
+    .admission-intake-filter-actions {
+        grid-area: auto;
+    }
+
+    .admission-intake-filter-search {
+        grid-column: span 6;
+    }
+
+    .admission-intake-filter,
+    .admission-intake-filter-stage,
+    .admission-intake-filter-lifecycle,
+    .admission-intake-filter-origin,
+    .admission-intake-filter-date {
+        grid-column: span 2;
+    }
+
+    .admission-intake-filter-limit {
+        grid-column: span 1;
+    }
+
+    .admission-intake-filter-actions {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 576px) {
+    .admission-intake-pagination-nav .pagination {
+        border-radius: 18px;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .admission-intake-page-actions {
+        width: 100%;
+    }
+
+    .admission-intake-page-actions > .btn,
+    .admission-intake-page-actions > .dropdown {
+        flex: 1 1 calc(50% - 0.5rem);
+    }
+
+    .admission-intake-page-actions > .dropdown > .btn {
+        width: 100%;
+    }
+
+    .admission-intake-stage-nav {
+        display: flex;
+        overflow-x: auto;
+        padding-bottom: 0.25rem;
+        scroll-snap-type: x proximity;
+    }
+
+    .admission-intake-stage-card {
+        flex: 0 0 180px;
+        scroll-snap-align: start;
+    }
+
+    .admission-intake-filter-panel {
+        padding: 1rem;
+    }
+
+    .admission-intake-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .admission-intake-filter,
+    .admission-intake-filter-search,
+    .admission-intake-filter-stage,
+    .admission-intake-filter-lifecycle,
+    .admission-intake-filter-origin,
+    .admission-intake-filter-date,
+    .admission-intake-filter-limit,
+    .admission-intake-filter-actions {
+        grid-column: 1;
+    }
+
+    .admission-intake-filter-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .admission-intake-page-actions > .btn,
+    .admission-intake-page-actions > .dropdown {
+        flex-basis: 100%;
+    }
 }

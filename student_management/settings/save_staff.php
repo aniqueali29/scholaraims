@@ -64,6 +64,13 @@ try {
             sendJson($res);
             break;
 
+        case 'change_status':
+            $staffId = (int)($_POST['id'] ?? 0);
+            $newStatus = strtolower(trim((string)($_POST['status'] ?? '')));
+            $res = $staffService->changeStaffStatus($institution_id, $staffId, $newStatus, $userEmail);
+            sendJson($res);
+            break;
+
         case 'get_staff':
             $staffId = (int)($_POST['id'] ?? 0);
             $res = $staffService->getStaffDetails($institution_id, $staffId);
@@ -72,7 +79,16 @@ try {
 
         case 'reset_password':
             $staffId = (int)($_POST['id'] ?? 0);
-            $res = $staffService->resetPassword($institution_id, $staffId, $userEmail, $institution);
+            $resetMode = ($_POST['reset_mode'] ?? 'link') === 'direct' ? 'direct' : 'link';
+            $customPassword = null;
+            if ($resetMode === 'direct') {
+                $customPassword = (string)($_POST['new_password'] ?? '');
+                $confirmation = (string)($_POST['confirm_password'] ?? '');
+                if ($customPassword !== $confirmation) {
+                    sendJson(['success' => false, 'message' => 'Password and confirmation do not match.']);
+                }
+            }
+            $res = $staffService->resetPassword($institution_id, $staffId, $userEmail, $institution, $customPassword);
             sendJson($res);
             break;
 

@@ -9,25 +9,40 @@ require_once('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
 require_once('../../includes/app_context.php');
 require_once('../../includes/RoleService.php');
+require_once('../../includes/DesignationService.php');
 
-// ACCESS CONTROL: Only Institution Admin
-if (!in_array($_SESSION['role'] ?? '', ['super_admin', 'institution_admin'], true)) {
+// ACCESS CONTROL: Only Super Admin
+if (!in_array($_SESSION['role'] ?? '', ['super_admin'], true)) {
     header("Location: ../index.php");
     exit;
 }
 
 $institution_id = (int)($_SESSION['institution_id'] ?? 0);
 $roles = RoleService::syncAndGetRoles($conn, $institution_id);
+$staff_counts = RoleService::getRoleStaffCounts($conn, $institution_id);
 $full_modules_list = RoleService::getModuleCatalog();
-?>
-<link rel="stylesheet" href="assets/css/role_management.css">
+$designations = DesignationService::getDesignations($conn, $institution_id);
 
-<div class="container-fluid px-4 py-4 main-wrapper-refined" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+$total_roles = count($roles);
+$system_roles_count = count(array_filter($roles, fn($r) => (int)($r['is_system'] ?? 0) === 1));
+$custom_roles_count = $total_roles - $system_roles_count;
+$total_staff_assigned = array_sum($staff_counts);
+$total_designations = count($designations);
+$active_designations_count = count(array_filter($designations, fn($d) => (int)($d['is_active'] ?? 0) === 1));
+$unique_designations_count = $total_designations;
+?>
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time() ?>">
+<link rel="stylesheet" href="assets/css/role_management.css?v=<?= file_exists(__DIR__ . '/../assets/css/role_management.css') ? filemtime(__DIR__ . '/../assets/css/role_management.css') : time() ?>">
+
+<div class="sa-module-page" data-csrf-token="<?= htmlspecialchars((string)($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
     <?php include(__DIR__ . '/../views/settings/roles/header.php'); ?>
     <?php include(__DIR__ . '/../views/settings/roles/role_cards.php'); ?>
 </div>
 
 <?php include(__DIR__ . '/../views/settings/roles/add_role_modal.php'); ?>
 <?php include(__DIR__ . '/../views/settings/roles/edit_role_modal.php'); ?>
+<?php include(__DIR__ . '/../views/settings/roles/add_designation_modal.php'); ?>
+<?php include(__DIR__ . '/../views/settings/roles/edit_designation_modal.php'); ?>
+<?php include(__DIR__ . '/../views/settings/roles/staff_members_modal.php'); ?>
 
-<script src="assets/js/role_management.js"></script>
+<script src="assets/js/role_management.js?v=<?= file_exists(__DIR__ . '/../assets/js/role_management.js') ? filemtime(__DIR__ . '/../assets/js/role_management.js') : time() ?>"></script>

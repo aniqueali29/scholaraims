@@ -14,10 +14,7 @@ require_once('../includes/DepartmentService.php');
 require_once('../includes/SecurityHelper.php');
 
 // 1. Require Authentication
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
     header("Location: student_portal.php");
@@ -79,7 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $quiz_id = intval($_POST['quiz_id'] ?? 0);
         $deleted = $quizService->deleteQuiz($quiz_id, $user_tech_ids, $is_restricted_role);
         if ($deleted) {
-            logAdminAction($conn, $institution_id, $_SESSION['email'] ?? '', "QUIZ_DELETE", "Deleted quiz ID: $quiz_id");
+
             echo json_encode(['success' => true, 'message' => 'Quiz deleted successfully.']);
         } else {
             echo json_encode(['success' => false, 'message' => 'Failed to delete quiz or access denied.']);

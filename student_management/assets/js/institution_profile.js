@@ -29,19 +29,34 @@
         let savedTab = (location.hash && location.hash.startsWith('#tab-')) 
             ? location.hash.substring(1) 
             : (localStorage.getItem('iph_active_tab') || (document.querySelector('.iph-tab-pane.active') || {}).id || 'tab-branding');
+        if (!document.getElementById(savedTab) || !document.querySelector('.iph-tab-btn[data-tab="' + savedTab + '"]')) {
+            savedTab = (document.querySelector('.iph-tab-pane.active') || {}).id || 'tab-branding';
+        }
         switchIphTab(savedTab);
     }
 
     function toggleGatewayFields(val) {
-        ['twilio', 'aisms', 'telerivet', 'smsgate_cloud', 'smsgate_local'].forEach(function(key) {
-            const el = document.getElementById(key + '_fields');
-            if (el) el.hidden = (key !== val);
-        });
+        const isSms = document.querySelector('input[name="messaging_mode"]:checked')?.value === 'sms';
+        const twilioSms = document.getElementById('twilio_sms_fields');
+        const twilioWa = document.getElementById('twilio_wa_fields');
+        const sgCloud = document.getElementById('smsgate_cloud_fields');
+        const sgLocal = document.getElementById('smsgate_local_fields');
+
+        if (twilioSms) twilioSms.hidden = !(isSms && val === 'twilio');
+        if (twilioWa) twilioWa.hidden = isSms;
+        if (sgCloud) sgCloud.hidden = !(isSms && val === 'smsgate_cloud');
+        if (sgLocal) sgLocal.hidden = !(isSms && val === 'smsgate_local');
     }
 
-    function toggleAiSmsMode(val) {
-        const field = document.getElementById('aisms_device_field');
-        if (field) field.hidden = (val !== 'devices');
+    let lastSmsService = null;
+
+    function getSavedSmsService() {
+        if (lastSmsService) return lastSmsService;
+        const svc = document.getElementById('messaging_service');
+        if (svc) {
+            lastSmsService = svc.getAttribute('data-saved-service') || svc.value || 'twilio';
+        }
+        return lastSmsService || 'twilio';
     }
 
     function updateMessagingModeUI(radio) {
@@ -51,12 +66,67 @@
         });
         const card = radio.closest('.iph-mode-label')?.querySelector('.mode-selector-card');
         if (card) card.classList.add(isSms ? 'is-sms-active' : 'is-wa-active');
+
+        const waHint = document.getElementById('wa_gateway_hint');
+        if (waHint) {
+            waHint.classList.toggle('d-none', isSms);
+        }
+
         const svc = document.getElementById('messaging_service');
-        if (svc && svc.value === 'aisms') {
-            const smsLogic = document.getElementById('aisms_sms_logic');
-            const waLogic = document.getElementById('aisms_whatsapp_logic');
-            if (smsLogic) smsLogic.hidden = !isSms;
-            if (waLogic) waLogic.hidden = isSms;
+        if (svc) {
+            const hasAddon = svc.getAttribute('data-has-addon') === '1';
+
+            // Rebuild option tree cleanly so Chrome/Edge cannot show hidden options
+            svc.innerHTML = '';
+
+            const optTwilio = document.createElement('option');
+            optTwilio.value = 'twilio';
+            optTwilio.textContent = 'Twilio (International) - Default';
+            svc.appendChild(optTwilio);
+
+            if (isSms) {
+                if (hasAddon) {
+                    const optCloud = document.createElement('option');
+                    optCloud.value = 'smsgate_cloud';
+                    optCloud.textContent = 'SMS Gate App - Official Cloud';
+                    svc.appendChild(optCloud);
+
+                    const optLocal = document.createElement('option');
+                    optLocal.value = 'smsgate_local';
+                    optLocal.textContent = 'SMS Gate App - Trusted LAN (Optional)';
+                    svc.appendChild(optLocal);
+                } else {
+                    const optgroup = document.createElement('optgroup');
+                    optgroup.label = 'SMS Gateways - Add-on Required';
+                    optgroup.id = 'smsgate_optgroup';
+
+                    const optCloud = document.createElement('option');
+                    optCloud.value = 'smsgate_cloud';
+                    optCloud.textContent = 'SMS Gate App - Official Cloud - Premium';
+                    optCloud.disabled = true;
+                    optgroup.appendChild(optCloud);
+
+                    const optLocal = document.createElement('option');
+                    optLocal.value = 'smsgate_local';
+                    optLocal.textContent = 'SMS Gate App - Trusted LAN - Premium';
+                    optLocal.disabled = true;
+                    optgroup.appendChild(optLocal);
+
+                    svc.appendChild(optgroup);
+                }
+
+                const targetVal = getSavedSmsService();
+                if (targetVal && ['twilio', 'smsgate_cloud', 'smsgate_local'].includes(targetVal)) {
+                    svc.value = targetVal;
+                } else {
+                    svc.value = 'twilio';
+                }
+            } else {
+                // WhatsApp mode: strictly Twilio
+                svc.value = 'twilio';
+            }
+
+            toggleGatewayFields(svc.value);
         }
     }
 
@@ -65,29 +135,45 @@
         return token ? token.value : '';
     }
 
-    function sendSmtpTest() {
-        const btn = document.getElementById('smtpTestBtn');
-        const email = document.getElementById('smtpTestEmail')?.value || '';
+    function connectBrevoWebhook() {
+        const btn = document.getElementById('brevoConnectBtn');
+        const keyInput = document.getElementById('brevoApiKey');
+        const urlInput = document.getElementById('brevoPublicUrl');
+        const apiKey = (keyInput?.value || '').trim();
+        const publicUrl = (urlInput?.value || '').trim();
         if (!btn) return;
+        if (!publicUrl || !urlInput.checkValidity()) {
+            if (typeof showToast === 'function') showToast('Enter the public HTTPS URL of this portal.', 'error');
+            urlInput?.focus();
+            return;
+        }
+        if (!apiKey) {
+            if (typeof showToast === 'function') showToast('Enter your Brevo API key.', 'error');
+            keyInput?.focus();
+            return;
+        }
 
         const original = btn.innerHTML;
         btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
-
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Connecting...';
         const fd = new FormData();
-        fd.append('ajax_mail_action', 'test_smtp');
-        fd.append('test_email', email);
+        fd.append('ajax_mail_action', 'connect_brevo_webhook');
+        fd.append('brevo_api_key', apiKey);
+        fd.append('public_app_url', publicUrl);
         fd.append('csrf_token', iphCsrfToken());
 
         fetch('institution_profile.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
             .then(function(r) { return r.json(); })
             .then(function(data) {
+                if (keyInput) keyInput.value = '';
                 if (typeof showToast === 'function') {
-                    showToast(data.message || (data.success ? 'Test email sent.' : 'Test email failed.'), data.success ? 'success' : 'error');
+                    showToast(data.message || (data.success ? 'Brevo connected.' : 'Brevo connection failed.'), data.success ? 'success' : 'error');
                 }
+                if (data.success) window.location.reload();
             })
             .catch(function() {
-                if (typeof showToast === 'function') showToast('Test email request failed.', 'error');
+                if (keyInput) keyInput.value = '';
+                if (typeof showToast === 'function') showToast('Brevo connection request failed.', 'error');
             })
             .finally(function() {
                 btn.disabled = false;
@@ -140,6 +226,105 @@
             });
     }
 
+    function sendSmtpTest() {
+        const btn = document.getElementById('smtpProfileTestBtn');
+        const emailInput = document.getElementById('smtpProfileTestEmail');
+        const resultBox = document.getElementById('smtpProfileTestResult');
+        const email = (emailInput?.value || '').trim();
+        if (!btn) return;
+
+        if (!email || !emailInput.checkValidity()) {
+            if (typeof showToast === 'function') showToast('Enter a valid recipient email address.', 'error');
+            emailInput?.focus();
+            return;
+        }
+
+        const original = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending...';
+        if (resultBox) {
+            resultBox.classList.remove('d-none');
+            resultBox.textContent = 'Sending diagnostic email...';
+        }
+
+        const fd = new FormData();
+        fd.append('ajax_mail_action', 'test_smtp');
+        fd.append('test_email', email);
+        fd.append('csrf_token', iphCsrfToken());
+
+        fetch('institution_profile.php', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                const message = data.message || (data.success ? 'Diagnostic email accepted by the provider.' : 'SMTP diagnostic failed.');
+                if (resultBox) resultBox.textContent = message;
+                if (typeof showToast === 'function') showToast(message, data.success ? 'success' : 'error');
+            })
+            .catch(function() {
+                if (resultBox) resultBox.textContent = 'SMTP diagnostic request failed.';
+                if (typeof showToast === 'function') showToast('SMTP diagnostic request failed.', 'error');
+            })
+            .finally(function() {
+                btn.disabled = false;
+                btn.innerHTML = original;
+            });
+    }
+
+    function postRecipientPolicy(data, button) {
+        const original = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+        }
+        data.append('csrf_token', iphCsrfToken());
+        fetch('institution_profile.php', { method: 'POST', body: data, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function(r) { return r.json(); })
+            .then(function(result) {
+                if (typeof showToast === 'function') showToast(result.message || (result.success ? 'Recipient policy saved.' : 'Unable to save recipient policy.'), result.success ? 'success' : 'error');
+                if (result.success) window.location.reload();
+            })
+            .catch(function() {
+                if (typeof showToast === 'function') showToast('Recipient policy request failed.', 'error');
+            })
+            .finally(function() {
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = original;
+                }
+            });
+    }
+
+    function saveRecipientPolicy() {
+        const button = document.getElementById('saveRecipientPolicyBtn');
+        const phone = (document.getElementById('recipientPolicyPhone')?.value || '').trim();
+        if (!phone) {
+            if (typeof showToast === 'function') showToast('Enter a recipient phone number.', 'error');
+            return;
+        }
+        const data = new FormData();
+        data.append('ajax_sms_action', 'save_recipient_policy');
+        data.append('phone_number', phone);
+        data.append('channel', document.getElementById('recipientPolicyChannel')?.value || 'sms');
+        data.append('consent_status', document.getElementById('recipientPolicyStatus')?.value || 'granted');
+        if (document.getElementById('recipientPolicySuppress')?.checked) data.append('suppress_recipient', '1');
+        data.append('suppression_reason', (document.getElementById('recipientPolicyReason')?.value || '').trim());
+        postRecipientPolicy(data, button);
+    }
+
+    function clearRecipientSuppression(button) {
+        const run = function() {
+            const data = new FormData();
+            data.append('ajax_sms_action', 'clear_recipient_suppression');
+            data.append('phone_number', button.dataset.phone || '');
+            data.append('channel', button.dataset.channel || 'sms');
+            postRecipientPolicy(data, button);
+        };
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Clear Suppression', 'Allow this recipient to be evaluated by the normal consent policy again?', run);
+        } else {
+            if (typeof showToast === 'function') showToast('Confirmation dialog is unavailable. Reload and try again.', 'error');
+        }
+    }
+
     function updateSmsTemplateCounter(textarea) {
         const meta = textarea.closest('.iph-template-card')?.querySelector('.iph-template-meta');
         if (!meta) return;
@@ -172,13 +357,27 @@
     }
 
     function resetEmailTemplateCard(btn) {
-        const card = btn.closest('.iph-email-template-card');
+        const card = btn.closest('.iph-template-editor');
         if (!card) return;
 
         card.querySelectorAll('[data-default-value]').forEach(function(field) {
             field.value = field.dataset.defaultValue || '';
             field.dispatchEvent(new Event('input', { bubbles: true }));
         });
+
+        if (typeof showToast === 'function') {
+            showToast('Template restored to default. Save changes to apply.', 'info');
+        }
+    }
+
+    function resetSmsTemplateCard(btn) {
+        const card = btn.closest('.iph-sms-template-editor');
+        const textarea = card ? card.querySelector('.js-sms-template-counter') : null;
+        if (!textarea) return;
+
+        const defaultVal = btn.dataset.default || textarea.dataset.defaultValue || '';
+        textarea.value = defaultVal;
+        textarea.dispatchEvent(new Event('input', { bubbles: true }));
 
         if (typeof showToast === 'function') {
             showToast('Template restored to default. Save changes to apply.', 'info');
@@ -196,6 +395,7 @@
         var fd = new FormData();
         fd.append('ajax_brand_upload', type);
         fd.append(type, fileInput.files[0]);
+        fd.append('csrf_token', iphCsrfToken());
 
         fetch('institution_profile.php', { method: 'POST', body: fd })
             .then(function(r) { return r.json(); })
@@ -267,7 +467,6 @@
 
     window.switchIphTab = switchIphTab;
     window.toggleGatewayFields = toggleGatewayFields;
-    window.toggleAiSmsMode = toggleAiSmsMode;
     window.updateMessagingModeUI = updateMessagingModeUI;
     window.ipPreviewLogo = ipPreviewLogo;
     window.ipPreviewSmallLogo = ipPreviewSmallLogo;
@@ -276,110 +475,127 @@
     // Initialize tabs
     initIphTabs();
 
+    // Initialize active messaging mode options on load
+    const activeModeRadio = document.querySelector('input[name="messaging_mode"]:checked');
+    if (activeModeRadio && typeof updateMessagingModeUI === 'function') {
+        updateMessagingModeUI(activeModeRadio);
+    }
+
     function toggleSecretVisibility(target, e) {
-        const t = target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleAiSmsSecret, #toggleTelerivetKey, #toggleTurnstileSecret, .toggleSmsgatePass');
+        const t = target.closest('#toggleSmtpPass, #toggleBrevoApiKey, #toggleSmsToken, #toggleSmsWaToken, #toggleTurnstileSecret, .toggleSmsgatePass');
         if (!t) return false;
         if (e) e.preventDefault();
         const wrap = t.closest('.iph-password-wrap');
         const inp = wrap ? wrap.querySelector('input') : null;
         if (!inp) return true;
-        if (inp.classList.contains('iph-secret-input')) {
-            const visible = inp.classList.toggle('is-visible');
-            inp.style.webkitTextSecurity = visible ? 'none' : 'disc';
-            inp.style.textSecurity = visible ? 'none' : 'disc';
-            t.classList.toggle('fa-eye', !visible);
-            t.classList.toggle('fa-eye-slash', visible);
-            t.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
-            return true;
-        }
         inp.type = inp.type === 'password' ? 'text' : 'password';
-        t.classList.toggle('fa-eye');
-        t.classList.toggle('fa-eye-slash');
+        t.classList.toggle('fa-eye', inp.type === 'password');
+        t.classList.toggle('fa-eye-slash', inp.type === 'text');
         t.setAttribute('aria-label', inp.type === 'password' ? 'Show password' : 'Hide password');
         return true;
     }
 
-    // Toggle Passwords/Tokens Visibility
-    document.addEventListener('click', function(e) {
-        toggleSecretVisibility(e.target, e);
-    });
+    if (typeof $ !== 'undefined') {
+        $(document).off('.institutionProfile');
 
-    document.addEventListener('keydown', function(e) {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        const t = e.target.closest('#toggleSmtpPass, #toggleSmsToken, #toggleAiSmsSecret, #toggleTelerivetKey, #toggleTurnstileSecret, .toggleSmsgatePass');
-        if (!t) return;
-        toggleSecretVisibility(t, e);
-    });
+        // Toggle Passwords/Tokens Visibility
+        $(document).on('click.institutionProfile', function(e) {
+            toggleSecretVisibility(e.target, e);
+        });
 
-    const saveBtn = document.getElementById('ipSaveBtn');
-    if (saveBtn) {
-        saveBtn.addEventListener('click', function(){
+        $(document).on('keydown.institutionProfile', function(e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const t = e.target.closest('#toggleSmtpPass, #toggleBrevoApiKey, #toggleSmsToken, #toggleSmsWaToken, #toggleTurnstileSecret, .toggleSmsgatePass');
+            if (!t) return;
+            toggleSecretVisibility(t, e);
+        });
+
+        $(document).on('click.institutionProfile', '#ipSaveBtn', function() {
             this.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
             this.classList.add('disabled-btn');
         });
-    }
 
-    document.addEventListener('click', function(e) {
-        const tabBtn = e.target.closest('.iph-tab-btn');
-        if (tabBtn) {
-            const tabId = tabBtn.dataset.tab;
-            if (typeof switchIphTab === 'function') switchIphTab(tabId, tabBtn);
-        }
+        $(document).on('click.institutionProfile', '.iph-tab-btn', function() {
+            const tabId = this.dataset.tab;
+            if (typeof switchIphTab === 'function') switchIphTab(tabId, this);
+        });
 
-        const defaultBtn = e.target.closest('.js-email-template-default');
-        if (defaultBtn) {
+        $(document).on('click.institutionProfile', '.js-email-template-default', function(e) {
             e.preventDefault();
-            resetEmailTemplateCard(defaultBtn);
-        }
-    });
+            resetEmailTemplateCard(this);
+        });
 
-    document.getElementById('smtpTestBtn')?.addEventListener('click', sendSmtpTest);
-    document.getElementById('smsProfileTestBtn')?.addEventListener('click', sendSmsTest);
-    initSmsTemplateCounters();
+        $(document).on('click.institutionProfile', '.js-sms-template-default', function(e) {
+            e.preventDefault();
+            resetSmsTemplateCard(this);
+        });
 
-    document.getElementById('ipLogoInput')?.addEventListener('change', function() {
-        if (typeof ipPreviewLogo === 'function') ipPreviewLogo(this);
-    });
-    document.getElementById('ipLogoSmallInput')?.addEventListener('change', function() {
-        if (typeof ipPreviewSmallLogo === 'function') ipPreviewSmallLogo(this);
-    });
-    document.getElementById('ipFaviconInput')?.addEventListener('change', function() {
-        if (typeof ipPreviewFavicon === 'function') ipPreviewFavicon(this);
-    });
+        $(document).on('click.institutionProfile', '#brevoConnectBtn', connectBrevoWebhook);
+        $(document).on('click.institutionProfile', '#smtpProfileTestBtn', sendSmtpTest);
+        $(document).on('click.institutionProfile', '#smsProfileTestBtn', sendSmsTest);
+        $(document).on('click.institutionProfile', '#saveRecipientPolicyBtn', saveRecipientPolicy);
+        $(document).on('click.institutionProfile', '.js-clear-recipient-suppression', function() { clearRecipientSuppression(this); });
 
-    document.getElementById('btnStaffManagement')?.addEventListener('click', function() {
-        if (typeof loadModule === 'function') loadModule('settings/staff_management.php');
-    });
-    document.getElementById('btnSetup2fa')?.addEventListener('click', function() {
-        window.location.href = '../auth/setup_2fa.php';
-    });
+        $(document).on('change.institutionProfile', '#ipLogoInput', function() {
+            if (typeof ipPreviewLogo === 'function') ipPreviewLogo(this);
+        });
 
-    document.getElementById('currencyPresetSelect')?.addEventListener('change', function() {
-        const sym = this.value;
-        const opt = this.options[this.selectedIndex];
-        if (opt) {
-            const code = opt.getAttribute('data-code') || '';
-            const name = opt.getAttribute('data-name') || '';
-            const symInput = document.getElementById('curr_sym');
-            const codeInput = document.getElementById('curr_code');
-            const nameInput = document.getElementById('curr_name');
-            if (symInput) symInput.value = sym;
-            if (codeInput) codeInput.value = code;
-            if (nameInput) nameInput.value = name;
-        }
-    });
+        $(document).on('change.institutionProfile', '#ipLogoSmallInput', function() {
+            if (typeof ipPreviewSmallLogo === 'function') ipPreviewSmallLogo(this);
+        });
 
-    document.querySelectorAll('input[name="messaging_mode"]').forEach(function(el) {
-        el.addEventListener('change', function() {
+        $(document).on('change.institutionProfile', '#ipFaviconInput', function() {
+            if (typeof ipPreviewFavicon === 'function') ipPreviewFavicon(this);
+        });
+
+        $(document).on('click.institutionProfile', '#btnStaffManagement', function() {
+            if (typeof loadModule === 'function') loadModule('settings/staff_management.php');
+        });
+
+        $(document).on('click.institutionProfile', '#btnSetup2fa', function() {
+            window.location.href = '../auth/setup_2fa.php';
+        });
+
+        $(document).on('change.institutionProfile', '#currencyPresetSelect', function() {
+            const sym = this.value;
+            const opt = this.options[this.selectedIndex];
+            if (opt) {
+                const code = opt.getAttribute('data-code') || '';
+                const name = opt.getAttribute('data-name') || '';
+                const symInput = document.getElementById('curr_sym');
+                const codeInput = document.getElementById('curr_code');
+                const nameInput = document.getElementById('curr_name');
+                if (symInput) symInput.value = sym;
+                if (codeInput) codeInput.value = code;
+                if (nameInput) nameInput.value = name;
+            }
+        });
+
+        $(document).on('change.institutionProfile', 'input[name="messaging_mode"]', function() {
             if (typeof updateMessagingModeUI === 'function') updateMessagingModeUI(this);
         });
-    });
 
-    document.getElementById('messaging_service')?.addEventListener('change', function() {
-        if (typeof toggleGatewayFields === 'function') toggleGatewayFields(this.value);
-    });
+        $(document).on('change.institutionProfile', '#messaging_service', function() {
+            const isSms = document.querySelector('input[name="messaging_mode"]:checked')?.value === 'sms';
+            if (isSms) {
+                lastSmsService = this.value;
+                this.setAttribute('data-saved-service', this.value);
+            }
+            if (typeof toggleGatewayFields === 'function') toggleGatewayFields(this.value);
+        });
 
-    document.querySelector('select[name="aisms_mode"]')?.addEventListener('change', function() {
-        if (typeof toggleAiSmsMode === 'function') toggleAiSmsMode(this.value);
-    });
+        // Academic Risk Policy: Auto-check custom radio when input is focused
+        $(document).on('focusin.institutionProfile', function(e) {
+            if (!e.target) return;
+            if (e.target.id === 'custom_min_average' || e.target.id === 'custom_min_average_card') {
+                const radio = document.getElementById(e.target.id === 'custom_min_average_card' ? 'avg_source_custom_card' : 'avg_source_custom');
+                if (radio) radio.checked = true;
+            } else if (e.target.id === 'custom_min_attendance' || e.target.id === 'custom_min_attendance_card') {
+                const radio = document.getElementById(e.target.id === 'custom_min_attendance_card' ? 'att_source_custom_card' : 'att_source_custom');
+                if (radio) radio.checked = true;
+            }
+        });
+    }
+
+    initSmsTemplateCounters();
 })();

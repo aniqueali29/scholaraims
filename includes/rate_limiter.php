@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/security.php';
 /**
  * Rate Limiting Implementation
  * Prevents abuse through request throttling
@@ -12,7 +13,7 @@
  * @return bool True if within limit, false if exceeded
  */
 function checkRateLimit($action, $limit = 10, $window = 60) {
-    $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    $ip = getUserIP();
     $key = "rate_limit_{$action}_{$ip}";
     
     // Use APCu if available for better performance
@@ -110,7 +111,7 @@ function checkRateLimitSession($action, $limit, $window) {
  * @return int Remaining requests
  */
 function getRemainingRequests($action, $limit = 10) {
-    $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    $ip = getUserIP();
     $key = "rate_limit_{$action}_{$ip}";
     
     if (function_exists('apcu_fetch')) {
@@ -131,7 +132,7 @@ function getRemainingRequests($action, $limit = 10) {
  * @return bool Success
  */
 function resetRateLimit($action, $ip = null) {
-    $ip = $ip ?? ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $ip = $ip ?? getUserIP();
     $key = "rate_limit_{$action}_{$ip}";
     
     if (function_exists('apcu_delete')) {

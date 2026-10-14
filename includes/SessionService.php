@@ -18,7 +18,7 @@ class SessionService {
      * Verify if the given user role is an authorized administrator.
      */
     public static function isAdminRole(string $role): bool {
-        return in_array($role, ['admin', 'super_admin', 'institution_admin'], true);
+        return in_array($role, ['admin', 'super_admin'], true);
     }
 
     /**
@@ -29,7 +29,13 @@ class SessionService {
 
         $sessions = [];
         $stmt = $conn->prepare(
-            "SELECT id, name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC"
+            "SELECT id, name, is_active, start_date, end_date
+             FROM academic_sessions
+             WHERE institution_id = ?
+             ORDER BY
+                COALESCE(NULLIF(start_date, '0000-00-00'), STR_TO_DATE(CONCAT(SUBSTRING(COALESCE(NULLIF(name, ''), session_name), 1, 4), '-01-01'), '%Y-%m-%d')) ASC,
+                COALESCE(NULLIF(name, ''), session_name) ASC,
+                id ASC"
         );
         if ($stmt) {
             $stmt->bind_param("i", $institutionId);
@@ -297,26 +303,27 @@ class SessionService {
         $chk->close();
 
         $otp = random_int(100000, 999999);
-        $_SESSION['delete_session_otp'] = [
+        $otpState = [
             'code'              => $otp,
             'target_session_id' => $sessionId,
             'expires'           => time() + 300,
             'attempts'          => 0
         ];
 
-        $emailSent = false;
+        $delivery = ['accepted' => false];
         try {
-            $emailSent = EmailService::sendSessionDeleteOTP($userEmail, $otp);
+            $delivery = EmailService::sendSessionDeleteOTPResult($userEmail, $otp, $institutionId);
         } catch (Throwable $e) {
             error_log("Session OTP Send Error: " . $e->getMessage());
         }
 
-        if ($emailSent) {
+        if (!empty($delivery['accepted'])) {
+            $_SESSION['delete_session_otp'] = $otpState;
             return ['success' => true, 'message' => 'OTP sent to ' . $userEmail];
         } elseif (EnvLoader::allowsDebugOtp()) {
+            $_SESSION['delete_session_otp'] = $otpState;
             return ['success' => true, 'message' => 'OTP sent (Simulated)', 'debug_otp' => $otp];
         } else {
-            unset($_SESSION['delete_session_otp']);
             return ['success' => false, 'message' => 'Could not send OTP. Please contact support.', 'code' => 500];
         }
     }
@@ -465,5 +472,20 @@ class SessionService {
             $stmt->close();
         }
         return 0;
+    }
+
+    /**
+     * Check if a session ID exists and belongs to the given institution.
+     */
+    public static function isValidSession(mysqli $conn, int $institutionId, int $sessionId): bool {
+        if ($sessionId <= 0 || $institutionId <= 0) return false;
+        $stmt = $conn->prepare("SELECT id FROM academic_sessions WHERE institution_id = ? AND id = ? LIMIT 1");
+        if (!$stmt) return false;
+        $stmt->bind_param("ii", $institutionId, $sessionId);
+        $stmt->execute();
+        $res = $stmt->get_result();
+        $valid = ($res && $res->fetch_assoc() !== null);
+        $stmt->close();
+        return $valid;
     }
 }

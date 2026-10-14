@@ -7,7 +7,8 @@
   
   <!-- Global UI Vendors (SPA Optimized) -->
   <script src="assets/vendors/select2/select2.min.js" nonce="<?php echo CSP_NONCE; ?>"></script>
-  <script src="assets/js/app_navigation.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/app_urls.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/app_navigation.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/app_navigation.js') ? filemtime(__DIR__ . '/../../assets/js/app_navigation.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script nonce="<?php echo CSP_NONCE; ?>">
     window.appRouterConfig = {
       initialModule: '<?php echo isset($_GET['module']) ? htmlspecialchars($_GET['module']) : 'dashboard_home.php'; ?>',
@@ -15,8 +16,13 @@
     };
     window.currentCsrfToken = '<?php echo $_SESSION['csrf_token']; ?>';
   </script>
-  <script src="assets/js/app_router.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
-  <?php if (in_array($_SESSION['role'] ?? '', ['institution_admin', 'super_admin'], true)): ?>
+  <script src="assets/js/app_router.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/app_router.js') ? filemtime(__DIR__ . '/../../assets/js/app_router.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/admission_form_vouchers.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/provisional_admission.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/provisional_admission.js') ? filemtime(__DIR__ . '/../../assets/js/provisional_admission.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <!-- Local Driver.js & Interactive Finance Guided Tour -->
+  <script src="assets/vendors/driverjs/driver.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/finance_tour.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <?php if (in_array($_SESSION['role'] ?? '', ['super_admin'], true)): ?>
   <script nonce="<?php echo CSP_NONCE; ?>">
     document.addEventListener('DOMContentLoaded', function () {
       const now = new Date();
@@ -36,15 +42,6 @@
     });
   </script>
   <?php endif; ?>
-
-  <script nonce="<?php echo CSP_NONCE; ?>">
-    window.smsWorkerConfig = {
-      autoSend: <?php echo (int) $auto_send_sms; ?>,
-      batchSize: <?php echo intval($gas_settings['sms_batch_size'] ?? 10); ?>,
-      batchDelay: <?php echo intval($gas_settings['sms_batch_delay'] ?? 1500); ?>
-    };
-  </script>
-  <script src="assets/js/app_sms_worker.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
   <script nonce="<?php echo CSP_NONCE; ?>">
     // Handle Welcome Token
@@ -95,13 +92,17 @@
 
   <script src="assets/js/app_command_palette.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
-  <!-- Global Compose SMS Modal -->
-  <?php include __DIR__ . '/modals/compose_messenger.php'; ?>
-
-  <script src="assets/js/app_messenger.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <?php if (checkPermission('announcements')): ?>
+    <!-- Global communication composer -->
+    <?php include __DIR__ . '/modals/compose_messenger.php'; ?>
+    <script src="assets/js/app_messenger.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <?php endif; ?>
 
   <!-- Global Session Manager Modal (Shared Component) -->
   <?php include __DIR__ . '/../../../includes/layout/session_manager.php'; ?>
+
+  <?php include __DIR__ . '/../shared/announcement_popup.php'; ?>
+  <script src="assets/js/announcement_popup.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
   <!-- Global Toast Notifications -->
   <?php include __DIR__ . '/../../../includes/toast_notifications.php'; ?>

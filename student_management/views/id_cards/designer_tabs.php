@@ -39,23 +39,83 @@
                 <div class="row g-3 mb-4">
                     <div class="col-md-6">
                         <label class="id-label">Top Banner Title</label>
-                        <input type="text" name="card_title" class="id-input" value="<?= htmlspecialchars($config['card_title']) ?>" placeholder="e.g. STUDENT ID CARD">
+                        <input type="text" name="card_title" class="id-input" value="<?= htmlspecialchars($config['card_title'] ?? 'STUDENT ID CARD') ?>" placeholder="e.g. STUDENT ID CARD">
                     </div>
                     <div class="col-md-6">
-                        <label class="id-label">Validity Label</label>
-                        <input type="text" name="validity_label" class="id-input" value="<?= htmlspecialchars($config['validity_label']) ?>" placeholder="e.g. Valid Thru">
+                        <label class="id-label">Roll Number Label</label>
+                        <input type="text" name="roll_label" class="id-input" value="<?= htmlspecialchars($config['roll_label'] ?? 'Roll No.') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Father Name Label</label>
+                        <input type="text" name="father_label" class="id-input" value="<?= htmlspecialchars($config['father_label'] ?? 'Father Name') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Program Group Label</label>
+                        <input type="text" name="program_group_label" class="id-input" value="<?= htmlspecialchars($config['program_group_label'] ?? 'Program Group') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Technology Label</label>
+                        <input type="text" name="technology_label" class="id-input" value="<?= htmlspecialchars($config['technology_label'] ?? 'Technology') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Session Label</label>
+                        <input type="text" name="session_label" class="id-input" value="<?= htmlspecialchars($config['session_label'] ?? 'Session') ?>">
                     </div>
                     <div class="col-md-12">
                         <label class="id-label">Front Footer Notice / Return Instruction</label>
-                        <input type="text" name="footer_text" class="id-input" value="<?= htmlspecialchars($config['footer_text']) ?>" placeholder="e.g. If found, please return to institution.">
+                        <input type="text" name="footer_text" class="id-input" value="<?= htmlspecialchars($config['footer_text'] ?? 'If found, please return to the institution.') ?>" placeholder="e.g. If found, please return to institution.">
                     </div>
                 </div>
 
-                <div class="id-section-title"><i class="ti ti-notes"></i> Back Side Terms & Notice</div>
+                <div class="id-section-title"><i class="ti ti-list-details"></i> Back Important Details</div>
                 <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="id-label">Details Heading</label>
+                        <input type="text" name="back_details_heading" class="id-input" value="<?= htmlspecialchars($config['back_details_heading'] ?? 'IMPORTANT Details') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Issue Date Label</label>
+                        <input type="text" name="issue_date_label" class="id-input" value="<?= htmlspecialchars($config['issue_date_label'] ?? 'Date Issue') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Valid Until Label</label>
+                        <input type="text" name="validity_label" class="id-input" value="<?= htmlspecialchars($config['validity_label'] ?? 'Valid up to') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Address Label</label>
+                        <input type="text" name="address_label" class="id-input" value="<?= htmlspecialchars($config['address_label'] ?? 'Address') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Student Phone Label</label>
+                        <input type="text" name="student_phone_label" class="id-input" value="<?= htmlspecialchars($config['student_phone_label'] ?? 'Phone Cell') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Parent Phone Label</label>
+                        <input type="text" name="parent_phone_label" class="id-input" value="<?= htmlspecialchars($config['parent_phone_label'] ?? 'Parent Cell') ?>">
+                    </div>
+                    <div class="col-md-12">
+                        <label class="id-label">Terms Heading</label>
+                        <input type="text" name="terms_heading" class="id-input" value="<?= htmlspecialchars($config['terms_heading'] ?? 'Instructions / Terms') ?>">
+                    </div>
                     <div class="col-md-12">
                         <label class="id-label">Instructions / Terms (Back Side)</label>
-                        <textarea name="back_terms" class="id-input" rows="4" placeholder="Enter terms of use or instructions..."><?= htmlspecialchars($config['back_terms']) ?></textarea>
+                        <textarea name="back_terms" class="id-input" rows="3" placeholder="Enter terms of use or instructions..."><?= htmlspecialchars($config['back_terms'] ?? "1. This card is non-transferable.\n2. Loss must be reported immediately.") ?></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Website Label</label>
+                        <input type="text" name="website_label" class="id-input" value="<?= htmlspecialchars($config['website_label'] ?? 'Website Link') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">Website Value</label>
+                        <input type="text" name="website_text" class="id-input" value="<?= htmlspecialchars(($config['website_text'] ?? '') !== '' ? $config['website_text'] : ($institution['website'] ?? '')) ?>" placeholder="www.example.edu.pk">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">College Number Label</label>
+                        <input type="text" name="college_no_label" class="id-input" value="<?= htmlspecialchars($config['college_no_label'] ?? 'College No') ?>">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-label">College Number Value</label>
+                        <input type="text" name="college_no_text" class="id-input" value="<?= htmlspecialchars(($config['college_no_text'] ?? '') !== '' ? $config['college_no_text'] : ($institution['phone'] ?? '')) ?>" placeholder="0300 0000000">
                     </div>
                     <div class="col-md-12">
                         <label class="id-label">Back Side Footer Notice</label>
@@ -220,6 +280,44 @@
                             <option value="small" <?= ($config['logo_style'] ?? 'normal') === 'small' ? 'selected' : '' ?>>Compact / Icon Logo</option>
                         </select>
                     </div>
+                    <div class="col-md-12 mt-3">
+                        <label class="id-toggle-card">
+                            <div class="id-toggle-meta">
+                                <span class="id-toggle-title">Front Logo Watermark</span>
+                                <span class="id-toggle-desc">Show the institution logo behind student details</span>
+                            </div>
+                            <input type="checkbox" name="show_watermark" <?= ($config['show_watermark'] ?? 1) ? 'checked' : '' ?>>
+                        </label>
+                    </div>
+                    <div class="col-md-6 mt-3">
+                        <label class="id-label d-flex justify-content-between align-items-center mb-1">
+                            <span>Watermark Size</span>
+                            <span id="watermarkSizeVal" class="badge bg-primary-subtle text-primary fw-bold px-2 py-0.5 rounded-pill"><?= (int)($config['watermark_size'] ?? 145) ?>px</span>
+                        </label>
+                        <input type="range" name="watermark_size" class="form-range mt-1" min="80" max="220" step="5" value="<?= (int)($config['watermark_size'] ?? 145) ?>">
+                    </div>
+                    <div class="col-md-6 mt-3">
+                        <label class="id-label d-flex justify-content-between align-items-center mb-1">
+                            <span>Watermark Opacity</span>
+                            <span id="watermarkOpacityVal" class="badge bg-primary-subtle text-primary fw-bold px-2 py-0.5 rounded-pill"><?= (int)($config['watermark_opacity'] ?? 12) ?>%</span>
+                        </label>
+                        <input type="range" name="watermark_opacity" class="form-range mt-1" min="1" max="20" step="1" value="<?= (int)($config['watermark_opacity'] ?? 12) ?>">
+                    </div>
+                    <div class="col-md-6 mt-3">
+                        <label class="id-label d-flex justify-content-between align-items-center mb-1">
+                            <span>Complete Card Width</span>
+                            <span id="cardWidthVal" class="badge bg-primary-subtle text-primary fw-bold px-2 py-0.5 rounded-pill"><?= (int)($config['card_width'] ?? 480) ?>px</span>
+                        </label>
+                        <input type="range" name="card_width" class="form-range mt-1" min="440" max="600" step="2" value="<?= (int)($config['card_width'] ?? 480) ?>">
+                    </div>
+                    <div class="col-md-6 mt-3">
+                        <label class="id-label d-flex justify-content-between align-items-center mb-1">
+                            <span>Complete Card Height</span>
+                            <span id="cardHeightVal" class="badge bg-primary-subtle text-primary fw-bold px-2 py-0.5 rounded-pill"><?= (int)($config['card_height'] ?? 358) ?>px</span>
+                        </label>
+                        <input type="range" name="card_height" class="form-range mt-1" min="320" max="480" step="2" value="<?= (int)($config['card_height'] ?? 358) ?>">
+                    </div>
+                    <div class="col-12"><div class="form-text text-muted small">Default size: 480 × 358px. The height includes approximately 1 cm above the original card.</div></div>
                 </div>
             </div>
 
@@ -257,6 +355,15 @@
                     <div class="col-md-6">
                         <label class="id-toggle-card">
                             <div class="id-toggle-meta">
+                                <span class="id-toggle-title">Father Name</span>
+                                <span class="id-toggle-desc">Display father or guardian name</span>
+                            </div>
+                            <input type="checkbox" name="show_father_name" <?= ($config['show_father_name'] ?? 1) ? 'checked' : '' ?>>
+                        </label>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="id-toggle-card">
+                            <div class="id-toggle-meta">
                                 <span class="id-toggle-title">Institution Logo</span>
                                 <span class="id-toggle-desc">Show logo in header and watermark</span>
                             </div>
@@ -266,8 +373,8 @@
                     <div class="col-md-6">
                         <label class="id-toggle-card">
                             <div class="id-toggle-meta">
-                                <span class="id-toggle-title">Student Department</span>
-                                <span class="id-toggle-desc">Show faculty / department name</span>
+                                <span class="id-toggle-title">Student Program Group</span>
+                                <span class="id-toggle-desc">Show faculty / program group name</span>
                             </div>
                             <input type="checkbox" name="show_department" <?= $config['show_department'] ? 'checked' : '' ?>>
                         </label>
@@ -281,19 +388,21 @@
                             <input type="checkbox" name="show_program" <?= $config['show_program'] ? 'checked' : '' ?>>
                         </label>
                     </div>
-                </div>
-
-                <div class="id-section-title"><i class="ti ti-layout-sidebar-right"></i> Back Card Elements & Metadata</div>
-                <div class="row g-2 mb-3">
                     <div class="col-md-6">
                         <label class="id-toggle-card">
                             <div class="id-toggle-meta">
                                 <span class="id-toggle-title">Academic Session</span>
-                                <span class="id-toggle-desc">Include batch/session row</span>
+                                <span class="id-toggle-desc">Show the student's intake session</span>
                             </div>
-                            <input type="checkbox" name="show_back_session" <?= $config['show_back_session'] ? 'checked' : '' ?>>
+                            <input type="checkbox" name="show_front_session" <?= ($config['show_front_session'] ?? 1) ? 'checked' : '' ?>>
                         </label>
                     </div>
+                </div>
+
+                <div class="id-section-title"><i class="ti ti-layout-sidebar-right"></i> Back Card Details</div>
+                <div class="row g-2 mb-3">
+                    <input type="hidden" name="show_back_session" value="0">
+                    <input type="hidden" name="show_back_fees" value="0">
                     <div class="col-md-6">
                         <label class="id-toggle-card">
                             <div class="id-toggle-meta">
@@ -315,29 +424,29 @@
                     <div class="col-md-6">
                         <label class="id-toggle-card">
                             <div class="id-toggle-meta">
-                                <span class="id-toggle-title">Contact Phone</span>
-                                <span class="id-toggle-desc">Show emergency contact phone</span>
+                                <span class="id-toggle-title">Student Phone</span>
+                                <span class="id-toggle-desc">Show the student's cell number</span>
                             </div>
-                            <input type="checkbox" name="show_back_phone" <?= $config['show_back_phone'] ? 'checked' : '' ?>>
+                            <input type="checkbox" name="show_student_phone" <?= ($config['show_student_phone'] ?? $config['show_back_phone'] ?? 1) ? 'checked' : '' ?>>
                         </label>
                     </div>
                     <div class="col-md-6">
                         <label class="id-toggle-card">
                             <div class="id-toggle-meta">
-                                <span class="id-toggle-title">Fee Status Badge</span>
-                                <span class="id-toggle-desc">Renders fee clearance stamp</span>
+                                <span class="id-toggle-title">Parent Phone</span>
+                                <span class="id-toggle-desc">Show the parent or guardian number</span>
                             </div>
-                            <input type="checkbox" name="show_back_fees" <?= ($config['show_back_fees'] ?? 1) ? 'checked' : '' ?>>
+                            <input type="checkbox" name="show_parent_phone" <?= ($config['show_parent_phone'] ?? $config['show_back_phone'] ?? 1) ? 'checked' : '' ?>>
                         </label>
                     </div>
                     <div class="col-md-6">
                         <label class="id-label mb-1">Card Expiry Duration</label>
                         <select name="expiry_months" class="id-input">
-                            <option value="3" <?= ($config['expiry_months'] ?? 24) == 3 ? 'selected' : '' ?>>3 Months</option>
-                            <option value="6" <?= ($config['expiry_months'] ?? 24) == 6 ? 'selected' : '' ?>>6 Months</option>
-                            <option value="12" <?= ($config['expiry_months'] ?? 24) == 12 ? 'selected' : '' ?>>1 Year</option>
-                            <option value="24" <?= ($config['expiry_months'] ?? 24) == 24 ? 'selected' : '' ?>>2 Years</option>
-                            <option value="36" <?= ($config['expiry_months'] ?? 24) == 36 ? 'selected' : '' ?>>3 Years</option>
+                            <option value="3" <?= ($config['expiry_months'] ?? 12) == 3 ? 'selected' : '' ?>>3 Months</option>
+                            <option value="6" <?= ($config['expiry_months'] ?? 12) == 6 ? 'selected' : '' ?>>6 Months</option>
+                            <option value="12" <?= ($config['expiry_months'] ?? 12) == 12 ? 'selected' : '' ?>>1 Year</option>
+                            <option value="24" <?= ($config['expiry_months'] ?? 12) == 24 ? 'selected' : '' ?>>2 Years</option>
+                            <option value="36" <?= ($config['expiry_months'] ?? 12) == 36 ? 'selected' : '' ?>>3 Years</option>
                         </select>
                     </div>
                 </div>

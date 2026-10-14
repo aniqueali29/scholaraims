@@ -81,22 +81,6 @@
     border-color: var(--perf-primary-light);
 }
 
-.perf-kpi-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 4px;
-    height: 100%;
-    background: var(--perf-primary);
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-
-.perf-kpi-card:hover::before {
-    opacity: 1;
-}
-
 .perf-kpi-header {
     display: flex;
     justify-content: space-between;
@@ -630,6 +614,14 @@
     justify-content: center;
     width: 28px;
     height: 28px;
+}
+
+.cg-absolute-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    z-index: 1055;
+    background: #f1f5f9;
 }
 
 .cg-close-btn:hover {
@@ -1339,7 +1331,9 @@
     flex-direction: row !important;
     flex-wrap: nowrap !important;
     align-items: center !important;
+    justify-content: flex-end !important;
     gap: 8px !important;
+    margin-left: auto !important;
 }
 
 .kiosk-header-actions {
@@ -1371,11 +1365,6 @@
 }
 
 @media (max-width: 767.98px) {
-    .head-header {
-        font-size: 1.25rem !important;
-        white-space: normal !important;
-        word-break: break-word !important;
-    }
 
     .kiosk-header-controls {
         width: 100% !important;
@@ -1385,6 +1374,7 @@
         align-items: center !important;
         justify-content: space-between !important;
         gap: 6px !important;
+        margin-left: 0 !important;
     }
 
     .kiosk-header-controls .attendance-date-stepper {

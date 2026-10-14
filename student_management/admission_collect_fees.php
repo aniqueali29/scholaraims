@@ -1,0 +1,376 @@
+<?php
+/**
+ * Admission Collect Fees
+ * Thin admission-side collection desk for configured voucher and invoice collections.
+ */
+
+ob_start();
+require_once('../includes/security_headers.php');
+require_once('../includes/session_config.php');
+include('../connection/db_config.php');
+require_once('../includes/security.php');
+require_once('../includes/app_context.php');
+require_once('../includes/FeeService.php');
+require_once('../includes/AdmissionFormVoucherService.php');
+require_once('../includes/AdmissionTransferService.php');
+require_once('../includes/PaymentMethodService.php');
+require_once('../includes/url_helpers.php');
+
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
+
+$institution = requireInstitutionApproval($conn);
+$institution_id = (int)$institution['id'];
+$active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
+$userRole = strtolower((string)($_SESSION['role'] ?? ''));
+$can_collect = checkPermission('admission_collect_fees')
+    || checkPermission('fee_payment_collect')
+    || checkPermission('admission_lifecycle');
+if (!$can_collect) {
+    http_response_code(403);
+    die('Access Denied.');
+}
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
+try {
+    $inst_tz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
+} catch (Exception $e) {
+    $inst_tz = new DateTimeZone('Asia/Karachi');
+}
+
+$feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_tz);
+$formVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
+$transferService = new AdmissionTransferService($conn, $institution_id, $active_session_id, $inst_tz);
+$currentUserEmail = (string)($_SESSION['email'] ?? $_SESSION['username'] ?? 'system');
+$userId = (int)($_SESSION['user_id'] ?? 0);
+$paymentMethods = PaymentMethodService::all();
+$financeSettings = $feeService->getFinanceSettings();
+$allowAdmissionFormVoucherCollection = !empty($financeSettings['admission_collect_form_vouchers_enabled']);
+$allowAdmissionShiftTransferCollection = !empty($financeSettings['admission_collect_shift_transfer_enabled']);
+$allowStudentInvoiceCollection = !empty($financeSettings['admission_collect_student_invoices_enabled']);
+$canCollectStudentInvoices = $allowStudentInvoiceCollection && checkPermission('fee_payment_collect');
+$notice = $_SESSION['admission_collect_fees_notice'] ?? null;
+unset($_SESSION['admission_collect_fees_notice']);
+$lookup = null;
+$ref = trim((string)($_GET['ref'] ?? ''));
+
+function admissionCollectInvoiceType(AdmissionTransferService $transferService, array $invoice): string {
+    $invoiceId = (int)($invoice['id'] ?? 0);
+    if ($invoiceId > 0 && $transferService->getTransferTypeForInvoice($invoiceId) !== null) {
+        return 'transfer';
+    }
+
+    $title = strtolower(trim((string)($invoice['title'] ?? '')));
+    return in_array($title, ['shift transfer fee', 'technology transfer fee'], true) ? 'transfer' : 'student_invoice';
+}
+
+function admissionCollectInvoiceDeniedMessage(string $type, bool $shiftTransferEnabled, bool $studentInvoiceEnabled, bool $canCollectStudentInvoices): string {
+    if ($type === 'transfer' && !$shiftTransferEnabled) {
+        return 'Transfer challan collection is disabled for the Admission desk in Finance Settings.';
+    }
+    if (!$studentInvoiceEnabled) {
+        return 'Student invoice collection is disabled for the Admission desk in Finance Settings.';
+    }
+    if (!$canCollectStudentInvoices) {
+        return 'You do not have permission to collect student invoice payments.';
+    }
+    return 'This invoice cannot be collected from the Admission desk.';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $tokenOk = !empty($_POST['csrf_token']) && hash_equals($_SESSION['csrf_token'], (string)$_POST['csrf_token']);
+    if (!$tokenOk) {
+        $notice = ['status' => 'error', 'message' => 'Invalid security token. Please refresh and try again.'];
+    } else {
+        $action = trim((string)($_POST['action'] ?? ''));
+        $ref = trim((string)($_POST['ref'] ?? $ref));
+        if ($action === 'collect_invoice') {
+            $invoiceId = (int)($_POST['invoice_id'] ?? 0);
+            $invoiceLookup = $feeService->findInvoiceByRef((string)$invoiceId, true);
+            $invoice = ($invoiceLookup['status'] ?? '') === 'success' ? ($invoiceLookup['invoice'] ?? []) : [];
+            $invoiceType = $invoice ? admissionCollectInvoiceType($transferService, $invoice) : 'student_invoice';
+            $invoiceCollectionAllowed = $invoiceType === 'transfer'
+                ? $allowAdmissionShiftTransferCollection
+                : $canCollectStudentInvoices;
+            if (!$invoice || !$invoiceCollectionAllowed) {
+                $notice = [
+                    'status' => 'error',
+                    'message' => $invoice
+                        ? admissionCollectInvoiceDeniedMessage($invoiceType, $allowAdmissionShiftTransferCollection, $allowStudentInvoiceCollection, $canCollectStudentInvoices)
+                        : 'Challan not found. Please check the reference and try again.',
+                ];
+            } else {
+                $notice = $feeService->recordPayment(
+                    $invoiceId,
+                    round((float)($_POST['amount'] ?? 0), 2),
+                    (string)($_POST['method'] ?? 'cash'),
+                    $userId,
+                    $currentUserEmail,
+                    $institution,
+                    null,
+                    $_POST['payment_notes'] ?? null
+                );
+            }
+        } elseif ($action === 'collect_admission_form_voucher') {
+            $notice = $allowAdmissionFormVoucherCollection
+                ? $formVoucherService->collectByRef($ref, $currentUserEmail, (string)($_POST['method'] ?? 'cash'), $_POST['payment_notes'] ?? null)
+                : ['status' => 'error', 'message' => 'Admission form voucher collection is disabled for the Admission desk in Finance Settings.'];
+        }
+    }
+    $_SESSION['admission_collect_fees_notice'] = $notice;
+    $redirect = 'admission_collect_fees.php' . ($ref !== '' ? '?ref=' . rawurlencode($ref) : '');
+    header('Location: ' . $redirect);
+    exit;
+}
+
+if ($ref !== '') {
+    $invoiceLookup = $feeService->findInvoiceByRef($ref, true);
+    if (($invoiceLookup['status'] ?? '') === 'success') {
+        $invoice = $invoiceLookup['invoice'];
+        $invoiceType = admissionCollectInvoiceType($transferService, $invoice);
+        $invoiceCollectionAllowed = $invoiceType === 'transfer'
+            ? $allowAdmissionShiftTransferCollection
+            : $canCollectStudentInvoices;
+        if ($invoiceCollectionAllowed) {
+            $lookup = ['type' => 'invoice', 'data' => $invoice];
+        } elseif (!$notice) {
+            $notice = ['status' => 'error', 'message' => admissionCollectInvoiceDeniedMessage($invoiceType, $allowAdmissionShiftTransferCollection, $allowStudentInvoiceCollection, $canCollectStudentInvoices)];
+        }
+    } else {
+        if ($allowAdmissionFormVoucherCollection) {
+            $voucherLookup = $formVoucherService->findByRef($ref);
+            if (($voucherLookup['status'] ?? '') === 'success') {
+                $lookup = ['type' => 'admission_form_voucher', 'data' => $voucherLookup['voucher']];
+            } elseif (!$notice) {
+                $notice = $invoiceLookup['message'] !== 'Voucher not found. Please check the ID and try again.'
+                    ? $invoiceLookup
+                    : $voucherLookup;
+            }
+        } elseif (!$notice) {
+            $notice = ['status' => 'error', 'message' => 'Admission form voucher collection is disabled for the Admission desk in Finance Settings.'];
+        }
+    }
+}
+
+if (!defined('CSP_NONCE')) {
+    define('CSP_NONCE', $_SESSION['csp_nonce'] ?? '');
+}
+
+if (empty($_GET['ajax'])):
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Collect Fees - ScholarAIMS</title>
+    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
+    <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/ui_components.css?v=<?php echo getAssetVersion(); ?>">
+</head>
+<body>
+<?php include('../includes/layout/nav.php'); ?>
+<?php endif; ?>
+
+<div class="sa-module-page finance-container">
+    <div class="d-md-flex align-items-center justify-content-between gap-3 mb-4">
+        <div>
+            <h4 class="fw-bold mb-1 text-dark d-flex align-items-center gap-2">
+                <i class="fas fa-cash-register text-primary"></i>
+                <span>Collect Fees</span>
+            </h4>
+            <div class="text-muted small">Collect configured admission intake, transfer, and student invoice payments from one admission desk.</div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mt-md-0">
+            <a href="admission_form_vouchers.php" data-module="admission_form_vouchers.php" class="btn btn-outline-primary rounded-pill px-4">
+                <i class="fas fa-clipboard-list me-1"></i> Admission Intake
+            </a>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-4 mb-4">
+        <div class="card-body p-4">
+            <form method="get" action="admission_collect_fees.php" class="row g-3 align-items-end">
+                <div class="col-md-9">
+                    <label class="form-label small fw-bold text-muted">Voucher / Challan Reference</label>
+                    <input type="text" name="ref" class="form-control rounded-pill" value="<?php echo htmlspecialchars($ref, ENT_QUOTES, 'UTF-8'); ?>" placeholder="AF-00013, challan number, or invoice ID" required>
+                </div>
+                <div class="col-md-3 d-grid">
+                    <button type="submit" class="btn btn-primary rounded-pill fw-semibold">
+                        <i class="fas fa-search me-1"></i> Find Fee
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <?php if ($lookup && $lookup['type'] === 'invoice'): ?>
+        <?php
+            $inv = $lookup['data'];
+            $invoiceStatus = strtolower((string)($inv['status'] ?? ''));
+            $outstanding = max(0.0, (float)$inv['total_amount'] - (float)$inv['paid_amount']);
+            $printUrl = !empty($inv['token']) ? getAppBaseUrl() . 'print-challan?token=' . rawurlencode((string)$inv['token']) : '';
+            $invoiceBadgeClass = $invoiceStatus === 'paid' ? 'text-bg-success' : ($invoiceStatus === 'partial' ? 'text-bg-warning' : 'text-bg-danger');
+        ?>
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-body p-4">
+                <div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+                    <div>
+                        <div class="small text-muted fw-bold text-uppercase">Student Invoice</div>
+                        <h5 class="fw-bold mb-1"><?php echo htmlspecialchars((string)$inv['student_name'], ENT_QUOTES, 'UTF-8'); ?></h5>
+                        <div class="text-muted small">
+                            <?php echo htmlspecialchars((string)$inv['roll_no'], ENT_QUOTES, 'UTF-8'); ?>
+                            &bull; <?php echo htmlspecialchars((string)$inv['title'], ENT_QUOTES, 'UTF-8'); ?>
+                            &bull; <?php echo htmlspecialchars((string)$inv['consumer_number'], ENT_QUOTES, 'UTF-8'); ?>
+                            <span class="badge rounded-pill <?php echo $invoiceBadgeClass; ?> ms-2 align-middle">
+                                <?php echo strtoupper(htmlspecialchars($invoiceStatus, ENT_QUOTES, 'UTF-8')); ?>
+                            </span>
+                        </div>
+                    </div>
+                    <?php if ($printUrl !== ''): ?>
+                        <a class="btn btn-outline-secondary rounded-pill px-4 align-self-start" href="<?php echo htmlspecialchars($printUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">
+                            <i class="fas fa-print me-1"></i> Print Voucher
+                        </a>
+                    <?php endif; ?>
+                </div>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Total</div><div class="fw-bold"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)$inv['total_amount'], 2); ?></div></div></div>
+                    <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Paid</div><div class="fw-bold text-success"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format((float)$inv['paid_amount'], 2); ?></div></div></div>
+                    <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Outstanding</div><div class="fw-bold text-danger"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($outstanding, 2); ?></div></div></div>
+                </div>
+                <?php if ($outstanding > 0): ?>
+                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="action" value="collect_invoice">
+                        <input type="hidden" name="invoice_id" value="<?php echo (int)$inv['id']; ?>">
+                        <input type="hidden" name="ref" value="<?php echo htmlspecialchars($ref, ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Amount</label>
+                            <input type="number" name="amount" class="form-control rounded-pill" value="<?php echo htmlspecialchars(number_format($outstanding, 2, '.', ''), ENT_QUOTES, 'UTF-8'); ?>" min="0.01" max="<?php echo htmlspecialchars(number_format($outstanding, 2, '.', ''), ENT_QUOTES, 'UTF-8'); ?>" step="0.01" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Method</label>
+                            <select name="method" class="form-select rounded-pill">
+                                <?php foreach ($paymentMethods as $methodKey => $methodMeta): ?>
+                                    <option value="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Payment Remarks <span class="fw-normal">(optional)</span></label>
+                            <textarea name="payment_notes" class="form-control" rows="2" maxlength="500" placeholder="Example: Received against transfer request"></textarea>
+                        </div>
+                        <div class="col-md-4 d-grid ms-auto">
+                            <button class="btn btn-success rounded-pill fw-semibold" type="submit">
+                                <i class="fas fa-check-circle me-1"></i> Collect Payment
+                            </button>
+                        </div>
+                    </form>
+                <?php else: ?>
+                    <div class="p-3 rounded-4 bg-light border text-success fw-semibold">This invoice is fully paid.</div>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php elseif ($lookup && $lookup['type'] === 'admission_form_voucher'): ?>
+        <?php
+            $voucher = $lookup['data'];
+            $status = strtolower((string)($voucher['status'] ?? ''));
+            $voucherTotal = (float)($voucher['amount'] ?? 0);
+            $voucherPaid = (float)($voucher['paid_amount'] ?? 0);
+            $voucherOutstanding = max(0.0, $voucherTotal - $voucherPaid);
+            $printUrl = $status !== 'cancelled' && !empty($voucher['token'])
+                ? getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$voucher['token'])
+                : '';
+        ?>
+        <div class="card border-0 shadow-sm rounded-4">
+            <div class="card-body p-4">
+                <div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+                    <div>
+                        <div class="small text-muted fw-bold text-uppercase">Admission Form Voucher</div>
+                        <h5 class="fw-bold mb-1"><?php echo htmlspecialchars((string)$voucher['candidate_name'], ENT_QUOTES, 'UTF-8'); ?></h5>
+                        <div class="text-muted small">
+                            <?php echo htmlspecialchars((string)$voucher['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>
+                            &bull; <?php echo htmlspecialchars((string)($voucher['father_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
+                            <span class="badge rounded-pill <?php echo $status === 'paid' ? 'text-bg-success' : ($status === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning'); ?> ms-2 align-middle">
+                                <?php echo strtoupper(htmlspecialchars($status, ENT_QUOTES, 'UTF-8')); ?>
+                            </span>
+                        </div>
+                    </div>
+                    <?php if ($printUrl !== ''): ?>
+                        <a class="btn btn-outline-secondary rounded-pill px-4 align-self-start" href="<?php echo htmlspecialchars($printUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">
+                            <i class="fas fa-print me-1"></i> Print Voucher
+                        </a>
+                    <?php endif; ?>
+                </div>
+                <div class="row g-3 mb-4">
+                    <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Total</div><div class="fw-bold"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($voucherTotal, 2); ?></div></div></div>
+                    <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Paid</div><div class="fw-bold text-success"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($voucherPaid, 2); ?></div></div></div>
+                    <div class="col-md-4"><div class="p-3 rounded-4 bg-light border"><div class="small text-muted">Outstanding</div><div class="fw-bold text-danger"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($voucherOutstanding, 2); ?></div></div></div>
+                </div>
+                <?php if ($status === 'unpaid' && $voucherOutstanding > 0): ?>
+                    <form method="post" action="admission_collect_fees.php" class="row g-3 align-items-end">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <input type="hidden" name="action" value="collect_admission_form_voucher">
+                        <input type="hidden" name="ref" value="<?php echo htmlspecialchars((string)$voucher['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Amount</label>
+                            <input type="number" class="form-control rounded-pill" value="<?php echo htmlspecialchars(number_format($voucherOutstanding, 2, '.', ''), ENT_QUOTES, 'UTF-8'); ?>" readonly aria-readonly="true">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-muted">Method</label>
+                            <select name="method" class="form-select rounded-pill">
+                                <?php foreach ($paymentMethods as $methodKey => $methodMeta): ?>
+                                    <option value="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Payment Remarks <span class="fw-normal">(optional)</span></label>
+                            <textarea name="payment_notes" class="form-control" rows="2" maxlength="500" placeholder="Example: Form fee received at admission counter"></textarea>
+                        </div>
+                        <div class="col-md-4 d-grid ms-auto">
+                            <button class="btn btn-success rounded-pill fw-semibold" type="submit">
+                                <i class="fas fa-check-circle me-1"></i> Collect Payment
+                            </button>
+                        </div>
+                    </form>
+                <?php elseif ($status === 'cancelled'): ?>
+                    <div class="p-3 rounded-4 bg-light border text-muted fw-semibold">This voucher is cancelled and cannot be collected.</div>
+                <?php else: ?>
+                    <div class="p-3 rounded-4 bg-light border text-success fw-semibold">This voucher is fully paid.</div>
+                <?php endif; ?>
+            </div>
+        </div>
+    <?php endif; ?>
+</div>
+
+<?php if (empty($_GET['ajax'])): ?>
+<?php include('../includes/toast_notifications.php'); ?>
+<?php endif; ?>
+<?php if ($notice): ?>
+<script nonce="<?php echo CSP_NONCE; ?>">
+(function () {
+    function showAdmissionNotice() {
+        if (typeof window.showToast === 'function') {
+            window.showToast(
+                <?php echo json_encode((string)($notice['message'] ?? ''), JSON_UNESCAPED_SLASHES); ?>,
+                <?php echo json_encode(($notice['status'] ?? '') === 'success' ? 'success' : 'danger'); ?>
+            );
+        }
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', showAdmissionNotice, { once: true });
+    } else {
+        showAdmissionNotice();
+    }
+})();
+</script>
+<?php endif; ?>
+<?php if (empty($_GET['ajax'])): ?>
+</body>
+</html>
+<?php endif; ?>
+<?php ob_end_flush(); ?>

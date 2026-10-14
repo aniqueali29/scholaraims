@@ -1,60 +1,1232 @@
 /**
- * ScholarAIMS - Role & Permission Manager Stylesheet
+ * ScholarAIMS - Role & Designation Management Stylesheet
+ * Responsive, theme-harmonized styles matching ScholarAIMS Design System.
  */
 
-.role-hero-icon {
-    background: #fff7ed;
-    width: 48px;
-    height: 48px;
+:root {
+    --role-font: var(--sa-font-sans, 'Manrope', system-ui, -apple-system, sans-serif);
+    --role-primary: #4f46e5;
+    --role-primary-hover: #4338ca;
+    --role-primary-light: rgba(79, 70, 229, 0.08);
+    --role-surface: #ffffff;
+    --role-surface-muted: #f8fafc;
+    --role-border: #e2e8f0;
+    --role-border-hover: #cbd5e1;
+    --role-text-main: #0f172a;
+    --role-text-muted: #64748b;
+    --role-radius-sm: 8px;
+    --role-radius-md: 12px;
+    --role-radius-lg: 16px;
+    --role-shadow-card: 0 4px 6px -1px rgba(15, 23, 42, 0.03), 0 2px 4px -2px rgba(15, 23, 42, 0.02);
+}
+
+/* ── 1. KPI Summary Cards ───────────────────────────────────── */
+.role-kpi-card {
+    background: var(--role-surface);
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-lg);
+    box-shadow: var(--role-shadow-card);
+    position: relative;
+    overflow: hidden;
+}
+
+.role-kpi-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--role-text-muted);
+}
+
+.role-kpi-val {
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--role-text-main);
+    line-height: 1.2;
+    margin-bottom: 2px;
+}
+
+.role-kpi-val-text {
+    font-size: 1.15rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.role-kpi-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 12px;
+    font-size: 1.15rem;
+    flex-shrink: 0;
 }
 
-.role-hero-icon i {
-    font-size: 1.4rem;
+/* ── 2. Toolbar & Search ────────────────────────────────────── */
+.role-toolbar-card {
+    background: var(--role-surface);
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-lg);
+    box-shadow: var(--role-shadow-card);
 }
 
-.role-page-title,
-.head-header {
-    font-size: 1.75rem !important;
-    font-weight: 800 !important;
-    letter-spacing: -0.025em !important;
-    color: #0f172a !important;
+.role-search-box {
+    width: 100%;
+    max-width: 520px;
 }
 
-.role-perm-label {
+@media (min-width: 768px) {
+    .role-search-box {
+        min-width: 380px;
+    }
+}
+
+.role-search-box .form-control {
+    background: #f8fafc;
+    border: 1px solid var(--role-border);
+    border-radius: 50px;
+    font-size: 0.85rem;
+    color: var(--role-text-main);
+    padding: 0.5rem 1.15rem;
+    width: 100%;
+}
+
+.role-search-box .form-control:focus {
+    background: #ffffff;
+    border-color: var(--role-primary);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.role-filter-btn {
+    border: 1px solid var(--role-border);
+    background: #ffffff;
+    color: var(--role-text-muted);
+    border-radius: 50px;
+    padding: 0.35rem 0.85rem;
     font-size: 0.78rem;
-    font-weight: 700;
-    color: #64748b;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-    margin-bottom: 8px;
-    display: block;
-}
-
-.role-perm-badge {
-    white-space: normal !important;
-    text-align: left;
-    line-height: 1.35;
-    font-size: 0.72rem !important;
-    font-weight: 600 !important;
-    padding: 4px 8px !important;
-    border-radius: 6px !important;
-    background-color: #f8fafc !important;
-    border: 1px solid #e2e8f0 !important;
-    color: #334155 !important;
+    font-weight: 600;
     display: inline-flex;
     align-items: center;
-    max-width: 100%;
+}
+
+.role-filter-btn.active {
+    background: var(--role-primary);
+    border-color: var(--role-primary);
+    color: #ffffff;
+}
+
+.role-filter-btn.active .badge {
+    background: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+/* ── 3. Role & Designation Luxury Card ──────────────────────── */
+.role-card-luxury {
+    background: var(--role-surface);
+    border: 1px solid var(--role-border) !important;
+    border-radius: var(--role-radius-lg) !important;
+    box-shadow: var(--role-shadow-card) !important;
+    position: relative;
+}
+/* 
+.role-card-system {
+    border-top: 3px solid #4f46e5 !important;
+} */
+
+.role-card-custom {
+    background: linear-gradient(180deg, rgba(139, 92, 246, 0.02) 0%, #ffffff 75px) !important;
+}
+
+.role-icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--role-radius-md);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    flex-shrink: 0;
+}
+
+.role-title-text {
+    font-size: 1.12rem;
+    line-height: 1.3;
+}
+
+.role-pill-system {
+    background: rgba(79, 70, 229, 0.08) !important;
+    color: var(--role-primary) !important;
+    border: 1px solid rgba(79, 70, 229, 0.2) !important;
+    border-radius: 50px !important;
+    padding: 0.3rem 0.65rem !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+}
+
+.role-pill-custom {
+    background: rgba(124, 58, 237, 0.08) !important;
+    color: #7c3aed !important;
+    border: 1px solid rgba(124, 58, 237, 0.2) !important;
+    border-radius: 50px !important;
+    padding: 0.3rem 0.65rem !important;
+    font-size: 0.72rem !important;
+    font-weight: 600 !important;
+}
+
+/* ── 4. Specification Container ─────────────────────────────── */
+.role-meta-group {
+    background: #f8fafc;
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-md);
+    padding: 0.75rem 0.9rem;
+}
+
+.role-meta-row {
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid #edf2f7;
+}
+
+.role-meta-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--role-text-muted);
+}
+
+.role-meta-tag {
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #64748b;
+    background: #ffffff;
+    border: 1px solid var(--role-border);
+    padding: 0.1rem 0.45rem;
+    border-radius: 50px;
+}
+
+.role-meta-val {
+    font-size: 0.92rem;
+    line-height: 1.35;
     word-break: break-word;
 }
 
+.role-slug-row {
+    padding-top: 0.45rem;
+}
+
+.role-slug-code {
+    background: #ffffff;
+    border: 1px solid var(--role-border);
+    color: var(--role-primary);
+    padding: 0.15rem 0.5rem;
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* ── 5. Permissions Section ─────────────────────────────────── */
+.role-perm-section {
+    display: flex;
+    flex-direction: column;
+}
+
+.role-perm-empty {
+    background: #f8fafc;
+    border: 1px dashed var(--role-border);
+    border-radius: var(--role-radius-sm);
+    min-height: 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+
+.role-perm-kicker {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--role-text-muted);
+}
+
+.role-perm-count-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--role-text-muted);
+}
+
+.role-perm-chips-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-height: 64px;
+    align-content: flex-start;
+}
+
+.role-perm-chip {
+    background: #f1f5f9;
+    border: 1px solid var(--role-border);
+    color: #334155;
+    font-size: 0.72rem;
+    font-weight: 600;
+    border-radius: 6px;
+    padding: 3px 7px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    line-height: 1.35;
+    white-space: normal;
+    text-align: left;
+    max-width: 100%;
+}
+
+.role-perm-chip i {
+    font-size: 0.75rem;
+    flex-shrink: 0;
+}
+
+.role-perm-chip-more {
+    background: #e2e8f0;
+    color: var(--role-text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    border-radius: 6px;
+    padding: 3px 7px;
+    cursor: default;
+    display: inline-flex;
+    align-items: center;
+}
+
+.role-perm-chip-full {
+    background: rgba(5, 150, 105, 0.06);
+    border: 1px solid rgba(5, 150, 105, 0.2);
+    border-radius: var(--role-radius-md);
+    padding: 0.7rem 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+/* ── 6. Action Button (Clean, Stable, Zero Hover Effects) ─────── */
+.btn-configure-role {
+    --bs-btn-color: #334155;
+    --bs-btn-bg: #f8fafc;
+    --bs-btn-border-color: #e2e8f0;
+    background-color: #f8fafc !important;
+    border: 1px solid var(--role-border) !important;
+    color: #334155 !important;
+    font-size: 0.82rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    box-shadow: none !important;
+}
+
+.btn-configure-role:hover,
+.btn-configure-role:active,
+.btn-configure-role:focus,
+.btn-configure-role:focus-visible {
+    background-color: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #1e293b !important;
+    box-shadow: none !important;
+    outline: none !important;
+    transform: none !important;
+}
+
+.btn-configure-role i {
+    color: var(--role-primary);
+}
+
+.btn-configure-role:hover i,
+.btn-configure-role:active i,
+.btn-configure-role:focus i {
+    color: var(--role-primary) !important;
+}
+
+.btn-role-delete {
+    background-color: #ffffff !important;
+    border: 1px solid #fee2e2 !important;
+    color: #ef4444 !important;
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: none !important;
+}
+
+.btn-role-delete:hover,
+.btn-role-delete:active,
+.btn-role-delete:focus {
+    background-color: #fef2f2 !important;
+    border-color: #fca5a5 !important;
+    color: #dc2626 !important;
+}
+
+.fs-xxs {
+    font-size: 0.65rem !important;
+}
+
 .role-actions-menu {
-    border-radius: 12px;
+    border-radius: var(--role-radius-md);
 }
 
 .cursor-pointer {
     cursor: pointer;
 }
+
+/* ── 7. Responsive Breakpoints ──────────────────────────────── */
+@media (max-width: 1199.98px) {
+    .role-cards-grid .col-md-6 {
+        margin-bottom: 0.5rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .sa-page-header-main {
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+    .sa-page-title {
+        white-space: normal !important;
+        word-break: break-word !important;
+    }
+    .sa-page-title span {
+        white-space: normal !important;
+    }
+    .role-toolbar-card {
+        padding: 0.75rem 0.85rem !important;
+    }
+    .role-search-box {
+        margin-bottom: 0.65rem;
+    }
+    .role-filter-btn {
+        padding: 0.28rem 0.65rem !important;
+        font-size: 0.74rem !important;
+    }
+    .role-kpi-card {
+        padding: 0.75rem 0.85rem !important;
+        border-radius: var(--role-radius-md);
+    }
+    .role-kpi-icon {
+        width: 32px;
+        height: 32px;
+        font-size: 0.98rem;
+        border-radius: 8px;
+    }
+    .role-kpi-label {
+        font-size: 0.66rem;
+        letter-spacing: 0.02em;
+    }
+    .role-kpi-val {
+        font-size: 1.3rem;
+    }
+    .role-kpi-val-text {
+        font-size: 0.95rem;
+        white-space: normal;
+        line-height: 1.2;
+    }
+    .role-kpi-sub {
+        font-size: 0.68rem;
+        line-height: 1.25;
+    }
+    .role-title-text {
+        font-size: 1.05rem;
+    }
+    .role-icon-box {
+        width: 38px;
+        height: 38px;
+        font-size: 1.15rem;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .role-kpi-card {
+        padding: 0.65rem 0.75rem !important;
+    }
+    .role-card-luxury .card-body {
+        padding: 1.15rem 1rem !important;
+    }
+    .role-meta-group {
+        padding: 0.65rem 0.75rem;
+    }
+    .role-meta-val {
+        font-size: 0.88rem;
+    }
+    .role-slug-code {
+        font-size: 0.72rem;
+    }
+    .btn-configure-role {
+        font-size: 0.84rem;
+        padding: 0.45rem 0.75rem;
+    }
+    .btn-role-delete {
+        padding: 0.45rem 0.75rem;
+    }
+}
+
+@media (max-width: 420px) {
+    .role-kpi-card {
+        padding: 0.6rem 0.65rem !important;
+    }
+    .role-kpi-icon {
+        width: 26px;
+        height: 26px;
+        font-size: 0.85rem;
+        border-radius: 6px;
+    }
+    .role-kpi-label {
+        font-size: 0.6rem;
+        letter-spacing: 0.01em;
+    }
+    .role-kpi-val {
+        font-size: 1.15rem;
+    }
+    .role-kpi-val-text {
+        font-size: 0.85rem;
+        line-height: 1.15;
+    }
+    .role-kpi-sub {
+        font-size: 0.62rem;
+    }
+    .role-filter-btn {
+        padding: 0.22rem 0.5rem !important;
+        font-size: 0.7rem !important;
+    }
+}
+
+/* ── 8. Luxury Empty State ───────────────────────────────────── */
+.role-empty-container {
+    max-width: 620px;
+    margin: 2.5rem auto;
+}
+
+.role-empty-card {
+    background: #ffffff;
+    border: 2px dashed #cbd5e1;
+    border-radius: var(--role-radius-lg);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.03);
+}
+
+.role-empty-icon-wrap {
+    width: 72px;
+    height: 72px;
+    border-radius: 22px;
+    background: rgba(124, 58, 237, 0.08);
+    color: #7c3aed;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.2rem;
+}
+
+/* ── 9. Role & Designation Tab Navigation ───────────────────── */
+.role-tabs-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+}
+
+.role-mgmt-tabs {
+    background: #f1f5f9;
+    padding: 0.35rem;
+    border-radius: 50px;
+    display: inline-flex;
+    gap: 0.35rem;
+    border: 1px solid var(--role-border);
+}
+
+.role-mgmt-tabs .nav-item {
+    display: inline-block;
+}
+
+.role-mgmt-tab-btn {
+    border-radius: 50px !important;
+    padding: 0.5rem 1.25rem !important;
+    font-size: 0.84rem !important;
+    font-weight: 700 !important;
+    color: var(--role-text-muted) !important;
+    border: none !important;
+    background: transparent !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    box-shadow: none !important;
+    transition: all 0.2s ease-in-out !important;
+    cursor: pointer;
+}
+
+.role-mgmt-tab-btn i {
+    font-size: 0.95rem;
+    color: #64748b;
+    transition: color 0.2s ease;
+}
+
+.role-mgmt-tab-btn:hover {
+    color: var(--role-text-main) !important;
+    background: rgba(255, 255, 255, 0.6) !important;
+}
+
+.role-mgmt-tab-btn.active {
+    background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28) !important;
+}
+
+.role-mgmt-tab-btn.active i {
+    color: #ffffff !important;
+}
+
+.role-tab-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.15rem 0.55rem;
+    border-radius: 50px;
+    background: #e2e8f0;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+}
+
+.role-mgmt-tab-btn.active .role-tab-badge {
+    background: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+/* ── 10. Designation Master Toolbar & Filters ───────────────── */
+.designation-filter-btn {
+    border: 1px solid var(--role-border);
+    background: #ffffff;
+    color: var(--role-text-muted);
+    border-radius: 50px;
+    padding: 0.35rem 0.85rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    transition: all 0.15s ease-in-out;
+    cursor: pointer;
+}
+
+.designation-filter-btn .badge {
+    background: #f1f5f9;
+    color: #475569;
+    font-size: 0.72rem;
+    padding: 0.15rem 0.45rem;
+}
+
+.designation-filter-btn:hover {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: var(--role-text-main);
+}
+
+.designation-filter-btn.active {
+    background: var(--role-primary) !important;
+    border-color: var(--role-primary) !important;
+    color: #ffffff !important;
+}
+
+.designation-filter-btn.active .badge {
+    background: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+.designation-filter-btn.active i {
+    color: #ffffff !important;
+}
+
+.role-select-filter {
+    border: 1px solid var(--role-border);
+    border-radius: 50px;
+    padding: 0.35rem 1.75rem 0.35rem 0.85rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--role-text-main);
+    background-color: #ffffff;
+    max-width: 170px;
+    cursor: pointer;
+}
+
+.role-select-filter:focus {
+    border-color: var(--role-primary);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+/* ── 11. Designation Master Table ───────────────────────────── */
+.designation-table-card {
+    background: var(--role-surface);
+    border: 1px solid var(--role-border);
+    border-radius: var(--role-radius-lg);
+    box-shadow: var(--role-shadow-card);
+    overflow: hidden;
+}
+
+.designation-table {
+    margin-bottom: 0;
+}
+
+.designation-table th {
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.85rem 1.25rem;
+    border-bottom: 1px solid var(--role-border);
+}
+
+.designation-table td {
+    padding: 0.9rem 1.25rem;
+    vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 0.86rem;
+    color: var(--role-text-main);
+}
+
+.designation-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.designation-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.desig-avatar-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: rgba(79, 70, 229, 0.08);
+    color: var(--role-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.designation-title-text {
+    font-size: 0.92rem;
+    color: #0f172a;
+    line-height: 1.3;
+}
+
+.badge-role-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.7rem;
+    border-radius: 50px;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.badge-role-assigned {
+    background: rgba(79, 70, 229, 0.08);
+    color: #4f46e5;
+    border: 1px solid rgba(79, 70, 229, 0.2);
+}
+
+.badge-role-default {
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+}
+
+.badge-staff-pill {
+    background: #f8fafc;
+    color: #334155;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-radius: 50px;
+    padding: 0.25rem 0.65rem;
+    border: 1px solid #e2e8f0;
+    display: inline-flex;
+    align-items: center;
+}
+
+.badge-staff-clickable {
+    cursor: pointer;
+    transition: all 0.15s ease-in-out;
+    outline: none;
+    font-family: inherit;
+}
+
+.badge-staff-clickable:hover {
+    background: rgba(79, 70, 229, 0.08) !important;
+    color: #4f46e5 !important;
+    border-color: rgba(79, 70, 229, 0.3) !important;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(79, 70, 229, 0.1);
+}
+
+.badge-staff-clickable:active {
+    transform: translateY(0);
+}
+
+.badge-staff-disabled {
+    cursor: default;
+    user-select: none;
+}
+
+.designation-staff-table th {
+    letter-spacing: 0.03em;
+}
+
+.designation-staff-table td {
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
+}
+
+.badge-source-pill {
+    font-size: 0.72rem;
+    font-weight: 600;
+    border-radius: 50px;
+    padding: 0.25rem 0.6rem;
+    display: inline-flex;
+    align-items: center;
+}
+
+.badge-source-system {
+    background: rgba(79, 70, 229, 0.08);
+    color: #4f46e5;
+    border: 1px solid rgba(79, 70, 229, 0.2);
+}
+
+.badge-source-imported {
+    background: rgba(245, 158, 11, 0.08);
+    color: #b45309;
+    border: 1px solid rgba(245, 158, 11, 0.25);
+}
+
+.badge-source-manual {
+    background: rgba(16, 185, 129, 0.08);
+    color: #059669;
+    border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.badge-status-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border-radius: 50px;
+    padding: 0.22rem 0.65rem;
+}
+
+.badge-status-active {
+    background: rgba(16, 185, 129, 0.1);
+    color: #059669;
+    border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.badge-status-inactive {
+    background: #f1f5f9;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+}
+
+.btn-desig-action {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #64748b;
+    font-size: 0.85rem;
+    transition: all 0.15s ease;
+    cursor: pointer;
+}
+
+.btn-desig-action:hover {
+    background: #f8fafc;
+    color: var(--role-primary);
+    border-color: #cbd5e1;
+}
+
+.btn-desig-action.btn-desig-delete:hover {
+    background: #fee2e2;
+    color: #dc2626;
+    border-color: #fca5a5;
+}
+
+/* ── 9. Staff Members by Designation Modal ──────────────────── */
+.desig-staff-modal-dialog {
+    max-width: 960px;
+    margin: 1.75rem auto;
+}
+
+#designationStaffModal .modal-content {
+    border-radius: 20px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.25), 0 0 0 1px rgba(15, 23, 42, 0.05);
+    background: #ffffff;
+}
+
+.desig-modal-icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+    border: 1px solid #c7d2fe;
+    color: #4338ca;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.desig-modal-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.desig-modal-title-highlight {
+    color: #4f46e5;
+    font-weight: 800;
+}
+
+.desig-modal-header-badge {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.65rem;
+    border-radius: 50px;
+    letter-spacing: 0.02em;
+}
+
+.desig-modal-subtitle {
+    font-size: 0.78rem;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+.desig-modal-close-btn {
+    border-radius: 50%;
+    padding: 0.65rem;
+    transition: all 0.15s ease;
+}
+
+.desig-modal-toolbar {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0.75rem 1.25rem;
+}
+
+.desig-modal-search-box {
+    position: relative;
+    max-width: 380px;
+    width: 100%;
+}
+
+.desig-modal-search-box .search-icon {
+    position: absolute;
+    left: 0.95rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 0.82rem;
+    pointer-events: none;
+}
+
+.desig-modal-search-input {
+    background: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 50px !important;
+    padding: 0.45rem 1rem 0.45rem 2.35rem !important;
+    font-size: 0.82rem !important;
+    color: #0f172a !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+    transition: all 0.15s ease-in-out !important;
+}
+
+.desig-modal-search-input:focus {
+    border-color: #4f46e5 !important;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15) !important;
+    outline: none !important;
+}
+
+.desig-modal-counter-pill {
+    background: #ffffff;
+    color: #1e293b !important;
+    border: 1px solid #cbd5e1;
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.35rem 0.85rem;
+    border-radius: 50px;
+    display: inline-flex;
+    align-items: center;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.desig-staff-table-wrap {
+    max-height: calc(85vh - 230px);
+    overflow-y: auto;
+}
+
+/* Ensure modal states reliably hide even when parent framework sets .table-responsive { display: block !important } */
+#designationStaffModalLoading.d-none,
+#designationStaffModalEmpty.d-none,
+#designationStaffModalToolbar.d-none,
+#designationStaffModalTableWrap.d-none,
+.desig-staff-table-wrap.d-none {
+    display: none !important;
+}
+
+.desig-staff-table {
+    margin-bottom: 0;
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.desig-staff-table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.8rem 1.15rem;
+    border-bottom: 2px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+.desig-staff-table tbody tr {
+    border-bottom: 1px solid #f1f5f9;
+    transition: background-color 0.15s ease;
+}
+
+.desig-staff-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.desig-staff-table tbody td {
+    padding: 0.85rem 1.15rem;
+    vertical-align: middle;
+}
+
+/* Staff Avatar & Profile */
+.desig-staff-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);
+    color: #3730a3;
+    font-weight: 700;
+    font-size: 0.82rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 2px solid #ffffff;
+    box-shadow: 0 2px 4px rgba(79, 70, 229, 0.15);
+}
+
+.desig-staff-name {
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 0.875rem;
+    line-height: 1.25;
+}
+
+.desig-staff-phone {
+    font-size: 0.75rem;
+    color: #64748b;
+    margin-top: 2px;
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Contact & Credentials */
+.desig-staff-email {
+    font-weight: 600;
+    color: #334155;
+    font-size: 0.82rem;
+    display: flex;
+    align-items: center;
+}
+
+.desig-staff-username {
+    font-size: 0.72rem;
+    color: #475569;
+    margin-top: 3px;
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    padding: 1px 7px;
+    border-radius: 4px;
+    border: 1px solid #e2e8f0;
+    font-family: var(--sa-font-mono, monospace);
+    font-weight: 600;
+}
+
+/* Account Role Badges with explicit high-contrast colors */
+.desig-role-badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 0.28rem 0.7rem;
+    border-radius: 50px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.desig-role-staff {
+    background: #f0f9ff !important;
+    color: #0369a1 !important;
+    border: 1px solid #bae6fd !important;
+}
+
+.desig-role-teacher {
+    background: #ecfdf5 !important;
+    color: #047857 !important;
+    border: 1px solid #a7f3d0 !important;
+}
+
+.desig-role-accountant {
+    background: #fffbeb !important;
+    color: #b45309 !important;
+    border: 1px solid #fde68a !important;
+}
+
+.desig-role-hod {
+    background: #f5f3ff !important;
+    color: #6d28d9 !important;
+    border: 1px solid #ddd6fe !important;
+}
+
+.desig-role-coordinator {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    border: 1px solid #bfdbfe !important;
+}
+
+.desig-role-operator {
+    background: #f4f4f5 !important;
+    color: #52525b !important;
+    border: 1px solid #e4e4e7 !important;
+}
+
+.desig-role-admin {
+    background: #eef2ff !important;
+    color: #4338ca !important;
+    border: 1px solid #c7d2fe !important;
+}
+
+.desig-role-principal {
+    background: #faf5ff !important;
+    color: #7e22ce !important;
+    border: 1px solid #e9d5ff !important;
+}
+
+.desig-role-default {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+/* Department & Tech */
+.desig-dept-badge {
+    font-weight: 700;
+    color: #1e293b;
+    font-size: 0.82rem;
+}
+
+.desig-tech-chip {
+    display: inline-block;
+    background: #f8fafc;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-right: 4px;
+    margin-top: 3px;
+}
+
+/* Status Badges */
+.desig-status-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.22rem 0.65rem;
+    border-radius: 50px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.desig-status-active {
+    background: #ecfdf5 !important;
+    color: #047857 !important;
+    border: 1px solid #a7f3d0 !important;
+}
+
+.desig-status-inactive {
+    background: #fffbeb !important;
+    color: #b45309 !important;
+    border: 1px solid #fde68a !important;
+}
+
+.desig-status-left {
+    background: #f1f5f9 !important;
+    color: #475569 !important;
+    border: 1px solid #cbd5e1 !important;
+}
+
+.desig-status-blocked {
+    background: #fef2f2 !important;
+    color: #b91c1c !important;
+    border: 1px solid #fecaca !important;
+}
+
+/* Modal Footer & Buttons */
+.desig-modal-footer {
+    background: #ffffff;
+    border-top: 1px solid #f1f5f9;
+    padding: 1rem 1.5rem;
+}
+
+.desig-modal-footer-note {
+    font-size: 0.78rem;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+}
+
+.desig-modal-btn-close {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    transition: all 0.15s ease-in-out;
+}
+
+.desig-modal-btn-close:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+    border-color: #94a3b8;
+}
+

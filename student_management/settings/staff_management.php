@@ -8,14 +8,12 @@
 require_once('../../includes/security_headers.php');
 include('../../connection/db_config.php');
 require_once('../../includes/session_config.php');
+require_once('../../includes/security.php');
 require_once('../../includes/app_context.php');
 require_once('../../includes/StaffService.php');
 
 // REQUIRE LOGIN
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // ACCESS CONTROL: Authorized staff with 'staff_management' permission.
 if (!checkPermission('staff_management')) {
@@ -34,16 +32,19 @@ $staffService = new StaffService($conn);
 
 // Filters & Pagination
 $filters = [
-    'role'   => $_GET['role'] ?? '',
-    'dept'   => $_GET['dept'] ?? '',
-    'search' => $_GET['search'] ?? '',
-    'sort'   => $_GET['sort'] ?? 'u.created_at',
-    'order'  => $_GET['order'] ?? 'DESC'
+    'role'        => $_GET['role'] ?? '',
+    'dept'        => $_GET['dept'] ?? '',
+    'designation' => $_GET['designation'] ?? '',
+    'status'      => $_GET['status'] ?? 'active',
+    'search'      => $_GET['search'] ?? '',
+    'sort'        => $_GET['sort'] ?? 'u.created_at',
+    'order'       => $_GET['order'] ?? 'DESC'
 ];
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
 $limit = 20;
 
-$overview = $staffService->getStaffOverview($institution_id, $filters, $page, $limit);
+$includeAdministrators = (($_SESSION['role'] ?? '') === 'super_admin');
+$overview = $staffService->getStaffOverview($institution_id, $filters, $page, $limit, $includeAdministrators);
 
 $staff_members       = $overview['staff_members'];
 $totalRecords        = $overview['total_records'];
@@ -52,10 +53,16 @@ $current_staff_count = $overview['current_staff_count'];
 $staff_limit         = $overview['staff_limit'];
 $can_add_more        = $overview['can_add_more'];
 $is_pro              = $overview['is_pro'];
-$departments_tree    = $overview['departments_tree'];
-$dynamic_roles       = $overview['dynamic_roles'];
-$full_modules_list   = $overview['full_modules_list'];
-$filters             = $overview['filters'];
+$departments_tree          = $overview['departments_tree'];
+$dynamic_roles             = $overview['dynamic_roles'];
+$filter_counts             = $overview['filter_counts'] ?? [];
+$role_default_designations = $overview['role_default_designations'] ?? [];
+$available_designations    = $overview['available_designations'] ?? [];
+$designation_master_list   = $overview['designation_master_list'] ?? [];
+$full_modules_list         = $overview['full_modules_list'];
+$permission_categories     = $overview['permission_categories'];
+$filters                   = $overview['filters'];
+$filters['status']         = $overview['filters']['status'] ?? ($filters['status'] ?? 'active');
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
 ?>
@@ -72,9 +79,10 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
 <?php endif; ?>
 
 <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
-<link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo getAssetVersion(); ?>">
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/page_header.css') ? filemtime(__DIR__ . '/../assets/css/page_header.css') : time(); ?>">
+<link rel="stylesheet" href="assets/css/staff_management.css?v=<?php echo file_exists(__DIR__ . '/../assets/css/staff_management.css') ? filemtime(__DIR__ . '/../assets/css/staff_management.css') : getAssetVersion(); ?>">
 
-<div class="container-fluid px-4 py-4 main-wrapper-refined">
+<div class="sa-module-page main-wrapper-refined">
     <!-- Header Partial -->
     <?php include(__DIR__ . '/../views/settings/staff/header.php'); ?>
 
@@ -97,9 +105,10 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
 <script nonce="<?= CSP_NONCE ?>">
     window.currentStaffSort = <?= json_encode($filters['sort']) ?>;
     window.currentStaffOrder = <?= json_encode($filters['order']) ?>;
+    window.roleDefaultDesignations = <?= json_encode($role_default_designations) ?>;
 </script>
 <script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
-<script src="assets/js/staff_management.js?v=<?php echo getAssetVersion(); ?>"></script>
+<script src="assets/js/staff_management.js?v=<?php echo file_exists(__DIR__ . '/../assets/js/staff_management.js') ? filemtime(__DIR__ . '/../assets/js/staff_management.js') : getAssetVersion(); ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

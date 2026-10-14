@@ -5,6 +5,10 @@
  * ScholarAIMS Enterprise Architecture
  */
 
+require_once __DIR__ . '/StudentNotificationService.php';
+require_once __DIR__ . '/AcademicClassService.php';
+require_once __DIR__ . '/AuditEventService.php';
+
 class HomeworkService {
     private $conn;
     private $institution_id;
@@ -18,10 +22,39 @@ class HomeworkService {
         $this->user_id = $user_id;
     }
 
+    public function setUserId(int $userId): void {
+        $this->user_id = $userId;
+    }
+
+    private function audit(): AuditEventService {
+        return new AuditEventService($this->conn);
+    }
+
+    private function validateAssignmentTarget(string $className, int $subjectId, ?string $dueDate, ?int $technologyId = null, string $section = ''): ?string {
+        $date = DateTime::createFromFormat('Y-m-d', (string)$dueDate);
+        if (!$date || $date->format('Y-m-d') !== $dueDate) {
+            return 'Please select a valid due date.';
+        }
+
+        $stmt = $this->conn->prepare("SELECT id FROM subjects
+                                     WHERE id = ? AND institution_id = ? AND class_name = ?
+                                       AND COALESCE(is_archived, 0) = 0
+                                       AND (? IS NULL OR technology_id IS NULL OR technology_id = 0 OR technology_id = ?)
+                                       AND (? = '' OR section IS NULL OR section = '' OR section = ?)");
+        $stmt->bind_param('iisiiss', $subjectId, $this->institution_id, $className, $technologyId, $technologyId, $section, $section);
+        $stmt->execute();
+        $valid = (bool)$stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $valid ? null : 'Selected subject does not belong to this class.';
+    }
+
     /**
      * Get distinct classes
      */
     public function getClasses(): array {
+        $configured = (new AcademicClassService($this->conn, $this->institution_id))->getActiveClasses();
+        if ($configured) return array_column($configured, 'class_name');
+
         $classes = [];
         $sql = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND status = 'active'";
         $params = [$this->institution_id];
@@ -53,11 +86,15 @@ class HomeworkService {
     public function getClassSections(): array {
         $class_sections = [];
         $sql = "
-            SELECT DISTINCT class_name, section FROM students
+            SELECT DISTINCT class_name, section, department_id, technology_id FROM students
             WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
             UNION
-            SELECT DISTINCT class_name, section FROM timetables
-            WHERE institution_id = ? AND (session_id = ? OR ? = -1) AND section IS NOT NULL AND section != ''
+            SELECT DISTINCT t.class_name, t.section, d.id AS department_id, t.technology_id
+            FROM timetables t
+            JOIN technologies tech ON tech.id = t.technology_id
+            JOIN departments d ON d.id = tech.dept_id AND d.institution_id = t.institution_id
+            WHERE t.institution_id = ? AND (t.session_id = ? OR ? = -1)
+              AND t.section IS NOT NULL AND t.section != ''
         ";
         $stmt = $this->conn->prepare($sql);
         if ($stmt) {
@@ -109,7 +146,7 @@ class HomeworkService {
      */
     public function getAllSubjects(): array {
         $subjects = [];
-        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, technology_id FROM subjects WHERE institution_id = ?");
+        $stmt = $this->conn->prepare("SELECT id, subject_name, class_name, section, technology_id FROM subjects WHERE institution_id = ? AND COALESCE(is_archived, 0) = 0");
         if ($stmt) {
             $stmt->bind_param("i", $this->institution_id);
             $stmt->execute();
@@ -172,6 +209,45 @@ class HomeworkService {
         $students = $res->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         return $students;
+    }
+
+    public function getAudiencePreview(array $data, array $allowedTechnologyIds = [], bool $isRestricted = false): array {
+        $className = trim($data['class_name'] ?? '');
+        $section = trim($data['section'] ?? '');
+        $departmentId = !empty($data['dept_id']) ? (int)$data['dept_id'] : null;
+        $technologyId = !empty($data['tech_id']) ? (int)$data['tech_id'] : null;
+        if ($className === '') return ['success' => false, 'message' => 'Select a class first.'];
+        $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($className);
+        if (!$classResolution['valid']) return ['success' => false, 'message' => $classResolution['message']];
+        $className = $classResolution['class_name'];
+
+        if ($technologyId) {
+            $stmt = $this->conn->prepare('SELECT 1 FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE t.id = ? AND d.institution_id = ? AND (? IS NULL OR d.id = ?) LIMIT 1');
+            $stmt->bind_param('iiii', $technologyId, $this->institution_id, $departmentId, $departmentId);
+            $stmt->execute();
+            $valid = (bool)$stmt->get_result()->fetch_row();
+            $stmt->close();
+            if (!$valid) return ['success' => false, 'message' => 'Select a valid department or program.'];
+        } elseif ($departmentId) {
+            $stmt = $this->conn->prepare('SELECT 1 FROM departments WHERE id = ? AND institution_id = ? LIMIT 1');
+            $stmt->bind_param('ii', $departmentId, $this->institution_id);
+            $stmt->execute();
+            $valid = (bool)$stmt->get_result()->fetch_row();
+            $stmt->close();
+            if (!$valid) return ['success' => false, 'message' => 'Select a valid department.'];
+        }
+
+        $allowedTechnologyIds = array_values(array_unique(array_filter(array_map('intval', $allowedTechnologyIds))));
+        if ($isRestricted && (!$technologyId || !in_array($technologyId, $allowedTechnologyIds, true))) {
+            return ['success' => false, 'message' => 'You can only assign homework to an assigned program.'];
+        }
+
+        $students = $this->getAssignedStudents($className, $section, $technologyId, $departmentId);
+        if (isset($students['error'])) return ['success' => false, 'message' => $students['error']];
+        $count = count($students);
+        return $count > 0
+            ? ['success' => true, 'count' => $count, 'message' => 'Audience is valid.']
+            : ['success' => false, 'count' => 0, 'message' => 'No active students match this audience.'];
     }
 
     /**
@@ -291,7 +367,7 @@ class HomeworkService {
     /**
      * Add a new homework assignment
      */
-    public function addHomework(array $data, ?string $file_path = null): array {
+    public function addHomework(array $data, ?string $file_path = null, array $allowedTechnologyIds = [], bool $isRestricted = false): array {
         $class_name = trim($data['class_name'] ?? '');
         $section = trim($data['section'] ?? '');
         $subject_id = intval($data['subject_id'] ?? 0);
@@ -304,12 +380,26 @@ class HomeworkService {
         if (!$subject_id || !$title || !$class_name || !$due_date) {
             return ['success' => false, 'message' => 'Please fill all required fields.'];
         }
+        $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($class_name);
+        if (!$classResolution['valid']) return ['success' => false, 'message' => $classResolution['message']];
+        $class_name = $classResolution['class_name'];
+        $data['class_name'] = $class_name;
+        if ($targetError = $this->validateAssignmentTarget($class_name, $subject_id, $due_date, $tech_id, $section)) {
+            return ['success' => false, 'message' => $targetError];
+        }
+        if ($due_date < date('Y-m-d')) {
+            return ['success' => false, 'message' => 'Due date cannot be in the past.'];
+        }
+        $audience = $this->getAudiencePreview($data, $allowedTechnologyIds, $isRestricted);
+        if (!$audience['success']) return $audience;
 
         $token = bin2hex(random_bytes(16));
         $sess_id = $this->session_id > 0 ? $this->session_id : 0;
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("INSERT INTO homework (institution_id, class_name, department_id, technology_id, section, subject_id, title, description, due_date, file_path, created_by, session_id, token) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$stmt) {
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Database error: ' . $this->conn->error];
         }
 
@@ -318,10 +408,47 @@ class HomeworkService {
         if ($stmt->execute()) {
             $hw_id = $stmt->insert_id;
             $stmt->close();
+            try {
+                (new StudentNotificationService($this->conn, $this->institution_id))->notifyAudience(
+                    'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
+                    ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
+                    $sess_id
+                );
+                $auditOk = $this->audit()->record([
+                    'institution_id' => $this->institution_id,
+                    'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                    'action_code' => 'HOMEWORK_CREATED',
+                    'module' => 'homework',
+                    'target_type' => 'homework',
+                    'target_id' => (string)$hw_id,
+                    'target_label' => $title,
+                    'outcome' => 'success',
+                    'severity' => 'info',
+                    'retention_class' => 'operational',
+                    'summary' => "Assigned homework '{$title}' to Class {$class_name}",
+                    'details' => "Homework assignment created. Subject ID: {$subject_id}, Class: {$class_name}, Section: " . ($section ?: 'All') . ", Due date: {$due_date}",
+                    'metadata' => [
+                        'homework_id' => $hw_id,
+                        'subject_id' => $subject_id,
+                        'class_name' => $class_name,
+                        'section' => $section,
+                        'due_date' => $due_date,
+                        'has_attachment' => $file_path !== null,
+                    ],
+                ]);
+                if (!$auditOk) {
+                    throw new RuntimeException('Unable to record homework assignment audit event.');
+                }
+                $this->conn->commit();
+            } catch (Throwable $e) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => $e->getMessage()];
+            }
             return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Homework assigned successfully!'];
         } else {
             $err = $stmt->error;
             $stmt->close();
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Database error: ' . $err];
         }
     }
@@ -329,7 +456,7 @@ class HomeworkService {
     /**
      * Update existing homework
      */
-    public function updateHomework(int $hw_id, array $data, ?string $file_path = null, bool $update_file = false): array {
+    public function updateHomework(int $hw_id, array $data, ?string $file_path = null, bool $update_file = false, array $allowedTechnologyIds = [], bool $isRestricted = false): array {
         $class_name = trim($data['class_name'] ?? '');
         $section = trim($data['section'] ?? '');
         $subject_id = intval($data['subject_id'] ?? 0);
@@ -342,7 +469,26 @@ class HomeworkService {
         if (!$hw_id || !$subject_id || !$title || !$class_name || !$due_date) {
             return ['success' => false, 'message' => 'Please fill all required fields.'];
         }
+        $classResolution = (new AcademicClassService($this->conn, $this->institution_id))->resolveForWrite($class_name);
+        if (!$classResolution['valid']) return ['success' => false, 'message' => $classResolution['message']];
+        $class_name = $classResolution['class_name'];
+        $data['class_name'] = $class_name;
+        if ($targetError = $this->validateAssignmentTarget($class_name, $subject_id, $due_date, $tech_id, $section)) {
+            return ['success' => false, 'message' => $targetError];
+        }
+        $audience = $this->getAudiencePreview($data, $allowedTechnologyIds, $isRestricted);
+        if (!$audience['success']) return $audience;
 
+        $ownershipStmt = $this->conn->prepare('SELECT id FROM homework WHERE id = ? AND institution_id = ?');
+        $ownershipStmt->bind_param('ii', $hw_id, $this->institution_id);
+        $ownershipStmt->execute();
+        $ownedHomework = (bool)$ownershipStmt->get_result()->fetch_assoc();
+        $ownershipStmt->close();
+        if (!$ownedHomework) {
+            return ['success' => false, 'message' => 'Homework not found.'];
+        }
+
+        $this->conn->begin_transaction();
         if ($update_file) {
             $stmt = $this->conn->prepare("UPDATE homework SET class_name=?, department_id=?, technology_id=?, section=?, subject_id=?, title=?, description=?, due_date=?, file_path=? WHERE id=? AND institution_id=?");
             $stmt->bind_param("siisissssii", $class_name, $dept_id, $tech_id, $section, $subject_id, $title, $description, $due_date, $file_path, $hw_id, $this->institution_id);
@@ -353,10 +499,47 @@ class HomeworkService {
 
         if ($stmt->execute()) {
             $stmt->close();
+            try {
+                (new StudentNotificationService($this->conn, $this->institution_id))->replaceAudience(
+                    'homework', $hw_id, $title, 'Due ' . date('M j, Y', strtotime($due_date)), 'homework',
+                    ['class_name' => $class_name, 'section' => $section, 'department_id' => $dept_id, 'technology_id' => $tech_id],
+                    $this->session_id > 0 ? $this->session_id : 0
+                );
+                $auditOk = $this->audit()->record([
+                    'institution_id' => $this->institution_id,
+                    'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                    'action_code' => 'HOMEWORK_UPDATED',
+                    'module' => 'homework',
+                    'target_type' => 'homework',
+                    'target_id' => (string)$hw_id,
+                    'target_label' => $title,
+                    'outcome' => 'success',
+                    'severity' => 'info',
+                    'retention_class' => 'operational',
+                    'summary' => "Updated homework '{$title}' (Class: {$class_name})",
+                    'details' => "Homework assignment #{$hw_id} updated. Class: {$class_name}, Section: " . ($section ?: 'All') . ", Due: {$due_date}",
+                    'metadata' => [
+                        'homework_id' => $hw_id,
+                        'subject_id' => $subject_id,
+                        'class_name' => $class_name,
+                        'section' => $section,
+                        'due_date' => $due_date,
+                        'attachment_updated' => $update_file,
+                    ],
+                ]);
+                if (!$auditOk) {
+                    throw new RuntimeException('Unable to record homework update audit event.');
+                }
+                $this->conn->commit();
+            } catch (Throwable $e) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => $e->getMessage()];
+            }
             return ['success' => true, 'id' => $hw_id, 'title' => $title, 'class_name' => $class_name, 'message' => 'Homework updated successfully!'];
         } else {
             $err = $stmt->error;
             $stmt->close();
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Database error: ' . $err];
         }
     }
@@ -381,14 +564,46 @@ class HomeworkService {
             }
         }
 
+        $this->conn->begin_transaction();
         $stmt = $this->conn->prepare("DELETE FROM homework WHERE id=? AND institution_id=?");
         $stmt->bind_param("ii", $hw_id, $this->institution_id);
         if ($stmt->execute()) {
+            $deleted = $stmt->affected_rows;
             $stmt->close();
+            if ($deleted === 0) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => 'Homework not found.'];
+            }
+            (new StudentNotificationService($this->conn, $this->institution_id))->deleteBySource('homework', $hw_id);
+            $auditOk = $this->audit()->record([
+                'institution_id' => $this->institution_id,
+                'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                'action_code' => 'HOMEWORK_DELETED',
+                'module' => 'homework',
+                'target_type' => 'homework',
+                'target_id' => (string)$hw_id,
+                'target_label' => $r['title'] ?? ('Homework #' . $hw_id),
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'operational',
+                'summary' => "Deleted homework '{$r['title']}' (Class: {$r['class_name']})",
+                'details' => "Homework assignment #{$hw_id} deleted along with associated notifications and attachments.",
+                'metadata' => [
+                    'homework_id' => $hw_id,
+                    'title' => $r['title'] ?? '',
+                    'class_name' => $r['class_name'] ?? '',
+                ],
+            ]);
+            if (!$auditOk) {
+                $this->conn->rollback();
+                return ['success' => false, 'message' => 'Unable to record homework deletion audit event.'];
+            }
+            $this->conn->commit();
             return ['success' => true, 'title' => $r['title'] ?? '', 'class_name' => $r['class_name'] ?? '', 'message' => 'Homework deleted successfully.'];
         } else {
             $err = $stmt->error;
             $stmt->close();
+            $this->conn->rollback();
             return ['success' => false, 'message' => 'Error deleting homework: ' . $err];
         }
     }
@@ -399,7 +614,7 @@ class HomeworkService {
     public function getHomeworkDetails(int $hw_id): ?array {
         $stmt = $this->conn->prepare("SELECT h.*, s.subject_name 
                                 FROM homework h 
-                                LEFT JOIN subjects s ON h.subject_id = s.id 
+                                LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                                 WHERE h.id = ? AND h.institution_id = ?");
         if (!$stmt) return null;
 
@@ -525,6 +740,26 @@ class HomeworkService {
         $upd->bind_param("sssii", $status, $grade, $feedback, $sub_id, $this->institution_id);
         if ($upd->execute()) {
             $upd->close();
+            $this->audit()->record([
+                'institution_id' => $this->institution_id,
+                'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                'action_code' => 'HOMEWORK_SUBMISSION_GRADED',
+                'module' => 'homework',
+                'target_type' => 'homework_submission',
+                'target_id' => (string)$sub_id,
+                'target_label' => 'Submission #' . $sub_id,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Graded homework submission #{$sub_id} (Status: {$status}, Grade: " . ($grade ?? 'N/A') . ")",
+                'details' => "Submission #{$sub_id} for homework #{$hw_id} updated. Status: {$status}, Grade: {$grade}",
+                'metadata' => [
+                    'submission_id' => $sub_id,
+                    'homework_id' => $hw_id,
+                    'status' => $status,
+                    'grade' => $grade,
+                ],
+            ]);
             return ['success' => true, 'message' => 'Grade and feedback updated successfully!'];
         } else {
             $err = $upd->error ?: $this->conn->error;
@@ -575,6 +810,26 @@ class HomeworkService {
                     $affected++;
                 }
             }
+            $this->audit()->record([
+                'institution_id' => $this->institution_id,
+                'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+                'action_code' => 'HOMEWORK_SUBMISSION_GRADED',
+                'module' => 'homework',
+                'target_type' => 'homework',
+                'target_id' => (string)$hw_id,
+                'target_label' => 'Homework #' . $hw_id,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'operational',
+                'summary' => "Bulk graded {$affected} submissions for homework #{$hw_id} (Status: {$status})",
+                'details' => "Bulk grade update on homework #{$hw_id}. Count: {$affected}, Status: {$status}, Grade: " . ($grade ?? 'N/A'),
+                'metadata' => [
+                    'homework_id' => $hw_id,
+                    'affected_students' => $affected,
+                    'status' => $status,
+                    'grade' => $grade,
+                ],
+            ]);
             $this->conn->commit();
         } catch (Exception $e) {
             $this->conn->rollback();
@@ -592,7 +847,7 @@ class HomeworkService {
     public function getStudentAssignments(int $student_id, int $institution_id, string $class_name, string $section, int $session_id, int $dept_id = 0, int $tech_id = 0): array {
         $sql = "SELECT h.*, h.token, s.subject_name, sub.status as sub_status, sub.id as sub_id, sub.grade, sub.feedback 
                 FROM homework h 
-                LEFT JOIN subjects s ON h.subject_id = s.id 
+                LEFT JOIN subjects s ON h.subject_id = s.id AND s.institution_id = h.institution_id
                 LEFT JOIN homework_submissions sub ON h.id = sub.homework_id AND sub.student_id = ?
                 WHERE h.institution_id = ? 
                 AND h.class_name = ? 
@@ -620,8 +875,16 @@ class HomeworkService {
         require_once(__DIR__ . '/storage_helper.php');
         require_once(__DIR__ . '/security.php');
 
-        $verify = $this->conn->prepare("SELECT h.id FROM homework h JOIN students s ON s.id = ? WHERE h.id = ? AND h.institution_id = ? AND s.institution_id = ?");
-        $verify->bind_param("iiii", $student_id, $hw_id, $institution_id, $institution_id);
+        $verify = $this->conn->prepare("SELECT h.id
+                                        FROM homework h
+                                        JOIN students s ON s.id = ? AND s.institution_id = ? AND s.status = 'active'
+                                        WHERE h.id = ? AND h.institution_id = ?
+                                          AND h.class_name = s.class_name
+                                          AND (h.section = s.section OR h.section = '0' OR h.section = '' OR h.section IS NULL)
+                                          AND (h.session_id = s.session_id OR h.session_id = 0 OR h.session_id IS NULL)
+                                          AND (h.department_id = s.department_id OR h.department_id = 0 OR h.department_id IS NULL)
+                                          AND (h.technology_id = s.technology_id OR h.technology_id = 0 OR h.technology_id IS NULL)");
+        $verify->bind_param("iiii", $student_id, $institution_id, $hw_id, $institution_id);
         $verify->execute();
         if (!$verify->get_result()->num_rows) {
             $verify->close();
@@ -693,6 +956,28 @@ class HomeworkService {
         
         if ($stmt->execute()) {
             $stmt->close();
+            $this->audit()->record([
+                'institution_id' => $institution_id,
+                'actor_category' => 'student',
+                'actor_student_id' => $student_id,
+                'action_code' => 'HOMEWORK_SUBMITTED',
+                'module' => 'homework',
+                'target_type' => 'homework',
+                'target_id' => (string)$hw_id,
+                'target_label' => 'Homework #' . $hw_id,
+                'outcome' => 'success',
+                'severity' => 'info',
+                'retention_class' => 'student_activity',
+                'summary' => "Student submitted homework #{$hw_id}",
+                'details' => "Homework assignment #{$hw_id} submitted by student #{$student_id}.",
+                'metadata' => [
+                    'homework_id' => $hw_id,
+                    'student_id' => $student_id,
+                    'has_file' => !empty($file_path),
+                    'has_link' => !empty($link_clean),
+                    'has_text' => !empty($text_clean),
+                ],
+            ]);
             return ['success' => true, 'message' => 'Assignment submitted successfully!'];
         } else {
             $err = $stmt->error ?: $this->conn->error;
@@ -707,6 +992,26 @@ class HomeworkService {
     public function exportSubmissionsCsv(array $submissions, array $hw): void {
         $cleanTitle = preg_replace('/[^a-zA-Z0-9]/', '_', $hw['title'] ?? 'Homework');
         $filename = "Homework_Submissions_" . $cleanTitle . "_" . date('Y-m-d') . ".csv";
+
+        $hwId = (int)($hw['id'] ?? 0);
+        $this->audit()->record([
+            'institution_id' => $this->institution_id,
+            'actor_user_id' => $this->user_id > 0 ? $this->user_id : null,
+            'action_code' => 'HOMEWORK_SUBMISSIONS_EXPORTED',
+            'module' => 'homework',
+            'target_type' => 'homework',
+            'target_id' => (string)$hwId,
+            'target_label' => (string)($hw['title'] ?? ('Homework #' . $hwId)),
+            'outcome' => 'success',
+            'severity' => 'info',
+            'retention_class' => 'operational',
+            'summary' => "Exported CSV of submissions for homework #{$hwId} (" . count($submissions) . " records)",
+            'details' => "Exported homework submission records to CSV format.",
+            'metadata' => [
+                'homework_id' => $hwId,
+                'record_count' => count($submissions),
+            ],
+        ]);
         
         header('Content-Type: text/csv');
         header('Content-Disposition: attachment; filename="' . $filename . '"');

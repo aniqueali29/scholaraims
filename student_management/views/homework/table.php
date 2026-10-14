@@ -45,6 +45,8 @@
                         $colorIndex = (crc32($hw['subject_name'] ?? 'General') % count($colors));
                         $bg = $colors[abs($colorIndex)];
                         $text = $textColors[abs($colorIndex)];
+                        $can_manage_hw = in_array($user_role ?? '', ['admin', 'owner', 'super_admin'], true) || (int)($hw['created_by'] ?? 0) === (int)$user_id;
+                        $has_actions = !empty($hw['file_path']) || $can_manage_hw;
                     ?>
                     <tr class="homework-item">
                         <td class="ps-4">
@@ -80,7 +82,7 @@
                                 <?php if ($is_overdue): ?>
                                     <div class="timeline-end is-overdue">
                                         <i class="fas fa-hourglass-end opacity-75"></i>
-                                        <span>Due: <?php echo date('M d, Y', $due_time); ?></span>
+                                        <span>Due: <?php echo htmlspecialchars(formatDisplayDate($due_time), ENT_QUOTES, 'UTF-8'); ?></span>
                                     </div>
                                 <?php elseif ($is_due_today): ?>
                                     <div class="timeline-end is-today">
@@ -90,12 +92,12 @@
                                 <?php elseif ($is_soon): ?>
                                     <div class="timeline-end is-soon">
                                         <i class="fas fa-hourglass-half opacity-75"></i>
-                                        <span>Due: <?php echo date('M d, Y', $due_time); ?></span>
+                                        <span>Due: <?php echo htmlspecialchars(formatDisplayDate($due_time), ENT_QUOTES, 'UTF-8'); ?></span>
                                     </div>
                                 <?php else: ?>
                                     <div class="timeline-end is-normal">
                                         <i class="far fa-calendar-check opacity-75"></i>
-                                        <span>Due: <?php echo date('M d, Y', $due_time); ?></span>
+                                        <span>Due: <?php echo htmlspecialchars(formatDisplayDate($due_time), ENT_QUOTES, 'UTF-8'); ?></span>
                                     </div>
                                 <?php endif; ?>
                             </div>
@@ -131,11 +133,12 @@
                             <?php endif; ?>
                         </td>
                         <td class="text-end pe-4 align-middle">
+                            <?php if ($has_actions): ?>
                             <div class="dropdown d-inline-block">
                                 <button class="btn btn-light btn-sm rounded-circle action-circle-btn border shadow-none" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}'>
                                     <i class="fas fa-ellipsis-v"></i>
                                 </button>
-                                <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 mt-2" style="border-radius: 12px; min-width: 200px;">
+                                <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 mt-2 homework-actions-menu" style="border-radius: 12px; min-width: 200px;">
                                     <?php if ($hw['file_path']): ?>
                                     <li>
                                         <a class="dropdown-item rounded-2 py-2 mb-1" href="../api/view_homework_file.php?kind=assignment&id=<?php echo (int)$hw['id']; ?>" download>
@@ -143,23 +146,21 @@
                                         </a>
                                     </li>
                                     <?php endif; ?>
-                                    <li>
-                                        <button type="button" class="dropdown-item rounded-2 py-2 mb-1 js-view-assigned-students" data-class-name="<?php echo htmlspecialchars($hw['class_name'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-section="<?php echo htmlspecialchars($hw['section'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-title="<?php echo htmlspecialchars($hw['title'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" data-filter-dt="<?php echo htmlspecialchars($hw['department_id'] . '_' . $hw['technology_id'], ENT_QUOTES, 'UTF-8'); ?>">
-                                            <i class="fas fa-users me-2 text-primary"></i>View Students
-                                        </button>
-                                    </li>
-                                    <?php if (!$is_overdue): ?>
+                                    <?php if (!$is_overdue && $can_manage_hw): ?>
                                     <li>
                                         <button type="button" class="dropdown-item rounded-2 py-2 mb-1 js-edit-homework" data-homework="<?php echo htmlspecialchars(json_encode($hw), ENT_QUOTES, 'UTF-8'); ?>">
                                             <i class="fas fa-edit me-2 text-info"></i>Edit Homework
                                         </button>
                                     </li>
                                     <?php endif; ?>
+                                    <?php if ($can_manage_hw): ?>
                                     <li>
                                         <button type="button" class="dropdown-item rounded-2 py-2 mb-1 js-load-module" data-module="homework_review.php?id=<?php echo (int)$hw['id']; ?>">
                                             <i class="fas fa-file-export me-2 text-success"></i>View Submissions
                                         </button>
                                     </li>
+                                    <?php endif; ?>
+                                    <?php if ($can_manage_hw): ?>
                                     <li><hr class="dropdown-divider opacity-50"></li>
                                     <li>
                                         <form method="POST" class="delete-homework-form">
@@ -171,8 +172,12 @@
                                             </button>
                                         </form>
                                     </li>
+                                    <?php endif; ?>
                                 </ul>
                             </div>
+                            <?php else: ?>
+                                <span class="text-muted">-</span>
+                            <?php endif; ?>
                         </td>
                     </tr>
                     <?php endforeach; ?>

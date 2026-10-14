@@ -6,6 +6,7 @@
 
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/PerformanceService.php');
@@ -14,22 +15,21 @@ require_once('../includes/AttachmentService.php');
 $isAjax = isset($_GET['ajax']);
 
 // 1. Require Login
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        echo '<div class="d-flex flex-column align-items-center justify-content-center h-100 text-muted py-5"><i class="fas fa-lock fa-4x mb-3 opacity-25"></i><h5>Session Expired</h5><p class="small">Please <a href="../auth/login.php">log in</a> again.</p></div>';
-        exit();
-    }
-    header("Location: ../auth/login.php");
-    exit();
-}
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    false,
+    null,
+    $isAjax ? '<div class="d-flex flex-column align-items-center justify-content-center h-100 text-muted py-5"><i class="fas fa-lock fa-4x mb-3 opacity-25"></i><h5>Session Expired</h5><p class="small">Please <a href="../auth/login.php">log in</a> again.</p></div>' : null
+);
 
-// 2. Require Institution Approval & Performance Permission
+// 2. Require Institution Approval & Student Dossier Permission
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = (int)$institution['id'];
+$canViewStudentDossier = checkPermission('students') || checkPermission('performance');
 
-if (!checkPermission('performance')) {
+if (!$canViewStudentDossier) {
     if ($isAjax) {
-        echo '<div class="d-flex flex-column align-items-center justify-content-center h-100 text-muted py-5"><i class="fas fa-ban fa-4x mb-3 opacity-25"></i><h5>Access Denied</h5><p class="small">You do not have permission to view performance data.</p></div>';
+        echo '<div class="d-flex flex-column align-items-center justify-content-center h-100 text-muted py-5"><i class="fas fa-ban fa-4x mb-3 opacity-25"></i><h5>Access Denied</h5><p class="small">You do not have permission to view this student record.</p></div>';
         exit();
     }
     header("Location: ../index.php"); 
@@ -78,6 +78,30 @@ if ($raw_from === 'performance' || $raw_from === 'performance.php') {
     $back_module = 'students.php';
     $back_label  = 'Back to Students';
     $back_url    = 'students.php';
+}
+
+$return_module = trim((string)($_GET['return'] ?? ''));
+if ($return_module !== ''
+    && !preg_match('/^[a-z][a-z0-9+.-]*:/i', $return_module)
+    && $return_module[0] !== '/'
+    && strpos($return_module, '\\') === false
+    && strpos($return_module, '..') === false
+) {
+    $return_parts = parse_url($return_module);
+    $return_path = strtolower(basename((string)($return_parts['path'] ?? '')));
+    $allowed_return_labels = [
+        'students.php' => 'Back to Students',
+        'performance.php' => 'Back to Performance',
+        'sms_report.php' => 'Back to Communication Logs',
+    ];
+    if (isset($allowed_return_labels[$return_path])) {
+        $return_query = isset($return_parts['query']) && $return_parts['query'] !== ''
+            ? '?' . $return_parts['query']
+            : '';
+        $back_module = $return_path . $return_query;
+        $back_url = $back_module;
+        $back_label = $allowed_return_labels[$return_path];
+    }
 }
 
 // 6. Resolve Student Avatar

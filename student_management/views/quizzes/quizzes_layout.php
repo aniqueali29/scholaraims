@@ -7,12 +7,14 @@
  * filter dropdowns, search inputs, list table partial inclusion, floating create button,
  * and inline JavaScript hooks (loadQuizzes, search filtering, delete quiz action).
  */
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
 <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo file_exists('assets/css/quiz.css') ? filemtime('assets/css/quiz.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="quizzes-page-wrap">
+<div class="sa-module-page quizzes-page-wrap">
     <?php if (!empty($flash_text)): ?>
     <script nonce="<?= CSP_NONCE; ?>">
     if (typeof window.showToast === 'function') {
@@ -21,60 +23,60 @@
     </script>
     <?php endif; ?>
 
-    <!-- Page Header -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-        <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-                <i class="fas fa-clipboard-check text-primary page-title-icon"></i>
-                My Quizzes
-            </h2>
-            <p class="text-secondary mb-0">Create and manage your online assessments</p>
-        </div>
-        <div class="quiz-controls-row">
-            <select id="filterClass" class="pro-filter-select shadow-none filter-class-select">
-                <option value="">All Classes</option>
-                <?php foreach ($classes as $c): ?>
-                    <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
-                        Class <?php echo htmlspecialchars($c); ?>
-                    </option>
+    <?php ob_start(); ?>
+    <div class="quiz-controls-row">
+        <select id="filterClass" class="pro-filter-select shadow-none" style="width: 140px; min-width: 140px;">
+            <option value="">All Classes</option>
+            <?php foreach ($classes as $c): ?>
+                <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
+                    Class <?php echo htmlspecialchars($c); ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+
+        <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
+            <select id="filterDeptTech" class="pro-filter-select shadow-none" style="width: 180px; min-width: 180px;">
+                <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
+                <?php foreach ($departments as $dept): 
+                    if ($is_restricted_role) {
+                        $has_prog = false;
+                        foreach ($dept['programs'] as $prog) {
+                            if (in_array($prog['id'], $user_tech_ids)) { $has_prog = true; break; }
+                        }
+                        if (!$has_prog) continue;
+                    }
+                ?>
+                    <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
+                        <?php if (!$is_restricted_role): ?>
+                            <option value="<?php echo $dept['id']; ?>_" <?php echo ($filter_dt == $dept['id'] . '_') ? 'selected' : ''; ?>>Whole <?php echo htmlspecialchars($dept['name']); ?></option>
+                        <?php endif; ?>
+                        <?php foreach ($dept['programs'] as $prog): 
+                            if ($is_restricted_role && !in_array($prog['id'], $user_tech_ids)) continue;
+                        ?>
+                            <option value="<?php echo $dept['id'] . '_' . $prog['id']; ?>" <?php echo ($filter_dt == $dept['id'] . '_' . $prog['id']) ? 'selected' : ''; ?>>
+                                <?php echo htmlspecialchars($prog['name']); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </optgroup>
                 <?php endforeach; ?>
             </select>
+        <?php endif; ?>
 
-            <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-                <select id="filterDeptTech" class="pro-filter-select shadow-none filter-program-select">
-                    <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
-                    <?php foreach ($departments as $dept): 
-                        if ($is_restricted_role) {
-                            $has_prog = false;
-                            foreach ($dept['programs'] as $prog) {
-                                if (in_array($prog['id'], $user_tech_ids)) { $has_prog = true; break; }
-                            }
-                            if (!$has_prog) continue;
-                        }
-                    ?>
-                        <optgroup label="<?php echo htmlspecialchars($dept['name']); ?>">
-                            <?php if (!$is_restricted_role): ?>
-                                <option value="<?php echo $dept['id']; ?>_" <?php echo ($filter_dt == $dept['id'] . '_') ? 'selected' : ''; ?>>Whole <?php echo htmlspecialchars($dept['name']); ?></option>
-                            <?php endif; ?>
-                            <?php foreach ($dept['programs'] as $prog): 
-                                if ($is_restricted_role && !in_array($prog['id'], $user_tech_ids)) continue;
-                            ?>
-                                <option value="<?php echo $dept['id'] . '_' . $prog['id']; ?>" <?php echo ($filter_dt == $dept['id'] . '_' . $prog['id']) ? 'selected' : ''; ?>>
-                                    <?php echo htmlspecialchars($prog['name']); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </optgroup>
-                    <?php endforeach; ?>
-                </select>
-            <?php endif; ?>
-
-            <div class="pro-search-box">
-                <i class="fas fa-search pro-search-icon"></i>
-                <input type="text" id="searchInput" class="form-control pro-search-input shadow-none" placeholder="Search quizzes..." value="<?php echo htmlspecialchars($search_filter); ?>">
-                <button type="button" class="btn-search-clear" style="<?php echo empty($search_filter) ? 'display:none;' : 'display:inline-flex;'; ?>" aria-label="Clear search"><i class="ti ti-x fas fa-times"></i></button>
-            </div>
+        <div class="pro-search-box">
+            <i class="fas fa-search pro-search-icon"></i>
+            <input type="text" id="searchInput" class="form-control pro-search-input shadow-none" placeholder="Search quizzes..." value="<?php echo htmlspecialchars($search_filter); ?>">
+            <button type="button" class="btn-search-clear" style="<?php echo empty($search_filter) ? 'display:none;' : 'display:inline-flex;'; ?>" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
         </div>
     </div>
+    <?php
+    $quizHeaderActions = ob_get_clean();
+    renderPageHeader([
+        'icon' => 'fas fa-clipboard-check',
+        'title' => 'My Quizzes',
+        'subtitle' => 'Create and manage your online assessments',
+        'actions' => $quizHeaderActions,
+    ]);
+    ?>
 
     <!-- Quizzes Table List Partial -->
     <?php include('views/quizzes/list_table.php'); ?>
@@ -146,9 +148,11 @@ if (quizSearchInput) {
         }
     };
 
-    quizSearchInput.addEventListener('input', filterQuizList);
-    quizSearchInput.addEventListener('keyup', filterQuizList);
-    quizSearchInput.addEventListener('change', filterQuizList);
+    quizSearchInput.addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        filterQuizList();
+    });
     window.filterQuizList = filterQuizList;
 }
 

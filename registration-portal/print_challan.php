@@ -1,6 +1,7 @@
 <?php
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
+require_once('../includes/registration_context.php');
 
 // Helper to Number to Words (Simplified for PKR)
 if (!function_exists('convertNumberToWords')) {
@@ -106,15 +107,19 @@ if ($refId === 'PREVIEW') {
         'id' => 'TEMP',
         'amount' => $inst['registration_fee'] ?? 0,
         'reference_id' => 'PENDING',
-        'institution_name' => $inst['institution_name'] ?? 'ScholarAims Institute'
+        'institution_name' => $inst['institution_name'] ?? 'Institution Name'
     ]);
     $name = $_GET['name'] ?? 'Applicant';
 } else {
-    $stmt = $conn->prepare("SELECT s.*, inst.institution_name, inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions, inst.voucher_logo_url, inst.logo_path 
-                          FROM reg_submissions s 
-                          CROSS JOIN institutions inst 
+    $institution = resolveRegistrationInstitution($conn);
+    if (!$institution) die("Registration portal not found");
+    $institutionId = (int)$institution['id'];
+    $stmt = $conn->prepare("SELECT s.*, ses.name AS session_name, inst.institution_name, inst.phone, inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions, inst.voucher_logo_url, inst.logo_path
+                          FROM reg_submissions s
+                          JOIN academic_sessions ses ON s.session_id = ses.id AND ses.institution_id = ?
+                          JOIN institutions inst ON ses.institution_id = inst.id
                           WHERE s.reference_id = ?");
-    $stmt->bind_param("s", $refId);
+    $stmt->bind_param("is", $institutionId, $refId);
     $stmt->execute();
     $data = $stmt->get_result()->fetch_assoc();
 
@@ -129,10 +134,10 @@ if ($refId === 'PREVIEW') {
 
     if (strtolower($data['status'] ?? '') === 'rejected') {
         http_response_code(403);
-        $instName = !empty($data['institution_name']) ? $data['institution_name'] : 'ScholarAims Institute';
+        $instName = !empty($data['institution_name']) ? $data['institution_name'] : 'Institution Name';
         $instPhone = !empty($data['phone']) ? $data['phone'] : '';
         $sessionTitle = !empty($data['session_name']) ? $data['session_name'] : 'Active Session';
-        $portalHome = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '')), '/') . '/';
+        $portalHome = getAppBaseUrl() . 'registration-portal/';
 
         $raw_logo = !empty($data['voucher_logo_url']) ? $data['voucher_logo_url'] : ($data['logo_path'] ?? '');
         $logoSrc = '';
@@ -492,7 +497,7 @@ $copies = ['Bank Copy', 'Office Copy', 'Student/Cust File Copy', 'Student/Custom
                         </div>
                     </div>
                     <div class="inst-info">
-                        <div class="inst-name"><?php echo htmlspecialchars($data['institution_name'] ?: 'ScholarAims Institute'); ?></div>
+                        <div class="inst-name"><?php echo htmlspecialchars($data['institution_name'] ?: 'Institution Name'); ?></div>
                         <div class="inst-sub">Software Generated Payment Challan</div>
                     </div>
                 </div>

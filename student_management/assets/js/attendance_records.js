@@ -728,7 +728,7 @@
         URL.revokeObjectURL(url);
     }
 
-    async function exportAttendance(format) {
+    function exportAttendance(format) {
         const start = document.getElementById('filter-date-start')?.value || '';
         const end = document.getElementById('filter-date-end')?.value || '';
         const subject = document.getElementById('filter-subject')?.value || '';
@@ -737,57 +737,39 @@
         const studentId = document.getElementById('filter-student')?.value || '';
         const technology = document.getElementById('filter-technology')?.value || '';
 
-        const fd = new FormData();
-        fd.append('format', format);
-        fd.append('start_date', start);
-        fd.append('end_date', end);
-        fd.append('subject_id', subject);
-        fd.append('class_name', className);
-        fd.append('section', section);
-        fd.append('student_id', studentId);
-        if (technology > 0) fd.append('technology_id', technology);
-        fd.append('csrf_token', getCsrfToken());
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+        form.target = 'scholaraims_attendance_preview';
 
-        try {
-            const exportUrl = typeof getAjaxTargetUrl === 'function'
-                ? getAjaxTargetUrl('attendance_export.php')
-                : 'student_management/attendance_export.php';
-            const response = await fetch(exportUrl, {
-                method: 'POST',
-                body: fd,
-                credentials: 'same-origin'
-            });
+        const addInput = (name, value) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = value;
+            form.appendChild(input);
+        };
 
-            if (!response.ok) {
-                if (typeof showToast === 'function') showToast('Attendance export failed.', 'danger');
-                return;
-            }
+        addInput('source', 'attendance_records');
+        addInput('doc_type', format);
+        addInput('csrf_token', getCsrfToken());
+        addInput('start_date', start);
+        addInput('end_date', end);
+        addInput('subject_id', subject);
+        addInput('class_name', className);
+        addInput('section', section);
+        addInput('student_id', studentId);
+        if (technology > 0) addInput('technology_id', technology);
 
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
+        document.body.appendChild(form);
+        form.submit();
+        document.body.removeChild(form);
 
-            if (format === 'pdf') {
-                const preview = window.open(url, '_blank', 'noopener');
-                if (!preview && typeof showToast === 'function') {
-                    showToast('Popup blocked. Please allow popups to view the report.', 'warning');
-                }
-                setTimeout(() => URL.revokeObjectURL(url), 60000);
-            } else {
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = `attendance_raw_${new Date().toISOString().slice(0, 10)}.csv`;
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                URL.revokeObjectURL(url);
-            }
-
-            if (typeof showToast === 'function') {
-                showToast(format === 'pdf' ? 'Opening print report...' : 'Exported to CSV.', 'success');
-            }
-        } catch (err) {
-            console.error('Export failed:', err);
-            if (typeof showToast === 'function') showToast('Export failed. Please try again.', 'danger');
+        if (typeof showToast === 'function') {
+            const msg = format === 'pdf'
+                ? 'Opening PDF document preview in new tab...'
+                : 'Opening CSV preview in new tab...';
+            showToast(msg, 'success');
         }
     }
 
@@ -842,82 +824,72 @@
         }
     }
 
-    // Bind Event Listeners
-    if (!window.attendanceRecordsHandlersBound) {
-        window.attendanceRecordsHandlersBound = true;
+    // Bind Event Listeners with Proper SPA Lifecycle
+    if (typeof $ !== 'undefined') {
+        $(document).off('.attendanceRecordsModule');
 
-        document.addEventListener('click', function (e) {
-            const kpiFilterBtn = e.target.closest('.js-modal-kpi-filter');
-            if (kpiFilterBtn) {
-                const status = kpiFilterBtn.dataset.filterStatus || '';
-                const statusSelect = document.getElementById('modal-filter-status');
-                if (statusSelect) statusSelect.value = status;
-                filterModalTable();
-                return;
-            }
+        $(document).on('click.attendanceRecordsModule', '.js-modal-kpi-filter', function () {
+            const status = this.dataset.filterStatus || '';
+            const statusSelect = document.getElementById('modal-filter-status');
+            if (statusSelect) statusSelect.value = status;
+            filterModalTable();
+        });
 
-            const printModalBtn = e.target.closest('.js-print-modal-session');
-            if (printModalBtn) {
-                printSessionDetails();
-                return;
-            }
+        $(document).on('click.attendanceRecordsModule', '.js-print-modal-session', function () {
+            printSessionDetails();
+        });
 
-            const exportCsvBtn = e.target.closest('.js-export-modal-session-csv');
-            if (exportCsvBtn) {
-                exportSessionCSV();
-                return;
-            }
+        $(document).on('click.attendanceRecordsModule', '.js-export-modal-session-csv', function () {
+            exportSessionCSV();
+        });
 
-            const loadButton = e.target.closest('.js-load-history');
-            if (loadButton) {
-                loadHistory();
-                return;
-            }
+        $(document).on('click.attendanceRecordsModule', '.js-load-history', function () {
+            loadHistory();
+        });
 
-            const exportLink = e.target.closest('.js-export-attendance');
-            if (exportLink) {
-                e.preventDefault();
-                exportAttendance(exportLink.dataset.format);
-                return;
-            }
+        $(document).on('click.attendanceRecordsModule', '.js-export-attendance', function (e) {
+            e.preventDefault();
+            exportAttendance(this.dataset.format);
+        });
 
-            const viewButton = e.target.closest('.js-view-details');
-            if (viewButton) {
-                viewDetails(parseInt(viewButton.dataset.index, 10));
-                return;
-            }
+        $(document).on('click.attendanceRecordsModule', '.js-view-details', function () {
+            viewDetails(parseInt(this.dataset.index, 10));
+        });
 
-            const sortHeader = e.target.closest('.js-sort-table');
-            if (sortHeader) {
-                sortTable(parseInt(sortHeader.dataset.column, 10), sortHeader);
-                return;
-            }
+        $(document).on('click.attendanceRecordsModule', '.js-sort-table', function () {
+            sortTable(parseInt(this.dataset.column, 10), this);
+        });
 
-            const pageBtn = e.target.closest('.js-att-page-btn');
-            if (pageBtn && !pageBtn.closest('.disabled')) {
-                const targetPage = parseInt(pageBtn.getAttribute('data-page'), 10);
-                if (!isNaN(targetPage) && targetPage !== state.currentPage) {
-                    state.currentPage = targetPage;
-                    renderHistory();
-                    const card = document.querySelector('.attendance-history-table-wrap');
-                    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                }
+        $(document).on('click.attendanceRecordsModule', '.js-att-page-btn', function () {
+            if ($(this).closest('.disabled').length) return;
+            const targetPage = parseInt(this.getAttribute('data-page'), 10);
+            if (!isNaN(targetPage) && targetPage !== state.currentPage) {
+                state.currentPage = targetPage;
+                renderHistory();
+                const card = document.querySelector('.attendance-history-table-wrap');
+                if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
         });
 
-        document.addEventListener('input', function (e) {
-            if (e.target.closest('.js-filter-modal-table')) filterModalTable();
-            if (e.target.id === 'record-search') {
-                applyHistoryFilters(true);
-            }
+        $(document).on('keydown.attendanceRecordsModule', '#modal-search', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            filterModalTable();
         });
 
-        document.addEventListener('change', function (e) {
-            if (e.target.closest('.js-filter-modal-table')) filterModalTable();
-            if (e.target.id === 'attPageSizeSelect') {
-                state.pageSize = e.target.value;
-                applyHistoryFilters(true);
-            }
+        $(document).on('keydown.attendanceRecordsModule', '#record-search', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            applyHistoryFilters(true);
+        });
+
+        $(document).on('change.attendanceRecordsModule', '.js-filter-modal-table', function () {
+            if (this.id !== 'modal-search') filterModalTable();
+        });
+
+        $(document).on('change.attendanceRecordsModule', '#attPageSizeSelect', function () {
+            state.pageSize = this.value;
+            applyHistoryFilters(true);
         });
     }
     function initStudentSelect2() {
@@ -944,3 +916,5 @@
     loadHistory();
 
 })();
+
+

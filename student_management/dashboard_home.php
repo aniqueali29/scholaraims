@@ -16,10 +16,7 @@ require_once('../includes/DashboardService.php');
 // Enforce License Check
 LicenseHelper::enforce();
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
     header("Location: student_portal.php");
@@ -52,19 +49,106 @@ $user_tech_id   = (int)($_SESSION['technology_id'] ?? 0);
 $capabilities = DashboardService::resolveDashboardCapabilities($_SESSION, $institution);
 $user_id      = (int)($_SESSION['user_id'] ?? 0);
 $active_sess  = (int)($institution['active_session_id'] ?? -1);
+$needs_initial_setup = !empty($capabilities['is_admin'])
+    && DashboardService::needsInitialSetup($conn, $institution_id);
 
-// Admin view switcher support
-if (!empty($capabilities['is_admin']) && !empty($_GET['view'])) {
+// Access-controlled view switcher support with fail-closed validation
+if (!empty($_GET['view'])) {
     $reqView = strtolower(trim((string)$_GET['view']));
-    if (in_array($reqView, ['institution_admin', 'faculty', 'finance', 'admissions', 'general'], true)) {
+    if ($reqView === 'executive') $reqView = 'super_admin';
+    if (!empty($capabilities['allowed_views']) && isset($capabilities['allowed_views'][$reqView])) {
         $capabilities['dashboard_view'] = $reqView;
     }
+}
+
+if (($capabilities['dashboard_view'] ?? 'none') === 'none') {
+    http_response_code(403);
+    echo '<div class="alert alert-warning m-4" role="alert">'
+        . '<h4 class="alert-heading">Dashboard access not assigned</h4>'
+        . '<p class="mb-0">Your account can use its assigned modules, but no dashboard workspace has been granted. Contact a super administrator.</p>'
+        . '</div>';
+    exit;
 }
 
 if ($capabilities['dashboard_view'] === 'faculty') {
     $metrics = DashboardService::getFacultyMetrics($conn, $institution_id, $institution, $user_id, $active_sess);
 } elseif ($capabilities['dashboard_view'] === 'finance') {
-    $metrics = DashboardService::getFinanceMetrics($conn, $institution_id, $institution);
+    $financeMode = trim($_GET['mode'] ?? 'executive');
+    if (!in_array($financeMode, ['executive', 'desk'], true)) {
+        $financeMode = 'executive';
+    }
+
+    $metrics = [
+        'currency' => $institution['currency_symbol'] ?? 'Rs.',
+        'financeMode' => $financeMode,
+    ];
+
+    if ($financeMode === 'desk') {
+        $metrics = array_merge($metrics, DashboardService::getFinanceMetrics($conn, $institution_id, $institution));
+    } else {
+        // The executive and cashier workspaces have independent datasets. Loading
+        // only the selected workspace keeps the dashboard request bounded.
+        require_once('../includes/FinanceOverviewService.php');
+        require_once('../includes/DaybookService.php');
+
+    $inst_tz_name = $institution['timezone'] ?? 'Asia/Karachi';
+    try {
+        $inst_tz = new DateTimeZone($inst_tz_name);
+    } catch (Throwable $e) {
+        $inst_tz = new DateTimeZone('Asia/Karachi');
+    }
+
+    $activeSessionId = $active_sess > 0 ? $active_sess : null;
+    $overviewService = new FinanceOverviewService($conn, $institution_id, $activeSessionId, $inst_tz);
+    $daybookService  = new DaybookService($conn, $institution_id);
+
+    // Executive Filters & Preset Support
+    $preset = trim($_GET['preset'] ?? 'this_month');
+    $startDate = trim($_GET['start_date'] ?? '');
+    $endDate = trim($_GET['end_date'] ?? '');
+    $validPresets = ['today', 'this_week', 'this_month', 'last_month', 'this_year', 'all', 'custom'];
+    if (!in_array($preset, $validPresets, true)) {
+        $preset = 'this_month';
+    }
+
+    $filters = [
+        'preset'     => $preset,
+        'start_date' => $startDate,
+        'end_date'   => $endDate,
+        'session_id' => $activeSessionId
+    ];
+
+    // Handle CSV Rollup Export
+    if (isset($_GET['action']) && $_GET['action'] === 'export_finance_rollup') {
+        $instName = (string)($institution['name'] ?? ('Institution #' . $institution_id));
+        $overviewService->exportFinanceOverviewCsv($filters, $instName);
+        exit;
+    }
+
+    // Retrieve Executive Rollup Metrics
+    $execReport = $overviewService->getFinanceOverviewReport($filters);
+    $execTodayCollections = 0.0;
+    $execMonthlyTrends = ['labels' => [], 'inflows' => [], 'outflows' => [], 'net' => []];
+
+    // Retrieve Real-time Liquidity & Book Balances
+    $cashClosingBalance = 0.0;
+    $bankClosingBalance = 0.0;
+
+    // Retrieve Recent General Ledger Vouchers (Limit 10)
+    $recentVouchers = $daybookService->getRecentVouchers(10);
+
+    // Merge into $metrics so extract($metrics) unpacks all variables cleanly
+    $metrics['execReport']            = $execReport;
+    $metrics['execTodayCollections']  = $execTodayCollections;
+    $metrics['execMonthlyTrends']     = $execMonthlyTrends;
+    $metrics['liquidityReady']        = false;
+    $metrics['execDeferred']          = true;
+    $metrics['cashClosingBalance']    = $cashClosingBalance;
+    $metrics['bankClosingBalance']    = $bankClosingBalance;
+    $metrics['recentVouchers']        = $recentVouchers;
+    $metrics['financeMode']           = $financeMode;
+    $metrics['currentPreset']         = $preset;
+    }
 } elseif ($capabilities['dashboard_view'] === 'admissions') {
     $metrics = DashboardService::getAdmissionsMetrics($conn, $institution_id, $institution);
 } else {

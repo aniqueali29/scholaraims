@@ -32,39 +32,20 @@ $overview = $portalService->getStudentOverviewData((int)$student_id, $student);
 ?>
 
 <div class="student-overview-page">
-    <!-- Welcome Header Banner -->
+    <!-- Welcome Banner -->
     <?php include __DIR__ . '/views/student_overview/welcome_banner.php'; ?>
 
-    <!-- 4-Column Top KPI Cards -->
+    <!-- Quick Stats -->
     <?php include __DIR__ . '/views/student_overview/quick_stats.php'; ?>
 
-    <!-- Row 1: Today's Classes & Timetable (Left) & Student Quick Actions (Right) - EQUAL HEIGHT -->
-    <div class="grid-main" style="margin-bottom: 1.25rem; align-items: stretch;">
-        <div style="height: 100%;">
+    <div class="row">
+        <div class="col-lg-8">
             <?php include __DIR__ . '/views/student_overview/schedule_card.php'; ?>
-        </div>
-        <div style="height: 100%;">
-            <?php include __DIR__ . '/views/student_overview/student_quick_actions.php'; ?>
-        </div>
-    </div>
-
-    <!-- Row 2: Homework Queue (Left) & Active & Upcoming Quizzes (Right) - EQUAL HEIGHT -->
-    <div class="grid-main" style="margin-bottom: 1.25rem; align-items: stretch;">
-        <div style="height: 100%;">
-            <?php include __DIR__ . '/views/student_overview/pending_homework_card.php'; ?>
-        </div>
-        <div style="height: 100%;">
-            <?php include __DIR__ . '/views/student_overview/upcoming_quizzes_card.php'; ?>
-        </div>
-    </div>
-
-    <!-- Row 3: Personal Fee Summary (Left) & Campus Notices (Right) - EQUAL HEIGHT -->
-    <div class="grid-main" style="margin-bottom: 1.25rem; align-items: stretch;">
-        <div style="height: 100%;">
-            <?php include __DIR__ . '/views/student_overview/fee_summary_card.php'; ?>
-        </div>
-        <div style="height: 100%;">
             <?php include __DIR__ . '/views/student_overview/notices_card.php'; ?>
+        </div>
+        <div class="col-lg-4">
+            <?php include __DIR__ . '/views/student_overview/live_classes_card.php'; ?>
+            <?php include __DIR__ . '/views/student_overview/pending_homework_card.php'; ?>
         </div>
     </div>
 </div>

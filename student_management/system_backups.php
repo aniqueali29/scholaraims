@@ -5,12 +5,15 @@
  */
 
 require_once(__DIR__ . '/../includes/session_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/BackupService.php');
 
-$backupAllowedRoles = ['institution_admin', 'super_admin'];
-if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || !in_array($_SESSION['role'], $backupAllowedRoles, true)) {
+$backupAllowedRoles = ['super_admin'];
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
+
+if (!isset($_SESSION['role']) || !in_array($_SESSION['role'], $backupAllowedRoles, true)) {
     http_response_code(403);
     echo "<div class='container-fluid py-5 text-center'>
             <i class='ti ti-lock fs-1 text-danger mb-3'></i>
@@ -42,13 +45,14 @@ $overviewData = BackupService::getBackupOverviewData($conn, $_GET);
 extract($overviewData);
 ?>
 
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?= file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time() ?>">
 <link rel="stylesheet" href="assets/css/system_backups.css?v=<?= getAssetVersion() ?>">
 
 <script nonce="<?= CSP_NONCE ?>">
     window.BACKUP_CSRF_TOKEN = <?= json_encode($csrfToken) ?>;
 </script>
 
-<div class="container-fluid">
+<div class="sa-module-page">
     <?php include('views/settings/backups/backup_header.php'); ?>
     <?php include('views/settings/backups/backup_banner.php'); ?>
     <?php include('views/settings/backups/backup_cards.php'); ?>

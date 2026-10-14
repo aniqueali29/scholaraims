@@ -14,24 +14,17 @@ require_once('../includes/GradingSetupService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        http_response_code(401);
-        exit(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
-    }
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax);
 
 $institution    = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 
-if ($_SESSION['role'] !== 'admin') {
+if (!checkPermission('grading')) {
     if ($isAjax) {
         http_response_code(403);
-        exit(json_encode(['status' => 'error', 'message' => 'Access Denied. Admins only.']));
+        exit(json_encode(['status' => 'error', 'message' => 'Access Denied. Assessment Setup permission is required.']));
     }
-    $_SESSION['error_message'] = "Access Denied. Grading setup is restricted to administrators.";
+    $_SESSION['error_message'] = "Access Denied. Assessment Setup permission is required.";
     header("Location: dashboard_home.php");
     exit;
 }
@@ -107,8 +100,7 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
 .modal-footer { border-top: none; padding: 0 30px 30px 30px; }
 </style>
 
-<div class="body-wrapper setup-container">
-    <div class="container-fluid" style="padding-top:80px; padding-bottom:60px;">
+<div class="sa-module-page setup-container">
         
         <!-- Premium Header -->
         <div class="setup-header-card d-flex justify-content-between align-items-center">
@@ -187,7 +179,6 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
                 </div>
             </div>
         </div>
-    </div>
 </div>
 
 <!-- Create Scheme Modal -->
@@ -713,5 +704,4 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 <?php
-require_once('views/layout/footer.php');
 ob_end_flush();

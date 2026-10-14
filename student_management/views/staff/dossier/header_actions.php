@@ -18,7 +18,7 @@
             <span>Edit Profile Data</span>
         </a>
 
-        <form method="POST" action="staff_profile.php?id=<?= (int)$staff_id ?>" target="_blank" class="m-0">
+        <form method="POST" action="staff_profile.php?id=<?= (int)$staff_id ?>&profile_token=<?= urlencode($staff_profile_token ?? '') ?>" target="_blank" class="m-0">
             <input type="hidden" name="action" value="export_csv">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '') ?>">
             <button type="submit" class="sp-btn-export">

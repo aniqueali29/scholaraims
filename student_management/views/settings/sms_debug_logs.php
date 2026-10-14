@@ -7,50 +7,38 @@ $page        = (int)($page ?? 1);
 $total_pages = (int)($total_pages ?? 1);
 $total_count = (int)($total_count ?? 0);
 ?>
-<div class="sms-logs-card">
-    <div class="sms-logs-header">
+<div class="sms-logs-card ec-panel">
+    <div class="sms-logs-header ec-panel-header">
         <div class="d-flex align-items-center gap-3">
             <h6 class="fw-bold mb-0 text-dark d-flex align-items-center gap-2">
                 <i class="fas fa-list-check text-primary"></i>
                 Queue &amp; Delivery History
             </h6>
-            <span class="badge bg-light text-secondary border fw-semibold rounded-pill px-3 py-1">
-                <?= number_format($total_count) ?> Records
-            </span>
+            <div class="ec-tabs" role="tablist" aria-label="SMS record filters">
+                <button type="button" class="ec-tab active" data-sms-status-filter="" aria-selected="true">All Messages</button>
+                <button type="button" class="ec-tab" data-sms-status-filter="failed" aria-selected="false">Failed</button>
+                <button type="button" class="ec-tab" data-sms-status-filter="sent" aria-selected="false">Sent</button>
+                <button type="button" class="ec-tab" data-sms-status-filter="pending" aria-selected="false">Pending</button>
+                <button type="button" class="ec-tab" data-sms-status-filter="provider_accepted" aria-selected="false">Accepted</button>
+            </div>
         </div>
 
-        <div class="sms-search-dock">
+        <div class="sms-search-dock ec-toolbar">
             <!-- Search Input -->
             <div class="sms-search-wrap">
-                <input type="text" id="smsQueueSearch" class="sms-search-input" placeholder="Search recipient, phone, msg...">
+                <input type="search" id="smsQueueSearch" class="sms-search-input ec-input ec-search-input" placeholder="Search records">
             </div>
 
-            <!-- Status Filter -->
-            <select id="smsStatusFilter" class="sms-status-select">
-                <option value="">All Statuses</option>
-                <option value="pending">Pending</option>
-                <option value="sent">Sent</option>
-                <option value="failed">Failed</option>
+            <select id="smsPageSize" class="ec-input ec-page-size" aria-label="Records per page">
+                <?php foreach ([10, 25, 50] as $size): ?>
+                    <option value="<?= $size ?>" <?= (int)$per_page === $size ? 'selected' : '' ?>><?= $size ?> / page</option>
+                <?php endforeach; ?>
             </select>
-
-            <!-- Bulk Delete Action (Appears when rows selected) -->
-            <button type="button" class="btn btn-sm btn-danger rounded-pill px-3 d-none align-items-center gap-2" id="btnDeleteSelected">
-                <i class="fas fa-trash-can"></i> Delete (<span id="selectedCount">0</span>)
-            </button>
-
-            <?php if (!empty($counts['pending'])): ?>
-                <form method="POST" class="d-inline js-sms-action-form" data-confirm="Remove all pending messages from queue?">
-                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                    <input type="hidden" name="action" value="remove_all_pending">
-                    <button type="submit" class="btn btn-sm btn-outline-secondary rounded-pill px-3">
-                        <i class="fas fa-ban me-1 text-danger"></i> Clear Pending
-                    </button>
-                </form>
-            <?php endif; ?>
+            <button type="button" class="ec-icon-btn" id="smsRefreshRecords" title="Refresh records" aria-label="Refresh records"><i class="fas fa-rotate-right"></i></button>
         </div>
     </div>
 
-    <div class="card-body p-0">
+    <div class="ec-list">
         <?php if (empty($queue)): ?>
             <div class="text-center text-muted py-5 my-4">
                 <div class="mb-3">
@@ -62,21 +50,17 @@ $total_count = (int)($total_count ?? 0);
                 <p class="text-muted small mb-0">No SMS messages have been queued or sent yet.</p>
             </div>
         <?php else: ?>
-            <div class="table-responsive">
-                <table class="sms-table" id="smsQueueTable">
+            <div class="table-responsive ec-table-wrap">
+                <table class="ec-table" id="smsQueueTable">
                     <thead>
                         <tr>
-                            <th class="sms-col-check ps-3">
-                                <input type="checkbox" id="selectAllSms" class="form-check-input">
-                            </th>
-                            <th class="sms-col-id">#ID</th>
-                            <th class="sms-col-recipient">Recipient</th>
-                            <th class="sms-col-phone">Phone</th>
-                            <th class="sms-col-status">Status</th>
-                            <th class="sms-col-message">Message</th>
-                            <th class="sms-col-date">Created</th>
-                            <th class="sms-col-date">Processed</th>
-                            <th class="sms-col-actions text-end pe-3">Actions</th>
+                            <th>Type</th>
+                            <th>Recipient / Item</th>
+                            <th>Subject / Value</th>
+                            <th>Status</th>
+                            <th>Created</th>
+                            <th>Processed</th>
+                            <th>Action</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -89,70 +73,49 @@ $total_count = (int)($total_count ?? 0);
                             $rawMsg  = (string)($msg['message'] ?? '');
                             $msgTxt  = htmlspecialchars(mb_strimwidth($rawMsg, 0, 45, '...'), ENT_QUOTES, 'UTF-8');
                             $fullMsg = htmlspecialchars($rawMsg, ENT_QUOTES, 'UTF-8');
-                            $err     = htmlspecialchars((string)($msg['error_message'] ?? ''), ENT_QUOTES, 'UTF-8');
+                            $errRaw  = trim((string)($msg['error_message'] ?? '')) ?: trim((string)($msg['safe_error_code'] ?? ''));
+                            $err     = htmlspecialchars($errRaw, ENT_QUOTES, 'UTF-8');
                             $created = $msg['created_at']   ? date('d M Y, H:i', strtotime($msg['created_at']))   : '—';
                             $proc    = $msg['processed_at'] ? date('d M Y, H:i', strtotime($msg['processed_at'])) : '—';
                             $mid     = (int)$msg['id'];
                         ?>
                         <tr class="sms-table-row" data-msg-id="<?= $mid ?>" data-status="<?= $status ?>" data-search-content="<?= strtolower($name . ' ' . $phone . ' ' . $rawMsg . ' ' . $mid . ' ' . $src) ?>">
-                            <td class="sms-col-check ps-3" data-label="">
-                                <input type="checkbox" class="form-check-input sms-row-check" value="<?= $mid ?>">
+                            <td class="ec-col-type" data-label="Type">
+                                SMS
+                                <div class="ec-meta">#<?= $mid ?></div>
                             </td>
-                            <td class="sms-col-id text-muted fw-bold small" data-label="ID">#<?= $mid ?></td>
-                            <td class="sms-col-recipient" data-label="Recipient">
+                            <td class="ec-col-recipient" data-label="Recipient / Item">
                                 <div class="sms-recipient-name"><?= $name ?></div>
-                                <?php if ($src): ?>
-                                    <div class="sms-source-tag"><i class="fas fa-tag me-1"></i><?= $src ?></div>
-                                <?php endif; ?>
+                                <div class="ec-meta"><?= $phone ?><?php if ($src): ?> &middot; <?= $src ?><?php endif; ?></div>
                             </td>
-                            <td class="sms-col-phone" data-label="Phone">
-                                <span class="sms-phone-badge"><?= $phone ?></span>
-                            </td>
-                            <td class="sms-col-status" data-label="Status">
-                                <span class="sms-status-pill <?= $status ?>">
-                                    <?php if ($status === 'sent'): ?>
-                                        <i class="fas fa-check"></i>
-                                    <?php elseif ($status === 'pending'): ?>
-                                        <i class="fas fa-clock"></i>
-                                    <?php else: ?>
-                                        <i class="fas fa-triangle-exclamation"></i>
-                                    <?php endif; ?>
-                                    <?= ucfirst($status) ?>
-                                </span>
-                                <?php if ($status === 'failed' && $err): ?>
+                            <td class="ec-col-subject" data-label="Subject / Value">
+                                <button type="button" class="sms-msg-preview" data-full-message="<?= $fullMsg ?>" title="View full message">
+                                    <?= $msgTxt ?>
+                                </button>
+                                <?php if (in_array($status, ['failed', 'retry', 'dead_letter', 'uncertain', 'blocked'], true) && $err): ?>
                                     <div class="sms-error-hint" title="<?= $err ?>">
                                         <i class="fas fa-circle-exclamation me-1"></i><?= $err ?>
                                     </div>
                                 <?php endif; ?>
                             </td>
-                            <td class="sms-col-message" data-label="Message">
-                                <button type="button" class="sms-msg-preview" data-full-message="<?= $fullMsg ?>" title="View full message">
-                                    <?= $msgTxt ?>
-                                </button>
+                            <td class="ec-col-status" data-label="Status">
+                                <span class="ec-status ec-status-<?= htmlspecialchars(preg_replace('/[^a-z0-9_-]/', '', $status), ENT_QUOTES, 'UTF-8') ?>">
+                                    <?= htmlspecialchars(str_replace('_', ' ', $status), ENT_QUOTES, 'UTF-8') ?>
+                                </span>
                             </td>
-                            <td class="sms-col-date text-nowrap text-secondary small" data-label="Created"><?= $created ?></td>
-                            <td class="sms-col-date text-nowrap text-secondary small" data-label="Processed"><?= $proc ?></td>
-                            <td class="sms-col-actions text-end pe-3 text-nowrap" data-label="Actions">
-                                <div class="d-inline-flex gap-1">
-                                    <?php if ($status === 'failed' || $status === 'pending'): ?>
+                            <td class="ec-col-date" data-label="Created"><?= $created ?></td>
+                            <td class="ec-col-date" data-label="Processed"><?= $proc ?></td>
+                            <td class="ec-col-action" data-label="Action">
+                                <?php if ($status === 'failed' || $status === 'pending'): ?>
                                         <form method="POST" class="d-inline js-sms-action-form">
                                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
                                             <input type="hidden" name="action" value="requeue">
                                             <input type="hidden" name="id" value="<?= $mid ?>">
-                                            <button type="submit" class="btn-row-action" title="Retry / Requeue Message">
-                                                <i class="fas fa-rotate-right"></i>
+                                            <button type="submit" class="ec-row-action" title="Retry / Requeue Message">
+                                                <i class="fas fa-rotate-right"></i><span>Retry</span>
                                             </button>
                                         </form>
-                                    <?php endif; ?>
-                                    <form method="POST" class="d-inline js-sms-action-form" data-confirm="Delete message #<?= $mid ?>?">
-                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token ?? '', ENT_QUOTES, 'UTF-8') ?>">
-                                        <input type="hidden" name="action" value="remove_selected">
-                                        <input type="hidden" name="ids[]" value="<?= $mid ?>">
-                                        <button type="submit" class="btn-row-action btn-row-danger" title="Delete Message">
-                                            <i class="fas fa-trash-can"></i>
-                                        </button>
-                                    </form>
-                                </div>
+                                <?php endif; ?>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -169,30 +132,18 @@ $total_count = (int)($total_count ?? 0);
 
             <!-- Pagination -->
             <?php if ($total_pages > 1): ?>
-            <div class="d-flex flex-column flex-md-row justify-content-between align-items-center px-4 py-3 border-top small gap-2 bg-light">
-                <span class="text-secondary fw-semibold">
+            <div class="ec-pagination">
+                <div class="ec-page-info">
                     Showing <?= number_format(($page - 1) * $per_page + 1) ?>–<?= number_format(min($page * $per_page, $total_count)) ?>
                     of <?= number_format($total_count) ?> messages
-                </span>
-                <nav>
-                    <ul class="pagination pagination-sm mb-0 gap-1">
-                        <li class="page-item <?= $page <= 1 ? 'disabled' : '' ?>">
-                            <button type="button" class="page-link rounded-2 js-page-link" data-page-url="sms_debug.php?p=<?= $page - 1 ?>">
-                                <i class="fas fa-chevron-left small"></i>
-                            </button>
-                        </li>
+                </div>
+                <div class="ec-page-controls">
+                    <button type="button" class="ec-page-btn js-page-link <?= $page <= 1 ? 'disabled' : '' ?>" data-page-url="sms_debug.php?p=<?= $page - 1 ?>&amp;per_page=<?= (int)$per_page ?>">Prev</button>
                         <?php for ($i = max(1, $page - 2); $i <= min($total_pages, $page + 2); $i++): ?>
-                        <li class="page-item <?= $i === $page ? 'active' : '' ?>">
-                            <button type="button" class="page-link rounded-2 js-page-link" data-page-url="sms_debug.php?p=<?= $i ?>"><?= $i ?></button>
-                        </li>
+                        <button type="button" class="ec-page-btn js-page-link <?= $i === $page ? 'active' : '' ?>" data-page-url="sms_debug.php?p=<?= $i ?>&amp;per_page=<?= (int)$per_page ?>"><?= $i ?></button>
                         <?php endfor; ?>
-                        <li class="page-item <?= $page >= $total_pages ? 'disabled' : '' ?>">
-                            <button type="button" class="page-link rounded-2 js-page-link" data-page-url="sms_debug.php?p=<?= $page + 1 ?>">
-                                <i class="fas fa-chevron-right small"></i>
-                            </button>
-                        </li>
-                    </ul>
-                </nav>
+                    <button type="button" class="ec-page-btn js-page-link <?= $page >= $total_pages ? 'disabled' : '' ?>" data-page-url="sms_debug.php?p=<?= $page + 1 ?>&amp;per_page=<?= (int)$per_page ?>">Next</button>
+                </div>
             </div>
             <?php endif; ?>
 

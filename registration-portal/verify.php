@@ -5,20 +5,23 @@
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/version.php');
+require_once('../includes/registration_context.php');
 
 $refId = isset($_GET['ref_id']) ? trim($_GET['ref_id']) : (isset($_GET['ref']) ? trim($_GET['ref']) : '');
 $searched = !empty($refId);
 $student = null;
 $studentName = 'Applicant';
 $applicantCourse = '';
+$institution = resolveRegistrationInstitution($conn);
 
-if ($searched && preg_match('/^[A-Z0-9\-]+$/i', $refId)) {
+if ($institution && $searched && preg_match('/^[A-Z0-9\-]+$/i', $refId)) {
     $stmt = $conn->prepare("SELECT s.*, ses.name as session_name
                             FROM reg_submissions s
-                            LEFT JOIN academic_sessions ses ON s.session_id = ses.id
+                            JOIN academic_sessions ses ON s.session_id = ses.id AND ses.institution_id = ?
                             WHERE s.reference_id = ?");
     if ($stmt) {
-        $stmt->bind_param("s", $refId);
+        $institutionId = (int)$institution['id'];
+        $stmt->bind_param("is", $institutionId, $refId);
         $stmt->execute();
         $student = $stmt->get_result()->fetch_assoc();
         $stmt->close();
@@ -50,8 +53,7 @@ if ($searched && preg_match('/^[A-Z0-9\-]+$/i', $refId)) {
 }
 
 // Fetch institution info
-$instRes = $conn->query("SELECT institution_name, logo_path, phone FROM institutions LIMIT 1");
-$instData = ($instRes && $instRes->num_rows > 0) ? $instRes->fetch_assoc() : [];
+$instData = $institution ?: [];
 $institutionName = !empty($instData['institution_name']) ? $instData['institution_name'] : 'ScholarAims';
 
 $logoPath = null;
@@ -268,7 +270,7 @@ $statusColors = [
                         <i class="fa-solid fa-circle-exclamation me-1"></i> This application was not approved for the current session.
                     </div>
                 <?php else: ?>
-                    <p class="text-secondary small mb-3">Your application is currently undergoing departmental review.</p>
+                    <p class="text-secondary small mb-3">Your application is currently undergoing program review.</p>
                 <?php endif; ?>
 
                 <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">

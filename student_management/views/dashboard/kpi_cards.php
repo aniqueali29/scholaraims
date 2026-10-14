@@ -87,7 +87,7 @@
             </div>
             <div class="id-srow">
                 <span class="id-skey">Storage Used</span>
-                <span class="id-sval"><?php echo formatBytes($storage_used); ?></span>
+                <span class="id-sval" id="count_storage_used"><?php echo $storage_used > 0 ? formatBytes($storage_used) : 'Calculating...'; ?></span>
             </div>
             <div class="id-srow">
                 <span class="id-skey">Modules</span>

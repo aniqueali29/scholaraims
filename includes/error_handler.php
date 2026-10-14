@@ -4,11 +4,8 @@
  * Logs errors but doesn't display sensitive information
  */
 
-// Determine if we're in development or production
-$is_development = (getenv('APP_ENV') === 'development' || 
-                   (isset($_SERVER['SERVER_NAME']) && 
-                    ($_SERVER['SERVER_NAME'] === 'localhost' || 
-                     strpos($_SERVER['SERVER_NAME'], '127.0.0.1') !== false)));
+// Determine if we're in development or production from explicit configuration only.
+$is_development = (getenv('APP_ENV') === 'development');
 
 $display = $is_development ? '1' : '0';
 error_reporting(E_ALL);
@@ -51,6 +48,10 @@ function customErrorHandler($errno, $errstr, $errfile, $errline) {
     } else {
         // In production, show generic error message
         if ($errno === E_ERROR || $errno === E_USER_ERROR) {
+            if (php_sapi_name() === 'cli') {
+                fwrite(STDERR, "[PHP ERROR] {$errstr} in {$errfile} on line {$errline}\n");
+                exit(1);
+            }
             http_response_code(500);
             echo "An error occurred. Please try again later.";
         }
@@ -68,7 +69,12 @@ function customExceptionHandler($exception) {
     
     $error_message = date('[Y-m-d H:i:s] ') . "Uncaught Exception: " . $exception->getMessage() . 
                      " in " . $exception->getFile() . " on line " . $exception->getLine() . "\n";
-    // error_log($error_message, 3, __DIR__ . '/../logs/php_errors.log');
+    error_log($error_message);
+    
+    if (php_sapi_name() === 'cli') {
+        fwrite(STDERR, $error_message . $exception->getTraceAsString() . "\n");
+        exit(1);
+    }
     
     global $is_development;
     if ($is_development) {

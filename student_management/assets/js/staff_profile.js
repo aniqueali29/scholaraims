@@ -24,7 +24,9 @@
 
         const urlParams = new URLSearchParams(window.location.search);
         const userId = urlParams.get('id') || '';
+        const profileToken = urlParams.get('profile_token') || '';
         if (userId) fd.append('user_id', userId);
+        if (profileToken) fd.append('profile_token', profileToken);
 
         const avatarImg = document.getElementById('spAvatarImg');
         const uploadBtn = document.getElementById('btnAvatarUpload');
@@ -34,7 +36,8 @@
             uploadBtn.innerHTML = '<span class="spinner-border spinner-border-sm" style="width:12px;height:12px;"></span>';
         }
 
-        fetch('staff_profile.php', { method: 'POST', body: fd })
+        const targetUrl = 'staff_profile.php' + (window.location.search ? window.location.search : '');
+        fetch(targetUrl, { method: 'POST', body: fd })
             .then(r => r.json())
             .then(data => {
                 if (data.success) {
@@ -98,42 +101,33 @@
         img.style.objectFit = 'cover';
     }
 
-    if (!window.staffProfileHandlersBound) {
-        window.staffProfileHandlersBound = true;
+    if (typeof $ !== 'undefined') {
+        $(document).off('.staffProfile');
 
-        document.addEventListener('click', function(e) {
-            const uploadTrigger = e.target.closest('#btnAvatarUpload');
-            if (uploadTrigger) {
-                e.preventDefault();
-                const fileInput = document.getElementById('spAvatarFileInput');
-                if (fileInput) fileInput.click();
-                return;
-            }
-
-            const passToggle = e.target.closest('.sp-pass-toggle');
-            if (passToggle) {
-                e.preventDefault();
-                togglePassword(passToggle);
-            }
+        $(document).on('click.staffProfile', '#btnAvatarUpload', function(e) {
+            e.preventDefault();
+            const fileInput = document.getElementById('spAvatarFileInput');
+            if (fileInput) fileInput.click();
         });
 
-        document.addEventListener('change', function(e) {
-            if (e.target && e.target.id === 'spAvatarFileInput') {
-                handleAvatarUpload(e.target);
-            }
+        $(document).on('click.staffProfile', '.sp-pass-toggle', function(e) {
+            e.preventDefault();
+            togglePassword(this);
         });
 
-        document.addEventListener('input', function(e) {
-            if (e.target && e.target.id === 'spNewPassword') {
-                updatePasswordStrength(e.target.value);
-            }
+        $(document).on('change.staffProfile', '#spAvatarFileInput', function() {
+            handleAvatarUpload(this);
         });
 
-        document.addEventListener('error', function(e) {
-            if (e.target && e.target.id === 'spAvatarImg' && e.target.tagName === 'IMG' && e.target.dataset.fallbackApplied !== '2') {
-                e.target.dataset.fallbackApplied = e.target.dataset.fallbackApplied === '1' ? '2' : '1';
-                applyAvatarFallback(e.target);
+        $(document).on('input.staffProfile', '#spNewPassword', function() {
+            updatePasswordStrength(this.value);
+        });
+
+        $(document).on('error.staffProfile', '#spAvatarImg', function() {
+            if (this.dataset.fallbackApplied !== '2') {
+                this.dataset.fallbackApplied = this.dataset.fallbackApplied === '1' ? '2' : '1';
+                applyAvatarFallback(this);
             }
-        }, true);
+        });
     }
 })();

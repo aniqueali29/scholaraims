@@ -11,6 +11,8 @@ require_once('../includes/email_service.php');
 require_once('../includes/security.php');
 require_once('../includes/AuthService.php');
 
+enforceCleanPublicRoute('reset_pass.php', 'password-reset');
+
 $authService  = new AuthService($conn);
 $appBase      = getAppBaseUrl();
 $message      = "";
@@ -29,10 +31,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['reset'])) {
     } else {
         $email = trim($_POST['email'] ?? '');
         if (!empty($email)) {
-            $authService->requestPasswordResetOTP($email);
-            $_SESSION['info'] = 'An OTP has been sent to your email for password reset.';
-            header("Location: verify_reset_otp.php");
-            exit;
+            $queued = $authService->requestPasswordResetOTP($email);
+            if ($queued && isset($_SESSION['reset_email'], $_SESSION['reset_otp'])) {
+                unset($_SESSION['info']);
+                header('Location: ' . $appBase . 'password-reset/verify');
+                exit;
+            }
+            $message = $queued
+                ? 'If an account matches that address, a reset code will arrive shortly.'
+                : 'The reset code could not be queued. Please try again shortly.';
+            $message_type = $queued ? 'info' : 'danger';
         } else {
             $message = 'Please enter your email address.';
             $message_type = "danger";

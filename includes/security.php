@@ -186,6 +186,31 @@ function isLoggedIn() {
 }
 
 /**
+ * Require an authenticated application session.
+ */
+function requireLogin($redirectUri = null, bool $json = false, ?array $jsonPayload = null, ?string $textPayload = null): void {
+    if (isLoggedIn()) {
+        return;
+    }
+
+    if ($json) {
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode($jsonPayload ?? ['status' => 'error', 'message' => 'Unauthorized']);
+        exit;
+    }
+
+    if ($textPayload !== null) {
+        http_response_code(401);
+        echo $textPayload;
+        exit;
+    }
+
+    header("Location: " . getLoginUrl($redirectUri ?? ($_SERVER['REQUEST_URI'] ?? null)));
+    exit;
+}
+
+/**
  * Strict File Signature & MIME Validator (CWE-434 Defense)
  * 
  * Verifies uploaded files against:
@@ -257,7 +282,7 @@ function validateUploadedFile(array $file, array $allowedCategories = ['image'],
             'doc'  => ['application/msword'],
             'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
             'txt'  => ['text/plain'],
-            'csv'  => ['text/csv', 'text/plain', 'application/vnd.ms-excel'],
+            'csv'  => ['text/csv', 'text/plain', 'application/vnd.ms-excel', 'application/csv', 'text/x-csv', 'application/x-csv'],
             'xls'  => ['application/vnd.ms-excel'],
             'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
             'ppt'  => ['application/vnd.ms-powerpoint'],
@@ -335,7 +360,7 @@ function validateUploadedFile(array $file, array $allowedCategories = ['image'],
     }
 
     // 4. Text/Document safety check for PHP tags
-    if (in_array($detectedMime, ['text/plain', 'text/csv'], true)) {
+    if (in_array($detectedMime, ['text/plain', 'text/csv', 'application/csv', 'text/x-csv', 'application/x-csv'], true)) {
         $sample = file_get_contents($file['tmp_name'], false, null, 0, 4096);
         if ($sample !== false && (stripos($sample, '<?php') !== false || stripos($sample, '<?=') !== false || stripos($sample, '<script') !== false)) {
             return [

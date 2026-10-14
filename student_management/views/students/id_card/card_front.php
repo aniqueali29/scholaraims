@@ -35,7 +35,7 @@ $photo_data = b64img($photo_path);
     <div class="card-body">
 
         <!-- Watermark -->
-        <?php if ($logo_b64 && $config['show_logo']): ?>
+        <?php if ($logo_b64 && $config['show_logo'] && $show_watermark): ?>
         <div class="watermark">
             <img src="<?= $logo_b64 ?>" alt="">
         </div>
@@ -61,29 +61,38 @@ $photo_data = b64img($photo_path);
 
             <?php if ($config['show_roll']): ?>
             <div class="info-row">
-                <span class="info-lbl">Enrollment No</span>
+                <span class="info-lbl"><?= htmlspecialchars($config['roll_label'] ?? 'Roll No.') ?></span>
                 <span class="info-val"><?= htmlspecialchars($s['roll_no'] ?: '—') ?></span>
+            </div>
+            <?php endif; ?>
+
+            <?php if (($config['show_father_name'] ?? 1)): ?>
+            <div class="info-row">
+                <span class="info-lbl"><?= htmlspecialchars($config['father_label'] ?? 'Father Name') ?></span>
+                <span class="info-val"><?= htmlspecialchars($s['father_name'] ?: '—') ?></span>
             </div>
             <?php endif; ?>
 
             <?php if ($config['show_department']): ?>
             <div class="info-row">
-                <span class="info-lbl">Department</span>
+                <span class="info-lbl"><?= htmlspecialchars($config['program_group_label'] ?? 'Program Group') ?></span>
                 <span class="info-val"><?= htmlspecialchars($s['dept_name'] ?? 'N/A') ?></span>
             </div>
             <?php endif; ?>
 
             <?php if ($config['show_program']): ?>
             <div class="info-row">
-                <span class="info-lbl">Program</span>
+                <span class="info-lbl"><?= htmlspecialchars($config['technology_label'] ?? 'Technology') ?></span>
                 <span class="info-val"><?= htmlspecialchars($s['tech_name'] ?? 'N/A') ?></span>
             </div>
             <?php endif; ?>
 
+            <?php if (($config['show_front_session'] ?? 1)): ?>
             <div class="info-row">
-                <span class="info-lbl">Class/Year</span>
-                <span class="info-val"><?= htmlspecialchars($s['class_name'] ?? 'N/A') ?></span>
+                <span class="info-lbl"><?= htmlspecialchars($config['session_label'] ?? 'Session') ?></span>
+                <span class="info-val"><?= htmlspecialchars($s['session_name'] ?? 'N/A') ?></span>
             </div>
+            <?php endif; ?>
         </div>
 
         <!-- QR + Signature -->

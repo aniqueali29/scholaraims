@@ -24,7 +24,8 @@ if (!defined('CSP_NONCE')) exit;
                     </div>
                     <div class="enroll-input-group">
                         <label class="enroll-label">Roll Number</label>
-                        <input type="text" name="roll_no" id="ef_roll" class="enroll-input" required>
+                        <input type="text" name="roll_no" id="ef_roll" class="enroll-input" placeholder="Leave blank to auto-generate">
+                        <small class="text-muted">Leave blank when this institution uses automatic roll numbering.</small>
                     </div>
                 </div>
                 <div class="enroll-form-grid mt-4">
@@ -37,12 +38,43 @@ if (!defined('CSP_NONCE')) exit;
                         <select name="class_name" id="ef_class" class="enroll-input" required></select>
                     </div>
                     <div class="enroll-input-group">
-                        <label class="enroll-label">Department</label>
+                        <label class="enroll-label">Admission Type</label>
+                        <select name="admission_type" id="ef_admission_type" class="enroll-input">
+                            <option value="regular">Regular</option>
+                            <option value="direct_2nd_year">Direct 2nd Year / Lateral</option>
+                            <option value="transfer">Transfer</option>
+                            <option value="readmission">Readmission</option>
+                        </select>
+                    </div>
+                    <div class="enroll-input-group">
+                        <label class="enroll-label">Shift</label>
+                        <select name="shift" id="ef_shift" class="enroll-input">
+                            <option value="Morning">Morning</option>
+                            <option value="Evening">Evening</option>
+                            <option value="Weekend">Weekend</option>
+                        </select>
+                    </div>
+                    <div class="enroll-input-group">
+                        <label class="enroll-label">Program Group</label>
                         <select name="department_id" id="ef_dept" class="enroll-input" required></select>
                     </div>
                     <div class="enroll-input-group">
                         <label class="enroll-label">Technology/Course</label>
                         <select name="technology_id" id="ef_tech" class="enroll-input" required></select>
+                        <div class="enroll-quota-feedback mt-1 is-hidden" id="enrollSeatQuotaNotice">
+                            <span class="badge bg-light text-dark border px-2 py-1 enroll-quota-badge" id="enrollSeatQuotaBadge">
+                                <i class="fas fa-chart-pie text-primary me-1"></i><span id="enrollSeatQuotaText">Seats: Available</span>
+                            </span>
+                        </div>
+                        <div class="mt-1 is-hidden" id="enrollSeatQuotaOverrideWrap">
+                            <div class="form-check form-check-inline">
+                                <input class="form-check-input" type="checkbox" name="override_quota" id="ef_override_quota" value="1">
+                                <label class="form-check-label text-danger small fw-bold enroll-quota-override-label" for="ef_override_quota">
+                                    Override seat quota limit
+                                </label>
+                            </div>
+                            <input type="text" name="override_quota_reason" id="ef_override_quota_reason" class="enroll-input mt-2" maxlength="255" placeholder="Required override reason">
+                        </div>
                     </div>
                     <div class="enroll-input-group">
                         <label class="enroll-label">Phone Number</label>
@@ -62,6 +94,15 @@ if (!defined('CSP_NONCE')) exit;
                             <option value="male">Male</option>
                             <option value="female">Female</option>
                             <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div class="enroll-input-group">
+                        <label class="enroll-label"><i class="fas fa-tag me-1 text-warning"></i>Concession / Scholarship</label>
+                        <select name="concession_type" id="ef_concession_type" class="enroll-input">
+                            <option value="None">None (Full Fee)</option>
+                            <option value="Half">Half Freeship (50% off)</option>
+                            <option value="Quarter">Quarter Freeship (25% off)</option>
+                            <option value="Full">Full Concession (75% tuition waiver)</option>
                         </select>
                     </div>
                 </div>

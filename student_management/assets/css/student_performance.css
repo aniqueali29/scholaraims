@@ -1,5 +1,5 @@
 .student-performance-page {
-    font-family: 'Inter', sans-serif;
+    font-family: var(--sa-font-sans);
 }
 
 .student-performance-page .stat-card {
@@ -8,6 +8,7 @@
     border: 1px solid #e5e7eb;
     padding: 20px 18px;
     display: flex;
+    flex-direction: row;
     align-items: center;
     justify-content: space-between;
     min-height: 100px;

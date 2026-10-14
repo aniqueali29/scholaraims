@@ -4,7 +4,7 @@
  */
 $sessionName = htmlspecialchars($institution['active_session'] ?? $session_name ?? $institution['session_name'] ?? $institution['active_session_name'] ?? '');
 $instName    = htmlspecialchars($institution['name'] ?? 'ScholarAIMS Digital Campus');
-$dashView    = $capabilities['dashboard_view'] ?? 'institution_admin';
+$dashView    = $capabilities['dashboard_view'] ?? 'super_admin';
 $isRegOpen   = !empty($is_registration_open);
 
 $viewMeta = match($dashView) {
@@ -26,7 +26,7 @@ $viewMeta = match($dashView) {
         'badge'     => 'Admissions & Registration',
         'badge_cls' => 'badge-admissions',
         'title'     => 'Welcome back, ' . htmlspecialchars($_SESSION['name'] ?? 'Admissions Officer') . '!',
-        'subtitle'  => 'Application intake, applicant verification and enrollment pipeline',
+        'subtitle'  => 'Seat reservations, fee readiness, admission completion and confirmation',
         'icon'      => 'fa-user-plus'
     ],
     default => [
@@ -50,20 +50,18 @@ $viewMeta = match($dashView) {
         <h1 class="welcome-title text-white"><?= $viewMeta['title'] ?></h1>
         <p class="welcome-subtitle text-white-50 mb-0"><?= $viewMeta['subtitle'] ?></p>
 
-        <?php if (!empty($capabilities['is_admin'])): ?>
+        <?php 
+        $allowedViews = $capabilities['allowed_views'] ?? [];
+        if (count($allowedViews) > 1): 
+        ?>
         <div class="dash-view-switcher mt-3">
-            <button type="button" class="dash-view-pill <?= $dashView === 'institution_admin' ? 'active' : '' ?>" data-dashboard-view-switch="institution_admin">
-                <i class="fas fa-shield-halved"></i> Executive
+            <?php foreach ($allowedViews as $vKey => $vMeta): ?>
+            <button type="button" 
+                    class="dash-view-pill <?= $dashView === $vKey ? 'active' : '' ?>" 
+                    data-dashboard-view-switch="<?= htmlspecialchars($vKey) ?>">
+                <i class="fas <?= htmlspecialchars($vMeta['icon']) ?>"></i> <?= htmlspecialchars($vMeta['label']) ?>
             </button>
-            <button type="button" class="dash-view-pill <?= $dashView === 'faculty' ? 'active' : '' ?>" data-dashboard-view-switch="faculty">
-                <i class="fas fa-chalkboard-teacher"></i> Faculty
-            </button>
-            <button type="button" class="dash-view-pill <?= $dashView === 'finance' ? 'active' : '' ?>" data-dashboard-view-switch="finance">
-                <i class="fas fa-coins"></i> Finance
-            </button>
-            <button type="button" class="dash-view-pill <?= $dashView === 'admissions' ? 'active' : '' ?>" data-dashboard-view-switch="admissions">
-                <i class="fas fa-user-plus"></i> Admissions
-            </button>
+            <?php endforeach; ?>
         </div>
         <?php endif; ?>
     </div>
@@ -86,16 +84,24 @@ $viewMeta = match($dashView) {
             <?php if ($dashView === 'admissions'): ?>
                 <span class="hero-status-pill <?= $isRegOpen ? 'status-open' : 'status-closed' ?>" title="<?= $isRegOpen ? 'Online registration portal is currently accepting applications' : 'Registration campaign is currently inactive' ?>">
                     <span class="status-pulse-dot <?= $isRegOpen ? 'dot-open' : 'dot-closed' ?>"></span>
-                    <span><?= $isRegOpen ? 'Admissions Open' : 'Admissions Closed' ?></span>
+                    <span><?= $isRegOpen ? 'Online Portal Open' : 'Online Portal Closed' ?></span>
                 </span>
 
-                <?php if (!empty($capabilities['can_admissions']) || !empty($capabilities['can_students']) || checkPermission('registration_records') || checkPermission('students')): ?>
+                <?php if (!empty($capabilities['can_students']) || checkPermission('students')): ?>
                 <button type="button" 
                         class="hero-action-btn" 
+                        data-dashboard-module="students.php?context=admission&status=all"
+                        title="Open the operational admission queue">
+                    <i class="fas fa-list-check"></i>
+                    <span>Admission Queue</span>
+                </button>
+                <?php elseif (!empty($capabilities['can_admissions']) || checkPermission('registration_records')): ?>
+                <button type="button"
+                        class="hero-action-btn"
                         data-dashboard-module="student_admissions.php"
-                        title="Open Student Admissions & Applications Workstation">
-                    <i class="fas fa-user-plus"></i>
-                    <span>New Admission</span>
+                        title="Open online admission applications">
+                    <i class="fas fa-globe"></i>
+                    <span>Online Applications</span>
                 </button>
                 <?php endif; ?>
 
@@ -105,7 +111,7 @@ $viewMeta = match($dashView) {
                     <span>Billing Active</span>
                 </span>
 
-                <?php if (!empty($capabilities['can_finance']) || checkPermission('fees') || checkPermission('fee_invoices')): ?>
+                <?php if (!empty($capabilities['can_finance']) || checkPermission('finance') || checkPermission('fee_invoices')): ?>
                 <button type="button" 
                         class="hero-action-btn" 
                         data-dashboard-module="fees.php"
@@ -148,10 +154,10 @@ $viewMeta = match($dashView) {
                 <?php if (!empty($capabilities['can_students']) || !empty($capabilities['is_admin']) || checkPermission('students')): ?>
                 <button type="button" 
                         class="hero-action-btn" 
-                        data-dashboard-module="students.php"
-                        title="Add and Manage Student Records">
-                    <i class="fas fa-user-graduate"></i>
-                    <span>Add Student</span>
+                        data-dashboard-module="admission_form_vouchers.php"
+                        title="Open Admission Intake">
+                    <i class="fas fa-file-invoice"></i>
+                    <span>Admissions</span>
                 </button>
                 <?php endif; ?>
             <?php endif; ?>

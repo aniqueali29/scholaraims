@@ -8,6 +8,8 @@
 
   var currentModule = config.initialModule || 'dashboard_home.php';
   window.currentModule = currentModule;
+  var activeModuleRequest = null;
+  var moduleRequestSerial = 0;
 
   if (typeof window.currentCsrfToken === 'undefined') {
     const metaCsrf = document.querySelector('meta[name="csrf-token"]');
@@ -20,16 +22,39 @@
     'global_attendance': 'global-attendance',
     'global_attendance_records': 'global-records',
     'student_admissions': 'admissions',
+    'roll_number_settings': 'roll-number-settings',
+    'payroll': 'payroll',
+    'daybook': 'daybook',
     'admit_card_builder': 'admit-cards',
+    'exam_results': 'exam-results',
+    'exam_results.php': 'exam-results',
     'id_card_builder': 'id-cards',
     'qr_generator': 'qr-generator',
     'library_analytics': 'library-analytics',
     'library_books': 'library-books',
     'library_transactions': 'library-transactions',
+    'library_audit': 'library-audit',
     'staff_library': 'staff-library',
     'fees': 'finance',
+    'finance_dashboard': 'finance-dashboard',
+    'finance_dashboard.php': 'finance-dashboard',
+    'expense_management': 'expense-management',
     'fee_invoices': 'invoices',
+    'admission_form_vouchers': 'admission-form-vouchers',
+    'admission_form_vouchers.php': 'admission-form-vouchers',
+    'provisional_admission': 'admissions/provisional',
+    'provisional_admission.php': 'admissions/provisional',
+    'admission_collect_fees': 'admission-collect-fees',
+    'admission_collect_fees.php': 'admission-collect-fees',
+    'admission_reports': 'admission-reports',
+    'admission_reports.php': 'admission-reports',
+    'student_locations': 'admission-locations',
+    'student_locations.php': 'admission-locations',
     'fee_reports': 'fee-reports',
+    'finance_settings': 'finance-settings',
+    'finance_settings.php': 'finance-settings',
+    'finance_help': 'finance-help',
+    'finance_help.php': 'finance-help',
     'manage_classes': 'classes',
     'registration_builder': 'reg-builder',
     'performance': 'performance',
@@ -41,19 +66,75 @@
     'sms_report': 'communication-history',
     'sms_debug': 'sms-debug',
     'audit_logs': 'audit-logs',
-    'system_backups': 'system-backups',
+    'license_status': 'license-status',
+    'promotion_management': 'promotion-management',
+    'promotion_management.php': 'promotion-management',
+    'students': 'students',
+    'create': 'students/create',
+    'student_create': 'students/create',
+    'student_create.php': 'students/create',
     'settings/module_management': 'module-management',
     'settings/staff_management': 'staff-management',
-    'settings/role_management': 'role-management'
+    'settings/role_management': 'role-management',
+    'student_credential_settings': 'settings/student-credentials',
+    'student_credentials': 'settings/student-credentials',
+    'print_bulk_challans': 'print-bulk-challans',
+    'print_bulk_challans.php': 'print-bulk-challans',
+    'print_challan': 'print-challan',
+    'print_challan.php': 'print-challan',
+    'print_admission_form_voucher': 'print-admission-form-voucher',
+    'print_admission_form_voucher.php': 'print-admission-form-voucher'
   };
+  if (window.SAUrls) {
+    window.SAUrls.moduleShortNames = MODULE_SHORT_NAMES;
+  }
 
   const REVERSE_SHORT_NAMES = {};
   for (let key in MODULE_SHORT_NAMES) {
-    REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = key + '.php';
+    const cleanKey = key.replace(/\.php$/, '');
+    REVERSE_SHORT_NAMES[MODULE_SHORT_NAMES[key]] = cleanKey + '.php';
   }
+  REVERSE_SHORT_NAMES['promotion-management'] = 'promotion_management.php';
+  REVERSE_SHORT_NAMES['promotion_management'] = 'promotion_management.php';
+  REVERSE_SHORT_NAMES['students/create'] = 'student_create.php';
+  REVERSE_SHORT_NAMES['students/add'] = 'student_create.php';
+  REVERSE_SHORT_NAMES['create'] = 'student_create.php';
+  REVERSE_SHORT_NAMES['students-create'] = 'student_create.php';
+  REVERSE_SHORT_NAMES['student-create'] = 'student_create.php';
   REVERSE_SHORT_NAMES['sms-report'] = 'sms_report.php';
+  REVERSE_SHORT_NAMES['role-designation'] = 'settings/role_management.php';
+  REVERSE_SHORT_NAMES['online-admissions'] = 'student_admissions.php';
+  REVERSE_SHORT_NAMES['admission-records'] = 'student_admissions.php';
+  REVERSE_SHORT_NAMES['admission-form'] = 'registration_builder.php';
+  REVERSE_SHORT_NAMES['admit-card-builder'] = 'admit_card_builder.php';
+  REVERSE_SHORT_NAMES['settings/student-credentials'] = 'student_credential_settings.php';
+  REVERSE_SHORT_NAMES['student-credentials'] = 'student_credential_settings.php';
+  REVERSE_SHORT_NAMES['student_credentials'] = 'student_credential_settings.php';
 
   const TRANSIENT_QUERY_KEYS = new Set(['activated', 'sync_license', 'sync']);
+
+  const FEE_REPORT_SLUGS = {
+    'daily-cash': 'daily-cash',
+    'daily_cash': 'daily-cash',
+    'payments': 'payments',
+    'collections': 'payments',
+    'challan-register': 'challan-register',
+    'challans': 'challan-register',
+    'defaulters': 'defaulters',
+    'installment-balances': 'installment-balances',
+    'installments': 'installment-balances',
+    'fee-heads': 'fee-heads',
+    'other-fees': 'other-fees',
+    'other_fees': 'other-fees',
+    'concessions': 'concessions',
+    'student-ledger': 'student-ledger',
+    'ledger': 'student-ledger',
+    'admit-card-clearance': 'admit-card-clearance',
+    'clearance': 'admit-card-clearance',
+    'reconciliation': 'reconciliation',
+    'overview': 'overview',
+    'rollup': 'overview'
+  };
 
   function isTransientQueryKey(key) {
     return TRANSIENT_QUERY_KEYS.has(key);
@@ -66,6 +147,39 @@
     let file = parts[0].replace(/\.php$/, '');
     let query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
 
+    if (query.includes('tab=settings')) {
+      if (file === 'fees' || file === 'finance' || file === 'fees.php') {
+        return 'finance_settings.php?tab=voucher_bank';
+      }
+      if (file === 'payroll' || file === 'payroll.php') {
+        return 'finance_settings.php?tab=salary_policy';
+      }
+    }
+
+    if (query.includes('tab=expenses')) {
+      if (file === 'fees' || file === 'finance' || file === 'fees.php') {
+        return 'expense_management.php';
+      }
+    }
+
+    if (query.includes('tab=bank_scroll')) {
+      if (file === 'fees' || file === 'finance' || file === 'fees.php') {
+        return 'fee_invoices.php';
+      }
+    }
+
+    if (file.startsWith('fee-reports/') || file.startsWith('fee_reports/')) {
+      let slug = file.replace(/^fee[-_]reports\//, '');
+      let canonicalSlug = FEE_REPORT_SLUGS[slug] || slug;
+      let glue = query ? '&' : '?';
+      return 'fee_reports.php' + (query || '') + glue + 'report=' + encodeURIComponent(canonicalSlug);
+    }
+
+    if (FEE_REPORT_SLUGS[file] && file !== 'overview' && file !== 'rollup') {
+      let glue = query ? '&' : '?';
+      return 'fee_reports.php' + (query || '') + glue + 'report=' + encodeURIComponent(FEE_REPORT_SLUGS[file]);
+    }
+
     if (REVERSE_SHORT_NAMES[file]) {
       return REVERSE_SHORT_NAMES[file] + query;
     }
@@ -76,54 +190,44 @@
     return file + '.php' + query;
   }
 
-  // Helper: Format clean URL path for address bar display (hides student_management)
-  // Helper: Dynamic App Base Path
   function getAppBasePath() {
-    let pathname = window.location.pathname;
-    let appBase = '/scholaraims';
-    let smIdx = pathname.indexOf('/student_management');
-    if (smIdx !== -1) {
-      appBase = pathname.substring(0, smIdx);
-    } else {
-      let pParts = pathname.split('/').filter(Boolean);
-      if (pParts.length > 0) appBase = '/' + pParts[0];
-    }
-    if (appBase === '/' || !appBase) appBase = '';
-    return appBase;
+    return window.SAUrls ? window.SAUrls.appBasePath() : '';
   }
 
-  // Helper: Dynamic AJAX target URL
   function getAjaxTargetUrl(fileUrl) {
-    let base = getAppBasePath();
-    let cleanFile = (fileUrl || '').replace(/^\/+/, '');
-    if (cleanFile.startsWith('student_management/')) {
-      return (base ? base + '/' : '/') + cleanFile;
-    }
-    return (base ? base + '/student_management/' : '/student_management/') + cleanFile;
+    return window.SAUrls ? window.SAUrls.studentManagement(fileUrl) : fileUrl;
   }
   window.getAjaxTargetUrl = getAjaxTargetUrl;
   window.getAppBasePath = getAppBasePath;
 
-  // Helper: Format clean URL path for address bar display (hides student_management)
-  function getCleanDisplayUrl(u) {
-    if (!u) u = 'dashboard';
-    let parts = u.split('?');
-    let file = parts[0].replace(/\.php$/, '');
-    file = MODULE_SHORT_NAMES[file] || MODULE_SHORT_NAMES[file.split('/').pop()] || file.split('/').pop().replace(/_/g, '-');
-    let query = parts.length > 1 ? '?' + parts.slice(1).join('?') : '';
-
-    let pathname = window.location.pathname;
-    let appBase = '/scholaraims';
-    let smIdx = pathname.indexOf('/student_management');
-    if (smIdx !== -1) {
-      appBase = pathname.substring(0, smIdx);
-    } else {
-      let pParts = pathname.split('/').filter(Boolean);
-      if (pParts.length > 0) appBase = '/' + pParts[0];
+  function getModuleNameFromPath(pathname) {
+    let appBase = getAppBasePath();
+    let normalized = pathname || '';
+    if (appBase && normalized.startsWith(appBase + '/')) {
+      normalized = normalized.substring(appBase.length);
+    } else if (appBase && normalized === appBase) {
+      normalized = '/';
     }
-    if (appBase === '/' || !appBase) appBase = '';
+    let pParts = normalized.split('/').filter(Boolean);
+    let fullCleanPath = pParts.join('/');
+    if (fullCleanPath.startsWith('fee-reports/')) {
+      return fullCleanPath;
+    }
+    if (REVERSE_SHORT_NAMES[fullCleanPath]) {
+      return fullCleanPath;
+    }
+    let lastPart = pParts.pop() || '';
+    if (lastPart && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
+      if (FEE_REPORT_SLUGS[lastPart] && lastPart !== 'overview' && lastPart !== 'rollup') {
+        return 'fee-reports/' + FEE_REPORT_SLUGS[lastPart];
+      }
+      return lastPart;
+    }
+    return '';
+  }
 
-    return appBase + '/' + file + query;
+  function getCleanDisplayUrl(u) {
+    return window.SAUrls ? window.SAUrls.cleanModuleUrl(u, MODULE_SHORT_NAMES) : (u || 'dashboard');
   }
 
   // --- Global CSRF Synchronization ---
@@ -182,7 +286,18 @@
       if (!href) return;
 
       // Skip base shell stylesheets already loaded in app_head.php to protect CSS cascade precedence
-      if (href.includes('bootstrap.min.css') || href.includes('bootstrap.css') || href.includes('app_shell.css') || href.includes('student_owner_portal.css')) {
+      if (
+        href.includes('bootstrap.min.css') ||
+        href.includes('bootstrap.css') ||
+        href.includes('simplebar.min.css') ||
+        href.includes('select2.min.css') ||
+        href.includes('tabler-icons.min.css') ||
+        href.includes('font-awesome-6/css/all.min.css') ||
+        href.includes('app_shell.css') ||
+        href.includes('ui_typography.css') ||
+        href.includes('ui_components.css') ||
+        href.includes('student_owner_portal.css')
+      ) {
         link.remove();
         return;
       }
@@ -225,17 +340,28 @@
     setTimeout(() => { $('#top-loader').removeClass('finished'); }, 700);
   }
 
-  // Function to load modules
-  function loadModule(url, element, pushState = true) {
+  function clearStaleModuleModals() {
     const $ = jQuery;
-
-    // Purge stale Bootstrap modal state left by the previous module.
-    $('body > .modal').not('#smartConfirmModal, #smartPromptModal').each(function () {
+    $('body > .modal').not('#smartConfirmModal, #smartPromptModal, #accountAnnouncementModal').each(function () {
       try { const inst = bootstrap.Modal.getInstance(this); if (inst) inst.dispose(); } catch (e) { }
       $(this).remove();
     });
-    $('.modal-backdrop').remove();
-    $('body').removeClass('modal-open sa-scroll-locked');
+    if (!$('#accountAnnouncementModal').hasClass('show')) {
+      $('.modal-backdrop').remove();
+      $('body').removeClass('modal-open sa-scroll-locked').css({ 'overflow': '', 'padding-right': '' });
+    }
+  }
+
+  // Function to load modules
+  function loadModule(url, element, pushState = true) {
+    const $ = jQuery;
+    const requestSerial = ++moduleRequestSerial;
+    if (activeModuleRequest && activeModuleRequest.readyState !== 4) {
+      activeModuleRequest.abort();
+    }
+
+    // Purge stale Bootstrap modal state left by the previous module.
+    clearStaleModuleModals();
 
     const fileUrl = getModuleFile(url);
     currentModule = fileUrl;
@@ -279,24 +405,25 @@
     $('#top-loader').removeClass('finished').addClass('loading');
     $('#module-content').addClass('is-loading');
 
-    // PUSH STATE TO BROWSER HISTORY (Clean URL without student_management, index.php or .php)
-    if (pushState) {
-      const displayUrl = getCleanDisplayUrl(url);
-      window.history.pushState({ module: fileUrl }, '', displayUrl);
-    }
+    // Commit browser history only after the requested module loads successfully.
+    const pendingDisplayUrl = pushState ? getCleanDisplayUrl(url) : null;
 
-    // Fetch content with cache-busting timestamp - target physical student_management/ path
+    // Fetch content through the physical student_management path.
     let ajaxTarget = getAjaxTargetUrl(fileUrl);
-    const requestUrl = ajaxTarget + (ajaxTarget.includes('?') ? '&' : '?') + 't=' + new Date().getTime();
-    $.ajax({
-      url: requestUrl,
+    activeModuleRequest = $.ajax({
+      url: ajaxTarget,
       type: 'GET',
       data: { ajax: 1 },
-      cache: false,
       success: function (response) {
+        if (requestSerial !== moduleRequestSerial) return;
         // Handle JSON License Errors
         if (typeof response === 'object' && response.status === 'license_error') {
           window.location.href = response.redirect;
+          return;
+        }
+
+        if (typeof response === 'object' && response.status === 'redirect' && response.redirect) {
+          loadModule(response.redirect);
           return;
         }
 
@@ -318,9 +445,15 @@
         }
 
         preloadModuleStyles(normalizeModuleCspNonces(response), function (readyResponse) {
-          $('.modal-backdrop').remove();
-          $('body').removeClass('modal-open').css({ 'overflow': '', 'padding-right': '' });
+          if (requestSerial !== moduleRequestSerial) return;
+          if (pendingDisplayUrl) {
+            window.history.pushState({ module: fileUrl }, '', pendingDisplayUrl);
+          }
+          clearStaleModuleModals();
           $('#module-content').html(readyResponse);
+          $('#module-content select[data-current-status]').each(function () {
+            if (this.dataset.currentStatus) this.value = this.dataset.currentStatus;
+          });
           if (typeof window.enhanceSearchBoxes === 'function') {
             window.enhanceSearchBoxes($('#module-content')[0]);
           }
@@ -334,6 +467,13 @@
           if (typeof window.scrollActiveSidebarItemIntoView === 'function') {
             setTimeout(window.scrollActiveSidebarItemIntoView, 80);
           }
+          window.dispatchEvent(new CustomEvent('scholaraims:module-loaded', { detail: { module: fileUrl } }));
+
+          // Clean up any lingering tour guide toast from previous views
+          const existingTourToast = document.getElementById('financeTourGuideToast');
+          if (existingTourToast) {
+            existingTourToast.remove();
+          }
 
           // Reset loader state after it fades out
           setTimeout(() => {
@@ -342,6 +482,7 @@
         });
       },
       error: function (xhr, status, error) {
+        if (status === 'abort' || requestSerial !== moduleRequestSerial) return;
         if (xhr.status === 401) {
           window.location.href = loginUrl;
           return;
@@ -354,8 +495,12 @@
         $('#top-loader').removeClass('loading').addClass('finished');
         $('#module-content').html('<div class="alert alert-danger">Error loading content. Please refresh the page and try again.</div>');
         $('#module-content').removeClass('is-loading');
+      },
+      complete: function () {
+        if (requestSerial === moduleRequestSerial) activeModuleRequest = null;
       }
     });
+    return activeModuleRequest;
   }
 
   // Expose loadModule globally
@@ -369,12 +514,7 @@
       const urlParams = new URLSearchParams(window.location.search);
       let rawModule = urlParams.get('module');
       if (!rawModule) {
-        let pathname = window.location.pathname;
-        let pParts = pathname.split('/').filter(Boolean);
-        let lastPart = pParts.pop() || '';
-        if (lastPart && lastPart !== 'scholaraims' && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
-          rawModule = lastPart;
-        }
+        rawModule = getModuleNameFromPath(window.location.pathname);
       }
       if (!rawModule) rawModule = 'dashboard';
       let fileToLoad = getModuleFile(rawModule);
@@ -399,6 +539,8 @@
     if (this.id === 'setupWizardForm') return;
     // EXEMPT forms that handle their own AJAX submission
     if ($(this).data('ajax-self') || $(this).attr('data-ajax-self') !== undefined) return;
+    // Let standalone previews and downloads submit to their named tab or window.
+    if (this.target && this.target.toLowerCase() !== '_self') return;
 
     e.preventDefault();
     var form = $(this);
@@ -461,9 +603,7 @@
           setTimeout(() => {
             $('#top-loader').removeClass('finished');
           }, 700);
-          $('.modal-backdrop').remove();
-          $('body').removeClass('modal-open');
-          $('body').removeClass('sa-scroll-locked');
+          clearStaleModuleModals();
         });
       },
       error: function (xhr, status, error) {
@@ -485,12 +625,7 @@
     let rawModule = urlParams.get('module');
 
     if (!rawModule) {
-      let pathname = window.location.pathname;
-      let pParts = pathname.split('/').filter(Boolean);
-      let lastPart = pParts.pop() || '';
-      if (lastPart && lastPart !== 'scholaraims' && lastPart !== 'student_management' && lastPart !== 'index.php' && lastPart !== 'index') {
-        rawModule = lastPart;
-      }
+      rawModule = getModuleNameFromPath(window.location.pathname);
     }
 
     // Check localStorage if no specific module in URL

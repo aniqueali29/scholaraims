@@ -10,7 +10,7 @@
 $joiningDateFormatted = !empty($staff['joining_date']) ? date('d M, Y', strtotime($staff['joining_date'])) : (!empty($staff['created_at']) ? date('d M, Y', strtotime($staff['created_at'])) : '—');
 $baseSalary = isset($staff['base_salary']) ? number_format((float)$staff['base_salary'], 2) : '0.00';
 $bank = $staff['bank_account'] ?? '';
-$maskedBank = (!empty($bank) && strlen($bank) > 4) ? str_repeat('*', strlen($bank) - 4) . substr($bank, -4) : ($bank ?: 'Not Recorded');
+$displayBank = $bank ?: 'Not Recorded';
 $emergencyContact = $staff['emergency_contact'] ?: 'Not Provided';
 ?>
 <div class="row g-4">
@@ -95,7 +95,7 @@ $emergencyContact = $staff['emergency_contact'] ?: 'Not Provided';
                     </div>
                     <div class="sp-detail-body">
                         <div class="sp-detail-label">Bank Account</div>
-                        <div class="sp-detail-value font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars($maskedBank) ?></div>
+                        <div class="sp-detail-value font-monospace" style="font-size:0.8rem;"><?= htmlspecialchars($displayBank) ?></div>
                     </div>
                 </div>
             </div>

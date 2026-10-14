@@ -7,6 +7,7 @@
 require_once('../connection/db_config.php');
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/email_service.php');
@@ -25,15 +26,13 @@ function libraryTransactionsJson($payload, $code = 200) {
     exit;
 }
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
-        libraryTransactionsJson(['success' => false, 'message' => 'Authentication required.'], 401);
-    }
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI'] ?? null));
-    exit;
-}
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    $isAjax || $_SERVER['REQUEST_METHOD'] === 'POST',
+    ['success' => false, 'message' => 'Authentication required.']
+);
 
-if (!checkPermission('library')) {
+if (!checkPermission('library_transactions') && !checkPermission('library')) {
     if ($isAjax || $_SERVER['REQUEST_METHOD'] === 'POST') {
         libraryTransactionsJson(['success' => false, 'message' => 'Access denied.'], 403);
     }
@@ -62,12 +61,54 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         libraryTransactionsJson($result, $result['success'] ? 200 : 400);
     }
 
+    if ($action === 'renew_book') {
+        $result = LibraryService::renewBook($conn, $inst_id, $_POST, $admin_email, $inst_name);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
     if ($action === 'mark_lost') {
         $result = LibraryService::markBookLost($conn, $inst_id, $_POST, $admin_email);
         libraryTransactionsJson($result, $result['success'] ? 200 : 400);
     }
 
-    libraryTransactionsJson(['success' => false, 'message' => 'Unknown action.'], 400);
+    if ($action === 'report_damage') {
+        $result = LibraryService::reportBookDamage($conn, $inst_id, $_POST, $admin_email, $inst_name);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
+    // Milestone 4: Desk Scanner Book Resolution
+    if ($action === 'scan_resolve_book') {
+        $code = trim((string)($_POST['code'] ?? ''));
+        $result = LibraryService::resolveScanBook($conn, $inst_id, $code);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
+    // Milestone 4: Desk Scanner Borrower Resolution
+    if ($action === 'scan_resolve_borrower') {
+        $code = trim((string)($_POST['code'] ?? ''));
+        $result = LibraryService::resolveScanBorrower($conn, $inst_id, $code);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
+    // Milestone 4: Fast-Track Desk Issue
+    if ($action === 'quick_desk_issue') {
+        $bookId = (int)($_POST['book_id'] ?? 0);
+        $borrowerType = (string)($_POST['borrower_type'] ?? 'student');
+        $borrowerId = (int)($_POST['borrower_id'] ?? 0);
+        $dueDate = trim((string)($_POST['due_date'] ?? ''));
+        $result = LibraryService::quickDeskIssue($conn, $inst_id, $bookId, $borrowerType, $borrowerId, $dueDate, $admin_email, $inst_name);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
+    // Milestone 4: Fast-Track Desk Return
+    if ($action === 'quick_desk_return') {
+        $txId = (int)($_POST['transaction_id'] ?? 0);
+        $fineAmount = floatval($_POST['fine_amount'] ?? 0);
+        $result = LibraryService::quickDeskReturn($conn, $inst_id, $txId, $fineAmount, $admin_email, $inst_name);
+        libraryTransactionsJson($result, $result['success'] ? 200 : 400);
+    }
+
+    libraryTransactionsJson(['success' => false, 'message' => 'Invalid action specified.'], 400);
 }
 
 // 2. Query Transactions via Service Layer

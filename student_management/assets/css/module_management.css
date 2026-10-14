@@ -1,39 +1,106 @@
 /**
  * ScholarAIMS - Module Management Stylesheet
- * Extracted stylesheet for admin module toggles, dependency states, and premium addons.
+ * Enterprise card grid for admin module toggles, contained page visibility,
+ * dependency cascades, and premium addons.
  */
 
+/* ── 1. Module Card Structure ── */
+.module-catalog-grid {
+    align-items: stretch;
+}
+
 .module-card {
-    background: #fff;
-    border: 1px solid rgba(0, 0, 0, 0.08);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
     border-radius: 12px;
-    transition: border-color 0.2s ease;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    padding: 10px 14px;
-    height: 60px;
-    box-shadow: none;
+    padding: 16px;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
     cursor: pointer;
+    position: relative;
+    user-select: none;
 }
 
 .module-card:hover {
-    transform: none;
-    box-shadow: 0 2px 8px rgba(99, 102, 241, 0.08);
-    border-color: #6366f1;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+    border-color: #cbd5e1;
+}
+
+/* Active & Inactive Visual Contrast */
+.module-card.is-active {
+    background: #ffffff;
+    border-color: #e2e8f0;
+}
+
+.module-card.is-inactive {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+    opacity: 0.72;
+}
+
+.module-card.is-inactive:hover {
+    opacity: 0.92;
+    border-color: #cbd5e1;
+}
+
+.module-card.is-locked {
+    cursor: default;
+}
+
+/* ── 2. Header & Branding Elements ── */
+.module-card-header {
+    margin-bottom: 10px;
 }
 
 .module-icon-box {
-    width: 38px;
-    height: 38px;
-    border-radius: 8px;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 1.2rem;
-    margin-bottom: 0;
-    margin-right: 12px;
+    font-size: 1.25rem;
     flex-shrink: 0;
+    margin-right: 12px !important;
+    transition: transform 0.2s ease;
+    background: rgba(79, 70, 229, 0.1);
+    color: #4f46e5;
+}
+
+/* Module Specific Color Themes */
+.module-card[data-module-card="students"] .module-icon-box { background: rgba(79, 70, 229, 0.1); color: #4f46e5; }
+.module-card[data-module-card="students"] .item-bullet { background-color: #4f46e5; }
+
+.module-card[data-module-card="attendance"] .module-icon-box { background: rgba(14, 165, 233, 0.1); color: #0ea5e9; }
+.module-card[data-module-card="attendance"] .item-bullet { background-color: #0ea5e9; }
+
+.module-card[data-module-card="performance"] .module-icon-box { background: rgba(16, 185, 129, 0.1); color: #10b981; }
+.module-card[data-module-card="performance"] .item-bullet { background-color: #10b981; }
+
+.module-card[data-module-card="finance"] .module-icon-box { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
+.module-card[data-module-card="finance"] .item-bullet { background-color: #f59e0b; }
+
+.module-card[data-module-card="academics"] .module-icon-box { background: rgba(139, 92, 246, 0.1); color: #8b5cf6; }
+.module-card[data-module-card="academics"] .item-bullet { background-color: #8b5cf6; }
+
+.module-card[data-module-card="registration"] .module-icon-box { background: rgba(236, 72, 153, 0.1); color: #ec4899; }
+.module-card[data-module-card="registration"] .item-bullet { background-color: #ec4899; }
+
+.module-card[data-module-card="admit_cards"] .module-icon-box { background: rgba(20, 184, 166, 0.1); color: #14b8a6; }
+.module-card[data-module-card="admit_cards"] .item-bullet { background-color: #14b8a6; }
+
+.module-card[data-module-card="id_cards"] .module-icon-box { background: rgba(99, 102, 241, 0.1); color: #6366f1; }
+.module-card[data-module-card="id_cards"] .item-bullet { background-color: #6366f1; }
+
+.module-card[data-module-card="qr_generator"] .module-icon-box { background: rgba(245, 158, 11, 0.1); color: #f59e0b; }
+.module-card[data-module-card="qr_generator"] .item-bullet { background-color: #f59e0b; }
+
+.module-card[data-module-card="announcements"] .module-icon-box { background: rgba(244, 63, 94, 0.1); color: #f43f5e; }
+.module-card[data-module-card="announcements"] .item-bullet { background-color: #f43f5e; }
+
+.module-card:hover .module-icon-box {
+    transform: scale(1.05);
 }
 
 .module-icon-box i {
@@ -41,67 +108,259 @@
     line-height: 1;
 }
 
-.module-content {
+.module-header-meta {
     flex-grow: 1;
     min-width: 0;
-    line-height: 1.2;
 }
 
 .module-title {
-    font-size: 0.85rem;
+    font-size: 0.92rem;
     font-weight: 700;
-    margin-bottom: 2px;
-    color: #1e293b;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    color: #0f172a;
+    margin-bottom: 5px !important;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+}
+
+.module-badge-row {
+    display: flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex-wrap: wrap !important;
+    margin-top: 0 !important;
+    line-height: 1;
+}
+
+.module-count-badge {
+    font-size: 10px !important;
+    font-weight: 600 !important;
+    color: #475569 !important;
+    background: #f1f5f9 !important;
+    padding: 2px 7px !important;
+    border-radius: 5px !important;
+    border: 1px solid #e2e8f0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 3.5px !important;
+    line-height: 1.3 !important;
+}
+
+.module-count-badge i {
+    font-size: 11px;
+    color: #64748b;
+}
+
+.module-locked-pill {
+    font-size: 10px !important;
+    font-weight: 600 !important;
+    color: #4338ca !important;
+    background: #eef2ff !important;
+    padding: 2px 7px !important;
+    border-radius: 5px !important;
+    border: 1px solid #c7d2fe !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 3.5px !important;
+    line-height: 1.3 !important;
+}
+
+.module-locked-pill i {
+    font-size: 10.5px;
+}
+
+/* ── 3. Toggle Switch Control ── */
+.form-check-input.module-toggle {
+    width: 38px;
+    height: 20px;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-check-input.module-toggle:checked {
+    background-color: #2563eb;
+    border-color: #2563eb;
+}
+
+.form-check-input.module-toggle:focus {
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18);
+}
+
+.form-check-input.module-toggle:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+/* ── 4. Card Description ── */
+.module-content {
+    margin-bottom: 12px;
 }
 
 .module-desc {
-    font-size: 0.7rem;
+    font-size: 0.78rem;
     color: #64748b;
+    line-height: 1.45;
     margin-bottom: 0;
+}
+
+/* ── 5. Contained Pages & Features Section ── */
+.module-items-section {
+    border-top: 1px solid #f1f5f9;
+    padding-top: 11px;
+    margin-top: auto;
+}
+
+.module-items-label {
+    margin-bottom: 8px;
+}
+
+.module-items-label .label-heading {
+    font-size: 9.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #94a3b8;
+}
+
+.module-status-indicator {
+    font-size: 10.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4.5px;
+}
+
+.status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.status-dot-active {
+    background: #10b981;
+    box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+}
+
+.status-dot-inactive {
+    background: #94a3b8;
+}
+
+.module-status-indicator .status-text {
+    font-size: 10.5px;
+    color: #64748b;
+}
+
+.module-items-list {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    row-gap: 6px !important;
+    column-gap: 12px !important;
+    margin-top: 3px !important;
+    min-height: 24px;
+}
+
+.module-item-pill {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5.5px !important;
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+    color: #475569 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding: 1px 0 !important;
+    line-height: 1.35 !important;
+    transition: color 0.15s ease !important;
+    max-width: 100%;
+}
+
+.module-item-pill .item-bullet {
+    width: 6px !important;
+    height: 6px !important;
+    border-radius: 50% !important;
+    display: inline-block !important;
+    flex-shrink: 0 !important;
+}
+
+.module-item-pill .item-text {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    display: block;
 }
 
-.border-dashed {
+.module-card:hover .module-item-pill {
+    color: #0f172a !important;
+}
+
+/* Inactive Card Muted Item Pills */
+.module-card.is-inactive .module-item-pill {
+    color: #94a3b8 !important;
+}
+
+.module-card.is-inactive .module-item-pill .item-bullet {
+    filter: grayscale(1);
+    opacity: 0.4;
+}
+
+/* ── 6. Dependency Cascade States ── */
+.module-dependency-disabled {
+    opacity: 0.55 !important;
     border-style: dashed !important;
-    border-width: 2px !important;
-    transition: all 0.2s ease !important;
 }
 
-.border-dashed:hover {
-    background: #eff6ff !important;
-    border-color: #3b82f6 !important;
-}
-
-.status-badge {
-    font-size: 0.7rem;
+.dep-warn {
+    font-size: 0.72rem;
     font-weight: 700;
-    text-transform: uppercase;
-    padding: 4px 10px;
-    border-radius: 50px;
+    color: #ef4444;
+    margin: 4px 0 0 0;
 }
 
+/* ── 7. Save Settings Button ── */
 .btn-save-settings {
     font-weight: 600 !important;
+    font-size: 0.82rem !important;
+    padding: 0.38rem 1.1rem !important;
+    transition: all 0.2s ease;
 }
 
+.btn-save-settings:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
+}
+
+/* ── 8. Premium Addons & License Cards ── */
 .premium-addon-card {
-    background: rgba(245, 158, 11, 0.03);
+    background: rgba(245, 158, 11, 0.02);
+    border-color: #fef3c7 !important;
+}
+
+.premium-addon-card.is-active {
+    background: #ffffff;
+    border-color: #fde68a !important;
 }
 
 .premium-addon-icon {
-    background: rgba(245, 158, 11, 0.1);
+    background: rgba(245, 158, 11, 0.12) !important;
+    color: #d97706 !important;
 }
 
 .remove-addon-btn {
     color: #ef4444 !important;
     border: none;
     background: none;
+    transition: transform 0.15s ease;
+}
+
+.remove-addon-btn:hover {
+    transform: scale(1.1);
+}
+
+.addon-license-card {
+    cursor: default;
+    background: #f8fafc;
+    border-style: dashed;
 }
 
 .addon-upload-card {
@@ -112,45 +371,32 @@
 
 .addon-upload-icon {
     background: rgba(79, 70, 229, 0.1);
+    color: #4f46e5 !important;
 }
 
-.addon-upload-input {
-    display: none;
+.bullet-warning {
+    background-color: #f59e0b;
 }
 
-.module-dependency-disabled {
-    opacity: 0.6;
-}
-
-.dep-warn {
-    font-size: 0.6rem;
-    margin: 0;
-    font-weight: 700;
-}
-
-@media (max-width: 576px) {
+/* ── 9. Responsive Breakpoints ── */
+@media (max-width: 767px) {
     .module-card {
-        padding: 6px 10px;
-        height: 58px;
-    }
-    .module-icon-box {
-        width: 34px;
-        height: 34px;
-        margin-right: 10px;
-        font-size: 1.1rem;
+        padding: 13px;
     }
     .module-title {
-        font-size: 0.73rem;
+        font-size: 0.86rem;
     }
     .module-desc {
-        display: none !important;
+        font-size: 0.74rem;
+        margin-bottom: 10px;
     }
-    .form-check-input {
-        transform: scale(0.85);
-        margin-left: auto;
+    .module-icon-box {
+        width: 36px;
+        height: 36px;
+        font-size: 1.15rem;
     }
-    .container-fluid {
-        padding-left: 1rem !important;
-        padding-right: 1rem !important;
+    .module-item-pill {
+        font-size: 10.5px;
+        padding: 2.5px 7px;
     }
 }

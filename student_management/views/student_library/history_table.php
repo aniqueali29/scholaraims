@@ -47,13 +47,13 @@
                                 <div class="fw-bold text-dark"><?php echo htmlspecialchars($tx['title']); ?></div>
                                 <small class="text-muted">ISBN: <?php echo htmlspecialchars($tx['isbn'] ?? 'N/A'); ?></small>
                             </td>
-                            <td><?php echo date('M d, Y', strtotime($tx['issue_date'])); ?></td>
+                            <td><?php echo htmlspecialchars(formatDisplayDate($tx['issue_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></td>
                             <td>
                                 <span class="<?php echo ($status === 'issued' && strtotime($tx['due_date']) < time()) ? 'text-danger fw-bold' : 'text-secondary'; ?>">
-                                    <?php echo date('M d, Y', strtotime($tx['due_date'])); ?>
+                                    <?php echo htmlspecialchars(formatDisplayDate($tx['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?>
                                 </span>
                             </td>
-                            <td><?php echo !empty($tx['return_date']) ? date('M d, Y', strtotime($tx['return_date'])) : '<span class="text-muted">-</span>'; ?></td>
+                            <td><?php echo !empty($tx['return_date']) ? htmlspecialchars(formatDisplayDate($tx['return_date']), ENT_QUOTES, 'UTF-8') : '<span class="text-muted">-</span>'; ?></td>
                             <td><span class="badge rounded-pill px-3 py-1 fw-bold <?php echo $badge_class; ?>"><?php echo $status_label; ?></span></td>
                             <td class="text-end pe-3 fw-bold <?php echo (float)$tx['fine_amount'] > 0 ? 'text-danger' : 'text-secondary'; ?>">
                                 <?php echo (float)$tx['fine_amount'] > 0 ? (INST_CURRENCY_SYMBOL . ' ' . number_format($tx['fine_amount'], 2)) : '-'; ?>

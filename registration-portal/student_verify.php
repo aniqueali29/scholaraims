@@ -20,7 +20,7 @@ if (empty($token)) {
         if (!defined('APP_ENCRYPTION_KEY') || APP_ENCRYPTION_KEY === '') {
             throw new Exception("Verification is temporarily unavailable.");
         }
-        $secret = hash('sha256', 'student_verify_salt_' . APP_ENCRYPTION_KEY);
+        $secret = hash_hmac('sha256', 'student_verify_salt', APP_ENCRYPTION_KEY);
 
         // Fetch student and their institution
         $sql = "SELECT s.*, i.institution_name, i.logo_url, d.name as dept_name, t.name as tech_name 
@@ -40,7 +40,7 @@ if (empty($token)) {
         }
 
         // Verify Hash Integrity
-        $expected_hash = sha1($student['id'] . $student['roll_no'] . $secret);
+        $expected_hash = hash_hmac('sha256', $student['id'] . '|' . $student['roll_no'], $secret);
         if (!hash_equals($expected_hash, $data['hash'])) {
             throw new Exception("Security verification failed. This ID card might be counterfeit.");
         }
@@ -137,7 +137,7 @@ if (empty($token)) {
                     <div><?= date('Y', strtotime($student['enrollment_date'])) ?></div>
                 </div>
                 <div class="info-item">
-                    <label>Department</label>
+                    <label>Program Group</label>
                     <div><?= htmlspecialchars($student['dept_name'] ?? 'N/A') ?></div>
                 </div>
                 <div class="info-item">

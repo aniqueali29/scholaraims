@@ -1,10 +1,13 @@
 /**
  * ScholarAIMS Command Palette & Global Search Controller
- * Handles Ctrl+K modal, quick navigation, and debounced async searches.
+ * Handles Ctrl+K modal, quick navigation, and submitted async searches.
  */
 (function () {
-  let searchTimeout = null;
+  // Teardown previous listeners for Command Palette
+  $(document).off('.appCommandPalette');
+
   let selectedIdx = -1;
+  let lastSearchQuery = '';
 
   function escapeHtml(text) {
     return String(text ?? '')
@@ -43,6 +46,7 @@
       overlay.addClass('is-open');
       $('#globalSearchInput').val('').focus();
       $('#globalSearchClearBtn').hide();
+      lastSearchQuery = '';
       renderDefaultQuickNav();
     } else {
       overlay.removeClass('is-open');
@@ -73,7 +77,7 @@
   }
 
   // Keyboard shortcut Ctrl+K / Cmd+K & Escape
-  $(document).on('keydown', function (e) {
+  $(document).on('keydown.appCommandPalette', function (e) {
     if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
       e.preventDefault();
       toggleSearchModal();
@@ -84,18 +88,58 @@
   });
 
   // Clear button handler
-  $(document).on('click', '#globalSearchClearBtn', function (e) {
+  $(document).on('click.appCommandPalette', '#globalSearchClearBtn', function (e) {
     e.preventDefault();
     e.stopPropagation();
     $('#globalSearchInput').val('').focus();
     $(this).hide();
+    lastSearchQuery = '';
     renderDefaultQuickNav();
   });
 
-  // Search input typing handler with debounce
-  $(document).on('input', '#globalSearchInput', function () {
+  function runGlobalSearch() {
+    const q = $('#globalSearchInput').val().trim();
+    if (q.length < 2) {
+      $('#searchResults').html('<div class="p-4 text-center text-muted"><p class="mb-0">Enter at least 2 characters, then press Enter.</p></div>');
+      return;
+    }
+
+    lastSearchQuery = q;
+    $('#searchResults').html('<div class="p-4 text-center"><span class="spinner-border spinner-border-sm text-primary"></span></div>');
+
+    fetch(`../api/global_search.php?q=${encodeURIComponent(q)}`)
+      .then(r => r.json())
+      .then(data => {
+        if (!data || data.length === 0) {
+          $('#searchResults').html('<div class="p-4 text-center text-muted"><p class="mb-0">No results found.</p></div>');
+          return;
+        }
+
+        let html = '';
+        const qRegex = new RegExp(`(${escapeRegExp(q)})`, 'gi');
+        data.forEach((item, index) => {
+          const hTitle = escapeHtml(item.title).replace(qRegex, '<span class="text-primary fw-bold">$1</span>');
+          const hMeta = escapeHtml(item.meta).replace(qRegex, '<span class="text-primary">$1</span>');
+          html += `
+            <div class="search-item js-search-result" data-index="${index}" data-url="${escapeHtml(item.url)}">
+                <div class="search-item-icon"><i class="${safeIconClass(item.icon)}"></i></div>
+                <div class="search-item-content"><span class="search-item-title">${hTitle}</span><span class="search-item-meta">${hMeta}</span></div>
+                <span class="search-item-type">${escapeHtml(item.type)}</span>
+            </div>`;
+        });
+        $('#searchResults').html(html);
+        selectedIdx = -1;
+      })
+      .catch(err => {
+        console.error('Global search error:', err);
+        $('#searchResults').html('<div class="p-4 text-center text-danger"><p class="mb-0">Error fetching search results.</p></div>');
+      });
+  }
+
+  // Typing only updates controls; Enter executes the search.
+  $(document).on('input.appCommandPalette', '#globalSearchInput', function () {
     const q = $(this).val().trim();
-    clearTimeout(searchTimeout);
+    selectedIdx = -1;
 
     if (q.length > 0) {
       $('#globalSearchClearBtn').css('display', 'inline-flex');
@@ -107,78 +151,38 @@
       renderDefaultQuickNav();
       return;
     }
-
-    if (q.length < 2) {
-      $('#searchResults').html('<div class="p-4 text-center text-muted"><p class="mb-0">Keep typing...</p></div>');
-      return;
-    }
-
-    searchTimeout = setTimeout(() => {
-      $('#searchResults').html('<div class="p-4 text-center"><span class="spinner-border spinner-border-sm text-primary"></span></div>');
-
-      fetch(`../api/global_search.php?q=${encodeURIComponent(q)}`)
-        .then(r => r.json())
-        .then(data => {
-          if (!data || data.length === 0) {
-            $('#searchResults').html('<div class="p-4 text-center text-muted"><p class="mb-0">No results found.</p></div>');
-            return;
-          }
-
-          let html = '';
-          const qRegex = new RegExp(`(${escapeRegExp(q)})`, 'gi');
-          data.forEach((item, index) => {
-            const hTitle = escapeHtml(item.title).replace(qRegex, '<span class="text-primary fw-bold">$1</span>');
-            const hMeta = escapeHtml(item.meta).replace(qRegex, '<span class="text-primary">$1</span>');
-            html += `
-              <div class="search-item js-search-result" data-index="${index}" data-url="${escapeHtml(item.url)}">
-                  <div class="search-item-icon">
-                      <i class="${safeIconClass(item.icon)}"></i>
-                  </div>
-                  <div class="search-item-content">
-                      <span class="search-item-title">${hTitle}</span>
-                      <span class="search-item-meta">${hMeta}</span>
-                  </div>
-                  <span class="search-item-type">${escapeHtml(item.type)}</span>
-              </div>
-            `;
-          });
-          $('#searchResults').html(html);
-          selectedIdx = -1;
-        })
-        .catch(err => {
-          console.error("Global search error:", err);
-          $('#searchResults').html('<div class="p-4 text-center text-danger"><p class="mb-0">Error fetching search results.</p></div>');
-        });
-    }, 300);
+    $('#searchResults').html('<div class="p-4 text-center text-muted"><p class="mb-0">Press Enter to search.</p></div>');
   });
 
   // Keyboard navigation within results
-  $(document).on('keydown', '#globalSearchInput', function (e) {
+  $(document).on('keydown.appCommandPalette', '#globalSearchInput', function (e) {
     const items = $('.search-item');
-    if (items.length === 0) return;
 
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown' && items.length > 0) {
       e.preventDefault();
       selectedIdx = (selectedIdx + 1) % items.length;
       updateActiveItem();
-    } else if (e.key === 'ArrowUp') {
+    } else if (e.key === 'ArrowUp' && items.length > 0) {
       e.preventDefault();
       selectedIdx = (selectedIdx - 1 + items.length) % items.length;
       updateActiveItem();
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      if (selectedIdx > -1) {
+      const currentQuery = $(this).val().trim();
+      if (selectedIdx > -1 && currentQuery === lastSearchQuery) {
         const item = $(items[selectedIdx]);
         const url = item.data('url') || '';
         if (url) {
           handleSearchResult(url);
         }
+      } else {
+        runGlobalSearch();
       }
     }
   });
 
   // Click on search overlay backdrop or search results
-  $(document).on('click', '#searchOverlay', function (e) {
+  $(document).on('click.appCommandPalette', '#searchOverlay', function (e) {
     if (e.target === this) {
       toggleSearchModal();
       return;

@@ -23,16 +23,25 @@
         const classEl = document.getElementById('classFilter');
         const techEl = document.getElementById('techFilter');
         const secEl = document.getElementById('sectionFilter');
+        const archiveEl = document.getElementById('archiveFilter');
+        const teacherEl = document.getElementById('teacherFilter');
+        const searchEl = document.getElementById('subjectSearch');
 
         const classVal = classEl ? classEl.value : '';
         const techVal = techEl ? techEl.value : '';
         const secVal = secEl ? secEl.value : '';
+        const archiveVal = archiveEl ? archiveEl.value : 'active';
+        const teacherVal = teacherEl ? teacherEl.value : '';
+        const searchVal = searchEl ? searchEl.value.trim() : '';
         let url = 'subjects.php?';
 
         const params = new URLSearchParams();
         if (classVal) params.append('class', classVal);
         if (techVal) params.append('technology', techVal);
         if (secVal) params.append('section', secVal);
+        if (archiveVal === 'archived') params.append('archive', 'archived');
+        if (teacherVal) params.append('assigned_teacher', teacherVal);
+        if (searchVal) params.append('search', searchVal);
 
         url += params.toString();
 
@@ -43,6 +52,25 @@
         }
     }
 
+    function applySubjectView(view) {
+        const grid = document.getElementById('subjectsListGrid');
+        if (!grid) return;
+        const selectedView = view === 'list' ? 'list' : 'grid';
+        grid.classList.toggle('is-list-view', selectedView === 'list');
+        document.querySelectorAll('[data-subject-view]').forEach(button => {
+            const active = button.dataset.subjectView === selectedView;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        try { window.localStorage.setItem('scholaraims-subject-view', selectedView); } catch (_) {}
+    }
+
+    function restoreSubjectView() {
+        let view = 'grid';
+        try { view = window.localStorage.getItem('scholaraims-subject-view') || 'grid'; } catch (_) {}
+        applySubjectView(view);
+    }
+
     function submitAddSubjectForm(event, form) {
         event.preventDefault();
         if (typeof event.stopPropagation === 'function') event.stopPropagation();
@@ -51,7 +79,8 @@
         form.setAttribute('data-submitting', 'true');
 
         const submitBtn = form.querySelector('button[type="submit"]');
-        const originalText = submitBtn ? submitBtn.innerHTML : 'Add Subject';
+        const isCatalogForm = form.classList.contains('js-add-catalog-subject-form');
+        const originalText = submitBtn ? submitBtn.innerHTML : (isCatalogForm ? 'Add to Catalog' : 'Add Academic Subject');
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding...';
@@ -82,8 +111,22 @@
                 if (data.status === 'success') {
                     notify(data.message, 'success');
                     form.reset();
-                    if (isAjaxContext && typeof window.loadModule === 'function') {
-                        window.loadModule('subjects.php');
+                    const refreshSubjects = () => {
+                        if (isAjaxContext && typeof window.loadModule === 'function') {
+                            window.loadModule('subjects.php');
+                        } else {
+                            window.location.reload();
+                        }
+                    };
+                    const modalElement = document.getElementById(isCatalogForm ? 'addCatalogSubjectModal' : 'addSubjectModal');
+                    const modal = modalElement && window.bootstrap
+                        ? window.bootstrap.Modal.getInstance(modalElement)
+                        : null;
+                    if (modal && modalElement.classList.contains('show')) {
+                        modalElement.addEventListener('hidden.bs.modal', refreshSubjects, { once: true });
+                        modal.hide();
+                    } else {
+                        refreshSubjects();
                     }
                 } else {
                     notify(data.message, 'danger');
@@ -112,6 +155,56 @@
         .finally(() => {
             form.removeAttribute('data-submitting');
         });
+    }
+
+    function openEditSubject(button) {
+        const modal = document.getElementById('editSubjectModal');
+        if (!modal || !window.bootstrap) return notify('Edit form is unavailable.', 'danger');
+        document.getElementById('editSubjectId').value = button.dataset.subjectId || '';
+        document.getElementById('editCatalogSubjectSelect').value = button.dataset.catalogId || '';
+        document.getElementById('editSubjectClass').value = button.dataset.className || '';
+        document.getElementById('editSubjectTeacher').value = button.dataset.teacherId || '';
+        document.getElementById('editSubjectSection').value = button.dataset.section || '';
+        const technology = document.getElementById('editSubjectTechnology');
+        if (technology) technology.value = button.dataset.technologyId || '';
+        const scope = [button.dataset.className, button.dataset.technologyName].filter(Boolean).join(' / ');
+        document.getElementById('editSubjectScope').textContent = scope || 'Academic mapping';
+        window.bootstrap.Modal.getOrCreateInstance(modal).show();
+    }
+
+    function submitEditSubjectForm(event, form) {
+        event.preventDefault();
+        const submit = form.querySelector('[type="submit"]');
+        if (submit.disabled) return;
+        submit.disabled = true;
+        fetch('subjects.php?ajax=1', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new FormData(form) })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status !== 'success') return notify(data.message, 'danger');
+                window.bootstrap.Modal.getInstance(document.getElementById('editSubjectModal'))?.hide();
+                notify(data.message, 'success');
+                if (typeof window.loadModule === 'function') window.loadModule('subjects.php'); else window.location.reload();
+            })
+            .catch(() => notify('Unable to update the subject.', 'danger'))
+            .finally(() => { submit.disabled = false; });
+    }
+
+    function submitImportSubjectForm(event, form) {
+        event.preventDefault();
+        const submit = form.querySelector('[type="submit"]');
+        if (submit.disabled) return;
+        submit.disabled = true;
+        fetch('subjects.php?ajax=1', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new FormData(form) })
+            .then(response => response.json())
+            .then(data => {
+                notify(data.message, data.status === 'success' ? 'success' : 'danger');
+                if (data.status !== 'success') return;
+                window.bootstrap?.Modal.getInstance(document.getElementById('importSubjectsModal'))?.hide();
+                form.reset();
+                if (typeof window.loadModule === 'function') window.loadModule('subjects.php'); else window.location.reload();
+            })
+            .catch(() => notify('Unable to import subjects.', 'danger'))
+            .finally(() => { submit.disabled = false; });
     }
 
     function confirmDeleteSubject(form) {
@@ -154,6 +247,26 @@
         } else {
             notify('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
         }
+    }
+
+    function setSubjectArchiveStatus(form, restoring, usageCount) {
+        const action = restoring ? 'Restore Subject' : 'Archive Subject';
+        const run = function() {
+            fetch('subjects.php?ajax=1', { method: 'POST', headers: { 'X-Requested-With': 'XMLHttpRequest' }, body: new FormData(form) })
+                .then(response => response.json())
+                .then(data => {
+                    notify(data.message, data.status === 'success' ? 'success' : 'danger');
+                    if (data.status === 'success') {
+                        if (typeof window.loadModule === 'function') window.loadModule('subjects.php'); else window.location.reload();
+                    }
+                })
+                .catch(() => notify('Unable to update the subject status.', 'danger'));
+        };
+        if (restoring) return run();
+        if (typeof window.smartConfirm === 'function') {
+            const dependencyNote = usageCount > 0 ? ` It has ${usageCount} linked academic record${usageCount === 1 ? '' : 's'}, which will be retained.` : '';
+            window.smartConfirm(action, 'This hides the subject from active setup but keeps its historical records.' + dependencyNote, run);
+        } else notify('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
     }
 
     function showActionableToast(message, form) {
@@ -221,17 +334,76 @@
         }, 12000);
     }
 
+    if (!window.subjectsDelegatedEventsBound) {
+    window.subjectsDelegatedEventsBound = true;
     document.addEventListener('change', function(e) {
         if (e.target.closest('.js-filter-subjects')) filterSubjects();
+        if (e.target.matches('#catalogSubjectSelect')) {
+            const option = e.target.options[e.target.selectedIndex];
+            const preview = document.getElementById('subjectCatalogPreview');
+            if (preview && option && option.value) {
+                const details = [option.dataset.type, option.dataset.credits ? `${option.dataset.credits} credits` : '', option.dataset.periods ? `${option.dataset.periods} periods/week` : ''].filter(Boolean);
+                preview.textContent = details.join(' · ');
+                preview.hidden = details.length === 0;
+            } else if (preview) {
+                preview.hidden = true;
+            }
+        }
+    });
+    document.addEventListener('search', function(e) {
+        if (e.target.matches('#subjectSearch')) filterSubjects();
+    });
+    document.addEventListener('keydown', function(e) {
+        if (e.target.matches('#subjectSearch') && e.key === 'Enter') {
+            e.preventDefault();
+            filterSubjects();
+        }
     });
 
     document.addEventListener('submit', function(e) {
-        const form = e.target.closest('.js-add-subject-form');
+        const form = e.target.closest('.js-add-subject-form, .js-add-catalog-subject-form');
         if (form) submitAddSubjectForm(e, form);
+        const editForm = e.target.closest('.js-edit-subject-form');
+        if (editForm) submitEditSubjectForm(e, editForm);
+        const importForm = e.target.closest('.js-import-subject-form');
+        if (importForm) submitImportSubjectForm(e, importForm);
     });
 
     document.addEventListener('click', function(e) {
-        const timetableButton = e.target.closest('.btn-timetable[data-url]');
+        const openCatalogButton = e.target.closest('.js-open-catalog-modal');
+        if (openCatalogButton && window.bootstrap) {
+            const mappingElement = openCatalogButton.closest('.modal');
+            const catalogElement = document.getElementById('addCatalogSubjectModal');
+            const mappingModal = mappingElement ? window.bootstrap.Modal.getInstance(mappingElement) : null;
+            if (mappingModal && mappingElement.classList.contains('show')) {
+                mappingElement.addEventListener('hidden.bs.modal', () => window.bootstrap.Modal.getOrCreateInstance(catalogElement).show(), { once: true });
+                mappingModal.hide();
+            } else if (catalogElement) {
+                window.bootstrap.Modal.getOrCreateInstance(catalogElement).show();
+            }
+            return;
+        }
+
+        const clearFiltersButton = e.target.closest('.js-clear-subject-filters');
+        if (clearFiltersButton) {
+            const url = clearFiltersButton.dataset.url || 'subjects.php';
+            if (typeof window.loadModule === 'function') window.loadModule(url);
+            else window.location.href = url;
+            return;
+        }
+
+        const viewButton = e.target.closest('[data-subject-view]');
+        if (viewButton) {
+            applySubjectView(viewButton.dataset.subjectView);
+            return;
+        }
+
+        const editButton = e.target.closest('.js-edit-subject');
+        if (editButton) {
+            openEditSubject(editButton);
+            return;
+        }
+        const timetableButton = e.target.closest('.js-view-timetable[data-url], .btn-timetable[data-url]');
         if (timetableButton) {
             const url = timetableButton.dataset.url;
             if (typeof window.loadModule === 'function') window.loadModule(url);
@@ -245,11 +417,25 @@
             return;
         }
 
+        const archiveButton = e.target.closest('.js-archive-subject');
+        if (archiveButton) {
+            setSubjectArchiveStatus(archiveButton.closest('form'), false, Number(archiveButton.dataset.usageCount || 0));
+            return;
+        }
+        const restoreButton = e.target.closest('.js-restore-subject');
+        if (restoreButton) {
+            setSubjectArchiveStatus(restoreButton.closest('form'), true);
+            return;
+        }
+
         if (e.target.closest('.js-close-actionable-toast')) {
             const toast = document.getElementById('actionable-toast');
             if (toast) toast.remove();
         }
     });
+    }
+
+    restoreSubjectView();
 
     window.filterSubjects = filterSubjects;
     window.submitAddSubjectForm = submitAddSubjectForm;

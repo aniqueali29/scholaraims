@@ -3,43 +3,18 @@ require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 require_once('../includes/email_service.php');
+require_once('../includes/AuthService.php');
 
 $token = $_GET['token'] ?? '';
 $message = '';
 $messageType = '';
 
 if ($token) {
-    if ($stmt = $conn->prepare("SELECT id, email, name FROM users WHERE verification_token = ?")) {
-        $stmt->bind_param("s", $token);
-        $stmt->execute();
-        $stmt->store_result();
-
-        if ($stmt->num_rows > 0) {
-            $stmt->bind_result($id, $email, $name);
-            $stmt->fetch();
-            $stmt->close();
-
-            // Update user as verified and clear token
-            $update = $conn->prepare("UPDATE users SET is_verified = 1, verification_token = NULL WHERE id = ? AND verification_token = ?");
-            $update->bind_param("is", $id, $token);
-            
-            if ($update->execute()) {
-                // Send Welcome Email
-                EmailService::sendWelcomeEmail($email, $name);
-                
-                $message = "Your email has been successfully verified! You can now login.";
-                $messageType = "success";
-            } else {
-                $message = "Database error. Please try again later.";
-                $messageType = "danger";
-            }
-            $update->close();
-        } else {
-            $message = "Invalid or expired verification token.";
-            $messageType = "danger";
-        }
+    if ((new AuthService($conn))->verifyEmailToken((string)$token)) {
+        $message = "Your email has been successfully verified! You can now login.";
+        $messageType = "success";
     } else {
-        $message = "Database error.";
+        $message = "Invalid or expired verification token.";
         $messageType = "danger";
     }
 } else {

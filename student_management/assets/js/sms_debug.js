@@ -1,6 +1,6 @@
 /**
  * ScholarAIMS - SMS Monitoring & Delivery Diagnostics Script
- * Handles live worker polling, queue processing, real-time search, and table operations.
+ * Handles delivery monitoring, real-time search, and table operations.
  */
 
 (function() {
@@ -14,10 +14,14 @@
 
     function reloadSmsConsole(delay = 400) {
         setTimeout(() => {
+            const root = document.querySelector('.sms-debug-wrapper');
+            const page = root?.dataset.page || '1';
+            const perPage = root?.dataset.perPage || '10';
+            const url = 'sms_debug.php?p=' + encodeURIComponent(page) + '&per_page=' + encodeURIComponent(perPage);
             if (typeof window.loadModule === 'function') {
-                window.loadModule('sms_debug.php', null, false);
+                window.loadModule(url, null, false);
             } else {
-                window.location.href = 'sms_debug.php';
+                window.location.href = url;
             }
         }, delay);
     }
@@ -59,60 +63,10 @@
             });
     }
 
-    function toggleSelectAll(master) {
-        document.querySelectorAll('.sms-row-check').forEach(cb => cb.checked = master.checked);
-        updateSelectedCount();
-    }
-
-    function updateSelectedCount() {
-        const checked = document.querySelectorAll('.sms-row-check:checked').length;
-        const btn = document.getElementById('btnDeleteSelected');
-        const countTxt = document.getElementById('selectedCount');
-
-        if (btn) {
-            if (checked > 0) {
-                btn.classList.remove('d-none');
-                btn.classList.add('d-inline-flex');
-            } else {
-                btn.classList.add('d-none');
-                btn.classList.remove('d-inline-flex');
-            }
-        }
-        if (countTxt) {
-            countTxt.innerText = checked;
-        }
-    }
-
-    function deleteSelectedSMS() {
-        const checked = Array.from(document.querySelectorAll('.sms-row-check:checked')).map(cb => cb.value);
-        if (checked.length === 0) return;
-
-        askConfirm('Delete Selected Messages', `Permanently remove ${checked.length} selected message(s) from the logs?`, function() {
-            const fd = new FormData();
-            fd.append('action', 'remove_selected');
-            fd.append('ajax', '1');
-            checked.forEach(id => fd.append('ids[]', id));
-            fd.append('csrf_token', getCsrfToken());
-
-            fetch('sms_debug.php', { method: 'POST', body: fd })
-                .then(r => r.json())
-                .then(d => {
-                    if (d.success) {
-                        notify(d.message || 'Messages deleted successfully.', 'success');
-                        reloadSmsConsole();
-                    } else {
-                        notify(d.message || 'Deletion failed.', 'error');
-                    }
-                })
-                .catch(err => {
-                    notify('Delete failed: ' + err.message, 'error');
-                });
-        });
-    }
-
-    function filterTableRows() {
+    function filterTableRows(statusFilter = null) {
         const query = (document.getElementById('smsQueueSearch')?.value || '').toLowerCase().trim();
-        const statusFilter = (document.getElementById('smsStatusFilter')?.value || '').toLowerCase().trim();
+        const activeTab = document.querySelector('[data-sms-status-filter].active');
+        statusFilter = statusFilter === null ? (activeTab?.dataset.smsStatusFilter || '') : statusFilter;
         const rows = document.querySelectorAll('.sms-table-row');
         let visibleCount = 0;
 
@@ -144,51 +98,6 @@
         }
     }
 
-    function processBatch() {
-        const fd = new FormData();
-        fd.append('action', 'process_sms_queue');
-        const configBatchSize = window.SMS_BATCH_SIZE || 10;
-        const safeBatchSize = Math.min(100, Math.max(1, configBatchSize));
-        fd.append('limit', safeBatchSize); 
-        fd.append('csrf_token', getCsrfToken());
-
-        fetch('sms_worker.php', { method: 'POST', body: fd })
-            .then(r => r.json())
-            .then(data => {
-                if (data.success) {
-                    const pendingCountEl = document.getElementById('smsPendingCount');
-                    const sentCountEl = document.getElementById('smsSentCount');
-
-                    if (pendingCountEl) pendingCountEl.innerText = data.remaining;
-                    if (sentCountEl && data.processed > 0) {
-                        sentCountEl.innerText = parseInt(sentCountEl.innerText || 0) + data.processed;
-                    }
-
-                    if (data.remaining > 0) {
-                        const configDelay = window.SMS_BATCH_DELAY || 2000;
-                        setTimeout(processBatch, Math.max(100, configDelay));
-                    } else {
-                        window.isSMSProcessing = false;
-                        reloadSmsConsole(800);
-                    }
-                } else {
-                    window.isSMSProcessing = false;
-                    notify(data.message || 'SMS queue processing failed.', 'error');
-                }
-            })
-            .catch(() => {
-                window.isSMSProcessing = false;
-                notify('SMS queue worker is unavailable.', 'error');
-            });
-    }
-
-    function triggerManualProcess() {
-        if (window.isSMSProcessing) return;
-        window.isSMSProcessing = true;
-        notify('Processing SMS queue batch...', 'info');
-        processBatch();
-    }
-
     function closeMessageModal() {
         const modal = document.getElementById('smsMessageModal');
         if (modal) modal.hidden = true;
@@ -201,15 +110,6 @@
         body.textContent = message || '';
         modal.hidden = false;
         modal.querySelector('[data-sms-modal-close]')?.focus();
-    }
-
-    // Auto processing trigger if auto send is enabled
-    if (window.SMS_AUTO_SEND && !window.isSMSProcessing) {
-        const pendingVal = parseInt((document.getElementById('smsPendingCount')?.innerText || '0').replace(/,/g, ''), 10);
-        if (pendingVal > 0) {
-            window.isSMSProcessing = true;
-            setTimeout(processBatch, 1500);
-        }
     }
 
     // Delegated Event Handlers
@@ -228,19 +128,25 @@
                 closeMessageModal();
                 return;
             }
-            if (e.target.closest('#btnTriggerProcess')) {
-                e.preventDefault();
-                triggerManualProcess();
+            const statusTab = e.target.closest('[data-sms-status-filter]');
+            if (statusTab) {
+                document.querySelectorAll('[data-sms-status-filter]').forEach(tab => {
+                    const active = tab === statusTab;
+                    tab.classList.toggle('active', active);
+                    tab.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+                filterTableRows(statusTab.dataset.smsStatusFilter || '');
                 return;
             }
-            if (e.target.closest('#btnDeleteSelected')) {
+            if (e.target.closest('#smsRefreshRecords')) {
                 e.preventDefault();
-                deleteSelectedSMS();
+                reloadSmsConsole(0);
                 return;
             }
             const pageLink = e.target.closest('.js-page-link');
             if (pageLink) {
                 e.preventDefault();
+                if (pageLink.classList.contains('disabled')) return;
                 const pageUrl = pageLink.dataset.pageUrl;
                 if (typeof window.loadModule === 'function') window.loadModule(pageUrl, null, false);
                 else window.location.href = pageUrl;
@@ -252,21 +158,15 @@
         });
 
         document.addEventListener('change', function(e) {
-            if (e.target.id === 'selectAllSms') {
-                toggleSelectAll(e.target);
-            } else if (e.target.classList.contains('sms-row-check')) {
-                updateSelectedCount();
-            } else if (e.target.id === 'smsStatusFilter') {
-                filterTableRows();
+            if (e.target.id === 'smsPageSize') {
+                const url = 'sms_debug.php?p=1&per_page=' + encodeURIComponent(e.target.value);
+                if (typeof window.loadModule === 'function') window.loadModule(url, null, false);
+                else window.location.href = url;
             }
         });
 
-        let searchDebounce = null;
         document.addEventListener('input', function(e) {
-            if (e.target.id === 'smsQueueSearch') {
-                clearTimeout(searchDebounce);
-                searchDebounce = setTimeout(filterTableRows, 200);
-            }
+            if (e.target.id === 'smsQueueSearch') filterTableRows();
         });
 
         document.addEventListener('submit', function(e) {
@@ -281,24 +181,6 @@
             const message = actionForm.dataset.confirm;
 
             const submit = function() {
-                if (action === 'remove_selected') {
-                    fetch('sms_debug.php', {
-                        method: 'POST',
-                        body: formData
-                    })
-                    .then(r => r.json())
-                    .then(d => {
-                        if (d.success) {
-                            notify(d.message || 'Action successful.', 'success');
-                            reloadSmsConsole();
-                        } else {
-                            notify(d.message || 'Action failed.', 'error');
-                        }
-                    })
-                    .catch(err => notify('Network error: ' + err.message, 'error'));
-                    return;
-                }
-
                 sendAction(action, formData.get('id'));
             };
 
@@ -311,6 +193,4 @@
     }
 
     window.sendAction = sendAction;
-    window.deleteSelectedSMS = deleteSelectedSMS;
-    window.triggerManualProcess = triggerManualProcess;
 })();

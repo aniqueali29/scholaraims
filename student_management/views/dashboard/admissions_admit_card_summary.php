@@ -1,61 +1,38 @@
 <?php
-/**
- * View Partial: Admit Card & Registration Campaign Status (Phase 4 MVP)
- * Variables from DashboardService::getAdmissionsMetrics()
- */
-$admitSummary = $metrics['admit_card_summary'] ?? $admit_card_summary ?? [];
-$admitCfg = $admitSummary['admit_card_config'] ?? [];
-$isRegOpen = !empty($admitSummary['is_registration_active']);
-$regFee = floatval($admitSummary['registration_fee'] ?? 0);
-$currency = htmlspecialchars($admitSummary['currency'] ?? 'Rs.');
-$cardTitle = htmlspecialchars($admitCfg['card_title'] ?? 'ADMIT CARD');
-$subtitle = htmlspecialchars($admitCfg['subtitle'] ?? 'Provisional');
+$snapshot = $metrics['admission_snapshot'] ?? [];
+$summary = $snapshot['summary'] ?? [];
+$online = $snapshot['online_applications'] ?? [];
+$currency = (string)($metrics['currency'] ?? 'Rs.');
+$coverage = (float)($summary['history_coverage_percent'] ?? 0);
 ?>
-<div class="db-card admissions-admit-card" id="admissions-admit-card">
+<section class="db-card admission-health-card" id="admission-health-card">
     <div class="db-card-header">
-        <div class="db-card-title">
-            <i class="fas fa-id-card me-2 text-purple"></i>
-            Admit Cards &amp; Portal Status
+        <div>
+            <div class="db-card-title"><i class="fas fa-heart-pulse me-2 text-success"></i>Admission Health</div>
+            <p class="admission-card-note">Operational exposure and the separate public application channel.</p>
         </div>
-        <a href="javascript:void(0)" class="db-card-badge text-purple" data-dashboard-module="admit_card_builder.php">
-            Designer <i class="fas fa-arrow-right ms-1"></i>
+    </div>
+    <div class="db-card-body admission-health-list">
+        <a href="javascript:void(0)" class="admission-health-row" data-dashboard-module="admission_reports.php?report_view=workflow&stage=awaiting_payment">
+            <span><i class="fas fa-money-check-dollar"></i><span><strong>Outstanding required fees</strong><small>Awaiting-payment records only</small></span></span>
+            <b class="text-danger"><?= htmlspecialchars($currency) ?> <?= number_format((float)($summary['outstanding_required_amount'] ?? 0), 2) ?></b>
         </a>
-    </div>
-    <div class="db-card-body">
-        <div class="adm-status-row d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
-            <div>
-                <span class="fw-semibold d-block">Public Registration Portal</span>
-                <span class="text-muted small">Online application gateway</span>
-            </div>
-            <div>
-                <?php if ($isRegOpen): ?>
-                    <span class="badge bg-success-subtle text-success border border-success"><i class="fas fa-circle me-1" style="font-size:0.55rem"></i>Active &amp; Open</span>
-                <?php else: ?>
-                    <span class="badge bg-secondary-subtle text-secondary border border-secondary">Closed</span>
-                <?php endif; ?>
-            </div>
+        <a href="javascript:void(0)" class="admission-health-row" data-dashboard-module="admission_reports.php?report_view=workflow&hold_state=expired">
+            <span><i class="fas fa-hourglass-end"></i><span><strong>Expired seat holds</strong><small>Needs renewal, payment, or release</small></span></span>
+            <b><?= number_format((int)($summary['holds']['expired'] ?? 0)) ?></b>
+        </a>
+        <div class="admission-health-row">
+            <span><i class="fas fa-clock-rotate-left"></i><span><strong>Status-history coverage</strong><small>Duration metrics require complete history</small></span></span>
+            <b><?= number_format($coverage, 1) ?>%</b>
         </div>
-
-        <div class="adm-status-row d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom">
-            <div>
-                <span class="fw-semibold d-block">Registration Fee</span>
-                <span class="text-muted small">Application processing charge</span>
-            </div>
-            <div class="fw-bold text-dark">
-                <?= $regFee > 0 ? $currency . ' ' . number_format($regFee, 0) : 'Free / No Fee' ?>
-            </div>
-        </div>
-
-        <div class="adm-status-row d-flex align-items-center justify-content-between">
-            <div>
-                <span class="fw-semibold d-block">Admit Card Layout</span>
-                <span class="text-muted small"><?= $cardTitle ?> (<?= $subtitle ?>)</span>
-            </div>
-            <div>
-                <a href="javascript:void(0)" class="btn btn-outline-primary btn-xs" data-dashboard-module="admit_card_builder.php">
-                    <i class="fas fa-cog me-1"></i>Configure
-                </a>
-            </div>
+        <a href="javascript:void(0)" class="admission-health-row online-channel" data-dashboard-module="student_admissions.php">
+            <span><i class="fas fa-globe"></i><span><strong>Online applications</strong><small>Separate from institutional admissions</small></span></span>
+            <b><?= number_format((int)($online['total'] ?? 0)) ?></b>
+        </a>
+        <div class="online-channel-breakdown">
+            <span>Pending <b><?= number_format((int)($online['pending'] ?? 0)) ?></b></span>
+            <span>Approved <b><?= number_format((int)($online['approved'] ?? 0)) ?></b></span>
+            <span>Rejected <b><?= number_format((int)($online['rejected'] ?? 0)) ?></b></span>
         </div>
     </div>
-</div>
+</section>

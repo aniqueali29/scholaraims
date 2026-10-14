@@ -5,6 +5,10 @@
  */
 
 (function() {
+    // Teardown previous listeners for the ID Card Builder module
+    $(document).off('.idCardBuilder');
+    $(window).off('.idCardBuilder');
+
     const themePresets = {
         classic: {
             header_bg_color: '#1e3a8a',
@@ -113,6 +117,11 @@
         if (el) el.classList.toggle('is-hidden', !visible);
     }
 
+    function setText(id, value) {
+        const element = document.getElementById(id);
+        if (element) element.textContent = value || '';
+    }
+
     function safeColor(value, fallback) {
         return /^#[a-f0-9]{3}([a-f0-9]{3})?$/i.test(value || '') ? value : fallback;
     }
@@ -137,6 +146,9 @@
             #pvLogoBox i{color:${values.headerBg}}
             #pvCardFront{background:${values.cardBg};border:${border}}
             #pvCardBack{border:${border}}
+            .pv-scale-box,#pvCardContainer,.pv-side{width:${values.cardWidth}px;height:${values.cardHeight}px}
+            .pv-wrapper{--card-preview-height:${values.cardHeight}px;--card-preview-68:${Math.ceil(values.cardHeight * 0.68 + 26)}px;--card-preview-58:${Math.ceil(values.cardHeight * 0.58 + 22)}px;--card-preview-48:${Math.ceil(values.cardHeight * 0.48 + 20)}px;--card-preview-42:${Math.ceil(values.cardHeight * 0.42 + 20)}px}
+            #pvWatermark{width:${values.watermarkSize}px;height:${values.watermarkSize}px;opacity:${values.watermarkOpacity / 100}}
             #backHdr{color:${values.headerBg};border-color:${values.headerBg}}
             .back-contact-phone{color:${values.headerBg}}
             #backFoot{background:${values.backFooterBg}}
@@ -190,7 +202,6 @@
         const pvCardBack = document.getElementById('pvCardBack');
         const pvHeader = document.getElementById('pvHeader');
         const pvTitle = document.getElementById('pvTitle');
-        const pvValidLabel = document.getElementById('pvValidLabel');
         const pvFooter = document.getElementById('pvFooter');
         const pvSig = document.getElementById('pvSig');
         const pvPhotoCol = document.getElementById('pvPhotoCol');
@@ -204,11 +215,13 @@
         setVisible(pvPhotoCol, !!fd.get('show_photo'));
         setVisible(pvQrCol, !!fd.get('show_qr'));
         setVisible(pvLogoBox, !!fd.get('show_logo'));
-        setVisible(pvWatermark, !!fd.get('show_logo'));
+        setVisible(pvWatermark, !!fd.get('show_logo') && !!fd.get('show_watermark'));
 
         setVisible(document.getElementById('pvRollRow'), !!fd.get('show_roll'));
+        setVisible(document.getElementById('pvFatherRow'), !!fd.get('show_father_name'));
         setVisible(document.getElementById('pvDeptRow'), !!fd.get('show_department'));
         setVisible(document.getElementById('pvProgRow'), !!fd.get('show_program'));
+        setVisible(document.getElementById('pvSessionRow'), !!fd.get('show_front_session'));
 
         // Logo Swap
         const logoImg = document.getElementById('pvLogoImg');
@@ -222,37 +235,50 @@
 
         // Text Front
         if (pvTitle) pvTitle.innerText = fd.get('card_title') || '';
-        if (pvValidLabel) pvValidLabel.innerText = fd.get('validity_label') || '';
         if (pvFooter) pvFooter.innerText = fd.get('footer_text') || '';
         if (pvSig) pvSig.innerText = fd.get('signature_label') || '';
+        setText('pvRollLabel', fd.get('roll_label'));
+        setText('pvFatherLabel', fd.get('father_label'));
+        setText('pvProgramGroupLabel', fd.get('program_group_label'));
+        setText('pvTechnologyLabel', fd.get('technology_label'));
+        setText('pvSessionLabel', fd.get('session_label'));
 
         // Text Back
         const pvBackTerms = document.getElementById('pvBackTerms');
         if (pvBackTerms) pvBackTerms.innerText = fd.get('back_terms') || '';
-        setVisible(document.getElementById('pvBackSessRow'), !!fd.get('show_back_session'));
+        setText('backHdr', fd.get('back_details_heading'));
+        setText('pvIssueDateLabel', fd.get('issue_date_label'));
+        setText('pvValidLabel', fd.get('validity_label'));
+        setText('pvAddressLabel', fd.get('address_label'));
+        setText('pvStudentPhoneLabel', fd.get('student_phone_label'));
+        setText('pvParentPhoneLabel', fd.get('parent_phone_label'));
+        setText('pvTermsHeading', fd.get('terms_heading'));
+        setText('pvWebsiteLabel', fd.get('website_label'));
+        setText('pvWebsiteText', fd.get('website_text'));
+        setText('pvCollegeNoLabel', fd.get('college_no_label'));
+        setText('pvCollegeNoText', fd.get('college_no_text'));
 
         // Dynamic Expiry Calculation for Preview
-        const expMonths = parseInt(fd.get('expiry_months') || 24);
+        const expMonths = parseInt(fd.get('expiry_months') || 12);
         const issueDate = new Date();
         const expiryDate = new Date();
         expiryDate.setMonth(issueDate.getMonth() + expMonths);
 
         const formatDate = (date) => {
-            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-            return months[date.getMonth()] + ' ' + date.getDate() + ', ' + date.getFullYear();
+            return String(date.getMonth() + 1).padStart(2, '0') + '/' + date.getFullYear();
         };
-
-        const pvBackDateRow = document.getElementById('pvBackDateRow');
-        if (pvBackDateRow) {
-            pvBackDateRow.innerHTML = `Issued: ${formatDate(issueDate)} | Expires: ${formatDate(expiryDate)}`;
-        }
+        setText('pvIssueDateValue', formatDate(issueDate));
+        setText('pvValidDateValue', formatDate(expiryDate));
 
         setVisible(document.getElementById('pvBackDateRow'), !!fd.get('show_back_dates'));
         setVisible(document.getElementById('pvBackAddrRow'), !!fd.get('show_back_address'));
-        setVisible(document.getElementById('pvBackPhone'), !!fd.get('show_back_phone'));
-        setVisible(document.getElementById('pvBackFeesRow'), !!fd.get('show_back_fees'));
+        const showStudentPhone = !!fd.get('show_student_phone');
+        const showParentPhone = !!fd.get('show_parent_phone');
+        setVisible(document.getElementById('pvBackPhone'), showStudentPhone || showParentPhone);
+        setVisible(document.getElementById('pvStudentPhoneBlock'), showStudentPhone);
+        setVisible(document.getElementById('pvParentPhoneBlock'), showParentPhone);
         const feeFilterCont = document.getElementById('feeFilterContainer');
-        setVisible(feeFilterCont, !!fd.get('show_back_fees'));
+        setVisible(feeFilterCont, false);
 
         const pvBackFooterText = document.getElementById('pvBackFooterText');
         if (pvBackFooterText) pvBackFooterText.innerText = fd.get('back_footer_text') || '';
@@ -270,6 +296,10 @@
             backFooterBg: safeColor(fd.get('back_footer_bg_color'), '#1e3a8a'),
             backFooterText: safeColor(fd.get('back_footer_text_color'), '#ffffff'),
             signatureHeight: Math.max(10, Math.min(100, parseInt(fd.get('signature_height') || 30, 10))),
+            watermarkSize: Math.max(80, Math.min(220, parseInt(fd.get('watermark_size') || 145, 10))),
+            watermarkOpacity: Math.max(1, Math.min(20, parseInt(fd.get('watermark_opacity') || 12, 10))),
+            cardHeight: Math.max(320, Math.min(480, parseInt(fd.get('card_height') || 358, 10))),
+            cardWidth: Math.max(440, Math.min(600, parseInt(fd.get('card_width') || 480, 10))),
             showBorder: !!fd.get('show_border'),
             showLogoBg: !!fd.get('show_logo_bg')
         });
@@ -311,6 +341,22 @@
             const sigHVal = document.getElementById('sigHVal');
             if (sigHVal) sigHVal.innerText = target.value + 'px';
         }
+        if (target.name === 'watermark_size') {
+            const value = document.getElementById('watermarkSizeVal');
+            if (value) value.innerText = target.value + 'px';
+        }
+        if (target.name === 'watermark_opacity') {
+            const value = document.getElementById('watermarkOpacityVal');
+            if (value) value.innerText = target.value + '%';
+        }
+        if (target.name === 'card_height') {
+            const value = document.getElementById('cardHeightVal');
+            if (value) value.innerText = target.value + 'px';
+        }
+        if (target.name === 'card_width') {
+            const value = document.getElementById('cardWidthVal');
+            if (value) value.innerText = target.value + 'px';
+        }
 
         if (target.type === 'color') {
             document.querySelectorAll('.preset-card').forEach(c => c.classList.remove('active'));
@@ -333,46 +379,30 @@
     };
 
     window.openSampleIdCardPrint = function() {
-        let base = (typeof getAppBasePath === 'function') ? getAppBasePath() : '';
-        if (!base && window.location.pathname.includes('/scholaraims')) {
-            base = '/scholaraims';
-        }
-        const printUrl = (base ? base + '/' : '/') + 'print-id-cards?sample=1';
+        const printUrl = window.SAUrls ? window.SAUrls.appPath('print-id-cards?sample=1') : 'print-id-cards?sample=1';
         window.open(printUrl, '_blank');
     };
 
     // Tab Switching & Global Event Listeners
-    document.addEventListener('click', function(e) {
-        const tabBtn = e.target.closest('.id-tab-btn');
-        if (tabBtn) {
-            const tabTarget = tabBtn.dataset.tab;
-            document.querySelectorAll('.id-tab-btn').forEach(b => {
-                b.classList.remove('active');
-                b.setAttribute('aria-selected', 'false');
-            });
-            document.querySelectorAll('.id-tab-pane').forEach(p => p.classList.remove('active'));
+    $(document).on('click.idCardBuilder', '.id-tab-btn', function(e) {
+        const tabTarget = $(this).data('tab');
+        $('.id-tab-btn').removeClass('active').attr('aria-selected', 'false');
+        $('.id-tab-pane').removeClass('active');
 
-            tabBtn.classList.add('active');
-            tabBtn.setAttribute('aria-selected', 'true');
-            const pane = document.getElementById(tabTarget);
-            if (pane) pane.classList.add('active');
-            return;
-        }
+        $(this).addClass('active').attr('aria-selected', 'true');
+        $('#' + tabTarget).addClass('active');
+    });
 
-        const presetCard = e.target.closest('.preset-card');
-        if (presetCard) {
-            applyPreset(presetCard.dataset.preset);
-            return;
-        }
+    $(document).on('click.idCardBuilder', '.preset-card', function(e) {
+        applyPreset($(this).data('preset'));
+    });
 
-        const actionEl = e.target.closest('[data-id-card-action]');
-        if (actionEl && actionEl.dataset.idCardAction === 'flip-card') {
-            flipCard();
-        }
+    $(document).on('click.idCardBuilder', '[data-id-card-action="flip-card"]', function(e) {
+        flipCard();
     });
 
     // Reset Discard button
-    document.getElementById('idResetBtn')?.addEventListener('click', function() {
+    $(document).on('click.idCardBuilder', '#idResetBtn', function() {
         if (!initialFormSnapshot) return;
         const form = document.getElementById('idCardForm');
         if (!form) return;
@@ -389,19 +419,26 @@
         const sigHVal = document.getElementById('sigHVal');
         const sigRange = form.querySelector('[name="signature_height"]');
         if (sigHVal && sigRange) sigHVal.innerText = sigRange.value + 'px';
+        const watermarkSize = form.querySelector('[name="watermark_size"]');
+        const watermarkOpacity = form.querySelector('[name="watermark_opacity"]');
+        const watermarkSizeVal = document.getElementById('watermarkSizeVal');
+        const watermarkOpacityVal = document.getElementById('watermarkOpacityVal');
+        const cardHeight = form.querySelector('[name="card_height"]');
+        const cardHeightVal = document.getElementById('cardHeightVal');
+        const cardWidth = form.querySelector('[name="card_width"]');
+        const cardWidthVal = document.getElementById('cardWidthVal');
+        if (watermarkSize && watermarkSizeVal) watermarkSizeVal.innerText = watermarkSize.value + 'px';
+        if (watermarkOpacity && watermarkOpacityVal) watermarkOpacityVal.innerText = watermarkOpacity.value + '%';
+        if (cardHeight && cardHeightVal) cardHeightVal.innerText = cardHeight.value + 'px';
+        if (cardWidth && cardWidthVal) cardWidthVal.innerText = cardWidth.value + 'px';
 
         updatePreview();
     });
 
-    const idCardForm = document.getElementById('idCardForm');
-    if (idCardForm) {
-        idCardForm.addEventListener('input', function(e) {
-            handleIdCardDesignerChange(e.target);
-        });
-        idCardForm.addEventListener('change', function(e) {
-            handleIdCardDesignerChange(e.target);
-        });
-    }
+    $(document).on('input.idCardBuilder change.idCardBuilder', '#idCardForm input, #idCardForm select, #idCardForm textarea', function(e) {
+        handleIdCardDesignerChange(e.target);
+    });
+
     // Initial update & snapshot
     initialFormSnapshot = getFormSnapshot();
     updatePreview();
@@ -533,7 +570,7 @@
             `Found <strong class="text-primary fw-bold">${lastIdCohortCount} active student${lastIdCohortCount > 1 ? 's' : ''}</strong> matching filters:` +
             `</div>` +
             `<div class="text-start rounded-3 border mb-3" style="background: #f8fafc; font-size: 0.84rem; padding: 6px 16px;">` +
-            `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Department:</span> <strong class="text-dark text-end">${escapeHtml(deptName)}</strong></div>` +
+            `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Program Group:</span> <strong class="text-dark text-end">${escapeHtml(deptName)}</strong></div>` +
             `<div class="d-flex justify-content-between align-items-center border-bottom gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Program:</span> <strong class="text-dark text-end">${escapeHtml(techName)}</strong></div>` +
             `<div class="d-flex justify-content-between align-items-center gap-3" style="padding: 9px 0;"><span class="text-muted" style="white-space: nowrap;">Class & Section:</span> <strong class="text-dark text-end">${escapeHtml(className)} (${escapeHtml(sectionName)})</strong></div>` +
             `</div>` +
@@ -609,11 +646,7 @@
         const form = document.createElement('form');
         form.method = 'POST';
 
-        let base = (typeof getAppBasePath === 'function') ? getAppBasePath() : '';
-        if (!base && window.location.pathname.includes('/scholaraims')) {
-            base = '/scholaraims';
-        }
-        form.action = (base ? base + '/' : '/') + 'print-id-cards';
+        form.action = window.SAUrls ? window.SAUrls.appPath('print-id-cards') : 'print-id-cards';
         form.target = '_blank';
 
         {
@@ -651,17 +684,17 @@
     }
 
     // Filter and Action Event Listeners
-    $(document).off('change', '#printDept').on('change', '#printDept', filterTechsByDept);
-    $(document).off('change', '#printTech, #printSess, #printClass, #printSection, #feeFilter').on('change', '#printTech, #printSess, #printClass, #printSection, #feeFilter', resetIdCalculateState);
-    $(document).off('click', '#btnCalculateIdStudents').on('click', '#btnCalculateIdStudents', calculateIdStudents);
-    $(document).off('click', '#btnLoadIdStudents').on('click', '#btnLoadIdStudents', fetchIdStudentsWithConfirm);
-    $(document).off('change', '#selectAllStudents').on('change', '#selectAllStudents', function() {
+    $(document).on('change.idCardBuilder', '#printDept', filterTechsByDept);
+    $(document).on('change.idCardBuilder', '#printTech, #printSess, #printClass, #printSection, #feeFilter', resetIdCalculateState);
+    $(document).on('click.idCardBuilder', '#btnCalculateIdStudents', calculateIdStudents);
+    $(document).on('click.idCardBuilder', '#btnLoadIdStudents', fetchIdStudentsWithConfirm);
+    $(document).on('change.idCardBuilder', '#selectAllStudents', function() {
         toggleAllStudents(this);
     });
-    $(document).off('click', '#printSelectedBtn, #btnGenerateBatch').on('click', '#printSelectedBtn, #btnGenerateBatch', printSelected);
+    $(document).on('click.idCardBuilder', '#printSelectedBtn, #btnGenerateBatch', printSelected);
 
     // AJAX Save Designer
-    $('#idCardForm').on('submit', function(e) {
+    $(document).on('submit.idCardBuilder', '#idCardForm', function(e) {
         e.preventDefault();
         const btn = $('#saveIdBtn');
         btn.prop('disabled', true).html('<i class="ti ti-loader ti-spin"></i> Saving...');
@@ -693,7 +726,9 @@
         });
     });
 
-    $(document).on('input keyup change', '#studentSearchInput', function() {
+    $(document).on('keydown.idCardBuilder', '#studentSearchInput', function(e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
         const q = $(this).val().toLowerCase().trim();
         let visibleCount = 0;
         let totalCount = 0;
@@ -734,41 +769,44 @@
     });
 
     // Small Screen Preview Modal Teleportation & Resize Sync
-    const previewCardEl = document.getElementById('idPreviewCardElement');
-    const desktopSlotEl = document.getElementById('idPreviewDesktopSlot');
-    const modalBodyEl = document.getElementById('idModalPreviewBody');
-    const previewModalEl = document.getElementById('idCardPreviewModal');
+    $(document).on('show.bs.modal.idCardBuilder', '#idCardPreviewModal', function() {
+        const previewCardEl = document.getElementById('idPreviewCardElement');
+        const modalBodyEl = document.getElementById('idModalPreviewBody');
+        if (previewCardEl && modalBodyEl && previewCardEl.parentElement !== modalBodyEl) {
+            modalBodyEl.appendChild(previewCardEl);
+        }
+    });
 
-    if (previewModalEl && previewCardEl && desktopSlotEl && modalBodyEl) {
-        previewModalEl.addEventListener('show.bs.modal', function() {
-            if (previewCardEl.parentElement !== modalBodyEl) {
-                modalBodyEl.appendChild(previewCardEl);
-            }
-        });
-
-        previewModalEl.addEventListener('hidden.bs.modal', function() {
+    $(document).on('hidden.bs.modal.idCardBuilder', '#idCardPreviewModal', function() {
+        const previewCardEl = document.getElementById('idPreviewCardElement');
+        const desktopSlotEl = document.getElementById('idPreviewDesktopSlot');
+        if (previewCardEl && desktopSlotEl) {
             const stickySlot = desktopSlotEl.querySelector('.id-preview-sticky') || desktopSlotEl;
             if (previewCardEl.parentElement !== stickySlot) {
                 stickySlot.appendChild(previewCardEl);
             }
-        });
+        }
+    });
 
-        window.addEventListener('resize', function() {
-            if (window.innerWidth >= 1200) {
+    $(window).on('resize.idCardBuilder', function() {
+        if (window.innerWidth >= 1200) {
+            const previewCardEl = document.getElementById('idPreviewCardElement');
+            const desktopSlotEl = document.getElementById('idPreviewDesktopSlot');
+            const previewModalEl = document.getElementById('idCardPreviewModal');
+            if (previewCardEl && desktopSlotEl) {
                 const stickySlot = desktopSlotEl.querySelector('.id-preview-sticky') || desktopSlotEl;
                 if (previewCardEl.parentElement !== stickySlot) {
                     stickySlot.appendChild(previewCardEl);
                 }
-                if (window.bootstrap && window.bootstrap.Modal) {
-                    const modalInstance = window.bootstrap.Modal.getInstance(previewModalEl);
-                    if (modalInstance) {
-                        modalInstance.hide();
-                    }
+            }
+            if (previewModalEl && window.bootstrap && window.bootstrap.Modal) {
+                const modalInstance = window.bootstrap.Modal.getInstance(previewModalEl);
+                if (modalInstance) {
+                    modalInstance.hide();
                 }
             }
-        });
-    }
+        }
+    });
 
-    document.getElementById('idTopTestPrintBtn')?.addEventListener('click', openSampleIdCardPrint);
-    document.getElementById('studioPrintSampleBtn')?.addEventListener('click', openSampleIdCardPrint);
+    $(document).on('click.idCardBuilder', '#idTopTestPrintBtn, #studioPrintSampleBtn', openSampleIdCardPrint);
 })();

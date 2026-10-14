@@ -16,10 +16,7 @@ require_once('../includes/SecurityHelper.php');
 require_once('../includes/security.php');
 
 // 1. Require Authentication
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 // 2. Require Approved Institution
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
@@ -29,7 +26,7 @@ $user_id = (int)($_SESSION['user_id'] ?? 0);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 
 // 3. Permission Check
-if (!checkPermission('attendance')) {
+if (!checkPermission('attendance_scanning') && !checkPermission('attendance_scan_records') && !checkPermission('attendance')) {
     if ($isAjax) {
         header('Content-Type: application/json');
         echo json_encode(['success' => false, 'message' => 'Unauthorized']);
@@ -47,8 +44,11 @@ $csrf_token = $_SESSION['csrf_token'];
 $attendanceService = new AttendanceService($conn, $institution_id, $active_session_id, $user_id);
 $settings = $attendanceService->getGlobalAttendanceSettings();
 
-// Pro Addon Safety Check
-if ($settings && in_array($settings['messaging_service'] ?? '', ['aisms', 'telerivet', 'smsgate_cloud', 'smsgate_local']) && empty($institution['has_pro_sms_addon'])) {
+// Pro Addon Safety Check & WhatsApp Mode Enforcement
+if ($settings && in_array($settings['messaging_service'] ?? '', ['smsgate_cloud', 'smsgate_local']) && empty($institution['has_pro_sms_addon'])) {
+    $settings['messaging_service'] = 'twilio';
+}
+if ($settings && ($settings['messaging_mode'] ?? 'sms') === 'whatsapp') {
     $settings['messaging_service'] = 'twilio';
 }
 
@@ -60,7 +60,7 @@ if (!$d_val || $d_val->format('Y-m-d') !== $selected_date) {
 }
 
 // Lazy Absentee Automation Trigger (Background)
-$is_admin = in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'institution_admin']);
+$is_admin = in_array($_SESSION['role'] ?? '', ['admin', 'super_admin']);
 $force_cron = ($is_admin && isset($_GET['force_cron']) && $_GET['force_cron'] == 1);
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && !$isAjax && !empty($settings['auto_mark_absent'])) {
     if ($attendanceService->triggerAutomatedAbsents($settings, $selected_date, $force_cron)) {

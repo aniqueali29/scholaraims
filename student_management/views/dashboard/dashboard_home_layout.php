@@ -22,37 +22,47 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
     <script src="assets/vendors/chart.js/chart.umd.js"></script>
     <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
+    <?php if (($capabilities['dashboard_view'] ?? '') === 'finance'): ?>
+        <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
+        <link rel="stylesheet" href="assets/css/finance_dashboard.css?v=<?= file_exists(__DIR__ . '/../../assets/css/finance_dashboard.css') ? filemtime(__DIR__ . '/../../assets/css/finance_dashboard.css') : getAssetVersion() ?>">
+    <?php endif; ?>
 </head>
 <body>
     <?php include('../includes/layout/nav.php'); ?>
 <?php else: ?>
     <link rel="stylesheet" href="assets/css/dashboard_home.css?v=<?php echo getAssetVersion(); ?>">
+    <?php if (($capabilities['dashboard_view'] ?? '') === 'finance'): ?>
+        <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
+        <link rel="stylesheet" href="assets/css/finance_dashboard.css?v=<?= file_exists(__DIR__ . '/../../assets/css/finance_dashboard.css') ? filemtime(__DIR__ . '/../../assets/css/finance_dashboard.css') : getAssetVersion() ?>">
+    <?php endif; ?>
 <?php endif; ?>
 
-<div class="db-wrap" data-dashboard-view="<?= htmlspecialchars($capabilities['dashboard_view'] ?? 'institution_admin') ?>">
+<div class="sa-module-page db-wrap"
+     data-dashboard-view="<?= htmlspecialchars($capabilities['dashboard_view'] ?? 'super_admin') ?>"
+     data-needs-initial-setup="<?= !empty($needs_initial_setup) ? '1' : '0' ?>">
     <!-- Role-Aware Welcome Header Banner Partial -->
     <?php include(__DIR__ . '/header.php'); ?>
 
     <!-- Role-Specific Dashboard Composition -->
     <?php
-    $dashView = $capabilities['dashboard_view'] ?? 'institution_admin';
+    $dashView = $capabilities['dashboard_view'] ?? 'super_admin';
     $viewFile = match($dashView) {
         'faculty'    => __DIR__ . '/dashboards/faculty.php',
         'finance'    => __DIR__ . '/dashboards/finance.php',
         'admissions' => __DIR__ . '/dashboards/admissions.php',
         'general'    => __DIR__ . '/dashboards/general.php',
-        default      => __DIR__ . '/dashboards/institution_admin.php',
+        default      => __DIR__ . '/dashboards/super_admin.php',
     };
     if (file_exists($viewFile)) {
         include($viewFile);
     } else {
-        include(__DIR__ . '/dashboards/institution_admin.php');
+        include(__DIR__ . '/dashboards/super_admin.php');
     }
     ?>
 </div>
 
 <!-- Initial Setup Wizard Modal Partial (Admin Only) -->
-<?php if (($capabilities['dashboard_view'] ?? '') === 'institution_admin'): ?>
+<?php if (($capabilities['dashboard_view'] ?? '') === 'super_admin'): ?>
     <?php include(__DIR__ . '/setup_wizard_modal.php'); ?>
 <?php endif; ?>
 

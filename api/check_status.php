@@ -7,6 +7,7 @@
 header('Content-Type: application/json');
 require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/database_rate_limiter.php');
+require_once(__DIR__ . '/../includes/registration_context.php');
 require_once(__DIR__ . '/../includes/RegistrationPortalService.php');
 
 $limiter = new DatabaseRateLimiter($conn);
@@ -24,7 +25,13 @@ if (!isset($_GET['ref_id'])) {
 }
 
 $refId = trim($_GET['ref_id']);
+$institution = resolveRegistrationInstitution($conn);
+if (!$institution) {
+    http_response_code(404);
+    echo json_encode(['success' => false, 'message' => 'Registration portal not found.']);
+    exit;
+}
 
-$result = RegistrationPortalService::checkApplicantStatus($conn, $refId);
+$result = RegistrationPortalService::checkApplicantStatus($conn, $refId, (int)$institution['id']);
 
 echo json_encode($result);

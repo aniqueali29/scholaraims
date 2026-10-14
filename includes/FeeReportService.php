@@ -1,0 +1,3268 @@
+<?php
+/**
+ * FeeReportService - Financial & Fee Reporting Engine
+ * Extracted from FeeService (Phase 2.6) for ScholarAIMS ERP Finance Module
+ */
+
+require_once __DIR__ . '/ExamPolicyService.php';
+require_once __DIR__ . '/FeeCatalogService.php';
+require_once __DIR__ . '/FeePrintService.php';
+require_once __DIR__ . '/DaybookService.php';
+require_once __DIR__ . '/date_helpers.php';
+
+class FeeReportService {
+
+    /**
+     * Centralized report catalog for Fee Reports module.
+     * Maps canonical slugs, categories, labels, descriptions, icons, legacy tabs, and permissions.
+     */
+    public static function getReportCatalog(): array
+    {
+        return [
+            'overview' => [
+                'slug'           => 'overview',
+                'category'       => 'overview',
+                'category_label' => 'Overview',
+                'title'          => 'Fee Analytics Dashboard',
+                'subtitle'       => 'Executive KPIs, collection rates, payment method distribution, and billing overview.',
+                'icon'           => 'fas fa-chart-line',
+                'icon_color'     => 'primary',
+                'legacy_tabs'    => ['rollup', 'overview'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'overview',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'daily-cash' => [
+                'slug'           => 'daily-cash',
+                'category'       => 'collections',
+                'category_label' => 'Collections',
+                'title'          => 'Daily Cash Collection Register',
+                'subtitle'       => 'Real-time cashier shift collection audit with academic year breakdown and payment method tracking.',
+                'icon'           => 'fas fa-cash-register',
+                'icon_color'     => 'success',
+                'legacy_tabs'    => ['daily_cash'],
+                'service'        => 'getDailyCashCollectionReport',
+                'view'           => 'daily_cash',
+                'permission'     => 'finance',
+                'exports'        => ['csv', 'print'],
+            ],
+            'payments' => [
+                'slug'           => 'payments',
+                'category'       => 'collections',
+                'category_label' => 'Collections',
+                'title'          => 'Payment Register',
+                'subtitle'       => 'Itemized chronological register of verified fee collection receipts and payment transactions.',
+                'icon'           => 'fas fa-receipt',
+                'icon_color'     => 'primary',
+                'legacy_tabs'    => ['collections'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'payments',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'challan-register' => [
+                'slug'           => 'challan-register',
+                'category'       => 'collections',
+                'category_label' => 'Collections',
+                'title'          => 'Challan Register',
+                'subtitle'       => 'Complete issued challan lifecycle register, payment status, discount totals, and outstanding dues.',
+                'icon'           => 'fas fa-file-invoice-dollar',
+                'icon_color'     => 'primary',
+                'legacy_tabs'    => ['challans', 'challan_register'],
+                'service'        => 'getChallanRegisterReport',
+                'view'           => 'challans',
+                'permission'     => 'finance',
+                'exports'        => ['csv', 'print'],
+            ],
+            'defaulters' => [
+                'slug'           => 'defaulters',
+                'category'       => 'receivables',
+                'category_label' => 'Receivables',
+                'title'          => 'Defaulters & Overdue Invoices',
+                'subtitle'       => 'Comprehensive receivables audit identifying overdue student accounts and unpaid challans.',
+                'icon'           => 'fas fa-user-clock',
+                'icon_color'     => 'danger',
+                'legacy_tabs'    => ['defaulters'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'defaulters',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'installment-balances' => [
+                'slug'           => 'installment-balances',
+                'category'       => 'receivables',
+                'category_label' => 'Receivables',
+                'title'          => 'Installment Balances',
+                'subtitle'       => 'Structured invoice installment balances alongside historical FoxPro annual ceiling balance snapshots.',
+                'icon'           => 'fas fa-list-ol',
+                'icon_color'     => 'info',
+                'legacy_tabs'    => ['installments', 'installment_balance'],
+                'service'        => 'getStudentInstallmentBalanceReport',
+                'view'           => 'installments',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
+            'fee-heads' => [
+                'slug'           => 'fee-heads',
+                'category'       => 'billing_analysis',
+                'category_label' => 'Billing Analysis',
+                'title'          => 'Fee Head Summary',
+                'subtitle'       => 'Classification and revenue analysis grouped by tuition, auxiliary fees, and board/statutory components.',
+                'icon'           => 'fas fa-layer-group',
+                'icon_color'     => 'warning',
+                'legacy_tabs'    => ['fee-heads', 'fee_heads'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'fee_heads',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'other-fees' => [
+                'slug'           => 'other-fees',
+                'category'       => 'billing_analysis',
+                'category_label' => 'Billing Analysis',
+                'title'          => 'Other Fee Register',
+                'subtitle'       => 'Itemized register of non-tuition institutional auxiliary charges and board registration components.',
+                'icon'           => 'fas fa-tags',
+                'icon_color'     => 'warning',
+                'legacy_tabs'    => ['other_fees', 'other_fee_register'],
+                'service'        => 'getOtherFeeReport',
+                'view'           => 'other_fees',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
+            'concessions' => [
+                'slug'           => 'concessions',
+                'category'       => 'billing_analysis',
+                'category_label' => 'Billing Analysis',
+                'title'          => 'Concession & Freeship Register',
+                'subtitle'       => 'Itemized scholarship, freeship, and category discount allocations evaluated against billing records.',
+                'icon'           => 'fas fa-hand-holding-usd',
+                'icon_color'     => 'info',
+                'legacy_tabs'    => ['concessions', 'concession'],
+                'service'        => 'getConcessionReport',
+                'view'           => 'concessions',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
+            'student-ledger' => [
+                'slug'           => 'student-ledger',
+                'category'       => 'student_audit',
+                'category_label' => 'Student Audit',
+                'title'          => 'Student Ledger & General Ledger Analytics',
+                'subtitle'       => 'Comprehensive student accounting audit bridge linking fee payments with financial vouchers.',
+                'icon'           => 'fas fa-book-open',
+                'icon_color'     => 'success',
+                'legacy_tabs'    => ['ledger'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'ledger',
+                'permission'     => 'finance',
+                'exports'        => ['pdf', 'csv'],
+            ],
+            'admit-card-clearance' => [
+                'slug'           => 'admit-card-clearance',
+                'category'       => 'student_audit',
+                'category_label' => 'Student Audit',
+                'title'          => 'Admit Card Clearance Audit',
+                'subtitle'       => 'Exam clearance compliance evaluated against configured fee policy rules and item balances.',
+                'icon'           => 'fas fa-user-shield',
+                'icon_color'     => 'danger',
+                'legacy_tabs'    => ['clearance'],
+                'service'        => 'getAdmitCardClearanceReport',
+                'view'           => 'clearance',
+                'permission'     => 'finance',
+                'exports'        => ['csv'],
+            ],
+            'reconciliation' => [
+                'slug'           => 'reconciliation',
+                'category'       => 'finance_audit',
+                'category_label' => 'Finance Audit',
+                'title'          => 'Fee-to-Voucher Reconciliation',
+                'subtitle'       => 'Audit bridge comparing student fee receipts against Daybook vouchers; historical bank scroll notices.',
+                'icon'           => 'fas fa-university',
+                'icon_color'     => 'secondary',
+                'legacy_tabs'    => ['reconciliation', 'bank_scroll'],
+                'service'        => 'getPaymentReport',
+                'view'           => 'reconciliation',
+                'permission'     => 'finance',
+                'exports'        => [],
+            ],
+        ];
+    }
+
+    /**
+     * Resolve incoming report slug or legacy tab key into a canonical catalog slug.
+     * Returns null if no specific report is requested (i.e. default to Directory).
+     */
+    public static function resolveReportSlug(?string $slug = null, ?string $legacyTab = null): ?string
+    {
+        $catalog = self::getReportCatalog();
+
+        $candidate = trim((string)($slug ?? ''));
+        if ($candidate !== '' && isset($catalog[$candidate])) {
+            return $candidate;
+        }
+
+        // Check if candidate matches a legacy tab or alternative hyphenated/underscored slug
+        if ($candidate !== '') {
+            $candidateClean = str_replace('_', '-', $candidate);
+            if (isset($catalog[$candidateClean])) {
+                return $candidateClean;
+            }
+            foreach ($catalog as $key => $meta) {
+                if (in_array($candidate, $meta['legacy_tabs'], true)) {
+                    return $key;
+                }
+            }
+        }
+
+        // Check legacy tab
+        $tab = trim((string)($legacyTab ?? ''));
+        if ($tab !== '') {
+            $tabClean = str_replace('_', '-', $tab);
+            if (isset($catalog[$tabClean])) {
+                return $tabClean;
+            }
+            foreach ($catalog as $key => $meta) {
+                if (in_array($tab, $meta['legacy_tabs'], true)) {
+                    return $key;
+                }
+            }
+        }
+
+        return null;
+    }
+
+
+    /**
+     * Generate financial payment report overview with flexible signature (static & instance support)
+     *
+     * @param mysqli|int $connOrInst
+     * @param int|string $instOrStart
+     * @param int|string|null $sessionOrEnd
+     * @param string $filter_preset
+     * @param string $custom_start
+     * @param string $custom_end
+     * @param DateTimeZone|null $inst_tz
+     * @param string|null $boardLabel
+     * @return array
+     */
+    /**
+     * Resolves date range [startDate, endDate] from preset and custom inputs.
+     */
+    public static function resolveDateRange(string $filterPreset = 'this_month', string $customStart = '', string $customEnd = ''): array {
+        $today = date('Y-m-d');
+        if ($filterPreset === 'today') {
+            return [$today, $today];
+        }
+        if ($filterPreset === 'this_week') {
+            return [
+                date('Y-m-d', strtotime('monday this week')),
+                date('Y-m-d', strtotime('sunday this week')),
+            ];
+        }
+        if ($filterPreset === 'this_year') {
+            return [date('Y-01-01'), date('Y-12-31')];
+        }
+        if ($filterPreset === 'custom' && !empty($customStart) && !empty($customEnd)) {
+            return [$customStart, $customEnd];
+        }
+        return [date('Y-m-01'), date('Y-m-t')];
+    }
+
+    /**
+     * Bank Reconciliation status report structure.
+     */
+    public static function getBankReconciliationReport(): array {
+        return [
+            'is_retired'             => true,
+            'status_message'         => 'Automated bank statement scroll reconciliation was retired in ScholarAIMS v4.3.0. Direct bank payments are recorded via Fee Invoices and reconciled in the General Ledger & Daybook.',
+            'total_batches'          => 0,
+            'total_rows'             => 0,
+            'matched_rows'           => 0,
+            'posted_rows'            => 0,
+            'partial_rows'           => 0,
+            'duplicate_rows'         => 0,
+            'unmatched_rows'         => 0,
+            'invalid_rows'           => 0,
+            'exception_rows'         => 0,
+            'total_bank_amount'      => 0.0,
+            'total_posted_amount'    => 0.0,
+            'difference_amount'      => 0.0,
+            'rows'                   => [],
+        ];
+    }
+
+    /**
+     * Dedicated Student Ledger & General Ledger Analytics report.
+     */
+    public static function getLedgerAnalyticsReport(
+        mysqli $conn,
+        int $institutionId,
+        ?int $activeSessionId = null,
+        string $filterPreset = 'this_month',
+        string $customStart = '',
+        string $customEnd = ''
+    ): array {
+        [$startDate, $endDate] = self::resolveDateRange($filterPreset, $customStart, $customEnd);
+
+        require_once __DIR__ . '/DaybookService.php';
+        $daybookService = new DaybookService($conn, $institutionId);
+        $daybookService->ensureDefaultVoucherTypes();
+
+        $trialBalance = $daybookService->getTrialBalance($startDate, $endDate);
+        $cashBook = $daybookService->getCashBook($startDate, $endDate);
+        $bankBook = $daybookService->getBankBook($startDate, $endDate);
+        $voucherSummary = $daybookService->getVoucherSummary($startDate, $endDate);
+        $feeRecon = $daybookService->getFeeCollectionReconciliation($startDate, $endDate, $activeSessionId);
+        $receivableAging = self::getReceivableAgingReport($conn, $institutionId, $activeSessionId);
+
+        return [
+            'start_date'        => $startDate,
+            'end_date'          => $endDate,
+            'filter_preset'     => $filterPreset,
+            'ledger_analytics'  => [
+                'trial_balance'      => $trialBalance,
+                'cash_book'          => $cashBook,
+                'bank_book'          => $bankBook,
+                'voucher_summary'    => $voucherSummary,
+                'fee_reconciliation' => $feeRecon,
+                'receivable_aging'   => $receivableAging,
+            ],
+        ];
+    }
+    public static function getPaymentReport($connOrInst, $instOrStart = '', $sessionOrEnd = '', string $filter_preset = 'this_month', string $custom_start = '', string $custom_end = '', ?DateTimeZone $inst_tz = null, ?string $boardLabel = null, bool $includeLedgerAnalytics = true): array
+    {
+        if ($connOrInst instanceof mysqli) {
+            $conn = $connOrInst;
+            $institutionId = (int)$instOrStart;
+            $active_session_id = ($sessionOrEnd !== null && $sessionOrEnd !== '' && (int)$sessionOrEnd > 0) ? (int)$sessionOrEnd : null;
+        } else {
+            global $conn;
+            $institutionId = (int)$connOrInst;
+            $custom_start = (string)$instOrStart;
+            $custom_end = (string)$sessionOrEnd;
+            $filter_preset = 'custom';
+            $active_session_id = null;
+        }
+
+        // Resolve board label for customer-facing fee head labels if not provided
+        if ($boardLabel === null && $conn instanceof mysqli && $institutionId > 0 && class_exists('ExamPolicyService')) {
+            $boardLabel = ExamPolicyService::resolveBoardLabel($conn, $institutionId);
+        }
+        $resolvedBoardLabel = trim((string)($boardLabel ?? 'Board'));
+        if ($resolvedBoardLabel === '') {
+            $resolvedBoardLabel = 'Board';
+        }
+
+        // Calculate start_date and end_date from preset if not already resolved
+        [$startDate, $endDate] = self::resolveDateRange($filter_preset, $custom_start, $custom_end);
+        $startTs = $startDate . ' 00:00:00';
+        $endTs   = $endDate . ' 23:59:59';
+
+        $result = [
+            'summary' => [
+                'total_billed'      => 0.0,
+                'total_collected'   => 0.0,
+                'total_discount'    => 0.0,
+                'total_pending'     => 0.0,
+                'total_outstanding' => 0.0,
+                'collection_rate'   => 0.0,
+            ],
+            'total_billed'      => 0.0,
+            'total_collected'   => 0.0,
+            'total_discount'    => 0.0,
+            'total_pending'     => 0.0,
+            'total_outstanding' => 0.0,
+            'collection_rate'   => 0.0,
+            'payments'          => [],
+            'defaulters'        => [],
+            'payment_methods'   => [],
+            'invoice_titles'    => [],
+            'fee_heads_summary' => [
+                'total_categories'   => 0,
+                'total_invoices'     => 0,
+                'total_billed'       => 0.0,
+                'total_discount'     => 0.0,
+                'net_billed'         => 0.0,
+                'total_paid'         => 0.0,
+                'total_balance'      => 0.0,
+                'collection_rate'    => 0.0,
+                'tuition_billed'     => 0.0,
+                'other_billed'       => 0.0,
+                'sbte_billed'        => 0.0,
+                'is_line_itemized'   => false,
+            ],
+            'bank_reconciliation' => [
+                'is_retired'             => true,
+                'status_message'         => 'Automated bank statement scroll reconciliation was retired in ScholarAIMS v4.3.0. Direct bank payments are recorded via Fee Invoices and reconciled in the General Ledger & Daybook.',
+                'total_batches'          => 0,
+                'total_rows'             => 0,
+                'matched_rows'           => 0,
+                'posted_rows'            => 0,
+                'partial_rows'           => 0,
+                'duplicate_rows'         => 0,
+                'unmatched_rows'         => 0,
+                'invalid_rows'           => 0,
+                'exception_rows'         => 0,
+                'total_bank_amount'      => 0.0,
+                'total_posted_amount'    => 0.0,
+                'difference_amount'      => 0.0,
+                'rows'                   => [],
+            ],
+            'ledger_analytics' => [
+                'trial_balance'      => ['accounts' => [], 'total_debit' => 0.0, 'total_credit' => 0.0, 'is_balanced' => true, 'difference' => 0.0],
+                'cash_book'          => ['entries' => [], 'opening_balance' => 0.0, 'total_receipts' => 0.0, 'total_payments' => 0.0, 'closing_balance' => 0.0, 'transaction_count' => 0],
+                'bank_book'          => ['entries' => [], 'opening_balance' => 0.0, 'total_receipts' => 0.0, 'total_payments' => 0.0, 'closing_balance' => 0.0, 'transaction_count' => 0],
+                'voucher_summary'    => ['types' => [], 'total_vouchers' => 0, 'total_debit' => 0.0, 'total_credit' => 0.0],
+                'fee_reconciliation' => ['rows' => [], 'total_payments_count' => 0, 'total_payments_amount' => 0.0, 'reconciled_count' => 0, 'reconciled_amount' => 0.0, 'missing_count' => 0, 'reconciliation_rate' => 100.0],
+                'receivable_aging'   => ['buckets' => [], 'total_receivables' => 0.0, 'total_invoices' => 0, 'invoices' => []],
+            ],
+            'active_preset'     => $filter_preset,
+            'filter'            => $filter_preset,
+            'start_date'        => $startDate,
+            'end_date'          => $endDate,
+            'display_range'     => formatDisplayDate($startDate) . ' – ' . formatDisplayDate($endDate),
+            'session_id'        => $active_session_id,
+            'board_label'       => $resolvedBoardLabel,
+        ];
+
+        if (!$startDate || !$endDate || !$conn) {
+            return $result;
+        }
+
+        // 1. Total collected payments (strictly filtered by payment date in period)
+        $collSql = "
+            SELECT SUM(p.amount) AS total_amount
+            FROM fee_payments p
+            LEFT JOIN fee_invoices i ON i.id = p.invoice_id AND i.institution_id = p.institution_id
+            LEFT JOIN students s ON s.id = i.student_id AND s.institution_id = p.institution_id
+            WHERE p.institution_id = ?
+              AND p.status = 'captured'
+              AND p.payment_date BETWEEN ? AND ?
+        ";
+        $collParams = [$institutionId, $startDate, $endDate];
+        $collTypes = "iss";
+        if ($active_session_id !== null && (int)$active_session_id > 0) {
+            $collSql .= " AND COALESCE(p.session_id, i.session_id, s.session_id) = ?";
+            $collParams[] = (int)$active_session_id;
+            $collTypes .= "i";
+        }
+        $stmt = $conn->prepare($collSql);
+        if ($stmt) {
+            $stmt->bind_param($collTypes, ...$collParams);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $collected = (float)($row['total_amount'] ?? 0);
+            $result['total_collected'] = $collected;
+            $result['summary']['total_collected'] = $collected;
+            $stmt->close();
+        }
+
+        // 2. Total billed in period (invoices created in period)
+        $billedSql = "
+            SELECT SUM(total_amount) AS total_billed
+            FROM fee_invoices
+            WHERE institution_id = ?
+              AND created_at >= ? AND created_at <= ?
+        ";
+        $billedParams = [$institutionId, $startTs, $endTs];
+        $billedTypes = "iss";
+        if ($active_session_id !== null) {
+            $billedSql .= " AND session_id = ?";
+            $billedParams[] = $active_session_id;
+            $billedTypes .= "i";
+        }
+        $stmt = $conn->prepare($billedSql);
+        if ($stmt) {
+            $stmt->bind_param($billedTypes, ...$billedParams);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $billed = (float)($row['total_billed'] ?? 0);
+            $result['total_billed'] = $billed;
+            $result['summary']['total_billed'] = $billed;
+            $stmt->close();
+        }
+
+        // 3. Total discounts granted in period
+        $discSql = "
+            SELECT SUM(discount_amount) AS total_disc
+            FROM fee_invoices
+            WHERE institution_id = ?
+              AND created_at >= ? AND created_at <= ?
+        ";
+        $discParams = [$institutionId, $startTs, $endTs];
+        $discTypes = "iss";
+        if ($active_session_id !== null) {
+            $discSql .= " AND session_id = ?";
+            $discParams[] = $active_session_id;
+            $discTypes .= "i";
+        }
+        $stmt = $conn->prepare($discSql);
+        if ($stmt) {
+            $stmt->bind_param($discTypes, ...$discParams);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $discount = (float)($row['total_disc'] ?? 0);
+            $result['total_discount'] = $discount;
+            $result['summary']['total_discount'] = $discount;
+            $stmt->close();
+        }
+
+        // 4. Total outstanding / pending balance (all active unpaid/partial/overdue invoices, NOT limited by created_at)
+        $outSql = "
+            SELECT SUM(GREATEST(0, total_amount - paid_amount)) AS total_pending
+            FROM fee_invoices
+            WHERE institution_id = ?
+              AND status IN ('unpaid', 'partial', 'overdue')
+        ";
+        $outParams = [$institutionId];
+        $outTypes = "i";
+        if ($active_session_id !== null) {
+            $outSql .= " AND session_id = ?";
+            $outParams[] = $active_session_id;
+            $outTypes .= "i";
+        }
+        $stmt = $conn->prepare($outSql);
+        if ($stmt) {
+            $stmt->bind_param($outTypes, ...$outParams);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $pending = (float)($row['total_pending'] ?? 0);
+            $result['total_pending'] = $pending;
+            $result['total_outstanding'] = $pending;
+            $result['summary']['total_pending'] = $pending;
+            $result['summary']['total_outstanding'] = $pending;
+            $stmt->close();
+        }
+
+        // 5. Collection Rate % calculation (Collected vs Net Billed)
+        $netBilled = max(0.0, $result['total_billed'] - $result['total_discount']);
+        if ($netBilled > 0.0) {
+            $rate = round(($result['total_collected'] / $netBilled) * 100, 1);
+        } elseif ($result['total_billed'] > 0.0) {
+            $rate = round(($result['total_collected'] / $result['total_billed']) * 100, 1);
+        } elseif (($result['total_collected'] + $result['total_outstanding']) > 0.0) {
+            $rate = round(($result['total_collected'] / ($result['total_collected'] + $result['total_outstanding'])) * 100, 1);
+        } else {
+            $rate = 0.0;
+        }
+        $result['collection_rate'] = $rate;
+        $result['summary']['collection_rate'] = $rate;
+
+        // 6. Payment method breakdown for period
+        $payMethodSql = "
+            SELECT
+                COALESCE(NULLIF(TRIM(payment_method), ''), 'Unspecified') AS method,
+                COUNT(*) AS transaction_count,
+                SUM(amount) AS total_amount
+            FROM fee_payments
+            WHERE institution_id = ?
+              AND status = 'captured'
+              AND payment_date BETWEEN ? AND ?
+        ";
+        $pmParams = [$institutionId, $startDate, $endDate];
+        $pmTypes = "iss";
+        if ($active_session_id !== null) {
+            $payMethodSql .= " AND session_id = ?";
+            $pmParams[] = $active_session_id;
+            $pmTypes .= "i";
+        }
+        $payMethodSql .= " GROUP BY method ORDER BY total_amount DESC";
+        $stmt = $conn->prepare($payMethodSql);
+        if ($stmt) {
+            $stmt->bind_param($pmTypes, ...$pmParams);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $mTotal = (float)($row['total_amount'] ?? 0);
+                $pct = $result['total_collected'] > 0 ? round(($mTotal / $result['total_collected']) * 100, 1) : 0.0;
+                $row['percentage'] = $pct;
+                $row['total'] = $mTotal;
+                $row['total_amount'] = $mTotal;
+                $row['count'] = (int)($row['transaction_count'] ?? 0);
+                $row['transaction_count'] = (int)($row['transaction_count'] ?? 0);
+                $row['label'] = ucwords(str_replace('_', ' ', $row['method']));
+                $result['payment_methods'][] = $row;
+            }
+            $stmt->close();
+        }
+
+        // 7. Fee-Head / True Itemization & Invoice Title Breakdown for Period (Phase 4)
+        $itemsSql = "
+            SELECT
+                i.id AS invoice_id,
+                i.total_amount AS invoice_total,
+                COALESCE(i.discount_amount, 0) AS invoice_discount,
+                i.paid_amount AS invoice_paid,
+                COALESCE(NULLIF(TRIM(i.title), ''), 'General Fee') AS invoice_title,
+                it.id AS item_id,
+                it.fee_head_title,
+                it.category_type AS item_category_type,
+                it.amount AS item_amount,
+                COALESCE(it.discount_amount, 0) AS item_discount,
+                COALESCE(it.paid_amount, 0) AS item_paid
+            FROM fee_invoices i
+            LEFT JOIN fee_invoice_items it ON i.id = it.invoice_id AND it.institution_id = i.institution_id
+            WHERE i.institution_id = ?
+              AND i.created_at >= ? AND i.created_at <= ?
+        ";
+        $itemsParams = [$institutionId, $startTs, $endTs];
+        $itemsTypes = "iss";
+        if ($active_session_id !== null) {
+            $itemsSql .= " AND i.session_id = ?";
+            $itemsParams[] = $active_session_id;
+            $itemsTypes .= "i";
+        }
+        $itemsSql .= " ORDER BY i.id ASC, it.sort_order ASC, it.id ASC";
+
+        $stmt = $conn->prepare($itemsSql);
+        if ($stmt) {
+            $stmt->bind_param($itemsTypes, ...$itemsParams);
+            $stmt->execute();
+            $res = $stmt->get_result();
+
+            // Group rows by invoice
+            $invoiceMap = [];
+            while ($r = $res->fetch_assoc()) {
+                $invId = (int)$r['invoice_id'];
+                if (!isset($invoiceMap[$invId])) {
+                    $invoiceMap[$invId] = [
+                        'invoice_id'       => $invId,
+                        'invoice_total'    => (float)$r['invoice_total'],
+                        'invoice_discount' => (float)$r['invoice_discount'],
+                        'invoice_paid'     => (float)$r['invoice_paid'],
+                        'invoice_title'    => $r['invoice_title'],
+                        'items'            => []
+                    ];
+                }
+                if ($r['item_id'] !== null) {
+                    $invoiceMap[$invId]['items'][] = [
+                        'item_id'         => (int)$r['item_id'],
+                        'title'           => $r['fee_head_title'],
+                        'category_type'   => $r['item_category_type'],
+                        'amount'          => (float)$r['item_amount'],
+                        'discount_amount' => (float)$r['item_discount'],
+                        'paid_amount'     => (float)$r['item_paid'],
+                    ];
+                }
+            }
+            $stmt->close();
+
+            $itemizedInvoiceCount = 0;
+            $legacyInvoiceCount = 0;
+            $headRollups = [];
+
+            foreach ($invoiceMap as $invId => $inv) {
+                $invTotal = $inv['invoice_total'];
+                $invDisc = $inv['invoice_discount'];
+                $invPaid = $inv['invoice_paid'];
+
+                if (!empty($inv['items'])) {
+                    $itemizedInvoiceCount++;
+                    $items = $inv['items'];
+                    $itemCount = count($items);
+                    $sumItems = (float)array_sum(array_column($items, 'amount'));
+                    $sumBasis = $sumItems > 0.001 ? $sumItems : ($invTotal > 0.001 ? $invTotal : 1.0);
+
+                    // Check if stored item-level allocations exist (recorded via modern recordPayment)
+                    $hasStoredItemAllocation = false;
+                    foreach ($items as $itm) {
+                        if ($itm['paid_amount'] > 0.001 || $itm['discount_amount'] > 0.001) {
+                            $hasStoredItemAllocation = true;
+                            break;
+                        }
+                    }
+
+                    $discAllocated = 0.0;
+                    $paidAllocated = 0.0;
+
+                    foreach ($items as $idx => $itm) {
+                        $isLast = ($idx === $itemCount - 1);
+                        $itemBilled = (float)$itm['amount'];
+
+                        if ($hasStoredItemAllocation) {
+                            // Priority 3: Use stored item-level discounts and payments directly
+                            $itemDisc = (float)$itm['discount_amount'];
+                            $itemPaid = (float)$itm['paid_amount'];
+                        } else {
+                            // Proportional allocation fallback for itemized invoices prior to item-level ledger recording
+                            $ratio = $sumBasis > 0.001 ? ($itemBilled / $sumBasis) : (1.0 / $itemCount);
+                            $itemDisc = $isLast ? round(max(0.0, $invDisc - $discAllocated), 2) : round($ratio * $invDisc, 2);
+                            $discAllocated += $itemDisc;
+
+                            $itemPaid = $isLast ? round(max(0.0, $invPaid - $paidAllocated), 2) : round($ratio * $invPaid, 2);
+                            $paidAllocated += $itemPaid;
+                        }
+
+                        $itemNet = round(max(0.0, $itemBilled - $itemDisc), 2);
+                        $itemBalance = round(max(0.0, $itemNet - $itemPaid), 2);
+
+                        $headTitle = trim($itm['title']);
+                        if (empty($headTitle)) $headTitle = 'General Fee';
+                        $catType = !empty($itm['category_type']) ? $itm['category_type'] : FeeCatalogService::classifyFeeCategory($headTitle);
+
+                        if (!isset($headRollups[$headTitle])) {
+                            $headRollups[$headTitle] = [
+                                'title'          => $headTitle,
+                                'category_type'  => $catType,
+                                'total_billed'   => 0.0,
+                                'total_discount' => 0.0,
+                                'net_billed'     => 0.0,
+                                'total_paid'     => 0.0,
+                                'total_balance'  => 0.0,
+                                'invoices'       => [],
+                                'is_itemized'    => true
+                            ];
+                        }
+                        $headRollups[$headTitle]['total_billed'] += $itemBilled;
+                        $headRollups[$headTitle]['total_discount'] += $itemDisc;
+                        $headRollups[$headTitle]['net_billed'] += $itemNet;
+                        $headRollups[$headTitle]['total_paid'] += $itemPaid;
+                        $headRollups[$headTitle]['total_balance'] += $itemBalance;
+                        $headRollups[$headTitle]['invoices'][$invId] = true;
+                    }
+                } else {
+                    $legacyInvoiceCount++;
+                    $headTitle = trim($inv['invoice_title']);
+                    if (empty($headTitle)) $headTitle = 'General Fee';
+                    $catType = FeeCatalogService::classifyFeeCategory($headTitle);
+
+                    $itemBilled = $invTotal + $invDisc;
+                    $itemDisc = $invDisc;
+                    $itemNet = round(max(0.0, $itemBilled - $itemDisc), 2);
+                    $itemPaid = $invPaid;
+                    $itemBalance = round(max(0.0, $itemNet - $itemPaid), 2);
+
+                    if (!isset($headRollups[$headTitle])) {
+                        $headRollups[$headTitle] = [
+                            'title'          => $headTitle,
+                            'category_type'  => $catType,
+                            'total_billed'   => 0.0,
+                            'total_discount' => 0.0,
+                            'net_billed'     => 0.0,
+                            'total_paid'     => 0.0,
+                            'total_balance'  => 0.0,
+                            'invoices'       => [],
+                            'is_itemized'    => false
+                        ];
+                    }
+                    $headRollups[$headTitle]['total_billed'] += $itemBilled;
+                    $headRollups[$headTitle]['total_discount'] += $itemDisc;
+                    $headRollups[$headTitle]['net_billed'] += $itemNet;
+                    $headRollups[$headTitle]['total_paid'] += $itemPaid;
+                    $headRollups[$headTitle]['total_balance'] += $itemBalance;
+                    $headRollups[$headTitle]['invoices'][$invId] = true;
+                }
+            }
+
+            // Determine itemization basis flag
+            if ($itemizedInvoiceCount > 0 && $legacyInvoiceCount === 0) {
+                $isLineItemized = true;
+                $itemizationBasis = 'line_itemized';
+            } elseif ($itemizedInvoiceCount > 0 && $legacyInvoiceCount > 0) {
+                $isLineItemized = 'mixed';
+                $itemizationBasis = 'mixed';
+            } else {
+                $isLineItemized = false;
+                $itemizationBasis = 'invoice_title';
+            }
+
+            $feeHeadsSummary = [
+                'total_categories'   => 0,
+                'total_invoices'     => count($invoiceMap),
+                'total_billed'       => 0.0,
+                'total_discount'     => 0.0,
+                'net_billed'         => 0.0,
+                'total_paid'         => 0.0,
+                'total_balance'      => 0.0,
+                'collection_rate'    => 0.0,
+                'tuition_billed'     => 0.0,
+                'other_billed'       => 0.0,
+                'sbte_billed'        => 0.0,
+                'is_line_itemized'   => $isLineItemized,
+                'itemization_basis'  => $itemizationBasis,
+            ];
+
+            // Sort heads by total_billed DESC
+            uasort($headRollups, function($a, $b) {
+                if (abs($b['total_billed'] - $a['total_billed']) < 0.001) return 0;
+                return ($b['total_billed'] > $a['total_billed']) ? 1 : -1;
+            });
+
+            foreach ($headRollups as $hTitle => $h) {
+                $billed = round($h['total_billed'], 2);
+                $discount = round($h['total_discount'], 2);
+                $netBilledHead = round($h['net_billed'], 2);
+                $paid = round($h['total_paid'], 2);
+                $balance = round($h['total_balance'], 2);
+                $invCount = count($h['invoices']);
+                $collRate = $netBilledHead > 0.001 ? round(min(100.0, ($paid / $netBilledHead) * 100), 1) : 0.0;
+
+                $catType = $h['category_type'];
+                $meta = FeeCatalogService::getCategoryMeta($catType, $resolvedBoardLabel);
+
+                if ($catType === 'sbte_board') {
+                    $feeHeadsSummary['sbte_billed'] += $billed;
+                } elseif ($catType === 'other_auxiliary') {
+                    $feeHeadsSummary['other_billed'] += $billed;
+                } else {
+                    $feeHeadsSummary['tuition_billed'] += $billed;
+                }
+
+                $row = [
+                    'title'            => $hTitle,
+                    'invoice_title'    => $hTitle,
+                    'count'            => $invCount,
+                    'invoice_count'    => $invCount,
+                    'total_billed'     => $billed,
+                    'total_paid'       => $paid,
+                    'total_discount'   => $discount,
+                    'net_billed'       => $netBilledHead,
+                    'balance'          => $balance,
+                    'total_balance'    => $balance,
+                    'collection_rate'  => $collRate,
+                    'category_type'    => $catType,
+                    'category_label'   => $meta['label'],
+                    'category_icon'    => $meta['icon'],
+                    'category_color'   => $meta['color'],
+                    'is_itemized'      => $h['is_itemized']
+                ];
+
+                $feeHeadsSummary['total_categories']++;
+                $feeHeadsSummary['total_billed'] += $billed;
+                $feeHeadsSummary['total_discount'] += $discount;
+                $feeHeadsSummary['net_billed'] += $netBilledHead;
+                $feeHeadsSummary['total_paid'] += $paid;
+                $feeHeadsSummary['total_balance'] += $balance;
+
+                $result['invoice_titles'][] = $row;
+            }
+
+            $feeHeadsSummary['total_billed'] = round($feeHeadsSummary['total_billed'], 2);
+            $feeHeadsSummary['total_discount'] = round($feeHeadsSummary['total_discount'], 2);
+            $feeHeadsSummary['net_billed'] = round($feeHeadsSummary['net_billed'], 2);
+            $feeHeadsSummary['total_paid'] = round($feeHeadsSummary['total_paid'], 2);
+            $feeHeadsSummary['total_balance'] = round($feeHeadsSummary['total_balance'], 2);
+            $feeHeadsSummary['tuition_billed'] = round($feeHeadsSummary['tuition_billed'], 2);
+            $feeHeadsSummary['other_billed'] = round($feeHeadsSummary['other_billed'], 2);
+            $feeHeadsSummary['sbte_billed'] = round($feeHeadsSummary['sbte_billed'], 2);
+
+            if ($feeHeadsSummary['net_billed'] > 0.001) {
+                $feeHeadsSummary['collection_rate'] = round(min(100.0, ($feeHeadsSummary['total_paid'] / $feeHeadsSummary['net_billed']) * 100), 1);
+            } else {
+                $feeHeadsSummary['collection_rate'] = 0.0;
+            }
+
+            $result['fee_heads_summary'] = $feeHeadsSummary;
+        }
+
+        // 8. Detailed payment collection list for period
+        $payListSql = "
+            SELECT
+                p.id            AS receipt_id,
+                p.amount,
+                COALESCE(p.payment_date, DATE(p.created_at)) AS payment_date,
+                p.created_at    AS recorded_at,
+                p.payment_method,
+                p.transaction_ref,
+                p.notes AS payment_notes,
+                i.title         AS invoice_title,
+                i.consumer_number,
+                s.name          AS student_name,
+                s.roll_no,
+                s.class_name,
+                sess.name       AS session_name
+            FROM fee_payments p
+            JOIN  fee_invoices     i    ON p.invoice_id  = i.id AND i.institution_id = p.institution_id
+            JOIN  students         s    ON i.student_id  = s.id AND s.institution_id = p.institution_id
+            LEFT JOIN academic_sessions sess ON p.session_id = sess.id AND sess.institution_id = p.institution_id
+            WHERE p.institution_id = ?
+              AND p.status = 'captured'
+              AND p.payment_date BETWEEN ? AND ?
+        ";
+        $plParams = [$institutionId, $startDate, $endDate];
+        $plTypes = "iss";
+        if ($active_session_id !== null && (int)$active_session_id > 0) {
+            $payListSql .= " AND COALESCE(p.session_id, i.session_id, s.session_id) = ?";
+            $plParams[] = (int)$active_session_id;
+            $plTypes .= "i";
+        }
+        $payListSql .= " ORDER BY p.payment_date DESC, p.id DESC";
+        $stmt = $conn->prepare($payListSql);
+        if ($stmt) {
+            $stmt->bind_param($plTypes, ...$plParams);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $row['amount'] = (float)$row['amount'];
+                $result['payments'][] = $row;
+            }
+            $stmt->close();
+        }
+
+        // 9. Defaulters & Outstanding Register (active unpaid/partial/overdue invoices across session)
+        $defSql = "
+            SELECT
+                i.id            AS invoice_id,
+                i.consumer_number,
+                COALESCE(NULLIF(i.consumer_number, ''), CONCAT('INV-', i.id)) AS challan_no,
+                i.title         AS invoice_title,
+                i.due_date,
+                i.total_amount,
+                i.paid_amount,
+                COALESCE(i.discount_amount, 0) AS discount_amount,
+                GREATEST(0, i.total_amount - i.paid_amount) AS balance,
+                DATEDIFF(CURRENT_DATE(), i.due_date) AS days_overdue,
+                i.status,
+                s.id            AS student_id,
+                s.name          AS student_name,
+                s.roll_no,
+                s.class_name,
+                s.phone,
+                sess.name       AS session_name
+            FROM fee_invoices i
+            JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
+            LEFT JOIN academic_sessions sess ON i.session_id = sess.id AND sess.institution_id = i.institution_id
+            WHERE i.institution_id = ?
+              AND i.status IN ('unpaid', 'partial', 'overdue')
+              AND (i.total_amount - i.paid_amount) > 0
+        ";
+        $defParams = [$institutionId];
+        $defTypes = "i";
+        if ($active_session_id !== null) {
+            $defSql .= " AND i.session_id = ?";
+            $defParams[] = $active_session_id;
+            $defTypes .= "i";
+        }
+        $defSql .= " ORDER BY balance DESC, days_overdue DESC LIMIT 500";
+        $stmt = $conn->prepare($defSql);
+        if ($stmt) {
+            $stmt->bind_param($defTypes, ...$defParams);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $row['balance'] = (float)$row['balance'];
+                $row['total_amount'] = (float)$row['total_amount'];
+                $row['paid_amount'] = (float)$row['paid_amount'];
+                $row['discount_amount'] = (float)$row['discount_amount'];
+                $row['days_overdue'] = (int)$row['days_overdue'];
+                $row['challan_no'] = !empty($row['challan_no']) ? $row['challan_no'] : (!empty($row['consumer_number']) ? $row['consumer_number'] : ('INV-' . $row['invoice_id']));
+                $result['defaulters'][] = $row;
+            }
+            $stmt->close();
+        }
+
+        // 10. Bank Reconciliation & Bank Scroll Reporting (Phase 2)
+        $result['bank_reconciliation'] = self::getBankReconciliationReport();
+
+        // 11. General Ledger & Daybook Analytics (Phase 5)
+        if ($includeLedgerAnalytics) {
+            $ledgerData = self::getLedgerAnalyticsReport($conn, $institutionId, $active_session_id, 'custom', $startDate, $endDate);
+            $result['ledger_analytics'] = $ledgerData['ledger_analytics'];
+        }
+
+        return $result;
+    }
+
+    /**
+     * FoxPro Finance Reports Phase 5: Receivable Aging Report
+     *
+     * Computes aged receivables in buckets:
+     * - Current: <= 0 days overdue (not yet overdue)
+     * - 1-30 Days
+     * - 31-60 Days
+     * - 61-90 Days
+     * - 90+ Days
+     */
+    public static function getReceivableAgingReport(mysqli $conn, int $institutionId, ?int $activeSessionId = null): array {
+        $buckets = [
+            'current' => [
+                'key'           => 'current',
+                'label'         => 'Current / Not Due',
+                'badge'         => 'success',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+            'days_1_30' => [
+                'key'           => 'days_1_30',
+                'label'         => '1–30 Days Overdue',
+                'badge'         => 'info',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+            'days_31_60' => [
+                'key'           => 'days_31_60',
+                'label'         => '31–60 Days Overdue',
+                'badge'         => 'primary',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+            'days_61_90' => [
+                'key'           => 'days_61_90',
+                'label'         => '61–90 Days Overdue',
+                'badge'         => 'warning',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+            'days_90_plus' => [
+                'key'           => 'days_90_plus',
+                'label'         => '90+ Days Overdue',
+                'badge'         => 'danger',
+                'invoice_count' => 0,
+                'total_balance' => 0.0,
+                'percentage'    => 0.0,
+            ],
+        ];
+
+        $sql = "
+            SELECT i.id AS invoice_id,
+                   i.consumer_number,
+                   COALESCE(NULLIF(TRIM(i.title), ''), 'General Fee') AS invoice_title,
+                   i.total_amount,
+                   i.paid_amount,
+                   COALESCE(i.discount_amount, 0) AS discount_amount,
+                   GREATEST(0, i.total_amount - i.paid_amount) AS balance,
+                   i.due_date,
+                   DATEDIFF(CURRENT_DATE(), i.due_date) AS days_overdue,
+                   i.status,
+                   s.id AS student_id,
+                   s.name AS student_name,
+                   s.roll_no AS student_roll_no,
+                   s.class_name AS student_class,
+                   sess.name AS session_name
+            FROM fee_invoices i
+            JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+            LEFT JOIN academic_sessions sess ON sess.id = i.session_id AND sess.institution_id = i.institution_id
+            WHERE i.institution_id = ?
+              AND i.status IN ('unpaid', 'partial', 'overdue')
+              AND (i.total_amount - i.paid_amount) > 0
+        ";
+        $params = [$institutionId];
+        $types = "i";
+
+        if ($activeSessionId !== null && $activeSessionId > 0) {
+            $sql .= " AND i.session_id = ?";
+            $params[] = $activeSessionId;
+            $types .= "i";
+        }
+
+        $sql .= " ORDER BY balance DESC, days_overdue DESC";
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            return [
+                'total_receivables' => 0.0,
+                'total_invoices'    => 0,
+                'buckets'           => $buckets,
+                'invoices'          => []
+            ];
+        }
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        $totalReceivables = 0.0;
+        $totalInvoices = 0;
+        $invoices = [];
+
+        while ($r = $res->fetch_assoc()) {
+            $bal = (float)$r['balance'];
+            $days = (int)$r['days_overdue'];
+            $totalReceivables += $bal;
+            $totalInvoices++;
+
+            if ($days <= 0) {
+                $bKey = 'current';
+            } elseif ($days <= 30) {
+                $bKey = 'days_1_30';
+            } elseif ($days <= 60) {
+                $bKey = 'days_31_60';
+            } elseif ($days <= 90) {
+                $bKey = 'days_61_90';
+            } else {
+                $bKey = 'days_90_plus';
+            }
+
+            $buckets[$bKey]['invoice_count']++;
+            $buckets[$bKey]['total_balance'] += $bal;
+
+            $r['balance'] = round($bal, 2);
+            $r['total_amount'] = round((float)$r['total_amount'], 2);
+            $r['paid_amount'] = round((float)$r['paid_amount'], 2);
+            $r['discount_amount'] = round((float)$r['discount_amount'], 2);
+            $r['days_overdue'] = $days;
+            $r['roll_no'] = $r['student_roll_no'] ?? '';
+            $r['class_name'] = $r['student_class'] ?? '';
+            $r['bucket_key'] = $bKey;
+            $r['bucket_label'] = $buckets[$bKey]['label'];
+            $r['bucket_badge'] = $buckets[$bKey]['badge'];
+            $invoices[] = $r;
+        }
+        $stmt->close();
+
+        $totalReceivables = round($totalReceivables, 2);
+        foreach ($buckets as $k => &$b) {
+            $b['total_balance'] = round($b['total_balance'], 2);
+            $b['percentage'] = $totalReceivables > 0.001 ? round(($b['total_balance'] / $totalReceivables) * 100, 1) : 0.0;
+        }
+        unset($b);
+
+        return [
+            'total_receivables' => $totalReceivables,
+            'total_invoices'    => $totalInvoices,
+            'buckets'           => $buckets,
+            'invoices'          => array_slice($invoices, 0, 500)
+        ];
+    }
+
+    /**
+     * Dedicated challan register based on the modern invoice and item ledgers.
+     */
+    public static function getChallanRegisterReport(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): array {
+        try {
+            $tz = new DateTimeZone($instTz);
+        } catch (Exception $e) {
+            $tz = new DateTimeZone('Asia/Karachi');
+        }
+
+        $now = new DateTimeImmutable('now', $tz);
+        $isDate = static function ($value): bool {
+            if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) return false;
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            return $date !== false && $date->format('Y-m-d') === $value;
+        };
+
+        $startDate = $isDate($filters['start_date'] ?? null) ? $filters['start_date'] : $now->modify('first day of this month')->format('Y-m-d');
+        $endDate = $isDate($filters['end_date'] ?? null) ? $filters['end_date'] : $now->modify('last day of this month')->format('Y-m-d');
+        if ($startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        $validStatuses = ['all', 'paid', 'partial', 'unpaid', 'overdue'];
+        $requestedStatus = $filters['status'] ?? 'all';
+        $status = in_array($requestedStatus, $validStatuses, true) ? $requestedStatus : 'all';
+        $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
+        $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
+        $requestedShift = (string)($filters['shift'] ?? 'all');
+        $shift = in_array($requestedShift, $validShifts, true) ? $requestedShift : 'all';
+        $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYear === '') $academicYear = 'all';
+        $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
+        $rowLimit = isset($filters['limit']) ? max(1, min(10000, (int)$filters['limit'])) : 1000;
+
+        $where = ["i.institution_id = ?", "i.created_at >= ? AND i.created_at < DATE_ADD(?, INTERVAL 1 DAY)"];
+        $params = [$institutionId, $startDate, $endDate];
+        $types = 'iss';
+
+        if ($sessionId !== null && $sessionId > 0) {
+            $where[] = 'i.session_id = ?';
+            $params[] = $sessionId;
+            $types .= 'i';
+        }
+        if ($status !== 'all') {
+            $where[] = 'i.status = ?';
+            $params[] = $status;
+            $types .= 's';
+        }
+        if ($technologyId > 0) {
+            $where[] = 's.technology_id = ?';
+            $params[] = $technologyId;
+            $types .= 'i';
+        }
+        if ($shift !== 'all') {
+            $where[] = 's.shift = ?';
+            $params[] = $shift;
+            $types .= 's';
+        }
+        $ayResolved = self::resolveClassYearFilter($academicYear);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] === 1) {
+                $where[] = "(i.academic_year_no = 1 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')))";
+            } elseif ($ayResolved['year_no'] === 2) {
+                $where[] = "(i.academic_year_no = 2 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')))";
+            } elseif ($ayResolved['year_no'] === 3) {
+                $where[] = "(i.academic_year_no = 3 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')))";
+            } else {
+                $where[] = "s.class_name = ?";
+                $params[] = $ayResolved['class_name'];
+                $types .= 's';
+            }
+        }
+        if ($search !== '') {
+            $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+            $searchParts = ['i.consumer_number LIKE ?', 'CAST(i.challan_sequence_no AS CHAR) LIKE ?', 'CAST(i.id AS CHAR) LIKE ?', 's.name LIKE ?', 's.roll_no LIKE ?'];
+            array_push($params, $like, $like, $like, $like, $like);
+            $types .= 'sssss';
+            if (preg_match('/(\d{1,10})\D*$/', $search, $sequenceMatch)) {
+                $searchParts[] = 'i.challan_sequence_no = ?';
+                $params[] = (int)$sequenceMatch[1];
+                $types .= 'i';
+            }
+            $where[] = '(' . implode(' OR ', $searchParts) . ')';
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $joins = "
+            JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+            LEFT JOIN academic_sessions sess ON sess.id = i.session_id AND sess.institution_id = i.institution_id
+            LEFT JOIN technologies t ON t.id = s.technology_id AND EXISTS (
+                SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = i.institution_id
+            )
+            LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = i.institution_id
+            JOIN institutions inst ON inst.id = i.institution_id";
+
+        $summarySql = "
+            SELECT COUNT(*) AS total_challans,
+                   COALESCE(SUM(i.total_amount), 0) AS issued_value,
+                   COALESCE(SUM(i.discount_amount), 0) AS discount_value,
+                   COALESCE(SUM(i.paid_amount), 0) AS paid_value,
+                   COALESCE(SUM(GREATEST(0, i.total_amount - i.paid_amount)), 0) AS outstanding_value,
+                   SUM(CASE WHEN i.status = 'paid' THEN 1 ELSE 0 END) AS paid_count
+            FROM fee_invoices i {$joins}
+            WHERE {$whereSql}";
+        $summaryStmt = $conn->prepare($summarySql);
+        if (!$summaryStmt) throw new RuntimeException('Unable to prepare challan register summary.');
+        $summaryStmt->bind_param($types, ...$params);
+        $summaryStmt->execute();
+        $summary = $summaryStmt->get_result()->fetch_assoc() ?: [];
+        $summaryStmt->close();
+
+        $rowsSql = "
+            SELECT i.id AS invoice_id, i.student_id, i.consumer_number, i.challan_sequence_no, i.academic_year_no,
+                   DATE(i.created_at) AS issue_date, i.due_date, i.title, i.total_amount,
+                   i.discount_amount, i.paid_amount, i.status, i.token,
+                   s.name AS student_name, s.roll_no, s.class_name, s.shift, s.technology_id,
+                   sess.name AS session_name, COALESCE(t.name, d.name, 'N/A') AS program_name,
+                   inst.challan_serial_pattern,
+                   (SELECT COUNT(*) FROM fee_invoice_items fii
+                     WHERE fii.invoice_id = i.id AND fii.institution_id = i.institution_id) AS item_count,
+                   (SELECT GROUP_CONCAT(fii.fee_head_title ORDER BY fii.sort_order, fii.id SEPARATOR ' | ')
+                      FROM fee_invoice_items fii
+                     WHERE fii.invoice_id = i.id AND fii.institution_id = i.institution_id) AS fee_heads,
+                   (SELECT MAX(fp.payment_date) FROM fee_payments fp
+                     WHERE fp.invoice_id = i.id AND fp.institution_id = i.institution_id AND fp.status = 'captured') AS last_payment_date
+            FROM fee_invoices i {$joins}
+            WHERE {$whereSql}
+            ORDER BY i.created_at DESC, i.id DESC
+            LIMIT {$rowLimit}";
+        $rowsStmt = $conn->prepare($rowsSql);
+        if (!$rowsStmt) throw new RuntimeException('Unable to prepare challan register rows.');
+        $rowsStmt->bind_param($types, ...$params);
+        $rowsStmt->execute();
+        $rows = $rowsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $rowsStmt->close();
+
+        foreach ($rows as &$row) {
+            $row['challan_number'] = FeePrintService::formatChallanSerial($row, trim((string)($row['challan_serial_pattern'] ?? '')));
+            $row['total_amount'] = (float)$row['total_amount'];
+            $row['discount_amount'] = (float)$row['discount_amount'];
+            $row['paid_amount'] = (float)$row['paid_amount'];
+            $row['balance'] = max(0.0, $row['total_amount'] - $row['paid_amount']);
+            $row['item_count'] = (int)$row['item_count'];
+
+            $ayNo = null;
+            if (!empty($row['academic_year_no'])) {
+                $ayNo = (int)$row['academic_year_no'];
+            } else {
+                $cn = strtolower((string)($row['class_name'] ?? ''));
+                if (str_contains($cn, '1st') || str_contains($cn, 'first') || str_contains($cn, 'year 1') || $cn === '1') {
+                    $ayNo = 1;
+                } elseif (str_contains($cn, '2nd') || str_contains($cn, 'second') || str_contains($cn, 'year 2') || $cn === '2') {
+                    $ayNo = 2;
+                } elseif (str_contains($cn, '3rd') || str_contains($cn, 'third') || str_contains($cn, 'year 3') || $cn === '3') {
+                    $ayNo = 3;
+                }
+            }
+            $row['academic_year_no'] = $ayNo;
+            $row['academic_year_label'] = match($ayNo) {
+                1 => '1st Year',
+                2 => '2nd Year',
+                3 => '3rd Year',
+                default => (!empty($row['class_name']) ? $row['class_name'] : 'N/A')
+            };
+
+            unset($row['challan_serial_pattern']);
+        }
+        unset($row);
+
+        $availableTechnologies = [];
+        $techStmt = $conn->prepare("
+            SELECT t.id, t.name, t.dept_id
+            FROM technologies t
+            JOIN departments d ON t.dept_id = d.id AND d.institution_id = ?
+            ORDER BY t.name ASC
+        ");
+        if ($techStmt) {
+            $techStmt->bind_param("i", $institutionId);
+            $techStmt->execute();
+            $tRes = $techStmt->get_result();
+            while ($tr = $tRes->fetch_assoc()) {
+                $availableTechnologies[] = ['id' => (int)$tr['id'], 'name' => $tr['name']];
+            }
+            $techStmt->close();
+        }
+
+        $totalChallans = (int)($summary['total_challans'] ?? 0);
+        $paidCount = (int)($summary['paid_count'] ?? 0);
+        return [
+            'total_challans'         => $totalChallans,
+            'paid_count'             => $paidCount,
+            'open_count'             => max(0, $totalChallans - $paidCount),
+            'issued_value'           => round((float)($summary['issued_value'] ?? 0), 2),
+            'discount_value'         => round((float)($summary['discount_value'] ?? 0), 2),
+            'paid_value'             => round((float)($summary['paid_value'] ?? 0), 2),
+            'outstanding_value'      => round((float)($summary['outstanding_value'] ?? 0), 2),
+            'is_truncated'           => $totalChallans > count($rows),
+            'available_technologies' => $availableTechnologies,
+            'rows'                   => $rows,
+            'filters'                => [
+                'start_date'    => $startDate,
+                'end_date'      => $endDate,
+                'status'        => $status,
+                'technology_id' => $technologyId,
+                'shift'         => $shift,
+                'academic_year' => $academicYear,
+                'search'        => $search
+            ],
+        ];
+    }
+
+    public static function exportChallanRegisterCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): void {
+        $filters['limit'] = 10000;
+        $report = self::getChallanRegisterReport($conn, $institutionId, $sessionId, $filters, $instTz);
+        $currencyCode = defined('INST_CURRENCY_CODE') && INST_CURRENCY_CODE !== '' ? INST_CURRENCY_CODE : 'PKR';
+        $safe = static function ($value): string {
+            $value = (string)$value;
+            return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+        };
+
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="challan_register_' . $report['filters']['start_date'] . '_to_' . $report['filters']['end_date'] . '.csv"');
+        header('Cache-Control: no-store, no-cache');
+        header('Pragma: no-cache');
+
+        $out = fopen('php://output', 'w');
+        fputcsv($out, ['Challan #', 'Consumer #', 'Issue Date', 'Due Date', 'Student', 'Roll No', 'Class', 'Program', 'Shift', 'Description / Fee Heads', 'Total (' . $currencyCode . ')', 'Discount (' . $currencyCode . ')', 'Paid (' . $currencyCode . ')', 'Balance (' . $currencyCode . ')', 'Status', 'Last Payment', 'Session']);
+        foreach ($report['rows'] as $row) {
+            fputcsv($out, [
+                $safe($row['challan_number']), $safe($row['consumer_number'] ?? ''), $row['issue_date'], $row['due_date'],
+                $safe($row['student_name']), $safe($row['roll_no']), $safe($row['class_name'] ?? ''), $safe($row['program_name'] ?? ''),
+                $safe($row['shift'] ?? ''), $safe($row['fee_heads'] ?: $row['title']),
+                number_format($row['total_amount'], 2, '.', ''), number_format($row['discount_amount'], 2, '.', ''),
+                number_format($row['paid_amount'], 2, '.', ''), number_format($row['balance'], 2, '.', ''),
+                strtoupper($row['status']), $row['last_payment_date'] ?? '', $safe($row['session_name'] ?? ''),
+            ]);
+        }
+        fputcsv($out, []);
+        fputcsv($out, ['SUMMARY', '', '', '', '', '', '', '', '', '', number_format($report['issued_value'], 2, '.', ''), number_format($report['discount_value'], 2, '.', ''), number_format($report['paid_value'], 2, '.', ''), number_format($report['outstanding_value'], 2, '.', ''), $report['total_challans'] . ' challans', '', '']);
+        fclose($out);
+        exit;
+    }
+
+    /**
+     * Student installment balances from configured plan schedules and stored item allocations.
+     */
+    public static function getStudentInstallmentBalanceReport(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): array {
+        try {
+            $today = (new DateTimeImmutable('now', new DateTimeZone($instTz)))->format('Y-m-d');
+        } catch (Exception $e) {
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
+        }
+
+        $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYear === '') $academicYear = 'all';
+        $installmentNo = (string)($filters['installment_no'] ?? 'all');
+        if ($installmentNo !== 'all' && (!ctype_digit($installmentNo) || (int)$installmentNo < 1 || (int)$installmentNo > 14)) $installmentNo = 'all';
+        $validBalanceStatuses = ['all', 'paid', 'partial', 'unpaid', 'overdue'];
+        $requestedBalanceStatus = (string)($filters['balance_status'] ?? 'all');
+        $balanceStatus = in_array($requestedBalanceStatus, $validBalanceStatuses, true) ? $requestedBalanceStatus : 'all';
+        $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
+        $validShifts = ['all', 'Morning', 'Evening', 'Weekend'];
+        $requestedShift = (string)($filters['shift'] ?? 'all');
+        $shift = in_array($requestedShift, $validShifts, true) ? $requestedShift : 'all';
+        $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
+        $rowLimit = isset($filters['limit']) ? max(1, min(20000, (int)$filters['limit'])) : 1000;
+
+        $where = ['i.institution_id = ?'];
+        $params = [$institutionId];
+        $types = 'i';
+        if ($sessionId !== null && $sessionId > 0) {
+            $where[] = 'i.session_id = ?';
+            $params[] = $sessionId;
+            $types .= 'i';
+        }
+        if ($technologyId > 0) {
+            $where[] = 's.technology_id = ?';
+            $params[] = $technologyId;
+            $types .= 'i';
+        }
+        if ($shift !== 'all') {
+            $where[] = 's.shift = ?';
+            $params[] = $shift;
+            $types .= 's';
+        }
+        if ($search !== '') {
+            $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+            $where[] = '(s.name LIKE ? OR s.roll_no LIKE ? OR i.consumer_number LIKE ?)';
+            array_push($params, $like, $like, $like);
+            $types .= 'sss';
+        }
+        $whereSql = implode(' AND ', $where);
+
+        $studentJoins = "
+            JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+            LEFT JOIN academic_sessions sess ON sess.id = i.session_id AND sess.institution_id = i.institution_id
+            LEFT JOIN technologies t ON t.id = s.technology_id AND EXISTS (
+                SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = i.institution_id
+            )
+            LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = i.institution_id";
+
+        $scheduledWhere = [
+            $whereSql,
+            'i.installment_no IS NULL',
+            'fpi.installment_no BETWEEN 1 AND 14',
+            'fpi.academic_year_no BETWEEN 1 AND 3',
+            "i.title NOT REGEXP '[(]Inst [0-9]+/[0-9]+[)]$'",
+        ];
+        $scheduledParams = $params;
+        $scheduledTypes = $types;
+        $ayResolved = self::resolveClassYearFilter($academicYear);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] !== null) {
+                $scheduledWhere[] = 'fpi.academic_year_no = ?';
+                $scheduledParams[] = (int)$ayResolved['year_no'];
+                $scheduledTypes .= 'i';
+            } else {
+                $scheduledWhere[] = 's.class_name = ?';
+                $scheduledParams[] = $ayResolved['class_name'];
+                $scheduledTypes .= 's';
+            }
+        }
+        if ($installmentNo !== 'all') {
+            $scheduledWhere[] = 'fpi.installment_no = ?';
+            $scheduledParams[] = (int)$installmentNo;
+            $scheduledTypes .= 'i';
+        }
+
+        $scheduledSql = "
+            SELECT s.id AS student_id, s.name AS student_name, s.roll_no, s.class_name, s.shift, s.admission_type,
+                   s.technology_id, COALESCE(t.name, d.name, 'N/A') AS program_name, sess.name AS session_name,
+                   fpi.academic_year_no, fpi.installment_no, MIN(i.due_date) AS due_date,
+                   COUNT(DISTINCT i.id) AS invoice_count,
+                   GROUP_CONCAT(DISTINCT fii.fee_head_title ORDER BY fii.sort_order SEPARATOR ' | ') AS fee_heads,
+                   SUM(fii.amount) AS gross_amount, SUM(fii.discount_amount) AS discount_amount,
+                   SUM(fii.paid_amount) AS paid_amount
+            FROM fee_invoices i {$studentJoins}
+            JOIN fee_invoice_items fii ON fii.invoice_id = i.id AND fii.institution_id = i.institution_id
+            JOIN fee_plan_items fpi ON fpi.id = fii.fee_plan_item_id
+            JOIN fee_plans fp ON fp.id = fpi.plan_id AND fp.id = i.fee_plan_id AND fp.institution_id = i.institution_id
+            WHERE " . implode(' AND ', $scheduledWhere) . "
+            GROUP BY s.id, s.name, s.roll_no, s.class_name, s.shift, s.admission_type, s.technology_id,
+                     t.name, d.name, sess.name, fpi.academic_year_no, fpi.installment_no";
+        $scheduledStmt = $conn->prepare($scheduledSql);
+        if (!$scheduledStmt) throw new RuntimeException('Unable to prepare scheduled installment report.');
+        $scheduledStmt->bind_param($scheduledTypes, ...$scheduledParams);
+        $scheduledStmt->execute();
+        $scheduledRows = $scheduledStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $scheduledStmt->close();
+
+        $structuredWhere = [$whereSql, 'i.installment_no BETWEEN 1 AND 14', 'i.installment_count BETWEEN i.installment_no AND 14'];
+        $structuredParams = $params;
+        $structuredTypes = $types;
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] !== null) {
+                $structuredWhere[] = 'i.academic_year_no = ?';
+                $structuredParams[] = (int)$ayResolved['year_no'];
+                $structuredTypes .= 'i';
+            } else {
+                $structuredWhere[] = 's.class_name = ?';
+                $structuredParams[] = $ayResolved['class_name'];
+                $structuredTypes .= 's';
+            }
+        }
+        if ($installmentNo !== 'all') {
+            $structuredWhere[] = 'i.installment_no = ?';
+            $structuredParams[] = (int)$installmentNo;
+            $structuredTypes .= 'i';
+        }
+        $structuredSql = "
+            SELECT s.id AS student_id, s.name AS student_name, s.roll_no, s.class_name, s.shift, s.admission_type,
+                   s.technology_id, COALESCE(t.name, d.name, 'N/A') AS program_name, sess.name AS session_name,
+                   i.id AS invoice_id, i.academic_year_no, i.installment_no, i.installment_count, i.due_date,
+                   (SELECT GROUP_CONCAT(fii.fee_head_title ORDER BY fii.sort_order SEPARATOR ' | ')
+                      FROM fee_invoice_items fii WHERE fii.invoice_id = i.id AND fii.institution_id = i.institution_id) AS fee_heads,
+                   (i.total_amount + COALESCE(i.discount_amount, 0)) AS gross_amount,
+                   COALESCE(i.discount_amount, 0) AS discount_amount, COALESCE(i.paid_amount, 0) AS paid_amount
+            FROM fee_invoices i {$studentJoins}
+            WHERE " . implode(' AND ', $structuredWhere);
+        $structuredStmt = $conn->prepare($structuredSql);
+        if (!$structuredStmt) throw new RuntimeException('Unable to prepare structured invoice installment report.');
+        $structuredStmt->bind_param($structuredTypes, ...$structuredParams);
+        $structuredStmt->execute();
+        $structuredRows = $structuredStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $structuredStmt->close();
+
+        $fallbackRows = [];
+        if ($academicYear === 'all') {
+            $fallbackSql = "
+                SELECT s.id AS student_id, s.name AS student_name, s.roll_no, s.class_name, s.shift, s.admission_type,
+                       s.technology_id, COALESCE(t.name, d.name, 'N/A') AS program_name, sess.name AS session_name,
+                       i.id AS invoice_id, i.title, i.due_date,
+                       (i.total_amount + COALESCE(i.discount_amount, 0)) AS gross_amount,
+                       i.discount_amount, i.paid_amount
+                FROM fee_invoices i {$studentJoins}
+                WHERE {$whereSql}
+                  AND i.installment_no IS NULL
+                  AND i.title REGEXP '[(]Inst [0-9]+/[0-9]+[)]$'";
+            $fallbackStmt = $conn->prepare($fallbackSql);
+            if (!$fallbackStmt) throw new RuntimeException('Unable to prepare split-invoice installment fallback.');
+            $fallbackStmt->bind_param($types, ...$params);
+            $fallbackStmt->execute();
+            $fallbackRows = $fallbackStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $fallbackStmt->close();
+        }
+
+        $rows = [];
+        foreach ($scheduledRows as $row) {
+            $row['academic_year_no'] = (int)$row['academic_year_no'];
+            $row['installment_no'] = (int)$row['installment_no'];
+            $row['invoice_count'] = (int)$row['invoice_count'];
+            $row['source'] = 'configured_schedule';
+            $rows[] = $row;
+        }
+        foreach ($structuredRows as $row) {
+            $row['academic_year_no'] = $row['academic_year_no'] !== null ? (int)$row['academic_year_no'] : null;
+            $row['installment_no'] = (int)$row['installment_no'];
+            $row['installment_count'] = (int)$row['installment_count'];
+            $row['invoice_count'] = 1;
+            $row['source'] = 'invoice_installment';
+            $rows[] = $row;
+        }
+        foreach ($fallbackRows as $row) {
+            if (!preg_match('/\(Inst\s+(\d+)\/(\d+)\)$/i', (string)$row['title'], $match)) continue;
+            $fallbackInstallment = (int)$match[1];
+            $fallbackCount = (int)$match[2];
+            if ($fallbackInstallment < 1 || $fallbackInstallment > 14 || $fallbackCount < $fallbackInstallment) continue;
+            if ($installmentNo !== 'all' && $fallbackInstallment !== (int)$installmentNo) continue;
+            $row['academic_year_no'] = null;
+            $row['installment_no'] = $fallbackInstallment;
+            $row['installment_count'] = $fallbackCount;
+            $row['invoice_count'] = 1;
+            $row['fee_heads'] = preg_replace('/\s*\(Inst\s+\d+\/\d+\)$/i', '', (string)$row['title']);
+            $row['source'] = 'split_title_fallback';
+            $rows[] = $row;
+        }
+
+        $totalGross = $totalDiscount = $totalPaid = $totalOutstanding = 0.0;
+        $uniqueStudents = [];
+        $statusCounts = ['paid' => 0, 'partial' => 0, 'unpaid' => 0, 'overdue' => 0];
+        $filteredRows = [];
+        foreach ($rows as $row) {
+            $gross = (float)$row['gross_amount'];
+            $discount = (float)$row['discount_amount'];
+            $paid = (float)$row['paid_amount'];
+            $payable = max(0.0, $gross - $discount);
+            $balance = max(0.0, $payable - $paid);
+            $derivedStatus = $balance <= 0.005 ? 'paid' : ($paid > 0.005 ? 'partial' : (((string)$row['due_date'] < $today) ? 'overdue' : 'unpaid'));
+            if ($balanceStatus !== 'all' && $derivedStatus !== $balanceStatus) continue;
+
+            $row['gross_amount'] = $gross;
+            $row['discount_amount'] = $discount;
+            $row['payable_amount'] = $payable;
+            $row['paid_amount'] = $paid;
+            $row['balance'] = $balance;
+            $row['balance_status'] = $derivedStatus;
+            $filteredRows[] = $row;
+            $uniqueStudents[(int)$row['student_id']] = true;
+            $totalGross += $gross;
+            $totalDiscount += $discount;
+            $totalPaid += $paid;
+            $totalOutstanding += $balance;
+            $statusCounts[$derivedStatus]++;
+        }
+
+        usort($filteredRows, static function (array $a, array $b): int {
+            return [$a['student_name'], $a['academic_year_no'] ?? 99, $a['installment_no']]
+                <=> [$b['student_name'], $b['academic_year_no'] ?? 99, $b['installment_no']];
+        });
+
+        $unmappedSql = "
+            SELECT COUNT(*) AS unmapped_count FROM fee_invoices i {$studentJoins}
+            WHERE {$whereSql}
+              AND i.title NOT REGEXP '[(]Inst [0-9]+/[0-9]+[)]$'
+              AND i.installment_no IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM fee_invoice_items fii
+                  JOIN fee_plan_items fpi ON fpi.id = fii.fee_plan_item_id
+                  JOIN fee_plans fp ON fp.id = fpi.plan_id AND fp.id = i.fee_plan_id AND fp.institution_id = i.institution_id
+                  WHERE fii.invoice_id = i.id AND fii.institution_id = i.institution_id
+                    AND fpi.installment_no BETWEEN 1 AND 14 AND fpi.academic_year_no BETWEEN 1 AND 3
+              )";
+        $unmappedStmt = $conn->prepare($unmappedSql);
+        if (!$unmappedStmt) throw new RuntimeException('Unable to prepare unmapped installment count.');
+        $unmappedStmt->bind_param($types, ...$params);
+        $unmappedStmt->execute();
+        $unmappedCount = (int)($unmappedStmt->get_result()->fetch_assoc()['unmapped_count'] ?? 0);
+        $unmappedStmt->close();
+
+        $technologySql = "
+            SELECT DISTINCT t.id, t.name
+            FROM students s
+            JOIN technologies t ON t.id = s.technology_id
+            JOIN departments d ON d.id = t.dept_id AND d.institution_id = s.institution_id
+            WHERE s.institution_id = ?" . (($sessionId !== null && $sessionId > 0) ? ' AND s.session_id = ?' : '') . "
+            ORDER BY t.name";
+        $technologyStmt = $conn->prepare($technologySql);
+        if (!$technologyStmt) throw new RuntimeException('Unable to prepare installment technology filter.');
+        if ($sessionId !== null && $sessionId > 0) {
+            $technologyStmt->bind_param('ii', $institutionId, $sessionId);
+        } else {
+            $technologyStmt->bind_param('i', $institutionId);
+        }
+        $technologyStmt->execute();
+        $technologies = $technologyStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $technologyStmt->close();
+
+        // FoxPro snapshots are historical audit evidence, not live invoices. Keep them
+        // outside the modern totals so imported history cannot double-count collections.
+        $legacyFilters = ['l.institution_id = ?'];
+        $legacyParams = [$institutionId];
+        $legacyTypes = 'i';
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] !== null) {
+                $legacyFilters[] = 'l.academic_year_no = ?';
+                $legacyParams[] = (int)$ayResolved['year_no'];
+                $legacyTypes .= 'i';
+            } else {
+                $legacyFilters[] = 's.class_name = ?';
+                $legacyParams[] = $ayResolved['class_name'];
+                $legacyTypes .= 's';
+            }
+        }
+        if ($technologyId > 0) {
+            $legacyFilters[] = 's.technology_id = ?';
+            $legacyParams[] = $technologyId;
+            $legacyTypes .= 'i';
+        }
+        if ($shift !== 'all') {
+            $legacyFilters[] = 's.shift = ?';
+            $legacyParams[] = $shift;
+            $legacyTypes .= 's';
+        }
+        if ($search !== '') {
+            $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+            $legacyFilters[] = '(s.name LIKE ? OR s.roll_no LIKE ? OR l.legacy_roll_no LIKE ?)';
+            array_push($legacyParams, $like, $like, $like);
+            $legacyTypes .= 'sss';
+        }
+        $legacyJoins = "
+            JOIN students s ON s.id = l.student_id AND s.institution_id = l.institution_id
+            LEFT JOIN technologies t ON t.id = s.technology_id AND EXISTS (
+                SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = l.institution_id
+            )
+            LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = l.institution_id";
+
+        $legacyYearSql = "
+            SELECT l.student_id, s.name AS student_name, s.roll_no, l.legacy_roll_no,
+                   s.class_name, s.shift, COALESCE(t.name, d.name, 'N/A') AS program_name,
+                   l.academic_year_no, l.annual_ceiling, l.recorded_paid,
+                   l.retained_credit, l.balance_amount, l.imported_at
+            FROM fee_legacy_year_balances l {$legacyJoins}
+            WHERE " . implode(' AND ', $legacyFilters) . "
+            ORDER BY s.name, l.academic_year_no
+            LIMIT {$rowLimit}";
+        $legacyYearStmt = $conn->prepare($legacyYearSql);
+        if (!$legacyYearStmt) throw new RuntimeException('Unable to prepare FoxPro annual balance snapshots.');
+        $legacyYearStmt->bind_param($legacyTypes, ...$legacyParams);
+        $legacyYearStmt->execute();
+        $legacyYearRows = $legacyYearStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $legacyYearStmt->close();
+
+        $legacyInstallmentFilters = $legacyFilters;
+        $legacyInstallmentParams = $legacyParams;
+        $legacyInstallmentTypes = $legacyTypes;
+        if ($installmentNo !== 'all') {
+            $legacyInstallmentFilters[] = 'l.installment_no = ?';
+            $legacyInstallmentParams[] = (int)$installmentNo;
+            $legacyInstallmentTypes .= 'i';
+        }
+        $legacyInstallmentSql = "
+            SELECT l.student_id, s.name AS student_name, s.roll_no, l.legacy_roll_no,
+                   s.class_name, s.shift, COALESCE(t.name, d.name, 'N/A') AS program_name,
+                   l.academic_year_no, l.installment_no, l.legacy_date, l.challan_number,
+                   l.paid_flag, l.paid_amount, l.payment_date, l.payment_time,
+                   l.cashier_code, l.imported_at
+            FROM fee_legacy_installments l {$legacyJoins}
+            WHERE " . implode(' AND ', $legacyInstallmentFilters) . "
+            ORDER BY s.name, l.installment_no
+            LIMIT {$rowLimit}";
+        $legacyInstallmentStmt = $conn->prepare($legacyInstallmentSql);
+        if (!$legacyInstallmentStmt) throw new RuntimeException('Unable to prepare FoxPro installment snapshots.');
+        $legacyInstallmentStmt->bind_param($legacyInstallmentTypes, ...$legacyInstallmentParams);
+        $legacyInstallmentStmt->execute();
+        $legacyInstallmentRows = $legacyInstallmentStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $legacyInstallmentStmt->close();
+
+        $legacyBalanceTotal = $legacyRetainedTotal = 0.0;
+        $legacyYearRows = array_values(array_filter(array_map(static function (array $row) use ($balanceStatus, &$legacyBalanceTotal, &$legacyRetainedTotal): ?array {
+            $row['annual_ceiling'] = (float)$row['annual_ceiling'];
+            $row['recorded_paid'] = (float)$row['recorded_paid'];
+            $row['retained_credit'] = (float)$row['retained_credit'];
+            $row['balance_amount'] = (float)$row['balance_amount'];
+            $hasEvidence = $row['annual_ceiling'] > 0.005 || $row['recorded_paid'] > 0.005 || $row['retained_credit'] > 0.005;
+            $row['balance_status'] = !$hasEvidence ? 'not_recorded' : ($row['balance_amount'] <= 0.005 ? 'paid' : ($row['recorded_paid'] > 0.005 ? 'partial' : 'unpaid'));
+            if ($balanceStatus !== 'all' && $row['balance_status'] !== $balanceStatus) return null;
+            $legacyBalanceTotal += $row['balance_amount'];
+            $legacyRetainedTotal += $row['retained_credit'];
+            return $row;
+        }, $legacyYearRows)));
+        $legacyInstallmentRows = array_values(array_filter(array_map(static function (array $row) use ($balanceStatus): ?array {
+            $row['paid_flag'] = (bool)$row['paid_flag'];
+            $row['paid_amount'] = (float)$row['paid_amount'];
+            $hasEvidence = $row['paid_flag'] || $row['paid_amount'] > 0.005 || !empty($row['legacy_date']) || !empty($row['challan_number']) || !empty($row['payment_date']) || !empty($row['payment_time']) || !empty($row['cashier_code']);
+            $row['balance_status'] = !$hasEvidence ? 'not_recorded' : (($row['paid_flag'] || $row['paid_amount'] > 0.005) ? 'paid' : 'unpaid');
+            if ($balanceStatus !== 'all' && $row['balance_status'] !== $balanceStatus) return null;
+            return $row;
+        }, $legacyInstallmentRows)));
+
+        $matchingCount = count($filteredRows);
+        return [
+            'total_installments' => $matchingCount,
+            'unique_students' => count($uniqueStudents),
+            'gross_amount' => round($totalGross, 2),
+            'discount_amount' => round($totalDiscount, 2),
+            'paid_amount' => round($totalPaid, 2),
+            'outstanding_amount' => round($totalOutstanding, 2),
+            'status_counts' => $statusCounts,
+            'unmapped_invoice_count' => $unmappedCount,
+            'is_truncated' => $matchingCount > $rowLimit,
+            'rows' => array_slice($filteredRows, 0, $rowLimit),
+            'legacy_year_rows' => $legacyYearRows,
+            'legacy_installment_rows' => $legacyInstallmentRows,
+            'legacy_balance_total' => round($legacyBalanceTotal, 2),
+            'legacy_retained_total' => round($legacyRetainedTotal, 2),
+            'technologies' => $technologies,
+            'filters' => [
+                'academic_year' => $academicYear, 'installment_no' => $installmentNo,
+                'balance_status' => $balanceStatus, 'technology_id' => $technologyId,
+                'shift' => $shift, 'search' => $search,
+            ],
+        ];
+    }
+
+    public static function exportStudentInstallmentBalanceCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): void {
+        $filters['limit'] = 20000;
+        $report = self::getStudentInstallmentBalanceReport($conn, $institutionId, $sessionId, $filters, $instTz);
+        $currencyCode = defined('INST_CURRENCY_CODE') && INST_CURRENCY_CODE !== '' ? INST_CURRENCY_CODE : 'PKR';
+        $safe = static function ($value): string {
+            $value = (string)$value;
+            return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+        };
+
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="student_installment_balances_' . date('Y-m-d') . '.csv"');
+        header('Cache-Control: no-store, no-cache');
+        header('Pragma: no-cache');
+        $out = fopen('php://output', 'w');
+        fputcsv($out, ['Student', 'Roll No', 'Program', 'Class', 'Shift', 'Admission Type', 'Academic Year', 'Installment #', 'Schedule Source', 'Due Date', 'Fee Heads', 'Gross (' . $currencyCode . ')', 'Discount (' . $currencyCode . ')', 'Payable (' . $currencyCode . ')', 'Paid (' . $currencyCode . ')', 'Balance (' . $currencyCode . ')', 'Status', 'Session']);
+        foreach ($report['rows'] as $row) {
+            fputcsv($out, [
+                $safe($row['student_name']), $safe($row['roll_no']), $safe($row['program_name'] ?? ''), $safe($row['class_name'] ?? ''),
+                $safe($row['shift'] ?? ''), $safe($row['admission_type'] ?? ''), $row['academic_year_no'] ?? '', $row['installment_no'],
+                match ($row['source']) { 'configured_schedule' => 'Configured Schedule', 'invoice_installment' => 'Invoice Installment', default => 'Split Title Fallback' }, $row['due_date'], $safe($row['fee_heads'] ?? ''),
+                number_format($row['gross_amount'], 2, '.', ''), number_format($row['discount_amount'], 2, '.', ''),
+                number_format($row['payable_amount'], 2, '.', ''), number_format($row['paid_amount'], 2, '.', ''),
+                number_format($row['balance'], 2, '.', ''), strtoupper($row['balance_status']), $safe($row['session_name'] ?? ''),
+            ]);
+        }
+        fputcsv($out, []);
+        fputcsv($out, ['SUMMARY', $report['unique_students'] . ' students', '', '', '', '', '', $report['total_installments'] . ' installments', '', '', '', number_format($report['gross_amount'], 2, '.', ''), number_format($report['discount_amount'], 2, '.', ''), number_format($report['gross_amount'] - $report['discount_amount'], 2, '.', ''), number_format($report['paid_amount'], 2, '.', ''), number_format($report['outstanding_amount'], 2, '.', ''), '', '']);
+        if ($report['legacy_year_rows'] || $report['legacy_installment_rows']) {
+            fputcsv($out, []);
+            fputcsv($out, ['FOXPRO HISTORICAL SNAPSHOT', '', '', '', '', '', '', '', 'Audit only; excluded from live invoice totals', '', '', '', '', '', '', '', '', '']);
+            fputcsv($out, ['Student', 'Roll No', 'Program', 'Class', 'Shift', '', 'Academic Year', 'Installment #', 'Historical Record', 'Legacy Date', 'Challan', 'Annual Ceiling', 'Retained Credit', 'Recorded Paid', 'Paid Amount', 'Legacy Balance', 'Status', 'Payment Audit']);
+            foreach ($report['legacy_year_rows'] as $row) {
+                fputcsv($out, [$safe($row['student_name']), $safe($row['roll_no'] ?: $row['legacy_roll_no']), $safe($row['program_name']), $safe($row['class_name']), $safe($row['shift']), '', $row['academic_year_no'], '', 'Annual Balance', '', '', number_format($row['annual_ceiling'], 2, '.', ''), number_format($row['retained_credit'], 2, '.', ''), number_format($row['recorded_paid'], 2, '.', ''), '', number_format($row['balance_amount'], 2, '.', ''), strtoupper($row['balance_status']), '']);
+            }
+            foreach ($report['legacy_installment_rows'] as $row) {
+                $audit = trim(implode(' ', array_filter([$row['payment_date'], $row['payment_time'], $row['cashier_code']])));
+                fputcsv($out, [$safe($row['student_name']), $safe($row['roll_no'] ?: $row['legacy_roll_no']), $safe($row['program_name']), $safe($row['class_name']), $safe($row['shift']), '', $row['academic_year_no'], $row['installment_no'], 'Installment Slot', $row['legacy_date'] ?? '', $safe($row['challan_number'] ?? ''), '', '', '', number_format($row['paid_amount'], 2, '.', ''), '', strtoupper($row['balance_status']), $safe($audit)]);
+            }
+        }
+        fclose($out);
+        exit;
+    }
+
+    /**
+     * Auxiliary and board/exam charge register inspired by FoxPro other_fee ledgers.
+     */
+    public static function getOtherFeeReport(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): array {
+        try {
+            $now = new DateTimeImmutable('now', new DateTimeZone($instTz));
+        } catch (Exception $e) {
+            $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi'));
+        }
+        $isDate = static function ($value): bool {
+            if (!is_string($value) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $value)) return false;
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            return $date !== false && $date->format('Y-m-d') === $value;
+        };
+        $startDate = $isDate($filters['start_date'] ?? null) ? $filters['start_date'] : $now->modify('first day of this month')->format('Y-m-d');
+        $endDate = $isDate($filters['end_date'] ?? null) ? $filters['end_date'] : $now->modify('last day of this month')->format('Y-m-d');
+        if ($startDate > $endDate) [$startDate, $endDate] = [$endDate, $startDate];
+        $requestedCategory = $filters['category'] ?? 'all';
+        $category = in_array($requestedCategory, ['all', 'other_auxiliary', 'sbte_board'], true) ? $requestedCategory : 'all';
+        $requestedBalanceStatus = $filters['balance_status'] ?? 'all';
+        $balanceStatus = in_array($requestedBalanceStatus, ['all', 'paid', 'partial', 'unpaid', 'overdue'], true) ? $requestedBalanceStatus : 'all';
+        $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
+        $requestedShift = $filters['shift'] ?? 'all';
+        $shift = in_array($requestedShift, ['all', 'Morning', 'Evening', 'Weekend'], true) ? $requestedShift : 'all';
+        $academicYear = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYear === '') $academicYear = 'all';
+        $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
+        $rowLimit = isset($filters['limit']) ? max(1, min(20000, (int)$filters['limit'])) : 1000;
+
+        $where = ['i.institution_id = ?', 'i.created_at >= ? AND i.created_at < DATE_ADD(?, INTERVAL 1 DAY)'];
+        $params = [$institutionId, $startDate, $endDate];
+        $types = 'iss';
+        if ($sessionId !== null && $sessionId > 0) {
+            $where[] = 'i.session_id = ?';
+            $params[] = $sessionId;
+            $types .= 'i';
+        }
+        if ($technologyId > 0) {
+            $where[] = 's.technology_id = ?';
+            $params[] = $technologyId;
+            $types .= 'i';
+        }
+        if ($shift !== 'all') {
+            $where[] = 's.shift = ?';
+            $params[] = $shift;
+            $types .= 's';
+        }
+        $ayResolved = self::resolveClassYearFilter($academicYear);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] === 1) {
+                $where[] = "(i.academic_year_no = 1 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')))";
+            } elseif ($ayResolved['year_no'] === 2) {
+                $where[] = "(i.academic_year_no = 2 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')))";
+            } elseif ($ayResolved['year_no'] === 3) {
+                $where[] = "(i.academic_year_no = 3 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')))";
+            } else {
+                $where[] = "s.class_name = ?";
+                $params[] = $ayResolved['class_name'];
+                $types .= 's';
+            }
+        }
+        $sql = "
+            SELECT i.id AS invoice_id, i.consumer_number, DATE(i.created_at) AS issue_date, i.due_date,
+                   i.title AS invoice_title, i.total_amount AS invoice_total,
+                   COALESCE(i.discount_amount, 0) AS invoice_discount, COALESCE(i.paid_amount, 0) AS invoice_paid,
+                   s.id AS student_id, s.name AS student_name, s.roll_no, s.class_name, s.shift,
+                   s.technology_id, COALESCE(t.name, d.name, 'N/A') AS program_name, sess.name AS session_name,
+                   fii.id AS item_id, fii.fee_head_code, fii.fee_head_title, fii.category_type,
+                   fii.amount AS item_amount, COALESCE(fii.discount_amount, 0) AS item_discount,
+                   COALESCE(fii.paid_amount, 0) AS item_paid, fii.sort_order
+            FROM fee_invoices i
+            JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+            LEFT JOIN academic_sessions sess ON sess.id = i.session_id AND sess.institution_id = i.institution_id
+            LEFT JOIN technologies t ON t.id = s.technology_id AND EXISTS (
+                SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = i.institution_id
+            )
+            LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = i.institution_id
+            LEFT JOIN fee_invoice_items fii ON fii.invoice_id = i.id AND fii.institution_id = i.institution_id
+            WHERE " . implode(' AND ', $where) . "
+            ORDER BY i.created_at DESC, i.id DESC, fii.sort_order ASC, fii.id ASC";
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) throw new RuntimeException('Unable to prepare other fee register.');
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $rawRows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+
+        $invoices = [];
+        foreach ($rawRows as $raw) {
+            $invoiceId = (int)$raw['invoice_id'];
+            if (!isset($invoices[$invoiceId])) $invoices[$invoiceId] = ['header' => $raw, 'items' => []];
+            if ($raw['item_id'] !== null) $invoices[$invoiceId]['items'][] = $raw;
+        }
+
+        $rows = [];
+        foreach ($invoices as $invoice) {
+            $header = $invoice['header'];
+            $items = $invoice['items'];
+            if (!$items) {
+                $legacyCategory = FeeCatalogService::classifyFeeCategory((string)$header['invoice_title']);
+                if (!in_array($legacyCategory, ['other_auxiliary', 'sbte_board'], true)) continue;
+                $items[] = array_merge($header, [
+                    'fee_head_code' => '', 'fee_head_title' => $header['invoice_title'], 'category_type' => $legacyCategory,
+                    'item_amount' => (float)$header['invoice_total'] + (float)$header['invoice_discount'],
+                    'item_discount' => (float)$header['invoice_discount'], 'item_paid' => (float)$header['invoice_paid'],
+                    'source' => 'legacy_title_fallback',
+                ]);
+            } else {
+                $hasStoredAllocation = false;
+                $itemTotal = 0.0;
+                foreach ($items as $item) {
+                    $itemTotal += (float)$item['item_amount'];
+                    if ((float)$item['item_discount'] > 0.005 || (float)$item['item_paid'] > 0.005) $hasStoredAllocation = true;
+                }
+                $needsProportionalAllocation = !$hasStoredAllocation
+                    && ((float)$header['invoice_discount'] > 0.005 || (float)$header['invoice_paid'] > 0.005);
+                $allocatedDiscount = $allocatedPaid = 0.0;
+                foreach ($items as $index => &$item) {
+                    $item['source'] = $needsProportionalAllocation ? 'proportional_header' : 'stored_item';
+                    if (!$needsProportionalAllocation) continue;
+                    $ratio = $itemTotal > 0.005 ? (float)$item['item_amount'] / $itemTotal : 1 / max(1, count($items));
+                    $isLast = $index === count($items) - 1;
+                    $item['item_discount'] = $isLast ? max(0.0, (float)$header['invoice_discount'] - $allocatedDiscount) : round($ratio * (float)$header['invoice_discount'], 2);
+                    $item['item_paid'] = $isLast ? max(0.0, (float)$header['invoice_paid'] - $allocatedPaid) : round($ratio * (float)$header['invoice_paid'], 2);
+                    $allocatedDiscount += (float)$item['item_discount'];
+                    $allocatedPaid += (float)$item['item_paid'];
+                }
+                unset($item);
+            }
+
+            foreach ($items as $item) {
+                $itemCategory = (string)$item['category_type'];
+                if (!in_array($itemCategory, ['other_auxiliary', 'sbte_board'], true)) continue;
+                if ($category !== 'all' && $itemCategory !== $category) continue;
+                $haystack = implode(' ', [$item['student_name'], $item['roll_no'], $item['consumer_number'], $item['invoice_id'], $item['fee_head_code'], $item['fee_head_title']]);
+                if ($search !== '' && stripos($haystack, $search) === false) continue;
+                $gross = (float)$item['item_amount'];
+                $discount = (float)$item['item_discount'];
+                $paid = (float)$item['item_paid'];
+                $payable = max(0.0, $gross - $discount);
+                $balance = max(0.0, $payable - $paid);
+                $status = $balance <= 0.005 ? 'paid' : ($paid > 0.005 ? 'partial' : (((string)$item['due_date'] < $now->format('Y-m-d')) ? 'overdue' : 'unpaid'));
+                if ($balanceStatus !== 'all' && $status !== $balanceStatus) continue;
+                $item['gross_amount'] = $gross;
+                $item['discount_amount'] = $discount;
+                $item['payable_amount'] = $payable;
+                $item['paid_amount'] = $paid;
+                $item['balance'] = $balance;
+                $item['balance_status'] = $status;
+                $rows[] = $item;
+            }
+        }
+
+        $gross = $discount = $paid = $balance = 0.0;
+        $students = [];
+        $categoryCounts = ['other_auxiliary' => 0, 'sbte_board' => 0];
+        foreach ($rows as $row) {
+            $gross += $row['gross_amount'];
+            $discount += $row['discount_amount'];
+            $paid += $row['paid_amount'];
+            $balance += $row['balance'];
+            $students[(int)$row['student_id']] = true;
+            $categoryCounts[$row['category_type']]++;
+        }
+
+        $technologySql = "SELECT DISTINCT t.id, t.name FROM students s JOIN technologies t ON t.id = s.technology_id JOIN departments d ON d.id = t.dept_id AND d.institution_id = s.institution_id WHERE s.institution_id = ?" . (($sessionId !== null && $sessionId > 0) ? ' AND s.session_id = ?' : '') . ' ORDER BY t.name';
+        $technologyStmt = $conn->prepare($technologySql);
+        if (!$technologyStmt) throw new RuntimeException('Unable to prepare other fee technology filter.');
+        if ($sessionId !== null && $sessionId > 0) $technologyStmt->bind_param('ii', $institutionId, $sessionId); else $technologyStmt->bind_param('i', $institutionId);
+        $technologyStmt->execute();
+        $technologies = $technologyStmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $technologyStmt->close();
+
+        $matchingCount = count($rows);
+        return [
+            'total_charges' => $matchingCount, 'unique_students' => count($students),
+            'gross_amount' => round($gross, 2), 'discount_amount' => round($discount, 2),
+            'paid_amount' => round($paid, 2), 'outstanding_amount' => round($balance, 2),
+            'category_counts' => $categoryCounts, 'is_truncated' => $matchingCount > $rowLimit,
+            'rows' => array_slice($rows, 0, $rowLimit), 'technologies' => $technologies,
+            'filters' => ['start_date' => $startDate, 'end_date' => $endDate, 'category' => $category,
+                'balance_status' => $balanceStatus, 'technology_id' => $technologyId, 'shift' => $shift, 'academic_year' => $academicYear, 'search' => $search],
+        ];
+    }
+
+    public static function exportOtherFeeCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): void {
+        $filters['limit'] = 20000;
+        $report = self::getOtherFeeReport($conn, $institutionId, $sessionId, $filters, $instTz);
+        $currencyCode = defined('INST_CURRENCY_CODE') && INST_CURRENCY_CODE !== '' ? INST_CURRENCY_CODE : 'PKR';
+        $safe = static function ($value): string {
+            $value = (string)$value;
+            return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+        };
+        while (ob_get_level()) ob_end_clean();
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="other_fee_register_' . $report['filters']['start_date'] . '_to_' . $report['filters']['end_date'] . '.csv"');
+        header('Cache-Control: no-store, no-cache');
+        header('Pragma: no-cache');
+        $out = fopen('php://output', 'w');
+        fputcsv($out, ['Invoice #', 'Consumer #', 'Issue Date', 'Due Date', 'Student', 'Roll No', 'Class', 'Program', 'Shift', 'Category', 'Fee Head', 'Source', 'Gross (' . $currencyCode . ')', 'Discount (' . $currencyCode . ')', 'Paid (' . $currencyCode . ')', 'Balance (' . $currencyCode . ')', 'Status', 'Session']);
+        foreach ($report['rows'] as $row) {
+            $sourceLabel = match ($row['source']) {
+                'stored_item' => 'Stored Itemized Charge',
+                'proportional_header' => 'Itemized Head / Proportional Header Allocation',
+                default => 'Legacy Title Fallback',
+            };
+            fputcsv($out, [$row['invoice_id'], $safe($row['consumer_number'] ?? ''), $row['issue_date'], $row['due_date'], $safe($row['student_name']), $safe($row['roll_no']), $safe($row['class_name'] ?? ''), $safe($row['program_name'] ?? ''), $safe($row['shift'] ?? ''), FeeCatalogService::getCategoryLabel($row['category_type']), $safe($row['fee_head_title']), $sourceLabel, number_format($row['gross_amount'], 2, '.', ''), number_format($row['discount_amount'], 2, '.', ''), number_format($row['paid_amount'], 2, '.', ''), number_format($row['balance'], 2, '.', ''), strtoupper($row['balance_status']), $safe($row['session_name'] ?? '')]);
+        }
+        fputcsv($out, []);
+        fputcsv($out, ['SUMMARY', '', '', '', '', '', '', '', '', '', '', '', number_format($report['gross_amount'], 2, '.', ''), number_format($report['discount_amount'], 2, '.', ''), number_format($report['paid_amount'], 2, '.', ''), number_format($report['outstanding_amount'], 2, '.', ''), $report['total_charges'] . ' charges', '']);
+        fclose($out);
+        exit;
+    }
+
+    /**
+     * FoxPro Finance Reports: Daily Cash Collection Register & Audit Report
+     *
+     * Implements the first fee_daily-aligned collection slice with cashier audit tracking.
+     * Guardrails:
+     * - Only queried when active tab is daily_cash or exporting CSV.
+     * - Uses fee_payments.recorded_by for cashier, joined to users tenant-scoped by institution_id.
+     * - Filters by payment_date (defaults to today in institution timezone), payment_method, cashier_id, and search.
+     *
+     * @param mysqli $conn
+     * @param int $institutionId
+     * @param int|null $sessionId
+     * @param array $filters ['date' => 'YYYY-MM-DD', 'payment_method' => '...', 'cashier_id' => int, 'search' => '...']
+     * @param string $instTz
+     * @return array
+     */
+    public static function getDailyCashCollectionReport(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): array {
+        try {
+            $tzObj = new DateTimeZone($instTz);
+        } catch (Exception $e) {
+            $tzObj = new DateTimeZone('Asia/Karachi');
+        }
+        $todayDate = (new DateTime('now', $tzObj))->format('Y-m-d');
+        $targetDate = !empty($filters['date']) ? trim($filters['date']) : $todayDate;
+        $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
+
+        // Build base query
+        $whereClauses = [
+            "p.institution_id = ?",
+            "p.status = 'captured'"
+        ];
+        $params = [$institutionId];
+        $types = "i";
+
+        // Date filter: if start_date and end_date provided and different, use range, else targetDate
+        if (!empty($filters['start_date']) && !empty($filters['end_date']) && $filters['start_date'] !== $filters['end_date']) {
+            $whereClauses[] = "COALESCE(p.payment_date, DATE(p.created_at)) BETWEEN ? AND ?";
+            $params[] = $filters['start_date'];
+            $params[] = $filters['end_date'];
+            $types .= "ss";
+        } else {
+            $whereClauses[] = "COALESCE(p.payment_date, DATE(p.created_at)) = ?";
+            $params[] = $targetDate;
+            $types .= "s";
+        }
+
+        if ($sessionId !== null && $sessionId > 0) {
+            $whereClauses[] = "COALESCE(p.session_id, i.session_id, s.session_id) = ?";
+            $params[] = $sessionId;
+            $types .= "i";
+        }
+
+        if (!empty($filters['payment_method']) && $filters['payment_method'] !== 'all') {
+            $whereClauses[] = "p.payment_method = ?";
+            $params[] = $filters['payment_method'];
+            $types .= "s";
+        }
+
+        if (isset($filters['cashier_id']) && $filters['cashier_id'] !== '' && $filters['cashier_id'] !== null) {
+            $whereClauses[] = "p.recorded_by = ?";
+            $params[] = (int)$filters['cashier_id'];
+            $types .= "i";
+        }
+
+        $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
+        if ($technologyId > 0) {
+            $whereClauses[] = "s.technology_id = ?";
+            $params[] = $technologyId;
+            $types .= "i";
+        }
+
+        $shiftFilter = trim((string)($filters['shift'] ?? 'all'));
+        if ($shiftFilter !== '' && $shiftFilter !== 'all') {
+            $whereClauses[] = "s.shift = ?";
+            $params[] = $shiftFilter;
+            $types .= "s";
+        }
+
+        $academicYearFilter = trim((string)($filters['academic_year'] ?? 'all'));
+        if ($academicYearFilter === '') $academicYearFilter = 'all';
+        $ayResolved = self::resolveClassYearFilter($academicYearFilter);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] === 1) {
+                $whereClauses[] = "(i.academic_year_no = 1 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')))";
+            } elseif ($ayResolved['year_no'] === 2) {
+                $whereClauses[] = "(i.academic_year_no = 2 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')))";
+            } elseif ($ayResolved['year_no'] === 3) {
+                $whereClauses[] = "(i.academic_year_no = 3 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')))";
+            } else {
+                $whereClauses[] = "s.class_name = ?";
+                $params[] = $ayResolved['class_name'];
+                $types .= "s";
+            }
+        }
+
+        if ($search !== '') {
+            $searchTerm = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+            $whereClauses[] = "(s.name LIKE ? OR s.roll_no LIKE ? OR i.consumer_number LIKE ? OR p.transaction_ref LIKE ? OR p.notes LIKE ?)";
+            $params[] = $searchTerm;
+            $params[] = $searchTerm;
+            $params[] = $searchTerm;
+            $params[] = $searchTerm;
+            $params[] = $searchTerm;
+            $types .= "sssss";
+        }
+
+        $whereSql = implode(" AND ", $whereClauses);
+
+        $sql = "
+            SELECT
+                p.id AS receipt_id,
+                p.amount,
+                COALESCE(p.payment_date, DATE(p.created_at)) AS payment_date,
+                p.created_at AS recorded_at,
+                p.payment_method,
+                p.transaction_ref,
+                p.notes AS payment_notes,
+                p.recorded_by AS cashier_id,
+                COALESCE(u.name, 'System Administrator') AS cashier_name,
+                COALESCE(u.username, '') AS cashier_username,
+                i.id AS invoice_id,
+                i.title AS invoice_title,
+                i.consumer_number,
+                i.challan_sequence_no,
+                i.academic_year_no AS invoice_academic_year_no,
+                CASE
+                  WHEN a.financial_purpose = 'admission' OR fp.plan_type = 'admission' THEN 'Admission fee'
+                  WHEN a.financial_purpose = 'tuition' OR fp.plan_type IN ('tuition', 'monthly', 'scholarship') THEN 'Tuition fee'
+                  WHEN i.charge_scope = 'package' THEN 'Assigned package'
+                  ELSE 'Other invoice'
+                END AS payment_source,
+                inst.challan_serial_pattern,
+                s.id AS student_id,
+                s.name AS student_name,
+                s.roll_no,
+                s.class_name,
+                s.shift,
+                s.technology_id,
+                COALESCE(t.name, d.name, 'N/A') AS program_name,
+                sess.name AS session_name
+            FROM fee_payments p
+            JOIN  fee_invoices i ON p.invoice_id = i.id AND i.institution_id = p.institution_id
+            JOIN  students s ON i.student_id = s.id AND s.institution_id = p.institution_id
+            JOIN  institutions inst ON inst.id = p.institution_id
+            LEFT JOIN users u ON p.recorded_by = u.id AND u.institution_id = p.institution_id
+            LEFT JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
+            LEFT JOIN fee_plans fp ON fp.id = COALESCE(a.fee_plan_id, i.fee_plan_id) AND fp.institution_id = i.institution_id
+            LEFT JOIN academic_sessions sess ON p.session_id = sess.id AND sess.institution_id = p.institution_id
+            LEFT JOIN technologies t ON t.id = s.technology_id AND EXISTS (
+                SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = p.institution_id
+            )
+            LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = p.institution_id
+            WHERE {$whereSql}
+            ORDER BY COALESCE(p.payment_date, DATE(p.created_at)) DESC, p.created_at DESC, p.id DESC
+        ";
+
+        $rows = [];
+        $totalCollected = 0.0;
+        $cashTotal = 0.0;
+        $bankTotal = 0.0;
+        $uniqueStudents = [];
+        $cashierStats = [];
+        $yearStats = [
+            '1st Year' => ['year_label' => '1st Year', 'academic_year_no' => 1, 'count' => 0, 'cash_amount' => 0.0, 'bank_amount' => 0.0, 'total_amount' => 0.0],
+            '2nd Year' => ['year_label' => '2nd Year', 'academic_year_no' => 2, 'count' => 0, 'cash_amount' => 0.0, 'bank_amount' => 0.0, 'total_amount' => 0.0],
+            '3rd Year' => ['year_label' => '3rd Year', 'academic_year_no' => 3, 'count' => 0, 'cash_amount' => 0.0, 'bank_amount' => 0.0, 'total_amount' => 0.0],
+        ];
+
+        $stmt = $conn->prepare($sql);
+        if ($stmt) {
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($r = $res->fetch_assoc()) {
+                $amt = (float)$r['amount'];
+                $r['amount'] = $amt;
+                $totalCollected += $amt;
+
+                $method = strtolower($r['payment_method'] ?? 'cash');
+                if ($method === 'cash') {
+                    $cashTotal += $amt;
+                } else {
+                    $bankTotal += $amt;
+                }
+
+                if (!empty($r['student_id'])) {
+                    $uniqueStudents[$r['student_id']] = true;
+                }
+
+                $cId = (int)($r['cashier_id'] ?? 0);
+                $cName = $r['cashier_name'] ?? 'System Administrator';
+                if (!isset($cashierStats[$cId])) {
+                    $cashierStats[$cId] = [
+                        'cashier_id'   => $cId,
+                        'cashier_name' => $cName,
+                        'count'        => 0,
+                        'cash_amount'  => 0.0,
+                        'bank_amount'  => 0.0,
+                        'total_amount' => 0.0,
+                    ];
+                }
+                $cashierStats[$cId]['count']++;
+                $cashierStats[$cId]['total_amount'] += $amt;
+                if ($method === 'cash') {
+                    $cashierStats[$cId]['cash_amount'] += $amt;
+                } else {
+                    $cashierStats[$cId]['bank_amount'] += $amt;
+                }
+
+                $academicYearNo = null;
+                if (!empty($r['invoice_academic_year_no'])) {
+                    $academicYearNo = (int)$r['invoice_academic_year_no'];
+                } else {
+                    $cn = strtolower((string)($r['class_name'] ?? ''));
+                    if (str_contains($cn, '1st') || str_contains($cn, 'first') || str_contains($cn, 'year 1') || $cn === '1') {
+                        $academicYearNo = 1;
+                    } elseif (str_contains($cn, '2nd') || str_contains($cn, 'second') || str_contains($cn, 'year 2') || $cn === '2') {
+                        $academicYearNo = 2;
+                    } elseif (str_contains($cn, '3rd') || str_contains($cn, 'third') || str_contains($cn, 'year 3') || $cn === '3') {
+                        $academicYearNo = 3;
+                    }
+                }
+                $academicYearLabel = match($academicYearNo) {
+                    1 => '1st Year',
+                    2 => '2nd Year',
+                    3 => '3rd Year',
+                    default => (!empty($r['class_name']) ? $r['class_name'] : 'N/A')
+                };
+                $r['academic_year_no'] = $academicYearNo;
+                $r['academic_year_label'] = $academicYearLabel;
+                $r['challan_number'] = FeePrintService::formatChallanSerial($r, trim((string)($r['challan_serial_pattern'] ?? '')));
+
+                $yKey = in_array($academicYearLabel, ['1st Year', '2nd Year', '3rd Year'], true) ? $academicYearLabel : 'Other';
+                if (!isset($yearStats[$yKey])) {
+                    $yearStats[$yKey] = [
+                        'year_label'        => $yKey,
+                        'academic_year_no'  => $academicYearNo,
+                        'count'             => 0,
+                        'cash_amount'       => 0.0,
+                        'bank_amount'       => 0.0,
+                        'total_amount'      => 0.0,
+                    ];
+                }
+                $yearStats[$yKey]['count']++;
+                $yearStats[$yKey]['total_amount'] += $amt;
+                if ($method === 'cash') {
+                    $yearStats[$yKey]['cash_amount'] += $amt;
+                } else {
+                    $yearStats[$yKey]['bank_amount'] += $amt;
+                }
+
+                $rows[] = $r;
+            }
+            $stmt->close();
+        }
+
+        // Fetch distinct available cashiers for the filter dropdown
+        $availableCashiers = [];
+        $cashierStmt = $conn->prepare("
+            SELECT DISTINCT u.id, u.name, u.username
+            FROM fee_payments p
+            JOIN users u ON p.recorded_by = u.id AND u.institution_id = p.institution_id
+            WHERE p.institution_id = ?
+            ORDER BY u.name ASC
+        ");
+        if ($cashierStmt) {
+            $cashierStmt->bind_param("i", $institutionId);
+            $cashierStmt->execute();
+            $cRes = $cashierStmt->get_result();
+            while ($cr = $cRes->fetch_assoc()) {
+                $availableCashiers[] = [
+                    'id'       => (int)$cr['id'],
+                    'name'     => $cr['name'],
+                    'username' => $cr['username'],
+                ];
+            }
+            $cashierStmt->close();
+        }
+
+        // Fetch available programs / technologies for the filter dropdown
+        $availableTechnologies = [];
+        $techStmt = $conn->prepare("
+            SELECT t.id, t.name, t.dept_id
+            FROM technologies t
+            JOIN departments d ON t.dept_id = d.id AND d.institution_id = ?
+            ORDER BY t.name ASC
+        ");
+        if ($techStmt) {
+            $techStmt->bind_param("i", $institutionId);
+            $techStmt->execute();
+            $tRes = $techStmt->get_result();
+            while ($tr = $tRes->fetch_assoc()) {
+                $availableTechnologies[] = [
+                    'id'   => (int)$tr['id'],
+                    'name' => $tr['name'],
+                ];
+            }
+            $techStmt->close();
+        }
+
+        return [
+            'target_date'            => $targetDate,
+            'is_range'               => (!empty($filters['start_date']) && !empty($filters['end_date']) && $filters['start_date'] !== $filters['end_date']),
+            'total_collected'        => round($totalCollected, 2),
+            'cash_total'             => round($cashTotal, 2),
+            'bank_total'             => round($bankTotal, 2),
+            'transaction_count'      => count($rows),
+            'unique_students'        => count($uniqueStudents),
+            'cashier_breakdown'      => array_values($cashierStats),
+            'available_cashiers'     => $availableCashiers,
+            'year_breakdown'         => array_values(array_filter($yearStats, fn($ys) => $ys['count'] > 0)),
+            'all_year_breakdown'     => array_values($yearStats),
+            'available_technologies' => $availableTechnologies,
+            'rows'                   => $rows,
+            'filters'                => [
+                'date'               => $targetDate,
+                'start_date'         => $filters['start_date'] ?? '',
+                'end_date'           => $filters['end_date'] ?? '',
+                'payment_method'     => $filters['payment_method'] ?? 'all',
+                'cashier_id'         => $filters['cashier_id'] ?? '',
+                'technology_id'      => $technologyId,
+                'shift'              => $shiftFilter,
+                'academic_year'      => $academicYearFilter,
+                'search'             => $search,
+            ]
+        ];
+    }
+
+    /**
+     * FoxPro Finance Reports: Export Daily Cash Collection Register CSV
+     */
+    public static function exportDailyCashCollectionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = ''): void {
+        $report = self::getDailyCashCollectionReport($conn, $institutionId, $sessionId, $filters, $instTz);
+        $dateStr = $report['target_date'];
+        $safe = static function ($value): string {
+            $value = (string)$value;
+            return preg_match('/^[=+\-@\t\r]/', $value) ? "'" . $value : $value;
+        };
+
+        // Resolve institution-configured currency code
+        $currencyCode = 'PKR';
+        if (defined('INST_CURRENCY_CODE') && !empty(INST_CURRENCY_CODE)) {
+            $currencyCode = INST_CURRENCY_CODE;
+        } else {
+            $cStmt = $conn->prepare("SELECT currency_code FROM institutions WHERE id = ?");
+            if ($cStmt) {
+                $cStmt->bind_param("i", $institutionId);
+                $cStmt->execute();
+                $cRes = $cStmt->get_result();
+                if ($cRow = $cRes->fetch_assoc()) {
+                    if (!empty($cRow['currency_code'])) {
+                        $currencyCode = trim($cRow['currency_code']);
+                    }
+                }
+                $cStmt->close();
+            }
+        }
+
+        while (ob_get_level()) {
+            ob_end_clean();
+        }
+
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="daily_cash_register_' . $dateStr . '.csv"');
+        header('Cache-Control: no-store, no-cache');
+        header('Pragma: no-cache');
+
+        $out = fopen('php://output', 'w');
+        fputcsv($out, ['Receipt #', 'Date', 'Time Recorded', 'Challan / Consumer #', 'Student Name', 'Roll No', 'Class / Program', 'Shift', 'Source', 'Payment Method', 'Transaction Ref', 'Payment Remarks', 'Cashier / Operator', 'Amount (' . $currencyCode . ')']);
+
+        foreach ($report['rows'] as $r) {
+            $recTime = !empty($r['recorded_at']) ? date('h:i A', strtotime($r['recorded_at'])) : '';
+            fputcsv($out, [
+                $r['receipt_id'],
+                $r['payment_date'],
+                $recTime,
+                $safe($r['consumer_number'] ?? ('INV-' . $r['invoice_id'])),
+                $safe($r['student_name']),
+                $safe($r['roll_no']),
+                $safe(trim(($r['program_name'] !== 'N/A' ? $r['program_name'] . ' - ' : '') . ($r['academic_year_label'] ?? $r['class_name'] ?? ''))),
+                $safe($r['shift'] ?? ''),
+                $safe($r['payment_source'] ?? 'Other invoice'),
+                $safe(ucfirst($r['payment_method'] ?? 'cash')),
+                $safe($r['transaction_ref'] ?? ''),
+                $safe($r['payment_notes'] ?? ''),
+                $safe($r['cashier_name'] ?? 'System Administrator'),
+                number_format($r['amount'], 2, '.', '')
+            ]);
+        }
+
+        // Summary rows keep the same 14-column shape as the payment register.
+        fputcsv($out, []);
+        fputcsv($out, ['SUMMARY', '', '', '', '', '', '', '', '', '', '', '', 'Cash Total (' . $currencyCode . ')', number_format($report['cash_total'], 2, '.', '')]);
+        fputcsv($out, ['Total Transactions: ' . count($report['rows']), '', '', '', '', '', '', '', '', '', '', '', 'Bank Total (' . $currencyCode . ')', number_format($report['bank_total'], 2, '.', '')]);
+        fputcsv($out, ['Unique Students: ' . (int)$report['unique_students'], '', '', '', '', '', '', '', '', '', '', '', 'Grand Total (' . $currencyCode . ')', number_format($report['total_collected'], 2, '.', '')]);
+
+        fclose($out);
+        exit;
+    }
+
+    /**
+     * FoxPro Legacy Parity: Dedicated Concession / Freeship Tier Register
+     *
+     * Reverse-engineered from FoxPro exemption.scx, exemption1.frx, fee.dbf, and addmition.dbf.
+     * Features:
+     * 1. 100% itemized discount authority: uses stored `fee_invoice_items.discount_amount` directly
+     *    and marks non-itemized invoices as `Approximate (Legacy Header Fallback)` to prevent double-counting.
+     * 2. Institution-configurable concession categorization (Full Freeship, Half Concession, Quarter Concession,
+     *    Re-Admission, Sibling, Staff Child, Custom/Other) without hardcoded JPI policy.
+     * 3. Calculates exact Gross Billed, Discount Granted, Net Payable, Paid Amount, and Balance.
+     * 4. Multi-tenant isolation by institution_id on all operations.
+     * 5. Filters: session_id, technology_id, shift, academic_year (1, 2, 3), concession_category, status, search.
+     *
+     * @param mysqli $conn
+     * @param int $institutionId
+     * @param int|null $sessionId
+     * @param array $filters
+     * @param string $instTz
+     * @return array
+     */
+    public static function getConcessionReport(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi'): array {
+        try {
+            $now = new DateTimeImmutable('now', new DateTimeZone($instTz));
+        } catch (Exception $e) {
+            $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi'));
+        }
+
+        $todayDate = $now->format('Y-m-d');
+        $technologyId = max(0, (int)($filters['technology_id'] ?? 0));
+        $requestedShift = $filters['shift'] ?? 'all';
+        $shift = in_array($requestedShift, ['all', 'Morning', 'Evening', 'Weekend'], true) ? $requestedShift : 'all';
+        $academicYearFilter = (string)($filters['academic_year'] ?? 'all');
+        $categoryFilter = strtolower(trim((string)($filters['concession_category'] ?? ($filters['category'] ?? 'all'))));
+        $statusFilter = strtolower(trim((string)($filters['status'] ?? 'all')));
+        $search = substr(trim((string)($filters['search'] ?? '')), 0, 100);
+        $rowLimit = isset($filters['limit']) ? max(1, min(20000, (int)$filters['limit'])) : 1000;
+        // Tier and status are derived from item allocations, so scan before applying the display cap.
+        $scanLimit = 20000;
+
+        // Fetch active concession policies configured for this tenant
+        $policies = [];
+        $pStmt = $conn->prepare("SELECT id, fee_plan_id, name, discount_type, discount_value, reason FROM fee_concession_policies WHERE institution_id = ? AND is_active = 1");
+        if ($pStmt) {
+            $pStmt->bind_param("i", $institutionId);
+            $pStmt->execute();
+            $pRes = $pStmt->get_result();
+            while ($pRow = $pRes->fetch_assoc()) {
+                $policies[(int)$pRow['fee_plan_id']] = $pRow;
+            }
+            $pStmt->close();
+        }
+
+        // Available technologies for filtering
+        $availableTechnologies = [];
+        $techStmt = $conn->prepare("
+            SELECT DISTINCT t.id, t.name, t.code, d.name as department_name
+            FROM technologies t
+            JOIN departments d ON t.dept_id = d.id AND d.institution_id = ?
+            ORDER BY t.name ASC
+        ");
+        if ($techStmt) {
+            $techStmt->bind_param("i", $institutionId);
+            $techStmt->execute();
+            $techRes = $techStmt->get_result();
+            while ($tRow = $techRes->fetch_assoc()) {
+                $availableTechnologies[] = $tRow;
+            }
+            $techStmt->close();
+        }
+
+        // Build main concession query
+        $whereClauses = [
+            "i.institution_id = ?",
+            "(i.discount_amount > 0 OR (it_agg.item_discount IS NOT NULL AND it_agg.item_discount > 0) OR fp.plan_type = 'scholarship')"
+        ];
+        $params = [$institutionId, $institutionId];
+        $types = "ii";
+
+        if ($sessionId !== null && $sessionId > 0) {
+            $whereClauses[] = "i.session_id = ?";
+            $params[] = $sessionId;
+            $types .= "i";
+        }
+
+        if ($technologyId > 0) {
+            $whereClauses[] = "s.technology_id = ?";
+            $params[] = $technologyId;
+            $types .= "i";
+        }
+
+        if ($shift !== 'all') {
+            $whereClauses[] = "s.shift = ?";
+            $params[] = $shift;
+            $types .= "s";
+        }
+
+        $ayResolved = self::resolveClassYearFilter($academicYearFilter);
+        if ($ayResolved['is_filtered']) {
+            if ($ayResolved['year_no'] === 1) {
+                $whereClauses[] = "(i.academic_year_no = 1 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%1st%' OR s.class_name LIKE '%first%' OR s.class_name LIKE '%Year 1%' OR s.class_name = '1')))";
+            } elseif ($ayResolved['year_no'] === 2) {
+                $whereClauses[] = "(i.academic_year_no = 2 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%2nd%' OR s.class_name LIKE '%second%' OR s.class_name LIKE '%Year 2%' OR s.class_name = '2')))";
+            } elseif ($ayResolved['year_no'] === 3) {
+                $whereClauses[] = "(i.academic_year_no = 3 OR (i.academic_year_no IS NULL AND (s.class_name LIKE '%3rd%' OR s.class_name LIKE '%third%' OR s.class_name LIKE '%Year 3%' OR s.class_name = '3')))";
+            } else {
+                $whereClauses[] = "s.class_name = ?";
+                $params[] = $ayResolved['class_name'];
+                $types .= "s";
+            }
+        }
+
+        if ($search !== '') {
+            $searchTerm = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+            $whereClauses[] = "(s.name LIKE ? OR s.roll_no LIKE ? OR i.consumer_number LIKE ? OR i.title LIKE ? OR i.discount_reason LIKE ?)";
+            $params[] = $searchTerm;
+            $params[] = $searchTerm;
+            $params[] = $searchTerm;
+            $params[] = $searchTerm;
+            $params[] = $searchTerm;
+            $types .= "sssss";
+        }
+
+        $whereSql = implode(" AND ", $whereClauses);
+
+        $sql = "
+            SELECT
+                i.id AS invoice_id,
+                i.institution_id,
+                i.session_id,
+                i.student_id,
+                i.fee_plan_id,
+                i.title AS invoice_title,
+                i.due_date,
+                i.total_amount AS invoice_total_amount,
+                i.discount_amount AS invoice_discount_amount,
+                i.discount_reason,
+                i.paid_amount AS invoice_paid_amount,
+                i.status AS invoice_status,
+                i.consumer_number,
+                i.challan_sequence_no,
+                i.academic_year_no,
+                i.created_at,
+                fp.plan_type,
+                fp.short_code AS plan_short_code,
+                fp.name AS plan_name,
+                s.name AS student_name,
+                s.roll_no AS student_roll_no,
+                s.father_name,
+                s.class_name,
+                s.shift,
+                s.technology_id,
+                t.name AS technology_name,
+                t.code AS technology_code,
+                d.name AS department_name,
+                sess.session_name,
+                fe.id AS exemption_id,
+                fe.reason AS exemption_reason,
+                fe.authority_reference AS exemption_reference,
+                fe.external_reference AS exemption_external_reference,
+                fe.approved_at AS exemption_approved_at,
+                approver.name AS exemption_approved_by,
+                it_agg.item_count,
+                it_agg.item_gross,
+                it_agg.item_discount,
+                it_agg.item_paid,
+                it_agg.fee_heads_list
+            FROM fee_invoices i
+            INNER JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
+            LEFT JOIN fee_plans fp ON fp.id = i.fee_plan_id AND fp.institution_id = i.institution_id
+            LEFT JOIN academic_sessions sess ON i.session_id = sess.id AND sess.institution_id = i.institution_id
+            LEFT JOIN technologies t ON t.id = s.technology_id AND EXISTS (
+                SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = i.institution_id
+            )
+            LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = i.institution_id
+            LEFT JOIN fee_exemptions fe ON fe.institution_id = i.institution_id
+                AND fe.student_id = i.student_id AND fe.session_id = i.session_id AND fe.status = 'approved'
+            LEFT JOIN users approver ON approver.id = fe.approved_by_user_id AND approver.institution_id = fe.institution_id
+            LEFT JOIN (
+                SELECT
+                    invoice_id,
+                    COUNT(*) AS item_count,
+                    SUM(amount) AS item_gross,
+                    SUM(discount_amount) AS item_discount,
+                    SUM(paid_amount) AS item_paid,
+                    GROUP_CONCAT(CONCAT(fee_head_title, ' (Rs.', amount, ')') SEPARATOR ', ') AS fee_heads_list
+                FROM fee_invoice_items
+                WHERE institution_id = ?
+                GROUP BY invoice_id
+            ) it_agg ON i.id = it_agg.invoice_id
+            WHERE {$whereSql}
+            ORDER BY i.created_at DESC, i.id DESC
+            LIMIT ?
+        ";
+
+        $params[] = $scanLimit;
+        $types .= "i";
+
+        $stmt = $conn->prepare($sql);
+        if (!$stmt) {
+            error_log("FeeReportService::getConcessionReport query preparation failed: " . $conn->error);
+            return [
+                'status'                 => 'error',
+                'message'                => 'Failed to prepare concession report query.',
+                'total_students'         => 0,
+                'total_invoices'         => 0,
+                'total_gross'            => 0.0,
+                'total_discount'         => 0.0,
+                'total_net_payable'      => 0.0,
+                'total_paid'             => 0.0,
+                'total_balance'          => 0.0,
+                'tier_breakdown'         => [],
+                'year_breakdown'         => [],
+                'available_technologies' => $availableTechnologies,
+                'available_categories'   => [],
+                'rows'                   => [],
+                'historical_concessions' => [],
+                'filters'                => $filters
+            ];
+        }
+
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $res = $stmt->get_result();
+
+        $rows = [];
+        $uniqueStudents = [];
+        $totalGross = 0.0;
+        $totalDiscount = 0.0;
+        $totalNetPayable = 0.0;
+        $totalPaid = 0.0;
+        $totalBalance = 0.0;
+        $matchedInvoiceCount = 0;
+
+        $tierStats = [
+            'exempted'   => ['key' => 'exempted', 'label' => 'Authority Exempted (100%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'success'],
+            'full'        => ['key' => 'full', 'label' => 'Full Concession (75%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'danger'],
+            'half'        => ['key' => 'half', 'label' => 'Half Concession (50%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'warning'],
+            'quarter'     => ['key' => 'quarter', 'label' => 'Quarter Concession (25%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'info'],
+            'readmission' => ['key' => 'readmission', 'label' => 'Re-Admission Concession', 'count' => 0, 'discount' => 0.0, 'badge' => 'secondary'],
+            'sibling'     => ['key' => 'sibling', 'label' => 'Sibling Concession', 'count' => 0, 'discount' => 0.0, 'badge' => 'success'],
+            'staff'       => ['key' => 'staff', 'label' => 'Staff Child Concession', 'count' => 0, 'discount' => 0.0, 'badge' => 'primary'],
+            'other'       => ['key' => 'other', 'label' => 'Custom / Other Concession', 'count' => 0, 'discount' => 0.0, 'badge' => 'dark'],
+        ];
+
+        $yearStats = [
+            1 => ['year' => 1, 'label' => '1st Year', 'count' => 0, 'discount' => 0.0, 'gross' => 0.0, 'paid' => 0.0, 'balance' => 0.0],
+            2 => ['year' => 2, 'label' => '2nd Year', 'count' => 0, 'discount' => 0.0, 'gross' => 0.0, 'paid' => 0.0, 'balance' => 0.0],
+            3 => ['year' => 3, 'label' => '3rd Year', 'count' => 0, 'discount' => 0.0, 'gross' => 0.0, 'paid' => 0.0, 'balance' => 0.0],
+        ];
+
+        $availableCategories = [
+            ['key' => 'all', 'label' => 'All Categories'],
+            ['key' => 'exempted', 'label' => 'Authority Exempted (100%)'],
+            ['key' => 'full', 'label' => 'Full Concession (75%)'],
+            ['key' => 'half', 'label' => 'Half Concession (50%)'],
+            ['key' => 'quarter', 'label' => 'Quarter Concession (25%)'],
+            ['key' => 'readmission', 'label' => 'Re-Admission'],
+            ['key' => 'sibling', 'label' => 'Sibling Concession'],
+            ['key' => 'staff', 'label' => 'Staff Child'],
+            ['key' => 'other', 'label' => 'Custom / Other'],
+        ];
+
+        while ($r = $res->fetch_assoc()) {
+            $itemCount = (int)($r['item_count'] ?? 0);
+            $itemGross = (float)($r['item_gross'] ?? 0.0);
+            $itemDiscount = (float)($r['item_discount'] ?? 0.0);
+            $itemPaid = (float)($r['item_paid'] ?? 0.0);
+            $invTotal = (float)$r['invoice_total_amount'];
+            $invDiscount = (float)$r['invoice_discount_amount'];
+            $invPaid = (float)$r['invoice_paid_amount'];
+
+            // Evaluate authority and values
+            $isScholarshipPlan = (($r['plan_type'] ?? '') === 'scholarship');
+
+            if ($isScholarshipPlan) {
+                $discount = 0.0;
+                $gross = $itemGross > 0 ? $itemGross : $invTotal;
+                $netPayable = $invTotal;
+                $paid = $itemPaid > 0 ? $itemPaid : $invPaid;
+                $balance = max(0.0, $netPayable - $paid);
+                $authority = 'scholarship_package';
+                $isApproximate = false;
+                $authorityLabel = 'Scholarship Package';
+                $authorityBadge = 'primary';
+            } elseif ($itemCount > 0 && $itemDiscount > 0) {
+                // Itemized discount authority: stored line-item discounts take precedence
+                $discount = $itemDiscount;
+                $gross = $itemGross;
+                $netPayable = max(0.0, $gross - $discount);
+                $paid = $itemPaid;
+                $balance = max(0.0, $netPayable - $paid);
+                $authority = 'stored_item';
+                $isApproximate = false;
+                $authorityLabel = 'Stored Item Allocation';
+                $authorityBadge = 'success';
+            } elseif ($itemCount > 0 && $itemDiscount == 0 && $invDiscount > 0) {
+                // Header discount on itemized invoice
+                $discount = $invDiscount;
+                $gross = $itemGross;
+                $netPayable = max(0.0, $gross - $discount);
+                $paid = $itemPaid > 0 ? $itemPaid : $invPaid;
+                $balance = max(0.0, $netPayable - $paid);
+                $authority = 'header_fallback';
+                $isApproximate = true;
+                $authorityLabel = 'Approximate (Header Fallback)';
+                $authorityBadge = 'warning';
+            } else {
+                // Legacy non-itemized invoice: total_amount in invoice header is net payable
+                $discount = $invDiscount;
+                $gross = $invTotal + $discount;
+                $netPayable = $invTotal;
+                $paid = $invPaid;
+                $balance = max(0.0, $netPayable - $paid);
+                $authority = 'legacy_fallback';
+                $isApproximate = true;
+                $authorityLabel = 'Approximate (Legacy Fallback)';
+                $authorityBadge = 'secondary';
+            }
+
+            // Derive Academic Year
+            $yearNo = !empty($r['academic_year_no']) ? (int)$r['academic_year_no'] : null;
+            if (!$yearNo) {
+                $cn = strtolower($r['class_name'] ?? '');
+                if (str_contains($cn, '1st') || str_contains($cn, 'first') || str_contains($cn, 'year 1') || $cn === '1') {
+                    $yearNo = 1;
+                } elseif (str_contains($cn, '2nd') || str_contains($cn, 'second') || str_contains($cn, 'year 2') || $cn === '2') {
+                    $yearNo = 2;
+                } elseif (str_contains($cn, '3rd') || str_contains($cn, 'third') || str_contains($cn, 'year 3') || $cn === '3') {
+                    $yearNo = 3;
+                } else {
+                    $yearNo = 1;
+                }
+            }
+
+            // Tier Categorization
+            $ratio = $gross > 0 ? round($discount / $gross, 4) : 0.0;
+            $linkedPolicy = $policies[(int)$r['fee_plan_id']] ?? null;
+            $combinedText = strtolower(trim(($r['discount_reason'] ?? '') . ' ' . ($r['invoice_title'] ?? '') . ' ' . ($r['plan_name'] ?? '') . ' ' . ($r['plan_short_code'] ?? '') . ' ' . ($linkedPolicy['name'] ?? '') . ' ' . ($linkedPolicy['reason'] ?? '')));
+
+            if (!empty($r['exemption_id'])) {
+                $tierKey = 'exempted';
+                $tierLabel = 'Authority Exempted (100%)';
+                $tierBadge = 'success';
+                $authority = 'approved_exemption';
+                $authorityLabel = trim((string)($r['exemption_approved_by'] ?? 'Authorized approver'));
+                $authorityBadge = 'success';
+                $isApproximate = false;
+            } elseif ($isScholarshipPlan && str_contains($combinedText, 'ff')) {
+                $tierKey = 'full';
+                $tierLabel = 'Full Freeship';
+                $tierBadge = 'danger';
+            } elseif ($isScholarshipPlan && str_contains($combinedText, 'hf')) {
+                $tierKey = 'half';
+                $tierLabel = 'Half Freeship';
+                $tierBadge = 'warning';
+            } elseif ($isScholarshipPlan && str_contains($combinedText, 'qf')) {
+                $tierKey = 'quarter';
+                $tierLabel = 'Quarter Freeship';
+                $tierBadge = 'info';
+            } elseif (str_contains($combinedText, 'sibling')) {
+                $tierKey = 'sibling';
+                $tierLabel = 'Sibling Concession';
+                $tierBadge = 'success';
+            } elseif (str_contains($combinedText, 'staff')) {
+                $tierKey = 'staff';
+                $tierLabel = 'Staff Child Concession';
+                $tierBadge = 'primary';
+            } elseif (str_contains($combinedText, 're-adm') || str_contains($combinedText, 'readmission') || str_contains($combinedText, 're admission')) {
+                $tierKey = 'readmission';
+                $tierLabel = 'Re-Admission Concession';
+                $tierBadge = 'secondary';
+            } elseif (($ratio >= 0.70 && $ratio <= 0.80) || $ratio >= 0.99 || str_contains($combinedText, 'full') || str_contains($combinedText, '75%') || str_contains($combinedText, '100%')) {
+                $tierKey = 'full';
+                $tierLabel = 'Full Concession (75%)';
+                $tierBadge = 'danger';
+            } elseif (($ratio >= 0.45 && $ratio <= 0.55) || str_contains($combinedText, 'half') || str_contains($combinedText, '50%')) {
+                $tierKey = 'half';
+                $tierLabel = 'Half Concession (50%)';
+                $tierBadge = 'warning';
+            } elseif (($ratio >= 0.20 && $ratio <= 0.30) || str_contains($combinedText, 'quarter') || str_contains($combinedText, '25%')) {
+                $tierKey = 'quarter';
+                $tierLabel = 'Quarter Concession (25%)';
+                $tierBadge = 'info';
+            } else {
+                $tierKey = 'other';
+                if (!empty($r['discount_reason'])) {
+                    $tierLabel = $r['discount_reason'];
+                } elseif ($linkedPolicy) {
+                    $tierLabel = $linkedPolicy['name'];
+                } else {
+                    $tierLabel = 'Custom (' . round($ratio * 100, 1) . '%)';
+                }
+                $tierBadge = 'dark';
+            }
+
+            // Category filter check
+            if ($categoryFilter !== 'all' && $tierKey !== $categoryFilter) {
+                continue;
+            }
+
+            // Status derivation
+            if (!empty($r['exemption_id'])) {
+                $derivedStatus = 'exempted';
+                $statusBadge = 'success';
+            } elseif ($balance <= 0.0) {
+                $derivedStatus = 'paid';
+                $statusBadge = 'success';
+            } elseif ($paid > 0.0) {
+                $derivedStatus = 'partial';
+                $statusBadge = 'warning';
+            } else {
+                $dueDate = $r['due_date'] ?? $todayDate;
+                if ($dueDate < $todayDate) {
+                    $derivedStatus = 'overdue';
+                    $statusBadge = 'danger';
+                } else {
+                    $derivedStatus = 'unpaid';
+                    $statusBadge = 'secondary';
+                }
+            }
+
+            // Status filter check
+            if ($statusFilter !== 'all' && $derivedStatus !== $statusFilter) {
+                continue;
+            }
+
+            $uniqueStudents[(int)$r['student_id']] = true;
+            $matchedInvoiceCount++;
+            $totalGross += $gross;
+            $totalDiscount += $discount;
+            $totalNetPayable += $netPayable;
+            $totalPaid += $paid;
+            $totalBalance += $balance;
+
+            if (isset($tierStats[$tierKey])) {
+                $tierStats[$tierKey]['count']++;
+                $tierStats[$tierKey]['discount'] += $discount;
+            } else {
+                $tierStats['other']['count']++;
+                $tierStats['other']['discount'] += $discount;
+            }
+
+            if (isset($yearStats[$yearNo])) {
+                $yearStats[$yearNo]['count']++;
+                $yearStats[$yearNo]['discount'] += $discount;
+                $yearStats[$yearNo]['gross'] += $gross;
+                $yearStats[$yearNo]['paid'] += $paid;
+                $yearStats[$yearNo]['balance'] += $balance;
+            }
+
+            if (count($rows) >= $rowLimit) {
+                continue;
+            }
+
+            $rows[] = [
+                'invoice_id'         => (int)$r['invoice_id'],
+                'student_id'         => (int)$r['student_id'],
+                'student_name'       => $r['student_name'] ?? 'N/A',
+                'student_roll_no'    => $r['student_roll_no'] ?? 'N/A',
+                'father_name'        => $r['father_name'] ?? '',
+                'class_name'         => $r['class_name'] ?? '',
+                'academic_year_no'   => $yearNo,
+                'academic_year_label'=> $yearNo . ($yearNo === 1 ? 'st Year' : ($yearNo === 2 ? 'nd Year' : 'rd Year')),
+                'shift'              => $r['shift'] ?? 'Morning',
+                'technology_id'      => (int)($r['technology_id'] ?? 0),
+                'program_name'       => $r['technology_name'] ?? ($r['department_name'] ?? 'N/A'),
+                'technology_code'    => $r['technology_code'] ?? '',
+                'session_name'       => $r['session_name'] ?? '',
+                'consumer_number'    => $r['consumer_number'] ?? ('INV-' . $r['invoice_id']),
+                'invoice_title'      => $r['invoice_title'] ?? '',
+                'due_date'           => $r['due_date'] ?? '',
+                'created_at'         => $r['created_at'] ?? '',
+                'gross_amount'       => $gross,
+                'discount_amount'    => $discount,
+                'discount_ratio'     => $ratio,
+                'discount_reason'    => $r['discount_reason'] ?? '',
+                'net_payable'        => $netPayable,
+                'paid_amount'        => $paid,
+                'balance'            => $balance,
+                'status'             => $derivedStatus,
+                'status_badge'       => $statusBadge,
+                'tier_key'           => $tierKey,
+                'tier_label'         => $tierLabel,
+                'tier_badge'         => $tierBadge,
+                'authority'          => $authority,
+                'authority_label'    => $authorityLabel,
+                'authority_badge'    => $authorityBadge,
+                'is_approximate'     => $isApproximate,
+                'fee_heads_list'     => $r['fee_heads_list'] ?? '',
+                'exemption_reference'=> $r['exemption_reference'] ?? '',
+                'exemption_external_reference' => $r['exemption_external_reference'] ?? '',
+                'exemption_reason'   => $r['exemption_reason'] ?? '',
+                'exemption_approved_by' => $r['exemption_approved_by'] ?? '',
+                'exemption_approved_at' => $r['exemption_approved_at'] ?? '',
+            ];
+        }
+        $stmt->close();
+
+        // Historical FoxPro Concessions (Retained Credits)
+        $historicalConcessions = [];
+        $histStmt = $conn->prepare("
+            SELECT
+                y.id, y.student_id, y.academic_year_no, y.annual_ceiling,
+                y.recorded_paid AS recorded_total,
+                y.retained_credit,
+                y.balance_amount AS formula_balance,
+                'fee.dbf' AS source_file,
+                s.name as student_name, s.roll_no as student_roll_no, s.class_name, s.shift
+            FROM fee_legacy_year_balances y
+            JOIN students s ON y.student_id = s.id AND s.institution_id = y.institution_id
+            WHERE y.institution_id = ? AND y.retained_credit > 0
+            ORDER BY y.academic_year_no ASC, s.roll_no ASC
+            LIMIT 100
+        ");
+        if ($histStmt) {
+            $histStmt->bind_param("i", $institutionId);
+            $histStmt->execute();
+            $hRes = $histStmt->get_result();
+            while ($hRow = $hRes->fetch_assoc()) {
+                $historicalConcessions[] = $hRow;
+            }
+            $histStmt->close();
+        }
+
+        return [
+            'status'                 => 'success',
+            'total_students'         => count($uniqueStudents),
+            'total_invoices'         => $matchedInvoiceCount,
+            'total_gross'            => $totalGross,
+            'total_discount'         => $totalDiscount,
+            'total_net_payable'      => $totalNetPayable,
+            'total_paid'             => $totalPaid,
+            'total_balance'          => $totalBalance,
+            'tier_breakdown'         => array_values($tierStats),
+            'year_breakdown'         => array_values($yearStats),
+            'available_technologies' => $availableTechnologies,
+            'available_categories'   => $availableCategories,
+            'rows'                   => $rows,
+            'rows_truncated'         => $matchedInvoiceCount > count($rows),
+            'historical_concessions' => $historicalConcessions,
+            'filters'                => [
+                'session_id'          => $sessionId,
+                'technology_id'       => $technologyId,
+                'shift'               => $shift,
+                'academic_year'       => $academicYearFilter,
+                'concession_category' => $categoryFilter,
+                'status'              => $statusFilter,
+                'search'              => $search,
+            ]
+        ];
+    }
+
+    /**
+     * FoxPro Legacy Parity: Export Concession / Freeship Register CSV
+     * RFC-4180 CSV export with defense-in-depth formula-injection protection.
+     */
+    public static function exportConcessionCsv(mysqli $conn, int $institutionId, ?int $sessionId = null, array $filters = [], string $instTz = 'Asia/Karachi', string $institutionName = 'Institution'): void {
+        $filters['limit'] = 20000;
+        $report = self::getConcessionReport($conn, $institutionId, $sessionId, $filters, $instTz);
+        $dateStr = date('Y-m-d');
+
+        $currencyCode = 'PKR';
+        if (defined('INST_CURRENCY_CODE') && !empty(INST_CURRENCY_CODE)) {
+            $currencyCode = INST_CURRENCY_CODE;
+        }
+
+        while (ob_get_level()) {
+            ob_end_clean();
+        }
+
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="concession_register_' . $dateStr . '.csv"');
+        header('Cache-Control: no-store, no-cache');
+        header('Pragma: no-cache');
+
+        $out = fopen('php://output', 'w');
+
+        // CSV Formula escaping helper
+        $sanitize = function($val): string {
+            $str = (string)$val;
+            if (preg_match('/^[=\+\-\@\t\r]/', $str)) {
+                $str = "'" . $str;
+            }
+            return $str;
+        };
+
+        // Header block
+        fputcsv($out, ['CONCESSION / FREESHIP REGISTER & AUDIT REPORT']);
+        fputcsv($out, ['Institution', $sanitize($institutionName)]);
+        fputcsv($out, ['Generated At', date('Y-m-d H:i:s') . ' (' . $instTz . ')']);
+        fputcsv($out, ['Total Students on Concession', $report['total_students']]);
+        fputcsv($out, ['Total Gross Charges (' . $currencyCode . ')', number_format($report['total_gross'], 2, '.', '')]);
+        fputcsv($out, ['Total Concessions Granted (' . $currencyCode . ')', number_format($report['total_discount'], 2, '.', '')]);
+        fputcsv($out, ['Total Net Payable (' . $currencyCode . ')', number_format($report['total_net_payable'], 2, '.', '')]);
+        fputcsv($out, ['Total Collected (' . $currencyCode . ')', number_format($report['total_paid'], 2, '.', '')]);
+        fputcsv($out, ['Outstanding Balance (' . $currencyCode . ')', number_format($report['total_balance'], 2, '.', '')]);
+        fputcsv($out, []); // Blank line
+
+        // Data table header
+        fputcsv($out, [
+            'S.No.',
+            'Roll No',
+            'Student Name',
+            'Father Name',
+            'Program / Technology',
+            'Shift',
+            'Academic Year',
+            'Challan / Consumer #',
+            'Invoice Title',
+            'Concession Tier',
+            'Discount Reason',
+            'Allocation Authority',
+            'Exemption Request No.',
+            'External Office Order',
+            'Approved By',
+            'Approved At',
+            'Gross Billed (' . $currencyCode . ')',
+            'Discount Granted (' . $currencyCode . ')',
+            'Net Payable (' . $currencyCode . ')',
+            'Paid Amount (' . $currencyCode . ')',
+            'Outstanding Balance (' . $currencyCode . ')',
+            'Status'
+        ]);
+
+        $sno = 1;
+        foreach ($report['rows'] as $r) {
+            fputcsv($out, [
+                $sno++,
+                $sanitize($r['student_roll_no']),
+                $sanitize($r['student_name']),
+                $sanitize($r['father_name']),
+                $sanitize($r['program_name']),
+                $sanitize($r['shift']),
+                $sanitize($r['academic_year_label']),
+                $sanitize($r['consumer_number']),
+                $sanitize($r['invoice_title']),
+                $sanitize($r['tier_label']),
+                $sanitize($r['discount_reason']),
+                $sanitize($r['authority_label']),
+                $sanitize($r['exemption_reference'] ?? ''),
+                $sanitize($r['exemption_external_reference'] ?? ''),
+                $sanitize($r['exemption_approved_by'] ?? ''),
+                $sanitize($r['exemption_approved_at'] ?? ''),
+                number_format($r['gross_amount'], 2, '.', ''),
+                number_format($r['discount_amount'], 2, '.', ''),
+                number_format($r['net_payable'], 2, '.', ''),
+                number_format($r['paid_amount'], 2, '.', ''),
+                number_format($r['balance'], 2, '.', ''),
+                strtoupper($r['status'])
+            ]);
+        }
+
+        // Summary footer
+        fputcsv($out, []);
+        fputcsv($out, [
+            'TOTALS',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            number_format($report['total_gross'], 2, '.', ''),
+            number_format($report['total_discount'], 2, '.', ''),
+            number_format($report['total_net_payable'], 2, '.', ''),
+            number_format($report['total_paid'], 2, '.', ''),
+            number_format($report['total_balance'], 2, '.', ''),
+            ''
+        ]);
+
+        fclose($out);
+        exit;
+    }
+
+    /**
+     * Parse raw academic year / class filter input into structured representation.
+     * Supports:
+     * - 'all' or empty: unfiltered
+     * - '1', '2', '3' or '1st Year', '2nd Year', '3rd Year', 'Year 1': numeric year mapping
+     * - Any configured custom class name (e.g. 'Class 10', 'BSCS'): direct class_name mapping
+     *
+     * @param string $rawFilter
+     * @return array ['is_filtered' => bool, 'year_no' => ?int, 'class_name' => ?string]
+     */
+    public static function resolveClassYearFilter(string $rawFilter): array
+    {
+        $raw = trim($rawFilter);
+        if ($raw === '' || strtolower($raw) === 'all') {
+            return ['is_filtered' => false, 'year_no' => null, 'class_name' => null];
+        }
+
+        $yearNo = null;
+        if (in_array($raw, ['1', '2', '3'], true)) {
+            $yearNo = (int)$raw;
+        } elseif (preg_match('/^(?:year\s*([123])|([123])(?:st|nd|rd)?\s*year|([123]))$/i', $raw, $m)) {
+            $yearNo = (int)($m[1] ?: ($m[2] ?: $m[3]));
+        }
+
+        return [
+            'is_filtered' => true,
+            'year_no'     => $yearNo,
+            'class_name'  => $raw,
+        ];
+    }
+
+    /**
+     * Centralized academic class / year options for Finance & Fee Reports.
+     *
+     * Priority:
+     * 1. Configured active classes from `academic_classes` and `academic_class_sections`
+     * 2. Active student classes from `students` scoped to institution & session
+     * 3. Standard academic year fallback ('1st Year', '2nd Year', '3rd Year') if no classes exist.
+     *
+     * @param mysqli $conn
+     * @param int $institutionId
+     * @param int|null $sessionId
+     * @return array Array of items: ['value' => string, 'label' => string, 'year_no' => ?int]
+     */
+    public static function getClassYearOptions(mysqli $conn, int $institutionId, ?int $sessionId = null): array
+    {
+        $rawClasses = [];
+
+        // 1. Configured classes from academic_classes & academic_class_sections
+        $stmt = $conn->prepare("
+            SELECT DISTINCT class_name FROM (
+                SELECT class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+                UNION
+                SELECT class_name FROM academic_class_sections WHERE institution_id = ? AND is_active = 1 AND class_name != '' AND class_name IS NOT NULL
+            ) AS configured_classes ORDER BY class_name ASC
+        ");
+        if ($stmt) {
+            $stmt->bind_param("ii", $institutionId, $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $name = trim((string)($row['class_name'] ?? ''));
+                if ($name !== '') {
+                    $rawClasses[] = $name;
+                }
+            }
+            $stmt->close();
+        }
+
+        // 2. If no configured classes found, check active students in institution / session
+        if (empty($rawClasses)) {
+            $sSql = "SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name != '' AND class_name IS NOT NULL";
+            $sParams = [$institutionId];
+            $sTypes = "i";
+            if ($sessionId !== null && $sessionId > 0) {
+                $sSql .= " AND session_id = ?";
+                $sParams[] = $sessionId;
+                $sTypes .= "i";
+            }
+            $sSql .= " ORDER BY class_name ASC";
+            $sStmt = $conn->prepare($sSql);
+            if ($sStmt) {
+                $sStmt->bind_param($sTypes, ...$sParams);
+                $sStmt->execute();
+                $sRes = $sStmt->get_result();
+                while ($sRow = $sRes->fetch_assoc()) {
+                    $name = trim((string)($sRow['class_name'] ?? ''));
+                    if ($name !== '') {
+                        $rawClasses[] = $name;
+                    }
+                }
+                $sStmt->close();
+            }
+        }
+
+        // 3. Fallback: Standard 3-year academic baseline if still empty
+        if (empty($rawClasses)) {
+            $rawClasses = ['1st Year', '2nd Year', '3rd Year'];
+        }
+
+        $rawClasses = array_values(array_unique($rawClasses));
+        natsort($rawClasses);
+
+        $options = [];
+        foreach ($rawClasses as $cls) {
+            $yearNo = null;
+            if (in_array($cls, ['1', '2', '3'], true)) {
+                $yearNo = (int)$cls;
+            } elseif (preg_match('/^(?:year\s*([123])|([123])(?:st|nd|rd)?\s*year|([123]))$/i', $cls, $m)) {
+                $yearNo = (int)($m[1] ?: ($m[2] ?: $m[3]));
+            }
+            $options[] = [
+                'value'   => $cls,
+                'label'   => $cls,
+                'year_no' => $yearNo,
+            ];
+        }
+
+        return $options;
+    }
+
+    /**
+     * Retrieve academic sessions for report filter header
+     */
+    public static function getAcademicSessions(mysqli $conn, int $institutionId): array {
+        $sessions = [];
+        $stmt = $conn->prepare("SELECT id, name, session_name, is_active, start_date, end_date FROM academic_sessions WHERE institution_id = ? ORDER BY start_date DESC, id DESC");
+        if ($stmt) {
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $sessions[] = [
+                    'id'         => (int)$row['id'],
+                    'name'       => !empty($row['name']) ? $row['name'] : (!empty($row['session_name']) ? $row['session_name'] : 'Session #' . $row['id']),
+                    'is_active'  => (int)($row['is_active'] ?? 0),
+                    'start_date' => $row['start_date'] ?? null,
+                    'end_date'   => $row['end_date'] ?? null,
+                ];
+            }
+            $stmt->close();
+        }
+        return $sessions;
+    }
+
+    /**
+     * Retrieve available technologies/programs for fee report filters
+     */
+    public static function getAvailableTechnologies(mysqli $conn, int $institutionId): array {
+        $technologies = [];
+        $stmt = $conn->prepare("
+            SELECT t.id, t.name, t.dept_id
+            FROM technologies t
+            JOIN departments d ON t.dept_id = d.id AND d.institution_id = ?
+            ORDER BY t.name ASC
+        ");
+        if ($stmt) {
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $res = $stmt->get_result();
+            while ($row = $res->fetch_assoc()) {
+                $technologies[] = ['id' => (int)$row['id'], 'name' => $row['name']];
+            }
+            $stmt->close();
+        }
+        return $technologies;
+    }
+}

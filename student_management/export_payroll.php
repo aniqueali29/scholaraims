@@ -6,14 +6,13 @@
 
 include('../connection/db_config.php');
 include('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/StaffService.php');
 
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    exit('Unauthorized');
-}
-if (!checkPermission('staff_management')) {
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Unauthorized');
+$canManagePayroll = checkPermission('payroll');
+if (!$canManagePayroll) {
     http_response_code(403);
     exit('Access denied');
 }
@@ -24,19 +23,34 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $csrfToken = $_POST['csrf_token'] ?? '';
-if (!hash_equals($_SESSION['csrf_token'] ?? '', $csrfToken)) {
+if (empty($csrfToken) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $csrfToken)) {
     http_response_code(403);
     exit('Invalid request token');
 }
 
+$exportType = trim($_POST['export_type'] ?? 'payroll');
 $format = $_POST['format'] ?? 'excel';
-if (!in_array($format, ['excel', 'pdf'], true)) {
+if (!in_array($format, ['excel', 'csv', 'pdf'], true)) {
     http_response_code(400);
     exit('Invalid export format');
 }
 
-$institution_id = (int)($_SESSION['institution_id'] ?? 1);
+$institution = requireInstitutionApproval($conn);
+$institution_id = (int)$institution['id'];
+$institution_name = $institution['institution_name'] ?? '';
+$run_id = isset($_POST['run_id']) ? intval($_POST['run_id']) : null;
+
+if ($exportType === 'cheque_register') {
+    if (!$run_id || $run_id <= 0) {
+        http_response_code(400);
+        exit('Invalid payroll run ID for cheque register export');
+    }
+    $runInfo = StaffService::getPayrollRunInfo($conn, $institution_id, $run_id);
+    $data = StaffService::getChequeRegisterExportData($conn, $institution_id, $run_id);
+    StaffService::exportChequeRegister($data, $format, $runInfo, $institution_name);
+    exit;
+}
 
 // Fetch & Stream Payroll Export via Service Layer
-$data = StaffService::getPayrollExportData($conn, $institution_id);
+$data = StaffService::getPayrollExportData($conn, $institution_id, $run_id);
 StaffService::exportPayroll($data, $format);

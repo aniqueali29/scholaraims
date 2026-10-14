@@ -40,7 +40,7 @@ if (!defined('CSP_NONCE')) exit;
                             <h6 class="iph-brand-title"><i class="fas fa-image"></i> Small / Compact Logo</h6>
                             <div class="iph-brand-flex">
                                 <div class="iph-brand-preview">
-                                    <img src="<?php echo !empty($institution['logo_small_path']) ? '../' . htmlspecialchars($institution['logo_small_path']) : htmlspecialchars($displayLogo); ?>" id="ipLogoSmallPanelPreview" alt="Small Logo">
+                                    <img src="<?php echo htmlspecialchars($displaySmallLogo); ?>" id="ipLogoSmallPanelPreview" alt="Small Logo">
                                 </div>
                                 <div class="iph-brand-details">
                                     <label for="ipLogoSmallInput" class="iph-upload-btn">
@@ -57,7 +57,7 @@ if (!defined('CSP_NONCE')) exit;
                             <h6 class="iph-brand-title"><i class="fas fa-window-maximize"></i> Browser Favicon</h6>
                             <div class="iph-brand-flex">
                                 <div class="iph-brand-preview" id="ipFaviconBox">
-                                    <?php if (!empty($institution['favicon_path'])): ?>
+                                    <?php if (!empty($institution['favicon_path']) && $displayFavicon !== 'assets/img/scholaraims_favicon.png'): ?>
                                         <img src="<?php echo htmlspecialchars($displayFavicon); ?>" id="ipFaviconPreview" alt="Favicon">
                                     <?php else: ?>
                                         <span id="ipFaviconPlaceholder" class="iph-favicon-placeholder">

@@ -1,0 +1,26 @@
+# ScholarAIMS Uploads Security Policy
+# Deny direct execution of scripts in user upload folders
+Options -Indexes -ExecCGI
+RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .phar .pl .py .cgi .sh .bash .exe .bat .cmd .vbs .ps1
+RemoveType .php .phtml .php3 .php4 .php5 .php7 .php8 .phps .phar
+
+<FilesMatch "\.(php|phtml|php3|php4|php5|php7|php8|phps|phar|pl|py|cgi|sh|bash|exe|bat|cmd|vbs|ps1|html|htm|js)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Only allow safe static document and media files
+<FilesMatch "\.(png|jpg|jpeg|gif|svg|webp|pdf|doc|docx|xls|xlsx|ppt|pptx|txt|csv|zip|mp4|mp3|wav)$">
+    <IfModule mod_authz_core.c>
+        Require all granted
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Allow from all
+    </IfModule>
+</FilesMatch>

@@ -1,2 +1,0 @@
-# Force GitHub Linguist to detect all .php files as PHP (prevents "Hack" misidentification)
-*.php linguist-language=PHP

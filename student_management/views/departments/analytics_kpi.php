@@ -1,51 +1,43 @@
 <?php
 /**
- * View Partial: Academic Departments Analytics KPI Dashboard
+ * View Partial: Academic Programs Analytics KPI Dashboard
  * 
  * Variables expected:
  * - $departments: array
  * - $total_techs: int
  * - $staff_users: array
  */
+if (!defined('CSP_NONCE')) exit;
 ?>
-<div class="row g-4 mb-5">
-    <div class="col-xl-4 col-md-6">
-        <div class="glass-panel p-4">
-            <div class="d-flex align-items-center gap-4">
-                <div class="icon-circle bg-primary-subtle text-primary">
-                    <i class="fas fa-university"></i>
-                </div>
-                <div>
-                    <h3 class="fw-800 mb-0"><?php echo count($departments); ?></h3>
-                    <p class="text-muted small fw-bold mb-0 uppercase letter-spacing-1">Active Departments</p>
-                </div>
-            </div>
+<section class="ec-metrics" id="departments-stats-container">
+    <div class="ec-metric kpi-total">
+        <div class="ec-kpi-icon-box"><i class="fas fa-university"></i></div>
+        <div>
+            <strong><?php echo count($departments); ?></strong>
+            <span>Active Program Groups</span>
         </div>
     </div>
-    <div class="col-xl-4 col-md-6">
-        <div class="glass-panel p-4">
-            <div class="d-flex align-items-center gap-4">
-                <div class="icon-circle bg-success-subtle text-success">
-                    <i class="fas fa-layer-group"></i>
-                </div>
-                <div>
-                    <h3 class="fw-800 mb-0"><?php echo $total_techs; ?></h3>
-                    <p class="text-muted small fw-bold mb-0 uppercase letter-spacing-1">Technologies / Programs</p>
-                </div>
-            </div>
+    <div class="ec-metric kpi-sent">
+        <div class="ec-kpi-icon-box"><i class="fas fa-layer-group"></i></div>
+        <div>
+            <strong><?php echo (int)$total_techs; ?></strong>
+            <span>Technologies / Programs</span>
         </div>
     </div>
-    <div class="col-xl-4 col-md-6">
-        <div class="glass-panel p-4">
-            <div class="d-flex align-items-center gap-4">
-                <div class="icon-circle bg-warning-subtle text-warning">
-                    <i class="fas fa-user-tie"></i>
-                </div>
-                <div>
-                    <h3 class="fw-800 mb-0"><?php echo count($staff_users); ?></h3>
-                    <p class="text-muted small fw-bold mb-0 uppercase letter-spacing-1">Assigned Leadership</p>
-                </div>
-            </div>
+    <div class="ec-metric kpi-queued">
+        <div class="ec-kpi-icon-box"><i class="fas fa-user-tie"></i></div>
+        <div>
+            <strong><?php echo count($staff_users); ?></strong>
+            <span>Assigned Leadership</span>
         </div>
     </div>
-</div>
+    <div class="ec-metric kpi-info">
+        <div class="ec-kpi-icon-box"><i class="fas fa-chart-line"></i></div>
+        <div>
+            <strong><?php echo number_format((float)($dept_attendance_avg ?? 0), 1); ?>%</strong>
+            <span>Attendance Average</span>
+        </div>
+    </div>
+</section>
+
+

@@ -294,8 +294,8 @@ body {
     transform: none;
 }
 
-.input-wrapper input, 
-.input-wrapper select, 
+.input-wrapper input,
+.input-wrapper select,
 .input-wrapper textarea {
     width: 100%;
     padding: 10px 12px 10px 36px;
@@ -308,8 +308,8 @@ body {
     color: var(--text-body);
 }
 
-.input-wrapper input:focus, 
-.input-wrapper select:focus, 
+.input-wrapper input:focus,
+.input-wrapper select:focus,
 .input-wrapper textarea:focus {
     border-color: var(--primary);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
@@ -1071,7 +1071,7 @@ body {
     .registration-card {
         flex-direction: column;
     }
-    
+
     .sidebar {
         width: 100%;
         padding: 2rem 1rem;
@@ -1082,7 +1082,7 @@ body {
         align-items: center;
         text-align: center;
     }
-    
+
     .brand {
         display: flex;
         justify-content: center;
@@ -1099,15 +1099,15 @@ body {
         width: 100%;
         margin: 0;
     }
-    
+
     .step {
         margin-bottom: 0;
     }
-    
+
     .step-label {
         display: none;
     }
-    
+
     .form-content {
         padding: 2rem;
     }
@@ -1124,7 +1124,7 @@ body {
     #trackingScreen h1 {
         font-size: 1.4rem;
     }
-    
+
     #trackingScreen p {
         font-size: 0.85rem;
     }
@@ -1618,3 +1618,168 @@ body {
     padding-top: 16px;
 }
 
+/* Closed Registration View */
+.closed-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+}
+.closed-container {
+    text-align: center;
+    background: white;
+    padding: 50px 40px;
+    border-radius: 16px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.05);
+    max-width: 480px;
+    width: 90%;
+    border: 1px solid #f1f5f9;
+}
+.icon-box {
+    width: 80px;
+    height: 80px;
+    background: #fee2e2;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 24px;
+    color: #ef4444;
+    font-size: 2.2rem;
+}
+.closed-container h1 {
+    font-size: 1.5rem;
+    color: #1e293b;
+    margin-top: 0;
+    margin-bottom: 16px;
+    font-weight: 600;
+}
+.closed-container p {
+    color: #64748b;
+    font-size: 0.95rem;
+    line-height: 1.6;
+    margin-bottom: 30px;
+}
+.btn-support {
+    display: inline-block;
+    background: #0f172a;
+    color: white;
+    text-decoration: none;
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-weight: 500;
+    font-size: 0.9rem;
+    transition: all 0.2s;
+}
+.btn-support:hover {
+    background: #1e293b;
+    color: white;
+}
+
+/* Track Modal & Result Card */
+.track-modal-subtitle {
+    color: #64748b;
+    font-size: 0.90rem;
+    margin-bottom: 16px;
+}
+.track-icon-primary {
+    color: var(--primary);
+}
+.track-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 16px;
+    text-align: left;
+}
+.track-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+.track-ref-badge {
+    font-family: monospace;
+    font-weight: 700;
+    color: #2563eb;
+    font-size: 0.95rem;
+}
+.track-status-pill {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 50px;
+    text-transform: uppercase;
+}
+.track-status-pending {
+    background: #fef3c7;
+    color: #d97706;
+}
+.track-status-approved {
+    background: #dcfce7;
+    color: #16a34a;
+}
+.track-status-rejected {
+    background: #fee2e2;
+    color: #dc2626;
+}
+.track-applicant-name {
+    font-size: 0.90rem;
+    color: #1e293b;
+    margin-bottom: 4px;
+}
+.track-session-name {
+    font-size: 0.85rem;
+    color: #64748b;
+    margin-bottom: 12px;
+}
+.btn-track-print {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 10px;
+    background: #10b981;
+    color: #fff;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 0.88rem;
+    text-decoration: none;
+    box-sizing: border-box;
+    margin-top: 8px;
+}
+.track-alert-danger {
+    background: #fef2f2;
+    border: 1px solid #fee2e2;
+    color: #b91c1c;
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 0.88rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.track-alert-warning {
+    font-size: 0.82rem;
+    color: #d97706;
+    margin-top: 6px;
+}
+.track-alert-error-text {
+    font-size: 0.82rem;
+    color: #dc2626;
+    margin-top: 6px;
+}
+.track-loading-wrap {
+    text-align: center;
+    padding: 15px;
+    color: #64748b;
+}
+.track-loading-text {
+    margin-top: 8px;
+    font-size: 0.85rem;
+}
+
+.is-hidden {
+    display: none !important;
+}

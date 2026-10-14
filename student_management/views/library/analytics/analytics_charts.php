@@ -60,7 +60,7 @@ $categories_dist = $analytics['categories_dist'];
                         <?php foreach ($categories_dist as $cd): ?>
                             <div class="col-6">
                                 <div class="p-3 bg-light rounded-3">
-                                    <div class="text-muted small fw-bold text-truncate"><?= htmlspecialchars($cd['category']) ?></div>
+                                    <div class="text-muted small fw-bold text-truncate"><?= htmlspecialchars((string)($cd['category'] ?? 'Uncategorized')) ?></div>
                                     <div class="d-flex justify-content-between align-items-end mt-2">
                                         <h5 class="fw-bold text-dark mb-0"><?= number_format($cd['total_copies']) ?></h5>
                                         <span class="text-muted" style="font-size:0.75rem;"><?= $cd['book_count'] ?> titles</span>

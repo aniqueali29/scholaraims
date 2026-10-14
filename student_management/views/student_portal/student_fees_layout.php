@@ -65,7 +65,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                             <span class="fw-bold text-dark"><?php echo htmlspecialchars($inv['title']); ?></span>
                         </td>
                         <td>
-                            <span class="text-muted small"><?php echo date('M d, Y', strtotime($inv['due_date'])); ?></span>
+                            <span class="text-muted small"><?php echo htmlspecialchars(formatDisplayDate($inv['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></span>
                         </td>
                         <td>
                             <div class="fw-bold text-dark"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($inv['total_amount']); ?></div>
@@ -88,7 +88,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                         </td>
                         <td class="text-center">
                              <?php if ($inv['status'] !== 'paid'): ?>
-                                <form method="POST" action="print_challan.php" class="d-inline">
+                                <form method="POST" action="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-challan', ENT_QUOTES, 'UTF-8'); ?>" target="_blank" class="d-inline">
                                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                                     <input type="hidden" name="token" value="<?php echo htmlspecialchars($inv['token'], ENT_QUOTES, 'UTF-8'); ?>">
                                     <button type="submit" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm ms-1">

@@ -9,7 +9,7 @@
     <div class="attendance-filter-bar">
         <!-- Technology Filter -->
         <div class="attendance-filter-group">
-            <select id="manualTech" class="attendance-filter-select" data-attendance-change="filter-attendance" title="Technology / Department">
+            <select id="manualTech" class="attendance-filter-select" data-attendance-change="filter-attendance" title="Program / Group">
                 <option value="0">All Technologies</option>
                 <?php foreach ($all_technologies as $tech): ?>
                     <option value="<?php echo $tech['id']; ?>" <?php echo $technology_filter == $tech['id'] ? 'selected' : ''; ?>>

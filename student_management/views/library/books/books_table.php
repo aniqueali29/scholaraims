@@ -1,105 +1,173 @@
 <?php
 /**
  * View Partial: Library Books Table & Pagination
+ * Unified 1:1 with Admissions & Global Records Design System
  */
 ?>
-<div class="lib-table-card">
-    <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
+<div class="lib-table-card lib-books-card-container">
+    <div class="table-responsive lib-table-responsive">
+        <table class="lib-table lib-books-table">
+            <thead>
                 <tr>
-                    <th class="ps-4">Book Title & Author</th>
-                    <th>ISBN / Identifier</th>
-                    <th>Category</th>
-                    <th>Location / Rack</th>
-                    <th>Stock Status</th>
-                    <th>Price / Source</th>
-                    <th class="text-end pe-4">Actions</th>
+                    <th class="ps-3 pe-2 text-center book-col-select" style="width: 44px;">
+                        <input type="checkbox" id="selectAllBooks" class="form-check-input shadow-none" title="Select all visible books">
+                    </th>
+                    <th class="book-col-title">Book Title &amp; Author</th>
+                    <th class="book-col-isbn">ISBN / Identifier</th>
+                    <th class="book-col-category">Category</th>
+                    <th class="book-col-location">Location / Rack</th>
+                    <th class="book-col-stock">Stock Status</th>
+                    <th class="book-col-price">Price / Source</th>
+                    <th class="text-end pe-4 book-col-actions">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 <?php if (empty($books)): ?>
-                    <tr>
-                        <td colspan="7" class="text-center lib-empty-state">
-                            <div class="lib-empty-icon">
-                                <i class="ti ti-books"></i>
+                    <tr class="lib-empty-row">
+                        <td colspan="8" class="lib-empty-state text-center py-5">
+                            <div class="lib-empty-icon mb-3">
+                                <i class="fas fa-book-open"></i>
                             </div>
-                            <h5 class="fw-bold text-dark mb-1">No Books Found</h5>
-                            <p class="text-muted small mb-0">No books match your active search or category filters.</p>
+                            <?php if (!empty($has_filters)): ?>
+                                <h5 class="fw-bold text-dark mb-1">No Matching Books Found</h5>
+                                <p class="text-muted mb-3">No library catalog items match your active search or filter criteria.</p>
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5" id="emptyResetFiltersBtn">
+                                    <i class="ti ti-filter-off me-1"></i> Reset Active Filters
+                                </button>
+                            <?php else: ?>
+                                <h5 class="fw-bold text-dark mb-1">Library Catalog is Empty</h5>
+                                <p class="text-muted mb-3">No books have been added to your institution's catalog yet.</p>
+                                <button type="button" class="btn btn-sm btn-primary rounded-pill px-3.5 py-1.5" data-bs-toggle="modal" data-bs-target="#addBookModal">
+                                    <i class="ti ti-plus me-1"></i> Add First Book
+                                </button>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php else: ?>
                     <?php foreach ($books as $b): 
                         $total = (int)$b['total_qty'];
                         $avail = (int)$b['available_qty'];
-                        $stockClass = 'in-stock';
+                        $threshold = max(1, (int)($b['low_stock_threshold'] ?? 2));
+                        $stockClass = 'status-in-stock';
                         $stockText = "$avail / $total Available";
                         if ($avail <= 0) {
-                            $stockClass = 'out-of-stock';
+                            $stockClass = 'status-out-of-stock';
                             $stockText = "Out of Stock (0/$total)";
-                        } elseif ($avail <= 2) {
-                            $stockClass = 'low-stock';
+                        } elseif ($avail <= $threshold) {
+                            $stockClass = 'status-low-stock';
                             $stockText = "Low Stock ($avail/$total)";
                         }
                     ?>
-                        <tr>
-                            <td class="ps-4">
-                                <div class="d-flex align-items-center gap-3">
-                                    <div class="lib-avatar-badge"><i class="ti ti-book"></i></div>
-                                    <div>
-                                        <div class="fw-bold text-dark"><?= htmlspecialchars($b['title']) ?></div>
-                                        <div class="text-muted small"><?= htmlspecialchars($b['author'] ?: 'Unknown Author') ?> <?= !empty($b['publish_year']) ? '• ' . htmlspecialchars($b['publish_year']) : '' ?></div>
+                        <tr class="lib-book-row" data-id="<?= (int)$b['id'] ?>">
+                            <td class="ps-3 pe-2 text-center align-middle book-cell-select">
+                                <input type="checkbox" class="form-check-input js-book-checkbox shadow-none" value="<?= (int)$b['id'] ?>" data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>" title="Select this book">
+                            </td>
+                            <td class="book-cell-title" data-label="Book Title & Author">
+                                <div class="lib-book-title-row">
+                                    <div class="d-flex align-items-center gap-3 lib-book-heading-wrap">
+                                        <div class="lib-avatar-badge"><i class="fas fa-book"></i></div>
+                                        <div>
+                                            <div class="fw-bold text-dark lib-book-heading"><?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?></div>
+                                            <div class="text-muted small lib-book-subtext">
+                                                <span class="lib-book-author"><?= htmlspecialchars($b['author'] ?: 'Unknown Author', ENT_QUOTES, 'UTF-8') ?></span>
+                                                <?php if (!empty($b['publish_year'])): ?>
+                                                    <span class="lib-book-meta-dot">•</span> <span class="lib-book-year"><?= htmlspecialchars($b['publish_year'], ENT_QUOTES, 'UTF-8') ?></span>
+                                                <?php endif; ?>
+                                                <span class="lib-mob-meta-inline">
+                                                    <span class="lib-book-meta-dot">•</span>
+                                                    <span class="lib-mob-isbn">ISBN: <?= htmlspecialchars($b['isbn'] ?: 'N/A', ENT_QUOTES, 'UTF-8') ?></span>
+                                                    <span class="badge bg-light text-dark border ms-1 lib-mob-category"><?= htmlspecialchars($b['category'] ?: 'General', ENT_QUOTES, 'UTF-8') ?></span>
+                                                </span>
+                                            </div>
+                                        </div>
                                     </div>
+                                    <span class="status-badge <?= $stockClass ?> lib-stock-pill-mob"><?= $stockText ?></span>
                                 </div>
                             </td>
-                            <td>
-                                <code class="fw-bold text-primary"><?= htmlspecialchars($b['isbn'] ?: 'N/A') ?></code>
+                            <td class="book-cell-isbn" data-label="ISBN / Identifier">
+                                <span class="lib-field-label">ISBN</span>
+                                <span class="lib-field-value">
+                                    <strong class="text-primary lib-isbn-code"><?= htmlspecialchars($b['isbn'] ?: 'N/A', ENT_QUOTES, 'UTF-8') ?></strong>
+                                </span>
                             </td>
-                            <td>
-                                <span class="badge bg-light text-dark border"><?= htmlspecialchars($b['category'] ?: 'General') ?></span>
+                            <td class="book-cell-category" data-label="Category">
+                                <span class="lib-field-label">Category</span>
+                                <span class="lib-field-value">
+                                    <span class="badge bg-light text-dark border lib-category-badge"><?= htmlspecialchars($b['category'] ?: 'General', ENT_QUOTES, 'UTF-8') ?></span>
+                                </span>
                             </td>
-                            <td>
-                                <span class="badge-rack"><i class="ti ti-map-pin"></i> <?= htmlspecialchars($b['location_rack'] ?: 'Unassigned') ?></span>
+                            <td class="book-cell-location" data-label="Location / Rack">
+                                <span class="lib-field-label">Location</span>
+                                <span class="lib-field-value">
+                                    <span class="badge-rack"><i class="ti ti-map-pin"></i> <?= htmlspecialchars($b['location_rack'] ?: 'Unassigned', ENT_QUOTES, 'UTF-8') ?></span>
+                                </span>
+                                <span class="lib-mob-price fw-bold text-dark"><?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free</span>' ?></span>
                             </td>
-                            <td>
-                                <span class="badge-stock <?= $stockClass ?>"><?= $stockText ?></span>
+                            <td class="book-cell-stock" data-label="Stock Status">
+                                <span class="status-badge <?= $stockClass ?> lib-stock-pill"><?= $stockText ?></span>
                             </td>
-                            <td>
-                                <div class="small fw-bold text-dark">
-                                    <?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free / Grant</span>' ?>
+                            <td class="book-cell-price" data-label="Price / Source">
+                                <span class="lib-field-label">Price & Source</span>
+                                <div class="lib-field-value lib-price-group">
+                                    <div class="small fw-bold text-dark lib-price-val">
+                                        <?= ((float)$b['price'] > 0) ? 'Rs. ' . number_format($b['price'], 2) : '<span class="text-muted">Free / Grant</span>' ?>
+                                    </div>
+                                    <?php if (!empty($b['book_source'])): ?>
+                                        <div class="text-muted lib-source-subtext"><?= htmlspecialchars(ucfirst($b['book_source']), ENT_QUOTES, 'UTF-8') ?><?= !empty($b['source_detail']) ? ': ' . htmlspecialchars($b['source_detail'], ENT_QUOTES, 'UTF-8') : '' ?></div>
+                                    <?php endif; ?>
                                 </div>
-                                <?php if (!empty($b['book_source'])): ?>
-                                    <div class="text-muted" style="font-size:0.7rem;"><?= htmlspecialchars(ucfirst($b['book_source'])) ?>: <?= htmlspecialchars($b['source_detail']) ?></div>
-                                <?php endif; ?>
                             </td>
-                            <td class="text-end pe-4">
-                                <div class="dropdown">
-                                    <button class="btn btn-sm btn-light border px-2" type="button" data-bs-toggle="dropdown">
+                            <td class="text-end pe-4 book-cell-actions" data-label="Actions">
+                                <div class="dropdown d-inline-block lib-book-action-menu">
+                                    <button type="button" class="action-btn lib-book-action-toggle dropdown-toggle no-caret" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" title="Book actions">
                                         <i class="ti ti-dots-vertical"></i>
                                     </button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2 lib-book-action-dropdown">
                                         <li>
-                                            <button type="button" class="dropdown-item js-btn-edit-book"
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 js-btn-stock-history"
                                                data-id="<?= $b['id'] ?>"
-                                               data-title="<?= htmlspecialchars($b['title']) ?>"
-                                               data-author="<?= htmlspecialchars($b['author']) ?>"
-                                               data-isbn="<?= htmlspecialchars($b['isbn']) ?>"
-                                               data-publisher="<?= htmlspecialchars($b['publisher']) ?>"
-                                               data-publish_year="<?= htmlspecialchars($b['publish_year']) ?>"
-                                               data-category="<?= htmlspecialchars($b['category']) ?>"
-                                               data-location="<?= htmlspecialchars($b['location_rack']) ?>"
-                                               data-qty="<?= $b['total_qty'] ?>"
-                                               data-price="<?= $b['price'] ?>"
-                                               data-source="<?= htmlspecialchars($b['book_source']) ?>"
-                                               data-source_detail="<?= htmlspecialchars($b['source_detail']) ?>">
-                                                <i class="ti ti-edit text-primary me-2"></i> Edit Details
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-history text-info"></i> Stock audit trail
                                             </button>
                                         </li>
                                         <li>
-                                            <button type="button" class="dropdown-item js-btn-delete-book text-danger"
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 js-btn-resv-queue"
                                                data-id="<?= $b['id'] ?>"
-                                               data-title="<?= htmlspecialchars($b['title']) ?>">
-                                                <i class="ti ti-trash me-2"></i> Remove from Catalog
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-clock-hour-4 text-warning"></i> Reservation queue
+                                            </button>
+                                        </li>
+                                        <li>
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 js-btn-resv-history"
+                                               data-id="<?= $b['id'] ?>"
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-file-text text-secondary"></i> Reservation history
+                                            </button>
+                                        </li>
+                                        <li>
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 js-btn-edit-book"
+                                               data-id="<?= $b['id'] ?>"
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>"
+                                               data-author="<?= htmlspecialchars($b['author'], ENT_QUOTES, 'UTF-8') ?>"
+                                               data-isbn="<?= htmlspecialchars($b['isbn'], ENT_QUOTES, 'UTF-8') ?>"
+                                               data-publisher="<?= htmlspecialchars($b['publisher'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-publish_year="<?= htmlspecialchars($b['publish_year'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-category="<?= htmlspecialchars($b['category'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-location="<?= htmlspecialchars($b['location_rack'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-qty="<?= $b['total_qty'] ?>"
+                                               data-threshold="<?= (int)($b['low_stock_threshold'] ?? 2) ?>"
+                                               data-price="<?= $b['price'] ?>"
+                                               data-source="<?= htmlspecialchars($b['book_source'] ?? '', ENT_QUOTES, 'UTF-8') ?>"
+                                               data-source_detail="<?= htmlspecialchars($b['source_detail'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-pencil text-primary"></i> Edit details
+                                            </button>
+                                        </li>
+                                        <li><hr class="dropdown-divider my-1"></li>
+                                        <li>
+                                            <button type="button" class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger js-btn-delete-book"
+                                               data-id="<?= $b['id'] ?>"
+                                               data-title="<?= htmlspecialchars($b['title'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="ti ti-trash"></i> Delete book
                                             </button>
                                         </li>
                                     </ul>
@@ -114,23 +182,18 @@
 
     <!-- Pagination Footer -->
     <?php if ($total_pages > 1): ?>
-        <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <span class="small text-muted">
-                Showing page <strong><?= $current_page ?></strong> of <strong><?= $total_pages ?></strong> (<?= $total_records ?> total books)
+        <div class="d-flex justify-content-between align-items-center p-3 border-top flex-wrap gap-2">
+            <span class="admissions-pagination-info">
+                Showing page <strong><?= $current_page ?></strong> of <strong><?= $total_pages ?></strong> (<?= number_format($total_records) ?> total books)
             </span>
-            <ul class="pagination pagination-sm mb-0">
-                <li class="page-item <?= ($current_page <= 1) ? 'disabled' : '' ?>">
-                    <button type="button" class="page-link js-book-page-btn" data-page="<?= $current_page - 1 ?>"><i class="ti ti-chevron-left"></i></button>
-                </li>
-                <?php for ($p = max(1, $current_page - 2); $p <= min($total_pages, $current_page + 2); $p++): ?>
-                    <li class="page-item <?= ($p === $current_page) ? 'active' : '' ?>">
-                        <button type="button" class="page-link js-book-page-btn" data-page="<?= $p ?>"><?= $p ?></button>
-                    </li>
-                <?php endfor; ?>
-                <li class="page-item <?= ($current_page >= $total_pages) ? 'disabled' : '' ?>">
-                    <button type="button" class="page-link js-book-page-btn" data-page="<?= $current_page + 1 ?>"><i class="ti ti-chevron-right"></i></button>
-                </li>
-            </ul>
+            <div class="d-flex gap-2">
+                <?php if ($current_page > 1): ?>
+                    <button type="button" class="btn-filter js-book-page-btn admissions-pagination-prev" data-page="<?= $current_page - 1 ?>">&laquo; Prev</button>
+                <?php endif; ?>
+                <?php if ($current_page < $total_pages): ?>
+                    <button type="button" class="btn-filter js-book-page-btn admissions-pagination-next" data-page="<?= $current_page + 1 ?>">Next &raquo;</button>
+                <?php endif; ?>
+            </div>
         </div>
     <?php endif; ?>
 </div>

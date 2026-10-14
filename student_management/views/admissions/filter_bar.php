@@ -18,8 +18,12 @@ if (!defined('CSP_NONCE')) exit;
         <select name="status" class="filter-input">
             <option value="">All Statuses</option>
             <option value="pending" <?php echo ($status_filter === 'pending') ? 'selected' : ''; ?>>Pending</option>
+            <option value="under_review" <?php echo ($status_filter === 'under_review') ? 'selected' : ''; ?>>Under Review</option>
             <option value="approved" <?php echo ($status_filter === 'approved') ? 'selected' : ''; ?>>Approved</option>
+            <option value="enrolled" <?php echo ($status_filter === 'enrolled') ? 'selected' : ''; ?>>Enrolled</option>
             <option value="rejected" <?php echo ($status_filter === 'rejected') ? 'selected' : ''; ?>>Rejected</option>
+            <option value="withdrawn" <?php echo ($status_filter === 'withdrawn') ? 'selected' : ''; ?>>Withdrawn</option>
+            <option value="duplicate" <?php echo ($status_filter === 'duplicate') ? 'selected' : ''; ?>>Duplicate</option>
         </select>
     </div>
     <div class="filter-group filter-group-narrow">
@@ -31,11 +35,62 @@ if (!defined('CSP_NONCE')) exit;
             <?php endforeach; ?>
         </select>
     </div>
-    <div class="d-flex gap-2">
+    <div class="filter-group filter-group-narrow">
+        <label class="filter-label">Records</label>
+        <select name="archive" class="filter-input">
+            <option value="active" <?php echo $archive_filter === 'active' ? 'selected' : ''; ?>>Active</option>
+            <option value="archived" <?php echo $archive_filter === 'archived' ? 'selected' : ''; ?>>Archived</option>
+        </select>
+    </div>
+    <div class="filter-group filter-group-narrow">
+        <label class="filter-label">Reviewer</label>
+        <select name="assignee" class="filter-input">
+            <option value="">All Reviewers</option>
+            <option value="mine" <?php echo $assignee_filter === 'mine' ? 'selected' : ''; ?>>Assigned to Me</option>
+            <option value="unassigned" <?php echo $assignee_filter === 'unassigned' ? 'selected' : ''; ?>>Unassigned</option>
+            <?php foreach ($reviewers as $reviewer): ?>
+                <option value="<?php echo (int)$reviewer['id']; ?>" <?php echo $assignee_filter === (string)$reviewer['id'] ? 'selected' : ''; ?>><?php echo htmlspecialchars($reviewer['name'], ENT_QUOTES, 'UTF-8'); ?></option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <div class="filter-group filter-group-narrow">
+        <label class="filter-label">Documents</label>
+        <select name="document_status" class="filter-input">
+            <option value="">All Documents</option>
+            <?php foreach (['pending' => 'Pending', 'complete' => 'Complete', 'verified' => 'Verified', 'failed' => 'Failed'] as $value => $label): ?>
+                <option value="<?php echo $value; ?>" <?php echo $document_filter === $value ? 'selected' : ''; ?>><?php echo $label; ?></option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <div class="filter-group filter-group-narrow">
+        <label class="filter-label">From Date</label>
+        <input type="date" name="date_from" value="<?php echo htmlspecialchars($date_from, ENT_QUOTES, 'UTF-8'); ?>" class="filter-input">
+    </div>
+    <div class="filter-group filter-group-narrow">
+        <label class="filter-label">To Date</label>
+        <input type="date" name="date_to" value="<?php echo htmlspecialchars($date_to, ENT_QUOTES, 'UTF-8'); ?>" class="filter-input">
+    </div>
+    <div class="filter-group filter-group-narrow">
+        <label class="filter-label">Min Score</label>
+        <input type="number" name="score_min" min="0" max="100" step="0.1" value="<?php echo $score_min === null ? '' : htmlspecialchars((string)$score_min, ENT_QUOTES, 'UTF-8'); ?>" class="filter-input" placeholder="0">
+    </div>
+    <div class="filter-group filter-group-narrow">
+        <label class="filter-label">Max Score</label>
+        <input type="number" name="score_max" min="0" max="100" step="0.1" value="<?php echo $score_max === null ? '' : htmlspecialchars((string)$score_max, ENT_QUOTES, 'UTF-8'); ?>" class="filter-input" placeholder="100">
+    </div>
+    <div class="filter-group filter-group-narrow">
+        <label class="filter-label">Per Page</label>
+        <select name="per_page" class="filter-input">
+            <?php foreach ([25, 50, 100] as $size): ?>
+                <option value="<?php echo $size; ?>" <?php echo $per_page === $size ? 'selected' : ''; ?>><?php echo $size; ?></option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <div class="filter-actions">
         <button type="submit" class="btn-filter">
             <i class="fas fa-filter me-2"></i>Filter
         </button>
-        <button type="button" class="btn-reset" data-admissions-action="reset-filters" title="Reset Filters">
+        <button type="button" class="btn-reset" data-admissions-action="reset-filters" title="Reset Filters" aria-label="Reset filters">
             <i class="fas fa-undo-alt"></i>
         </button>
     </div>

@@ -11,8 +11,11 @@ require_once('../../connection/db_config.php');
 require_once('../../includes/app_context.php');
 require_once('../../includes/StaffProfileService.php');
 require_once('../../includes/StaffService.php');
+require_once('../../includes/AuditEventService.php');
 
 $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
+
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax, ['success' => false, 'message' => 'Unauthorized']);
 
 if (!checkPermission('staff_management')) {
     if ($isAjax) {
@@ -26,10 +29,18 @@ if (!checkPermission('staff_management')) {
 $institution    = requireInstitutionApproval($conn, getLoginUrl());
 $institution_id = (int)$institution['id'];
 $staff_id       = isset($_GET['id']) ? (int)$_GET['id'] : 0;
+$profile_token  = trim((string)($_GET['profile_token'] ?? ''));
 
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
+
+if (!StaffService::verifyStaffProfileToken($staff_id, $institution_id, $profile_token)) {
+    echo '<div class="container py-5 text-center"><div class="alert alert-danger shadow-sm">Staff profile link is invalid or expired. Please open the dossier from Staff Directory.</div></div>';
+    exit;
+}
+
+$staff_profile_token = StaffService::getStaffProfileToken($staff_id, $institution_id);
 
 // Fetch Staff Data via Service Layer
 $staff = StaffService::getStaffProfile($conn, $staff_id, $institution_id);
@@ -47,17 +58,20 @@ $avatarSrc = '';
 $fallbackAvatarSrc = '';
 $hasCustomAvatar = false;
 
+$appBase = function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/scholaraims/';
 if (!empty($staff['profile_photo'])) {
     $staffPhoto = basename((string)$staff['profile_photo']);
     $isPlaceholderPhoto = in_array(strtolower($staffPhoto), ['staff', 'default', 'avatar', 'user', 'none', 'default_staff.png', 'placeholder.png'], true);
-    $staffPhotoPath = __DIR__ . '/../../uploads/' . $staffPhoto;
-    if (!$isPlaceholderPhoto && is_file($staffPhotoPath)) {
-        $avatarSrc = '../api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . filemtime($staffPhotoPath);
+    $avatarAbs = __DIR__ . '/../../uploads/avatars/' . $staffPhoto;
+    $legacyAbs = __DIR__ . '/../../uploads/' . $staffPhoto;
+    if (!$isPlaceholderPhoto && (is_file($avatarAbs) || is_file($legacyAbs))) {
+        $v = is_file($avatarAbs) ? filemtime($avatarAbs) : filemtime($legacyAbs);
+        $avatarSrc = $appBase . 'api/view_avatar.php?user_id=' . $staff_id . '&v=' . rawurlencode((string)$v);
         $hasCustomAvatar = true;
     }
 }
 if (empty($avatarSrc) && !empty($avatarFiles)) {
-    $avatarSrc = '../api/view_avatar.php?user_id=' . $staff_id . '&v=' . time();
+    $avatarSrc = $appBase . 'api/view_avatar.php?user_id=' . $staff_id . '&v=' . time();
     $hasCustomAvatar = true;
 }
 foreach (['logo_small_path', 'logo_path'] as $logoKey) {
@@ -84,6 +98,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'expor
         die('<div class="alert alert-danger">Security Verification Failed (CSRF). Export denied.</div>');
     }
 
+    $auditService = new AuditEventService($conn);
+    $auditService->record([
+        'institution_id' => $institution_id,
+        'actor_user_id' => isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null,
+        'actor_email' => (string)($_SESSION['email'] ?? ''),
+        'action_code' => 'STAFF_DOSSIER_EXPORTED',
+        'module' => 'staff',
+        'target_type' => 'staff',
+        'target_id' => (string)$staff['id'],
+        'target_label' => $staff['name'],
+        'outcome' => 'success',
+        'severity' => 'notice',
+        'retention_class' => 'critical',
+        'summary' => "Exported full HR dossier for staff: {$staff['name']} (ID: {$staff['id']})",
+        'metadata' => [
+            'staff_id' => (int)$staff['id'],
+            'staff_name' => $staff['name'],
+            'staff_role' => $staff['role'] ?? null,
+        ],
+    ]);
     if (function_exists('logAdminAction')) {
         logAdminAction($conn, $institution_id, $_SESSION['email'], "HR_DOSSIER_EXPORT", "Exported full HR record for: " . $staff['name'] . " (ID: " . $staff['id'] . ")");
     }
@@ -95,10 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'expor
     $output = fopen('php://output', 'w');
 
     $raw_cnic = $staff['cnic'] ?? 'N/A';
-    $masked_cnic = ($raw_cnic !== 'N/A' && strlen($raw_cnic) > 4) ? str_repeat('*', strlen($raw_cnic) - 4) . substr($raw_cnic, -4) : $raw_cnic;
-    
     $raw_bank = $staff['bank_account'] ?? 'N/A';
-    $masked_bank = ($raw_bank !== 'N/A' && strlen($raw_bank) > 4) ? str_repeat('*', strlen($raw_bank) - 4) . substr($raw_bank, -4) : $raw_bank;
 
     fputcsv($output, ['HR DOSSIER RECORD', '', 'Generated On:', date('Y-m-d H:i:s')]);
     fputcsv($output, []);
@@ -107,14 +138,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'expor
     fputcsv($output, ['System Role', $staff['role']]);
     fputcsv($output, ['Designation', $staff['designation'] ?: 'Faculty Member']);
     fputcsv($output, ['Joined Date', $staff['joining_date'] ?: $staff['created_at']]);
-    fputcsv($output, ['CNIC / Identity', $masked_cnic]);
+    fputcsv($output, ['CNIC / Identity', $raw_cnic]);
     fputcsv($output, ['Email', $staff['email']]);
     fputcsv($output, ['Phone', $staff['phone'] ?: 'N/A']);
     fputcsv($output, ['Gender', $staff['gender'] ?: 'N/A']);
     fputcsv($output, ['Birth Date', $staff['dob'] ?: 'N/A']);
     fputcsv($output, ['Address', $staff['address'] ?: 'N/A']);
     fputcsv($output, ['Base Salary', (defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : '$') . ' ' . ($staff['base_salary'] ?? '0.00')]);
-    fputcsv($output, ['Bank Account', $masked_bank]);
+    fputcsv($output, ['Bank Account', $raw_bank]);
     fputcsv($output, ['Permissions', $staff['permissions'] ?: 'N/A']);
     fputcsv($output, ['Academic Qualifications', $staff['qualifications'] ?: 'N/A']);
     fputcsv($output, ['Subject Expertise', $staff['subjects'] ?: 'N/A']);

@@ -14,7 +14,7 @@
 
 <!-- Premium Modal -->
 <div class="modal fade" id="newAnnouncementModal" tabindex="-1">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered announcement-dialog">
         <div class="modal-content border-0">
             <div class="modal-header">
                 <h4 class="modal-title fw-800 text-dark">Create Update</h4>
@@ -25,12 +25,12 @@
                     <input type="hidden" name="action" value="add_announcement">
                     <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                     
-                    <div class="mb-4">
+                    <div class="mb-3">
                         <label class="form-label">Title Headline</label>
-                        <input type="text" name="title" class="form-control shadow-none" required placeholder="What's the update about?">
+                        <input type="text" name="title" class="form-control shadow-none" required maxlength="255" placeholder="What's the update about?">
                     </div>
 
-                    <div class="row g-4 mb-4">
+                    <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label">Recipient Group</label>
                             <select name="audience" class="form-select shadow-none">
@@ -50,7 +50,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-4 mb-4">
+                    <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label">Category</label>
                             <select name="category" class="form-select shadow-none">
@@ -72,39 +72,58 @@
                         </div>
                     </div>
 
-                    <div class="mb-4">
+                    <div class="mb-3">
                         <label class="form-label">Detailed Message</label>
-                        <textarea name="message" class="form-control shadow-none" rows="5" required placeholder="Write your announcement details here..."></textarea>
+                        <textarea name="message" class="form-control shadow-none" rows="3" required maxlength="10000" placeholder="Write your announcement details here..."></textarea>
                     </div>
                     
-                    <div class="mb-4">
+                    <div class="mb-3">
                         <label class="form-label">Attachment (Optional)</label>
                         <input type="file" name="attachment" class="form-control shadow-none">
                         <div class="form-text mt-2 small opacity-50">Supported: PDF, Images, DOC</div>
                     </div>
 
-                    <div class="p-4 rounded-4 bg-light border border-dashed border-primary border-opacity-25">
-                        <div class="form-check form-switch mb-2">
-                             <input class="form-check-input" type="checkbox" name="send_broadcast_alert" value="1" id="broadcastToggle">
-                             <label class="form-check-label fw-bold text-primary" for="broadcastToggle">Broadcast via SMS / WhatsApp</label>
+                    <fieldset class="announcement-delivery-panel">
+                        <legend>Delivery Channels (Optional)</legend>
+                        <div class="announcement-channel-grid">
+                            <div class="announcement-channel-option">
+                                <div class="form-check form-switch mb-1">
+                                    <input class="form-check-input" type="checkbox" name="send_broadcast_alert" value="1" id="broadcastToggle">
+                                    <label class="form-check-label fw-bold" for="broadcastToggle">Phone message</label>
+                                </div>
+                                <p class="small text-muted mb-0">Choose SMS or WhatsApp.</p>
+                            </div>
+                            <div class="announcement-channel-option">
+                                <div class="form-check form-switch mb-1">
+                                    <input class="form-check-input" type="checkbox" name="send_email_broadcast" value="1" id="emailBroadcastToggle">
+                                    <label class="form-check-label fw-bold" for="emailBroadcastToggle">Email</label>
+                                </div>
+                                <p class="small text-muted mb-0">Send to registered email addresses.</p>
+                            </div>
+                            <div class="announcement-channel-option">
+                                <div class="form-check form-switch mb-1">
+                                    <input class="form-check-input" type="checkbox" name="show_login_popup" value="1" id="loginPopupToggle">
+                                    <label class="form-check-label fw-bold" for="loginPopupToggle">In-portal popup</label>
+                                </div>
+                                <p class="small text-muted mb-0">Require eligible accounts to view this update.</p>
+                            </div>
                         </div>
-                        <p class="small text-muted mb-3 lh-sm">Notify recipients immediately via their registered phone numbers.</p>
-                        
-                        <div id="broadcastOptions" class="is-hidden">
-                            <div class="d-flex gap-3 mt-2">
+
+                        <div id="broadcastOptions" class="announcement-phone-options is-hidden">
+                            <div class="d-flex flex-wrap gap-3">
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="alert_mode" id="modeSMS" value="sms" <?php echo ($sms_settings['messaging_mode'] ?? 'sms') === 'sms' ? 'checked' : ''; ?>>
                                     <label class="form-check-label small fw-bold" for="modeSMS">Send via SMS</label>
                                 </div>
                                 <div class="form-check">
                                     <input class="form-check-input" type="radio" name="alert_mode" id="modeWA" value="whatsapp" <?php echo ($sms_settings['messaging_mode'] ?? 'sms') === 'whatsapp' ? 'checked' : ''; ?>>
-                                    <label class="form-check-label small fw-bold text-success" for="modeWA"><i class="fab fa-whatsapp"></i> WhatsApp</label>
+                                    <label class="form-check-label small fw-bold text-success" for="modeWA">WhatsApp</label>
                                 </div>
                             </div>
                         </div>
-                    </div>
+                    </fieldset>
                 </div>
-                <div class="modal-footer border-0 pb-4 px-4">
+                <div class="modal-footer border-0">
                     <button type="button" class="btn btn-light rounded-pill px-4 fw-bold" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" id="annSubmitBtn" class="btn btn-primary rounded-pill px-5 fw-bold shadow-lg">
                         Post Announcement

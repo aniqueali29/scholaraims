@@ -145,31 +145,35 @@
         // Initialize Pagination
         applyFilters(true);
 
-        if (statusFilterTabs) {
-            statusFilterTabs.querySelectorAll('.filter-tab-pill, .filter-pill').forEach(pill => {
-                pill.addEventListener('click', () => {
-                    statusFilterTabs.querySelectorAll('.filter-tab-pill, .filter-pill').forEach(p => p.classList.remove('active'));
-                    pill.classList.add('active');
-                    currentFilter = pill.getAttribute('data-filter') || 'all';
-                    applyFilters(true);
-                });
+        if (typeof $ !== 'undefined') {
+            $(document).off('.homeworkReview');
+
+            $(document).on('click.homeworkReview', '.filter-tab-pill, .filter-pill', function () {
+                const pill = this;
+                const container = pill.closest('#statusFilterTabs') || pill.parentElement;
+                if (container) {
+                    container.querySelectorAll('.filter-tab-pill, .filter-pill').forEach(p => p.classList.remove('active'));
+                }
+                pill.classList.add('active');
+                currentFilter = pill.getAttribute('data-filter') || 'all';
+                applyFilters(true);
             });
-        }
 
-        ['input', 'keyup', 'change'].forEach(evt => {
-            subSearchInput?.addEventListener(evt, () => applyFilters(true));
-        });
-        window.filterSubmissions = () => applyFilters(true);
+            $(document).on('keydown.homeworkReview', '#submissionSearchInput', function (e) {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                applyFilters(true);
+            });
+            window.filterSubmissions = () => applyFilters(true);
 
-        pageSizeSelect?.addEventListener('change', function () {
-            pageSize = this.value;
-            applyFilters(true);
-        });
+            $(document).on('change.homeworkReview', '#reviewPageSize', function () {
+                pageSize = this.value;
+                applyFilters(true);
+            });
 
-        document.addEventListener('click', function (e) {
-            const pageBtn = e.target.closest('.js-page-btn');
-            if (pageBtn && !pageBtn.closest('.disabled')) {
-                const targetPage = parseInt(pageBtn.getAttribute('data-page'), 10);
+            $(document).on('click.homeworkReview', '.js-page-btn', function () {
+                if ($(this).closest('.disabled').length) return;
+                const targetPage = parseInt(this.getAttribute('data-page'), 10);
                 if (!isNaN(targetPage) && targetPage !== currentPage) {
                     currentPage = targetPage;
                     renderPagination();
@@ -178,14 +182,72 @@
                         tableCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                     }
                 }
-            }
-        });
+            });
 
-        // Bulk Selection Logic
-        const selectAllBtn = document.getElementById('selectAllSubmissions');
+            // Bulk Selection Logic
+            $(document).on('change.homeworkReview', '#selectAllSubmissions', function () {
+                const checked = this.checked;
+                document.querySelectorAll('.sub-checkbox').forEach(cb => {
+                    if (cb.closest('tr')?.style.display !== 'none') {
+                        cb.checked = checked;
+                    }
+                });
+                updateBulkStats();
+            });
+
+            $(document).on('change.homeworkReview', '.sub-checkbox', function () {
+                updateBulkStats();
+            });
+
+            // Delegated Actions
+            $(document).on('click.homeworkReview', '.js-load-homework', function () {
+                if (typeof loadModule === 'function') loadModule('homework.php');
+                else window.location.href = 'index.php?module=homework.php';
+            });
+
+            $(document).on('click.homeworkReview', '.js-open-session-modal', function () {
+                if (typeof openSessionModal === 'function') openSessionModal();
+            });
+
+            $(document).on('click.homeworkReview', '.js-export-homework', function () {
+                openHomeworkPreview(this.dataset.format || 'csv');
+            });
+
+            $(document).on('click.homeworkReview', '.js-open-review-modal', function () {
+                try {
+                    openReviewModal(JSON.parse(this.dataset.submission));
+                } catch (err) {
+                    console.error('Invalid submission JSON data:', err);
+                }
+            });
+
+            $(document).on('click.homeworkReview', '.js-open-bulk-grade', function () {
+                openBulkGradeModal();
+            });
+
+            $(document).on('click.homeworkReview', '.js-bulk-action', function () {
+                handleBulkAction(this.dataset.status);
+            });
+
+            $(document).on('click.homeworkReview', '.js-bulk-zero', function () {
+                handleBulkZero();
+            });
+
+            $(document).on('click.homeworkReview', '.js-clear-selection', function () {
+                clearSelection();
+            });
+
+            $(document).on('click.homeworkReview', '.js-save-bulk-grading', function () {
+                saveBulkGrading();
+            });
+
+            $(document).on('click.homeworkReview', '.js-save-grading', function () {
+                saveGrading(this);
+            });
+        }
+
         const bulkMenuBar = document.getElementById('bulkMenuBar');
         const selectedCountSpan = document.getElementById('selectedCount');
-        const subCheckboxes = document.querySelectorAll('.sub-checkbox');
 
         function updateBulkStats() {
             const checked = document.querySelectorAll('.sub-checkbox:checked').length;
@@ -196,23 +258,9 @@
             }
         }
 
-        if (selectAllBtn) {
-            selectAllBtn.addEventListener('change', function () {
-                subCheckboxes.forEach(cb => {
-                    if (cb.closest('tr')?.style.display !== 'none') {
-                        cb.checked = this.checked;
-                    }
-                });
-                updateBulkStats();
-            });
-        }
-
-        subCheckboxes.forEach(cb => {
-            cb.addEventListener('change', updateBulkStats);
-        });
-
         window.clearSelection = function () {
-            subCheckboxes.forEach(cb => { cb.checked = false; });
+            document.querySelectorAll('.sub-checkbox').forEach(cb => { cb.checked = false; });
+            const selectAllBtn = document.getElementById('selectAllSubmissions');
             if (selectAllBtn) selectAllBtn.checked = false;
             updateBulkStats();
         };
@@ -408,136 +456,33 @@
             });
         };
 
-        window.exportToCSV = function () {
-            const fd = new FormData();
-            fd.append('export', 'csv');
-            fd.append('csrf_token', getCsrfToken());
-            const exportUrl = typeof getAjaxTargetUrl === 'function'
-                ? getAjaxTargetUrl(`homework_review.php?id=${encodeURIComponent(config.hwId || '')}`)
-                : `homework_review.php?id=${encodeURIComponent(config.hwId || '')}`;
+        window.openHomeworkPreview = function (format) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+            form.target = 'scholaraims_homework_preview';
 
-            fetch(exportUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
-            .then(async response => {
-                if (!response.ok) throw new Error((await response.text()).trim() || 'Export failed');
-                return response.blob();
-            })
-            .then(blob => {
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = `homework_submissions_${config.hwId || 'export'}.csv`;
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                URL.revokeObjectURL(url);
-                if (typeof showToast === 'function') showToast('Submission data exported to CSV.', 'success');
-            })
-            .catch(() => {
-                if (typeof showToast === 'function') showToast('Submission export failed.', 'danger');
-            });
-        };
+            const addInput = (name, value) => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = name;
+                input.value = value;
+                form.appendChild(input);
+            };
 
-        window.exportToPDF = function () {
-            try {
-                if (!window.jspdf) {
-                    if (typeof showToast === 'function') showToast('PDF export library loading...', 'warning');
-                    return;
-                }
-                const { jsPDF } = window.jspdf;
-                const doc = new jsPDF();
-                const body = config.submissionsPdfData || [];
+            addInput('source', 'homework_submissions');
+            addInput('doc_type', format === 'pdf' ? 'pdf' : 'csv');
+            addInput('homework_id', config.hwId || '');
+            addInput('csrf_token', getCsrfToken());
 
-                doc.setFontSize(18);
-                doc.setTextColor(40, 40, 40);
-                doc.text("Homework Results: " + (config.hwTitle || 'Homework'), 14, 20);
+            document.body.appendChild(form);
+            form.submit();
+            document.body.removeChild(form);
 
-                doc.setFontSize(11);
-                doc.setTextColor(100, 100, 100);
-                doc.text("Class: " + (config.hwClass || ''), 14, 28);
-                doc.text("Subject: " + (config.hwSubject || 'General'), 14, 34);
-                doc.text("Date Exported: " + new Date().toLocaleDateString(), 14, 40);
-
-                if (typeof doc.autoTable === 'function') {
-                    doc.autoTable({
-                        startY: 50,
-                        head: [['Student Name', 'Status', 'Submitted At', 'Grade']],
-                        body: body.map(row => [row.name, row.status, row.at, row.grade]),
-                        styles: { fontSize: 9, cellPadding: 4 },
-                        headStyles: { fillColor: [78, 115, 223], textColor: 255, fontStyle: 'bold' },
-                        alternateRowStyles: { fillColor: [248, 249, 252] },
-                        margin: { top: 50 }
-                    });
-                }
-
-                const filename = `Homework_Results_${(config.hwTitle || 'homework').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
-                doc.save(filename);
-
-                if (typeof showToast === 'function') showToast('Report generated! Your PDF is ready.', 'success');
-            } catch (error) {
-                console.error("PDF Export Error:", error);
-                if (typeof showToast === 'function') showToast("Failed to generate PDF: " + error.message, 'danger');
+            if (typeof showToast === 'function') {
+                showToast(format === 'pdf' ? 'Opening PDF document preview in new tab...' : 'Opening CSV preview in new tab...', 'success');
             }
         };
-
-        // Event delegation
-        document.addEventListener('click', function (e) {
-            if (e.target.closest('.js-load-homework')) {
-                if (typeof loadModule === 'function') loadModule('homework.php');
-                else window.location.href = 'index.php?module=homework.php';
-                return;
-            }
-
-            if (e.target.closest('.js-open-session-modal')) {
-                if (typeof openSessionModal === 'function') openSessionModal();
-                return;
-            }
-
-            if (e.target.closest('.js-export-csv')) {
-                exportToCSV();
-                return;
-            }
-
-            const reviewBtn = e.target.closest('.js-open-review-modal');
-            if (reviewBtn) {
-                try {
-                    openReviewModal(JSON.parse(reviewBtn.dataset.submission));
-                } catch (err) {
-                    console.error('Invalid submission JSON data:', err);
-                }
-                return;
-            }
-
-            if (e.target.closest('.js-open-bulk-grade')) {
-                openBulkGradeModal();
-                return;
-            }
-
-            const bulkActionBtn = e.target.closest('.js-bulk-action');
-            if (bulkActionBtn) {
-                handleBulkAction(bulkActionBtn.dataset.status);
-                return;
-            }
-
-            if (e.target.closest('.js-bulk-zero')) {
-                handleBulkZero();
-                return;
-            }
-
-            if (e.target.closest('.js-clear-selection')) {
-                clearSelection();
-                return;
-            }
-
-            if (e.target.closest('.js-save-bulk-grading')) {
-                saveBulkGrading();
-                return;
-            }
-
-            const saveBtn = e.target.closest('.js-save-grading');
-            if (saveBtn) {
-                saveGrading(saveBtn);
-            }
-        });
     }
 
 })();

@@ -1,8 +1,9 @@
 <?php
 return [
     'subject' => '{{subject}}',
+    'eyebrow' => '{{institution_name}}',
     'title' => '{{subject}}',
     'intro' => '{{message_html}}',
-    'intro_html' => true,
-    'note' => 'This message was sent by your institution through the ScholarAIMS portal.',
+    'intro_multiline' => true,
+    'note' => 'This is an official notification from {{institution_name}}, sent securely through ScholarAIMS.',
 ];

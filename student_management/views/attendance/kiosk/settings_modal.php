@@ -10,13 +10,14 @@
             <input type="hidden" name="action" value="save_settings">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
 
+            <button type="button" class="cg-close-btn cg-absolute-close" data-bs-dismiss="modal" aria-label="Close">
+                <i class="fas fa-times"></i>
+            </button>
+
             <!-- Left Navigation Sidebar -->
             <div class="cg-sidebar">
                 <div class="cg-sidebar-header">
                     <div class="cg-modal-title">Settings</div>
-                    <button type="button" class="cg-close-btn" data-bs-dismiss="modal" aria-label="Close">
-                        <i class="fas fa-times"></i>
-                    </button>
                 </div>
 
                 <div class="cg-search-box">
@@ -337,7 +338,9 @@
 
 <script nonce="<?= CSP_NONCE; ?>">
 // Filter settings by search input
-document.getElementById('cgSettingsSearch')?.addEventListener('input', function() {
+document.getElementById('cgSettingsSearch')?.addEventListener('keydown', function(e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
     const query = this.value.toLowerCase().trim();
     const rows = document.querySelectorAll('.cg-setting-row');
     if (!query) {

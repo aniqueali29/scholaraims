@@ -1,17 +1,17 @@
 <?php
 /**
- * View Partial: Academic Departments & Technology Modal Dialogs
- * 
+ * View Partial: Academic Programs & Technology Modal Dialogs
+ *
  * Variables expected:
  * - $staff_users: array
  */
 ?>
-<!-- ── Add Department Modal ─────────────────────── -->
+<!-- Add Program Group Modal -->
 <div class="modal fade" id="addDeptModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content modal-card">
             <div class="modal-header-clean">
-                <h5><i class="fas fa-plus-circle me-2" style="color:#6366f1;"></i>New Department</h5>
+                <h5><i class="fas fa-plus-circle me-2" style="color:#6366f1;"></i>New Program Group</h5>
                 <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
             </div>
             <form data-ajax-self data-action="add_department" data-modal-id="addDeptModal">
@@ -19,13 +19,13 @@
                     <input type="hidden" name="action" value="add_department">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                     <div class="mb-3">
-                        <label class="form-label-sm">Department Name <span class="text-danger">*</span></label>
+                        <label class="form-label-sm">Program Group Name <span class="text-danger">*</span></label>
                         <input type="text" name="dept_name" class="form-control-clean" placeholder="e.g. Computer Science" required maxlength="100">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label-sm">Head of Department (HoD)</label>
+                        <label class="form-label-sm">Program Head</label>
                         <select name="hod_id" class="form-select-clean">
-                            <option value="">— Select HoD (optional) —</option>
+                            <option value="">— Select Program Head (optional) —</option>
                             <?php foreach ($staff_users as $u): ?>
                             <option value="<?php echo $u['id']; ?>"><?php echo htmlspecialchars($u['name']); ?> · <?php echo ucfirst($u['role']); ?></option>
                             <?php endforeach; ?>
@@ -38,19 +38,19 @@
                 </div>
                 <div class="modal-footer-clean">
                     <button type="button" class="btn-modal-cancel" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn-modal-primary" id="addDeptSubmit">Create Department</button>
+                    <button type="submit" class="btn-modal-primary" id="addDeptSubmit">Create Program Group</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-<!-- ── Edit Department Modal ────────────────────── -->
+<!-- Edit Program Group Modal -->
 <div class="modal fade" id="editDeptModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content modal-card">
             <div class="modal-header-clean">
-                <h5><i class="fas fa-pen me-2" style="color:#6366f1;"></i>Edit Department</h5>
+                <h5><i class="fas fa-pen me-2" style="color:#6366f1;"></i>Edit Program Group</h5>
                 <button type="button" class="btn-close ms-auto" data-bs-dismiss="modal"></button>
             </div>
             <form data-ajax-self data-action="edit_department" data-modal-id="editDeptModal">
@@ -59,13 +59,13 @@
                     <input type="hidden" name="dept_id" id="editDeptId">
                     <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
                     <div class="mb-3">
-                        <label class="form-label-sm">Department Name <span class="text-danger">*</span></label>
+                        <label class="form-label-sm">Program Group Name <span class="text-danger">*</span></label>
                         <input type="text" name="dept_name" id="editDeptName" class="form-control-clean" required maxlength="100">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label-sm">Head of Department (HoD)</label>
+                        <label class="form-label-sm">Program Head</label>
                         <select name="hod_id" id="editDeptHod" class="form-select-clean">
-                            <option value="">— Select HoD (optional) —</option>
+                            <option value="">— Select Program Head (optional) —</option>
                             <?php foreach ($staff_users as $u): ?>
                             <option value="<?php echo $u['id']; ?>"><?php echo htmlspecialchars($u['name']); ?> · <?php echo ucfirst($u['role']); ?></option>
                             <?php endforeach; ?>
@@ -115,6 +115,14 @@
                         </select>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label-sm" for="addTechSeatCapacity">Seat Capacity</label>
+                        <div class="input-group input-group-sm mb-3 seat-capacity-group">
+                            <input type="number" name="seat_capacity" id="addTechSeatCapacity" class="form-control-clean" min="0" value="0" placeholder="0">
+                            <span class="input-group-text bg-light text-muted small seat-capacity-unit">seats</span>
+                        </div>
+                        <div class="form-text text-muted mb-3" style="font-size: 0.76rem; margin-top: -8px;">
+                            <i class="fas fa-info-circle me-1 text-primary"></i>Enter <strong>0</strong> for unlimited capacity. Non-zero enforces a maximum capacity across direct enrollments and reserved applications per session.
+                        </div>
                         <label class="form-label-sm">Description</label>
                         <textarea name="description" class="form-control-clean" rows="2" placeholder="Optional..."></textarea>
                     </div>
@@ -155,6 +163,14 @@
                         </select>
                     </div>
                     <div class="mb-3">
+                        <label class="form-label-sm" for="editTechSeatCapacity">Seat Capacity</label>
+                        <div class="input-group input-group-sm mb-3 seat-capacity-group">
+                            <input type="number" name="seat_capacity" id="editTechSeatCapacity" class="form-control-clean" min="0" value="0" placeholder="0">
+                            <span class="input-group-text bg-light text-muted small seat-capacity-unit">seats</span>
+                        </div>
+                        <div class="form-text text-muted mb-3" style="font-size: 0.76rem; margin-top: -8px;">
+                            <i class="fas fa-info-circle me-1 text-primary"></i>Enter <strong>0</strong> for unlimited capacity. Non-zero enforces a maximum capacity across direct enrollments and reserved applications per session.
+                        </div>
                         <label class="form-label-sm">Description</label>
                         <textarea name="description" id="editTechDesc" class="form-control-clean" rows="2"></textarea>
                     </div>
@@ -164,6 +180,30 @@
                     <button type="submit" class="btn-modal-primary">Save Changes</button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- Program Faculty Roster Modal -->
+<div class="modal fade" id="departmentRosterModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content modal-card shadow-lg border-0">
+            <div class="modal-header-clean bg-white p-4 d-flex justify-content-between align-items-center flex-shrink-0 border-bottom">
+                <div>
+                    <h5 class="fw-bold mb-0 text-slate-800"><i class="fas fa-chalkboard-teacher me-2 text-primary"></i><span id="deptRosterTitle">Program Faculty Roster</span></h5>
+                    <p class="text-muted small mb-0 mt-1" id="deptRosterSubtitle">Staff members assigned to this program group</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body-clean modal-body p-0" id="deptRosterContent">
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary"></div>
+                    <p class="text-muted small mt-2">Loading program roster...</p>
+                </div>
+            </div>
+            <div class="modal-footer-clean p-3 bg-light border-top flex-shrink-0 d-flex justify-content-end">
+                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Close</button>
+            </div>
         </div>
     </div>
 </div>

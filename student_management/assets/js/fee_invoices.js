@@ -24,16 +24,94 @@ function escapeHtml(value) {
         .replace(/'/g, '&#039;');
 }
 
+function formatDisplayDate(value, fallback = '—') {
+    const raw = String(value ?? '').trim();
+    if (!raw || raw.startsWith('0000-00-00')) return fallback;
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const date = match
+        ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+        : new Date(raw);
+    if (Number.isNaN(date.getTime())) return fallback;
+    const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(date);
+    return `${String(date.getDate()).padStart(2, '0')}-${month}-${date.getFullYear()}`;
+}
+
+function formatDisplayMonth(value, fallback = '—') {
+    const raw = String(value ?? '').trim();
+    if (!raw) return fallback;
+    const match = raw.match(/^(\d{4})-(\d{2})/);
+    if (!match) return fallback;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
+    const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(date);
+    return `${month}-${date.getFullYear()}`;
+}
+
+function formatDisplayPeriodText(value) {
+    return String(value ?? '').replace(/(^|\D)(\d{4})-(0[1-9]|1[0-2])(?!-\d)/g, (match, prefix, year, month) => (
+        `${prefix}${formatDisplayMonth(`${year}-${month}`, `${year}-${month}`)}`
+    ));
+}
+
+    function isCsrfError(data) {
+        return data && data.status === 'error' && /security token/i.test(data.message || '');
+    }
+
+async function parseFeeResponse(response) {
+    let text = '';
+    try {
+        text = await response.text();
+    } catch (e) {
+        return { status: 'error', message: 'Failed to read server response.' };
+    }
+    let data = null;
+    try {
+        data = JSON.parse(text);
+    } catch (e) {
+        return {
+            status: 'error',
+            message: response.ok
+                ? 'Unexpected server response format.'
+                : `Server error (${response.status}): ${response.statusText || 'Request failed'}.`
+        };
+    }
+    if (data && data.new_csrf) {
+        window.updateCsrfState(data.new_csrf);
+    }
+    if (!response.ok && (!data || data.status !== 'error')) {
+        return {
+            status: 'error',
+            message: (data && data.message) ? data.message : `Request failed with status ${response.status}.`
+        };
+    }
+    return data;
+}
+
+function safeConfirm(title, message, onConfirm) {
+    if (typeof window.smartConfirm === 'function') {
+        window.smartConfirm(title, message, onConfirm);
+    } else if (typeof smartConfirm === 'function') {
+        smartConfirm(title, message, onConfirm);
+    } else {
+        if (typeof showToast === 'function') {
+            showToast('Confirmation dialog is unavailable. Action cancelled.', 'danger');
+        }
+    }
+}
+
 window.FinanceModule = window.FinanceModule || {};
 
 (function(fm) {
+    const MAX_BULK_INVOICE_ACTIONS = 200;
+    window.invoiceNavInflight = false;
+
     fm.payModal = fm.payModal || null;
     fm.bulkModal = fm.bulkModal || null;
+    fm.scheduledBillingModal = fm.scheduledBillingModal || null;
     fm.createInvModal = fm.createInvModal || null;
     fm.vRefModal = fm.vRefModal || null;
 
     function getModal(id) {
-        var el = document.getElementById(id);
+        var el = document.querySelector('#module-content #' + id) || document.getElementById(id);
         if (!el || typeof bootstrap === 'undefined') return null;
         if (el.parentNode !== document.body) {
             document.querySelectorAll('body > #' + id).forEach(node => {
@@ -48,13 +126,17 @@ window.FinanceModule = window.FinanceModule || {};
     window.openPaymentModal = function(inv) {
         const form = document.getElementById('recordPaymentForm');
         if (form) form.reset();
+        const defaultMethod = document.getElementById('selectedMethod')?.value || 'voucher';
+        document.querySelectorAll('#payModal .method-card').forEach(card => {
+            card.classList.toggle('active', card.dataset.method === defaultMethod);
+        });
         document.getElementById('payInvId').value = inv.id;
         document.getElementById('payStudentName').innerText = inv.student_name;
         const meta = document.getElementById('payStudentMeta');
         if (meta) meta.innerText = (inv.class_name || 'N/A') + ' Class | Roll #' + (inv.roll_no || 'N/A');
         const ref = document.getElementById('payInvRef');
         if (ref) ref.innerText = '#' + inv.id + (inv.consumer_number ? ' (' + inv.consumer_number + ')' : '');
-        const pending = parseFloat(inv.total_amount) - parseFloat(inv.paid_amount);
+        const pending = Math.max(0, parseFloat(inv.balance_amount ?? (parseFloat(inv.total_amount) - parseFloat(inv.paid_amount))));
         document.getElementById('payOutstanding').innerText = window.INST_CURRENCY_SYMBOL + ' ' + pending.toFixed(2);
         document.getElementById('payAmount').value = pending.toFixed(2);
         const paid = document.getElementById('payAlreadyPaid');
@@ -69,24 +151,20 @@ window.FinanceModule = window.FinanceModule || {};
             e.stopPropagation();
         }
         const form = e.target;
-        const btn = form.querySelector('button[type="submit"]');
+        const btn = document.getElementById('bulkStandaloneBtn') || form.querySelector('button[type="submit"]');
         const originalText = btn ? btn.innerHTML : '';
-        
-        if (btn) { 
-            btn.disabled = true; 
-            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Recording...'; 
+
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Recording...';
         }
-        
+
         const fd = new FormData(form);
         fd.set('csrf_token', window.currentCsrfToken);
-        
+
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => {
-            if (!r.ok) throw new Error('Network response was not ok');
-            return r.json();
-        })
+        .then(parseFeeResponse)
         .then(d => {
-            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (d.status === 'success') {
                 if (fm.payModal) fm.payModal.hide();
                 if (typeof showToast === 'function') showToast(d.message || 'Payment recorded', 'success');
@@ -95,17 +173,20 @@ window.FinanceModule = window.FinanceModule || {};
                 if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
                 if (typeof showToast === 'function') showToast(d.message || 'Error recording payment', 'danger');
             }
-        }).catch(err => { 
-            if (btn) { btn.disabled = false; btn.innerHTML = originalText; } 
+        }).catch(err => {
+            if (btn) { btn.disabled = false; btn.innerHTML = originalText; }
             console.error("Payment Submission Error:", err);
             if (typeof showToast === 'function') showToast('System Error: Failed to process payment record.', 'danger');
         });
-        
+
         return false;
     };
 
     // --- Bulk Generate ---
     window.showBulkModal = function() {
+        if (document.getElementById('scheduledBillingModal')?.classList.contains('show') && fm.scheduledBillingModal) {
+            fm.scheduledBillingModal.hide();
+        }
         var modal = getModal('bulkModal');
         if (modal) {
             fm.bulkModal = modal;
@@ -113,71 +194,741 @@ window.FinanceModule = window.FinanceModule || {};
             const form = document.getElementById('bulkForm');
             if (form) {
                 form.reset();
-                const modeSelect = document.getElementById('bulkBillingMode');
-                if (modeSelect) window.toggleBulkBilling(modeSelect);
                 const msg = document.getElementById('bulkMsg');
                 if (msg) msg.innerHTML = '';
+                window.updateBulkOneOffSummary(0);
                 window.updateBulkCount();
             }
         }
     };
 
     window.submitBulkGen = function(e) {
-        e.preventDefault();
-        const btn = e.target.querySelector('button[type="submit"]');
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const form = e.target;
+        const btn = document.getElementById('bulkStandaloneBtn');
         if (!btn) return;
-        const originalText = btn.innerText;
-        btn.disabled = true; btn.innerText = 'Processing...';
-        
-        const fd = new FormData(e.target);
+        const fd = bulkOneOffFormData('bulk_generate');
+        if (!fd) return;
+        if (fd.get('billing_mode') !== 'fixed') {
+            return false;
+        }
+        const structure = document.getElementById('bulkStructureSelect');
+        if (!structure?.value || !form.reportValidity()) return false;
         fd.set('csrf_token', window.currentCsrfToken);
-        
-        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
-            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
-            if (d.status === 'success') {
-                if (fm.bulkModal) fm.bulkModal.hide();
-                const btn = document.querySelector('#bulkForm button[type="submit"]');
-                if (btn) { 
-                    btn.disabled = false; 
-                    btn.innerHTML = '<i class="fas fa-magic me-2"></i>Generate Invoices'; 
-                }
-                if (typeof showToast === 'function') showToast(d.message, 'success');
-                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
-            } else {
-                btn.disabled = false; btn.innerText = originalText;
-                const msg = document.getElementById('bulkMsg');
-                if (msg) {
-                    msg.innerHTML = '<div class="alert alert-danger border-0 small py-2 mt-2"><i class="fas fa-exclamation-circle me-2"></i><span></span></div>';
-                    msg.querySelector('span').textContent = d.message || 'Error';
-                }
+        const option = structure.options[structure.selectedIndex];
+        const templateTitle = option?.textContent?.trim() || 'the selected fee';
+        const countElement = document.getElementById('bulkStudentCount');
+        const count = Number(countElement?.dataset.count || 0);
+        const dueDate = String(fd.get('due_date') || '');
+
+        safeConfirm(
+            'Issue Bulk One-off Fees',
+            `Issue ${templateTitle} to ${count.toLocaleString()} selected student(s) with due date ${dueDate}? Duplicate invoices will be skipped.`,
+            () => {
+                const originalText = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Issuing...';
+                fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+                .then(parseFeeResponse)
+                .then(d => {
+                    if (d.status === 'success') {
+                        if (fm.bulkModal) fm.bulkModal.hide();
+                        if (typeof showToast === 'function') showToast(d.message, 'success');
+                        if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                    } else {
+                        const msg = document.getElementById('bulkMsg');
+                        if (msg) {
+                            msg.innerHTML = '<div class="alert alert-danger border-0 small py-2 mt-2"><i class="fas fa-exclamation-circle me-2"></i><span></span></div>';
+                            msg.querySelector('span').textContent = d.message || 'Error';
+                        }
+                    }
+                }).catch(err => {
+                    console.error(err);
+                    const msg = document.getElementById('bulkMsg');
+                    if (msg) msg.innerHTML = `<div class="alert alert-danger border-0 small py-2 mt-2">Network Error: Failed to reach server.</div>`;
+                }).finally(() => {
+                    btn.disabled = false;
+                    btn.innerHTML = originalText;
+                });
             }
-        }).catch(err => { 
-            console.error(err); 
-            btn.disabled = false; btn.innerText = originalText; 
+        );
+        return false;
+    };
+
+    window.updateBulkOneOffSummary = function(count) {
+        const select = document.getElementById('bulkStructureSelect');
+        const option = select?.options[select.selectedIndex];
+        const amount = Number(option?.dataset.amount || 0);
+        const safeCount = Number.isFinite(Number(count)) ? Number(count) : 0;
+        const head = option?.value ? (option.dataset.head || option.textContent.trim()) : 'Not selected';
+        const headEl = document.getElementById('bulkSelectedHead');
+        const totalEl = document.getElementById('bulkProjectedTotal');
+        if (headEl) headEl.textContent = head;
+        if (totalEl) {
+            totalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${(amount * safeCount).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        }
+    };
+
+    function resetBulkOneOffPreview() {
+        const key = document.getElementById('bulkOneOffPreviewKey');
+        if (key) key.value = '';
+        const countBadge = document.getElementById('bulkStudentCount');
+        if (countBadge) {
+            countBadge.textContent = '0';
+            countBadge.dataset.count = '0';
+        }
+        const eligible = document.getElementById('bulkEligibleCount');
+        if (eligible) eligible.textContent = '';
+        document.getElementById('bulkOneOffStudentPreview')?.classList.add('d-none');
+        document.getElementById('bulkOneOffStudentRows')?.replaceChildren();
+        const selectAll = document.getElementById('selectAllBulkOneOff');
+        if (selectAll) { selectAll.checked = false; selectAll.indeterminate = false; }
+        const issueButton = document.getElementById('bulkStandaloneBtn');
+        const exportButton = document.getElementById('exportBulkOneOffBtn');
+        if (issueButton) issueButton.disabled = true;
+        if (exportButton) exportButton.disabled = true;
+        window.updateBulkOneOffSummary(0);
+    }
+
+    function bulkOneOffFormData(action) {
+        const form = document.getElementById('bulkForm');
+        if (!form) return null;
+        const fd = new FormData(form);
+        fd.set('action', action);
+        fd.set('csrf_token', window.currentCsrfToken);
+        document.querySelectorAll('.bulk-one-off-student-check:checked').forEach(input => {
+            fd.append('selected_student_ids[]', input.value);
+        });
+        return fd;
+    }
+
+    function updateBulkOneOffSelectionState() {
+        const checks = Array.from(document.querySelectorAll('.bulk-one-off-student-check'));
+        const selected = checks.filter(input => input.checked);
+        const countBadge = document.getElementById('bulkStudentCount');
+        if (countBadge) {
+            countBadge.textContent = selected.length.toLocaleString();
+            countBadge.dataset.count = String(selected.length);
+        }
+        const eligible = document.getElementById('bulkEligibleCount');
+        if (eligible) eligible.textContent = `${checks.length.toLocaleString()} eligible`;
+        const total = selected.reduce((sum, input) => sum + Number(input.dataset.amount || 0), 0);
+        const totalEl = document.getElementById('bulkProjectedTotal');
+        if (totalEl) totalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        const selectAll = document.getElementById('selectAllBulkOneOff');
+        if (selectAll) {
+            selectAll.checked = checks.length > 0 && selected.length === checks.length;
+            selectAll.indeterminate = selected.length > 0 && selected.length < checks.length;
+        }
+        const enabled = selected.length > 0;
+        const issueButton = document.getElementById('bulkStandaloneBtn');
+        const exportButton = document.getElementById('exportBulkOneOffBtn');
+        if (issueButton) issueButton.disabled = !enabled;
+        if (exportButton) exportButton.disabled = !enabled;
+    }
+
+    function renderBulkOneOffStudents(rows) {
+        const tbody = document.getElementById('bulkOneOffStudentRows');
+        const preview = document.getElementById('bulkOneOffStudentPreview');
+        if (!tbody || !preview) return;
+        tbody.replaceChildren();
+        rows.forEach(row => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td><input type="checkbox" class="form-check-input bulk-one-off-student-check" value="${Number(row.student_id || 0)}" data-amount="${Number(row.amount || 0)}" checked aria-label="Select ${escapeHtml(row.student_name || 'student')}"></td>`
+                + `<td><div class="fw-bold">${escapeHtml(row.student_name)}</div><div class="small text-muted">${escapeHtml(row.roll_no || 'No roll number')}</div></td>`
+                + `<td>${escapeHtml(row.class_name || '')}${row.section ? ` <span class="small text-muted">(${escapeHtml(row.section)})</span>` : ''}</td>`
+                + `<td>${escapeHtml(row.technology_name || row.department_name || '')}</td>`
+                + `<td class="text-end fw-bold">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.amount || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>`
+                + `<td class="text-primary fw-bold">${escapeHtml(row.status_label || 'Ready')}</td>`;
+            tbody.appendChild(tr);
+        });
+        preview.classList.toggle('d-none', rows.length === 0);
+        tbody.querySelectorAll('.bulk-one-off-student-check').forEach(input => {
+            input.addEventListener('change', updateBulkOneOffSelectionState);
+        });
+        const selectAll = document.getElementById('selectAllBulkOneOff');
+        if (selectAll) {
+            selectAll.onchange = () => {
+                tbody.querySelectorAll('.bulk-one-off-student-check').forEach(input => { input.checked = selectAll.checked; });
+                updateBulkOneOffSelectionState();
+            };
+        }
+        updateBulkOneOffSelectionState();
+    }
+
+    window.previewBulkOneOffRun = function(button) {
+        const form = document.getElementById('bulkForm');
+        if (!form) return;
+        const countBadge = document.getElementById('bulkStudentCount');
+        const issueButton = document.getElementById('bulkStandaloneBtn');
+        const exportButton = document.getElementById('exportBulkOneOffBtn');
+        const structure = document.getElementById('bulkStructureSelect');
+        if (!structure?.value) {
+            resetBulkOneOffPreview();
+            return;
+        }
+        if (!form.reportValidity()) return;
+        const original = button?.innerHTML || '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Previewing';
+        }
+        if (countBadge) countBadge.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+        if (issueButton) issueButton.disabled = true;
+        if (exportButton) exportButton.disabled = true;
+        const fd = bulkOneOffFormData('preview_bulk_one_off_run');
+
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.status === 'success') {
+                const count = Number(d.count || 0);
+                const previewKey = document.getElementById('bulkOneOffPreviewKey');
+                if (previewKey) previewKey.value = String(d.preview_key || '');
+                renderBulkOneOffStudents(Array.isArray(d.rows) ? d.rows : []);
+                const msg = document.getElementById('bulkMsg');
+                if (msg) msg.textContent = count > 0 ? 'Preview is ready for audit, export, or issuance.' : 'No eligible students remain for this fee and due date.';
+            } else {
+                resetBulkOneOffPreview();
+                const msg = document.getElementById('bulkMsg');
+                if (msg) msg.textContent = d.message || 'Unable to preview one-off fee candidates.';
+            }
+        }).catch(() => {
+            resetBulkOneOffPreview();
             const msg = document.getElementById('bulkMsg');
-            if (msg) msg.innerHTML = `<div class="alert alert-danger border-0 small py-2 mt-2">Network Error: Failed to reach server.</div>`;
+            if (msg) msg.textContent = 'Network error while previewing one-off fee candidates.';
+        }).finally(() => {
+            if (button) {
+                button.disabled = false;
+                button.innerHTML = original;
+            }
         });
     };
 
     window.updateBulkCount = function() {
+        resetBulkOneOffPreview();
+        window.previewBulkOneOffRun();
+    };
+
+    function resetPackageBalancePreview() {
+        const key = document.getElementById('bulkPreviewKey');
+        if (key) key.value = '';
+        document.getElementById('bulkPackagePreview')?.classList.add('d-none');
+        const issue = document.getElementById('bulkIssueBtn');
+        if (issue) { issue.disabled = true; issue.classList.add('d-none'); }
+    }
+
+    function packageBalanceFormData(action) {
         const form = document.getElementById('bulkForm');
-        if (!form) return;
-        const countBadge = document.getElementById('bulkStudentCount');
-        if (countBadge) countBadge.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
-        
+        if (!form) return null;
         const fd = new FormData(form);
-        fd.set('action', 'get_bulk_student_count');
+        fd.set('action', action);
         fd.set('csrf_token', window.currentCsrfToken);
-        
+        return fd;
+    }
+
+    window.previewPackageBalanceRun = function(button) {
+        const fd = packageBalanceFormData('preview_package_balance_run');
+        if (!fd) return;
+        const original = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Previewing';
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
-            if (d.status === 'success') {
-                if (countBadge) countBadge.innerText = d.count;
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to preview package charges.');
+                const count = Number(data.count || 0);
+                const total = Number(data.total || 0);
+                const skipped = Number(data.skipped_count || 0);
+                const key = document.getElementById('bulkPreviewKey');
+                if (key) key.value = String(data.preview_key || '');
+                const preview = document.getElementById('bulkPackagePreview');
+                if (preview) {
+                    preview.textContent = `${count.toLocaleString()} invoices • ${window.INST_CURRENCY_SYMBOL} ${total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}${skipped ? ` • ${skipped} skipped because their arrangement needs editing` : ''}`;
+                    preview.classList.remove('d-none');
+                }
+                const countBadge = document.getElementById('bulkStudentCount');
+                if (countBadge) countBadge.textContent = count.toLocaleString();
+                const issue = document.getElementById('bulkIssueBtn');
+                if (issue) { issue.disabled = count < 1; issue.classList.remove('d-none'); }
+            })
+            .catch(error => {
+                resetPackageBalancePreview();
+                const msg = document.getElementById('bulkMsg');
+                if (msg) msg.textContent = error.message;
+            })
+            .finally(() => { button.disabled = false; button.innerHTML = original; });
+    };
+
+    window.issuePackageBalanceRun = function(button) {
+        const fd = packageBalanceFormData('issue_package_balance_run');
+        if (!fd || button.disabled) return;
+        safeConfirm('Issue Package Invoices', 'Create exactly the package charges shown in the preview and open them for printing?', () => {
+            const original = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Issuing';
+            fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+                .then(parseFeeResponse)
+                .then(data => {
+                    if (data.status !== 'success') throw new Error(data.message || 'Unable to issue package invoices.');
+                    fm.bulkModal?.hide();
+                    if (typeof showToast === 'function') showToast(data.message, 'success');
+                    if (Array.isArray(data.tokens) && data.tokens.length) postBulkPrintTokens(data.tokens);
+                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                })
+                .catch(error => {
+                    const msg = document.getElementById('bulkMsg');
+                    if (msg) msg.textContent = error.message;
+                    button.disabled = false;
+                })
+                .finally(() => { button.innerHTML = original; });
+        });
+    };
+
+    // --- Scheduled installments / promised balances ---
+    function resetScheduledBillingPreview() {
+        const previewKey = document.getElementById('scheduledBillingPreviewKey');
+        if (previewKey) previewKey.value = '';
+        document.getElementById('scheduledBillingEmpty')?.classList.remove('d-none');
+        document.getElementById('scheduledBillingPreview')?.classList.add('d-none');
+        const rows = document.getElementById('scheduledBillingRows');
+        if (rows) rows.replaceChildren();
+        const selectAll = document.getElementById('selectAllScheduledBilling');
+        if (selectAll) { selectAll.checked = false; selectAll.indeterminate = false; }
+        const issueBtn = document.getElementById('issueScheduledBillingBtn');
+        if (issueBtn) issueBtn.disabled = true;
+        const exportBtn = document.getElementById('exportScheduledBillingBtn');
+        if (exportBtn) exportBtn.disabled = true;
+        const msg = document.getElementById('scheduledBillingMsg');
+        if (msg) msg.replaceChildren();
+    }
+
+    function syncScheduledBillingMonthControl() {
+        const form = document.getElementById('scheduledBillingForm');
+        if (!form) return;
+        const monthInput = form.elements.billing_month;
+        const isFinalSettlement = form.elements.run_type?.value === 'final_settlement';
+        const isPromisedBalances = form.elements.run_type?.value === 'promised_balances';
+        document.getElementById('scheduledBillingMonthField')?.classList.toggle('d-none', isFinalSettlement);
+        document.getElementById('scheduledSettlementMonthNote')?.classList.toggle('d-none', !isFinalSettlement);
+        document.getElementById('scheduledPromiseSetup')?.classList.toggle('d-none', !isPromisedBalances);
+        if (!isPromisedBalances) setPromiseManagerActive(false);
+        if (monthInput) {
+            monthInput.disabled = isFinalSettlement;
+            monthInput.required = !isFinalSettlement;
+        }
+        const closingMonth = Math.max(1, Math.min(12, Number(form.dataset.finalSettlementMonth || 4)));
+        const monthName = new Intl.DateTimeFormat(undefined, { month: 'long' }).format(new Date(2000, closingMonth - 1, 1));
+        const text = document.getElementById('scheduledSettlementMonthText');
+        if (text) text.textContent = `${monthName} — year determined by the active academic session`;
+    }
+
+    function selectedPromiseAssignmentIds() {
+        return Array.from(document.querySelectorAll('.promise-candidate-check:checked'))
+            .map(input => Number(input.value || 0))
+            .filter(id => id > 0);
+    }
+
+    function updatePromiseSelectionState() {
+        const selected = selectedPromiseAssignmentIds().length;
+        const button = document.getElementById('assignPromiseDatesBtn');
+        if (button) {
+            button.disabled = selected === 0;
+            button.textContent = selected > 0 ? `Assign date to selected (${selected})` : 'Assign date to selected';
+        }
+        const all = document.getElementById('selectAllPromiseCandidates');
+        const enabled = Array.from(document.querySelectorAll('.promise-candidate-check:not(:disabled)'));
+        if (all) {
+            all.checked = enabled.length > 0 && enabled.every(input => input.checked);
+            all.indeterminate = enabled.some(input => input.checked) && !all.checked;
+        }
+    }
+
+    function syncPromiseOverrideSelection() {
+        const override = document.getElementById('bulkPromiseOverride')?.checked === true;
+        document.querySelectorAll('.promise-candidate-check[data-existing="1"]').forEach(input => {
+            input.disabled = !override;
+            if (!override) input.checked = false;
+        });
+        updatePromiseSelectionState();
+    }
+
+    function clearPromiseCandidates() {
+        document.getElementById('promiseCandidateArea')?.classList.add('d-none');
+        document.getElementById('promiseCandidateRows')?.replaceChildren();
+        const summary = document.getElementById('promiseCandidateSummary');
+        if (summary) summary.textContent = '';
+        updatePromiseSelectionState();
+    }
+
+    function setPromiseManagerMessage(message, type) {
+        const target = document.getElementById('promiseManagerMsg');
+        if (!target) return;
+        target.replaceChildren();
+        if (!message) return;
+        const alert = document.createElement('div');
+        alert.className = `alert alert-${type || 'danger'} py-2 mb-0`;
+        alert.textContent = message;
+        target.appendChild(alert);
+    }
+
+    function setPromiseManagerActive(active) {
+        document.querySelector('#scheduledBillingModal .billing-run-modal')?.classList.toggle('promise-manager-active', Boolean(active));
+        if (active) setPromiseManagerMessage('', 'danger');
+    }
+
+    window.closePromiseDateManager = function() {
+        setPromiseManagerActive(false);
+        clearPromiseCandidates();
+    };
+
+    window.loadPromiseDateCandidates = function(button) {
+        const fd = scheduledBillingFormData('get_promise_date_candidates');
+        if (!fd || !button) return;
+        setPromiseManagerActive(true);
+        const original = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Loading';
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to load eligible students.');
+                const rows = Array.isArray(data.rows) ? data.rows : [];
+                const tbody = document.getElementById('promiseCandidateRows');
+                if (tbody) {
+                    tbody.replaceChildren();
+                    rows.forEach(row => {
+                        const tr = document.createElement('tr');
+                        const hasExisting = Boolean(row.has_existing_promise);
+                        tr.innerHTML = `<td><input type="checkbox" class="form-check-input promise-candidate-check" value="${Number(row.assignment_id || 0)}" data-existing="${hasExisting ? '1' : '0'}" aria-label="Select ${escapeHtml(row.student_name || 'student')}"></td>`
+                            + `<td><div class="fw-bold">${escapeHtml(row.student_name || '')}</div><div class="small text-muted">${escapeHtml(row.roll_no || 'No roll number')}</div></td>`
+                            + `<td>${escapeHtml(row.plan_name || 'Fee package')}</td>`
+                            + `<td class="text-end fw-bold">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.unbilled_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`
+                            + `<td>${hasExisting ? escapeHtml(formatDisplayDate(row.promise_due_date || row.next_due_date || '', 'Not set')) : '<span class="text-muted">Not set</span>'}</td>`;
+                        tbody.appendChild(tr);
+                    });
+                    if (!rows.length) {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = '<td colspan="5" class="text-center text-muted py-3">No eligible deferred balances were found.</td>';
+                        tbody.appendChild(tr);
+                    }
+                }
+                const summary = document.getElementById('promiseCandidateSummary');
+                if (summary) {
+                    const blocked = Number(data.blocked_open_count || 0);
+                    summary.textContent = `${rows.length.toLocaleString()} eligible${blocked ? ` · ${blocked.toLocaleString()} excluded because an open challan already exists` : ''}`;
+                }
+                document.getElementById('promiseCandidateArea')?.classList.remove('d-none');
+                syncPromiseOverrideSelection();
+            })
+            .catch(error => setPromiseManagerMessage(error.message || 'Unable to load eligible students.', 'danger'))
+            .finally(() => { button.disabled = false; button.innerHTML = original; });
+    };
+
+    window.assignPromiseDates = function(button) {
+        const assignmentIds = selectedPromiseAssignmentIds();
+        const promiseDate = document.getElementById('bulkPromiseDueDate')?.value || '';
+        const reason = document.getElementById('bulkPromiseReason')?.value?.trim() || '';
+        if (!assignmentIds.length) return setPromiseManagerMessage('Select at least one eligible student.', 'warning');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(promiseDate)) return setPromiseManagerMessage('Choose a promise due date.', 'warning');
+        if (reason.length < 5) return setPromiseManagerMessage('Enter a clear reason of at least 5 characters.', 'warning');
+        safeConfirm('Assign Promise Date', `Assign ${promiseDate} to ${assignmentIds.length} selected arrangement(s)? No invoice will be created until you preview and issue the run.`, () => {
+            const fd = new FormData();
+            fd.set('action', 'assign_promise_dates');
+            fd.set('csrf_token', window.currentCsrfToken);
+            fd.set('promise_due_date', promiseDate);
+            fd.set('reason', reason);
+            if (document.getElementById('bulkPromiseOverride')?.checked) fd.set('override_existing', '1');
+            assignmentIds.forEach(id => fd.append('assignment_ids[]', String(id)));
+            const original = button.innerHTML;
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Assigning';
+            fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+                .then(parseFeeResponse)
+                .then(data => {
+                    if (data.status !== 'success') throw new Error(data.message || 'Unable to assign promise dates.');
+                    const form = document.getElementById('scheduledBillingForm');
+                    if (form?.elements?.billing_month) form.elements.billing_month.value = promiseDate.slice(0, 7);
+                    setPromiseManagerActive(false);
+                    clearPromiseCandidates();
+                    resetScheduledBillingPreview();
+                    if (typeof showToast === 'function') showToast(data.message, 'success');
+                    window.previewScheduledBillingRun(document.querySelector('[data-fee-action="preview-scheduled-billing"]'));
+                })
+                .catch(error => setPromiseManagerMessage(error.message || 'Unable to assign promise dates.', 'danger'))
+                .finally(() => { button.disabled = false; button.innerHTML = original; });
+        });
+    };
+
+    function scheduledBillingFormData(action) {
+        const form = document.getElementById('scheduledBillingForm');
+        if (!form) return null;
+        const fd = new FormData(form);
+        fd.set('action', action);
+        fd.set('csrf_token', window.currentCsrfToken);
+        document.querySelectorAll('.scheduled-billing-check:checked').forEach(input => {
+            fd.append('selected_assignment_ids[]', input.value);
+        });
+        return fd;
+    }
+
+    function updateScheduledBillingSelectionState() {
+        const checks = Array.from(document.querySelectorAll('.scheduled-billing-check'));
+        const selected = checks.filter(input => input.checked);
+        const countEl = document.getElementById('scheduledBillingCount');
+        const countLabelEl = document.getElementById('scheduledBillingCountLabel');
+        const unissuedEl = document.getElementById('scheduledBillingUnissued');
+        const totalEl = document.getElementById('scheduledBillingTotal');
+        const accountTotalEl = document.getElementById('scheduledBillingAccountTotal');
+        if (countLabelEl) countLabelEl.textContent = 'Selected records';
+        if (countEl) countEl.textContent = selected.length.toLocaleString();
+        if (unissuedEl) unissuedEl.textContent = selected.length.toLocaleString();
+        const total = selected.reduce((sum, input) => sum + Number(input.dataset.amount || 0), 0);
+        const accountTotal = selected.reduce((sum, input) => sum + Number(input.dataset.accountOutstanding || 0), 0);
+        if (totalEl) totalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        if (accountTotalEl) accountTotalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${accountTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        const selectAll = document.getElementById('selectAllScheduledBilling');
+        if (selectAll) {
+            selectAll.checked = checks.length > 0 && selected.length === checks.length;
+            selectAll.indeterminate = selected.length > 0 && selected.length < checks.length;
+        }
+        const enabled = selected.length > 0;
+        const issueBtn = document.getElementById('issueScheduledBillingBtn');
+        const exportBtn = document.getElementById('exportScheduledBillingBtn');
+        if (issueBtn) issueBtn.disabled = !enabled;
+        if (exportBtn) exportBtn.disabled = !enabled;
+    }
+
+    function setScheduledBillingMessage(message, type) {
+        const target = document.getElementById('scheduledBillingMsg');
+        if (!target) return;
+        target.replaceChildren();
+        if (!message) return;
+        const alert = document.createElement('div');
+        alert.className = `alert alert-${type || 'danger'} py-2 mb-0`;
+        alert.textContent = message;
+        target.appendChild(alert);
+    }
+
+    function renderScheduledBillingPreview(data) {
+        const previewKey = document.getElementById('scheduledBillingPreviewKey');
+        if (previewKey) previewKey.value = String(data.preview_key || '');
+        if (data.run_type === 'final_settlement' && /^\d{4}-\d{2}$/.test(String(data.month || ''))) {
+            const [year, month] = String(data.month).split('-').map(Number);
+            const period = formatDisplayMonth(`${year}-${String(month).padStart(2, '0')}`);
+            const settlementText = document.getElementById('scheduledSettlementMonthText');
+            if (settlementText) settlementText.textContent = `${period} — from Finance Settings`;
+        }
+        const empty = document.getElementById('scheduledBillingEmpty');
+        const preview = document.getElementById('scheduledBillingPreview');
+        if (empty) empty.classList.add('d-none');
+        if (preview) preview.classList.remove('d-none');
+        const count = Number(data.count || 0);
+        const unissued = Number(data.unissued_count || 0);
+        const total = Number(data.total || 0);
+        const accountTotal = Number(data.account_outstanding_total || 0);
+        const existingOpenCount = Number(data.existing_open_count || 0);
+        const existingOpenTotal = Number(data.existing_open_total || 0);
+        const coveredStudentCount = Number(data.covered_student_count || count);
+        const countEl = document.getElementById('scheduledBillingCount');
+        const countLabelEl = document.getElementById('scheduledBillingCountLabel');
+        const unissuedEl = document.getElementById('scheduledBillingUnissued');
+        const totalEl = document.getElementById('scheduledBillingTotal');
+        const accountTotalEl = document.getElementById('scheduledBillingAccountTotal');
+        if (countEl) countEl.textContent = (data.run_type === 'final_settlement' ? coveredStudentCount : count).toLocaleString();
+        if (countLabelEl) countLabelEl.textContent = data.run_type === 'final_settlement' ? 'Students covered' : 'Due records';
+        if (unissuedEl) unissuedEl.textContent = unissued.toLocaleString();
+        if (totalEl) totalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${total.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        if (accountTotalEl) accountTotalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${accountTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+        const tbody = document.getElementById('scheduledBillingRows');
+        if (tbody) {
+            tbody.replaceChildren();
+            const rows = Array.isArray(data.rows) ? data.rows : [];
+            rows.forEach(row => {
+                    const tr = document.createElement('tr');
+                    const status = row.issued_at ? 'Already issued' : 'Ready';
+                    const statusClass = row.issued_at ? 'text-muted' : 'text-primary fw-bold';
+                    tr.innerHTML = `<td><input type="checkbox" class="form-check-input scheduled-billing-check" value="${Number(row.assignment_id || 0)}" data-amount="${Number(row.balance_amount || 0)}" data-account-outstanding="${Number(row.account_outstanding_amount || 0)}" checked aria-label="Select ${escapeHtml(row.student_name || 'student')}"></td>`
+                        + `<td><div class="fw-bold">${escapeHtml(row.student_name)}</div><div class="small text-muted">${escapeHtml(row.roll_no || 'No roll number')}</div></td>`
+                        + `<td>${escapeHtml(row.arrangement_label)} <span class="small text-muted">${escapeHtml(row.installment_no || '')}/${escapeHtml(row.installment_count || '')}</span></td>`
+                        + `<td>${escapeHtml(formatDisplayDate(row.due_date))}</td>`
+                        + `<td class="text-end">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.existing_open_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`
+                        + `<td class="text-end">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.unbilled_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`
+                        + `<td class="text-end fw-bold">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.balance_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`
+                        + `<td class="${statusClass}">${status}</td>`;
+                    tbody.appendChild(tr);
+                });
+            tbody.querySelectorAll('.scheduled-billing-check').forEach(input => input.addEventListener('change', updateScheduledBillingSelectionState));
+            const selectAll = document.getElementById('selectAllScheduledBilling');
+            if (selectAll) {
+                selectAll.onchange = () => {
+                    tbody.querySelectorAll('.scheduled-billing-check').forEach(input => { input.checked = selectAll.checked; });
+                    updateScheduledBillingSelectionState();
+                };
             }
-        }).catch(() => { if (countBadge) countBadge.innerText = '0'; });
+            if (rows.length === 0) {
+                const tr = document.createElement('tr');
+                const td = document.createElement('td');
+                td.colSpan = 8;
+                td.className = 'text-center text-muted py-4';
+                td.textContent = 'No eligible unbilled charge exists for this run. Existing invoices are not duplicated.';
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+            }
+            updateScheduledBillingSelectionState();
+        }
+        const skipped = Number(data.skipped_count || 0);
+        if (data.run_type === 'final_settlement' && existingOpenCount > 0) {
+            setScheduledBillingMessage(
+                `${existingOpenCount.toLocaleString()} student(s) already have unpaid challans totalling ${window.INST_CURRENCY_SYMBOL} ${existingOpenTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Those balances are included in Account outstanding and will not be invoiced twice.`,
+                'info'
+            );
+        } else if (skipped > 0) {
+            const reasons = Object.entries(data.skipped_reasons || {})
+                .map(([reason, value]) => `${String(reason).replaceAll('_', ' ')}: ${Number(value).toLocaleString()}`)
+                .join('; ');
+            setScheduledBillingMessage(`${skipped.toLocaleString()} arrangement(s) were skipped safely${reasons ? ` (${reasons})` : ''}.`, 'warning');
+        }
+    }
+
+    window.showScheduledBillingModal = function(studentId = 0, runType = 'monthly_installments', studentLabel = '') {
+        const modal = getModal('scheduledBillingModal');
+        if (!modal) return;
+        fm.scheduledBillingModal = modal;
+        resetScheduledBillingPreview();
+        const form = document.getElementById('scheduledBillingForm');
+        const studentInput = document.getElementById('scheduledBillingStudentId');
+        const studentScope = document.getElementById('scheduledBillingStudentScope');
+        const normalizedStudentId = Number(studentId || 0);
+        if (studentInput) studentInput.value = normalizedStudentId > 0 ? String(normalizedStudentId) : '';
+        if (form?.elements?.run_type) form.elements.run_type.value = runType || 'monthly_installments';
+        const promiseDate = document.getElementById('bulkPromiseDueDate');
+        if (promiseDate) {
+            const now = new Date();
+            promiseDate.min = new Date(now.getTime() - (now.getTimezoneOffset() * 60000)).toISOString().slice(0, 10);
+        }
+        setPromiseManagerActive(false);
+        setPromiseManagerMessage('', 'danger');
+        clearPromiseCandidates();
+        syncScheduledBillingMonthControl();
+        if (studentScope) {
+            studentScope.textContent = normalizedStudentId > 0
+                ? `Student-only run: ${studentLabel || `Student #${normalizedStudentId}`}`
+                : '';
+            studentScope.classList.toggle('d-none', normalizedStudentId <= 0);
+        }
+        if (document.getElementById('bulkModal')?.classList.contains('show') && fm.bulkModal) {
+            fm.bulkModal.hide();
+            window.setTimeout(() => modal.show(), 180);
+            return;
+        }
+        modal.show();
+    };
+
+    window.previewScheduledBillingRun = function(button) {
+        const fd = scheduledBillingFormData('preview_scheduled_billing_run');
+        if (!fd) return;
+        const original = button ? button.innerHTML : '';
+        if (button) { button.disabled = true; button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Previewing'; }
+        setScheduledBillingMessage('', 'danger');
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.status !== 'success') {
+                    resetScheduledBillingPreview();
+                    setScheduledBillingMessage(data.message || 'Unable to preview the billing run.', 'danger');
+                    return;
+                }
+                renderScheduledBillingPreview(data);
+            })
+            .catch(() => setScheduledBillingMessage('Network error while previewing the billing run.', 'danger'))
+            .finally(() => { if (button) { button.disabled = false; button.innerHTML = original; } });
+    };
+
+    async function downloadPreviewCsv(fd, button) {
+        const original = button?.innerHTML || '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Exporting';
+        }
+        try {
+            const response = await fetch(window.ACTION_HUB, { method: 'POST', body: fd });
+            const contentType = String(response.headers.get('content-type') || '');
+            if (!response.ok || contentType.includes('application/json')) {
+                const data = await response.json().catch(() => ({}));
+                throw new Error(data.message || 'Unable to export this preview.');
+            }
+            const blob = await response.blob();
+            const disposition = String(response.headers.get('content-disposition') || '');
+            const match = disposition.match(/filename="?([^";]+)"?/i);
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = match?.[1] || 'billing-preview.csv';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(link.href);
+        } finally {
+            if (button) {
+                button.disabled = false;
+                button.innerHTML = original;
+            }
+        }
+    }
+
+    window.exportScheduledBillingPreview = function(button) {
+        const fd = scheduledBillingFormData('export_scheduled_billing_preview');
+        if (!fd || !fd.get('preview_key')) return;
+        downloadPreviewCsv(fd, button).catch(error => setScheduledBillingMessage(error.message, 'danger'));
+    };
+
+    window.exportBulkOneOffPreview = function(button) {
+        const fd = bulkOneOffFormData('export_bulk_one_off_preview');
+        if (!fd || !fd.get('preview_key')) return;
+        downloadPreviewCsv(fd, button).catch(error => {
+            const msg = document.getElementById('bulkMsg');
+            if (msg) msg.textContent = error.message;
+        });
+    };
+
+    window.issueScheduledBillingRun = function(button) {
+        const fd = scheduledBillingFormData('issue_scheduled_billing_run');
+        if (!fd || !button || button.disabled) return;
+        safeConfirm(
+            'Issue Bulk Scheduled Challans',
+            'Issue only the reviewed charges shown in this preview, queue the selected notifications, and open them for printing?',
+            () => {
+                const original = button.innerHTML;
+                button.disabled = true;
+                button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Issuing';
+                fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+                    .then(parseFeeResponse)
+                    .then(data => {
+                        if (data.status !== 'success') {
+                            setScheduledBillingMessage(data.message || 'Unable to issue scheduled challans.', 'danger');
+                            button.disabled = false;
+                            return;
+                        }
+                        if (fm.scheduledBillingModal) fm.scheduledBillingModal.hide();
+                        if (typeof showToast === 'function') showToast(data.message || 'Scheduled challans issued.', 'success');
+                        if (data.run_type === 'final_settlement' && data.billing_run_key) {
+                            postFinalSettlementStatements(data.billing_run_key);
+                        } else if (Array.isArray(data.tokens) && data.tokens.length > 0) {
+                            postBulkPrintTokens(data.tokens);
+                        }
+                        if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                    })
+                    .catch(() => {
+                        setScheduledBillingMessage('Network error while issuing scheduled challans.', 'danger');
+                        button.disabled = false;
+                    })
+                    .finally(() => { button.innerHTML = original; });
+            }
+        );
     };
 
     // --- Create Invoice ---
@@ -187,41 +938,59 @@ window.FinanceModule = window.FinanceModule || {};
     };
 
     window.submitCreateInvoice = function(e) {
-        e.preventDefault();
-        const btn = e.target.querySelector('button[type="submit"]');
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        const form = e.target;
+        const btn = form.querySelector('button[type="submit"]');
         if (!btn) return;
         const originalText = btn.innerHTML;
         btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Creating...';
-        
-        const fd = new FormData(e.target);
-        const planId = fd.get('fee_plan_id');
 
-        if (!fd.get('student_id')) { 
-            if (typeof showToast === 'function') showToast('Please select a student', 'warning'); 
-            btn.disabled = false; btn.innerHTML = originalText; return; 
+        const fd = new FormData(form);
+        const planId = fd.get('fee_plan_id');
+        const assignmentId = fd.get('fee_assignment_id');
+
+        if (!fd.get('student_id')) {
+            if (typeof showToast === 'function') showToast('Please select a student', 'warning');
+            btn.disabled = false; btn.innerHTML = originalText; return;
         }
-        
-        if (!planId) {
-            if (!fd.get('title')) { 
-                if (typeof showToast === 'function') showToast('Invoice Title is required', 'warning'); 
-                btn.disabled = false; btn.innerHTML = originalText; return; 
+
+        if (assignmentId) {
+            if (fd.get('package_amount_mode') === 'fixed' && (!fd.get('package_fixed_amount') || parseFloat(fd.get('package_fixed_amount')) <= 0)) {
+                if (typeof showToast === 'function') showToast('Enter a valid package charge amount', 'warning');
+                btn.disabled = false; btn.innerHTML = originalText; return;
             }
-            if (!fd.get('amount') || parseFloat(fd.get('amount')) <= 0) { 
-                if (typeof showToast === 'function') showToast('Valid Amount is required', 'warning'); 
-                btn.disabled = false; btn.innerHTML = originalText; return; 
+        } else if (fd.get('invoice_scope') === 'package') {
+            if (typeof showToast === 'function') showToast('Select an assigned fee package', 'warning');
+            btn.disabled = false; btn.innerHTML = originalText; return;
+        } else if (planId) {
+            const checkedPlanItems = form.querySelectorAll('#itemsList input[name="fee_plan_item_ids[]"]:checked');
+            if (checkedPlanItems.length === 0) {
+                if (typeof showToast === 'function') showToast('Please select at least one fee package item', 'warning');
+                btn.disabled = false; btn.innerHTML = originalText; return;
+            }
+        } else {
+            if (!fd.get('title')) {
+                if (typeof showToast === 'function') showToast('Invoice Title is required', 'warning');
+                btn.disabled = false; btn.innerHTML = originalText; return;
+            }
+            if (!fd.get('amount') || parseFloat(fd.get('amount')) <= 0) {
+                if (typeof showToast === 'function') showToast('Valid Amount is required', 'warning');
+                btn.disabled = false; btn.innerHTML = originalText; return;
             }
         }
-        
-        if (!fd.get('due_date')) { 
-            if (typeof showToast === 'function') showToast('Due Date is required', 'warning'); 
-            btn.disabled = false; btn.innerHTML = originalText; return; 
+
+        if (!fd.get('due_date')) {
+            if (typeof showToast === 'function') showToast('Due Date is required', 'warning');
+            btn.disabled = false; btn.innerHTML = originalText; return;
         }
 
         fd.set('csrf_token', window.currentCsrfToken);
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
-            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (d.status === 'success') {
                 if (fm.createInvModal) fm.createInvModal.hide();
                 if (typeof showToast === 'function') showToast(d.message, 'success');
@@ -240,12 +1009,87 @@ window.FinanceModule = window.FinanceModule || {};
             fm.vRefModal = modal;
             document.getElementById('voucherRefInput').value = '';
             document.getElementById('voucherLookupMsg').innerText = '';
+            const afvBox = document.getElementById('admissionVoucherCollectBox');
+            if (afvBox) afvBox.classList.add('d-none');
+        const paymentNotes = document.getElementById('admissionVoucherPaymentNotes');
+        if (paymentNotes) paymentNotes.value = '';
             modal.show();
         }
     };
 
-    window.findInvoiceByRef = function(e) {
-        e.preventDefault();
+    window.showAdmissionVoucherCollect = function(voucher) {
+        const box = document.getElementById('admissionVoucherCollectBox');
+        if (!box || !voucher) return;
+        const candidate = document.getElementById('admissionVoucherCandidate');
+        const meta = document.getElementById('admissionVoucherMeta');
+        const amount = document.getElementById('admissionVoucherAmount');
+        const btn = document.getElementById('collectAdmissionVoucherBtn');
+        if (candidate) candidate.textContent = voucher.candidate_name || 'Candidate';
+        if (meta) {
+            meta.textContent = [
+                voucher.voucher_no || '',
+                voucher.father_name ? 'Father: ' + voucher.father_name : '',
+                voucher.session_name || '',
+                voucher.technology_name || ''
+            ].filter(Boolean).join(' | ');
+        }
+        if (amount) amount.textContent = window.INST_CURRENCY_SYMBOL + ' ' + parseFloat(voucher.amount || 0).toFixed(2);
+        if (btn) {
+            btn.dataset.ref = voucher.voucher_no || '';
+            btn.disabled = (voucher.status_text || '').toLowerCase() === 'paid';
+            btn.innerHTML = btn.disabled
+                ? '<i class="fas fa-check-circle me-1"></i> Already Paid'
+                : '<i class="fas fa-check-circle me-1"></i> Collect Form Fee';
+        }
+        box.classList.remove('d-none');
+    };
+
+    window.collectAdmissionVoucher = function(button) {
+        const ref = button && button.dataset ? (button.dataset.ref || '') : '';
+        if (!ref) return;
+        if (!button.closest('#voucherRefModal')) {
+            window.openVoucherRefModal();
+            const input = document.getElementById('voucherRefInput');
+            if (input) input.value = ref;
+            return window.findInvoiceByRef();
+        }
+        const originalText = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Collecting...';
+
+        const fd = new FormData();
+        fd.append('action', 'collect_admission_form_voucher');
+        fd.append('ref', ref);
+        fd.append('method', document.getElementById('admissionVoucherMethod')?.value || 'cash');
+        fd.append('payment_notes', document.getElementById('admissionVoucherPaymentNotes')?.value || '');
+        fd.append('csrf_token', window.currentCsrfToken);
+
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.status === 'success') {
+                if (typeof showToast === 'function') showToast(d.message || 'Admission form fee collected.', 'success');
+                if (fm.vRefModal) fm.vRefModal.hide();
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            } else {
+                button.disabled = false;
+                button.innerHTML = originalText;
+                if (typeof showToast === 'function') showToast(d.message || 'Unable to collect admission form fee.', 'danger');
+            }
+        })
+        .catch(err => {
+            button.disabled = false;
+            button.innerHTML = originalText;
+            console.error(err);
+            if (typeof showToast === 'function') showToast('System Error: Failed to collect admission form fee.', 'danger');
+        });
+    };
+
+    window.findInvoiceByRef = function(e, retried) {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
         const ref = document.getElementById('voucherRefInput').value.trim();
         const btn = document.getElementById('findVoucherBtn');
         const msg = document.getElementById('voucherLookupMsg');
@@ -255,12 +1099,19 @@ window.FinanceModule = window.FinanceModule || {};
         fd.append('ref', ref);
         fd.append('csrf_token', window.currentCsrfToken);
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
+            if (isCsrfError(d) && !retried) {
+                return window.findInvoiceByRef(e, true);
+            }
             btn.disabled = false; btn.innerText = 'Find & Collect';
             if (d.status === 'success') {
-                if (fm.vRefModal) fm.vRefModal.hide();
-                setTimeout(() => openPaymentModal(d.invoice), 350);
+                if (d.type === 'admission_form_voucher') {
+                    window.showAdmissionVoucherCollect(d.admission_voucher);
+                } else {
+                    if (fm.vRefModal) fm.vRefModal.hide();
+                    setTimeout(() => openPaymentModal(d.invoice), 350);
+                }
             } else {
                 msg.className = 'text-danger'; msg.textContent = d.message;
             }
@@ -269,20 +1120,19 @@ window.FinanceModule = window.FinanceModule || {};
 
     // --- Delete Invoice ---
     window.deleteInvoice = function(id) {
-        window.smartConfirm('Delete Invoice', 'Are you sure you want to delete this invoice? This cannot be undone.', function() {
+        safeConfirm('Delete Invoice', 'Are you sure you want to delete this invoice? This cannot be undone.', function() {
             const fd = new FormData();
             fd.append('action', 'delete_invoice');
             fd.append('id', id);
             fd.append('csrf_token', window.currentCsrfToken);
             fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
-                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
-                if (d.status === 'success') { 
-                    if (typeof showToast === 'function') showToast('Invoice deleted.', 'success'); 
-                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF); 
-                } else { 
-                    if (typeof showToast === 'function') showToast(d.message || 'Error', 'danger'); 
+                if (d.status === 'success') {
+                    if (typeof showToast === 'function') showToast(d.message || 'Invoice deleted.', 'success');
+                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                } else {
+                    if (typeof showToast === 'function') showToast(d.message || 'Error', 'danger');
                 }
             });
         });
@@ -295,14 +1145,20 @@ window.FinanceModule = window.FinanceModule || {};
     };
 
     window.updateToolbar = function() {
+        const allChecks = document.querySelectorAll('.invoice-check');
         const checkboxes = document.querySelectorAll('.invoice-check:checked');
         let toolbar = document.getElementById('invoiceToolbar');
         const countSpan = document.getElementById('selectedCount');
+
+        allChecks.forEach(cb => {
+            const row = cb.closest('tr.invoice-row, tr');
+            if (row) row.classList.toggle('is-selected', cb.checked);
+        });
+
         if (toolbar) {
             if (checkboxes.length > 0) { toolbar.classList.add('active'); if (countSpan) countSpan.innerText = checkboxes.length; }
             else { toolbar.classList.remove('active'); }
         }
-        const allChecks = document.querySelectorAll('.invoice-check');
         const selectAll = document.getElementById('selectAllInvoices');
         if (selectAll) {
             selectAll.checked = (allChecks.length > 0 && checkboxes.length === allChecks.length);
@@ -310,24 +1166,78 @@ window.FinanceModule = window.FinanceModule || {};
         }
     };
 
+    window.openBulkVoucherReissue = function() {
+        const checkboxes = Array.from(document.querySelectorAll('.invoice-check:checked'));
+        if (checkboxes.length === 0) return;
+        if (checkboxes.length > MAX_BULK_INVOICE_ACTIONS) return showToast(`Select no more than ${MAX_BULK_INVOICE_ACTIONS} invoices at a time.`, 'warning');
+
+        let minimum = new Date();
+        minimum.setHours(0, 0, 0, 0);
+        checkboxes.forEach(checkbox => {
+            if (!checkbox.dataset.dueDate) return;
+            const next = new Date(`${checkbox.dataset.dueDate}T00:00:00`);
+            next.setDate(next.getDate() + 1);
+            if (next > minimum) minimum = next;
+        });
+        const minDate = `${minimum.getFullYear()}-${String(minimum.getMonth() + 1).padStart(2, '0')}-${String(minimum.getDate()).padStart(2, '0')}`;
+        document.getElementById('bulkVoucherReissueCount').textContent = String(checkboxes.length);
+        document.getElementById('bulkVoucherReissueIds').innerHTML = checkboxes.map(checkbox => `<input type="hidden" name="ids[]" value="${Number(checkbox.value)}">`).join('');
+        const dueInput = document.getElementById('bulkVoucherReissueDueDate');
+        dueInput.min = minDate;
+        dueInput.value = minDate;
+        document.getElementById('bulkVoucherReissueReason').value = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkVoucherReissueModal')).show();
+    };
+
+    window.submitBulkVoucherReissue = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const form = e.target;
+        if (!form.reportValidity()) return;
+        const button = form.querySelector('button[type="submit"]');
+        const originalText = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Issuing...';
+        }
+        const formData = new FormData(form);
+        formData.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: formData })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to reissue selected vouchers.');
+                bootstrap.Modal.getInstance(document.getElementById('bulkVoucherReissueModal'))?.hide();
+                if (typeof showToast === 'function') showToast(data.message, 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to reissue selected vouchers.', 'danger');
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = originalText;
+                }
+            });
+    };
+
     window.deleteSelectedInvoices = function() {
         const checkboxes = document.querySelectorAll('.invoice-check:checked');
         if (checkboxes.length === 0) return;
+        if (checkboxes.length > MAX_BULK_INVOICE_ACTIONS) return showToast(`Select no more than ${MAX_BULK_INVOICE_ACTIONS} invoices at a time.`, 'warning');
         const ids = Array.from(checkboxes).map(cb => cb.value);
-        window.smartConfirm('Bulk Delete', `Are you sure you want to delete ${ids.length} invoices?`, () => {
+        safeConfirm('Bulk Delete', `Are you sure you want to delete ${ids.length} invoices?`, () => {
             const fd = new FormData();
             fd.append('action', 'bulk_delete_invoices');
             ids.forEach(id => fd.append('ids[]', id));
             fd.append('csrf_token', window.currentCsrfToken);
             fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
-                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
-                if (d.status === 'success') { 
-                    if (typeof showToast === 'function') showToast(d.message, 'success'); 
-                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF); 
-                } else { 
-                    if (typeof showToast === 'function') showToast(d.message || 'Error', 'danger'); 
+                if (d.status === 'success') {
+                    if (typeof showToast === 'function') showToast(d.message, 'success');
+                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                } else {
+                    if (typeof showToast === 'function') showToast(d.message || 'Error', 'danger');
                 }
             }).catch(err => console.error(err));
         });
@@ -336,21 +1246,23 @@ window.FinanceModule = window.FinanceModule || {};
     window.bulkMarkAsPaid = function() {
         const checkboxes = document.querySelectorAll('.invoice-check:checked');
         if (checkboxes.length === 0) return;
+        if (checkboxes.length > MAX_BULK_INVOICE_ACTIONS) return showToast(`Select no more than ${MAX_BULK_INVOICE_ACTIONS} invoices at a time.`, 'warning');
         const ids = Array.from(checkboxes).map(cb => cb.value);
-        window.smartConfirm('Bulk Mark Paid', `Are you sure you want to mark ${ids.length} invoices as fully PAID? This will update their balance to zero.`, () => {
+        const method = document.getElementById('bulkPaymentMethod')?.value || 'cash';
+        safeConfirm('Bulk Mark Paid', `Are you sure you want to mark ${ids.length} invoices as fully PAID? This will update their balance to zero.`, () => {
             const fd = new FormData();
             fd.append('action', 'bulk_mark_paid');
             ids.forEach(id => fd.append('ids[]', id));
+            fd.append('method', method);
             fd.append('csrf_token', window.currentCsrfToken);
             fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
-                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
-                if (d.status === 'success') { 
-                    if (typeof showToast === 'function') showToast(d.message, 'success'); 
-                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF); 
-                } else { 
-                    if (typeof showToast === 'function') showToast(d.message || 'Error', 'danger'); 
+                if (d.status === 'success') {
+                    if (typeof showToast === 'function') showToast(d.message, 'success');
+                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                } else {
+                    if (typeof showToast === 'function') showToast(d.message || 'Error', 'danger');
                 }
             }).catch(err => console.error(err));
         });
@@ -359,20 +1271,24 @@ window.FinanceModule = window.FinanceModule || {};
     window.bulkPrintSelected = function() {
         const checkboxes = document.querySelectorAll('.invoice-check:checked');
         if (checkboxes.length === 0) return;
+        if (checkboxes.length > MAX_BULK_INVOICE_ACTIONS) return showToast(`Select no more than ${MAX_BULK_INVOICE_ACTIONS} invoices at a time.`, 'warning');
         const ids = Array.from(checkboxes).map(cb => cb.value);
-        
+
         const fd = new FormData();
         fd.append('action', 'bulk_get_tokens');
         ids.forEach(id => fd.append('ids[]', id));
         fd.append('csrf_token', window.currentCsrfToken);
-        
+
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
-            if (d.status === 'success' && d.tokens.length > 0) {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (d.status === 'success' && d.tokens && d.tokens.length > 0) {
                 const form = document.createElement('form');
                 form.method = 'POST';
-                form.action = typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_bulk_challans.php') : 'print_bulk_challans.php';
+                form.action = (window.SAUrls && typeof window.SAUrls.appPath === 'function')
+                    ? window.SAUrls.appPath('print-bulk-challans')
+                    : (typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_bulk_challans.php') : 'print-bulk-challans');
                 form.target = '_blank';
 
                 d.tokens.forEach((token) => {
@@ -395,7 +1311,10 @@ window.FinanceModule = window.FinanceModule || {};
             } else {
                 if (typeof showToast === 'function') showToast(d.message || 'Failed to prepare bulk print', 'danger');
             }
-        }).catch(err => console.error(err));
+        }).catch(err => {
+            console.error(err);
+            if (typeof showToast === 'function') showToast('Network error while preparing bulk print.', 'danger');
+        });
     };
 
     // --- Resend Email/SMS ---
@@ -405,8 +1324,11 @@ window.FinanceModule = window.FinanceModule || {};
         fd.append('id', id);
         fd.append('csrf_token', window.currentCsrfToken);
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => { if (typeof showToast === 'function') showToast(d.message, d.status === 'success' ? 'success' : 'danger'); })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (typeof showToast === 'function') showToast(d.message, d.status === 'success' ? 'success' : 'danger');
+        })
         .catch(err => { console.error(err); if (typeof showToast === 'function') showToast('Network error while resending email.', 'danger'); });
     };
 
@@ -416,13 +1338,17 @@ window.FinanceModule = window.FinanceModule || {};
         fd.append('id', id);
         fd.append('csrf_token', window.currentCsrfToken);
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => { if (typeof showToast === 'function') showToast(d.message, d.status === 'success' ? 'success' : 'danger'); })
+        .then(parseFeeResponse)
+        .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (typeof showToast === 'function') showToast(d.message, d.status === 'success' ? 'success' : 'danger');
+        })
         .catch(err => { console.error(err); if (typeof showToast === 'function') showToast('Network error while resending SMS.', 'danger'); });
     };
 
     // --- Student Search ---
     var stdSearchTimer = null;
+    var stdSearchRequestId = 0;
     window.filterStudents = function(input) {
         if (!input) return;
         const q = input.value;
@@ -431,20 +1357,28 @@ window.FinanceModule = window.FinanceModule || {};
         if (stdSearchTimer) clearTimeout(stdSearchTimer);
         if (q.length < 1) { dropdown.classList.add('d-none'); return; }
         stdSearchTimer = setTimeout(() => {
+            const requestId = ++stdSearchRequestId;
             const fd = new FormData();
             fd.append('action', 'search_students');
             fd.append('q', q);
             fd.append('csrf_token', window.currentCsrfToken);
             fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(data => {
-                if (!list) return;
+                if (requestId !== stdSearchRequestId || !list || !dropdown) return;
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
                 list.innerHTML = '';
-                if (data.length > 0) {
-                    data.forEach(s => {
+                if (data.status !== 'success') {
+                    dropdown.classList.add('d-none');
+                    if (typeof showToast === 'function') showToast(data.message || 'Unable to search students.', 'danger');
+                    return;
+                }
+                const students = Array.isArray(data.students) ? data.students : [];
+                if (students.length > 0) {
+                    students.forEach(s => {
                         const li = document.createElement('li');
                         li.className = 'list-group-item list-group-item-action cursor-pointer';
-                        li.onclick = () => selectStudent(s.id, s.name, s.class_name, s.roll_number, s.fee_plan_id);
+                        li.addEventListener('click', () => selectStudent(s.id, s.name, s.class_name, s.roll_number, s.fee_plan_id));
                         const safeName = escapeHtml(s.name);
                         const safeClass = escapeHtml(s.class_name);
                         const safeRoll = escapeHtml(s.roll_number);
@@ -453,6 +1387,12 @@ window.FinanceModule = window.FinanceModule || {};
                     });
                     dropdown.classList.remove('d-none');
                 } else { dropdown.classList.add('d-none'); }
+            })
+            .catch(err => {
+                if (requestId !== stdSearchRequestId) return;
+                console.error('Student search failed:', err);
+                dropdown.classList.add('d-none');
+                if (typeof showToast === 'function') showToast('Unable to search students. Please try again.', 'danger');
             });
         }, 300);
     };
@@ -461,96 +1401,226 @@ window.FinanceModule = window.FinanceModule || {};
         document.getElementById('stdSearchInput').value = name + ' (Roll: ' + roll + ')';
         document.getElementById('hiddenStudentId').value = id;
         document.getElementById('stdDropdown').classList.add('d-none');
-        
-        if (planId) {
-            const planSelect = document.getElementById('feePlanSelect');
-            if (planSelect) {
-                planSelect.value = planId;
-                window.autoFillFromPlan(planSelect);
-            }
+        window.loadSingleInvoiceArrangements(id);
+    };
+
+    window.setSingleInvoiceScope = function(value) {
+        const isPackage = value === 'package';
+        const packageSection = document.getElementById('singlePackageSection');
+        const standaloneSection = document.getElementById('singleStandaloneSection');
+        packageSection?.classList.toggle('d-none', !isPackage);
+        standaloneSection?.classList.toggle('d-none', isPackage);
+        packageSection?.querySelectorAll('input, select').forEach(control => { control.disabled = !isPackage; });
+        standaloneSection?.querySelectorAll('input, select').forEach(control => {
+            control.disabled = isPackage || control.id === 'feePlanSelect';
+        });
+        if (isPackage) {
+            const studentId = document.getElementById('hiddenStudentId')?.value;
+            if (studentId) window.loadSingleInvoiceArrangements(studentId);
         }
     };
 
-    document.addEventListener('click', function(e) {
+    window.loadSingleInvoiceArrangements = function(studentId) {
+        const select = document.getElementById('singleAssignmentSelect');
+        if (!select || !studentId) return;
+        select.innerHTML = '<option value="">Loading assigned packages...</option>';
+        const fd = new FormData();
+        fd.append('action', 'get_student_ledger');
+        fd.append('student_id', studentId);
+        fd.append('session_id', document.getElementById('filterSession')?.value || '');
+        fd.append('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(data => {
+                const rows = Array.isArray(data.package_arrangements) ? data.package_arrangements : [];
+                const eligible = rows.filter(row => Number(row.unbilled_balance || 0) > 0 && Number(row.next_installment_no || 0) > 0);
+                select.innerHTML = eligible.length
+                    ? '<option value="">-- Select assigned package --</option>'
+                    : '<option value="">No package balance is ready to invoice</option>';
+                eligible.forEach(row => {
+                    const option = document.createElement('option');
+                    option.value = row.assignment_id;
+                    option.textContent = `${row.plan_name} — unbilled ${window.INST_CURRENCY_SYMBOL} ${Number(row.unbilled_balance).toLocaleString()}`;
+                    option.dataset.arrangement = JSON.stringify(row);
+                    select.appendChild(option);
+                });
+                window.updateSingleAssignmentSummary();
+            })
+            .catch(() => {
+                select.innerHTML = '<option value="">Unable to load package arrangements</option>';
+            });
+    };
+
+    window.updateSingleAssignmentSummary = function() {
+        const select = document.getElementById('singleAssignmentSelect');
+        const summary = document.getElementById('singleAssignmentSummary');
+        const due = document.getElementById('singlePackageDueDate');
+        if (!select || !summary) return;
+        const raw = select.selectedOptions[0]?.dataset.arrangement;
+        if (!raw) {
+            summary.textContent = '';
+            return;
+        }
+        const row = JSON.parse(raw);
+        summary.textContent = `Contract ${window.INST_CURRENCY_SYMBOL} ${Number(row.contract_net_amount).toLocaleString()} • Paid ${window.INST_CURRENCY_SYMBOL} ${Number(row.paid_total).toLocaleString()} • Next ${window.INST_CURRENCY_SYMBOL} ${Number(row.next_charge_amount).toLocaleString()}`;
+        if (due && row.next_due_date) due.value = row.next_due_date;
+    };
+
+    window.updateSinglePackageAmountMode = function(value) {
+        const wrap = document.getElementById('singlePackageFixedWrap');
+        const input = document.getElementById('singlePackageFixedAmount');
+        const isFixed = value === 'fixed';
+        wrap?.classList.toggle('d-none', !isFixed);
+        if (input) {
+            input.disabled = !isFixed;
+            input.required = isFixed;
+        }
+    };
+
+    window.FinanceInvoiceDropdownCloseHandler = window.FinanceInvoiceDropdownCloseHandler || function(e) {
         const dd = document.getElementById('stdDropdown');
         if (dd && dd.parentElement && !dd.parentElement.contains(e.target)) {
             dd.classList.add('d-none');
         }
-    });
+    };
 
     window.toggleBulkBilling = function(select) {
         const val = select.value;
-        document.getElementById('bulkPlanSection').classList.toggle('d-none', val !== 'plan');
-        document.getElementById('bulkFixedSection').classList.toggle('d-none', val !== 'fixed');
-        
-        document.getElementById('bulkPlanSelect').required = (val === 'plan');
-        document.getElementById('bulkStructureSelect').required = (val === 'fixed');
+        const standalone = val === 'fixed';
+        const packageFixed = val === 'package_fixed';
+        document.getElementById('bulkPackageFixedSection')?.classList.toggle('d-none', !packageFixed);
+        document.getElementById('bulkFixedSection')?.classList.toggle('d-none', !standalone);
+        const amount = document.getElementById('bulkCustomAmount');
+        if (amount) { amount.required = packageFixed; amount.disabled = !packageFixed; }
+        const structure = document.getElementById('bulkStructureSelect');
+        if (structure) { structure.required = standalone; structure.disabled = !standalone; }
+        document.getElementById('bulkPreviewBtn')?.classList.toggle('d-none', standalone);
+        document.getElementById('bulkStandaloneBtn')?.classList.toggle('d-none', !standalone);
+        const label = document.getElementById('bulkCountLabel');
+        if (label) label.textContent = standalone ? 'Students to invoice (live)' : 'Eligible assigned packages';
+        resetPackageBalancePreview();
+        window.updateBulkCount();
     };
 
     window.autoFillInvoice = function(select) {
         const opt = select.options[select.selectedIndex];
         const form = select.closest('form');
         if (opt.value) {
-            form.querySelector('input[name="title"]').value = opt.getAttribute('data-title');
-            form.querySelector('input[name="amount"]').value = opt.getAttribute('data-amount');
+            const titleInput = form.querySelector('input[name="title"]');
+            const amountInput = form.querySelector('input[name="amount"]');
+            if (titleInput) {
+                titleInput.value = opt.getAttribute('data-title') || '';
+                titleInput.readOnly = false;
+                titleInput.classList.remove('bg-light');
+            }
+            if (amountInput) {
+                amountInput.value = opt.getAttribute('data-amount') || '';
+                amountInput.readOnly = false;
+                amountInput.classList.remove('bg-light');
+            }
             const planSelect = document.getElementById('feePlanSelect');
             if (planSelect) planSelect.value = "";
+            const breakdown = document.getElementById('planItemsBreakdown');
+            if (breakdown) breakdown.classList.add('d-none');
+            const itemsList = document.getElementById('itemsList');
+            if (itemsList) itemsList.innerHTML = '';
+            document.getElementById('planTitleHint')?.classList.add('d-none');
+            document.getElementById('planAmountHint')?.classList.add('d-none');
         }
     };
 
     window.autoFillFromPlan = function(select, context = 'single') {
         const planId = select.value;
-        if (!planId) return;
-        
+        const form = select.closest('form');
+        const breakdown = (context === 'bulk') ? document.getElementById('bulkPlanBreakdown') : document.getElementById('planItemsBreakdown');
+        const itemsList = (context === 'bulk') ? document.getElementById('bulkItemsList') : document.getElementById('itemsList');
+
+        if (!planId) {
+            if (breakdown) breakdown.classList.add('d-none');
+            if (itemsList) itemsList.innerHTML = '';
+            if (context === 'single' && form) {
+                const titleInput = form.querySelector('input[name="title"]');
+                const amountInput = form.querySelector('input[name="amount"]');
+                if (titleInput) {
+                    titleInput.readOnly = false;
+                    titleInput.classList.remove('bg-light');
+                }
+                if (amountInput) {
+                    amountInput.readOnly = false;
+                    amountInput.classList.remove('bg-light');
+                }
+                document.getElementById('planTitleHint')?.classList.add('d-none');
+                document.getElementById('planAmountHint')?.classList.add('d-none');
+            }
+            return;
+        }
+
         const planSection = (context === 'bulk') ? document.getElementById('bulkPlanSection') : document.getElementById('quickPlanSection');
         if (planSection) planSection.style.opacity = '0.5';
-        
+
         const fd = new FormData();
         fd.append('action', 'get_fee_plan_details');
         fd.append('plan_id', planId);
+        if (context === 'single') {
+            const stdId = document.getElementById('hiddenStudentId')?.value;
+            if (stdId) fd.append('student_id', stdId);
+        }
         fd.append('csrf_token', window.currentCsrfToken);
-        
+
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (planSection) planSection.style.opacity = '1';
             if (d.status === 'success') {
                 const form = select.closest('form');
-                
-                if (context === 'single') {
-                    form.querySelector('input[name="title"]').value = d.plan.name;
-                    form.querySelector('input[name="amount"]').value = d.plan.total_amount;
+
+                if (context === 'single' && form) {
+                    const titleInput = form.querySelector('input[name="title"]');
+                    const amountInput = form.querySelector('input[name="amount"]');
+                    if (titleInput) {
+                        titleInput.value = d.plan.name;
+                        titleInput.readOnly = true;
+                        titleInput.classList.add('bg-light');
+                    }
+                    if (amountInput) {
+                        amountInput.value = d.plan.total_amount;
+                        amountInput.readOnly = true;
+                        amountInput.classList.add('bg-light');
+                    }
+                    document.getElementById('planTitleHint')?.classList.remove('d-none');
+                    document.getElementById('planAmountHint')?.classList.remove('d-none');
                 }
-                
-                const breakdown = (context === 'bulk') ? document.getElementById('bulkPlanBreakdown') : document.getElementById('planItemsBreakdown');
-                const itemsList = (context === 'bulk') ? document.getElementById('bulkItemsList') : document.getElementById('itemsList');
-                
+
                 if (breakdown && itemsList && d.items) {
                     itemsList.innerHTML = '';
                     d.items.forEach((item) => {
                         const div = document.createElement('div');
                         div.className = 'd-flex align-items-center justify-content-between p-1 border-bottom border-light';
-                        const checkAttr = `checked data-fee-action="recalculate-plan-total" data-context="${context}"`;
-                        
+                        const checkAttr = (context === 'bulk')
+                            ? 'checked disabled'
+                            : `checked data-fee-action="recalculate-plan-total" data-context="${context}"`;
+                        const nameAttr = (context === 'single') ? 'name="fee_plan_item_ids[]"' : '';
+
                         div.innerHTML = `
                             <div class="d-flex align-items-center gap-2">
-                                <input type="checkbox" class="form-check-input plan-item-check" value="${item.amount}" ${checkAttr}>
-                                <span class="small text-dark">${item.label}</span>
+                                <input type="checkbox" class="form-check-input plan-item-check" ${nameAttr} value="${item.id}" data-amount="${item.amount}" ${checkAttr}>
+                                <span class="small text-dark">${escapeHtml(item.label)}</span>
                             </div>
                             <span class="small fw-bold text-primary">${window.INST_CURRENCY_SYMBOL} ${parseFloat(item.amount).toLocaleString()}</span>
                         `;
                         itemsList.appendChild(div);
                     });
-                    
+
                     if (context === 'bulk') {
                         const totalDisp = document.getElementById('bulkPlanTotalDisplay');
                         const totalVal = parseFloat(d.plan.total_amount);
                         if (totalDisp) totalDisp.innerText = window.INST_CURRENCY_SYMBOL + ' ' + totalVal.toLocaleString();
-                        
+
                         const customInput = document.getElementById('bulkCustomAmount');
                         if (customInput) customInput.value = totalVal;
                     }
-                    
+
                     breakdown.classList.remove('d-none');
                 }
 
@@ -562,15 +1632,16 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.recalculatePlanTotal = function(context = 'single') {
         let total = 0;
-        const itemsSelector = (context === 'bulk') ? '#bulkItemsList .plan-item-check:checked' : '.plan-item-check:checked';
+        const itemsSelector = (context === 'bulk') ? '#bulkItemsList .plan-item-check:checked' : '#itemsList .plan-item-check:checked';
         document.querySelectorAll(itemsSelector).forEach(cb => {
-            total += parseFloat(cb.value);
+            const amt = parseFloat(cb.dataset.amount || cb.value) || 0;
+            total += amt;
         });
-        
+
         if (context === 'bulk') {
             const totalDisp = document.getElementById('bulkPlanTotalDisplay');
             if (totalDisp) totalDisp.innerText = window.INST_CURRENCY_SYMBOL + ' ' + total.toLocaleString();
-            
+
             const customInput = document.getElementById('bulkCustomAmount');
             if (customInput) customInput.value = total;
         } else {
@@ -612,53 +1683,155 @@ window.FinanceModule = window.FinanceModule || {};
     };
 
     // --- Search & Filter ---
-    var searchTimer;
+    var searchTimer = null;
+    var invoiceListRequest = null;
+    window.invoiceNavInflight = false;
     window.searchInvoices = function(e, page = 1) {
-        if (typeof searchTimer !== 'undefined') clearTimeout(searchTimer);
+        if (searchTimer) clearTimeout(searchTimer);
         const input = document.getElementById('invoiceSearch');
         const filter = document.getElementById('filterDeptTech');
         const sessFilter = document.getElementById('filterSession');
         const statusFilter = document.getElementById('filterStatus');
+        const typeFilter = document.getElementById('filterRecordType');
         const q = input ? input.value.trim() : "";
         const dt = filter ? filter.value : "";
         const fs = sessFilter ? sessFilter.value : "all";
         const st = statusFilter ? statusFilter.value : "all";
-        const url = `fee_invoices.php?q_inv=${encodeURIComponent(q)}&filter_dt=${encodeURIComponent(dt)}&f_sess=${encodeURIComponent(fs)}&f_status=${encodeURIComponent(st)}&page=${page}`;
-        if (e && (e.key === 'Enter' || e.type === 'change')) { 
-            if (typeof loadModule === 'function') loadModule(url); 
-        } else if (!e) { 
-            if (typeof loadModule === 'function') loadModule(url); 
-        } else { 
-            searchTimer = setTimeout(() => { if (typeof loadModule === 'function') loadModule(url); }, 800); 
+        const ft = typeFilter ? typeFilter.value : "all";
+        const params = new URLSearchParams({
+            q_inv: q,
+            filter_dt: dt,
+            f_sess: fs,
+            f_status: st,
+            f_type: ft,
+            page: String(page),
+            limit: String(window.currentLimit || 25)
+        });
+        const url = `fee_invoices.php?${params.toString()}`;
+
+        const executeNav = async () => {
+            const currentFragment = document.getElementById('invoice-list-fragment');
+            if (!currentFragment || typeof window.fetch !== 'function') {
+                if (typeof loadModule === 'function') loadModule(url);
+                else window.location.href = url;
+                return;
+            }
+
+            if (invoiceListRequest) invoiceListRequest.abort();
+            const controller = new AbortController();
+            invoiceListRequest = controller;
+            window.invoiceNavInflight = true;
+            currentFragment.classList.add('is-loading');
+            document.getElementById('top-loader')?.classList.remove('finished');
+            document.getElementById('top-loader')?.classList.add('loading');
+
+            try {
+                const response = await fetch(`${url}&ajax=1&fragment=invoice-list`, {
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: controller.signal
+                });
+                if (!response.ok) throw new Error(`Invoice refresh failed (${response.status}).`);
+
+                const documentFragment = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const nextFragment = documentFragment.getElementById('invoice-list-fragment');
+                if (!nextFragment) throw new Error('Invoice refresh returned an invalid response.');
+
+                currentFragment.replaceWith(nextFragment);
+                window.currentPage = Number(nextFragment.dataset.currentPage || page);
+                window.currentLimit = Number(nextFragment.dataset.currentLimit || window.currentLimit || 25);
+                const displayUrl = `${window.location.pathname}?${params.toString()}`;
+                window.history.pushState({ module: url }, '', displayUrl);
+                if (typeof window.enhanceSearchBoxes === 'function') window.enhanceSearchBoxes(nextFragment);
+            } catch (error) {
+                if (error.name !== 'AbortError') {
+                    if (typeof showToast === 'function') showToast(error.message || 'Could not refresh invoices.', 'error');
+                    else console.error(error);
+                }
+            } finally {
+                if (invoiceListRequest === controller) {
+                    invoiceListRequest = null;
+                    window.invoiceNavInflight = false;
+                    document.getElementById('invoice-list-fragment')?.classList.remove('is-loading');
+                    document.getElementById('top-loader')?.classList.remove('loading');
+                    document.getElementById('top-loader')?.classList.add('finished');
+                }
+            }
+        };
+
+        if (e && (e.key === 'Enter' || e.type === 'change')) {
+            executeNav();
+        } else if (!e) {
+            executeNav();
+        } else {
+            searchTimer = setTimeout(executeNav, 400);
         }
     };
 
-    // --- CSV Export ---
-    window.exportToCsv = function() {
+    function updateInvoiceExportCount() {
+        const form = document.getElementById('invoiceExportForm');
+        const count = form ? form.querySelectorAll('.invoice-export-column:checked').length : 0;
+        const countEl = document.getElementById('invoiceExportSelectedCount');
+        if (countEl) countEl.textContent = String(count);
+    }
+
+    window.openInvoiceExportModal = function() {
+        const modalEl = document.getElementById('invoiceExportModal');
+        if (!modalEl || typeof bootstrap === 'undefined') return;
+        updateInvoiceExportCount();
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    };
+
+    window.setInvoiceExportColumns = function(checked) {
+        document.querySelectorAll('#invoiceExportForm .invoice-export-column').forEach(input => {
+            input.checked = checked;
+        });
+        updateInvoiceExportCount();
+    };
+
+    // --- Invoice Export (Opens in Preview) ---
+    window.submitInvoiceExport = function(e) {
+        e.preventDefault();
+        const exportForm = e.target;
+        const selectedColumns = Array.from(exportForm.querySelectorAll('.invoice-export-column:checked'))
+            .map(input => input.value);
+        if (!selectedColumns.length) {
+            if (typeof window.showToast === 'function') {
+                window.showToast('Select at least one column to export.', 'warning');
+            }
+            return;
+        }
+
         const input = document.getElementById('invoiceSearch');
         const sessFilter = document.getElementById('filterSession');
         const dtFilter = document.getElementById('filterDeptTech');
         const statusFilter = document.getElementById('filterStatus');
-        
+
         const q = input ? input.value.trim() : "";
         const fs = sessFilter ? sessFilter.value : "all";
         const dt = dtFilter ? dtFilter.value : "";
         const stat = statusFilter ? statusFilter.value : "all";
-        
-        document.getElementById('export_q_inv').value = q;
-        document.getElementById('export_f_sess').value = fs;
-        document.getElementById('export_filter_dt').value = dt;
-        document.getElementById('export_f_status').value = stat;
-        
-        document.getElementById('export_page').value = window.currentPage || 1;
-        document.getElementById('export_limit').value = window.currentLimit || 25;
-        
-        const csrfInput = document.querySelector('#exportCsvForm input[name="csrf_token"]');
-        if (csrfInput && window.currentCsrfToken) {
-            csrfInput.value = window.currentCsrfToken;
+        const docType = exportForm.querySelector('input[name="doc_type"]:checked')?.value === 'csv' ? 'csv' : 'pdf';
+
+        const fields = {
+            csrf_token: window.currentCsrfToken || exportForm.querySelector('input[name="csrf_token"]')?.value || '',
+            q_inv: q,
+            f_sess: fs,
+            filter_dt: dt,
+            f_status: stat
+        };
+
+        for (const [key, val] of Object.entries(fields)) {
+            const inputEl = exportForm.querySelector(`input[name="${key}"]`);
+            if (inputEl) inputEl.value = val;
         }
-        
-        document.getElementById('exportCsvForm').submit();
+
+        exportForm.submit();
+        bootstrap.Modal.getInstance(document.getElementById('invoiceExportModal'))?.hide();
+
+        if (typeof window.showToast === 'function') {
+            window.showToast(`Opening ${docType.toUpperCase()} preview in new tab...`, 'success');
+        }
     };
 
     // --- Discount ---
@@ -670,22 +1843,29 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.submitDiscount = function(e) {
         e.preventDefault();
+        e.stopPropagation();
         const btn = e.target.querySelector('button[type="submit"]');
-        btn.disabled = true;
+        if (btn) btn.disabled = true;
         const fd = new FormData(e.target);
         fd.set('csrf_token', window.currentCsrfToken);
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
-            if (d.status === 'success') { 
-                bootstrap.Modal.getInstance(document.getElementById('discountModal')).hide(); 
-                if (typeof showToast === 'function') showToast('Discount applied successfully', 'success'); 
-                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF); 
-            } else { 
-                if (typeof showToast === 'function') showToast(d.message, 'danger'); 
-                btn.disabled = false; 
+            if (d.status === 'success') {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('discountModal'));
+                if (modal) modal.hide();
+                if (typeof showToast === 'function') showToast(d.message || 'Discount applied successfully', 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            } else {
+                if (typeof showToast === 'function') showToast(d.message, 'danger');
+                if (btn) btn.disabled = false;
             }
+        })
+        .catch(err => {
+            console.error(err);
+            if (typeof showToast === 'function') showToast('Network error while applying discount.', 'danger');
+            if (btn) btn.disabled = false;
         });
     };
 
@@ -694,7 +1874,7 @@ window.FinanceModule = window.FinanceModule || {};
     if (typeof currentInvoiceDueDate === 'undefined') var currentInvoiceDueDate = '';
 
     window.splitInvoice = function(id, total, originalDueDate) {
-        window.smartConfirm('Split Invoice', 'Are you sure you want to split this invoice? You will be able to set custom due dates.', function() {
+        safeConfirm('Split Invoice', 'Are you sure you want to split this invoice? You will be able to set custom due dates.', function() {
             document.getElementById('splitInvId').value = id;
             currentSplitTotal = total;
             currentInvoiceDueDate = originalDueDate || new Date().toISOString().split('T')[0];
@@ -722,30 +1902,302 @@ window.FinanceModule = window.FinanceModule || {};
             let dateStr = rowDate.toISOString().split('T')[0];
             const row = document.createElement('div');
             row.className = 'd-flex align-items-center gap-2 mb-2';
-            row.innerHTML = `<div class="badge bg-white text-secondary border" style="min-width: 30px;">#${i}</div><div class="flex-grow-1"><input type="date" name="due_dates[]" class="form-control form-control-sm fw-bold text-dark" value="${dateStr}" required></div><div class="fw-bold text-dark small" style="min-width: 80px; text-align: right;">${amount.toLocaleString()}</div>`;
+            row.innerHTML = `<div class="badge bg-white text-secondary border split-badge-num">#${i}</div><div class="flex-grow-1"><input type="date" name="due_dates[]" class="form-control form-control-sm fw-bold text-dark" value="${dateStr}" required></div><div class="fw-bold text-dark small split-amount-col">${amount.toLocaleString()}</div>`;
             container.appendChild(row);
         }
     };
 
     window.submitSplit = function(e) {
         e.preventDefault();
+        e.stopPropagation();
         const btn = e.target.querySelector('button[type="submit"]');
-        btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Processing...';
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Processing...'; }
         const fd = new FormData(e.target);
         fd.set('csrf_token', window.currentCsrfToken);
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
             if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             if (d.status === 'success') {
-                bootstrap.Modal.getInstance(document.getElementById('splitModal')).hide();
+                const modal = bootstrap.Modal.getInstance(document.getElementById('splitModal'));
+                if (modal) modal.hide();
                 if (typeof showToast === 'function') showToast(d.message, 'success');
                 setTimeout(() => { if (typeof loadModule === 'function') loadModule(window.MODULE_SELF); }, 500);
-            } else { 
-                if (typeof showToast === 'function') showToast(d.message, 'danger'); 
-                btn.disabled = false; btn.innerHTML = 'Confirm &amp; Split'; 
+            } else {
+                if (typeof showToast === 'function') showToast(d.message, 'danger');
+                if (btn) { btn.disabled = false; btn.innerHTML = 'Confirm &amp; Split'; }
             }
-        }).catch(err => { console.error(err); btn.disabled = false; btn.innerHTML = 'Confirm &amp; Split'; });
+        }).catch(err => {
+            console.error(err);
+            if (typeof showToast === 'function') showToast('Network error while splitting invoice.', 'danger');
+            if (btn) { btn.disabled = false; btn.innerHTML = 'Confirm &amp; Split'; }
+        });
+    };
+
+    // --- Future payment arrangement editor ---
+    window.toggleFutureArrangementMode = function() {
+        const mode = document.getElementById('futureArrangementMode')?.value || 'installments';
+        const isInstallments = mode === 'installments';
+        document.querySelectorAll('.future-arrangement-installment-field').forEach(field => field.classList.toggle('d-none', !isInstallments));
+        document.querySelectorAll('.future-arrangement-promise-field').forEach(field => field.classList.toggle('d-none', isInstallments));
+        ['futureArrangementCount', 'futureArrangementAmount', 'futureArrangementInterval', 'futureArrangementNextDate'].forEach(id => {
+            const control = document.getElementById(id);
+            if (control) control.disabled = !isInstallments;
+        });
+        const promiseDate = document.getElementById('futureArrangementPromiseDate');
+        if (promiseDate) promiseDate.disabled = isInstallments;
+    };
+
+    window.populateFutureArrangement = function() {
+        const select = document.getElementById('futureArrangementAssignment');
+        const raw = select?.selectedOptions[0]?.dataset.arrangement;
+        if (!raw) return;
+        let row;
+        try { row = JSON.parse(raw); } catch (_) { return; }
+        const mode = ['installments', 'deferred'].includes(row.billing_mode) ? row.billing_mode : 'installments';
+        document.getElementById('futureArrangementMode').value = mode;
+        document.getElementById('futureArrangementCount').value = Number(row.installment_count || 2);
+        document.getElementById('futureArrangementAmount').value = Number(row.recurring_amount || row.next_charge_amount || 0).toFixed(2);
+        document.getElementById('futureArrangementInterval').value = Number(row.interval_months || 1);
+        document.getElementById('futureArrangementNextDate').value = row.next_due_date || '';
+        document.getElementById('futureArrangementPromiseDate').value = row.promise_due_date || row.next_due_date || '';
+        document.getElementById('futureArrangementReason').value = '';
+        document.getElementById('futureArrangementBalance').textContent = `Contract ${window.INST_CURRENCY_SYMBOL} ${Number(row.contract_net_amount || 0).toLocaleString()} · Paid ${window.INST_CURRENCY_SYMBOL} ${Number(row.paid_total || 0).toLocaleString()} · Unbilled ${window.INST_CURRENCY_SYMBOL} ${Number(row.unbilled_balance || 0).toLocaleString()}`;
+        window.toggleFutureArrangementMode();
+    };
+
+    window.openFutureArrangementEditor = function(trigger) {
+        const studentId = Number(trigger.dataset.studentId || 0);
+        if (!studentId) return;
+        const modalElement = document.getElementById('futureArrangementModal');
+        const select = document.getElementById('futureArrangementAssignment');
+        document.getElementById('futureArrangementStudentId').value = studentId;
+        document.getElementById('futureArrangementStudent').textContent = trigger.dataset.studentLabel || 'Student payment arrangement';
+        document.getElementById('futureArrangementBalance').textContent = '';
+        select.innerHTML = '<option value="">Loading arrangements...</option>';
+        const today = new Date();
+        const localToday = new Date(today.getTime() - (today.getTimezoneOffset() * 60000)).toISOString().slice(0, 10);
+        document.getElementById('futureArrangementNextDate').min = localToday;
+        document.getElementById('futureArrangementPromiseDate').min = localToday;
+        if (modalElement && modalElement.parentNode !== document.body) document.body.appendChild(modalElement);
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+        window.loadFutureArrangementHistory(studentId);
+
+        const fd = new FormData();
+        fd.append('action', 'get_student_ledger');
+        fd.append('student_id', studentId);
+        fd.append('session_id', document.getElementById('filterSession')?.value || '');
+        fd.append('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to load payment arrangements.');
+                const arrangements = (Array.isArray(data.package_arrangements) ? data.package_arrangements : [])
+                    .filter(row => Number(row.unbilled_balance || 0) > 0);
+                select.innerHTML = arrangements.length
+                    ? ''
+                    : '<option value="">No arrangement with an unbilled balance</option>';
+                arrangements.forEach(row => {
+                    const option = document.createElement('option');
+                    option.value = Number(row.assignment_id);
+                    option.textContent = `${row.plan_name || 'Fee package'} — unbilled ${window.INST_CURRENCY_SYMBOL} ${Number(row.unbilled_balance || 0).toLocaleString()}`;
+                    option.dataset.arrangement = JSON.stringify(row);
+                    select.appendChild(option);
+                });
+                if (arrangements.length) window.populateFutureArrangement();
+            })
+            .catch(error => {
+                select.innerHTML = '<option value="">Unable to load arrangements</option>';
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to load payment arrangements.', 'danger');
+            });
+    };
+
+    window.loadFutureArrangementHistory = function(studentId) {
+        const body = document.getElementById('futureArrangementHistory');
+        if (!body) return;
+        body.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">Loading history...</td></tr>';
+        const fd = new FormData();
+        fd.append('action', 'get_fee_arrangement_history');
+        fd.append('student_id', studentId);
+        fd.append('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to load arrangement history.');
+                const history = Array.isArray(data.history) ? data.history : [];
+                if (!history.length) {
+                    body.innerHTML = '<tr><td colspan="3" class="text-center text-muted py-3">No arrangement changes recorded.</td></tr>';
+                    return;
+                }
+                const labels = {
+                    billing_mode: 'Mode', installment_count: 'Installments', recurring_amount: 'Amount',
+                    interval_months: 'Interval', promise_due_date: 'Promise date', next_due_date: 'Next date',
+                    arrangement_notes: 'Reason'
+                };
+                body.innerHTML = history.map(entry => {
+                    const summaries = (Array.isArray(entry.changes) ? entry.changes : []).map(change => {
+                        const oldTerms = change.old || {};
+                        const newTerms = change.new || {};
+                        const fields = Object.keys(labels).filter(key => String(oldTerms[key] ?? '') !== String(newTerms[key] ?? ''));
+                        const detail = fields.map(key => `${labels[key]}: ${escapeHtml(String(oldTerms[key] ?? '—'))} → ${escapeHtml(String(newTerms[key] ?? '—'))}`).join(' · ');
+                        return `Package assignment #${Number(change.assignment_id || 0)}${detail ? ` — ${detail}` : ''}`;
+                    }).join('<br>');
+                    return `<tr><td class="text-nowrap small">${escapeHtml(entry.created_at || '')}</td><td class="small">${escapeHtml(entry.actor || '')}</td><td class="small">${summaries || 'Future terms updated'}</td></tr>`;
+                }).join('');
+            })
+            .catch(error => {
+                body.innerHTML = `<tr><td colspan="3" class="text-center text-danger py-3">${escapeHtml(error.message || 'Unable to load history.')}</td></tr>`;
+            });
+    };
+
+    window.submitFutureArrangement = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const form = e.target;
+        if (!form.reportValidity()) return;
+        const button = form.querySelector('button[type="submit"]');
+        const originalText = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...';
+        }
+        const formData = new FormData(form);
+        formData.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: formData })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to update future payment terms.');
+                bootstrap.Modal.getInstance(document.getElementById('futureArrangementModal'))?.hide();
+                if (typeof showToast === 'function') showToast(data.message, 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to update future payment terms.', 'danger');
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = originalText;
+                }
+            });
+    };
+
+    // --- Individual voucher reissue ---
+    window.openVoucherReissue = function(trigger) {
+        const currentDueDate = trigger.dataset.dueDate || '';
+        const minimum = new Date(`${currentDueDate || new Date().toISOString().slice(0, 10)}T00:00:00`);
+        minimum.setDate(minimum.getDate() + 1);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (minimum < today) minimum.setTime(today.getTime());
+        const minDate = `${minimum.getFullYear()}-${String(minimum.getMonth() + 1).padStart(2, '0')}-${String(minimum.getDate()).padStart(2, '0')}`;
+
+        document.getElementById('voucherReissueInvoiceId').value = trigger.dataset.id || '';
+        document.getElementById('voucherReissueSummary').textContent = `${trigger.dataset.student || 'Student'} · ${trigger.dataset.voucher || `Invoice #${trigger.dataset.id || ''}`}`;
+        const dueInput = document.getElementById('voucherReissueDueDate');
+        dueInput.min = minDate;
+        dueInput.value = minDate;
+        document.getElementById('voucherReissueReason').value = '';
+        const modalElement = document.getElementById('voucherReissueModal');
+        if (modalElement && modalElement.parentNode !== document.body) document.body.appendChild(modalElement);
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    };
+
+    window.submitVoucherReissue = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const form = e.target;
+        if (!form.reportValidity()) return;
+        const button = form.querySelector('button[type="submit"]');
+        const originalText = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Issuing...';
+        }
+        const formData = new FormData(form);
+        formData.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: formData })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to reissue the voucher.');
+                bootstrap.Modal.getInstance(document.getElementById('voucherReissueModal'))?.hide();
+                if (typeof showToast === 'function') showToast(data.message, 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to reissue the voucher.', 'danger');
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = originalText;
+                }
+            });
+    };
+
+    // --- Package due-date rescheduling ---
+    window.openPackageReschedule = function(trigger) {
+        let schedule = [];
+        try {
+            schedule = JSON.parse(trigger.dataset.schedule || '[]');
+        } catch (error) {
+            console.error(error);
+        }
+        if (!Array.isArray(schedule) || schedule.length === 0) {
+            if (typeof showToast === 'function') showToast('No unpaid future package invoices can be rescheduled.', 'warning');
+            return;
+        }
+
+        document.getElementById('packageRescheduleStudentId').value = trigger.dataset.studentId || '';
+        document.getElementById('packageRescheduleStudent').textContent = trigger.dataset.studentName || 'Student package schedule';
+        document.getElementById('packageRescheduleReason').value = '';
+        const rows = document.getElementById('packageRescheduleRows');
+        rows.innerHTML = schedule.map((invoice, index) => `
+            <div class="border rounded-3 p-3 d-flex flex-column flex-md-row align-items-md-center gap-2 gap-md-3">
+                <input type="hidden" name="invoice_ids[]" value="${Number(invoice.id)}">
+                <div class="flex-grow-1 min-w-0">
+                    <div class="fw-bold text-dark text-truncate">${escapeHtml(invoice.title || `Package invoice #${invoice.id}`)}</div>
+                    <div class="small text-muted">${escapeHtml(invoice.consumer_number || `Invoice #${invoice.id}`)}</div>
+                </div>
+                <div class="package-reschedule-date">
+                    <label class="visually-hidden" for="packageDueDate${index}">New due date</label>
+                    <input type="date" class="form-control fw-bold" id="packageDueDate${index}" name="due_dates[]" value="${escapeHtml(invoice.due_date || '')}" required>
+                </div>
+            </div>
+        `).join('');
+
+        const modalElement = document.getElementById('packageRescheduleModal');
+        if (modalElement && modalElement.parentNode !== document.body) document.body.appendChild(modalElement);
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    };
+
+    window.submitPackageReschedule = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const button = e.target.querySelector('button[type="submit"]');
+        const originalText = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Saving...';
+        }
+        const formData = new FormData(e.target);
+        formData.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: formData })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to reschedule package invoices.');
+                bootstrap.Modal.getInstance(document.getElementById('packageRescheduleModal'))?.hide();
+                if (typeof showToast === 'function') showToast(data.message, 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to reschedule package invoices.', 'danger');
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = originalText;
+                }
+            });
     };
 
     // --- Late Fee Scanner ---
@@ -753,7 +2205,7 @@ window.FinanceModule = window.FinanceModule || {};
         var el = document.getElementById('scannerModal');
         var modal = bootstrap.Modal.getOrCreateInstance(el);
         modal.show();
-        
+
         document.getElementById('scanInit').classList.remove('d-none');
         document.getElementById('scanLoading').classList.add('d-none');
         document.getElementById('scanResult').classList.add('d-none');
@@ -769,17 +2221,20 @@ window.FinanceModule = window.FinanceModule || {};
         const fd = new FormData();
         fd.append('action', 'scan_late_fees');
         fd.append('csrf_token', window.currentCsrfToken);
-        
+
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
             document.getElementById('scanLoading').classList.add('d-none');
             if (d.count > 0) {
                 document.getElementById('lateCount').innerText = d.count;
                 document.getElementById('lateVol').innerText = parseFloat(d.pending_vol).toLocaleString();
                 document.getElementById('scanResult').classList.remove('d-none');
-            } else { 
-                document.getElementById('scanZero').classList.remove('d-none'); 
+            } else {
+                const zeroMsg = document.querySelector('#scanZero .text-muted');
+                if (zeroMsg) zeroMsg.innerText = d.message || 'No overdue invoices found.';
+                document.getElementById('scanZero').classList.remove('d-none');
             }
         }).catch(() => {
             document.getElementById('scanLoading').classList.add('d-none');
@@ -790,58 +2245,103 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.submitLateFee = function(e) {
         e.preventDefault();
+        e.stopPropagation();
         const btn = e.target.querySelector('button[type="submit"]');
-        window.smartConfirm('Apply Late Fees', 'Are you sure you want to apply penalties to all overdue invoices?', function() {
+        safeConfirm('Apply Late Fees', 'Are you sure you want to apply penalties to all overdue invoices?', function() {
             if (btn) { btn.disabled = true; btn.innerText = 'Applying...'; }
             const fd = new FormData(e.target);
             fd.set('csrf_token', window.currentCsrfToken);
             fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
                 if (d.new_csrf) window.updateCsrfState(d.new_csrf);
-                if (d.status === 'success') { 
-                    bootstrap.Modal.getInstance(document.getElementById('scannerModal')).hide(); 
-                    if (typeof showToast === 'function') showToast(d.message, 'success'); 
-                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF); 
-                } else { 
-                    if (typeof showToast === 'function') showToast(d.message || 'Error', 'danger'); 
-                    if (btn) { btn.disabled = false; btn.innerText = 'Process Automatic Late Fees'; } 
+                if (d.status === 'success') {
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('scannerModal'));
+                    if (modal) modal.hide();
+                    if (typeof showToast === 'function') showToast(d.message, 'success');
+                    if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+                } else {
+                    if (typeof showToast === 'function') showToast(d.message || 'Error', 'danger');
+                    if (btn) { btn.disabled = false; btn.innerText = 'Process Automatic Late Fees'; }
                 }
+            })
+            .catch(err => {
+                console.error(err);
+                if (typeof showToast === 'function') showToast('Network error while applying late fees.', 'danger');
+                if (btn) { btn.disabled = false; btn.innerText = 'Process Automatic Late Fees'; }
             });
         });
     };
 
     // --- Student Ledger ---
-    window.openLedger = function(studentId) {
+    window.openLedger = function(studentId, retried) {
         const modal = new bootstrap.Modal(document.getElementById('ledgerModal'));
         modal.show();
         const body = document.getElementById('ledgerTableBody');
-        body.innerHTML = '<tr><td colspan="6" class="text-center py-5"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>';
+        body.innerHTML = '<tr><td colspan="7" class="text-center py-5"><div class="spinner-border spinner-border-sm text-primary"></div></td></tr>';
         const fd = new FormData();
         fd.append('action', 'get_student_ledger');
         fd.append('student_id', studentId);
+        fd.append('session_id', document.getElementById('filterSession')?.value || '');
         fd.append('csrf_token', window.currentCsrfToken);
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(r => r.json())
+        .then(parseFeeResponse)
         .then(d => {
+            if (d.new_csrf) window.updateCsrfState(d.new_csrf);
+            if (isCsrfError(d) && !retried) {
+                return window.openLedger(studentId, true);
+            }
             if (d.status === 'success') {
                 document.getElementById('ledgerStudentName').innerText = d.student.name;
-                document.getElementById('ledgerStudentMeta').innerText = `${d.student.class_name} Class | Roll No: ${d.student.roll_no}`;
+                document.getElementById('ledgerStudentMeta').innerText = `${d.student.class_name} Class | Roll No: ${d.student.roll_no} | Session: ${d.session_scope?.label || 'Current'}`;
                 document.getElementById('lgTotalBilled').innerText = window.INST_CURRENCY_CODE + ' ' + parseFloat(d.summary.total_billed).toLocaleString();
                 document.getElementById('lgTotalPaid').innerText = window.INST_CURRENCY_CODE + ' ' + parseFloat(d.summary.total_paid).toLocaleString();
                 document.getElementById('lgBalance').innerText = window.INST_CURRENCY_CODE + ' ' + parseFloat(d.summary.balance).toLocaleString();
+                const arrangementBody = document.getElementById('ledgerArrangementBody');
+                if (arrangementBody) {
+                    arrangementBody.replaceChildren();
+                    const arrangements = Array.isArray(d.package_arrangements) ? d.package_arrangements : [];
+                    arrangements.forEach(row => {
+                        const modeLabels = { installments: 'Monthly installments', deferred: 'Promised balance', annual: 'Annual', one_time: 'One-time' };
+                        const terms = row.billing_mode === 'installments'
+                            ? `${row.installment_count || 0} payments · ${window.INST_CURRENCY_SYMBOL} ${Number(row.recurring_amount || 0).toLocaleString()} every ${Number(row.interval_months || 1)} month(s)`
+                            : (modeLabels[row.billing_mode] || row.billing_mode || 'Not configured');
+                        const nextDate = formatDisplayDate(row.next_due_date || row.promise_due_date || '', 'Not scheduled');
+                        const note = row.arrangement_notes ? `<div class="small text-muted mt-1">${escapeHtml(row.arrangement_notes)}</div>` : '';
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `<td><div class="fw-bold">${escapeHtml(row.plan_name || 'Fee package')}</div><div class="small text-muted">${escapeHtml(terms)}</div>${note}</td>`
+                            + `<td class="text-end fw-bold">${window.INST_CURRENCY_SYMBOL} ${Number(row.contract_net_amount || 0).toLocaleString()}</td>`
+                            + `<td class="text-end text-success fw-bold">${window.INST_CURRENCY_SYMBOL} ${Number(row.paid_total || 0).toLocaleString()}</td>`
+                            + `<td class="text-end">${window.INST_CURRENCY_SYMBOL} ${Number(row.issued_total || 0).toLocaleString()}</td>`
+                            + `<td class="text-end text-danger fw-bold">${window.INST_CURRENCY_SYMBOL} ${Number(row.unbilled_balance || 0).toLocaleString()}</td>`
+                            + `<td><div>${escapeHtml(nextDate)}</div><div class="small text-muted">${window.INST_CURRENCY_SYMBOL} ${Number(row.next_charge_amount || 0).toLocaleString()}</div></td>`;
+                        arrangementBody.appendChild(tr);
+                    });
+                    if (arrangements.length === 0) {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = '<td colspan="6" class="text-center py-4 text-muted small">No active package arrangement found.</td>';
+                        arrangementBody.appendChild(tr);
+                    }
+                }
                 body.innerHTML = '';
-                if (!d.history || d.history.length === 0) { body.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted small">No history found.</td></tr>'; }
+                if (!d.history || d.history.length === 0) { body.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted small">No history found.</td></tr>'; }
                 else {
                     d.history.forEach(row => {
-                        const rawDate = row.created_at ? new Date(row.created_at) : null;
-                        const date = (rawDate && !isNaN(rawDate) && rawDate.getFullYear() > 0) ? rawDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A';
-                        const safeTitle = escapeHtml(row.title || '');
-                        let statusBadge = `<span class="badge rounded-pill bg-danger bg-opacity-10 text-danger px-3" style="font-size:0.65rem">Unpaid</span>`;
-                        if (row.status === 'paid') statusBadge = `<span class="badge rounded-pill bg-success bg-opacity-10 text-success px-3" style="font-size:0.65rem">Paid</span>`;
-                        if (row.status === 'partial') statusBadge = `<span class="badge rounded-pill bg-warning bg-opacity-10 text-warning px-3" style="font-size:0.65rem">Partial</span>`;
+                        const date = formatDisplayDate(row.created_at, 'N/A');
+                        const safeTitle = escapeHtml(formatDisplayPeriodText(row.title || ''));
+                        const statusStyles = {
+                            paid: ['bg-success', 'text-success', 'Paid'],
+                            partial: ['bg-warning', 'text-warning', 'Partial'],
+                            overdue: ['bg-danger', 'text-danger', 'Overdue'],
+                            cancelled: ['bg-secondary', 'text-secondary', 'Cancelled'],
+                            exempted: ['bg-primary', 'text-primary', 'Exempted'],
+                            unpaid: ['bg-danger', 'text-danger', 'Unpaid']
+                        };
+                        const statusStyle = statusStyles[String(row.status || '').toLowerCase()] || statusStyles.unpaid;
+                        const statusBadge = `<span class="badge rounded-pill ${statusStyle[0]} bg-opacity-10 ${statusStyle[1]} px-3 fees-status-small">${statusStyle[2]}</span>`;
+                        const rowBalance = Math.max(0, parseFloat(row.balance_amount ?? (parseFloat(row.total_amount) - parseFloat(row.paid_amount))));
                         const tr = document.createElement('tr');
-                        tr.innerHTML = `<td class="small py-3 ps-3 text-muted">${date}</td><td><div class="fw-bold text-dark small">${safeTitle}</div></td><td class="small fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.total_amount).toLocaleString()}</td><td class="small text-muted text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.discount_amount || 0).toLocaleString()}</td><td class="small text-success fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.paid_amount).toLocaleString()}</td><td class="text-center">${statusBadge}</td>`;
+                        tr.innerHTML = `<td class="small py-3 ps-3 text-muted">${date}</td><td><div class="fw-bold text-dark small">${safeTitle}</div></td><td class="small fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.total_amount).toLocaleString()}</td><td class="small text-muted text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.discount_amount || 0).toLocaleString()}</td><td class="small text-success fw-bold text-end">${window.INST_CURRENCY_CODE} ${parseFloat(row.paid_amount).toLocaleString()}</td><td class="small fw-bold text-end ${rowBalance > 0 ? 'text-danger' : 'text-success'}">${window.INST_CURRENCY_CODE} ${rowBalance.toLocaleString()}</td><td class="text-center">${statusBadge}</td>`;
                         body.appendChild(tr);
                     });
                 }
@@ -849,28 +2349,41 @@ window.FinanceModule = window.FinanceModule || {};
                 payBody.innerHTML = '';
                 if (d.payments && d.payments.length > 0) {
                     d.payments.forEach(pay => {
-                        const rawPayDate = pay.payment_date ? new Date(pay.payment_date) : null;
-                        const payDate = (rawPayDate && !isNaN(rawPayDate) && rawPayDate.getFullYear() > 0) ? rawPayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A';
-                        const safePayTitle = escapeHtml(pay.invoice_title || '');
+                        const payDate = formatDisplayDate(pay.payment_date, 'N/A');
+                        const safePayTitle = escapeHtml(formatDisplayPeriodText(pay.invoice_title || ''));
                         const safeMethod = escapeHtml(pay.payment_method || '');
+                        const safeSource = escapeHtml(pay.payment_source || 'Other invoice');
+                        const safeNotes = escapeHtml(pay.notes || 'No remarks');
+                        const isSnapshot = Boolean(pay.is_snapshot);
                         const tr = document.createElement('tr');
-                        tr.innerHTML = `<td class="py-3 ps-3 text-muted" style="font-size: 0.75rem;">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span><button type="button" class="btn btn-link text-danger p-0 text-decoration-none small" data-fee-action="void-payment" data-id="${pay.id}" data-amount="${parseFloat(pay.amount)}" title="Void Payment"><i class="fas fa-undo-alt"></i></button></div></td>`;
+                        const voidButton = window.CAN_REVERSE_FEE_PAYMENTS && !isSnapshot
+                            ? `<button type="button" class="btn btn-link text-danger p-0 text-decoration-none small" data-fee-action="void-payment" data-id="${pay.id}" data-amount="${parseFloat(pay.amount)}" title="Void Payment"><i class="fas fa-undo-alt"></i></button>`
+                            : '';
+                        const receiptLink = isSnapshot
+                            ? '<div class="small fw-normal text-muted">No individual receipt record</div>'
+                            : `<div><a href="${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div>`;
+                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span>${receiptLink}</td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
                         payBody.appendChild(tr);
                     });
-                } else { payBody.innerHTML = '<tr><td colspan="4" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
+                } else { payBody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
             } else { if (typeof showToast === 'function') showToast(d.message, 'danger'); }
+        })
+        .catch(err => {
+            console.error(err);
+            if (typeof showToast === 'function') showToast('Network error while loading student ledger.', 'danger');
         });
     };
 
     window.voidPayment = function(payId, amount) {
-        window.smartConfirm('Void Payment', `Void this payment of ${amount}? This will revert the invoice balance.`, function() {
+        safeConfirm('Void Payment', `Void this payment of ${amount}? This will revert the invoice balance.`, function() {
             const fd = new FormData();
             fd.append('action', 'void_payment');
             fd.append('payment_id', payId);
             fd.append('csrf_token', window.currentCsrfToken);
             fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-            .then(r => r.json())
+            .then(parseFeeResponse)
             .then(d => {
+                if (d.new_csrf) window.updateCsrfState(d.new_csrf);
                 if (d.status === 'success') {
                     if (typeof showToast === 'function') showToast(d.message, 'success');
                     const modalEl = document.getElementById('ledgerModal');
@@ -878,22 +2391,26 @@ window.FinanceModule = window.FinanceModule || {};
                     if (modal) modal.hide();
                     if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
                 } else { if (typeof showToast === 'function') showToast(d.message, 'danger'); }
+            })
+            .catch(err => {
+                console.error(err);
+                if (typeof showToast === 'function') showToast('Network error while voiding payment.', 'danger');
             });
         });
     };
 
     window.printLedger = function() {
         const escapeHtml = (unsafe) => {
-            return unsafe.replace(/[&<"'>]/g, function (m) {
+            return String(unsafe || '').replace(/[&<"'>]/g, function (m) {
                 return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m];
             });
         };
-        
-        const student = escapeHtml(document.getElementById('ledgerStudentName').innerText);
-        const meta = escapeHtml(document.getElementById('ledgerStudentMeta').innerText);
-        const totalBilled = escapeHtml(document.getElementById('lgTotalBilled').innerText);
-        const totalPaid = escapeHtml(document.getElementById('lgTotalPaid').innerText);
-        const balance = escapeHtml(document.getElementById('lgBalance').innerText);
+
+        const student = escapeHtml(document.getElementById('ledgerStudentName')?.innerText || 'Student');
+        const meta = escapeHtml(document.getElementById('ledgerStudentMeta')?.innerText || 'Student Financial Ledger');
+        const totalBilled = escapeHtml(document.getElementById('lgTotalBilled')?.innerText || 'PKR 0');
+        const totalPaid = escapeHtml(document.getElementById('lgTotalPaid')?.innerText || 'PKR 0');
+        const balance = escapeHtml(document.getElementById('lgBalance')?.innerText || 'PKR 0');
 
         const win = window.open('', '_blank');
         if (!win) {
@@ -901,109 +2418,166 @@ window.FinanceModule = window.FinanceModule || {};
             return;
         }
 
-        const invoicesTable = document.getElementById('ledgerTable').cloneNode(true);
-        const paymentsTable = document.getElementById('ledgerPaymentTable').cloneNode(true);
-        
-        invoicesTable.querySelectorAll('.no-print, button, .btn-link').forEach(el => el.remove());
-        paymentsTable.querySelectorAll('.no-print, button, .btn-link').forEach(el => el.remove());
+        const invoicesTable = document.getElementById('ledgerTable')?.cloneNode(true);
+        const paymentsTable = document.getElementById('ledgerPaymentTable')?.cloneNode(true);
+
+        if (invoicesTable) {
+            invoicesTable.querySelectorAll('.no-print, button, .btn-link').forEach(el => el.remove());
+        }
+        if (paymentsTable) {
+            paymentsTable.querySelectorAll('.no-print, button, .btn-link').forEach(el => el.remove());
+        }
 
         const instName = escapeHtml(window.institutionName || 'ScholarAIMS');
         const instAddr = escapeHtml(window.institutionAddress || 'Official Student Statement');
-        const instLogo = window.institutionLogo ? `<img src="${window.institutionLogo}" class="institution-logo">` : `<div style="font-weight: 800; color: #0d6efd; font-size: 1.5rem; text-transform: uppercase;">${instName}</div>`;
+        const logoUrl = window.institutionLogo ? new URL(window.institutionLogo, window.location.href).href : '';
+        const instLogo = logoUrl ? `<img src="${escapeHtml(logoUrl)}" class="inst-logo" alt="">` : '';
+        const cspNonce = document.querySelector('script[nonce]')?.nonce || document.querySelector('style[nonce]')?.nonce || '';
 
-        let htmlPayload = '<!DOCTYPE html><html><head><title>Account Statement - ' + student + '</title>';
-        htmlPayload += '<link rel="stylesheet" href="assets/vendors/bootstrap/css/bootstrap.min.css">';
-        htmlPayload += '<style>';
-        htmlPayload += `
-            @media print { .no-print { display: none; } body { padding: 0; } }
-            body { font-family: "Inter", sans-serif; color: #1e1e1e; padding: 40px; }
-            .header-section { border-bottom: 2px solid #f1f5f9; padding-bottom: 20px; margin-bottom: 30px; display: flex; justify-content: space-between; align-items: start; }
-            .institution-logo { height: 60px; object-fit: contain; }
-            .summary-box { background: #f8fafc; border-radius: 12px; padding: 20px; margin-bottom: 30px; border: 1px solid #e2e8f0; }
-            .summary-item { text-align: center; }
-            .summary-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; font-weight: 700; margin-bottom: 5px; }
-            .summary-value { font-size: 1.25rem; font-weight: 800; color: #1e293b; }
-            .section-title { font-size: 0.85rem; font-weight: 800; text-transform: uppercase; color: #475569; letter-spacing: 1px; border-left: 4px solid #0d6efd; padding-left: 12px; margin-bottom: 20px; margin-top: 30px; }
-            .table thead th { background: #f8fafc !important; color: #64748b; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1.5px solid #e2e8f0; padding: 12px; }
-            .table tbody td { font-size: 0.82rem; padding: 12px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
-            .footer-note { font-size: 0.75rem; color: #94a3b8; text-align: center; margin-top: 50px; border-top: 1px solid #f1f5f9; padding-top: 20px; }
-        `;
-        htmlPayload += '</style></head><body>';
-
-        htmlPayload += `
-            <div class="header-section">
-                <div>
-                    <h1 style="font-size: 1.75rem; font-weight: 800; color: #0f172a; margin: 0;">Account Statement</h1>
-                    <p style="color: #64748b; font-size: 0.88rem; margin-top: 5px;">Report generated on ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
-                </div>
+        const htmlPayload = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Account Statement - ${student}</title>
+    <style nonce="${cspNonce}">
+        @page { size: A4 portrait; margin: 12mm 15mm; }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #1e293b; background: #eef2f7; padding: 42px 24px; font-size: 13px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .preview-actions { max-width: 960px; margin: 0 auto 12px; display: flex; justify-content: flex-end; gap: 8px; }
+        .preview-actions button { min-height: 38px; padding: 8px 16px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #334155; font: inherit; font-weight: 700; cursor: pointer; }
+        .preview-actions .primary { border-color: #2563eb; background: #2563eb; color: #fff; }
+        .statement-wrap { max-width: 960px; margin: 0 auto; padding: 42px 48px 32px; border: 1px solid #dbe3ee; border-radius: 8px; background: #fff; box-shadow: 0 18px 45px rgba(15, 23, 42, 0.12); }
+        .header-section { display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; border-bottom: 3px solid #172554; padding-bottom: 24px; margin-bottom: 0; }
+        .doc-heading { text-align: right; }
+        .doc-kicker { margin-bottom: 5px; color: #64748b; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+        .doc-title { font-size: 27px; font-weight: 750; color: #0f172a; letter-spacing: -0.7px; margin-bottom: 4px; }
+        .doc-subtitle { color: #64748b; font-size: 12px; }
+        .inst-info-box { display: flex; align-items: center; gap: 12px; max-width: 420px; text-align: left; }
+        .inst-brand-text { font-size: 17px; font-weight: 750; color: #0f172a; line-height: 1.25; }
+        .inst-logo { max-height: 52px; max-width: 150px; object-fit: contain; }
+        .inst-addr { font-size: 11px; color: #64748b; margin-top: 3px; }
+        .info-grid { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 0; margin-bottom: 0; border-bottom: 1px solid #e2e8f0; width: 100%; }
+        .info-card { min-width: 0; }
+        .info-card.statement-meta { flex: 0 0 auto; text-align: right; }
+        .info-label { font-size: 10px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.7px; margin-bottom: 4px; }
+        .info-value { font-size: 16px; font-weight: 750; color: #0f172a; }
+        .info-sub { font-size: 12px; color: #475569; margin-top: 2px; }
+        .summary-box { display: flex; margin: 24px 0 30px; width: 100%; border: 1px solid #dbe3ee; border-radius: 12px; background: #f8fafc; overflow: hidden; }
+        .summary-card { flex: 1; padding: 17px 20px; border-right: 1px solid #dbe3ee; }
+        .summary-card:last-child { border-right: 0; }
+        .summary-card .s-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: #64748b; margin-bottom: 4px; }
+        .summary-card .s-val { font-size: 20px; font-weight: 750; color: #0f172a; }
+        .summary-card.paid .s-val { color: #047857; }
+        .summary-card.balance .s-val { color: #b91c1c; }
+        .section-title { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 750; color: #0f172a; margin-top: 26px; margin-bottom: 9px; }
+        .section-title::after { content: ''; height: 1px; flex: 1; background: #e2e8f0; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 22px; font-size: 12px; }
+        th { background: #f8fafc !important; color: #64748b; font-weight: 700; text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.6px; padding: 10px 12px; border-top: 1px solid #dbe3ee; border-bottom: 1px solid #dbe3ee; text-align: left; }
+        td { padding: 11px 12px; border-bottom: 1px solid #e8edf4; color: #334155; vertical-align: middle; }
+        .text-end, th.text-end, td.text-end { text-align: right !important; }
+        .text-center, th.text-center, td.text-center { text-align: center !important; }
+        .text-muted { color: #64748b; }
+        .fw-bold { font-weight: 700; }
+        .badge, .inv-status, [class*="bg-danger"], [class*="bg-success"], [class*="bg-warning"], [class*="bg-light"] { display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+        .badge.text-danger, [class*="bg-danger"], [class*="status-unpaid"] { background: #fee2e2 !important; color: #b91c1c !important; }
+        .badge.text-success, [class*="bg-success"], [class*="status-paid"] { background: #dcfce7 !important; color: #15803d !important; }
+        .badge.text-warning, [class*="bg-warning"], [class*="status-partial"] { background: #fef3c7 !important; color: #b45309 !important; }
+        .text-success { color: #047857 !important; }
+        .border { border: 1px solid #cbd5e1; }
+        .empty-records-text { color: #64748b; font-style: italic; margin: 8px 0; }
+        .footer-note { display: flex; justify-content: space-between; gap: 24px; font-size: 10.5px; color: #94a3b8; margin-top: 34px; border-top: 1px solid #e2e8f0; padding-top: 15px; line-height: 1.5; }
+        .footer-note strong { color: #64748b; }
+        @media (max-width: 700px) { body { padding: 0; } .preview-actions { padding: 10px; margin: 0; } .statement-wrap { padding: 24px 18px; border-right: 0; border-left: 0; border-radius: 0; } .header-section, .info-grid, .summary-box, .footer-note { flex-direction: column; } .doc-heading, .info-card.statement-meta { text-align: left; } .inst-info-box { max-width: none; } .info-card, .summary-card { width: 100%; } .summary-card { border-right: 0; border-bottom: 1px solid #dbe3ee; } .summary-card:last-child { border-bottom: 0; } }
+        @media print { body { padding: 0; background: #fff; } .no-print { display: none !important; } .statement-wrap { max-width: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; } }
+    </style>
+</head>
+<body>
+    <div class="preview-actions no-print">
+        <button type="button" id="previewCloseBtn">Close preview</button>
+        <button type="button" class="primary" id="previewPrintBtn">Print statement</button>
+    </div>
+    <div class="statement-wrap">
+        <div class="header-section">
+            <div class="inst-info-box">
                 ${instLogo}
+                <div><div class="inst-brand-text">${instName}</div><div class="inst-addr">${instAddr}</div></div>
             </div>
-
-            <div class="row g-4 mb-4">
-                <div class="col-6">
-                    <div class="small text-muted text-uppercase fw-bold mb-1" style="font-size: 0.65rem;">Prepared For</div>
-                    <div class="fw-bold h5 mb-0" style="color: #0f172a;">${student}</div>
-                    <div class="text-muted small">${meta}</div>
-                </div>
-                <div class="col-6 text-end">
-                    <div class="small text-muted text-uppercase fw-bold mb-1" style="font-size: 0.65rem;">Institution</div>
-                    <div class="fw-bold h5 mb-0" style="color: #0f172a;">${instName}</div>
-                    <div class="text-muted small">${instAddr}</div>
-                </div>
+            <div class="doc-heading">
+                <div class="doc-kicker">Official financial record</div>
+                <h1 class="doc-title">Account Statement</h1>
+                <p class="doc-subtitle">Issued ${formatDisplayDate(new Date())}</p>
             </div>
+        </div>
 
-            <div class="summary-box">
-                <div class="row">
-                    <div class="col-4 summary-item border-end">
-                        <div class="summary-label">Total Billed</div>
-                        <div class="summary-value">${totalBilled}</div>
-                    </div>
-                    <div class="col-4 summary-item border-end">
-                        <div class="summary-label">Paid Amount</div>
-                        <div class="summary-value text-success">${totalPaid}</div>
-                    </div>
-                    <div class="col-4 summary-item">
-                        <div class="summary-label">Outstanding Balance</div>
-                        <div class="summary-value text-danger">${balance}</div>
-                    </div>
-                </div>
+        <div class="info-grid">
+            <div class="info-card">
+                <div class="info-label">Statement for</div>
+                <div class="info-value">${student}</div>
+                <div class="info-sub">${meta}</div>
             </div>
-
-            <div class="section-title">Invoice History</div>
-            ${invoicesTable.outerHTML}
-
-            <div class="section-title">Transaction Receipts</div>
-            ${paymentsTable.outerHTML}
-
-            <div class="footer-note">
-                This is a computer-generated account statement and does not require a physical signature.<br>
-                <strong>ScholarAims Finance Management System</strong> | Generated on ${new Date().toLocaleString()}
+            <div class="info-card statement-meta">
+                <div class="info-label">Statement period</div>
+                <div class="info-value">All transactions</div>
+                <div class="info-sub">Currency: ${escapeHtml(window.INST_CURRENCY_CODE || 'PKR')}</div>
             </div>
-        `;
+        </div>
 
-        htmlPayload += '</body></html>';
+        <div class="summary-box">
+            <div class="summary-card billed">
+                <div class="s-label">Total billed</div>
+                <div class="s-val">${totalBilled}</div>
+            </div>
+            <div class="summary-card paid">
+                <div class="s-label">Payments received</div>
+                <div class="s-val">${totalPaid}</div>
+            </div>
+            <div class="summary-card balance">
+                <div class="s-label">Amount outstanding</div>
+                <div class="s-val">${balance}</div>
+            </div>
+        </div>
 
-        const blob = new Blob([htmlPayload], { type: 'text/html' });
-        const blobUrl = URL.createObjectURL(blob);
-        win.location.href = blobUrl;
-        
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
-        setTimeout(() => { 
-            win.print(); 
-            win.onfocus = function() { win.close(); };
-        }, 500);
+        <div class="section-title">Invoice history</div>
+        ${invoicesTable ? invoicesTable.outerHTML : '<p class="empty-records-text">No invoices recorded.</p>'}
+
+        <div class="section-title">Payment activity</div>
+        ${paymentsTable ? paymentsTable.outerHTML : '<p class="empty-records-text">No payment records found.</p>'}
+
+        <div class="footer-note">
+            <span>This computer-generated statement is valid without a physical signature.</span>
+            <span><strong>ScholarAIMS Finance</strong><br>Generated ${formatDisplayDate(new Date())}</span>
+        </div>
+    </div>
+    <script nonce="${cspNonce}">
+        document.getElementById('previewCloseBtn')?.addEventListener('click', function() { window.close(); });
+        document.getElementById('previewPrintBtn')?.addEventListener('click', function() { window.print(); });
+        document.querySelector('.inst-logo')?.addEventListener('error', function() { this.style.display = 'none'; });
+    </script>
+</body>
+</html>`;
+
+        win.document.open();
+        win.document.write(htmlPayload);
+        win.document.close();
+
+        try {
+            win.document.getElementById('previewCloseBtn')?.addEventListener('click', () => win.close());
+            win.document.getElementById('previewPrintBtn')?.addEventListener('click', () => win.print());
+            win.document.querySelector('.inst-logo')?.addEventListener('error', function() { this.style.display = 'none'; });
+        } catch (e) {}
+
+        setTimeout(() => {
+            win.focus();
+            win.print();
+        }, 300);
     };
 
     // --- Print Challan ---
     function postPrintChallan(token) {
         const form = document.createElement('form');
         form.method = 'POST';
-        
-        let base = (typeof getAppBasePath === 'function') ? getAppBasePath() : '';
-        if (!base && window.location.pathname.includes('/scholaraims')) {
-            base = '/scholaraims';
-        }
-        const targetUrl = (base ? base + '/' : '/') + 'print-challan';
+
+        const targetUrl = window.SAUrls ? window.SAUrls.appPath('print-challan') : 'print-challan';
 
         form.action = targetUrl;
         form.target = '_blank';
@@ -1025,40 +2599,185 @@ window.FinanceModule = window.FinanceModule || {};
         form.remove();
     }
 
+    function postBulkPrintTokens(tokens) {
+        const cleanTokens = Array.isArray(tokens)
+            ? tokens.map(token => String(token || '').trim()).filter(Boolean)
+            : [];
+        if (cleanTokens.length === 0) {
+            if (typeof showToast === 'function') showToast('No printable installment vouchers found.', 'warning');
+            return;
+        }
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = (window.SAUrls && typeof window.SAUrls.appPath === 'function')
+            ? window.SAUrls.appPath('print-bulk-challans')
+            : (typeof getAjaxTargetUrl === 'function' ? getAjaxTargetUrl('print_bulk_challans.php') : 'print-bulk-challans');
+        form.target = '_blank';
+
+        cleanTokens.forEach((token) => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'tokens[]';
+            input.value = token;
+            form.appendChild(input);
+        });
+
+        const csrf = document.createElement('input');
+        csrf.type = 'hidden';
+        csrf.name = 'csrf_token';
+        csrf.value = window.currentCsrfToken || '';
+        form.appendChild(csrf);
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+    }
+
+    function postFinalSettlementStatements(runKey) {
+        const cleanKey = String(runKey || '').trim();
+        if (!/^[a-f0-9]{32}$/i.test(cleanKey)) {
+            if (typeof showToast === 'function') showToast('The settlement statement reference is invalid.', 'warning');
+            return;
+        }
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = (window.SAUrls && typeof window.SAUrls.appPath === 'function')
+            ? window.SAUrls.appPath('print-final-settlements')
+            : 'print-final-settlements';
+        form.target = '_blank';
+
+        const run = document.createElement('input');
+        run.type = 'hidden';
+        run.name = 'billing_run_key';
+        run.value = cleanKey;
+        form.appendChild(run);
+
+        const csrf = document.createElement('input');
+        csrf.type = 'hidden';
+        csrf.name = 'csrf_token';
+        csrf.value = window.currentCsrfToken || '';
+        form.appendChild(csrf);
+
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+    }
+
+    function escapeSelectorValue(value) {
+        return window.CSS && typeof window.CSS.escape === 'function'
+            ? window.CSS.escape(String(value))
+            : String(value).replace(/["\\]/g, '\\$&');
+    }
+
+    window.toggleInstallmentGroup = function(groupId, button) {
+        if (!groupId) return;
+        const escapedGroupId = escapeSelectorValue(groupId);
+        const rows = document.querySelectorAll(`.invoice-installment-child[data-parent-group="${escapedGroupId}"]`);
+        if (rows.length === 0) {
+            if (typeof showToast === 'function') showToast('No voucher rows found for this invoice.', 'warning');
+            return;
+        }
+
+        const willOpen = Array.from(rows).some(row => row.classList.contains('d-none'));
+        rows.forEach(row => row.classList.toggle('d-none', !willOpen));
+
+        const parentRow = button ? button.closest('.invoice-installment-summary') : document.querySelector(`.invoice-installment-summary[data-installment-group="${escapedGroupId}"]`);
+        if (parentRow) parentRow.classList.toggle('is-open', willOpen);
+
+        if (button) {
+            button.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            button.setAttribute('title', willOpen ? 'Hide vouchers' : 'Show vouchers');
+            const icon = button.querySelector('i');
+            if (icon) {
+                icon.classList.toggle('fa-chevron-down', !willOpen);
+                icon.classList.toggle('fa-chevron-up', willOpen);
+            }
+        }
+    };
+
+    window.printInstallmentGroup = function(tokenCsv) {
+        postBulkPrintTokens(String(tokenCsv || '').split(','));
+    };
+
     // --- Global Event Listeners ---
     if (window.FinanceInvoiceClickHandler) document.removeEventListener('click', window.FinanceInvoiceClickHandler);
     if (window.FinanceInvoiceSubmitHandler) document.removeEventListener('submit', window.FinanceInvoiceSubmitHandler, true);
     if (window.FinanceInvoiceChangeHandler) document.removeEventListener('change', window.FinanceInvoiceChangeHandler);
-    if (window.FinanceInvoiceInputHandler) document.removeEventListener('input', window.FinanceInvoiceInputHandler);
+    if (window.FinanceInvoiceSearchKeyHandler) document.removeEventListener('keydown', window.FinanceInvoiceSearchKeyHandler);
+
+    window.FinanceInvoiceDoubleClickHandler = function(e) {
+        const row = e.target.closest('.invoice-installment-summary');
+        if (!row?.closest('.finance-container')) return;
+        if (e.target.closest('button, a, input, select, textarea, label, [role="button"], .dropdown-menu')) return;
+        const toggle = row.querySelector('[data-fee-action="toggle-installment-group"]');
+        if (toggle) window.toggleInstallmentGroup(toggle.dataset.groupId, toggle);
+    };
 
     window.FinanceInvoiceClickHandler = function(e) {
+        const clearSearch = e.target.closest('.btn-search-clear');
+        if (clearSearch) {
+            const input = clearSearch.parentElement?.querySelector('#invoiceSearch');
+            if (input) {
+                input.value = '';
+                clearSearch.classList.remove('is-visible');
+                input.focus();
+            }
+            return;
+        }
+
         const trigger = e.target.closest('[data-fee-action]');
-        if (!trigger || !trigger.closest('.finance-container, .modal, #invoiceToolbar')) return;
+        if (!trigger) return;
+        if (!trigger.closest('.finance-container, .modal, #invoiceToolbar')) return;
 
         const action = trigger.dataset.feeAction;
         if (action !== 'recalculate-plan-total') e.preventDefault();
 
         switch (action) {
+            case 'open-export-modal': return window.openInvoiceExportModal();
+            case 'select-all-export-columns': return window.setInvoiceExportColumns(true);
+            case 'clear-export-columns': return window.setInvoiceExportColumns(false);
             case 'open-voucher-ref': return window.openVoucherRefModal();
+            case 'collect-admission-voucher': return window.collectAdmissionVoucher(trigger);
             case 'show-bulk-modal': return window.showBulkModal();
+            case 'preview-bulk-one-off': return window.previewBulkOneOffRun(trigger);
+            case 'export-bulk-one-off-preview': return window.exportBulkOneOffPreview(trigger);
+            case 'preview-package-balance': return window.previewPackageBalanceRun(trigger);
+            case 'issue-package-balance': return window.issuePackageBalanceRun(trigger);
+            case 'show-scheduled-billing-modal': return window.showScheduledBillingModal(
+                Number(trigger.dataset.studentId || 0),
+                trigger.dataset.runType || 'monthly_installments',
+                trigger.dataset.studentLabel || ''
+            );
+            case 'preview-scheduled-billing': return window.previewScheduledBillingRun(trigger);
+            case 'export-scheduled-billing-preview': return window.exportScheduledBillingPreview(trigger);
+            case 'issue-scheduled-billing': return window.issueScheduledBillingRun(trigger);
+            case 'load-promise-candidates': return window.loadPromiseDateCandidates(trigger);
+            case 'close-promise-manager': return window.closePromiseDateManager();
+            case 'assign-promise-dates': return window.assignPromiseDates(trigger);
             case 'show-create-invoice-modal': return window.showCreateInvoiceModal();
             case 'open-scanner-modal': return window.openScannerModal();
             case 'start-scanner-scan': return window.startScannerScan();
-            case 'export-csv': return window.exportToCsv();
-            case 'refresh-module': return (typeof loadModule === 'function') ? loadModule(window.MODULE_SELF || 'fee_invoices.php') : null;
+            case 'refresh-module': return window.searchInvoices(null, window.currentPage || 1);
             case 'sort-table': return window.sortFeeInvoicesTable(Number(trigger.dataset.column), trigger);
             case 'open-payment-modal':
                 return window.openPaymentModal(JSON.parse(trigger.dataset.invoice || '{}'));
             case 'split-invoice':
                 return window.splitInvoice(Number(trigger.dataset.id), Number(trigger.dataset.total), trigger.dataset.dueDate);
+            case 'open-voucher-reissue': return window.openVoucherReissue(trigger);
+            case 'open-package-reschedule': return window.openPackageReschedule(trigger);
+            case 'open-future-arrangement': return window.openFutureArrangementEditor(trigger);
             case 'open-discount-modal': return window.openDiscountModal(trigger.dataset.id);
             case 'print-challan': return postPrintChallan(trigger.dataset.token);
+            case 'toggle-installment-group': return window.toggleInstallmentGroup(trigger.dataset.groupId, trigger);
+            case 'print-installment-group': return window.printInstallmentGroup(trigger.dataset.tokens);
             case 'open-ledger': return window.openLedger(Number(trigger.dataset.studentId));
             case 'resend-email': return window.resendInvoiceEmail(Number(trigger.dataset.id));
             case 'resend-sms': return window.resendInvoiceSMS(Number(trigger.dataset.id));
             case 'delete-invoice': return window.deleteInvoice(Number(trigger.dataset.id));
             case 'page-search': return window.searchInvoices(null, Number(trigger.dataset.page || 1));
             case 'bulk-print': return window.bulkPrintSelected();
+            case 'open-bulk-voucher-reissue': return window.openBulkVoucherReissue();
             case 'bulk-mark-paid': return window.bulkMarkAsPaid();
             case 'bulk-delete': return window.deleteSelectedInvoices();
             case 'select-method': return window.selectMethod(trigger.dataset.method, trigger);
@@ -1076,11 +2795,16 @@ window.FinanceModule = window.FinanceModule || {};
         if (!form) return;
 
         switch (form.dataset.feeSubmit) {
+            case 'submit-invoice-export': return window.submitInvoiceExport(e);
             case 'submit-payment': return window.submitPayment(e);
             case 'find-invoice-by-ref': return window.findInvoiceByRef(e);
             case 'submit-bulk-gen': return window.submitBulkGen(e);
             case 'submit-create-invoice': return window.submitCreateInvoice(e);
             case 'submit-split': return window.submitSplit(e);
+            case 'submit-voucher-reissue': return window.submitVoucherReissue(e);
+            case 'submit-bulk-voucher-reissue': return window.submitBulkVoucherReissue(e);
+            case 'submit-package-reschedule': return window.submitPackageReschedule(e);
+            case 'submit-future-arrangement': return window.submitFutureArrangement(e);
             case 'submit-discount': return window.submitDiscount(e);
             case 'submit-late-fee': return window.submitLateFee(e);
         }
@@ -1088,31 +2812,131 @@ window.FinanceModule = window.FinanceModule || {};
 
     window.FinanceInvoiceChangeHandler = function(e) {
         const el = e.target;
-        if (['filterSession', 'filterDeptTech', 'filterStatus'].includes(el.id)) return window.searchInvoices(e);
+        if (['filterSession', 'filterDeptTech', 'filterStatus', 'filterRecordType'].includes(el.id)) return window.searchInvoices(e);
         if (el.id === 'selectAllInvoices') return window.toggleAllInvoices(el);
+        if (el.id === 'selectAllPromiseCandidates') {
+            document.querySelectorAll('.promise-candidate-check:not(:disabled)').forEach(input => { input.checked = el.checked; });
+            return updatePromiseSelectionState();
+        }
+        if (el.classList.contains('promise-candidate-check')) return updatePromiseSelectionState();
+        if (el.id === 'bulkPromiseOverride') return syncPromiseOverrideSelection();
+        if (el.classList.contains('invoice-export-column')) return updateInvoiceExportCount();
         if (el.classList.contains('invoice-check')) return window.updateToolbar();
-        if (el.id === 'bulkBillingMode') { window.toggleBulkBilling(el); return window.updateBulkCount(); }
+        if (el.id === 'selectAllBulkOneOff' || el.classList.contains('bulk-one-off-student-check')) return updateBulkOneOffSelectionState();
+        if (el.id === 'selectAllScheduledBilling' || el.classList.contains('scheduled-billing-check')) return updateScheduledBillingSelectionState();
+        if (el.id === 'bulkBillingMode') return window.toggleBulkBilling(el);
+        if (el.closest('#bulkForm')) {
+            resetPackageBalancePreview();
+            if (document.getElementById('bulkBillingMode')?.value === 'fixed') return window.updateBulkCount();
+        }
+        if (el.closest('#scheduledBillingForm')) {
+            if (el.name === 'run_type') {
+                clearPromiseCandidates();
+                syncScheduledBillingMonthControl();
+            } else if (['target_class', 'target_dept_tech', 'student_id'].includes(el.name)) {
+                clearPromiseCandidates();
+            }
+            return resetScheduledBillingPreview();
+        }
+        if (el.id === 'singleInvoiceScope') return window.setSingleInvoiceScope(el.value);
+        if (el.id === 'singleAssignmentSelect') return window.updateSingleAssignmentSummary();
+        if (el.id === 'singlePackageAmountMode') return window.updateSinglePackageAmountMode(el.value);
+        if (el.id === 'futureArrangementAssignment') return window.populateFutureArrangement();
+        if (el.id === 'futureArrangementMode') return window.toggleFutureArrangementMode();
         if (el.id === 'feePlanSelect') return window.autoFillFromPlan(el);
         if (el.id === 'bulkPlanSelect') return window.autoFillFromPlan(el, 'bulk');
         if (el.id === 'feeTypeSelect') return window.autoFillInvoice(el);
     };
 
-    window.FinanceInvoiceInputHandler = function(e) {
-        if (e.target.id === 'invoiceSearch') return window.searchInvoices(e);
-        if (e.target.id === 'stdSearchInput') return window.filterStudents(e.target);
+    window.FinanceInvoiceSearchKeyHandler = function(e) {
+        if (e.key !== 'Enter') return;
+        if (e.target.id === 'invoiceSearch') {
+            e.preventDefault();
+            return window.searchInvoices(e);
+        }
+        if (e.target.id === 'stdSearchInput') {
+            e.preventDefault();
+            return window.filterStudents(e.target);
+        }
     };
 
-    document.addEventListener('click', window.FinanceInvoiceClickHandler);
-    document.addEventListener('submit', window.FinanceInvoiceSubmitHandler, true);
-    document.addEventListener('change', window.FinanceInvoiceChangeHandler);
-    document.addEventListener('input', window.FinanceInvoiceInputHandler);
+    window.FinanceInvoiceInputHandler = function(e) {
+        if (e.target && e.target.closest('#scheduledBillingForm')) {
+            resetScheduledBillingPreview();
+            return;
+        }
+        if (e.target && e.target.id === 'invoiceSearch') {
+            e.target.closest('.search-input-clearable')?.classList.toggle('has-value', !!e.target.value);
+            e.target.parentElement?.querySelector('.btn-search-clear')?.classList.toggle('is-visible', !!e.target.value);
+            return;
+        }
+        if (e.target && e.target.id === 'stdSearchInput') {
+            return window.filterStudents(e.target);
+        }
+    };
+
+    if (!window.feeInvoicesDelegatedEventsBound) {
+        window.feeInvoicesDelegatedEventsBound = true;
+        document.addEventListener('click', function(e) {
+            if (typeof window.FinanceInvoiceDropdownCloseHandler === 'function') {
+                window.FinanceInvoiceDropdownCloseHandler(e);
+            }
+            if (typeof window.FinanceInvoiceClickHandler === 'function') {
+                window.FinanceInvoiceClickHandler(e);
+            }
+        });
+        document.addEventListener('dblclick', function(e) {
+            if (typeof window.FinanceInvoiceDoubleClickHandler === 'function') {
+                window.FinanceInvoiceDoubleClickHandler(e);
+            }
+        });
+        document.addEventListener('submit', function(e) {
+            if (typeof window.FinanceInvoiceSubmitHandler === 'function') {
+                window.FinanceInvoiceSubmitHandler(e);
+            }
+        }, true);
+        document.addEventListener('change', function(e) {
+            if (typeof window.FinanceInvoiceChangeHandler === 'function') {
+                window.FinanceInvoiceChangeHandler(e);
+            }
+        });
+        document.addEventListener('keydown', function(e) {
+            if (typeof window.FinanceInvoiceSearchKeyHandler === 'function') {
+                window.FinanceInvoiceSearchKeyHandler(e);
+            }
+        });
+        document.addEventListener('input', function(e) {
+            if (typeof window.FinanceInvoiceInputHandler === 'function') {
+                window.FinanceInvoiceInputHandler(e);
+            }
+        });
+    }
 
     // Restore focus if search is populated
     if (document.getElementById('invoiceSearch')) {
         const searchVal = document.getElementById('invoiceSearch').value;
-        if (searchVal) { 
-            document.getElementById('invoiceSearch').focus(); 
-            document.getElementById('invoiceSearch').setSelectionRange(searchVal.length, searchVal.length); 
+        if (searchVal) {
+            document.getElementById('invoiceSearch').focus();
+            document.getElementById('invoiceSearch').setSelectionRange(searchVal.length, searchVal.length);
+        }
+    }
+
+    const autoOpenPaymentId = Number(window.AUTO_OPEN_PAYMENT_INVOICE_ID || 0);
+    if (autoOpenPaymentId > 0) {
+        window.AUTO_OPEN_PAYMENT_INVOICE_ID = 0;
+        const paymentButton = Array.from(document.querySelectorAll('.invoice-btn-pay[data-invoice]')).find(button => {
+            try {
+                return Number(JSON.parse(button.dataset.invoice || '{}').id || 0) === autoOpenPaymentId;
+            } catch (_) {
+                return false;
+            }
+        });
+        if (paymentButton) {
+            try {
+                window.openPaymentModal(JSON.parse(paymentButton.dataset.invoice || '{}'));
+            } catch (_) {
+                if (typeof showToast === 'function') showToast('Unable to open this invoice for payment.', 'error');
+            }
         }
     }
 })(window.FinanceModule);

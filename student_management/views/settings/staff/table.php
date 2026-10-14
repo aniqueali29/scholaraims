@@ -5,7 +5,7 @@
 if (!defined('CSP_NONCE')) exit;
 
 $roleMap = [
-    'institution_admin' => ['bg' => '#FDF4FF', 'text' => '#A21CAF', 'label' => 'Superadmin'],
+    'super_admin' => ['bg' => '#FDF4FF', 'text' => '#A21CAF', 'label' => 'Super Admin'],
     'admin'             => ['bg' => '#E0F2FE', 'text' => '#0369A1', 'label' => 'Admin'],
     'teacher'           => ['bg' => '#ECFDF5', 'text' => '#059669', 'label' => 'Teacher'],
     'accountant'        => ['bg' => '#FFFBEB', 'text' => '#D97706', 'label' => 'Accountant'],
@@ -22,23 +22,30 @@ $totalPages = $overview['total_pages'];
 $offset = ($page - 1) * $limit;
 $sortBy = $filters['sort'];
 $sortOrder = $filters['order'];
+$staffTableInstitutionId = (int)($institution_id ?? ($_SESSION['institution_id'] ?? 0));
 
-function getStaffSortAttrs($col, $page, $filters) {
-    $newOrder = ($filters['sort'] == $col && $filters['order'] == 'ASC') ? 'DESC' : 'ASC';
-    return sprintf(
-        'data-staff-action="sort" data-page="%d" data-role="%s" data-dept="%s" data-search="%s" data-sort="%s" data-order="%s"',
-        (int)$page,
-        htmlspecialchars((string)($filters['role'] ?? ''), ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)($filters['dept'] ?? ''), ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)($filters['search'] ?? ''), ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)$col, ENT_QUOTES, 'UTF-8'),
-        htmlspecialchars((string)$newOrder, ENT_QUOTES, 'UTF-8')
-    );
+if (!function_exists('getStaffSortAttrs')) {
+    function getStaffSortAttrs($col, $page, $filters) {
+        $newOrder = ($filters['sort'] == $col && $filters['order'] == 'ASC') ? 'DESC' : 'ASC';
+        return sprintf(
+            'data-staff-action="sort" data-page="%d" data-role="%s" data-dept="%s" data-designation="%s" data-status="%s" data-search="%s" data-sort="%s" data-order="%s"',
+            (int)$page,
+            htmlspecialchars((string)($filters['role'] ?? ''), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)($filters['dept'] ?? ''), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)($filters['designation'] ?? ''), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)($filters['status'] ?? 'active'), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)($filters['search'] ?? ''), ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)$col, ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars((string)$newOrder, ENT_QUOTES, 'UTF-8')
+        );
+    }
 }
 
-function getStaffSortIcon($col, $sortBy, $sortOrder) {
-    if ($sortBy != $col) return '<i class="fas fa-sort text-slate-300 ms-1 staff-sort-icon"></i>';
-    return $sortOrder == 'ASC' ? '<i class="fas fa-sort-up text-primary ms-1"></i>' : '<i class="fas fa-sort-down text-primary ms-1"></i>';
+if (!function_exists('getStaffSortIcon')) {
+    function getStaffSortIcon($col, $sortBy, $sortOrder) {
+        if ($sortBy != $col) return '<i class="fas fa-sort text-slate-300 ms-1 staff-sort-icon"></i>';
+        return $sortOrder == 'ASC' ? '<i class="fas fa-sort-up text-primary ms-1"></i>' : '<i class="fas fa-sort-down text-primary ms-1"></i>';
+    }
 }
 ?>
 
@@ -56,27 +63,40 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                     <tr>
                         <th class="ps-3 staff-sortable" <?= getStaffSortAttrs('u.name', $page, $filters) ?>>Staff Member <?= getStaffSortIcon('u.name', $sortBy, $sortOrder) ?></th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('u.role', $page, $filters) ?>>Role &amp; Access <?= getStaffSortIcon('u.role', $sortBy, $sortOrder) ?></th>
-                        <th class="staff-sortable" <?= getStaffSortAttrs('d.name', $page, $filters) ?>>Department <?= getStaffSortIcon('d.name', $sortBy, $sortOrder) ?></th>
-                        <th>Technologies</th>
+                        <th class="staff-sortable" <?= getStaffSortAttrs('d.name', $page, $filters) ?>>Program Group <?= getStaffSortIcon('d.name', $sortBy, $sortOrder) ?></th>
+                        <th class="staff-technologies-heading">Technologies</th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('u.designation', $page, $filters) ?>>Designation <?= getStaffSortIcon('u.designation', $sortBy, $sortOrder) ?></th>
                         <th>Contact</th>
                         <th class="text-end pe-3">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="border-0">
-                    <?php foreach ($staff_members as $staff): ?>
+                    <?php foreach ($staff_members as $staff):
+                        $rawDesig = trim((string)($staff['designation'] ?? ''));
+                        $rawEmp   = trim((string)($staff['employment_type'] ?? ''));
+                        $isProtectedAdminRow = in_array(strtolower(trim((string)($staff['role'] ?? ''))), ['super_admin', 'admin', 'owner'], true);
+                        $desigText = !empty($rawDesig) ? $rawDesig : (!empty($staff['role']) ? ucfirst(str_replace('_', ' ', $staff['role'])) : 'Faculty Member');
+                        $empText   = !empty($rawEmp) ? ucfirst(str_replace('_', '-', $rawEmp)) : 'Full-time';
+                    ?>
                         <tr class="staff-row">
                             <td class="ps-3 py-3">
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="staff-avatar-circle shadow-sm">
                                         <div class="staff-photo-wrapper bg-slate-50 border rounded-circle d-flex align-items-center justify-content-center overflow-hidden">
                                             <?php 
+                                                $appBase = function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/scholaraims/';
                                                 $foundPhoto = false;
                                                 $photoSrc = "";
 
-                                                if (!empty($staff['profile_photo']) && $staff['profile_photo'] !== 'Staff') {
-                                                    $photoSrc = "../api/view_attachment.php?file=" . htmlspecialchars(urlencode($staff['profile_photo']));
-                                                    $foundPhoto = true;
+                                                if (!empty($staff['profile_photo']) && !in_array(strtolower($staff['profile_photo']), ['staff', 'default', 'none', 'user-placeholder.png'], true)) {
+                                                    $staffPhotoName = basename((string)$staff['profile_photo']);
+                                                    $avatarAbs = __DIR__ . '/../../../../uploads/avatars/' . $staffPhotoName;
+                                                    $legacyAbs = __DIR__ . '/../../../../uploads/' . $staffPhotoName;
+                                                    if (file_exists($avatarAbs) || file_exists($legacyAbs)) {
+                                                        $v = file_exists($avatarAbs) ? filemtime($avatarAbs) : filemtime($legacyAbs);
+                                                        $photoSrc = $appBase . "api/view_avatar.php?user_id=" . (int)$staff['id'] . "&v=" . rawurlencode((string)$v);
+                                                        $foundPhoto = true;
+                                                    }
                                                 } 
                                                 
                                                 if (!$foundPhoto && !empty($staff['email'])) {
@@ -87,7 +107,7 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                                         $local_file = $avatar_dir_abs . $email_hash . '.' . $ext;
                                                         if (file_exists($local_file)) {
                                                             $v = filemtime($local_file);
-                                                            $photoSrc = "../api/view_avatar.php?user_id=" . (int)$staff['id'] . "&v=" . rawurlencode((string)$v);
+                                                            $photoSrc = $appBase . "api/view_avatar.php?user_id=" . (int)$staff['id'] . "&v=" . rawurlencode((string)$v);
                                                             $foundPhoto = true;
                                                             break;
                                                         }
@@ -96,21 +116,21 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
 
                                                 if ($foundPhoto): 
                                             ?>
-                                                <img src="<?= $photoSrc ?>" alt="Photo" class="staff-photo-img">
-                                            <?php else: ?>
+                                                <img src="<?= $photoSrc ?>" alt="<?= htmlspecialchars($staff['name']) ?>" class="staff-photo-img" onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='flex';">
+                                            <?php endif; ?>
                                             <?php 
                                                 $initials = strtoupper(substr($staff['name'] ?? 'U', 0, 1));
                                                 $colors = ['#EEF2FF', '#FEF2F2', '#ECFDF5', '#FFFBEB'];
                                                 $bgIdx = ((int)$staff['id'] % count($colors));
                                             ?>
-                                            <div class="staff-initials staff-initials-bg-<?= (int)$bgIdx ?>">
+                                            <div class="staff-initials staff-initials-bg-<?= (int)$bgIdx ?>" <?= $foundPhoto ? 'style="display:none;"' : '' ?>>
                                                 <?= htmlspecialchars($initials) ?>
                                             </div>
-                                            <?php endif; ?>
                                         </div>
                                     </div>
                                     <div class="staff-cell-min">
                                         <div class="fw-bold text-slate-900 text-truncate staff-name"><?= htmlspecialchars($staff['name']) ?></div>
+                                        <div class="small fw-600 text-slate-600 text-truncate staff-primary-title" title="Official Job Title"><i class="ti ti-briefcase me-1 text-slate-400" style="font-size:0.75rem;"></i><?= htmlspecialchars($desigText) ?></div>
                                         <div class="text-slate-400 small text-truncate"><?= htmlspecialchars($staff['email']) ?></div>
                                     </div>
                                 </div>
@@ -129,15 +149,33 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                         ];
                                         $roleClass = 'staff-role-default';
                                     }
+
+                                    $curStatus = strtolower(trim((string)($staff['staff_status'] ?? 'active')));
+                                    if ($curStatus === 'inactive') {
+                                        $statusBadgeClass = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+                                        $statusLabel = 'Inactive';
+                                    } elseif ($curStatus === 'left') {
+                                        $statusBadgeClass = 'badge bg-secondary-subtle text-secondary border border-secondary-subtle';
+                                        $statusLabel = 'Left';
+                                    } else {
+                                        $statusBadgeClass = 'badge bg-success-subtle text-success border border-success-subtle';
+                                        $statusLabel = 'Active';
+                                    }
                                 ?>
-                                <span class="badge-role staff-role-badge <?= htmlspecialchars($roleClass) ?>">
-                                    <?= htmlspecialchars($style['label']) ?>
-                                </span>
+                                <div class="d-flex flex-column gap-1 align-items-start">
+                                    <span class="badge-role staff-role-badge <?= htmlspecialchars($roleClass) ?>">
+                                        <?= htmlspecialchars($style['label']) ?>
+                                    </span>
+                                    <span class="<?= $statusBadgeClass ?>" style="font-size:0.7rem; padding: 2px 6px; font-weight:600; border-radius: 4px;">
+                                        <?= htmlspecialchars($statusLabel) ?>
+                                    </span>
+                                </div>
                             </td>
                             <td>
                                 <div class="fw-600 text-slate-700 staff-department"><?= htmlspecialchars($staff['department_name'] ?? 'General') ?></div>
                             </td>
-                            <td>
+                            <td class="staff-technologies-cell">
+                                <div class="staff-technologies-list">
                                 <?php 
                                     if (empty($staff['technology_names'])) {
                                         echo '<span class="text-slate-400 small">None</span>';
@@ -148,14 +186,9 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                         }
                                     }
                                 ?>
+                                </div>
                             </td>
                             <td>
-                                <?php 
-                                    $rawDesig = trim((string)($staff['designation'] ?? ''));
-                                    $rawEmp   = trim((string)($staff['employment_type'] ?? ''));
-                                    $desigText = !empty($rawDesig) ? $rawDesig : (!empty($staff['role']) ? ucfirst(str_replace('_', ' ', $staff['role'])) : 'Faculty Member');
-                                    $empText   = !empty($rawEmp) ? ucfirst(str_replace('_', '-', $rawEmp)) : 'Full-time';
-                                ?>
                                 <div class="small fw-700 text-slate-700 text-uppercase staff-designation"><?= htmlspecialchars($desigText) ?></div>
                                 <div class="text-slate-400 staff-employment" style="font-size:0.75rem;"><?= htmlspecialchars($empText) ?></div>
                             </td>
@@ -167,20 +200,71 @@ function getStaffSortIcon($col, $sortBy, $sortOrder) {
                                 </div>
                             </td>
                             <td class="text-end pe-4">
+                                <?php if ($isProtectedAdminRow): ?>
+                                    <span class="badge bg-light text-secondary border" title="Administrator accounts are visible to super admins but remain protected from staff lifecycle actions."><i class="ti ti-lock me-1"></i>Protected</span>
+                                <?php else: ?>
                                 <div class="dropdown">
-                                    <button class="btn btn-light btn-sm rounded-circle shadow-none action-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" style="width:24px;height:24px;min-width:24px;min-height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;">
+                                    <button class="btn btn-light btn-sm rounded-circle shadow-none action-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-auto-close="outside" aria-expanded="false" style="width:24px;height:24px;min-width:24px;min-height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;">
                                         <i class="fas fa-ellipsis-v" style="font-size:11px;"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 staff-dropdown">
-                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
+                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>" data-profile-token="<?= htmlspecialchars(StaffService::getStaffProfileToken((int)$staff['id'], $staffTableInstitutionId), ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="edit-staff" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</button></li>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="manage-access" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</button></li>
                                         <li><hr class="dropdown-divider opacity-50"></li>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="reset-password" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-key text-warning fs-5"></i>Reset Password</button></li>
                                         <li><hr class="dropdown-divider opacity-50"></li>
-                                        <li><button type="button" class="dropdown-item text-danger d-flex align-items-center px-3 py-2" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash me-2"></i>Remove Access</button></li>
+                                        <li class="dropdown-submenu position-relative">
+                                            <button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center justify-content-between gap-2 staff-submenu-toggle" data-staff-action="toggle-status-submenu" aria-expanded="false">
+                                                <span class="d-flex align-items-center gap-2"><i class="ti ti-user-cog text-primary fs-5"></i>Change Status</span>
+                                                <i class="ti ti-chevron-left fs-6 text-muted staff-submenu-arrow"></i>
+                                            </button>
+                                            <ul class="dropdown-menu dropdown-submenu-menu border-0 shadow-lg p-2 staff-dropdown">
+                                                <li>
+                                                    <button type="button" class="dropdown-item py-2 rounded-2 d-flex align-items-center justify-content-between gap-2 <?= $curStatus === 'active' ? 'disabled text-muted bg-light' : '' ?>"
+                                                        data-staff-action="change-status"
+                                                        data-id="<?= (int)$staff['id'] ?>"
+                                                        data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-status="active"
+                                                        data-current-status="<?= htmlspecialchars($curStatus, ENT_QUOTES, 'UTF-8') ?>"
+                                                        <?= $curStatus === 'active' ? 'disabled aria-disabled="true"' : '' ?>>
+                                                        <span class="d-flex align-items-center gap-2"><i class="ti ti-user-check text-success fs-5"></i>Mark Active</span>
+                                                        <?php if ($curStatus === 'active'): ?><span class="badge bg-success-subtle text-success border border-success-subtle py-0 px-1" style="font-size:0.65rem;">Current</span><?php endif; ?>
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item py-2 rounded-2 d-flex align-items-center justify-content-between gap-2 <?= $curStatus === 'inactive' ? 'disabled text-muted bg-light' : '' ?>"
+                                                        data-staff-action="change-status"
+                                                        data-id="<?= (int)$staff['id'] ?>"
+                                                        data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-status="inactive"
+                                                        data-current-status="<?= htmlspecialchars($curStatus, ENT_QUOTES, 'UTF-8') ?>"
+                                                        <?= $curStatus === 'inactive' ? 'disabled aria-disabled="true"' : '' ?>>
+                                                        <span class="d-flex align-items-center gap-2"><i class="ti ti-user-pause text-warning fs-5"></i>Mark Inactive</span>
+                                                        <?php if ($curStatus === 'inactive'): ?><span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle py-0 px-1" style="font-size:0.65rem;">Current</span><?php endif; ?>
+                                                    </button>
+                                                </li>
+                                                <li>
+                                                    <button type="button" class="dropdown-item py-2 rounded-2 d-flex align-items-center justify-content-between gap-2 <?= $curStatus === 'left' ? 'disabled text-muted bg-light' : '' ?>"
+                                                        data-staff-action="change-status"
+                                                        data-id="<?= (int)$staff['id'] ?>"
+                                                        data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"
+                                                        data-status="left"
+                                                        data-current-status="<?= htmlspecialchars($curStatus, ENT_QUOTES, 'UTF-8') ?>"
+                                                        <?= $curStatus === 'left' ? 'disabled aria-disabled="true"' : '' ?>>
+                                                        <span class="d-flex align-items-center gap-2"><i class="ti ti-user-x text-secondary fs-5"></i>Mark Left</span>
+                                                        <?php if ($curStatus === 'left'): ?><span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle py-0 px-1" style="font-size:0.65rem;">Current</span><?php endif; ?>
+                                                    </button>
+                                                </li>
+                                            </ul>
+                                        </li>
+                                        <?php if ($curStatus !== 'active'): ?>
+                                            <li><hr class="dropdown-divider opacity-50"></li>
+                                            <li><button type="button" class="dropdown-item text-danger py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash fs-5"></i>Delete Staff</button></li>
+                                        <?php endif; ?>
                                     </ul>
                                 </div>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

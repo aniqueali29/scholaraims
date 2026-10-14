@@ -1,0 +1,282 @@
+<?php
+/**
+ * views/fee_reports/challan_register_tab.php
+ * ScholarAIMS - Challan Register & Receivables View Partial
+ * Standardized Phase 2 Layout
+ * Requires: $challan_register (array|null)
+ */
+if (!defined('SCHOLARAIMS_EXEC')) {
+    define('SCHOLARAIMS_EXEC', true);
+}
+
+$challanData = $challan_register ?? [
+    'total_challans'    => 0,
+    'paid_count'        => 0,
+    'open_count'        => 0,
+    'issued_value'      => 0.0,
+    'discount_value'    => 0.0,
+    'paid_value'        => 0.0,
+    'outstanding_value' => 0.0,
+    'is_truncated'      => false,
+    'rows'              => [],
+    'filters'           => [
+        'start_date'     => date('Y-m-01'),
+        'end_date'       => date('Y-m-t'),
+        'status'         => 'all',
+        'technology_id'  => 0,
+        'shift'          => 'all',
+        'academic_year'  => 'all',
+        'search'         => '',
+    ],
+];
+
+$challanFilters = $challanData['filters'] ?? [];
+$challanRows = $challanData['rows'] ?? [];
+$technologies = $challanData['available_technologies'] ?? [];
+$currencySymbol = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
+$currencyCode = defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR';
+
+$startDateDisplay = formatDisplayDate($challanFilters['start_date'] ?? date('Y-m-01'));
+$endDateDisplay = formatDisplayDate($challanFilters['end_date'] ?? date('Y-m-t'));
+
+// -------------------------------------------------------------
+// 1. Filter Panel (Modern 2-Row Layout)
+// Preserved Form ID: id="challanRegisterFilterForm"
+// -------------------------------------------------------------
+$filter_form_id = 'challanRegisterFilterForm';
+$filter_form_action = 'fee_reports.php';
+$filter_form_method = 'GET';
+$filter_hidden_fields = [
+    'report' => 'challan-register',
+    'tab'    => 'challans',
+];
+$filter_reset_url = 'fee_reports.php?report=challan-register';
+$filter_reset_id = 'challanRegisterResetBtn';
+$filter_reset_title = 'Reset filters';
+$filter_submit_title = 'Apply filters';
+$filter_submit_text = 'Filter';
+$filter_submit_id = 'challanFilterSubmitBtn';
+
+// Search bar configuration for Row 2
+$search_name = 'challan_search';
+$search_value = $challanFilters['search'] ?? '';
+$search_placeholder = 'Search student name, roll number, or challan number...';
+$search_id = 'challanSearch';
+
+ob_start();
+?>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanStartDate">Issued From</label>
+    <input class="form-control report-form-control" type="date" id="challanStartDate" name="challan_start_date" value="<?= htmlspecialchars($challanFilters['start_date'] ?? date('Y-m-01'), ENT_QUOTES, 'UTF-8') ?>">
+</div>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanEndDate">Issued To</label>
+    <input class="form-control report-form-control" type="date" id="challanEndDate" name="challan_end_date" value="<?= htmlspecialchars($challanFilters['end_date'] ?? date('Y-m-t'), ENT_QUOTES, 'UTF-8') ?>">
+</div>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanFilterSession">Session</label>
+    <select class="form-select report-form-control" id="challanFilterSession" name="session_id">
+        <?php include __DIR__ . '/components/session_options.php'; ?>
+    </select>
+</div>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanTechnology">Program</label>
+    <select class="form-select report-form-control" id="challanTechnology" name="challan_technology_id">
+        <option value="0">All Programs</option>
+        <?php foreach ($technologies as $t): ?>
+            <option value="<?= (int)$t['id'] ?>" <?= ((int)($challanFilters['technology_id'] ?? 0) === (int)$t['id']) ? 'selected' : '' ?>>
+                <?= htmlspecialchars($t['name'], ENT_QUOTES, 'UTF-8') ?>
+            </option>
+        <?php endforeach; ?>
+    </select>
+</div>
+<div class="col-12 col-sm-6 col-md-4 col-lg-2">
+    <label class="report-filter-label" for="challanAcademicYear">Year</label>
+    <select class="form-select report-form-control" id="challanAcademicYear" name="challan_academic_year">
+        <?php
+        $selected_class_year = $challanFilters['academic_year'] ?? 'all';
+        include __DIR__ . '/components/class_year_options.php';
+        ?>
+    </select>
+</div>
+<div class="col-12 col-sm-6 col-md-4 col-lg-1">
+    <label class="report-filter-label" for="challanShift">Shift</label>
+    <select class="form-select report-form-control" id="challanShift" name="challan_shift">
+        <option value="all" <?= ($challanFilters['shift'] ?? 'all') === 'all' ? 'selected' : '' ?>>All</option>
+        <option value="Morning" <?= ($challanFilters['shift'] ?? '') === 'Morning' ? 'selected' : '' ?>>Morning</option>
+        <option value="Evening" <?= ($challanFilters['shift'] ?? '') === 'Evening' ? 'selected' : '' ?>>Evening</option>
+        <option value="Weekend" <?= ($challanFilters['shift'] ?? '') === 'Weekend' ? 'selected' : '' ?>>Weekend</option>
+    </select>
+</div>
+<div class="col-12 col-sm-6 col-md-4 col-lg-1">
+    <label class="report-filter-label" for="challanStatus">Status</label>
+    <select class="form-select report-form-control" id="challanStatus" name="challan_status">
+        <?php foreach (['all' => 'All', 'unpaid' => 'Unpaid', 'partial' => 'Partial', 'paid' => 'Paid', 'overdue' => 'Overdue'] as $val => $lbl): ?>
+            <option value="<?= $val ?>" <?= ($challanFilters['status'] ?? 'all') === $val ? 'selected' : '' ?>><?= $lbl ?></option>
+        <?php endforeach; ?>
+    </select>
+</div>
+<?php
+$filter_fields_html = ob_get_clean();
+
+include __DIR__ . '/components/report_filter_shell.php';
+
+// -------------------------------------------------------------
+// 3. KPI Strip
+// -------------------------------------------------------------
+$report_kpis = [
+    [
+        'title'      => 'Issued Challans',
+        'value'      => (int)$challanData['total_challans'],
+        'subtitle'   => (int)$challanData['paid_count'] . ' paid • ' . (int)$challanData['open_count'] . ' open',
+        'color'      => 'primary',
+        'icon'       => 'fas fa-file-invoice',
+    ],
+    [
+        'title'      => 'Net Issued Value',
+        'value_html' => htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') . ' ' . number_format((float)$challanData['issued_value'], 2),
+        'subtitle'   => 'Invoice value after concessions',
+        'color'      => 'dark',
+        'icon'       => 'fas fa-coins',
+    ],
+    [
+        'title'      => 'Paid Collections',
+        'value_html' => htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') . ' ' . number_format((float)$challanData['paid_value'], 2),
+        'subtitle'   => 'Realized voucher settlements',
+        'color'      => 'success',
+        'icon'       => 'fas fa-circle-check',
+    ],
+    [
+        'title'      => 'Outstanding Balance',
+        'value_html' => htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') . ' ' . number_format((float)$challanData['outstanding_value'], 2),
+        'subtitle'   => 'Unpaid and partial dues',
+        'color'      => 'danger',
+        'icon'       => 'fas fa-clock',
+    ],
+];
+$kpi_col_class = 'col-12 col-sm-6 col-xl-3';
+
+include __DIR__ . '/components/report_kpi_grid.php';
+
+// -------------------------------------------------------------
+// 4. Primary Table & Content Shell
+// -------------------------------------------------------------
+ob_start();
+?>
+<table class="table align-middle table-hover mb-0 fee-report-table <?= empty($challanRows) ? 'has-empty-state' : '' ?>" id="challanRegisterTable" style="width: 100%;">
+    <thead class="table-light">
+        <tr>
+            <th class="ps-3" style="width: 14%;">CHALLAN / CONSUMER #</th>
+            <th style="width: 18%;">STUDENT DETAILS</th>
+            <th style="width: 10%;">ISSUED</th>
+            <th style="width: 10%;">DUE</th>
+            <th style="width: 14%;">FEE HEADS</th>
+            <th class="text-end" style="width: 10%;">TOTAL (<?= htmlspecialchars($currencyCode, ENT_QUOTES, 'UTF-8') ?>)</th>
+            <th class="text-end" style="width: 8%;">PAID</th>
+            <th class="text-end" style="width: 8%;">BALANCE</th>
+            <th style="width: 8%;">STATUS</th>
+            <th class="text-center pe-3" style="width: 6%;">PRINT</th>
+        </tr>
+    </thead>
+    <tbody>
+        <?php if (empty($challanRows)): ?>
+            <tr class="challan-register-empty-row report-empty-row">
+                <td colspan="10" class="text-center py-5 border-0">
+                    <?php
+                    $empty_icon = 'fas fa-file-invoice';
+                    $empty_icon_color = 'icon-primary';
+                    $empty_title = 'No challans match these filters';
+                    $empty_desc = 'No fee vouchers were found matching the selected dates, program, academic year, shift, or status.';
+                    $empty_actions_html = '<a href="fee_reports.php?report=challan-register" data-fee-report-reset class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold">Reset Filters</a>';
+                    include __DIR__ . '/components/report_empty_state.php';
+                    ?>
+                </td>
+            </tr>
+        <?php else: ?>
+            <?php foreach ($challanRows as $row):
+                $status = strtolower((string)($row['status'] ?? 'unpaid'));
+                $badge = match ($status) {
+                    'paid'    => 'success',
+                    'partial' => 'warning',
+                    'overdue' => 'danger',
+                    default   => 'secondary',
+                };
+            ?>
+                <tr class="challan-register-row">
+                    <td class="ps-3">
+                        <div class="fw-bold text-dark font-monospace"><?= htmlspecialchars($row['challan_number'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <small class="text-muted"><?= htmlspecialchars($row['consumer_number'] ?: 'No consumer number', ENT_QUOTES, 'UTF-8') ?></small>
+                    </td>
+                    <td>
+                        <div class="fw-semibold text-dark"><?= htmlspecialchars($row['student_name'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <small class="text-muted"><?= htmlspecialchars($row['roll_no'] . ' | ' . ($row['class_name'] ?? '') . ' | ' . ($row['shift'] ?? ''), ENT_QUOTES, 'UTF-8') ?></small>
+                    </td>
+                    <td data-order="<?= htmlspecialchars($row['issue_date'], ENT_QUOTES, 'UTF-8') ?>">
+                        <span class="small text-muted text-nowrap"><?= htmlspecialchars(formatDisplayDate($row['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
+                    </td>
+                    <td>
+                        <span class="small text-muted text-nowrap"><?= htmlspecialchars(formatDisplayDate($row['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
+                    </td>
+                    <td>
+                        <div class="fw-semibold text-dark text-truncate" style="max-width: 150px;" title="<?= htmlspecialchars($row['title'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($row['title'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <small class="text-muted text-truncate d-block" style="max-width: 150px;" title="<?= htmlspecialchars($row['fee_heads'] ?: 'Legacy title fallback', ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($row['fee_heads'] ?: 'Legacy title fallback', ENT_QUOTES, 'UTF-8') ?></small>
+                    </td>
+                    <td class="text-end fw-semibold font-monospace">
+                        <?= number_format((float)$row['total_amount'], 2) ?>
+                    </td>
+                    <td class="text-end text-success font-monospace">
+                        <?= number_format((float)$row['paid_amount'], 2) ?>
+                    </td>
+                    <td class="text-end fw-bold text-danger font-monospace">
+                        <?= number_format((float)$row['balance'], 2) ?>
+                    </td>
+                    <td>
+                        <span class="badge bg-<?= $badge ?>-subtle text-<?= $badge ?> border border-<?= $badge ?>-subtle text-uppercase font-size-11 px-2 py-1 rounded-pill">
+                            <?= htmlspecialchars($status, ENT_QUOTES, 'UTF-8') ?>
+                        </span>
+                    </td>
+                    <td class="text-center pe-3">
+                        <?php if (!empty($row['token'])): ?>
+                            <a class="btn btn-sm btn-outline-secondary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 28px; height: 28px;" href="<?= htmlspecialchars(getAppBaseUrl() . 'print-challan?token=' . urlencode($row['token']), ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="Print challan">
+                                <i class="fas fa-print font-size-11"></i>
+                            </a>
+                        <?php else: ?>
+                            <span class="text-muted">-</span>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+        <?php endif; ?>
+    </tbody>
+    <?php if (!empty($challanRows)): ?>
+        <tfoot class="table-light">
+            <tr class="fw-bold font-size-12 text-dark">
+                <td colspan="5" class="ps-3">
+                    TOTAL MATCHING CHALLANS: <?= (int)$challanData['total_challans'] ?> (<?= (int)$challanData['paid_count'] ?> PAID &bull; <?= (int)$challanData['open_count'] ?> OPEN)
+                    <?php if ((float)$challanData['discount_value'] > 0): ?>
+                        &bull; <span class="text-muted fw-normal">Total Concessions: <?= htmlspecialchars($currencySymbol, ENT_QUOTES, 'UTF-8') ?> <?= number_format((float)$challanData['discount_value'], 2) ?></span>
+                    <?php endif; ?>
+                </td>
+                <td class="text-end font-monospace"><?= number_format((float)$challanData['issued_value'], 2) ?></td>
+                <td class="text-end font-monospace text-success"><?= number_format((float)$challanData['paid_value'], 2) ?></td>
+                <td class="text-end font-monospace text-danger"><?= number_format((float)$challanData['outstanding_value'], 2) ?></td>
+                <td colspan="2"></td>
+            </tr>
+        </tfoot>
+    <?php endif; ?>
+</table>
+<?php
+$content_html = ob_get_clean();
+$content_shell_class = 'fee-report-table-card';
+$content_shell_id = '';
+$content_shell_header_html = '';
+
+include __DIR__ . '/components/report_content_shell.php';
+?>
+
+<?php if (!empty($challanData['is_truncated'])): ?>
+    <div class="alert alert-warning py-2 px-3 font-size-12 rounded-2 mt-3 d-flex align-items-center gap-2">
+        <i class="fas fa-exclamation-triangle flex-shrink-0 text-warning"></i>
+        <span>Showing the newest 1,000 matching challans. Narrow the date range or filters, or use <strong>Export CSV</strong> to download up to 10,000 matching records.</span>
+    </div>
+<?php endif; ?>

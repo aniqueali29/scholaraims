@@ -6,13 +6,11 @@
 require_once __DIR__ . '/../includes/security_headers.php';
 require_once __DIR__ . '/../includes/session_config.php';
 require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/security.php';
 require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/PerformanceService.php';
 
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    die("Access Denied: Please login.");
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied: Please login.');
 
 if (!checkPermission('performance')) {
     http_response_code(403);

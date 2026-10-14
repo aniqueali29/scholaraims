@@ -6,7 +6,30 @@ ob_start();
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/EnvLoader.php';
+require_once __DIR__ . '/url_helpers.php';
 EnvLoader::load(__DIR__ . '/../.env');
+
+// A restore mutates the complete database and uploaded-file snapshot. Block new
+// web requests until it finishes so users cannot write into a moving target.
+if (PHP_SAPI !== 'cli') {
+    $maintenanceLock = __DIR__ . '/../storage/maintenance.lock';
+    if (is_file($maintenanceLock)) {
+        $age = time() - (int)(filemtime($maintenanceLock) ?: time());
+        if ($age > 7200) {
+            @unlink($maintenanceLock);
+        } else {
+            http_response_code(503);
+            header('Retry-After: 60');
+            $isJsonRequest = str_contains(strtolower((string)($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json')
+                || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
+            if ($isJsonRequest) {
+                header('Content-Type: application/json; charset=utf-8');
+                exit(json_encode(['success' => false, 'message' => 'System restore is in progress. Please retry shortly.']));
+            }
+            exit('<!doctype html><html lang="en"><meta charset="utf-8"><title>Maintenance</title><body style="font-family:system-ui;padding:3rem;text-align:center"><h1>System restore in progress</h1><p>Please retry in a few minutes.</p></body></html>');
+        }
+    }
+}
 
 // GLOBAL TIMEZONE (Asia/Karachi +05:00)
 date_default_timezone_set('Asia/Karachi');
@@ -38,7 +61,7 @@ if (session_status() === PHP_SESSION_NONE) {
 // SECURITY FIX #13: Global License Enforcement
 // We exclude essential pages to avoid redirect loops or blocking the recovery path
 $current_page = basename($_SERVER['PHP_SELF']);
-$public_pages = ['login.php', 'logout.php', 'license_failed.php', 'license_status.php', 'captcha_gen.php'];
+$public_pages = ['login.php', 'logout.php', 'license_failed.php', 'license_status.php', 'captcha_gen.php', 'print_challan.php', 'print_bulk_challans.php'];
 
 
 if (!in_array($current_page, $public_pages)) {
@@ -59,21 +82,6 @@ if (!isset($_SESSION['user_agent'])) {
 
 
 
-
-/**
- * Helper to get base application web root path (e.g. /scholaraims/ or /)
- */
-function getAppBaseUrl() {
-    $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
-    $parts = array_values(array_filter(explode('/', $scriptName)));
-    $known_dirs = ['student_management', 'auth', 'connection', 'includes', 'uploads', 'license_server', 'api'];
-    
-    $base = '/';
-    if (!empty($parts[0]) && !in_array($parts[0], $known_dirs) && strpos($parts[0], '.php') === false) {
-        $base = '/' . $parts[0] . '/';
-    }
-    return $base;
-}
 
 /**
  * Helper to get the clean login URL
@@ -136,6 +144,8 @@ if (empty($_SESSION['csrf_token'])) {
 }
 
 // CSP nonce must be fresh per response. AJAX modules now use external assets.
-define('CSP_NONCE', bin2hex(random_bytes(16)));
+if (!defined('CSP_NONCE')) {
+    define('CSP_NONCE', bin2hex(random_bytes(16)));
+}
 
 

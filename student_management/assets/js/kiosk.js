@@ -11,7 +11,6 @@
     var scanTimeout;
     var isProcessing = false;
     var currentLogPage = 1;
-    var logSearchTimer;
     var selectedDate = document.getElementById('selectedDate')?.value || new Date().toISOString().slice(0, 10);
 
     function getCsrfToken() {
@@ -38,8 +37,6 @@
                 }
             } else if (action === 'send-absence-alerts') {
                 sendAbsenceAlerts(e);
-            } else if (action === 'process-sms-queue') {
-                processSmsQueue(e);
             } else if (action === 'focus-scanner') {
                 document.getElementById('qrInput')?.focus();
             } else if (action === 'clear-log-search') {
@@ -67,15 +64,8 @@
 
         document.addEventListener('keyup', function (e) {
             const el = e.target.closest('[data-global-attendance-keyup]');
-            if (!el) return;
-
-            if (el.dataset.globalAttendanceKeyup === 'log-search') handleLogSearch(e);
-            if (el.dataset.globalAttendanceKeyup === 'manual-search') searchStudents(el.value);
-        });
-
-        document.addEventListener('input', function (e) {
-            const el = e.target.closest('[data-global-attendance-keyup]');
-            if (!el) return;
+            if (!el || e.key !== 'Enter') return;
+            e.preventDefault();
 
             if (el.dataset.globalAttendanceKeyup === 'log-search') handleLogSearch(e);
             if (el.dataset.globalAttendanceKeyup === 'manual-search') searchStudents(el.value);
@@ -312,11 +302,8 @@
     };
 
     function handleLogSearch(event) {
-        clearTimeout(logSearchTimer);
-        logSearchTimer = setTimeout(() => {
-            currentLogPage = 1;
-            refreshLogs();
-        }, 400);
+        currentLogPage = 1;
+        refreshLogs();
     }
 
     function clearLogSearch() {
@@ -566,21 +553,6 @@
             } else if (typeof window.showToast === 'function') {
                 window.showToast(data.message || 'Error executing action', 'danger');
             }
-        });
-    }
-
-    function processSmsQueue() {
-        fetch('sms_worker.php', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: 'action=process_queue&csrf_token=' + encodeURIComponent(getCsrfToken())
-        })
-        .then(r => r.json())
-        .then(res => {
-            if (typeof window.showToast === 'function') {
-                window.showToast(res.message || 'SMS Queue Processed', res.success ? 'success' : 'info');
-            }
-            window.refreshStats();
         });
     }
 

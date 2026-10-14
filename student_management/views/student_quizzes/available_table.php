@@ -11,7 +11,7 @@
     </div>
 
     <div class="table-responsive">
-        <table class="table align-middle table-hover mb-0">
+        <table class="table table-custom align-middle table-hover mb-0">
             <thead class="bg-light text-muted text-uppercase fs-7">
                 <tr>
                     <th class="rounded-start-3 border-0">Quiz / Assessment</th>

@@ -12,12 +12,10 @@
 }
 
 body, .qr-studio-grid, .qr-studio-card, .btn-studio, .form-control-studio, .form-label-studio, .mode-nav-btn {
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--sa-font-sans);
 }
 
 .qr-studio-wrap {
-    width: 100%;
-    max-width: 100%;
     min-width: 0;
     overflow-x: hidden;
 }

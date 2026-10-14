@@ -228,7 +228,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                   </div>
                   <div class="login-options d-flex align-items-center justify-content-between gap-3 mb-3">
                     <span class="session-note">Keep this browser private on shared devices.</span>
-                    <a class="forgot-link text-primary fw-bold text-nowrap" href="reset_pass.php">Forgot Password?</a>
+                    <a class="forgot-link text-primary fw-bold text-nowrap" href="<?php echo htmlspecialchars($appBase . 'password-reset', ENT_QUOTES, 'UTF-8'); ?>">Forgot Password?</a>
                   </div>
 
                   <div class="mb-3">

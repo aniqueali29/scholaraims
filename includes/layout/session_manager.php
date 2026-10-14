@@ -1,367 +1,3 @@
-<style>
-.sess-mgr-overlay {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.45);
-    z-index: 100000;
-    align-items: center;
-    justify-content: center;
-    opacity: 0;
-    transition: opacity 0.25s ease;
-}
-
-.sess-mgr-overlay.active {
-    display: flex;
-    opacity: 1;
-}
-
-.sess-mgr-modal {
-    background: #ffffff;
-    border-radius: 16px;
-    width: 90%;
-    max-width: 390px;
-    box-shadow: 0 24px 48px rgba(0,0,0,0.18);
-    transform: translateY(-16px);
-    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
-    overflow: visible;
-    font-family: 'Inter', 'Segoe UI', sans-serif;
-    border: 1px solid #ebebeb;
-    position: relative;
-}
-
-.sess-mgr-overlay.active .sess-mgr-modal {
-    transform: translateY(0);
-}
-
-.sess-mgr-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 16px 20px;
-    border-bottom: 1px solid #f0f0f0;
-}
-
-.sess-mgr-title {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 700;
-    color: #111827;
-    letter-spacing: -0.2px;
-}
-
-.sess-mgr-close-btn {
-    background: transparent;
-    border: none;
-    font-size: 20px;
-    line-height: 1;
-    color: #9ca3af;
-    cursor: pointer;
-    width: 30px;
-    height: 30px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 8px;
-    transition: background 0.15s, color 0.15s;
-}
-.sess-mgr-close-btn:hover {
-    background: #f3f4f6;
-    color: #374151;
-}
-
-.sess-mgr-body {
-    padding: 20px;
-}
-
-/* ── Dropdown trigger ─────────────────────────────── */
-.sess-custom-select-wrapper {
-    position: relative;
-    user-select: none;
-    margin-bottom: 16px;
-}
-
-.sess-label {
-    display: block;
-    font-size: 11px;
-    font-weight: 600;
-    color: #9ca3af;
-    margin-bottom: 7px;
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
-}
-
-.sess-select-trigger {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 14px;
-    font-size: 14px;
-    font-weight: 500;
-    color: #111827;
-    background: #fff;
-    border: 1.5px solid #e5e7eb;
-    border-radius: 10px;
-    cursor: pointer;
-    transition: border-color 0.15s, box-shadow 0.15s;
-    gap: 8px;
-}
-
-.sess-select-trigger:hover {
-    border-color: #9ca3af;
-}
-
-.sess-select-trigger.open {
-    border-color: #6366f1;
-    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
-}
-
-.sess-select-arrow {
-    width: 0;
-    height: 0;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid #9ca3af;
-    transition: transform 0.18s;
-    flex-shrink: 0;
-}
-
-.sess-select-trigger.open .sess-select-arrow {
-    transform: rotate(180deg);
-}
-
-/* ── Dropdown list ────────────────────────────────── */
-.sess-options-list {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    width: 100%;
-    background: #fff;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.11);
-    z-index: 9999;
-    max-height: 268px;
-    overflow-y: auto;
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-6px);
-    transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 0.16s;
-    padding: 4px 0;
-}
-
-.sess-options-list.show {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(0);
-    transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* thin scrollbar */
-.sess-options-list::-webkit-scrollbar { width: 4px; }
-.sess-options-list::-webkit-scrollbar-track { background: transparent; }
-.sess-options-list::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 4px; }
-
-/* divider between "system" options and named sessions */
-.sess-opt-divider {
-    height: 1px;
-    background: #f3f4f6;
-    margin: 4px 8px;
-}
-
-/* ── Each option row ──────────────────────────────── */
-.sess-option {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
-    margin: 1px 4px;
-    border-radius: 7px;
-    cursor: pointer;
-    font-size: 13.5px;
-    color: #374151;
-    transition: background 0.1s;
-    position: relative;
-}
-
-.sess-option:hover {
-    background: #f5f6ff;
-}
-
-.sess-option.selected {
-    background: #eef2ff;
-    color: #4f46e5;
-    font-weight: 600;
-}
-
-/* System-active row */
-.sess-option.sess-system-active {}
-
-/* ── Text + badge area ───────────────────────────── */
-.sess-opt-body {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    overflow: hidden;
-}
-
-.sess-opt-label {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-}
-
-/* "Active" pill badge */
-.sess-badge-active {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 2px 7px;
-    background: #d1fae5;
-    color: #065f46;
-    border-radius: 99px;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.2px;
-    white-space: nowrap;
-    flex-shrink: 0;
-    text-transform: uppercase;
-    line-height: 1.4;
-}
-
-/* ── Hover-reveal action buttons ─────────────────── */
-.sess-opt-actions {
-    display: flex;
-    align-items: center;
-    gap: 1px;
-    opacity: 0;
-    transition: opacity 0.15s;
-    flex-shrink: 0;
-    margin-left: 2px;
-}
-
-.sess-option:hover .sess-opt-actions {
-    opacity: 1;
-}
-
-.sess-act-btn {
-    width: 24px;
-    height: 24px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 5px;
-    font-size: 10.5px;
-    cursor: pointer;
-    transition: background 0.12s, color 0.12s;
-    flex-shrink: 0;
-    color: #d1d5db;
-}
-
-.sess-act-btn-star:hover { background: #fef3c7; color: #b45309; }
-.sess-act-btn-del:hover  { background: #fee2e2; color: #dc2626; }
-
-/* ── Helpers ──────────────────────────────────────── */
-.d-none-custom { display: none !important; }
-.sess-opt-name { flex-grow: 1; } /* legacy compat */
-.sess-opt-delete { display: none; } /* legacy compat — replaced by sess-act-btn-del */
-
-/* ── Buttons & Inputs ─────────────────────────────── */
-.sess-btn {
-    width: 100%;
-    padding: 11px;
-    border-radius: 10px;
-    border: none;
-    font-weight: 600;
-    font-size: 14px;
-    cursor: pointer;
-    transition: transform 0.1s, box-shadow 0.2s, background 0.15s;
-    text-align: center;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 7px;
-}
-.sess-btn:active { transform: scale(0.985); }
-
-.sess-primary-btn {
-    background: #4f46e5;
-    color: white;
-    box-shadow: 0 3px 10px rgba(79, 70, 229, 0.28);
-    margin-bottom: 10px;
-}
-.sess-primary-btn:hover { background: #4338ca; }
-
-.sess-secondary-btn {
-    background: #fff;
-    border: 1.5px solid #e5e7eb;
-    color: #374151;
-    margin-bottom: 10px;
-}
-.sess-secondary-btn:hover { border-color: #9ca3af; color: #111827; }
-
-.sess-danger-btn {
-    background: #ef4444;
-    color: white;
-    box-shadow: 0 3px 10px rgba(239, 68, 68, 0.25);
-}
-.sess-danger-btn:hover { background: #dc2626; }
-
-.sess-input {
-    width: 100%;
-    padding: 10px 14px;
-    border: 1.5px solid #e5e7eb;
-    border-radius: 10px;
-    font-size: 14px;
-    outline: none;
-    transition: border-color 0.15s, box-shadow 0.15s;
-    box-sizing: border-box;
-    margin-bottom: 10px;
-    color: #111827;
-}
-.sess-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.1); }
-
-.sess-panel {
-    background: #f9fafb;
-    border-radius: 10px;
-    padding: 14px;
-    margin-top: 10px;
-    border: 1px solid #e5e7eb;
-}
-
-.sess-warning {
-    color: #d97706;
-    font-size: 13px;
-    margin-bottom: 8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 600;
-}
-
-/* Info banner */
-.sess-info-banner {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 9px 12px;
-    background: #f0f5ff;
-    border: 1px solid #c7d7fd;
-    border-radius: 8px;
-    font-size: 12px;
-    color: #3730a3;
-    line-height: 1.5;
-    margin-bottom: 14px;
-}
-.sess-info-banner i { margin-top: 1px; flex-shrink: 0; opacity: 0.8; }
-</style>
-
 <!-- Structure -->
 <div id="sessMgrOverlay" class="sess-mgr-overlay">
     <div class="sess-mgr-modal js-sess-stop-click">
@@ -408,35 +44,35 @@
                     <input type="text" id="sessNewName" class="sess-input" placeholder="e.g. 2026-2027">
                     <button class="sess-btn sess-primary-btn js-sess-create">Save</button>
                 </div>
-                <button class="sess-btn sess-secondary-btn js-sess-reset" style="margin-top:6px; border:none; padding:8px; height:auto; font-size:13px;">Cancel</button>
+                <button class="sess-btn sess-secondary-btn js-sess-reset sess-btn-cancel">Cancel</button>
             </div>
 
             <!-- Delete Panel -->
-            <div id="sessDeletePanel" class="sess-panel d-none-custom" style="background:#fff5f5; border-color:#fecaca;">
+            <div id="sessDeletePanel" class="sess-panel sess-panel-delete d-none-custom">
                 <div class="sess-warning">
                     <i class="fas fa-exclamation-circle"></i> Permanent Deletion
                 </div>
 
                 <!-- Step 1: Request OTP -->
                 <div id="sessOtpRequestDiv">
-                    <label class="sess-label" style="color:#ef4444;">Verify it's you</label>
-                    <p style="font-size:13px; color:#555; margin-bottom:5px;">
+                    <label class="sess-label sess-label-danger">Verify it's you</label>
+                    <p class="sess-text-muted">
                         We will send a one-time code to confirm this deletion.
                     </p>
-                    <p style="font-size:12px; color:#b91c1c; margin-bottom:14px; background:#fee2e2; padding:8px 10px; border-radius:7px; border:1px solid #fca5a5;">
+                    <p class="sess-warning-box">
                         <strong>Warning:</strong> Deleting this session will <strong>permanently remove ALL</strong> related data (Students, Grades, Attendance, etc.). This cannot be undone.
                     </p>
                     <button class="sess-btn sess-primary-btn js-sess-send-otp">Send Verification Code</button>
-                    <button class="sess-btn sess-secondary-btn js-sess-reset" style="margin-top:6px; border:none; padding:8px; height:auto; font-size:13px; background:transparent;">Cancel</button>
+                    <button class="sess-btn sess-secondary-btn js-sess-reset sess-btn-cancel">Cancel</button>
                 </div>
 
                 <!-- Step 2: Verify OTP -->
                 <div id="sessOtpVerifyDiv" class="d-none-custom">
-                    <label class="sess-label" style="color:#ef4444;">Enter Verification Code</label>
-                    <input type="text" id="sessOtpInput" class="sess-input" placeholder="6-digit code" style="border-color:#fca5a5; letter-spacing:3px; text-align:center; font-weight:700;">
+                    <label class="sess-label sess-label-danger">Enter Verification Code</label>
+                    <input type="text" id="sessOtpInput" class="sess-input sess-otp-input" placeholder="6-digit code">
                     <button class="sess-btn sess-danger-btn js-sess-delete">Delete Session</button>
-                    <p style="font-size:11px; color:#9ca3af; text-align:center; margin-top:8px;">Code sent. Check your inbox and spam folder.</p>
-                    <button class="sess-btn sess-secondary-btn js-sess-reset" style="margin-top:6px; border:none; padding:8px; height:auto; font-size:13px; background:transparent;">Cancel</button>
+                    <p class="sess-subtext">Code sent. Check your inbox and spam folder.</p>
+                    <button class="sess-btn sess-secondary-btn js-sess-reset sess-btn-cancel">Cancel</button>
                 </div>
 
                 <input type="hidden" id="sessDeleteId">
@@ -446,7 +82,7 @@
     </div>
 </div>
 
-<script>
+<script nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>">
 (function(){
     const overlay     = document.getElementById('sessMgrOverlay');
     const optionsList = document.getElementById('sessOptionsList');
@@ -457,7 +93,7 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#039;');
 
-    const isAdmin = <?php echo in_array($_SESSION['role'] ?? '', ['admin', 'super_admin', 'institution_admin']) ? 'true' : 'false'; ?>;
+    const isAdmin = <?php echo in_array($_SESSION['role'] ?? '', ['admin', 'super_admin']) ? 'true' : 'false'; ?>;
     const AJAX_URL = '<?php echo $basePath; ?>student_management/session_manager_ajax.php';
     const ALL_TIME_ID = -1;
 
@@ -582,7 +218,7 @@
     window.sessMgrLoad = () => {
         const list    = document.getElementById('sessOptionsList');
         const trigText = document.getElementById('sessTriggerText');
-        list.innerHTML = '<div style="padding:14px 16px;text-align:center;color:#9ca3af;font-size:13px;">Loading...</div>';
+        list.innerHTML = '<div class="sess-msg-loading">Loading...</div>';
 
         const fd = new FormData();
         fd.append('action', 'get_all_sessions');
@@ -654,7 +290,7 @@
             list.innerHTML = html;
         })
         .catch(() => {
-            list.innerHTML = '<div style="padding:14px 16px;text-align:center;color:#ef4444;font-size:13px;">Failed to load sessions.</div>';
+            list.innerHTML = '<div class="sess-msg-error">Failed to load sessions.</div>';
         });
     };
 
@@ -720,7 +356,6 @@
             btn.textContent = orig;
             btn.disabled = false;
             if (res.success) {
-                if (res.debug_otp) console.log('DEV OTP:', res.debug_otp);
                 if (typeof showToast === 'function') showToast('Verification code sent to your email.', 'success');
                 document.getElementById('sessOtpRequestDiv').classList.add('d-none-custom');
                 document.getElementById('sessOtpVerifyDiv').classList.remove('d-none-custom');

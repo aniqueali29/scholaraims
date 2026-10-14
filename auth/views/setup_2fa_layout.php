@@ -229,6 +229,14 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             <form method="POST" action="" id="disable2faForm">
                 <?php echo getCSRFTokenField(); ?>
                 <input type="hidden" name="disable" value="1">
+                <div class="mb-3 text-start">
+                    <label class="form-label fw-semibold">Current Password</label>
+                    <input type="password" name="current_password" class="form-control" required autocomplete="current-password">
+                </div>
+                <div class="mb-3 text-start">
+                    <label class="form-label fw-semibold">Authenticator Code</label>
+                    <input type="text" name="disable_code" class="form-control text-center fw-bold letter-spacing-2" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code">
+                </div>
                 <button type="button" class="btn-custom-danger js-btn-disable-2fa">
                     <i class="fa fa-unlock me-2"></i> Disable 2FA
                 </button>

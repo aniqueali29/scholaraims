@@ -1,5 +1,5 @@
 /**
- * ScholarAIMS - Academic Departments & Technology Programs Script
+ * ScholarAIMS - Academic Programs & Technology Programs Script
  * Handles CRUD operations, modal triggers, dynamic validations, and deletion guards.
  */
 
@@ -32,6 +32,8 @@
         const form = document.getElementById('addTechModalForm');
 
         if (form) form.reset();
+        const capInput = document.getElementById('addTechSeatCapacity');
+        if (capInput) capInput.value = '0';
         if (deptInput) deptInput.value = deptId;
         if (deptDisplay) deptDisplay.textContent = deptName;
 
@@ -58,16 +60,18 @@
         }
     }
 
-    function openEditTech(id, name, coordId, desc) {
+    function openEditTech(id, name, coordId, desc, seatCapacity) {
         const idInput = document.getElementById('editTechId');
         const nameInput = document.getElementById('editTechName');
         const coordInput = document.getElementById('editTechCoord');
         const descInput = document.getElementById('editTechDesc');
+        const capInput = document.getElementById('editTechSeatCapacity');
 
         if (idInput) idInput.value = id;
         if (nameInput) nameInput.value = name;
         if (coordInput) coordInput.value = coordId || '';
         if (descInput) descInput.value = desc || '';
+        if (capInput) capInput.value = (seatCapacity !== undefined && seatCapacity !== null) ? seatCapacity : '0';
 
         const modalEl = document.getElementById('editTechModal');
         if (modalEl && typeof bootstrap !== 'undefined') {
@@ -122,8 +126,8 @@
     function confirmDeleteDept(id, name) {
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(
-                'Delete Department?', 
-                `Are you sure you want to remove "${name}" and all its data? All programs must be removed first.`, 
+                'Delete Program Group?',
+                `Are you sure you want to remove "${name}" and all its data? All child programs must be removed first.`,
                 () => processDeleteDept(id)
             );
         } else {
@@ -155,8 +159,8 @@
         if (studentCount > 0) {
             if (typeof window.smartConfirm === 'function') {
                 window.smartConfirm(
-                    'Action Blocked', 
-                    `There are ${studentCount} students currently enrolled in "${name}". You must reassign or remove them before deleting this program.`, 
+                    'Action Blocked',
+                    `There are ${studentCount} students currently enrolled in "${name}". You must reassign or remove them before deleting this program.`,
                     null
                 );
             } else {
@@ -167,8 +171,8 @@
 
         if (typeof window.smartConfirm === 'function') {
             window.smartConfirm(
-                'Remove Program?', 
-                `Are you sure you want to permanently remove the "${name}" program?`, 
+                'Remove Program?',
+                `Are you sure you want to permanently remove the "${name}" program?`,
                 () => processDeleteTech(id)
             );
         } else {
@@ -196,11 +200,119 @@
             });
     }
 
+    function openDeptRoster(deptId, deptName) {
+        const titleEl = document.getElementById('deptRosterTitle');
+        const contentEl = document.getElementById('deptRosterContent');
+        if (titleEl) titleEl.textContent = (deptName || 'Program Group') + ' — Faculty Roster';
+        if (contentEl) {
+            contentEl.innerHTML = `
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary" role="status"></div>
+                    <p class="text-muted small mt-2 mb-0">Loading program roster...</p>
+                </div>
+            `;
+        }
+
+        const modalEl = document.getElementById('departmentRosterModal');
+        if (modalEl && typeof bootstrap !== 'undefined') {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+
+        fetch(getEndpoint('departments.php?ajax=1&action=get_dept_roster&dept_id=' + encodeURIComponent(deptId)))
+            .then(r => r.json())
+            .then(data => {
+                if (!contentEl) return;
+                const roster = data.roster || [];
+                if (!roster.length) {
+                    contentEl.innerHTML = `
+                        <div class="text-center py-5 text-muted">
+                            <i class="fas fa-users-slash fs-2 text-slate-300 mb-2 d-block"></i>
+                            <h6 class="fw-bold text-slate-700">No Faculty Assigned</h6>
+                            <p class="small text-muted mb-0">No staff members are currently associated with this program group.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                let html = `
+                    <div class="table-responsive">
+                        <table class="table align-middle mb-0">
+                            <thead class="bg-light text-slate-600 small fw-bold">
+                                <tr>
+                                    <th class="ps-4">Staff Member</th>
+                                    <th>Account Role</th>
+                                    <th>Assigned Programs</th>
+                                    <th>Weekly Load</th>
+                                    <th class="pe-4 text-end">Contact</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+
+                roster.forEach(m => {
+                    const name = escapeHtml(m.name || 'Unknown');
+                    const desig = escapeHtml(m.designation || (m.role ? ucfirst(m.role) : 'Faculty Member'));
+                    const role = escapeHtml(ucfirst(m.role || 'staff'));
+                    const email = escapeHtml(m.email || '');
+                    const phone = escapeHtml(m.phone && m.phone !== '---' ? m.phone : 'Not Set');
+                    const programs = escapeHtml(m.assigned_programs || 'General');
+                    const load = `${parseInt(m.subjects_count, 10) || 0} Subj · ${parseInt(m.weekly_periods, 10) || 0} Periods`;
+
+                    html += `
+                        <tr class="border-bottom">
+                            <td class="ps-4 py-3">
+                                <div class="fw-bold text-slate-900">${name}</div>
+                                <div class="small fw-semibold text-primary"><i class="fas fa-briefcase me-1" style="font-size:0.75rem;"></i>${desig}</div>
+                                <div class="text-muted small" style="font-size:0.75rem;">${email}</div>
+                            </td>
+                            <td>
+                                <span class="roster-tag">
+                                    ${role}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="small text-slate-600">${programs}</span>
+                            </td>
+                            <td>
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2 py-1 small">
+                                    ${load}
+                                </span>
+                            </td>
+                            <td class="pe-4 text-end small text-muted">
+                                ${phone}
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                html += `
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+                contentEl.innerHTML = html;
+            })
+            .catch(() => {
+                if (contentEl) {
+                    contentEl.innerHTML = `
+                        <div class="alert alert-danger m-4">Failed to load program roster.</div>
+                    `;
+                }
+            });
+    }
+
     // Bind Delegated Events
     if (!window.departmentHandlersBound) {
         window.departmentHandlersBound = true;
 
         document.addEventListener('click', function(e) {
+            const rosterBtn = e.target.closest('.js-view-dept-roster');
+            if (rosterBtn) {
+                e.preventDefault();
+                openDeptRoster(rosterBtn.dataset.deptId, rosterBtn.dataset.deptName);
+                return;
+            }
+
             const addTech = e.target.closest('.js-open-add-tech');
             if (addTech) {
                 e.preventDefault();
@@ -225,7 +337,7 @@
             const editTech = e.target.closest('.js-open-edit-tech');
             if (editTech) {
                 e.preventDefault();
-                openEditTech(editTech.dataset.techId, editTech.dataset.techName, editTech.dataset.coordinatorId, editTech.dataset.description);
+                openEditTech(editTech.dataset.techId, editTech.dataset.techName, editTech.dataset.coordinatorId, editTech.dataset.description, editTech.dataset.seatCapacity);
                 return;
             }
 
@@ -237,12 +349,28 @@
         });
 
         document.addEventListener('submit', function(e) {
-            const form = e.target.closest('form[data-ajax-self]');
+            const form = e.target.closest('form[data-ajax-self][data-action][data-modal-id]');
             if (!form) return;
             submitForm(e, form, form.dataset.action, form.dataset.modalId);
         });
     }
 
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function ucfirst(str) {
+        if (!str) return '';
+        return str.charAt(0).toUpperCase() + str.slice(1);
+    }
+
+    window.openDeptRoster = openDeptRoster;
     window.openAddTech = openAddTech;
     window.openEditDept = openEditDept;
     window.openEditTech = openEditTech;

@@ -90,10 +90,37 @@
 .backup-tab-btn { padding: 0.3rem 0.9rem; font-size: 0.8rem; }
 .backup-tab-badge-active { font-size: 0.68rem; background: #4b49ac; color: #fff; }
 .backup-tab-badge-muted { font-size: 0.68rem; background: #e2e8f0; color: #64748b; }
-.backup-log-search { height: 36px; min-width: 200px; }
-.backup-search-icon { font-size: 0.85rem; }
-.backup-search-input { font-size: 0.8rem; outline: none; }
-.backup-refresh-btn { border-radius: 10px; font-size: 0.8rem; height: 36px; padding: 0 0.9rem; }
+.backup-console-tools { min-width: 0; }
+.backup-log-search {
+    height: 38px;
+    width: min(280px, 100%);
+    min-width: 200px;
+    padding: 0 11px;
+    background: #fff;
+    border: 1px solid #d7e2ee;
+    border-radius: 8px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.backup-log-search:focus-within {
+    border-color: #5b5bd6;
+    box-shadow: 0 0 0 3px rgba(75, 73, 172, 0.12);
+}
+.backup-search-icon { font-size: 0.9rem; }
+.backup-log-search .backup-search-input,
+#main-wrapper .backup-log-search .backup-search-input {
+    min-height: 0;
+    padding: 0;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    font-size: 0.82rem;
+    outline: none;
+    min-width: 0;
+    color: #24364b;
+}
+.backup-search-input::placeholder { color: #8291a5; }
+.backup-refresh-btn { border-radius: 8px; font-size: 0.8rem; height: 38px; padding: 0 0.9rem; background: #fff; }
 .backup-table-wrap {
     overflow-x: auto !important;
     overflow-y: visible;
@@ -129,6 +156,12 @@
 .backup-toast-success { background: #10b981; }
 .backup-toast-danger { background: #ef4444; }
 .backup-toast-info { background: #3b82f6; }
+
+@media (max-width: 575.98px) {
+    .backup-console-tools { width: 100%; }
+    .backup-log-search { flex: 1 1 auto; min-width: 0; }
+    .backup-refresh-btn { flex: 0 0 auto; }
+}
 
 /* Dynamic percentage utility classes */
 .backup-pct-0 { width: 0%; }

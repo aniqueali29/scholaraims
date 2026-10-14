@@ -32,31 +32,54 @@ $new_secret = $current_secret;
 // Initial Generation if empty
 if (empty($new_secret)) {
     $new_secret = $helper->generate2FASecret();
-    $authService->save2FASecret($userId, $new_secret, $institutionId);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $authEvent = static function(string $eventType, string $outcome, string $reason) use ($helper, $institutionId, $userId, $email): void {
+        $helper->logAuthenticationEvent([
+            'institution_id' => $institutionId,
+            'actor_category' => 'user_admin',
+            'user_id' => $userId,
+            'role_snapshot' => (string)($_SESSION['role'] ?? ''),
+            'identifier' => $email,
+            'event_type' => $eventType,
+            'authentication_stage' => 'two_factor_setup',
+            'outcome' => $outcome,
+            'reason_code' => $reason,
+        ]);
+    };
     if (!verifyCSRFToken()) {
         $message = "Invalid security token. Please refresh the page and try again.";
+        $authEvent('two_factor_configuration', 'failure', 'csrf_failed');
     } else {
         if (isset($_POST['enable'])) {
             $code = trim($_POST['code'] ?? '');
             if ($helper->verifyTOTP($new_secret, $code)) {
-                if ($authService->toggle2FA($userId, true, $institutionId)) {
+                if ($authService->enable2FA($userId, $new_secret, $institutionId)) {
                     $is_enabled = 1;
                     $message = "Two-Factor Authentication is now ENABLED.";
                     $helper->logActivity($userId, $email, '2FA Update', 'Enabled 2FA');
+                    $authEvent('two_factor_enabled', 'success', 'configuration_updated');
                 }
             } else {
                 $message = "Invalid Code. Please try again.";
+                $authEvent('two_factor_configuration', 'failure', 'invalid_code');
             }
         } elseif (isset($_POST['disable'])) {
-            if ($authService->toggle2FA($userId, false, $institutionId)) {
+            $currentPassword = (string)($_POST['current_password'] ?? '');
+            $code = trim((string)($_POST['disable_code'] ?? ''));
+            if (!$authService->verifyCurrentPassword($userId, $institutionId, $currentPassword)) {
+                $message = "Current password is incorrect.";
+                $authEvent('two_factor_configuration', 'failure', 'invalid_credentials');
+            } elseif (!$helper->verifyTOTP($current_secret, $code)) {
+                $message = "Authenticator code is invalid.";
+                $authEvent('two_factor_configuration', 'failure', 'invalid_code');
+            } elseif ($authService->toggle2FA($userId, false, $institutionId)) {
                 $is_enabled = 0;
                 $new_secret = $helper->generate2FASecret(); // Reset for next time
-                $authService->save2FASecret($userId, $new_secret, $institutionId);
                 $message = "Two-Factor Authentication is now DISABLED.";
                 $helper->logActivity($userId, $email, '2FA Update', 'Disabled 2FA');
+                $authEvent('two_factor_disabled', 'success', 'configuration_updated');
             }
         }
     }

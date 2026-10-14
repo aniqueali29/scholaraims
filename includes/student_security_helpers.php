@@ -231,8 +231,8 @@ function generateUniqueUsername($conn, $institution_id, $rollNo = '', $studentNa
  * Sanitize roll number to prevent injection
  */
 function sanitizeRollNumber($rollNo) {
-    // Remove any non-alphanumeric characters except hyphens and underscores
-    return preg_replace('/[^a-zA-Z0-9\-_]/', '', trim($rollNo));
+    // Remove any non-alphanumeric characters except hyphens, underscores, dots, and slashes
+    return preg_replace('/[^a-zA-Z0-9\-_\/\.]/', '', trim((string)$rollNo));
 }
 
 /**
@@ -247,6 +247,35 @@ function sanitizeStudentName($name) {
     
     // Limit length
     return mb_substr($name, 0, 100);
+}
+
+/**
+ * Validate and store a student profile image.
+ */
+function validateImageUploadSecure(array $file): array {
+    require_once __DIR__ . '/security.php';
+
+    $validation = validateUploadedFile($file, ['image'], 2 * 1024 * 1024);
+    if (!$validation['valid']) {
+        return ['valid' => false, 'error' => $validation['error'] ?? 'Invalid image upload.'];
+    }
+
+    $uploadDir = dirname(__DIR__) . '/uploads/student_images/';
+    if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true)) {
+        return ['valid' => false, 'error' => 'Unable to create student image directory.'];
+    }
+
+    $filename = 'student_' . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $validation['ext'];
+    $target = $uploadDir . $filename;
+    $moved = php_sapi_name() === 'cli'
+        ? @rename($file['tmp_name'], $target)
+        : move_uploaded_file($file['tmp_name'], $target);
+
+    if (!$moved) {
+        return ['valid' => false, 'error' => 'Unable to save uploaded student image.'];
+    }
+
+    return ['valid' => true, 'filename' => $filename];
 }
 
 // ============================================================================
@@ -376,15 +405,17 @@ function getStudentIdForSession($conn) {
         return null;
     }
 
-    // 1. Try session first
-    if (isset($_SESSION['student_id']) && !empty($_SESSION['student_id'])) {
+    $sessionInstitutionId = (int)($_SESSION['institution_id'] ?? 0);
+
+    // 1. Try session first, but only when it belongs to the session institution.
+    if ($sessionInstitutionId > 0 && isset($_SESSION['student_id']) && !empty($_SESSION['student_id'])) {
         $sid = (int)$_SESSION['student_id'];
         
         // Optional: Verify if this is an "Active" profile. 
         // If it's graduated/inactive, we might want to re-check if a better one exists
         // to handle cases where a student was promoted or re-enrolled.
-        $check = $conn->prepare("SELECT status FROM students WHERE id = ?");
-        $check->bind_param("i", $sid);
+        $check = $conn->prepare("SELECT status FROM students WHERE id = ? AND institution_id = ?");
+        $check->bind_param("ii", $sid, $sessionInstitutionId);
         $check->execute();
         $st = $check->get_result()->fetch_assoc();
         $check->close();

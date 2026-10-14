@@ -35,9 +35,9 @@
             <div id="db-panel">
                 <div class="row g-2">
                     <div class="col-12 col-sm-6">
-                        <label class="form-label-studio">Department</label>
+                        <label class="form-label-studio">Program Group</label>
                         <select id="db-dept" class="form-control-studio">
-                            <option value="0">All Departments</option>
+                            <option value="0">All Program Groups</option>
                             <?php foreach($departments as $d): ?>
                                 <option value="<?php echo $d['id']; ?>"><?php echo htmlspecialchars($d['name']); ?></option>
                             <?php endforeach; ?>
@@ -274,7 +274,7 @@
                 </label>
                 <label class="toggle-row-studio">
                     <input type="checkbox" id="show-dept">
-                    <span>Department / Class Subtitle</span>
+                    <span>Program / Class Subtitle</span>
                 </label>
             </div>
 

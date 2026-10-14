@@ -47,7 +47,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                   <div class="mb-3">
                     <label for="new_password" class="form-label">New Password</label>
                     <div class="position-relative">
-                      <input type="password" name="new_password" class="form-control pe-5" id="new_password" autocomplete="new-password" required minlength="6">
+                      <input type="password" name="new_password" class="form-control pe-5" id="new_password" autocomplete="new-password" required minlength="8" maxlength="1024">
                       <button type="button" class="password-toggle-btn position-absolute top-50 end-0 me-2 translate-middle-y" id="togglePassword1" aria-label="Show new password" aria-pressed="false">
                         <i class="fa fa-eye-slash" aria-hidden="true"></i>
                       </button>
@@ -56,7 +56,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                   <div class="mb-4">
                     <label for="confirm_password" class="form-label">Confirm New Password</label>
                     <div class="position-relative">
-                      <input type="password" name="confirm_password" class="form-control pe-5" id="confirm_password" autocomplete="new-password" required minlength="6">
+                      <input type="password" name="confirm_password" class="form-control pe-5" id="confirm_password" autocomplete="new-password" required minlength="8" maxlength="1024">
                       <button type="button" class="password-toggle-btn position-absolute top-50 end-0 me-2 translate-middle-y" id="togglePassword2" aria-label="Show confirmation password" aria-pressed="false">
                         <i class="fa fa-eye-slash" aria-hidden="true"></i>
                       </button>
@@ -65,7 +65,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
                   <button type="submit" name="reset_password" class="btn btn-primary w-100 fs-5 mb-4">Update Password</button>
                   <div class="d-flex align-items-center justify-content-center">
-                    <a class="text-primary fw-bold" href="login.php">Back to Login</a>
+                    <a class="text-primary fw-bold" href="<?php echo htmlspecialchars($appBase . 'login', ENT_QUOTES, 'UTF-8'); ?>">Back to Login</a>
                   </div>
                 </form>
               </div>
@@ -93,7 +93,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       setupToggle('#togglePassword1', '#new_password');
       setupToggle('#togglePassword2', '#confirm_password');
       <?php if (!empty($redirectToLogin)): ?>
-      setTimeout(function(){ window.location.href = 'login.php'; }, 2000);
+      setTimeout(function(){ window.location.href = <?php echo json_encode($appBase . 'login'); ?>; }, 2000);
       <?php endif; ?>
   </script>
 </body>

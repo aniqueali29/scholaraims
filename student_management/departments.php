@@ -6,26 +6,16 @@
 
 ob_start();
 
-require_once('../includes/security_headers.php');
-require_once('../includes/session_config.php');
-require_once('../connection/db_config.php');
-require_once('../includes/app_context.php');
-require_once('../includes/security.php');
+require_once __DIR__ . '/../includes/bootstrap.php';
 require_once('../includes/DepartmentService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        http_response_code(401);
-        exit(json_encode(['status' => 'error', 'message' => 'Unauthorized']));
-    }
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, $isAjax);
 
 $institution    = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
+$active_session_id = (int)($institution['active_session_id'] ?? -1);
 
 if (!checkPermission('departments')) {
     if ($isAjax) {
@@ -43,6 +33,26 @@ if (empty($_SESSION['csrf_token'])) {
 
 $user_email = $_SESSION['email'] ?? 'System';
 
+// Handle AJAX queries via Service Layer
+if ($isAjax && isset($_GET['action'])) {
+    $action = $_GET['action'];
+    if ($action === 'get_dept_roster') {
+        $dept_id = !empty($_GET['dept_id']) ? (int)$_GET['dept_id'] : null;
+        $roster = DepartmentService::getDepartmentStaffRoster($conn, $institution_id, $dept_id, $active_session_id);
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'success', 'roster' => $roster]);
+        exit;
+    }
+    if ($action === 'get_dept_attendance') {
+        $dept_id = !empty($_GET['dept_id']) ? (int)$_GET['dept_id'] : null;
+        $active_sess_id = (int)($institution['active_session_id'] ?? -1);
+        $attendance = DepartmentService::getDepartmentAttendanceAggregates($conn, $institution_id, $dept_id, $active_sess_id);
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'success', 'attendance' => $attendance]);
+        exit;
+    }
+}
+
 // Handle POST actions via Service Layer
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if (!isset($_POST['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
@@ -50,6 +60,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     } else {
         $action = $_POST['action'];
         switch ($action) {
+            case 'get_dept_roster':
+                $dept_id = !empty($_POST['dept_id']) ? (int)$_POST['dept_id'] : null;
+                $resp = ['status' => 'success', 'roster' => DepartmentService::getDepartmentStaffRoster($conn, $institution_id, $dept_id, $active_session_id)];
+                break;
+            case 'get_dept_attendance':
+                $dept_id = !empty($_POST['dept_id']) ? (int)$_POST['dept_id'] : null;
+                $active_sess_id = (int)($institution['active_session_id'] ?? -1);
+                $resp = ['status' => 'success', 'attendance' => DepartmentService::getDepartmentAttendanceAggregates($conn, $institution_id, $dept_id, $active_sess_id)];
+                break;
             case 'add_department':
                 $name        = trim($_POST['dept_name'] ?? '');
                 $hod_id      = !empty($_POST['hod_id']) ? (int)$_POST['hod_id'] : null;
@@ -68,18 +87,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $resp = DepartmentService::deleteDepartment($conn, $institution_id, $id, $user_email);
                 break;
             case 'add_technology':
-                $dept_id     = (int)($_POST['dept_id'] ?? 0);
-                $name        = trim($_POST['tech_name'] ?? '');
-                $code        = trim($_POST['tech_code'] ?? '');
-                $duration    = (int)($_POST['duration_years'] ?? 4);
-                $resp = DepartmentService::addTechnology($conn, $institution_id, $dept_id, $name, $code, $duration, $user_email);
+                $dept_id        = (int)($_POST['dept_id'] ?? 0);
+                $name           = trim($_POST['tech_name'] ?? '');
+                $coordinator_id = !empty($_POST['coordinator_id']) ? (int)$_POST['coordinator_id'] : null;
+                $description    = trim($_POST['description'] ?? '');
+                $seat_capacity  = max(0, (int)($_POST['seat_capacity'] ?? 0));
+                $resp = DepartmentService::addTechnology($conn, $institution_id, $dept_id, $name, $coordinator_id, $description, $user_email, $seat_capacity);
                 break;
             case 'edit_technology':
-                $id          = (int)($_POST['tech_id'] ?? 0);
-                $name        = trim($_POST['tech_name'] ?? '');
-                $code        = trim($_POST['tech_code'] ?? '');
-                $duration    = (int)($_POST['duration_years'] ?? 4);
-                $resp = DepartmentService::editTechnology($conn, $institution_id, $id, $name, $code, $duration, $user_email);
+                $id             = (int)($_POST['tech_id'] ?? 0);
+                $name           = trim($_POST['tech_name'] ?? '');
+                $coordinator_id = !empty($_POST['coordinator_id']) ? (int)$_POST['coordinator_id'] : null;
+                $description    = trim($_POST['description'] ?? '');
+                $seat_capacity  = (isset($_POST['seat_capacity']) && $_POST['seat_capacity'] !== '') ? max(0, (int)$_POST['seat_capacity']) : null;
+                $resp = DepartmentService::editTechnology($conn, $institution_id, $id, $name, $coordinator_id, $description, $user_email, $seat_capacity);
                 break;
             case 'delete_technology':
                 $id = (int)($_POST['tech_id'] ?? 0);

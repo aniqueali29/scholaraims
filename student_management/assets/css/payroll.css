@@ -1,0 +1,456 @@
+/**
+ * ScholarAIMS - Staff Payroll & Statutory Compliance Module Stylesheet
+ */
+
+.breakdown-badge {
+    font-size: 0.8rem;
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-weight: 600;
+    display: inline-block;
+    margin-bottom: 4px;
+}
+.bg-basic { background-color: #e0f2fe; color: #0284c7; }
+.bg-house { background-color: #fef3c7; color: #d97706; }
+.bg-medical { background-color: #dcfce7; color: #16a34a; }
+.bg-conv { background-color: #f3e8ff; color: #7e22ce; }
+.bg-utility { background-color: #f1f5f9; color: #475569; }
+
+.payroll-card {
+    border: 1px solid #f1f5f9 !important;
+    border-radius: 16px !important;
+    background: #ffffff;
+    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
+}
+
+.payroll-metric-label {
+    color: #0284c7;
+    font-size: 0.72rem;
+    letter-spacing: 0.5px;
+}
+
+.payroll-metric-val {
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+
+.payroll-metric-sub {
+    font-size: 0.75rem;
+}
+
+.payroll-preview-label {
+    letter-spacing: 0.5px;
+}
+
+.payroll-run-actions-cell {
+    width: 76px;
+    min-width: 76px;
+}
+
+.payroll-run-actions {
+    display: inline-flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.payroll-action-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    margin: 0 !important;
+    border: 1px solid #dbeafe;
+    border-radius: 999px;
+    background: #eff6ff;
+    color: #0d6efd;
+    box-shadow: 0 8px 18px rgba(13, 110, 253, 0.12);
+}
+
+.payroll-action-menu-btn:hover,
+.payroll-action-menu-btn:focus,
+.payroll-action-menu-btn[aria-expanded="true"] {
+    background: #0d6efd;
+    border-color: #0d6efd;
+    color: #ffffff;
+}
+
+.payroll-action-menu {
+    min-width: 180px;
+    border-radius: 14px;
+    padding: 0.45rem;
+    z-index: 1085;
+}
+
+.payroll-action-menu .dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    border-radius: 10px;
+    padding: 0.55rem 0.7rem;
+    font-size: 0.82rem;
+}
+
+.payroll-action-menu .dropdown-item i {
+    width: 16px;
+    text-align: center;
+}
+
+.payroll-action-menu .dropdown-item:hover,
+.payroll-action-menu .dropdown-item:focus {
+    background: #eff6ff;
+    color: #0d6efd;
+}
+
+.pay-slip-paper {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 30px;
+    font-family: 'Inter', sans-serif;
+}
+
+@media (max-width: 991.98px) {
+    .payroll-runs-table {
+        min-width: 760px;
+    }
+}
+
+@media print {
+    body * { visibility: hidden; }
+    #paySlipPrintArea, #paySlipPrintArea *,
+    #taxCertificatePrintArea, #taxCertificatePrintArea *,
+    #annualReportPrintArea, #annualReportPrintArea * { visibility: visible; }
+    #paySlipPrintArea,
+    #taxCertificatePrintArea,
+    #annualReportPrintArea {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+    }
+    .annual-tax-certificate {
+        border: 2px solid #334155 !important;
+        box-shadow: none !important;
+        padding: 1.5rem !important;
+    }
+    .no-print { display: none !important; }
+}
+
+.payroll-loans-table {
+    min-width: 860px;
+}
+
+.payroll-loans-table .badge {
+    white-space: nowrap;
+}
+
+@media (max-width: 991.98px) {
+    .payroll-loans-table {
+        min-width: 780px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    #tab-loans .payroll-card {
+        padding: 1rem !important;
+    }
+
+    #tab-loans .payroll-metric-val {
+        font-size: 1.1rem;
+    }
+}
+.payroll-tabbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+    max-width: 100%;
+    padding: 0.5rem;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+}
+
+.payroll-tabbar .nav-item {
+    flex: 0 0 auto;
+}
+
+.payroll-tabbar .nav-link {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+    border-radius: 999px !important;
+    padding: 0.45rem 0.85rem !important;
+    color: #475569;
+    font-weight: 700;
+    font-size: 0.82rem;
+    transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.payroll-tabbar .nav-link i {
+    margin-right: 0 !important;
+    color: #64748b;
+}
+
+.payroll-tabbar .nav-link:hover,
+.payroll-tabbar .nav-link:focus {
+    background: #eef2ff;
+    color: #4b49ac;
+}
+
+.payroll-tabbar .nav-link.active {
+    background: linear-gradient(135deg, #4b49ac 0%, #0d6efd 100%);
+    color: #ffffff;
+    box-shadow: 0 10px 20px rgba(75, 73, 172, 0.22);
+}
+
+.payroll-tabbar .nav-link.active i {
+    color: #ffffff;
+}
+.payroll-disbursement-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.payroll-disbursement-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.payroll-disbursement-actions .btn {
+    min-height: 34px;
+    font-weight: 700;
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05);
+}
+
+.disbursement-subtabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.35rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    max-width: 100%;
+}
+
+.disbursement-subtabs .nav-link {
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+    border-radius: 999px !important;
+    color: #475569;
+    font-size: 0.83rem;
+    font-weight: 700;
+}
+
+.disbursement-subtabs .nav-link i {
+    margin-right: 0.35rem !important;
+}
+
+.disbursement-subtabs .nav-link.active {
+    background: linear-gradient(135deg, #4b49ac 0%, #0d6efd 100%);
+    color: #ffffff;
+    box-shadow: 0 8px 18px rgba(75, 73, 172, 0.2);
+}
+
+.disbursement-subtabs .nav-link.active i {
+    color: #ffffff !important;
+}
+
+@media (max-width: 767.98px) {
+    .payroll-disbursement-header,
+    .payroll-disbursement-actions {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .payroll-disbursement-actions .btn,
+    .disbursement-subtabs,
+    .disbursement-subtabs .nav-item,
+    .disbursement-subtabs .nav-link {
+        width: 100%;
+    }
+}
+.payroll-disbursement-actions .dropdown {
+    flex: 0 0 auto;
+}
+
+@media (max-width: 575.98px) {
+    .payroll-disbursement-actions .dropdown,
+    .payroll-disbursement-actions .dropdown-toggle {
+        width: 100%;
+    }
+}
+
+.payroll-report-hero {
+    display: grid;
+    grid-template-columns: minmax(260px, 1fr) auto;
+    gap: 1rem;
+    align-items: end;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.payroll-report-actions,
+.payroll-report-filter-form,
+.payroll-report-export-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.payroll-report-actions {
+    justify-content: flex-end;
+}
+
+.payroll-report-filter-form {
+    padding: 0.35rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+}
+
+.payroll-report-filter-group {
+    width: auto;
+}
+
+.payroll-report-filter-group .input-group-text,
+.payroll-report-filter-group .form-select {
+    min-height: 34px;
+    border-color: #dbeafe;
+}
+
+.payroll-report-year-select {
+    min-width: 118px;
+}
+
+.payroll-report-run-select {
+    min-width: 220px;
+}
+
+.payroll-report-export-actions .btn {
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.payroll-report-scope {
+    display: flex;
+    align-items: center;
+}
+
+.payroll-report-kpi {
+    border: 1px solid #e2e8f0 !important;
+    border-left-width: 1px !important;
+    border-top-width: 1px !important;
+    border-right-width: 1px !important;
+    border-bottom-width: 1px !important;
+    background: #ffffff;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.payroll-report-kpi:hover {
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
+    transform: translateY(-2px);
+}
+
+.payroll-report-kpi-label {
+    font-size: 0.72rem;
+    letter-spacing: 0.5px;
+}
+
+.payroll-report-kpi-sub {
+    font-size: 0.75rem;
+}
+
+.payroll-report-kpi-sub-tight {
+    font-size: 0.7rem;
+}
+
+.payroll-text-teal { color: #0d9488 !important; }
+.payroll-text-purple { color: #7c3aed !important; }
+
+.payroll-report-progress {
+    height: 6px;
+}
+
+.payroll-report-mode-meta {
+    font-size: 0.78rem;
+}
+
+@media (max-width: 1199.98px) {
+    .payroll-report-hero {
+        grid-template-columns: 1fr;
+        align-items: start;
+    }
+
+    .payroll-report-actions {
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .payroll-report-actions,
+    .payroll-report-filter-form,
+    .payroll-report-export-actions,
+    .payroll-report-filter-group,
+    .payroll-report-filter-group .form-select,
+    .payroll-report-export-actions .btn,
+    .payroll-report-filter-form .btn {
+        width: 100%;
+    }
+}
+
+/* Annual Statutory Returns & Tax Certificate Styling */
+.annual-tax-certificate {
+    max-width: 900px;
+    margin: 0 auto;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+}
+
+.annual-tax-certificate table th {
+    font-size: 0.76rem;
+    letter-spacing: 0.3px;
+}
+
+.annual-tax-certificate table td {
+    font-size: 0.82rem;
+}
+
+.w-35 {
+    width: 35%;
+}
+
+.w-40 {
+    width: 40%;
+}
+
+.extra-small {
+    font-size: 0.72rem;
+}
+
+.text-purple {
+    color: #7c3aed !important;
+}

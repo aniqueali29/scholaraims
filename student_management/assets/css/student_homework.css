@@ -14,6 +14,7 @@ body.homework-standalone {
     border: 1px solid #e5e7eb;
     padding: 20px 18px;
     display: flex;
+    flex-direction: row;
     align-items: center;
     justify-content: space-between;
     min-height: 100px;
@@ -118,22 +119,41 @@ body.homework-standalone {
     display: flex;
     align-items: center;
     justify-content: flex-end;
-    gap: 12px;
+    gap: 8px;
 }
 
 .student-homework-page .action-btn {
-    color: #64748b;
-    font-size: 1.1rem;
-    transition: color 0.2s;
+    width: 36px;
+    height: 36px;
+    border: 1px solid #dbe3ef;
+    border-radius: 10px;
+    background: #fff;
+    color: #536b8d;
+    font-size: 0.95rem;
+    line-height: 1;
+    transition: color 0.2s, border-color 0.2s, background-color 0.2s, transform 0.2s;
     cursor: pointer;
-    padding: 4px;
+    padding: 0;
     display: flex;
     align-items: center;
     justify-content: center;
 }
 
-.student-homework-page .action-btn:hover {
-    color: #3b82f6;
+.student-homework-page .action-btn:hover,
+.student-homework-page .action-btn:focus-visible {
+    color: #1769ff;
+    border-color: #8eb4ff;
+    background: #eef5ff;
+    transform: translateY(-1px);
+    outline: none;
+}
+
+.student-homework-page .action-btn-upload {
+    color: #1769ff;
+}
+
+.student-homework-page .action-btn-view {
+    color: #536b8d;
 }
 
 .student-homework-page .modal-content {

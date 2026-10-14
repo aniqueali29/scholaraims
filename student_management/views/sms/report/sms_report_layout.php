@@ -7,13 +7,13 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
 
-if (!$phone && !$student_id && empty($person_email)) {
+if (!$phone && !$student_id && !$user_id && empty($person_email)) {
     if (!$isAjax): ?>
     <!DOCTYPE html>
     <html lang="en">
     <head>
         <meta charset="UTF-8">
-        <title>Communication History - ScholarAims</title>
+        <title>SMS &amp; WhatsApp History - ScholarAims</title>
         <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
         <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
         <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
@@ -43,7 +43,7 @@ if (!$isAjax): ?>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Communication Report - <?php echo htmlspecialchars($person_name); ?></title>
+    <title>SMS &amp; WhatsApp History - <?php echo htmlspecialchars($person_name); ?></title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/tabler-icons/tabler-icons.min.css">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
@@ -56,7 +56,7 @@ if (!$isAjax): ?>
     <link rel="stylesheet" href="assets/css/sms_report.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="container-fluid px-4 pt-4 pb-5 sms-report-container">
+<div class="sa-module-page sms-report-container">
     <!-- Recipient Profile Header Partial -->
     <?php include(__DIR__ . '/recipient_card.php'); ?>
 

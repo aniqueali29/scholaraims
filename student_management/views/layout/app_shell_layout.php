@@ -25,14 +25,14 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <div class="body-wrapper">
       <?php require __DIR__ . '/navbar.php'; ?>
 
-      <div class="container-fluid">
+      <main class="app-shell-content" id="app-shell-content">
 
         <!-- Dynamic Content Area -->
-        <div id="module-content">
+        <div id="module-content" class="app-shell-module">
           <!-- Default content will be loaded here -->
         </div>
 
-      </div>
+      </main>
     </div>
   </div>
 

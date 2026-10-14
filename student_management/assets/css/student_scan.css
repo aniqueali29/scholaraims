@@ -7,13 +7,32 @@
 }
 
 .student-scan-page #qr-reader {
-    max-width: 500px;
+    width: 100%;
+    max-width: 540px;
     margin: 0 auto;
     border: none !important;
-    background: #f8fafc;
+    background: transparent;
     border-radius: 12px;
-    padding: 20px;
-    margin-top: 20px;
+    padding: 0;
+}
+
+.student-scan-page #qr-reader-container {
+    min-height: 160px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    overflow: hidden;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+}
+
+.student-scan-page #qr-reader video,
+.student-scan-page #qr-reader canvas {
+    display: block;
+    max-width: 100%;
+    border-radius: 12px;
 }
 
 .student-scan-page #qr-reader__dashboard_section_csr span,

@@ -42,7 +42,7 @@
                                     <div class="fw-bold text-dark text-truncate small"><?php echo htmlspecialchars($hw['title']); ?></div>
                                     <small class="text-muted"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></small>
                                 </div>
-                                <span class="badge bg-light text-dark border small">Due <?php echo date('M d', strtotime($hw['due_date'])); ?></span>
+                                <span class="badge bg-light text-dark border small">Due <?php echo htmlspecialchars(formatDisplayDate($hw['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></span>
                             </div>
                         </div>
                     <?php endforeach; ?>

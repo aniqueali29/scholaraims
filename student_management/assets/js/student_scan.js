@@ -1,4 +1,5 @@
-(function() {
+(function initStudentScan() {
+    window.initStudentScan = initStudentScan;
     const page = document.querySelector('.student-scan-page');
     if (!page || page.dataset.scannerStarted === '1') return;
     page.dataset.scannerStarted = '1';
@@ -73,25 +74,30 @@
         const script = document.createElement('script');
         script.src = 'assets/vendors/html5-qrcode/html5-qrcode.min.js';
         script.onload = callback;
+        script.onerror = function() {
+            const resultDiv = document.getElementById('scan-result-feedback');
+            if (resultDiv) showError(resultDiv, 'Scanner Unavailable', 'The QR scanner could not be loaded. Please reload the page and try again.');
+        };
         document.head.appendChild(script);
     }
 
     function initScanner() {
         if (typeof Html5QrcodeScanner === 'undefined') {
-            console.error('QR Library failed to load');
+            const resultDiv = document.getElementById('scan-result-feedback');
+            if (resultDiv) showError(resultDiv, 'Scanner Unavailable', 'The QR scanner could not be initialized.');
             return;
         }
 
-        try {
-            if (window.html5QrcodeScanner) {
-                window.html5QrcodeScanner.clear();
-            }
-        } catch (e) {}
+        const resultDiv = document.getElementById('scan-result-feedback');
+        if (resultDiv) resultDiv.innerHTML = '';
+
+        const previousScanner = window.html5QrcodeScanner;
+        window.html5QrcodeScanner = null;
 
         function onScanSuccess(decodedText) {
             window.html5QrcodeScanner.clear();
 
-            const resultDiv = document.getElementById('qr-result');
+            const resultDiv = document.getElementById('scan-result-feedback');
             if (!resultDiv) return;
             setResultLoading(resultDiv);
 
@@ -118,12 +124,29 @@
                 });
         }
 
-        window.html5QrcodeScanner = new Html5QrcodeScanner(
-            'qr-reader',
-            { fps: 10, qrbox: { width: 250, height: 250 } },
-            false
-        );
-        window.html5QrcodeScanner.render(onScanSuccess, function() {});
+        function renderScanner() {
+            if (!page.isConnected || !document.getElementById('qr-reader')) return;
+
+            window.html5QrcodeScanner = new Html5QrcodeScanner(
+                'qr-reader',
+                { fps: 10, qrbox: { width: 250, height: 250 } },
+                false
+            );
+            let cameraErrorShown = false;
+            window.html5QrcodeScanner.render(onScanSuccess, function(errorMessage) {
+                if (cameraErrorShown || !/NotAllowedError|NotReadableError|OverconstrainedError|Permission denied/i.test(String(errorMessage))) return;
+                cameraErrorShown = true;
+                if (resultDiv) showError(resultDiv, 'Camera Unavailable', 'Allow camera access in your browser, then select Scan Again.');
+            });
+        }
+
+        let cleanup = Promise.resolve();
+        if (previousScanner) {
+            try {
+                cleanup = Promise.resolve(previousScanner.clear()).catch(() => {});
+            } catch (e) {}
+        }
+        cleanup.then(renderScanner);
     }
 
     loadQrLibrary(initScanner);

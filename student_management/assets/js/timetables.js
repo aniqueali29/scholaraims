@@ -6,11 +6,28 @@
 (function() {
     'use strict';
 
+    if (window.TIMETABLE_EVENT_CONTROLLER) {
+        window.TIMETABLE_EVENT_CONTROLLER.abort();
+    }
+    const timetableEventController = new AbortController();
+    window.TIMETABLE_EVENT_CONTROLLER = timetableEventController;
+
+    ['slotModal', 'copyModal'].forEach(function(id) {
+        const current = document.querySelector('#module-content #' + id) || document.getElementById(id);
+        document.querySelectorAll('#' + id).forEach(function(modal) {
+            if (modal !== current) {
+                try { bootstrap.Modal.getInstance(modal)?.dispose(); } catch (e) { }
+                modal.remove();
+            }
+        });
+    });
+
     // Global state pointers
     var slotModalInstance = null;
     var copyModalInstance = null;
     var currentActiveClass = '';
     var contextSlotId = null;
+    var contextSlotData = null;
 
     function escapeHtml(value) {
         return String(value ?? '')
@@ -37,10 +54,20 @@
 
     // View Switching
     window.switchView = function(mode) {
+        const cfg = window.TIMETABLE_CONFIG || {};
+        const params = new URLSearchParams({
+            view: mode,
+            class: cfg.selectedClass || '',
+            section: cfg.selectedSection || '',
+            technology: cfg.selectedTechnology || 0,
+            teacher: cfg.selectedTeacher || 0,
+            day: cfg.availabilityDay || ''
+        });
+        const target = 'timetables.php?' + params.toString();
         if (typeof loadModule === 'function') {
-            loadModule('timetables.php?view=' + mode);
+            loadModule(target);
         } else {
-            window.location.href = 'timetables.php?view=' + mode;
+            window.location.href = target;
         }
     };
 
@@ -51,7 +78,8 @@
         let cls = urlParams.get('class') || window.TIMETABLE_CONFIG?.selectedClass || '';
         let teacher = urlParams.get('teacher') || window.TIMETABLE_CONFIG?.selectedTeacher || '';
         let day = urlParams.get('day') || window.TIMETABLE_CONFIG?.availabilityDay || '';
-        let section = urlParams.get('section') || window.TIMETABLE_CONFIG?.selectedSection || '';
+        const sectionParam = urlParams.get('section');
+        let section = sectionParam !== null ? sectionParam : (window.TIMETABLE_CONFIG?.selectedSection || '');
         let technology = urlParams.get('technology') || window.TIMETABLE_CONFIG?.selectedTechnology || '0';
 
         const params = new URLSearchParams({
@@ -86,6 +114,41 @@
             window.location.href = targetUrl;
         }
     };
+
+    function fitSelectsToContent() {
+        const selects = document.querySelectorAll('.school-select');
+        if (!selects.length) return;
+
+        let ruler = document.getElementById('tt-select-ruler');
+        if (!ruler) {
+            ruler = document.createElement('span');
+            ruler.id = 'tt-select-ruler';
+            ruler.style.visibility = 'hidden';
+            ruler.style.position = 'absolute';
+            ruler.style.whiteSpace = 'nowrap';
+            ruler.style.pointerEvents = 'none';
+            ruler.style.top = '-9999px';
+            ruler.style.left = '-9999px';
+            document.body.appendChild(ruler);
+        }
+
+        selects.forEach(select => {
+            const text = select.options[select.selectedIndex]?.text || select.value || '';
+            const style = window.getComputedStyle(select);
+            ruler.style.fontSize = style.fontSize || '13px';
+            ruler.style.fontWeight = style.fontWeight || '600';
+            ruler.style.fontFamily = style.fontFamily || 'inherit';
+            ruler.style.letterSpacing = style.letterSpacing || 'normal';
+            ruler.textContent = text;
+
+            const textWidth = ruler.offsetWidth;
+            const minW = select.name === 'class' ? 82 : (select.name === 'section' ? 118 : 90);
+            const maxW = select.name === 'class' ? 180 : (select.name === 'section' ? 140 : 220);
+            const optimalWidth = Math.max(minW, Math.min(maxW, textWidth + 50));
+            select.style.width = optimalWidth + 'px';
+        });
+    }
+    window.fitTimetableSelects = fitSelectsToContent;
 
     // Modals Handling
     function getSlotModal() {
@@ -135,7 +198,66 @@
         getSlotModal()?.show();
     };
 
+    function getCurrentFilterValue(name, fallback) {
+        return document.querySelector(`.js-tt-filter[name="${name}"]`)?.value || fallback || '';
+    }
+
+    function syncTechnologySelectFromToolbar(targetSelect, toolbarSelect, currentTechnology, currentLabel) {
+        if (!targetSelect) return;
+        if (toolbarSelect && toolbarSelect.options.length > 0) {
+            targetSelect.innerHTML = '';
+            Array.from(toolbarSelect.options).forEach(option => {
+                targetSelect.add(new Option(option.textContent.trim(), option.value));
+            });
+        } else if (currentTechnology && !Array.from(targetSelect.options).some(option => option.value === String(currentTechnology))) {
+            targetSelect.add(new Option(currentLabel || currentTechnology, currentTechnology));
+        }
+        targetSelect.value = currentTechnology;
+    }
+
+    function syncCopyFormWithCurrentFilters() {
+        const form = document.getElementById('copyForm');
+        if (!form) return;
+
+        const currentClass = getCurrentFilterValue('class', window.TIMETABLE_CONFIG?.selectedClass || '');
+        const currentSection = getCurrentFilterValue('section', window.TIMETABLE_CONFIG?.selectedSection || '');
+        const techFilter = document.querySelector('.js-tt-filter[name="technology"]');
+        const currentTechnology = getCurrentFilterValue('technology', window.TIMETABLE_CONFIG?.selectedTechnology || '0');
+        const techLabel = techFilter?.selectedOptions[0]?.textContent.trim() || '';
+
+        const fromClass = form.querySelector('[name="from_class"]');
+        const fromSection = form.querySelector('[name="from_section"]');
+        const fromTechnology = form.querySelector('[name="from_technology_id"]');
+        const toClass = form.querySelector('[name="to_class"]');
+        const toTechnology = form.querySelector('[name="to_technology_id"]');
+        const sourceText = document.getElementById('copyTimetableSourceText');
+        const emptyNotice = document.getElementById('copySourceEmptyNotice');
+        const submitBtn = form.querySelector('.js-submit-copy');
+
+        if (fromClass) fromClass.value = currentClass;
+        if (fromSection) fromSection.value = currentSection;
+        if (fromTechnology) fromTechnology.value = currentTechnology;
+        if (toClass && currentClass) toClass.value = currentClass;
+        syncTechnologySelectFromToolbar(toTechnology, techFilter, currentTechnology, techLabel);
+        form.dataset.sourceTechnology = currentTechnology;
+        if (sourceText) {
+            const sectionLabel = currentSection ? ` (Section ${escapeHtml(currentSection)})` : '';
+            const techSuffix = techLabel ? ` - ${escapeHtml(techLabel)}` : '';
+            sourceText.innerHTML = `Copy <b>${escapeHtml(currentClass)}${sectionLabel}${techSuffix}</b> schedule between academic sessions:`;
+        }
+
+        const hasVisibleSourceSlots = document.querySelectorAll('.tt-card').length > 0;
+        emptyNotice?.classList.toggle('d-none', hasVisibleSourceSlots);
+        if (submitBtn) {
+            submitBtn.disabled = !hasVisibleSourceSlots;
+            submitBtn.title = hasVisibleSourceSlots ? '' : 'No source slots available to copy.';
+        }
+
+        updateTargetSections();
+    }
+
     window.openCopyModal = function() {
+        syncCopyFormWithCurrentFilters();
         getCopyModal()?.show();
     };
 
@@ -155,7 +277,8 @@
         
         let classFound = false;
         optgroups.forEach(group => {
-            const classMatches = group.label.toLowerCase().includes(className.toLowerCase());
+            const groupClass = group.label.replace(/^Class\s+/i, '').trim().toLowerCase();
+            const classMatches = groupClass === className.trim().toLowerCase();
             if (classMatches) {
                 group.style.display = 'block';
                 classFound = true;
@@ -203,6 +326,11 @@
                 }
             });
         }
+
+        const selectedOption = subSelect.selectedOptions[0];
+        if (selectedOption && selectedOption.disabled) {
+            subSelect.value = '';
+        }
     }
 
     function updateDuration() {
@@ -219,7 +347,7 @@
         const form = document.getElementById('slotForm');
         if (!form) return;
         const fd = new FormData(form);
-        fd.append('action', 'check_conflicts');
+        fd.set('action', 'check_conflicts');
         
         fetch('timetables.php?ajax=1', { method: 'POST', body: fd })
         .then(r => r.json())
@@ -298,9 +426,12 @@
         getSlotModal()?.show();
     }
 
-    function updateTargetSections(className) {
+    function updateTargetSections() {
         var secInp = document.getElementById('toSectionInp');
         if (!secInp) return;
+        var form = document.getElementById('copyForm');
+        var className = form?.querySelector('[name="to_class"]')?.value || '';
+        var sessionId = form?.querySelector('[name="to_session_id"]')?.value || '';
         secInp.innerHTML = '<option value="">Loading...</option>';
         
         if (!className) {
@@ -318,7 +449,8 @@
                 .replace(/'/g, '&#039;');
         };
 
-        fetch('timetables.php?ajax=1&action=get_sections&class_name=' + encodeURIComponent(className))
+        const technologyId = form?.querySelector('[name="to_technology_id"]')?.value || window.TIMETABLE_CONFIG?.selectedTechnology || 0;
+        fetch('timetables.php?ajax=1&action=get_sections&class_name=' + encodeURIComponent(className) + '&technology_id=' + encodeURIComponent(technologyId) + '&session_id=' + encodeURIComponent(sessionId))
         .then(r => r.json())
         .then(d => {
             var html = '';
@@ -404,6 +536,10 @@
     function submitCopy() {
         var form = document.getElementById('copyForm');
         if (!form) return;
+        if (form.querySelector('.js-submit-copy')?.disabled) return;
+        if (form.dataset.copying === '1') return;
+        syncCopyFormWithCurrentFilters();
+        form.dataset.copying = '1';
         var btn = form.querySelector('button.js-submit-copy');
         if (btn) {
             btn.disabled = true;
@@ -417,6 +553,7 @@
                 btn.disabled = false;
                 btn.innerHTML = 'Confirm Copy';
             }
+            form.dataset.copying = '0';
             if (d.status === 'success' || d.status === 'warning') { 
                 if (typeof showToast === 'function') showToast(d.message, d.status); 
                 getCopyModal()?.hide(); 
@@ -430,6 +567,7 @@
                 btn.disabled = false;
                 btn.innerHTML = 'Confirm Copy';
             }
+            form.dataset.copying = '0';
             if (typeof showToast === 'function') showToast("Server Error", 'error');
         });
     }
@@ -477,32 +615,16 @@
     }
 
     function handleContextCopy() {
-        if (!contextSlotId) return;
+        if (!contextSlotId || !contextSlotData) return;
         closeContextMenu();
-        
-        const fd = new FormData();
-        fd.append('action', 'duplicate_slot');
-        fd.append('id', contextSlotId);
-        fd.append('csrf_token', window.TIMETABLE_CONFIG?.csrfToken || '');
-
-        const loader = document.getElementById('timetable-loading');
-        if (loader) loader.style.display = 'flex';
-        
-        fetch('timetables.php?ajax=1', { method: 'POST', body: fd })
-        .then(r => r.json())
-        .then(d => {
-            if (loader) loader.style.display = 'none';
-            if (d.status === 'success') {
-                if (typeof showToast === 'function') showToast(d.message, 'success');
-                refreshCurrentView();
-            } else {
-                if (typeof showToast === 'function') showToast(d.message, 'error');
-            }
-        })
-        .catch(e => {
-            if (loader) loader.style.display = 'none';
-            if (typeof showToast === 'function') showToast('Network error', 'error');
-        });
+        editSlot({ ...contextSlotData, id: 0 });
+        document.getElementById('slotId').value = 0;
+        document.getElementById('modalTitle').innerText = 'Copy Slot';
+        const delBtn = document.getElementById('delBtn');
+        if (delBtn) delBtn.style.display = 'none';
+        const repeatContainer = document.getElementById('repeatContainer');
+        if (repeatContainer) repeatContainer.style.display = 'block';
+        checkConflicts();
     }
 
     // Event Delegation
@@ -517,7 +639,8 @@
             const urlParams = new URLSearchParams(window.location.search);
             let view = urlParams.get('view') || window.TIMETABLE_CONFIG?.viewMode || 'class';
             let cls = urlParams.get('class') || window.TIMETABLE_CONFIG?.selectedClass || '';
-            let sec = urlParams.get('section') || window.TIMETABLE_CONFIG?.selectedSection || '';
+            const sectionParam = urlParams.get('section');
+            let sec = sectionParam !== null ? sectionParam : (window.TIMETABLE_CONFIG?.selectedSection || '');
             let tech = urlParams.get('technology') || window.TIMETABLE_CONFIG?.selectedTechnology || '0';
             let teacher = urlParams.get('teacher') || window.TIMETABLE_CONFIG?.selectedTeacher || '0';
 
@@ -531,6 +654,7 @@
                 if (parseInt(tech, 10) > 0) printFields.technology = tech;
             } else if (view === 'teacher') {
                 if (parseInt(teacher, 10) > 0) printFields.teacher = teacher;
+                if (parseInt(tech, 10) > 0) printFields.technology = tech;
             }
 
             let basePath = window.location.pathname;
@@ -601,9 +725,19 @@
         if (e.target.closest('.js-submit-copy')) {
             submitCopy();
         }
-    });
+    }, { signal: timetableEventController.signal });
 
     document.addEventListener('change', function(e) {
+        if (e.target.matches('#subjectInp')) {
+            const slotId = Number(document.getElementById('slotId')?.value || 0);
+            const staffInput = document.getElementById('staffInp');
+            if (slotId === 0 && staffInput) {
+                staffInput.value = e.target.selectedOptions[0]?.dataset.teacher || '0';
+            }
+            checkConflicts();
+            return;
+        }
+
         const filter = e.target.closest('.js-tt-filter');
         if (filter) {
             window.loadTimetableFilter(filter.dataset.filter, filter.value);
@@ -633,9 +767,9 @@
 
         const sectionTarget = e.target.closest('.js-update-target-sections');
         if (sectionTarget) {
-            updateTargetSections(sectionTarget.value);
+            updateTargetSections();
         }
-    });
+    }, { signal: timetableEventController.signal });
 
     // Drag and Drop Initialization
     function initSortable() {
@@ -675,6 +809,11 @@
                 card.addEventListener('contextmenu', function(e) {
                     e.preventDefault();
                     contextSlotId = this.getAttribute('data-id');
+                    try {
+                        contextSlotData = JSON.parse(this.getAttribute('data-json') || 'null');
+                    } catch (error) {
+                        contextSlotData = null;
+                    }
                     const menu = document.getElementById('tt-context-menu');
                     if (!menu) return;
                     menu.style.display = 'block';
@@ -688,7 +827,7 @@
                     menu.style.top = top + 'px';
                     
                     setTimeout(() => {
-                        document.addEventListener('click', closeContextMenu);
+                        document.addEventListener('click', closeContextMenu, { signal: timetableEventController.signal });
                     }, 10);
                 });
             });
@@ -772,10 +911,15 @@
         initContextMenu();
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initSortable);
-    } else {
+    function initTimetableModule() {
         initSortable();
+        fitSelectsToContent();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initTimetableModule, { signal: timetableEventController.signal });
+    } else {
+        initTimetableModule();
     }
 
 })();

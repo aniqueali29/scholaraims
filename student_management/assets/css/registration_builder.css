@@ -42,13 +42,6 @@
     flex-shrink: 0;
 }
 
-.head-header { 
-    font-size: 1.35rem; 
-    font-weight: 700; 
-    color: #0f172a; 
-    letter-spacing: -0.02em; 
-    margin: 0; 
-}
 
 .builder-subtitle { 
     color: #64748b; 

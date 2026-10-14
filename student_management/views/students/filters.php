@@ -3,35 +3,48 @@
  * Student Filters & Action Bar View Partial
  * Part of the ScholarAIMS ERP Modularization Architecture
  */
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
 
-<!-- Floating Add Button -->
-<button class="floating-add-btn" type="button" data-bs-toggle="collapse" data-bs-target="#addStudentCollapse" aria-expanded="false" title="Add New Student">
-    <i class="fas fa-plus"></i>
-</button>
+<div class="sa-module-page students-page-wrap">
 
-<div class="students-page-wrap">
-    
-    <!-- Header & Stats -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center mb-4 gap-3">
-        <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-                <i class="fas fa-users text-primary page-title-icon"></i>
-                Students
-            </h2>
-            <p class="text-secondary mb-0">
-                Manage your institution's student records 
-            </p>
+    <?php ob_start(); ?>
+        <div class="btn-group student-layout-toggle shadow-sm" role="group" aria-label="Student layout">
+            <button type="button" class="btn btn-outline-primary js-student-layout-toggle active" data-layout="card" aria-pressed="true" title="Card view">
+                <i class="fas fa-border-all"></i><span class="d-none d-xl-inline ms-2">Cards</span>
+            </button>
+            <button type="button" class="btn btn-outline-primary js-student-layout-toggle" data-layout="list" aria-pressed="false" title="Table view">
+                <i class="fas fa-list"></i><span class="d-none d-xl-inline ms-2">Table</span>
+            </button>
         </div>
-        <div class="d-flex flex-wrap flex-md-nowrap gap-2 w-100 w-md-auto align-items-center justify-content-md-end ms-md-auto">
-            <button type="button" id="exportBtn" class="btn btn-outline-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" style="min-width: 120px;">
+        <?php if (!empty($can_access_admission_form)): ?>
+        <a href="admission-form-vouchers" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm js-btn-load-module" data-module="admission_form_vouchers.php" style="min-width: 150px;">
+            <i class="fas fa-clipboard-list me-2"></i>Admission Intake
+        </a>
+        <?php endif; ?>
+        <div class="dropdown">
+            <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
                 <i class="fas fa-file-export me-2"></i>Export
             </button>
-            <button type="button" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm" data-bs-toggle="modal" data-bs-target="#importModal" style="min-width: 120px;">
-                <i class="fas fa-file-import me-2"></i>Import
-            </button>
+            <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
+                <li><button type="button" class="dropdown-item py-2" data-students-action="export" data-format="pdf">
+                    <i class="fas fa-file-pdf me-2 text-danger"></i>Raw Records (PDF)
+                </button></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><button type="button" class="dropdown-item py-2" data-students-action="export" data-format="csv">
+                    <i class="fas fa-file-csv me-2 text-success"></i>Raw Records (CSV)
+                </button></li>
+            </ul>
         </div>
-    </div>
+    <?php
+    $studentsHeaderActions = ob_get_clean();
+    renderPageHeader([
+        'icon' => 'fas fa-users',
+        'title' => 'Students',
+        'subtitle' => "Manage your institution's student records",
+        'actions' => $studentsHeaderActions,
+    ]);
+    ?>
 
     <?php if ($is_suspended): ?>
         <div class="alert alert-danger shadow-sm border-0 rounded-3" role="alert">
@@ -45,143 +58,43 @@
         </div>
     <?php endif; ?>
 
-    <!-- Collapsible Add Form -->
-    <div class="collapse mb-4" id="addStudentCollapse">
-        <div class="glass-panel border-primary border-opacity-25">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="text-primary fw-bold"><i class="fas fa-user-plus me-2"></i>New Registration</h5>
-                <button type="button" class="btn-close" data-bs-toggle="collapse" data-bs-target="#addStudentCollapse"></button>
-            </div>
-            <form method="POST" id="addStudentForm" enctype="multipart/form-data">
-                <input type="hidden" name="action" value="add_student">
-                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-                <div class="row g-3">
-                    <div class="col-12 col-md-4 d-flex align-items-center mb-3">
-                        <div class="position-relative me-3">
-                            <img id="add_img_preview" src="assets/img/student_default.png" class="rounded-circle border shadow-sm student-photo-preview">
-                            <label for="add_image_input" class="btn btn-xs btn-primary position-absolute bottom-0 end-0 rounded-circle p-1 student-photo-btn">
-                                <i class="fas fa-camera"></i>
-                            </label>
-                        </div>
-                        <div class="flex-grow-1">
-                            <label class="form-label small text-muted fw-bold">Student Photograph</label>
-                            <input type="file" name="student_image" id="add_image_input" class="form-control form-control-sm rounded-pill" accept="image/*">
-                            <div class="form-text x-small">Professional JPG/PNG up to 2MB</div>
-                        </div>
-                    </div>
-
-                    <div class="col-12 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Registration / Roll No</label>
-                        <input type="text" class="form-control rounded-pill" name="roll_no" required placeholder="e.g. 202604">
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Student Full Name</label>
-                        <input type="text" class="form-control rounded-pill" name="name" required placeholder="John Doe">
-                    </div>
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Father Name</label>
-                        <input type="text" class="form-control rounded-pill" name="father_name">
-                    </div>
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Class</label>
-                        <input type="text" class="form-control rounded-pill" name="class_name" placeholder="e.g. 10th" list="classList">
-                        <datalist id="classList">
-                            <?php foreach ($classes as $c) echo "<option value='" . htmlspecialchars($c) . "'>"; ?>
-                        </datalist>
-                    </div>
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Section</label>
-                        <input type="text" class="form-control rounded-pill" name="section" placeholder="e.g. A" list="sectionList">
-                        <datalist id="sectionList">
-                            <?php foreach ($sections as $s) echo "<option value='" . htmlspecialchars($s) . "'>"; ?>
-                        </datalist>
-                    </div>
-                    <div class="col-12 col-sm-6 col-md-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
-                        <label class="form-label small text-muted fw-bold">Department</label>
-                        <select class="form-select rounded-pill" name="department_id" id="add_department_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
-                            <option value="">-- Select Department --</option>
-                            <?php foreach ($all_departments as $dept): ?>
-                                <option value="<?php echo (int)$dept['id']; ?>" <?php if ($is_restricted_role && isset($_SESSION['department_id']) && (int)$_SESSION['department_id'] === (int)$dept['id']) echo 'selected'; ?>><?php echo htmlspecialchars($dept['name']); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-12 col-sm-6 col-md-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>">
-                        <label class="form-label small text-muted fw-bold">Technology / Program</label>
-                        <select class="form-select rounded-pill" name="technology_id" id="add_technology_id" <?php if ($is_restricted_role) echo 'disabled'; ?>>
-                            <option value="">-- Select Technology --</option>
-                            <?php foreach ($all_technologies as $tech): ?>
-                                <option value="<?php echo $tech['id']; ?>" data-dept="<?php echo $tech['dept_id']; ?>" <?php if ($is_restricted_role && $user_tech_id == $tech['id']) echo 'selected'; ?>><?php echo htmlspecialchars($tech['tech_name']); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <?php if ($is_restricted_role): ?>
-                        <input type="hidden" name="department_id" value="<?php echo htmlspecialchars($_SESSION['department_id'] ?? ''); ?>">
-                        <input type="hidden" name="technology_id" value="<?php echo htmlspecialchars($user_tech_id); ?>">
-                    <?php endif; ?>
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Assigned Fee Plan</label>
-                        <select class="form-select rounded-pill border-primary" name="fee_plan_id">
-                            <option value="">-- No Plan Assigned --</option>
-                            <?php foreach ($all_fee_plans as $plan): ?>
-                                <option value="<?php echo $plan['id']; ?>"><?php echo htmlspecialchars($plan['name']); ?> (<?php echo ucfirst($plan['plan_type']); ?>)</option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Email</label>
-                        <input type="email" class="form-control rounded-pill" name="email">
-                    </div>
-                    <div class="col-12 col-sm-6 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Student Phone</label>
-                        <input type="tel" class="form-control rounded-pill phone-input" name="phone" id="add_phone">
-                    </div>
-                    <div class="col-12 col-sm-6 col-md-4">
-                        <label class="form-label small text-muted fw-bold">Parent Phone</label>
-                        <input type="tel" class="form-control rounded-pill phone-input" name="parent_phone" id="add_parent_phone" placeholder="Twilio Alert Number">
-                    </div>
-                    
-                    <div class="col-12 col-sm-4 col-md-2">
-                         <label class="form-label small text-muted fw-bold">Gender</label>
-                         <select class="form-select rounded-pill" name="gender">
-                             <option value="">Select...</option>
-                             <option value="Male">Male</option>
-                             <option value="Female">Female</option>
-                             <option value="Other">Other</option>
-                         </select>
-                    </div>
-                    <div class="col-12 col-sm-4 col-md-3">
-                         <label class="form-label small text-muted fw-bold">Date of Birth</label>
-                         <input type="date" class="form-control rounded-pill" name="dob">
-                    </div>
-                    <div class="col-12 col-sm-4 col-md-3">
-                         <label class="form-label small text-muted fw-bold">CNIC / ID Card</label>
-                         <input type="text" class="form-control rounded-pill" name="cnic" placeholder="00000-0000000-0">
-                    </div>
-                    <div class="col-12 col-md-4">
-                         <label class="form-label small text-muted fw-bold">Residential Address</label>
-                         <input type="text" class="form-control rounded-pill" name="address" placeholder="Main St, City...">
-                    </div>
-
-                    <div class="col-12 col-sm-6 col-md-3">
-                        <label class="form-label small text-muted fw-bold">Enrollment Date</label>
-                        <input type="date" class="form-control rounded-pill" name="enrollment_date" value="<?php echo date('Y-m-d'); ?>">
-                    </div>
-                    <div class="col-12 mt-4 d-flex justify-content-end">
-                        <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm w-100 w-sm-auto">
-                            <i class="fas fa-save me-2"></i>Save Student
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
+    <?php if (($students_context ?? 'academic') === 'admission'): ?>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 admission-queue-filters" aria-label="Admission work queues">
+        <?php
+        $queueOptions = [
+            'awaiting_payment' => ['Awaiting Payments', 'fa-receipt'],
+            'details_missing' => ['Details Missing', 'fa-clipboard-list'],
+            'ready' => ['Ready to Confirm', 'fa-check-circle'],
+            'confirmed' => ['Confirmed', 'fa-user-check'],
+        ];
+        foreach ($queueOptions as $queueKey => [$queueLabel, $queueIcon]):
+            $queueActive = ($admission_queue_filter ?? '') === $queueKey;
+        ?>
+        <button type="button"
+            class="btn btn-sm <?php echo $queueActive ? 'btn-primary' : 'btn-outline-secondary'; ?> rounded-pill px-3 js-admission-queue-filter"
+            data-admission-queue="<?php echo htmlspecialchars($queueKey, ENT_QUOTES, 'UTF-8'); ?>"
+            aria-pressed="<?php echo $queueActive ? 'true' : 'false'; ?>">
+            <i class="fas <?php echo htmlspecialchars($queueIcon, ENT_QUOTES, 'UTF-8'); ?> me-1"></i>
+            <?php echo htmlspecialchars($queueLabel, ENT_QUOTES, 'UTF-8'); ?>
+            <span class="badge <?php echo $queueActive ? 'bg-white text-primary' : 'bg-secondary-subtle text-secondary'; ?> ms-1"><?php echo (int)($admission_queue_counts[$queueKey] ?? 0); ?></span>
+        </button>
+        <?php endforeach; ?>
+        <?php if (($admission_queue_filter ?? '') !== ''): ?>
+        <button type="button" class="btn btn-sm btn-link text-secondary js-admission-queue-filter" data-admission-queue="" title="Clear admission queue filter">
+            <i class="fas fa-times"></i><span class="visually-hidden">Clear queue filter</span>
+        </button>
+        <?php endif; ?>
     </div>
+    <?php endif; ?>
 
     <!-- Student Filter Toolbar (One Row Responsive) -->
-    <form id="bulkForm" method="POST">
+    <form id="bulkForm" method="POST" action="students.php" data-ajax-self="1">
     <div class="student-filter-bar mb-4">
+        <input type="hidden" id="studentsContext" value="<?php echo htmlspecialchars($students_context ?? 'academic', ENT_QUOTES, 'UTF-8'); ?>">
+        <input type="hidden" id="admissionQueueFilter" value="<?php echo htmlspecialchars($admission_queue_filter ?? '', ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="action" value="bulk_delete">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
-        
+
         <div class="student-filter-bar-inner">
             <!-- Select All Checkbox -->
             <div class="select-all-wrap">
@@ -195,7 +108,7 @@
 
             <!-- Filters Group -->
             <div class="filters-group">
-                <select id="classFilter" class="filter-select">
+                <select id="classFilter" class="filter-select" aria-label="Filter by class">
                     <option value="">All Classes</option>
                     <?php foreach ($classes as $class): ?>
                         <option value="<?php echo htmlspecialchars($class); ?>" <?php echo $class_filter === $class ? 'selected' : ''; ?>>
@@ -204,7 +117,7 @@
                     <?php endforeach; ?>
                 </select>
 
-                <select id="sectionFilter" class="filter-select">
+                <select id="sectionFilter" class="filter-select" aria-label="Filter by section">
                     <option value="">All Sections</option>
                     <?php foreach ($sections as $section): ?>
                         <option value="<?php echo htmlspecialchars($section); ?>" <?php echo $section_filter === $section ? 'selected' : ''; ?>>
@@ -213,15 +126,47 @@
                     <?php endforeach; ?>
                 </select>
 
-                <select id="statusFilter" class="filter-select">
+                <select id="statusFilter" class="filter-select" aria-label="Filter by student status">
                     <option value="active" <?php echo $status_filter === 'active' ? 'selected' : ''; ?>>Active</option>
+                    <?php if (($students_context ?? 'academic') === 'admission'): ?>
+                    <option value="pending_payment" <?php echo $status_filter === 'pending_payment' ? 'selected' : ''; ?>>Pending Payment</option>
+                    <option value="pending_confirmation" <?php echo $status_filter === 'pending_confirmation' ? 'selected' : ''; ?>>Pending Confirmation</option>
+                    <?php endif; ?>
                     <option value="suspended" <?php echo $status_filter === 'suspended' ? 'selected' : ''; ?>>Suspended</option>
                     <option value="graduated" <?php echo $status_filter === 'graduated' ? 'selected' : ''; ?>>Graduated</option>
                     <option value="all" <?php echo $status_filter === 'all' ? 'selected' : ''; ?>>All Students</option>
                 </select>
 
+                <select id="sessionFilter" class="filter-select" aria-label="Filter by session">
+                    <option value="all" <?php echo (int)($session_filter ?? 0) === -1 ? 'selected' : ''; ?>>All Sessions</option>
+                    <?php foreach ($sessions as $session): ?>
+                        <?php
+                            $sessionId = (int)($session['id'] ?? 0);
+                            $sessionName = $session['session_name'] ?? $session['name'] ?? '';
+                        ?>
+                        <option value="<?php echo $sessionId; ?>" <?php echo (int)($session_filter ?? 0) === $sessionId ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($sessionName, ENT_QUOTES, 'UTF-8'); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+
+                <select id="concessionFilter" class="filter-select" aria-label="Filter by concession type">
+                    <option value="all" <?php echo ($concession_filter ?? 'all') === 'all' ? 'selected' : ''; ?>>All Concessions</option>
+                    <option value="any" <?php echo ($concession_filter ?? '') === 'any' ? 'selected' : ''; ?>>Concessions Only (Any)</option>
+                    <option value="Half" <?php echo ($concession_filter ?? '') === 'Half' ? 'selected' : ''; ?>>Half Freeship</option>
+                    <option value="Quarter" <?php echo ($concession_filter ?? '') === 'Quarter' ? 'selected' : ''; ?>>Quarter Freeship</option>
+                    <option value="Full" <?php echo ($concession_filter ?? '') === 'Full' ? 'selected' : ''; ?>>Full Freeship</option>
+                    <option value="None" <?php echo ($concession_filter ?? '') === 'None' ? 'selected' : ''; ?>>No Concession</option>
+                </select>
+
+                <select id="academicRecordFilter" class="filter-select" aria-label="Filter by previous academic record">
+                    <option value="all" <?php echo ($academic_record_filter ?? 'all') === 'all' ? 'selected' : ''; ?>>All Academic Records</option>
+                    <option value="complete" <?php echo ($academic_record_filter ?? '') === 'complete' ? 'selected' : ''; ?>>Record Complete</option>
+                    <option value="pending" <?php echo ($academic_record_filter ?? '') === 'pending' ? 'selected' : ''; ?>>Record Pending</option>
+                </select>
+
                 <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-                <select id="techFilter" class="filter-select">
+                <select id="techFilter" class="filter-select" aria-label="Filter by technology">
                     <option value="">All Techs</option>
                     <?php foreach ($all_technologies as $tech): ?>
                         <?php if (!$is_restricted_role || in_array($tech['id'], $user_tech_ids)): ?>
@@ -233,19 +178,20 @@
                 </select>
                 <?php endif; ?>
 
-                <select id="studentLimitFilter" class="filter-select">
+                <select id="studentLimitFilter" class="filter-select" aria-label="Students per page">
                     <option value="12" <?php echo $students_limit === 12 ? 'selected' : ''; ?>>12 / page</option>
                     <option value="24" <?php echo $students_limit === 24 ? 'selected' : ''; ?>>24 / page</option>
                     <option value="48" <?php echo $students_limit === 48 ? 'selected' : ''; ?>>48 / page</option>
                     <option value="96" <?php echo $students_limit === 96 ? 'selected' : ''; ?>>96 / page</option>
+                    <option value="all" <?php echo $students_limit === 'all' ? 'selected' : ''; ?>>All</option>
                 </select>
             </div>
 
             <!-- Search (Single Row Right) -->
-            <div class="search-wrap ms-auto">
+            <div class="search-wrap">
                 <div class="search-box position-relative d-inline-flex align-items-center">
                     <i class="fas fa-search search-icon"></i>
-                    <input type="text" id="liveSearch" class="search-input search-input-clearable" placeholder="Search name or roll no..." value="<?php echo htmlspecialchars($search_roll, ENT_QUOTES, 'UTF-8'); ?>">
+                    <input type="text" id="liveSearch" class="search-input search-input-clearable" aria-label="Search students" placeholder="Search name or roll no..." value="<?php echo htmlspecialchars($search_roll, ENT_QUOTES, 'UTF-8'); ?>">
                 </div>
             </div>
         </div>

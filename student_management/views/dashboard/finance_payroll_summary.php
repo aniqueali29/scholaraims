@@ -7,7 +7,7 @@ $payroll  = $pe['payroll'] ?? ['pending' => 0, 'paid' => 0, 'voided' => 0, 'tota
 $mtd_exp  = floatval($pe['mtd_expenses'] ?? 0);
 $exp_cnt  = intval($pe['mtd_expense_count'] ?? 0);
 $currency = htmlspecialchars($metrics['currency'] ?? 'Rs.');
-$cur_month = date('F Y');
+$cur_month = formatDisplayMonth('now');
 ?>
 <div class="db-card finance-payroll-card d-flex flex-column h-100" style="margin-bottom:0;">
     <div class="db-card-header">

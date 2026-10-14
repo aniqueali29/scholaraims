@@ -6,6 +6,7 @@
 
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
@@ -13,12 +14,10 @@ require_once('../includes/AttendanceService.php');
 
 $token = $_GET['token'] ?? '';
 
-if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'student') {
-    if (preg_match('/^[a-f0-9]{32,64}$/', $token)) {
-        header("Location: ../auth/login.php?redirect=" . urlencode($_SERVER['REQUEST_URI']));
-    } else {
-        header("Location: ../auth/login.php");
-    }
+requireLogin(preg_match('/^[a-f0-9]{32,64}$/', $token) ? ($_SERVER['REQUEST_URI'] ?? null) : null);
+
+if ($_SESSION['role'] !== 'student') {
+    header("Location: ../auth/login.php");
     exit;
 }
 
@@ -33,7 +32,7 @@ $institution_id = (int)$_SESSION['institution_id'];
 $res   = null;
 $error = '';
 
-$check = checkInstitutionApproval($conn);
+$check = checkInstitutionApproval($conn, $institution_id);
 if (!$check['approved']) {
     $error = $check['message'];
 } else {

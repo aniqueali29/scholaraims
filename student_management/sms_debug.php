@@ -21,14 +21,12 @@ require_once('../includes/SmsService.php');
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
-if (!isset($_SESSION['user_id'])) {
-    if ($isAjax) {
-        http_response_code(403);
-        exit(json_encode(['success' => false, 'message' => 'Access Denied: Please sign in again.']));
-    }
-    http_response_code(403);
-    die("Access Denied: Please sign in again.");
-}
+requireLogin(
+    $_SERVER['REQUEST_URI'] ?? null,
+    $isAjax,
+    ['success' => false, 'message' => 'Access Denied: Please sign in again.'],
+    'Access Denied: Please sign in again.'
+);
 
 $institution    = requireInstitutionApproval($conn, 'index.php');
 $institution_id = (int)$institution['id'];
@@ -66,6 +64,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         die('<div class="alert alert-danger">' . $msg . '</div>');
     }
 
+    if (strtolower((string)($_SESSION['role'] ?? '')) !== 'super_admin') {
+        if ($isAjax) {
+            smsDebugJson(['success' => false, 'message' => 'Installation-owner access is required for SMS queue administration.'], 403);
+        }
+        http_response_code(403);
+        die('<div class="alert alert-danger">Installation-owner access is required for SMS queue administration.</div>');
+    }
+
     $res = SmsService::executeDebugAction($conn, $institution_id, $_POST['action'], $_POST, $institution, $user_email);
 
     if ($isAjax) {
@@ -77,7 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // Fetch SMS Overview Data via Service Layer
 $page = max(1, (int)($_GET['p'] ?? $_GET['page'] ?? 1));
-$pageData = SmsService::getSmsDebugData($conn, $institution_id, $institution, $page);
+$perPage = (int)($_GET['per_page'] ?? 10);
+$pageData = SmsService::getSmsDebugData($conn, $institution_id, $institution, $page, $perPage);
 $pageData['csrf_token'] = $csrf_token;
 $pageData['isAjax'] = $isAjax;
 extract($pageData);

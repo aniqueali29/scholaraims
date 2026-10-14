@@ -118,20 +118,24 @@ function openSubmitModal(data) {
     new bootstrap.Modal(document.getElementById('submitAssignmentModal')).show();
 }
 
-// AJAX Submission Fix
+// AJAX Submission Fix & SPA Event Lifecycle
 (function(){
-    const submitForm = document.getElementById('submitHomeworkForm');
-    if (submitForm) {
-        submitForm.addEventListener('submit', function(e) {
+    if (typeof $ !== 'undefined') {
+        $(document).off('.studentHomework');
+
+        $(document).on('submit.studentHomework', '#submitHomeworkForm', function(e) {
             e.preventDefault();
-            const btn = this.querySelector('button[type="submit"]');
-            const originalText = btn.innerHTML;
+            const form = this;
+            const btn = form.querySelector('button[type="submit"]');
+            const originalText = btn ? btn.innerHTML : '';
             
             // UI Loading State
-            btn.disabled = true;
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting...';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting...';
+            }
 
-            const formData = new FormData(this);
+            const formData = new FormData(form);
             formData.append('action', 'submit_assignment');
 
             fetch('student_homework.php?ajax=1', {
@@ -154,33 +158,29 @@ function openSubmitModal(data) {
                 if (typeof showToast === 'function') showToast('Error: ' + err.message, 'danger');
             })
             .finally(() => {
-                btn.disabled = false;
-                btn.innerHTML = originalText;
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = originalText;
+                }
             });
         });
-    }
 
-    document.getElementById('fileInput')?.addEventListener('change', function() {
-        if (typeof updateFileLabel === 'function') updateFileLabel(this);
-    });
+        $(document).on('change.studentHomework', '#fileInput', function() {
+            if (typeof updateFileLabel === 'function') updateFileLabel(this);
+        });
 
-    document.addEventListener('click', function(e) {
-        const submitBtn = e.target.closest('.js-btn-open-submit[data-hw]');
-        if (submitBtn) {
+        $(document).on('click.studentHomework', '.js-btn-open-submit[data-hw]', function() {
             try {
-                const data = JSON.parse(submitBtn.dataset.hw);
+                const data = JSON.parse(this.dataset.hw);
                 if (typeof openSubmitModal === 'function') openSubmitModal(data);
             } catch (err) {}
-            return;
-        }
+        });
 
-        const viewBtn = e.target.closest('.js-btn-view-assignment[data-hw]');
-        if (viewBtn) {
+        $(document).on('click.studentHomework', '.js-btn-view-assignment[data-hw]', function() {
             try {
-                const data = JSON.parse(viewBtn.dataset.hw);
+                const data = JSON.parse(this.dataset.hw);
                 if (typeof viewAssignment === 'function') viewAssignment(data);
             } catch (err) {}
-            return;
-        }
-    });
+        });
+    }
 })();

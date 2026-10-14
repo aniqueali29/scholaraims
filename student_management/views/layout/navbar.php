@@ -18,12 +18,14 @@
             <div class="search-shortcut">CTRL + K</div>
           </div>
         </li>
-        <li class="nav-item">
-          <div class="premium-search-box messenger-header-btn js-open-compose-sms" title="Open Messenger">
-            <i class="ti ti-message-2-share"></i>
-            <span class="d-none d-md-inline">Messenger</span>
-          </div>
-        </li>
+        <?php if (checkPermission('announcements')): ?>
+          <li class="nav-item">
+            <div class="premium-search-box messenger-header-btn js-open-compose-sms" title="Open Messenger">
+              <i class="ti ti-message-2-share"></i>
+              <span class="d-none d-md-inline">Messenger</span>
+            </div>
+          </li>
+        <?php endif; ?>
         <li class="nav-item dropdown">
           <button type="button" class="nav-link nav-icon-hover p-1 border-0 bg-transparent" id="drop2" data-bs-toggle="dropdown" aria-expanded="false">
             <img src="<?php echo htmlspecialchars($profilePicView); ?>" alt="Profile" width="38" height="38"
@@ -59,7 +61,7 @@
                 <span>My Profile</span>
               </a>
 
-              <?php if (($_SESSION['role'] ?? '') === 'institution_admin' || checkPermission('institution_profile')): ?>
+              <?php if (($_SESSION['role'] ?? '') === 'super_admin' || checkPermission('institution_profile')): ?>
                 <a href="institution_profile.php" data-module="institution_profile.php"
                   class="profile-menu-item-clean dropdown-item">
                   <i class="ti ti-settings"></i>

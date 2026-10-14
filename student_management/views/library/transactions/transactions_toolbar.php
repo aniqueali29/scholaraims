@@ -1,29 +1,23 @@
 <?php
 /**
- * View Partial: Library Transactions Toolbar & Status Tabs
+ * View Partial: Library Transactions Toolbar & Status Filter
  */
 ?>
 <div class="card border-0 shadow-sm rounded-4 mb-4 lib-filter-card">
     <div class="card-body p-3 p-md-3.5">
         <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
             
-            <!-- Status Tabs -->
-            <div class="lib-category-pills">
-                <button type="button" class="lib-cat-pill <?= empty($active_status) ? 'active' : '' ?>" data-status="">
-                    <i class="ti ti-list"></i> All (<?= $total_records ?>)
-                </button>
-                <button type="button" class="lib-cat-pill <?= ($active_status === 'issued') ? 'active' : '' ?>" data-status="issued">
-                    <i class="ti ti-clock"></i> Active Loans
-                </button>
-                <button type="button" class="lib-cat-pill <?= ($active_status === 'overdue') ? 'active' : '' ?>" data-status="overdue">
-                    <i class="ti ti-alert-triangle text-danger"></i> Overdue
-                </button>
-                <button type="button" class="lib-cat-pill <?= ($active_status === 'returned') ? 'active' : '' ?>" data-status="returned">
-                    <i class="ti ti-circle-check text-success"></i> Returned
-                </button>
-                <button type="button" class="lib-cat-pill <?= ($active_status === 'lost') ? 'active' : '' ?>" data-status="lost">
-                    <i class="ti ti-ban text-danger"></i> Lost
-                </button>
+            <!-- Status Filter Dropdown -->
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="position-relative" style="min-width: 200px;">
+                    <select id="txStatusSelect" class="form-select rounded-pill lib-filter-select">
+                        <option value="" <?= empty($active_status) ? 'selected' : '' ?>>All Transactions (<?= (int)$total_records ?>)</option>
+                        <option value="issued" <?= ($active_status === 'issued') ? 'selected' : '' ?>>Active Loans</option>
+                        <option value="overdue" <?= ($active_status === 'overdue') ? 'selected' : '' ?>>Overdue</option>
+                        <option value="returned" <?= ($active_status === 'returned') ? 'selected' : '' ?>>Returned</option>
+                        <option value="lost" <?= ($active_status === 'lost') ? 'selected' : '' ?>>Lost</option>
+                    </select>
+                </div>
             </div>
 
             <!-- Search & Controls: Anchored to Right Side -->

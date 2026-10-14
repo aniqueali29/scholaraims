@@ -4,37 +4,13 @@
  */
 
 /* ==========================================================================
-   1. Base & Canvas Container
-   ========================================================================== */
-.finance-container {
-    background-color: #F4F6FA !important;
-    min-height: calc(100vh - 100px);
-    margin: -24px;
-    padding: 24px;
-}
-
-@media (max-width: 767.98px) {
-    .finance-container {
-        margin: 0px !important;
-        padding: 16px 8px !important;
-        border-radius: 16px;
-    }
-}
-
-.head-header {
-    font-weight: 800;
-    letter-spacing: -0.5px;
-    color: #1e293b;
-}
-
-/* ==========================================================================
-   2. Statistics & KPI Cards
+   1. Statistics & KPI Cards
    ========================================================================== */
 .stat-card,
 .fees-stat-card,
 .fees-view-wrapper .stat-card {
-    background: #ffffff !important; 
-    border-radius: 16px; 
+    background: #ffffff !important;
+    border-radius: 16px;
     padding: 24px;
     box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 2px 4px -1px rgba(0,0,0,0.03);
     border: 1px solid #eef2f7;
@@ -63,17 +39,20 @@
 
 .fees-stat-warning { color: #f59e0b; }
 .fees-page-icon { font-size: 1.8rem; }
-.fees-chart-box { height: 250px; width: 100%; }
+.fees-chart-box { height: 270px; width: 100%; }
+.btn-go-invoices { font-weight: 600; font-size: 0.9rem; }
+.trends-heading { font-size: 0.95rem; }
+.realtime-badge { background-color: #f0f9ff; color: #0284c7; font-size: 0.8rem; font-weight: 500; }
 
 /* ==========================================================================
    3. Tabs Navigation
    ========================================================================== */
-.nav-pills .nav-link.active { 
-    background-color: #4B49AC; 
+.nav-pills .nav-link.active {
+    background-color: #4B49AC;
 }
-.nav-pills .nav-link { 
-    color: #666; 
-    font-weight: 600; 
+.nav-pills .nav-link {
+    color: #666;
+    font-weight: 600;
 }
 
 /* ==========================================================================
@@ -116,12 +95,12 @@
 /* ==========================================================================
    5. Status Badges
    ========================================================================== */
-.inv-status { 
-    font-size: 0.8rem; 
-    padding: 4px 10px; 
-    border-radius: 20px; 
-    font-weight: 700; 
-    text-transform: uppercase; 
+.inv-status {
+    font-size: 0.8rem;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-weight: 700;
+    text-transform: uppercase;
 }
 .st-unpaid { background-color: #fee2e2; color: #ef4444; }
 .st-paid { background-color: #dcfce7; color: #16a34a; }
@@ -132,7 +111,7 @@
    ========================================================================== */
 .method-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
 }
 .method-card {
@@ -145,8 +124,11 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 8px;
     position: relative;
+    min-width: 0;
+    text-align: center;
 }
 .method-card:hover {
     border-color: #4B49AC;
@@ -166,6 +148,8 @@
     font-size: 0.85rem;
     font-weight: 700;
     color: #1e293b;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
 }
 .method-card.active i {
     color: #4B49AC;
@@ -179,6 +163,25 @@
     right: 8px;
     color: #4B49AC;
     font-size: 1rem;
+}
+
+#payModal .method-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+#payModal .method-card {
+    min-height: 96px;
+    padding: 14px 10px;
+    border-radius: 14px;
+}
+
+#payModal .method-card i {
+    font-size: 1.35rem;
+}
+
+#payModal .method-card span {
+    font-size: 0.82rem;
 }
 
 /* ==========================================================================
@@ -310,9 +313,9 @@
 .fees-plan-total-wrap { border-color: #f1f5f9 !important; }
 .fees-plan-total-label { letter-spacing: 0.5px; font-size: 0.65rem; }
 .fees-plan-total { font-size: 1.35rem; }
-.fees-plan-items { 
-    max-height: 190px; 
-    overflow-y: auto; 
+.fees-plan-items {
+    max-height: 190px;
+    overflow-y: auto;
     padding-right: 6px;
 }
 .fees-plan-items::-webkit-scrollbar {
@@ -368,8 +371,192 @@
 .fees-pay-prefix { border-radius: 12px 0 0 12px; }
 .fees-pay-input { border-radius: 0 12px 12px 0; }
 .fees-submit-wide { letter-spacing: 0.5px; }
-.fees-plan-editor-box { border-color: #eef2f7 !important; }
-.fees-plan-editor-head { background: #f8fafc; font-size: 0.68rem; letter-spacing: 0.5px; gap: 8px; }
+.fees-plan-editor-box {
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 14px !important;
+    overflow-x: auto !important;
+    background: #ffffff !important;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+.fees-plan-editor-box::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+.fees-plan-editor-box::-webkit-scrollbar-track {
+    background: #f8fafc;
+}
+.fees-plan-editor-box::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+.fees-plan-editor-box::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+.fees-plan-editor-head,
+.plan-item-row {
+    display: grid !important;
+    grid-template-columns: minmax(200px, 1.5fr) minmax(160px, 1.2fr) minmax(110px, 0.8fr) minmax(125px, 0.9fr) minmax(110px, 0.8fr) minmax(165px, 1.3fr) 65px 36px;
+    gap: 10px;
+    min-width: 985px;
+    align-items: center;
+}
+
+.fees-plan-editor-head {
+    background: #f8fafc !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.5px !important;
+    color: #475569 !important;
+    padding: 0.75rem 1rem !important;
+    text-transform: uppercase;
+}
+
+.plan-item-row {
+    padding: 0.55rem 1rem !important;
+    border-top: 1px solid #f1f5f9 !important;
+    background-color: #ffffff;
+    transition: background-color 0.15s ease;
+}
+
+.plan-item-row:hover {
+    background-color: #f8faff;
+}
+
+.plan-item-row .form-control,
+.plan-item-row .form-select {
+    width: 100%;
+    border: 1px solid #cbd5e1 !important;
+    background-color: #ffffff !important;
+    border-radius: 8px !important;
+    font-size: 0.82rem !important;
+    padding: 0.38rem 0.65rem !important;
+    color: #0f172a !important;
+    transition: all 0.15s ease !important;
+}
+
+.plan-item-row .form-control:focus,
+.plan-item-row .form-select:focus {
+    border-color: #0284c7 !important;
+    box-shadow: 0 0 0 2.5px rgba(2, 132, 199, 0.15) !important;
+    background-color: #ffffff !important;
+}
+
+.plan-item-row .form-check-input {
+    width: 1.15rem;
+    height: 1.15rem;
+    cursor: pointer;
+    border-color: #cbd5e1;
+}
+
+.plan-item-row .form-check-input:checked {
+    background-color: #0284c7;
+    border-color: #0284c7;
+}
+
+.plan-item-label-cell,
+.plan-item-head-cell,
+.plan-item-amount-cell,
+.plan-item-period-cell,
+.plan-item-installment-cell,
+.plan-item-notes-cell,
+.plan-item-required-cell,
+.plan-item-remove-cell {
+    min-width: 0;
+}
+
+.plan-item-required-cell,
+.plan-item-remove-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.plan-item-remove-btn {
+    width: 30px !important;
+    height: 30px !important;
+    min-width: 30px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 50% !important;
+    border: 1px solid #fee2e2 !important;
+    background-color: #fef2f2 !important;
+    color: #ef4444 !important;
+    transition: all 0.15s ease !important;
+    cursor: pointer;
+}
+
+.plan-item-remove-btn:hover {
+    background-color: #ef4444 !important;
+    color: #ffffff !important;
+    border-color: #ef4444 !important;
+    transform: scale(1.08);
+}
+
+.plan-item-remove-icon {
+    font-size: 0.75rem;
+}
+
+/* Fee Plan Modal Dialog Polish */
+#planModal .modal-dialog {
+    max-width: 1240px;
+    width: 95%;
+}
+
+#planModal .modal-content {
+    border-radius: 20px !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25) !important;
+}
+
+#planModal .modal-header {
+    background: #ffffff !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    padding: 1rem 1.5rem !important;
+}
+
+#planModal .modal-body {
+    padding: 1.5rem !important;
+    background: #ffffff !important;
+}
+
+#planModal .modal-footer {
+    background: #f8fafc !important;
+    border-top: 1px solid #e2e8f0 !important;
+    padding: 0.85rem 1.5rem !important;
+}
+
+#planModal .form-label {
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.5px !important;
+    text-transform: uppercase !important;
+    color: #475569 !important;
+    margin-bottom: 0.35rem !important;
+}
+
+#planModal .row.g-3 .form-control,
+#planModal .row.g-3 .form-select {
+    border: 1px solid #cbd5e1 !important;
+    background-color: #ffffff !important;
+    border-radius: 10px !important;
+    font-size: 0.88rem !important;
+    padding: 0.52rem 0.85rem !important;
+    color: #0f172a !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#planModal .row.g-3 .form-control:focus,
+#planModal .row.g-3 .form-select:focus {
+    border-color: #0284c7 !important;
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15) !important;
+    background-color: #ffffff !important;
+}
 .fees-student-dropdown { z-index: 1050; max-height: 250px; overflow-y: auto; }
 .fees-dates-container { max-height: 300px; overflow-y: auto; }
 .fees-date-number { min-width: 30px; }
@@ -390,11 +577,28 @@
 .modal-backdrop {
     z-index: 99998 !important;
 }
+.smart-confirm-modal {
+    z-index: 100001 !important;
+}
+.smart-confirm-backdrop {
+    z-index: 100000 !important;
+}
 
 /* ==========================================================================
    11. Mobile & Responsive Overrides
    ========================================================================== */
 @media (max-width: 767.98px) {
+    #payModal .method-grid {
+        grid-template-columns: 1fr;
+    }
+
+    #payModal .method-card {
+        min-height: 62px;
+        flex-direction: row;
+        justify-content: flex-start;
+        padding: 12px 14px;
+    }
+
     .btn-filter-mobile {
         display: inline-flex !important;
         align-items: center !important;
@@ -457,8 +661,8 @@
 #expenses .card-body {
     display: block !important;
 }
-#expenses table thead, 
-#expenses table thead tr, 
+#expenses table thead,
+#expenses table thead tr,
 #expenses table thead th {
     background-color: transparent !important;
     background: transparent !important;
@@ -471,23 +675,6 @@
     border-bottom: 1px solid #e2e8f0 !important;
 }
 
-/* Staff Salary Tab Layout Overrides */
-#salary .card-body {
-    display: block !important;
-}
-#salary table thead, 
-#salary table thead tr, 
-#salary table thead th {
-    background-color: transparent !important;
-    background: transparent !important;
-}
-#salary table thead th {
-    color: #64748b !important;
-    font-size: 0.72rem !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.5px !important;
-    border-bottom: 1px solid #e2e8f0 !important;
-}
 
 /* Payment Settings Tab Overrides */
 #settings .card-body {
@@ -518,3 +705,2035 @@
     cursor: pointer !important;
 }
 
+/* Daybook modal internal scrolling */
+#postVoucherModal .modal-dialog,
+#voucherTypeModal .modal-dialog,
+#accountModal .modal-dialog {
+    max-height: calc(100vh - 2rem);
+}
+
+#voucherTypeModal .modal-dialog,
+#accountModal .modal-dialog {
+    max-width: min(760px, calc(100vw - 2rem));
+}
+
+#postVoucherModal .modal-content,
+#voucherTypeModal .modal-content,
+#accountModal .modal-content {
+    max-height: calc(100vh - 2rem);
+    overflow: hidden;
+}
+
+#postVoucherModal .modal-body,
+#voucherTypeModal .modal-body,
+#accountModal .modal-body {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #94a3b8 #f1f5f9;
+}
+
+#postVoucherModal .modal-body::-webkit-scrollbar,
+#voucherTypeModal .modal-body::-webkit-scrollbar,
+#accountModal .modal-body::-webkit-scrollbar {
+    width: 7px;
+}
+
+#postVoucherModal .modal-body::-webkit-scrollbar-track,
+#voucherTypeModal .modal-body::-webkit-scrollbar-track,
+#accountModal .modal-body::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 999px;
+}
+
+#postVoucherModal .modal-body::-webkit-scrollbar-thumb,
+#voucherTypeModal .modal-body::-webkit-scrollbar-thumb,
+#accountModal .modal-body::-webkit-scrollbar-thumb {
+    background: #94a3b8;
+    border-radius: 999px;
+}
+
+/* ==========================================================================
+   12. Fee Plans, Expenses & Settings Clean Classes
+   ========================================================================== */
+
+/* Typography & Headers */
+.fees-section-toolbar {
+    border-color: #e2e8f0 !important;
+}
+.fees-heading {
+    color: #0f172a !important;
+    font-size: 1.25rem !important;
+    letter-spacing: -0.3px !important;
+}
+.fees-subheading {
+    font-size: 0.88rem !important;
+    color: #64748b !important;
+    line-height: 1.4 !important;
+}
+.btn-fee-primary {
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+    border: 1px solid #1d4ed8 !important;
+    font-weight: 600 !important;
+    font-size: 0.88rem !important;
+    color: #ffffff !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22) !important;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.btn-fee-primary:hover,
+.btn-fee-primary:focus {
+    background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%) !important;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.32) !important;
+    color: #ffffff !important;
+}
+.btn-fee-outline {
+    color: #2563eb !important;
+    border: 1px solid #cbd5e1 !important;
+    font-weight: 600 !important;
+    font-size: 0.88rem !important;
+    background-color: #ffffff !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.btn-fee-outline:hover,
+.btn-fee-outline:focus {
+    color: #1d4ed8 !important;
+    border-color: #2563eb !important;
+    background-color: #eff6ff !important;
+    transform: translateY(-1px);
+}
+.badge-fee-section {
+    font-size: 0.72rem !important;
+    letter-spacing: 0.5px !important;
+    text-transform: uppercase;
+}
+.badge-fee-plans {
+    background-color: #eff6ff !important;
+    color: #1d4ed8 !important;
+    border: 1px solid #bfdbfe !important;
+}
+.badge-fee-concession {
+    background-color: #ecfdf5 !important;
+    color: #059669 !important;
+    border: 1px solid #a7f3d0 !important;
+}
+.badge-quick-fee-types {
+    background-color: #f5f3ff !important;
+    color: #7c3aed !important;
+    border: 1px solid #ddd6fe !important;
+}
+.fees-plans-desc {
+    font-size: 0.85rem !important;
+    color: #64748b !important;
+}
+
+/* Plan Cards */
+.fees-plan-card {
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 18px !important;
+    background: #ffffff !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04) !important;
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+.fees-plan-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.09) !important;
+    border-color: #cbd5e1 !important;
+}
+.fees-plan-icon-box {
+    width: 44px !important;
+    height: 44px !important;
+    font-size: 1.15rem !important;
+    border-radius: 12px !important;
+}
+.fees-plan-title {
+    font-size: 0.96rem !important;
+    line-height: 1.3 !important;
+    color: #0f172a !important;
+    font-weight: 700 !important;
+}
+.fees-plan-short-code {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 0.68rem;
+    font-weight: 800;
+    line-height: 1.2;
+    font-family: var(--bs-font-monospace, monospace);
+    vertical-align: middle;
+}
+.fees-plan-badge {
+    padding: 3px 10px !important;
+    font-size: 0.68rem !important;
+    font-weight: 600 !important;
+}
+.fees-session-badge {
+    font-size: 0.68rem !important;
+    font-weight: 500 !important;
+}
+.btn-plan-action {
+    width: 32px !important;
+    height: 32px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    transition: all 0.15s ease !important;
+}
+.btn-plan-action:hover {
+    background: #f1f5f9 !important;
+    transform: scale(1.08);
+}
+.icon-plan-action-blue {
+    font-size: 0.75rem !important;
+    color: #2563eb !important;
+}
+.icon-plan-action-red {
+    font-size: 0.75rem !important;
+    color: #ef4444 !important;
+}
+.fees-plan-total-wrap {
+    border: 1px solid #e2e8f0 !important;
+    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%) !important;
+    border-radius: 14px !important;
+    padding: 0.85rem 1rem !important;
+}
+.fees-plan-total-label {
+    letter-spacing: 0.8px !important;
+    font-size: 0.65rem !important;
+    color: #64748b !important;
+    font-weight: 700 !important;
+    text-transform: uppercase !important;
+}
+.fees-plan-total {
+    font-size: 1.45rem !important;
+    font-weight: 800 !important;
+    letter-spacing: -0.5px !important;
+    font-feature-settings: 'tnum';
+    line-height: 1.2;
+}
+.fees-currency-symbol {
+    font-size: 0.92rem !important;
+    font-weight: 600 !important;
+    color: #64748b !important;
+}
+.fees-plan-items-box {
+    padding: 0.25rem 1rem !important;
+}
+.fees-plan-items {
+    max-height: 220px !important;
+    overflow-y: auto !important;
+    padding-right: 4px;
+}
+.fees-plan-items::-webkit-scrollbar {
+    width: 4px;
+}
+.fees-plan-items::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 999px;
+}
+.fees-plan-items::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+}
+.fees-plan-item-row {
+    border-color: #f1f5f9 !important;
+    padding: 0.45rem 0.25rem !important;
+    border-bottom: 1px dashed #f1f5f9 !important;
+    transition: background-color 0.15s ease;
+    border-radius: 6px;
+}
+.fees-plan-item-row:hover {
+    background-color: #f8fafc;
+}
+.fees-item-bullet {
+    width: 6px !important;
+    height: 6px !important;
+    border-radius: 50% !important;
+    flex-shrink: 0 !important;
+    display: inline-block !important;
+}
+.fees-bullet-admission { background-color: #0ea5e9; }
+.fees-bullet-tuition { background-color: #7c3aed; }
+.fees-bullet-monthly { background-color: #16a34a; }
+.fees-bullet-scholarship { background-color: #d97706; }
+.fees-bullet-supplementary { background-color: #db2777; }
+.fees-bullet-custom { background-color: #64748b; }
+.fees-plan-item-name {
+    font-size: 0.83rem !important;
+    color: #334155 !important;
+    font-weight: 500 !important;
+}
+.fees-plan-item-val {
+    font-size: 0.84rem !important;
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    font-feature-settings: 'tnum';
+    white-space: nowrap !important;
+}
+.fees-card-collapse-toggle {
+    font-size: 0.78rem !important;
+    padding: 2px 8px !important;
+    color: #0284c7 !important;
+    transition: color 0.15s ease !important;
+}
+.fees-card-collapse-toggle:hover {
+    color: #0369a1 !important;
+}
+.fees-plan-meta {
+    background: #f8fafc;
+    border-radius: 10px !important;
+    border: 1px solid #eef2f7 !important;
+}
+
+/* Concession Policies Component */
+.concession-card {
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 18px !important;
+    background: #ffffff !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04) !important;
+}
+.concession-header-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: #ecfdf5;
+    color: #059669;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+}
+.concession-policies-list {
+    max-height: 380px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+.concession-policies-list::-webkit-scrollbar {
+    width: 4px;
+}
+.concession-policies-list::-webkit-scrollbar-track {
+    background: #f1f5f9;
+    border-radius: 999px;
+}
+.concession-policies-list::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+}
+.concession-policy-row {
+    border-color: #eef2f7 !important;
+    background: #ffffff;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.concession-policy-row:hover {
+    border-color: #cbd5e1 !important;
+    background: #f8fafc;
+    transform: translateX(3px);
+}
+.concession-policy-icon-box {
+    width: 36px;
+    height: 36px;
+    background: #ecfdf5;
+    font-size: 0.85rem;
+}
+.concession-empty-state {
+    padding: 36px 20px;
+}
+.concession-empty-icon {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    background: #ecfdf5;
+    color: #059669;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+    border: 2px dashed #a7f3d0;
+}
+.concession-input {
+    border: 1px solid #cbd5e1 !important;
+    font-size: 0.85rem !important;
+    background-color: #ffffff !important;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+.concession-input:focus {
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
+    outline: none !important;
+}
+.transition-base {
+    transition: all 0.2s ease;
+}
+
+/* Quick Fee Types Grid */
+.fees-structure-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 16px;
+}
+.fees-structure-card {
+    width: 100% !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 14px !important;
+    background: #ffffff !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease !important;
+}
+.fees-structure-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08) !important;
+    border-color: #cbd5e1 !important;
+}
+.fees-quick-title {
+    font-size: 0.9rem !important;
+    line-height: 1.3 !important;
+    color: #1e293b !important;
+}
+.fees-quick-action-btn {
+    width: 28px !important;
+    height: 28px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: #f8fafc !important;
+    border: 1px solid #eef2f7 !important;
+    transition: all 0.15s ease !important;
+}
+.fees-quick-action-btn:hover {
+    background: #e2e8f0 !important;
+    transform: scale(1.08);
+}
+.icon-structure-action {
+    font-size: 0.7rem !important;
+}
+.fees-quick-amount {
+    font-size: 1.25rem !important;
+    color: #2563eb !important;
+    font-weight: 800 !important;
+    font-feature-settings: 'tnum';
+}
+.fees-quick-desc {
+    font-size: 0.74rem !important;
+    color: #94a3b8 !important;
+    line-height: 1.4 !important;
+}
+.fees-structure-footer {
+    border-color: #f1f5f9 !important;
+}
+.fees-frequency-badge {
+    background-color: #eff6ff !important;
+    color: #2563eb !important;
+    border: 1px solid #bfdbfe !important;
+    font-size: 0.65rem !important;
+    font-weight: 600 !important;
+}
+.fees-quick-meta {
+    font-size: 0.68rem !important;
+    color: #64748b !important;
+}
+.line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* Responsive adjustments for Fees tab */
+@media (max-width: 991.98px) {
+    .concession-section-container .row > [class*="col-"] {
+        width: 100%;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .fees-section-toolbar {
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 12px !important;
+    }
+    .fees-toolbar-actions {
+        width: 100%;
+        display: flex;
+        gap: 8px;
+    }
+    .fees-toolbar-actions .btn {
+        flex: 1 1 auto;
+        justify-content: center;
+        min-height: 42px;
+    }
+    .fees-structure-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Expenses Tab */
+.fees-expense-card {
+    border: 1px solid #f1f5f9 !important;
+    border-radius: 16px !important;
+    background: #ffffff !important;
+}
+.expense-tracker-title {
+    color: #0f172a !important;
+    font-size: 1.15rem !important;
+}
+.btn-record-expense {
+    background-color: #4B49AC !important;
+    border-color: #4B49AC !important;
+    font-weight: 600 !important;
+    font-size: 0.88rem !important;
+    color: #ffffff !important;
+}
+.expense-table {
+    border-color: #f1f5f9 !important;
+    width: 100% !important;
+}
+.expense-empty-cell {
+    color: #94a3b8 !important;
+    font-size: 0.88rem !important;
+}
+.expense-row {
+    border-bottom: 1px solid #f8fafc !important;
+}
+.expense-cell-date {
+    color: #64748b !important;
+    font-size: 0.85rem !important;
+    padding: 14px 16px !important;
+}
+.expense-cell-title {
+    color: #0f172a !important;
+    font-weight: 700 !important;
+    font-size: 0.85rem !important;
+    padding: 14px 16px !important;
+}
+.expense-cell-category {
+    padding: 14px 16px !important;
+}
+.expense-category-badge {
+    background-color: #f1f5f9 !important;
+    color: #475569 !important;
+    font-size: 0.72rem !important;
+    border: 1px solid #e2e8f0 !important;
+}
+.expense-cell-amount {
+    color: #ef4444 !important;
+    font-weight: 700 !important;
+    font-size: 0.88rem !important;
+    padding: 14px 16px !important;
+}
+.expense-cell-user {
+    color: #64748b !important;
+    font-size: 0.85rem !important;
+    padding: 14px 16px !important;
+}
+.expense-cell-action {
+    padding: 14px 16px !important;
+}
+.btn-delete-expense {
+    width: 28px !important;
+    height: 28px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background-color: #fef2f2 !important;
+    border: none !important;
+    border-radius: 50% !important;
+    padding: 0 !important;
+}
+.icon-delete-expense {
+    font-size: 0.75rem !important;
+    color: #ef4444 !important;
+}
+
+/* Settings Tab */
+.settings-card {
+    border: 1px solid #f1f5f9 !important;
+    border-radius: 16px !important;
+    background: #ffffff !important;
+}
+.settings-icon-blue {
+    width: 44px !important;
+    height: 44px !important;
+    background-color: #e0f2fe !important;
+    color: #0284c7 !important;
+    border-radius: 12px !important;
+}
+.settings-icon-amber {
+    width: 44px !important;
+    height: 44px !important;
+    background-color: #fef3c7 !important;
+    color: #d97706 !important;
+    border-radius: 12px !important;
+}
+.settings-icon-green {
+    width: 44px !important;
+    height: 44px !important;
+    background-color: #dcfce7 !important;
+    color: #16a34a !important;
+    border-radius: 12px !important;
+}
+.settings-title {
+    font-size: 1.1rem !important;
+    color: #0f172a !important;
+}
+.settings-subtitle {
+    font-size: 0.82rem !important;
+    color: #64748b !important;
+}
+.settings-section-label {
+    color: #0284c7 !important;
+    font-size: 0.72rem !important;
+    letter-spacing: 0.5px !important;
+}
+.settings-logo-container {
+    background-color: #f8fafc !important;
+    border-radius: 14px !important;
+}
+.settings-logo-preview {
+    width: 68px !important;
+    height: 60px !important;
+    border-color: #e2e8f0 !important;
+    border-radius: 12px !important;
+}
+.settings-logo-img {
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain !important;
+}
+.settings-hint-text {
+    font-size: 0.72rem !important;
+    color: #94a3b8 !important;
+}
+.settings-input-icon {
+    background-color: #f8fafc !important;
+    color: #94a3b8 !important;
+    border-top-left-radius: 12px !important;
+    border-bottom-left-radius: 12px !important;
+    padding-left: 16px !important;
+}
+.settings-input-control {
+    background-color: #f8fafc !important;
+    border-radius: 12px !important;
+    font-size: 0.85rem !important;
+    color: #1e293b !important;
+    padding: 11px 14px !important;
+}
+.settings-input-control.has-addon-left {
+    border-top-left-radius: 0 !important;
+    border-bottom-left-radius: 0 !important;
+    border-top-right-radius: 12px !important;
+    border-bottom-right-radius: 12px !important;
+}
+.settings-divider {
+    border-color: #f1f5f9 !important;
+}
+.settings-sublabel {
+    font-size: 0.78rem !important;
+    color: #64748b !important;
+}
+.settings-unit-span {
+    background-color: #f8fafc !important;
+    border-top-left-radius: 12px !important;
+    border-bottom-left-radius: 12px !important;
+    font-size: 0.85rem !important;
+    padding-left: 14px !important;
+    color: #64748b !important;
+}
+.settings-submit-btn {
+    background-color: #2563eb !important;
+    border-color: #2563eb !important;
+    font-size: 0.95rem !important;
+}
+.settings-enterprise-card {
+    background-color: #0f172a !important;
+    border-radius: 16px !important;
+    min-height: 225px !important;
+}
+.enterprise-card-pill {
+    color: #38bdf8 !important;
+    font-size: 0.85rem !important;
+    font-weight: 600 !important;
+}
+.enterprise-card-title {
+    font-size: 1.35rem !important;
+}
+.enterprise-card-desc {
+    font-size: 0.82rem !important;
+    max-width: 78% !important;
+    line-height: 1.5 !important;
+    color: #94a3b8 !important;
+}
+.enterprise-feature-item {
+    font-size: 0.82rem !important;
+}
+.enterprise-bg-icon-wrap {
+    right: -10px !important;
+    bottom: -10px !important;
+    z-index: 1 !important;
+    opacity: 0.14 !important;
+    pointer-events: none !important;
+}
+.enterprise-bg-icon {
+    font-size: 130px !important;
+}
+.import-dropzone {
+    background-color: #f8fafc !important;
+    border-radius: 14px !important;
+    border: 1px solid #e2e8f0 !important;
+}
+.import-upload-icon {
+    width: 38px !important;
+    height: 38px !important;
+    background-color: #64748b !important;
+    color: #ffffff !important;
+}
+.import-file-input {
+    max-width: 95% !important;
+}
+.btn-import-template {
+    background-color: #f8fafc !important;
+    color: #1e293b !important;
+    width: 48px !important;
+    height: 42px !important;
+    border-radius: 10px !important;
+}
+.btn-import-submit {
+    background-color: #22c55e !important;
+    color: #ffffff !important;
+    font-size: 0.9rem !important;
+    border-radius: 10px !important;
+}
+
+/* ==========================================================================
+   Bank Scroll Reconciliation Styles
+   ========================================================================== */
+.badge-scroll-matched {
+    background-color: #ecfdf5 !important;
+    color: #059669 !important;
+    border: 1px solid #a7f3d0 !important;
+    font-weight: 600;
+}
+.badge-scroll-partial {
+    background-color: #eff6ff !important;
+    color: #2563eb !important;
+    border: 1px solid #bfdbfe !important;
+    font-weight: 600;
+}
+.badge-scroll-duplicate {
+    background-color: #fffbeb !important;
+    color: #d97706 !important;
+    border: 1px solid #fde68a !important;
+    font-weight: 600;
+}
+.badge-scroll-unmatched {
+    background-color: #f1f5f9 !important;
+    color: #475569 !important;
+    border: 1px solid #cbd5e1 !important;
+    font-weight: 600;
+}
+.badge-scroll-invalid {
+    background-color: #fef2f2 !important;
+    color: #dc2626 !important;
+    border: 1px solid #fecaca !important;
+    font-weight: 600;
+}
+.badge-scroll-posted {
+    background-color: #f0fdf4 !important;
+    color: #166534 !important;
+    border: 1px solid #86efac !important;
+    font-weight: 700;
+}
+.scroll-filter-btn {
+    transition: all 0.2s ease-in-out;
+}
+.scroll-filter-btn.active {
+    font-weight: 700;
+}
+
+.bank-scroll-filename-cell {
+    max-width: 200px;
+}
+
+/* ==========================================================================
+   Modern Pill Navigation Tabbar (Consistent with Payroll Suite)
+   ========================================================================== */
+.finance-tabbar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.45rem;
+    width: 100%;
+    max-width: 100%;
+    padding: 0.45rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+    scrollbar-width: none;
+}
+
+.finance-tabbar::-webkit-scrollbar {
+    display: none;
+}
+
+.finance-tabbar .nav-item {
+    flex: 1 1 0;
+    min-width: max-content;
+}
+
+.finance-tabbar .nav-link {
+    width: 100%;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    white-space: nowrap;
+    border: none !important;
+    border-radius: 999px !important;
+    padding: 0.55rem 0.85rem !important;
+    color: #475569;
+    font-weight: 700;
+    font-size: 0.82rem;
+    background: transparent;
+    transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.finance-tabbar .nav-link i {
+    margin-right: 0 !important;
+    color: #64748b;
+    transition: color 0.18s ease;
+}
+
+.finance-tabbar .nav-link:hover,
+.finance-tabbar .nav-link:focus {
+    background: #eef2ff;
+    color: #4b49ac;
+}
+
+.finance-tabbar .nav-link:hover i,
+.finance-tabbar .nav-link:focus i {
+    color: #4b49ac;
+}
+
+.finance-tabbar .nav-link.active {
+    background: linear-gradient(135deg, #4b49ac 0%, #0d6efd 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 10px 20px rgba(75, 73, 172, 0.22);
+}
+
+.finance-tabbar .nav-link.active i {
+    color: #ffffff !important;
+}
+
+@media (max-width: 1199.98px) {
+    .finance-tabbar .nav-item {
+        flex: 0 0 auto;
+    }
+}
+
+/* ==========================================================================
+   13. Expense Reports & Category Analytics (Phase 6)
+   ========================================================================== */
+
+.expense-report-card {
+    background: #ffffff;
+    border: 1px solid #f1f5f9;
+    border-radius: 1rem;
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.expense-report-card:hover {
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.08);
+}
+
+.expense-kpi-icon-wrap {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.2rem;
+    flex-shrink: 0;
+}
+
+.expense-kpi-danger {
+    background: rgba(239, 68, 68, 0.1);
+    color: #dc2626;
+}
+
+.expense-kpi-primary {
+    background: rgba(37, 99, 235, 0.1);
+    color: #2563eb;
+}
+
+.expense-kpi-warning {
+    background: rgba(245, 158, 11, 0.1);
+    color: #d97706;
+}
+
+.expense-kpi-info {
+    background: rgba(99, 102, 241, 0.1);
+    color: #4f46e5;
+}
+
+.expense-cat-progress {
+    height: 7px;
+    background-color: #f1f5f9;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.expense-cat-bar {
+    border-radius: 999px;
+    background: linear-gradient(90deg, #4b49ac, #2563eb);
+}
+
+.expense-top-table th {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #64748b;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.expense-top-table td {
+    font-size: 0.85rem;
+    padding: 0.65rem 0.75rem;
+}
+
+.expense-trend-chart-wrap {
+    min-height: 220px;
+}
+
+.expense-category-scroll {
+    max-height: 310px;
+}
+
+.expense-mini-badge {
+    font-size: 0.68rem;
+}
+
+.expense-cat-bar {
+    height: 100%;
+    width: 0;
+}
+
+/* ==========================================================================
+   FoxPro Phase 6.5: Vendor & Supplier Expense Management Styles
+   ========================================================================== */
+.expense-status-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+}
+
+.expense-status-draft {
+    background: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+}
+
+.expense-status-submitted {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+
+.expense-status-approved {
+    background: #f0fdf4;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+
+.expense-status-paid {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+}
+
+.expense-status-rejected {
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+}
+
+.expense-voucher-badge {
+    font-size: 0.72rem;
+    background: #f8fafc;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    font-family: var(--bs-font-monospace);
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+}
+
+.expense-method-badge {
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+    background: #f8fafc;
+    color: #475569;
+    border: 1px solid #e2e8f0;
+}
+
+.vendor-spend-badge {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.bill-items-table th {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    color: #64748b;
+    background: #f8fafc;
+}
+
+.bill-items-table td {
+    font-size: 0.85rem;
+    vertical-align: middle;
+}
+
+.bill-item-row input,
+.bill-item-row select {
+    font-size: 0.85rem;
+}
+
+.expense-nav-tabs .nav-link {
+    border-radius: 999px;
+    padding: 0.45rem 1.25rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #64748b;
+    border: 1px solid transparent;
+    transition: all 0.2s ease;
+}
+
+.expense-nav-tabs .nav-link.active {
+    background-color: #4B49AC;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(75, 73, 172, 0.25);
+}
+
+.expense-nav-tabs .nav-link:hover:not(.active) {
+    background-color: #f1f5f9;
+    color: #1e293b;
+}
+
+.pending-warning-card {
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1px solid #fde68a;
+    border-radius: 16px;
+}
+
+/* ==========================================================================
+   24. Bank Statement Scroll Review Modal Styles
+   ========================================================================== */
+#batchReviewContainer .modal-dialog {
+    width: 95vw;
+    max-width: 1420px;
+    margin: 1.5rem auto;
+}
+
+#batchReviewContainer .modal-content {
+    border: none;
+    border-radius: 1rem;
+    box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.25);
+}
+
+.bank-scroll-review-header {
+    background: #ffffff;
+    border-bottom: 1px solid #eef2f6;
+    padding: 1.25rem 1.75rem;
+}
+
+.bank-scroll-icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: rgba(75, 73, 172, 0.1);
+    color: #4B49AC;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.bank-scroll-review-title-wrap {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.bank-scroll-batch-badge {
+    background-color: rgba(75, 73, 172, 0.1);
+    color: #4B49AC;
+    border: 1px solid rgba(75, 73, 172, 0.25);
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.35rem 0.75rem;
+}
+
+.bank-scroll-review-title {
+    color: #0f172a;
+    font-size: 1.15rem;
+    font-weight: 700;
+    max-width: min(850px, 70vw);
+}
+
+.bank-scroll-review-meta {
+    font-size: 0.82rem;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.bank-scroll-meta-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: #475569;
+}
+
+.bank-scroll-meta-dot {
+    color: #cbd5e1;
+    margin: 0 0.25rem;
+}
+
+.bank-scroll-close-btn {
+    padding: 0.5rem;
+    border-radius: 50%;
+    transition: background-color 0.15s ease;
+}
+
+.bank-scroll-close-btn:hover {
+    background-color: #f1f5f9;
+}
+
+.bank-scroll-review-toolbar {
+    background: #ffffff;
+    border-bottom: 1px solid #eef2f6;
+    padding: 1.1rem 1.75rem;
+}
+
+.bank-scroll-btn-post {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    border: none;
+    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.25);
+    font-size: 0.85rem;
+    font-weight: 700;
+    padding: 0.48rem 1.25rem;
+    transition: all 0.15s ease-in-out;
+}
+
+.bank-scroll-btn-post:hover {
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.35);
+    transform: translateY(-1px);
+}
+
+.bank-scroll-btn-exceptions {
+    border: 1px solid #fecaca;
+    color: #dc2626;
+    background-color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    padding: 0.48rem 1.15rem;
+    transition: all 0.15s ease-in-out;
+}
+
+.bank-scroll-btn-exceptions:hover {
+    background-color: #fef2f2;
+    border-color: #ef4444;
+    color: #b91c1c;
+    transform: translateY(-1px);
+}
+
+
+.bank-scroll-toolbar-hint {
+    font-size: 0.82rem;
+    color: #64748b;
+}
+
+.bank-scroll-filter-label {
+    font-size: 0.74rem;
+    letter-spacing: 0.6px;
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+}
+
+.bank-scroll-filter-pills {
+    display: flex;
+    gap: 0.45rem;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn {
+    border-radius: 50px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.35rem 0.85rem;
+    white-space: nowrap;
+    border: 1px solid #e2e8f0;
+    background-color: #f8fafc;
+    color: #475569;
+    display: inline-flex;
+    align-items: center;
+    transition: all 0.15s ease-in-out;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn:hover {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn .badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.45rem;
+    background-color: #e2e8f0;
+    color: #475569;
+    transition: all 0.15s ease;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn.active {
+    background-color: #4B49AC !important;
+    border-color: #4B49AC !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 6px rgba(75, 73, 172, 0.3);
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn.active i {
+    color: #ffffff !important;
+    opacity: 1 !important;
+}
+
+.bank-scroll-filter-pills .scroll-filter-btn.active .badge {
+    background-color: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+.bank-scroll-modal-body {
+    background: #ffffff;
+    min-height: 280px;
+    max-height: calc(82vh - 250px);
+    overflow-y: auto;
+}
+
+.bank-scroll-table-wrapper {
+    overflow-x: auto;
+    min-height: 280px;
+    -webkit-overflow-scrolling: touch;
+}
+
+#scrollRowsTable {
+    margin-bottom: 0;
+    width: 100%;
+}
+
+#scrollRowsTable thead.sticky-top {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #f8fafc;
+}
+
+#scrollRowsTable th {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #475569;
+    padding: 0.75rem 1rem;
+    border-bottom: 2px solid #e2e8f0;
+    white-space: nowrap;
+    background: #f8fafc;
+}
+
+#scrollRowsTable td {
+    padding: 0.85rem 1rem;
+    font-size: 0.86rem;
+    vertical-align: middle;
+    border-bottom: 1px solid #f1f5f9;
+    white-space: nowrap;
+}
+
+#scrollRowsTable th:first-child,
+#scrollRowsTable td:first-child {
+    width: 55px;
+    text-align: center;
+}
+
+#scrollRowsTable td:nth-child(2) {
+    font-family: var(--bs-font-monospace, monospace);
+    font-weight: 600;
+    color: #1e293b;
+}
+
+#scrollRowsTable td:nth-child(8) {
+    white-space: normal;
+    min-width: 240px;
+    max-width: 420px;
+}
+
+#scrollRowsTable tbody tr:hover {
+    background-color: #f8faff;
+}
+
+.bank-scroll-review-footer {
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    padding: 0.85rem 1.75rem;
+}
+
+@media (max-width: 991.98px) {
+    #batchReviewContainer .modal-dialog {
+        width: 98vw;
+        max-width: 98vw;
+        margin: 0.5rem auto;
+    }
+
+    .bank-scroll-modal-body {
+        max-height: calc(100vh - 250px);
+    }
+}
+
+@media (max-width: 767.98px) {
+    .bank-scroll-review-toolbar {
+        padding: 0.75rem 1rem;
+    }
+
+    .bank-scroll-review-toolbar .btn,
+    .bank-scroll-review-toolbar small {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .bank-scroll-review-header {
+        padding: 1rem;
+    }
+
+    .bank-scroll-review-title {
+        max-width: 75vw;
+    }
+}
+
+/* ==========================================================================
+   Fee Management > Structures Redesigned Operating Workspace Styles
+   ========================================================================== */
+
+/* Segmented Sub-View Switcher */
+.fees-segmented-control {
+    background-color: #f1f5f9;
+    border-color: #e2e8f0;
+}
+
+.fees-segmented-control .nav-link {
+    color: #64748b;
+    font-weight: 600;
+    font-size: 0.825rem;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    border: 1px solid transparent;
+}
+
+.fees-segmented-control .nav-link:hover {
+    color: #1e293b;
+    background-color: rgba(255, 255, 255, 0.6);
+}
+
+.fees-segmented-control .nav-link.active {
+    color: #0369a1;
+    background-color: #ffffff !important;
+    border-color: #e2e8f0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.fees-segmented-control .count-pill {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.2rem 0.5rem;
+    transition: all 0.15s ease;
+}
+
+.fees-segmented-control .nav-link.active .count-pill {
+    background-color: #e0f2fe !important;
+    color: #0369a1 !important;
+    border-color: #bae6fd !important;
+}
+
+/* Dense Data Table */
+.fees-dense-table {
+    font-size: 0.84rem;
+}
+
+.fees-dense-table thead th {
+    font-size: 0.72rem;
+    letter-spacing: 0.5px;
+    font-weight: 700;
+    color: #64748b;
+    background-color: #f8fafc !important;
+    border-top: none;
+}
+
+.fees-dense-table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+.fees-dense-table tbody tr:hover {
+    background-color: #f8faff !important;
+}
+
+.fees-plan-table-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    font-size: 0.95rem;
+}
+
+.plan-name-cell {
+    font-size: 0.88rem;
+    letter-spacing: -0.2px;
+}
+
+.plan-heads-toggle {
+    font-size: 0.78rem;
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.plan-heads-toggle:hover {
+    background-color: #e2e8f0;
+    color: #0f172a;
+}
+
+.toggle-icon {
+    transition: transform 0.2s ease;
+}
+
+.plan-breakdown-row td {
+    background-color: #f8fafc;
+}
+
+/* Category Filter Chips */
+.btn-category-chip {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    color: #475569;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+}
+
+.btn-category-chip:hover {
+    background-color: #f8fafc;
+    border-color: #cbd5e1;
+    color: #0f172a;
+}
+
+.btn-category-chip.active {
+    background-color: #0284c7;
+    border-color: #0284c7;
+    color: #ffffff;
+    box-shadow: 0 1px 3px rgba(2, 132, 199, 0.3);
+}
+
+.btn-category-chip.active .badge {
+    background-color: rgba(255, 255, 255, 0.25) !important;
+    color: #ffffff !important;
+}
+
+/* Offcanvas Concession Drawer */
+.concession-policy-offcanvas {
+    border-top-left-radius: 20px !important;
+    border-bottom-left-radius: 20px !important;
+}
+
+.concession-policy-offcanvas .form-control:focus,
+.concession-policy-offcanvas .form-select:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+}
+
+/* Structures Search Input & Toolbar */
+.fees-structures-subnav {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    border-color: #e2e8f0 !important;
+}
+
+.fees-structures-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    justify-content: flex-end;
+}
+
+.fees-search-box {
+    width: 200px;
+    max-width: 240px;
+    min-width: 140px;
+}
+
+.fees-search-box .form-control {
+    font-size: 0.82rem;
+}
+
+.fees-search-box .form-control:focus {
+    box-shadow: none;
+    border-color: #0ea5e9;
+}
+
+.fees-search-box .input-group-text {
+    border-color: #dee2e6;
+    font-size: 0.8rem;
+}
+
+#structuresStatusFilter {
+    flex-shrink: 0;
+    width: auto;
+    font-size: 0.82rem;
+    padding-top: 0.35rem;
+    padding-bottom: 0.35rem;
+}
+
+/* Modern Segmented Layout Switcher */
+.fees-view-switcher {
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 50rem;
+    padding: 2px;
+    flex-shrink: 0;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.fees-view-switcher .btn {
+    border: 0;
+    border-radius: 50rem !important;
+    padding: 5px 9px;
+    font-size: 0.78rem;
+    color: #64748b;
+    background: transparent;
+    transition: all 0.18s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    min-width: 28px;
+    min-height: 26px;
+}
+
+.fees-view-switcher .btn:hover {
+    color: #0f172a;
+    background: #e2e8f0;
+}
+
+.fees-view-switcher .btn.active {
+    background: #ffffff !important;
+    color: #0284c7 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    font-weight: 600;
+}
+
+/* Dense Table Enhancements */
+.fees-dense-table {
+    width: 100%;
+    margin-bottom: 0;
+}
+
+.fees-dense-table th,
+.fees-dense-table td {
+    padding: 0.65rem 0.75rem;
+    vertical-align: middle;
+}
+
+.fees-dense-table th {
+    font-size: 0.72rem;
+    letter-spacing: 0.03em;
+    font-weight: 700;
+}
+
+.fees-dense-table .plan-name-cell {
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+/* Scrollbar polish for data tables */
+.table-responsive {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+.table-responsive::-webkit-scrollbar {
+    height: 4px;
+}
+
+.table-responsive::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.table-responsive::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+/* Responsive workspace adjustments */
+@media (max-width: 991.98px) {
+    .fees-structures-subnav {
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 0.75rem;
+    }
+
+    .fees-structures-toolbar {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .fees-search-box {
+        flex: 1 1 180px;
+        max-width: none;
+    }
+}
+
+@media (min-width: 992px) {
+    .fees-structures-toolbar {
+        max-width: calc(100% - 360px);
+    }
+}
+
+@media (max-width: 767.98px) {
+    .fees-structures-subnav {
+        flex-direction: column;
+        align-items: stretch !important;
+    }
+
+    .fees-search-box {
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .fees-segmented-control {
+        width: 100%;
+        display: flex;
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        border-radius: 12px !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding: 4px !important;
+    }
+
+    .fees-segmented-control::-webkit-scrollbar {
+        display: none;
+    }
+
+    .fees-segmented-control .nav-item {
+        flex: 1 0 auto;
+    }
+
+    .fees-segmented-control .nav-link {
+        white-space: nowrap;
+        font-size: 0.8rem;
+        padding: 6px 12px !important;
+        justify-content: center;
+    }
+}
+
+.fees-view-switcher .btn.active {
+    background: #ffffff !important;
+    color: #0284c7 !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    font-weight: 600;
+}
+
+/* Dense Table Enhancements */
+.fees-dense-table {
+    width: 100%;
+    margin-bottom: 0;
+}
+
+.fees-dense-table th,
+.fees-dense-table td {
+    padding: 0.65rem 0.75rem;
+    vertical-align: middle;
+}
+
+.fees-dense-table th {
+    font-size: 0.72rem;
+    letter-spacing: 0.03em;
+    font-weight: 700;
+}
+
+.fees-dense-table .plan-name-cell {
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+/* Scrollbar polish for data tables */
+.table-responsive {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+}
+
+.table-responsive::-webkit-scrollbar {
+    height: 4px;
+}
+
+.table-responsive::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.table-responsive::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+/* Responsive workspace adjustments */
+@media (max-width: 991.98px) {
+    .fees-structures-subnav {
+        flex-direction: column;
+        align-items: stretch !important;
+        gap: 0.75rem;
+    }
+
+    .fees-structures-toolbar {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .fees-search-box {
+        flex: 1 1 180px;
+        max-width: none;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .fees-structures-subnav {
+        flex-direction: column;
+        align-items: stretch !important;
+    }
+
+    .fees-search-box {
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .fees-segmented-control {
+        width: 100%;
+        display: flex;
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        border-radius: 12px !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding: 4px !important;
+    }
+
+    .fees-segmented-control::-webkit-scrollbar {
+        display: none;
+    }
+
+    .fees-segmented-control .nav-item {
+        flex: 1 0 auto;
+    }
+
+    .fees-segmented-control .nav-link {
+        white-space: nowrap;
+        font-size: 0.8rem;
+        padding: 6px 12px !important;
+        justify-content: center;
+    }
+
+    .fees-structures-toolbar {
+        width: 100%;
+    }
+
+    .concession-policy-offcanvas {
+        max-width: 100% !important;
+        border-radius: 0 !important;
+    }
+}
+
+/* ==========================================================================
+   19. Bank Statement Scrolls & Reconciliation Modern UI
+   ========================================================================== */
+.bank-kpi-card {
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 16px !important;
+    transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04) !important;
+}
+
+.bank-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.08), 0 4px 8px -2px rgba(15, 23, 42, 0.04) !important;
+}
+
+.bank-kpi-icon-wrap {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+.bank-kpi-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.75px;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.bank-kpi-val {
+    font-size: 1.75rem;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.2;
+}
+
+/* Bank Batch Search Input Pill */
+.bank-search-wrap {
+    width: 250px;
+    max-width: 100%;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    transition: all 0.2s ease;
+}
+
+.bank-search-wrap:focus-within {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+}
+
+.bank-search-wrap .form-control {
+    border: none;
+    box-shadow: none;
+    font-size: 0.85rem;
+    background: transparent;
+}
+
+.bank-search-wrap .form-control:focus {
+    box-shadow: none;
+}
+
+.bank-search-wrap .input-group-text {
+    border: none;
+    background: transparent;
+    font-size: 0.85rem;
+}
+
+/* Quick Filter Pills in Batch Card Header */
+.bank-quick-filter-btn {
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 50px;
+    color: #64748b;
+    background-color: #f1f5f9;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+    cursor: pointer;
+}
+
+.bank-quick-filter-btn:hover {
+    background-color: #e2e8f0;
+    color: #1e293b;
+}
+
+.bank-quick-filter-btn.active {
+    background-color: #4f46e5;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(79, 70, 229, 0.25);
+}
+
+/* Bank Table Container - Bounded Internal Scrollbar */
+.bank-table-responsive {
+    max-height: calc(100vh - 310px);
+    min-height: 380px;
+    overflow-y: auto;
+    overflow-x: auto;
+    position: relative;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #f8fafc;
+}
+
+.bank-table-responsive::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+.bank-table-responsive::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 4px;
+}
+
+.bank-table-responsive::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+}
+
+.bank-table-responsive::-webkit-scrollbar-track {
+    background: #f8fafc;
+}
+
+/* Sticky Header on Batches Table */
+.bank-scroll-batches-table thead.sticky-top th {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background-color: #f8fafc !important;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    padding-top: 13px;
+    padding-bottom: 13px;
+    border-bottom: 2px solid #e2e8f0;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
+}
+
+.bank-scroll-batches-table tbody tr {
+    transition: background-color 0.15s ease;
+}
+
+.bank-scroll-batches-table tbody tr:hover {
+    background-color: rgba(99, 102, 241, 0.04) !important;
+}
+
+/* Bank Avatar & Entity Components */
+.bank-avatar-sm {
+    width: 36px;
+    height: 36px;
+    font-size: 0.95rem;
+}
+
+.bank-entity-title {
+    font-size: 0.9rem;
+    color: #0f172a;
+    font-weight: 600;
+}
+
+.bank-scroll-filename-cell {
+    max-width: 220px;
+    display: inline-block;
+    vertical-align: middle;
+    font-size: 0.85rem;
+}
+
+/* Batch Review Workspace Modal */
+.bank-scroll-review-header {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.bank-scroll-icon-box {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background-color: rgba(79, 70, 229, 0.1);
+    color: #4f46e5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+    flex-shrink: 0;
+}
+
+.bank-scroll-batch-badge {
+    background-color: #e0e7ff;
+    color: #4338ca;
+    font-size: 0.8rem;
+    font-family: monospace;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+.bank-scroll-review-title {
+    font-size: 1.15rem;
+    color: #0f172a;
+}
+
+.bank-scroll-meta-item {
+    font-size: 0.82rem;
+    color: #64748b;
+}
+
+.bank-scroll-meta-dot {
+    color: #cbd5e1;
+    margin: 0 4px;
+}
+
+.bank-scroll-table-wrapper {
+    max-height: calc(100vh - 300px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 #f8fafc;
+}
+
+.bank-scroll-table-wrapper thead.sticky-top th {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background-color: #f8fafc !important;
+    border-bottom: 2px solid #e2e8f0;
+}
+
+@media (max-width: 768px) {
+    .bank-search-wrap {
+        width: 100%;
+    }
+    .bank-table-responsive {
+        max-height: 480px;
+    }
+    .bank-quick-filter-btn {
+        padding: 3px 8px;
+        font-size: 0.72rem;
+    }
+}

@@ -29,6 +29,8 @@
         
         const actionInput = modalEl.querySelector('input[name="action"]');
         if (actionInput) actionInput.value = 'add_homework';
+        const submitButton = document.getElementById('homeworkSubmitButton');
+        if (submitButton) submitButton.textContent = 'Assign Homework';
         
         modalEl.querySelector('input[name="homework_id"]')?.remove();
         modalEl.querySelector('form')?.reset();
@@ -46,6 +48,7 @@
         } else {
             window.loadSectionsHW('');
         }
+        queueHomeworkAudiencePreview();
 
         if (typeof bootstrap !== 'undefined') {
             const modalInstance = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
@@ -62,6 +65,8 @@
         
         const actionInput = modalEl.querySelector('input[name="action"]');
         if (actionInput) actionInput.value = 'edit_homework';
+        const submitButton = document.getElementById('homeworkSubmitButton');
+        if (submitButton) submitButton.textContent = 'Save Changes';
 
         let idField = modalEl.querySelector('input[name="homework_id"]');
         if (!idField) {
@@ -91,6 +96,7 @@
 
         window.loadSubjects(hw.class_name, hw.subject_id);
         window.loadSectionsHW(hw.class_name, hw.section);
+        queueHomeworkAudiencePreview();
 
         if (typeof bootstrap !== 'undefined') {
             const modalInstance = bootstrap.Modal.getInstance(modalEl) || new bootstrap.Modal(modalEl);
@@ -105,18 +111,17 @@
         sectionSelect.innerHTML = '<option value="">Loading...</option>';
         const allSections = window.scholarHomeworkSections || [];
         const normalize = (str) => (str || '').replace(/^Class\s+/i, '').trim().toLowerCase();
-
-        let filtered = [];
-        if (!className) {
-            const uniqueSections = [...new Set(allSections.map(s => s.section))];
-            uniqueSections.forEach(sec => filtered.push({ section: sec }));
-        } else {
-            filtered = allSections.filter(s => normalize(s.class_name) === normalize(className));
-        }
+        const deptTechValue = document.querySelector('#addHomeworkModal [name="dept_tech"]')?.value || '';
+        const [departmentId, technologyId] = deptTechValue.split('_');
+        const filtered = [...new Set(allSections.filter(s => {
+            return (!className || normalize(s.class_name) === normalize(className))
+                && (!departmentId || Number(s.department_id) === Number(departmentId))
+                && (!technologyId || Number(s.technology_id) === Number(technologyId));
+        }).map(s => s.section).filter(Boolean))];
 
         let html = '<option value="">All Sections</option>';
-        filtered.forEach(s => {
-            html += `<option value="${escapeHtml(s.section)}" ${selectedSection == s.section ? 'selected' : ''}>Section ${escapeHtml(s.section)}</option>`;
+        filtered.forEach(section => {
+            html += `<option value="${escapeHtml(section)}" ${selectedSection == section ? 'selected' : ''}>Section ${escapeHtml(section)}</option>`;
         });
         sectionSelect.innerHTML = html;
 
@@ -170,119 +175,6 @@
         }
     };
 
-    window.viewAssignedStudents = function (className, section, title, filterDt = '') {
-        const modalEl = document.getElementById('viewStudentsModal');
-        const listContainer = document.getElementById('assignedStudentsList');
-        const modalTitle = document.getElementById('viewStudentsTitle');
-        const sectionBadge = document.getElementById('viewStudentsSection');
-        const countBadge = document.getElementById('viewStudentsCount');
-
-        if (modalTitle) modalTitle.textContent = title;
-        if (sectionBadge) sectionBadge.textContent = section ? `Section ${section}` : 'All Sections';
-        if (countBadge) countBadge.textContent = '...';
-        if (listContainer) listContainer.innerHTML = '<div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></div>';
-
-        if (typeof bootstrap !== 'undefined' && modalEl) {
-            new bootstrap.Modal(modalEl).show();
-        }
-
-        const formData = new FormData();
-        formData.append('action', 'get_assigned_students');
-        formData.append('class_name', className);
-        formData.append('section', section);
-        formData.append('filter_dt', filterDt);
-        formData.append('csrf_token', getCsrfToken());
-
-        fetch('homework.php', { method: 'POST', body: formData })
-            .then(res => res.json())
-            .then(data => {
-                if (data.error) {
-                    if (listContainer) listContainer.innerHTML = `<div class="alert alert-danger m-3">${escapeHtml(data.error)}</div>`;
-                    return;
-                }
-                if (data.length === 0) {
-                    if (countBadge) countBadge.textContent = '0';
-                    if (listContainer) listContainer.innerHTML = `
-                        <div class="text-center py-5 text-muted">
-                            <i class="fas fa-user-slash fs-2 mb-2 d-block opacity-50"></i>
-                            No students found for this assignment target.
-                        </div>`;
-                    return;
-                }
-
-                if (countBadge) countBadge.textContent = data.length;
-                const colors = ['#eff6ff', '#f0fdf4', '#fef2f2', '#fff7ed', '#f0f9ff'];
-                const textColors = ['#1d4ed8', '#16a34a', '#dc2626', '#d97706', '#0891b2'];
-
-                let html = `
-                    <div class="px-4 py-3 bg-white border-bottom sticky-top shadow-xs">
-                        <div class="position-relative">
-                            <i class="fas fa-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted" style="font-size: 0.85rem;"></i>
-                            <input type="text" class="form-control form-control-sm rounded-pill ps-5 bg-light border-0 js-filter-students" placeholder="Search by student name or roll number...">
-                        </div>
-                    </div>
-                    <div class="p-3" id="studentListItems" style="max-height: 380px; overflow-y: auto;">`;
-
-                data.forEach((student, idx) => {
-                    const initial = escapeHtml((student.name || '?').charAt(0).toUpperCase());
-                    const colorIdx = (crc32Str(student.name || 'Student') % colors.length);
-                    const bg = colors[Math.abs(colorIdx)];
-                    const color = textColors[Math.abs(colorIdx)];
-
-                    html += `
-                        <div class="student-item d-flex align-items-center justify-content-between p-2.5 px-3 rounded-3 mb-2 shadow-xs">
-                            <div class="d-flex align-items-center min-width-0 pe-2">
-                                <div class="avatar-circle me-3" style="background: ${bg}; color: ${color};">
-                                    ${initial}
-                                </div>
-                                <div class="min-width-0">
-                                    <div class="fw-bold text-dark text-truncate mb-0" style="font-size: 0.9rem;">${escapeHtml(student.name)}</div>
-                                    <div class="text-muted" style="font-size: 0.76rem;">
-                                        Roll: <span class="fw-semibold text-dark">${escapeHtml(student.roll_no)}</span>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="flex-shrink-0">
-                                <span class="badge bg-light text-secondary border rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
-                                    Sec ${escapeHtml(student.section || 'A')}
-                                </span>
-                            </div>
-                        </div>`;
-                });
-                html += `
-                    <div id="noStudentMatch" class="text-center py-4 text-muted" style="display: none;">
-                        <i class="fas fa-search mb-1 d-block opacity-50"></i>
-                        No matching students found.
-                    </div>
-                </div>`;
-                if (listContainer) listContainer.innerHTML = html;
-            });
-    };
-
-    function crc32Str(str) {
-        let hash = 0;
-        for (let i = 0; i < str.length; i++) {
-            hash = ((hash << 5) - hash) + str.charCodeAt(i);
-            hash |= 0;
-        }
-        return hash;
-    }
-
-    window.filterStudentList = function (input) {
-        const filter = input.value.toLowerCase().trim();
-        const items = document.querySelectorAll('.student-item');
-        let matches = 0;
-        items.forEach(item => {
-            const matchesSearch = item.innerText.toLowerCase().includes(filter);
-            item.style.display = matchesSearch ? 'flex' : 'none';
-            if (matchesSearch) matches++;
-        });
-        const noMatchEl = document.getElementById('noStudentMatch');
-        if (noMatchEl) {
-            noMatchEl.style.display = (matches === 0 && items.length > 0) ? 'block' : 'none';
-        }
-    };
-
     window.confirmDeleteHW = function (form) {
         const doDelete = function () {
             if (typeof window.loadModule === 'function') {
@@ -314,112 +206,127 @@
 
     // Event Listeners Binding
     function _hwSetupListeners() {
-        const classInput = document.getElementById('classInput');
-        if (classInput) {
-            classInput.addEventListener('change', function () {
-                window.loadSubjects(this.value);
-                window.loadSectionsHW(this.value);
+        if (typeof $ === 'undefined') return;
+
+        $(document).off('.homeworkModule');
+
+        $(document).on('change.homeworkModule', '#classInput', function () {
+            window.loadSubjects(this.value);
+            window.loadSectionsHW(this.value);
+            queueHomeworkAudiencePreview();
+        });
+
+        $(document).on('change.homeworkModule', '#deptTechInput', function () {
+            const classVal = $('#classInput').val() || '';
+            window.loadSectionsHW(classVal);
+            if (classVal) window.loadSubjects(classVal);
+            else {
+                $('#subjectSelect').html('<option value="">Select Class First</option>');
+            }
+            queueHomeworkAudiencePreview();
+        });
+
+        $(document).on('change.homeworkModule', '#sectionSelectHW', queueHomeworkAudiencePreview);
+
+        $(document).on('submit.homeworkModule', '#homeworkAssignmentForm', function () {
+            const button = document.getElementById('homeworkSubmitButton');
+            if (button && this.checkValidity()) {
+                button.disabled = true;
+                button.textContent = this.querySelector('[name="action"]')?.value === 'edit_homework' ? 'Saving...' : 'Assigning...';
+            }
+        });
+
+        const filterHomework = function () {
+            const searchInput = document.getElementById('searchInput');
+            let filter = (searchInput?.value || '').toLowerCase().trim();
+            let items = document.querySelectorAll('.homework-item');
+            let visibleCount = 0;
+            items.forEach(item => {
+                const match = (filter === '' || item.innerText.toLowerCase().includes(filter));
+                item.style.display = match ? "" : "none";
+                if (match) visibleCount++;
             });
-        }
 
-        const deptTechInput = document.getElementById('deptTechInput');
-        if (deptTechInput) {
-            deptTechInput.addEventListener('change', function () {
-                const classVal = document.getElementById('classInput')?.value || '';
-                if (classVal) window.loadSubjects(classVal);
-                else {
-                    const sel = document.getElementById('subjectSelect');
-                    if (sel) sel.innerHTML = '<option value="">Select Class First</option>';
-                }
-            });
-        }
-
-        const searchInput = document.getElementById('searchInput');
-        if (searchInput) {
-            const filterHomework = function () {
-                let filter = (searchInput.value || '').toLowerCase().trim();
-                let items = document.querySelectorAll('.homework-item');
-                let visibleCount = 0;
-                items.forEach(item => {
-                    const match = (filter === '' || item.innerText.toLowerCase().includes(filter));
-                    item.style.display = match ? "" : "none";
-                    if (match) visibleCount++;
-                });
-
-                // Show/hide empty state placeholder if no match
-                let noMatchRow = document.getElementById('noHomeworkSearchMatch');
-                if (visibleCount === 0 && items.length > 0 && filter !== '') {
-                    if (!noMatchRow) {
-                        const tbody = document.querySelector('.homework-list-tbody') || document.querySelector('tbody');
-                        if (tbody) {
-                            noMatchRow = document.createElement('tr');
-                            noMatchRow.id = 'noHomeworkSearchMatch';
-                            noMatchRow.innerHTML = '<td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-search mb-2 fa-2x d-block opacity-50"></i>No matching homework assignments found.</td>';
-                            tbody.appendChild(noMatchRow);
-                        }
-                    } else {
-                        noMatchRow.style.display = '';
+            // Show/hide empty state placeholder if no match
+            let noMatchRow = document.getElementById('noHomeworkSearchMatch');
+            if (visibleCount === 0 && items.length > 0 && filter !== '') {
+                if (!noMatchRow) {
+                    const tbody = document.querySelector('.homework-list-tbody') || document.querySelector('tbody');
+                    if (tbody) {
+                        noMatchRow = document.createElement('tr');
+                        noMatchRow.id = 'noHomeworkSearchMatch';
+                        noMatchRow.innerHTML = '<td colspan="6" class="text-center py-5 text-muted"><i class="fas fa-search mb-2 fa-2x d-block opacity-50"></i>No matching homework assignments found.</td>';
+                        tbody.appendChild(noMatchRow);
                     }
-                } else if (noMatchRow) {
-                    noMatchRow.style.display = 'none';
+                } else {
+                    noMatchRow.style.display = '';
                 }
-            };
+            } else if (noMatchRow) {
+                noMatchRow.style.display = 'none';
+            }
+        };
+        window.filterHomeworkList = filterHomework;
 
-            searchInput.addEventListener('input', filterHomework);
-            searchInput.addEventListener('keyup', filterHomework);
-            searchInput.addEventListener('change', filterHomework);
-            window.filterHomeworkList = filterHomework;
-        }
+        $(document).on('keydown.homeworkModule', '#searchInput', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            filterHomework();
+        });
 
-        if (!window.homeworkHandlersBound) {
-            window.homeworkHandlersBound = true;
+        $(document).on('change.homeworkModule', '.js-homework-filter', function () {
+            window.loadHomework();
+        });
 
-            document.addEventListener('change', function (e) {
-                if (e.target.closest('.js-homework-filter')) window.loadHomework();
-            });
+        $(document).on('click.homeworkModule', '.js-edit-homework', function () {
+            window.editHomework(JSON.parse(this.dataset.homework));
+        });
 
-            document.addEventListener('input', function (e) {
-                if (e.target.closest('.js-filter-students')) window.filterStudentList(e.target);
-            });
+        $(document).on('click.homeworkModule', '.js-load-module', function () {
+            if (typeof window.loadModule === 'function') {
+                window.loadModule(this.dataset.module);
+            }
+        });
 
-            document.addEventListener('click', function (e) {
-                const viewBtn = e.target.closest('.js-view-assigned-students');
-                if (viewBtn) {
-                    window.viewAssignedStudents(viewBtn.dataset.className, viewBtn.dataset.section, viewBtn.dataset.title, viewBtn.dataset.filterDt);
-                    return;
-                }
+        $(document).on('click.homeworkModule', '.js-delete-homework', function () {
+            const form = this.closest('form');
+            if (form) window.confirmDeleteHW(form);
+        });
 
-                const editBtn = e.target.closest('.js-edit-homework');
-                if (editBtn) {
-                    window.editHomework(JSON.parse(editBtn.dataset.homework));
-                    return;
-                }
+        $(document).on('click.homeworkModule', '.js-load-homework-page', function (e) {
+            e.preventDefault();
+            window.loadHomework(parseInt(this.dataset.page, 10));
+        });
 
-                const loadBtn = e.target.closest('.js-load-module');
-                if (loadBtn) {
-                    if (typeof window.loadModule === 'function') {
-                        window.loadModule(loadBtn.dataset.module);
-                    }
-                    return;
-                }
+        $(document).on('click.homeworkModule', '.js-reset-homework-modal', function () {
+            window.resetHomeworkModal();
+        });
+    }
 
-                const deleteBtn = e.target.closest('.js-delete-homework');
-                if (deleteBtn) {
-                    window.confirmDeleteHW(deleteBtn.closest('form'));
-                    return;
-                }
+    let homeworkAudienceTimer = null;
+    function queueHomeworkAudiencePreview() {
+        clearTimeout(homeworkAudienceTimer);
+        homeworkAudienceTimer = setTimeout(updateHomeworkAudiencePreview, 180);
+    }
 
-                const pageLink = e.target.closest('.js-load-homework-page');
-                if (pageLink) {
-                    e.preventDefault();
-                    window.loadHomework(parseInt(pageLink.dataset.page, 10));
-                    return;
-                }
-
-                if (e.target.closest('.js-reset-homework-modal')) {
-                    window.resetHomeworkModal();
-                }
-            });
+    async function updateHomeworkAudiencePreview() {
+        const form = document.getElementById('homeworkAssignmentForm');
+        const preview = document.getElementById('homeworkAudiencePreview');
+        if (!form || !preview) return;
+        const data = new FormData(form);
+        data.set('action', 'preview_homework_audience');
+        data.delete('homework_file');
+        preview.classList.remove('is-valid', 'is-invalid');
+        preview.querySelector('span').textContent = 'Checking selected audience...';
+        try {
+            const response = await fetch('homework.php?ajax=1', { method: 'POST', body: data, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const result = await response.json();
+            preview.classList.add(result.success ? 'is-valid' : 'is-invalid');
+            preview.querySelector('span').textContent = result.success
+                ? `${result.count} active student${Number(result.count) === 1 ? '' : 's'} will receive this homework.`
+                : (result.message || 'No active students match this audience.');
+        } catch (error) {
+            preview.classList.add('is-invalid');
+            preview.querySelector('span').textContent = 'Could not verify the audience. Please try again.';
         }
     }
 

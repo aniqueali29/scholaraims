@@ -201,8 +201,8 @@ class LicenseHelper {
     /**
      * Public Activation Entry Point (Used by forms)
      */
-    public static function activate($license_key, $email) {
-        $isValid = self::remoteVerify($license_key, $email, 'activate');
+    public static function activate($license_key, $email, $activation_token = '') {
+        $isValid = self::remoteVerify($license_key, $email, 'activate', $activation_token);
         if (!$isValid) {
             throw new Exception($_SESSION['sync_error'] ?? 'License activation failed. Please check your details or contact support.');
         }
@@ -212,15 +212,24 @@ class LicenseHelper {
     /**
      * Remote verification with the license server
      */
-    public static function remoteVerify($license_key, $email, $request_type = 'check') {
+    public static function remoteVerify($license_key, $email, $request_type = 'check', $activation_token = '') {
+        $license_key = strtoupper(preg_replace('/[^A-Z0-9-]/i', '', (string)$license_key));
+        $email = strtolower(trim((string)$email));
         $apiUrl = self::getApiUrl();
         $ch = curl_init($apiUrl);
         
         $timestamp = time();
         $domain = self::getHost();
         $secretKey = self::getSecretKey();
-        $token = $secretKey !== '' ? hash_hmac('sha256', $license_key . $domain . $timestamp, $secretKey) : '';
         $appInstanceId = hash('sha256', self::getLocalKey() . '_' . $domain);
+        $signedPayload = implode('|', [$license_key, $domain, $timestamp, $appInstanceId]);
+        $token = $secretKey !== '' ? hash_hmac('sha256', $signedPayload, $secretKey) : '';
+
+        // Licensing metadata must never inspect another institution's record.
+        $institution_name = trim((string)($_SESSION['institution_cache']['institution_name'] ?? ''));
+        if ($institution_name === '') {
+            $institution_name = 'Unknown Institution';
+        }
 
         $postData = [
             'license_key' => $license_key,
@@ -228,8 +237,13 @@ class LicenseHelper {
             'domain' => $domain,
             'timestamp' => $timestamp,
             'app_instance_id' => $appInstanceId,
-            'request_type' => $request_type
+            'request_type' => $request_type,
+            'institution_name' => $institution_name
         ];
+        $actToken = !empty($activation_token) ? trim((string)$activation_token) : trim((string)($_POST['activation_token'] ?? ''));
+        if ($actToken !== '') {
+            $postData['activation_token'] = $actToken;
+        }
         if ($token !== '') {
             $postData['token'] = $token;
         }
@@ -247,23 +261,8 @@ class LicenseHelper {
         $curl_error = curl_error($ch);
         curl_close($ch);
 
-        if ($curl_error || $http_code !== 200) {
-            $is_sync_request = isset($_GET['sync_license']) || isset($_GET['sync']) || $request_type === 'activate';
-            if ($is_sync_request) {
-                $error_msg = "Server Error ($http_code). ";
-                if (strpos($curl_error, 'Could not resolve host') !== false) {
-                    $error_msg .= "License server unreachable. Please check your internet connection and try again.";
-                } else {
-                    $error_msg .= ($curl_error ?: "License server unreachable.");
-                }
-                $_SESSION['sync_error'] = $error_msg;
-                return false; 
-            }
-            return self::$FAIL_SOFT; 
-        }
-
-        $result = json_decode($response, true);
-        if ($result && isset($result['status'])) {
+        $result = $response !== false ? json_decode((string)$response, true) : null;
+        if (is_array($result) && isset($result['status'])) {
             if ($result['status'] === 'valid') {
                 $license_data = [
                     'license_key' => $license_key,
@@ -285,15 +284,31 @@ class LicenseHelper {
                 unset($_SESSION['license_v_session']);
                 $_SESSION['sync_error'] = "Suspended: " . ($result['message'] ?? "This license has been blocked.");
                 return false;
-            } elseif ($result['status'] === 'migration_required') {
+            } elseif (in_array($result['status'], ['migration_required', 'assigned_elsewhere'], true)) {
                 unset($_SESSION['license_v_session']);
-                $_SESSION['sync_error'] = "Domain Mismatch: Please re-activate this key for localhost.";
-                throw new Exception($result['message'] ?? "MIGRATION_REQUIRED");
+                $message = $result['message'] ?? 'This license is registered to another installation. A support-approved reset is required before transfer.';
+                $_SESSION['sync_error'] = $message;
+                throw new Exception($message);
             } else {
                 $_SESSION['sync_error'] = $result['message'] ?? "Invalid license details.";
                 unset($_SESSION['license_v_session']);
                 return false;
             }
+        }
+
+        if ($curl_error || $http_code !== 200) {
+            $is_sync_request = isset($_GET['sync_license']) || isset($_GET['sync']) || $request_type === 'activate';
+            if ($is_sync_request) {
+                $error_msg = "Server Error ($http_code). ";
+                if (strpos($curl_error, 'Could not resolve host') !== false) {
+                    $error_msg .= "License server unreachable. Please check your internet connection and try again.";
+                } else {
+                    $error_msg .= ($curl_error ?: "License server unreachable.");
+                }
+                $_SESSION['sync_error'] = $error_msg;
+                return false;
+            }
+            return self::$FAIL_SOFT;
         }
         
         $is_sync_request = isset($_GET['sync_license']) || isset($_GET['sync']) || $request_type === 'activate';
@@ -310,10 +325,15 @@ class LicenseHelper {
     public static function getLicenseData() {
         if (!file_exists(self::$license_file)) return null;
         $storage = json_decode(file_get_contents(self::$license_file), true);
-        if (!$storage) return null;
+        if (!$storage || !isset($storage['payload'], $storage['signature'])) return null;
 
-        $combined = base64_decode($storage['payload']);
+        $expectedSignature = hash_hmac('sha256', (string)$storage['payload'], self::getLocalKey());
+        if (!hash_equals($expectedSignature, (string)$storage['signature'])) return null;
+
+        $combined = base64_decode((string)$storage['payload'], true);
+        if ($combined === false) return null;
         $ivlen = openssl_cipher_iv_length('aes-256-cbc');
+        if (strlen($combined) <= $ivlen) return null;
         $iv = substr($combined, 0, $ivlen);
         $encrypted = substr($combined, $ivlen);
         $plaintext = openssl_decrypt($encrypted, 'aes-256-cbc', self::getLocalKey(), 0, $iv);

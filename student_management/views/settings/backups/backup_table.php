@@ -10,6 +10,8 @@ $auditLastId = (int)($auditLastId ?? 0);
 $auditLastJobId = (int)($auditLastJobId ?? 0);
 $auditHasNext = !empty($auditHasNext);
 $perPage = (int)($perPage ?? 50);
+$search = trim((string)($search ?? ''));
+$searchQuery = $search !== '' ? '&search=' . rawurlencode($search) : '';
 ?>
 <div class="card border-0 shadow-sm backup-console-card">
     <div class="card-header bg-white py-3 px-4 backup-console-header">
@@ -31,10 +33,10 @@ $perPage = (int)($perPage ?? 50);
                     </li>
                 </ul>
             </div>
-            <div class="d-flex align-items-center gap-2">
-                <div class="d-flex align-items-center rounded-pill px-3 backup-log-search position-relative">
+            <div class="d-flex align-items-center gap-2 backup-console-tools">
+                <div class="d-flex align-items-center backup-log-search position-relative">
                     <i class="ti ti-search text-muted me-2 backup-search-icon"></i>
-                    <input type="text" id="logSearchInput" class="border-0 bg-transparent shadow-none w-100 js-filter-backup-logs backup-search-input search-input-clearable" placeholder="Search archives &amp; logs..." aria-label="Search archives and logs">
+                    <input type="search" id="logSearchInput" class="border-0 bg-transparent shadow-none w-100 js-filter-backup-logs backup-search-input" value="<?= htmlspecialchars($search, ENT_QUOTES) ?>" placeholder="Search archives &amp; logs..." aria-label="Search archives and logs" autocomplete="off" data-search-enhancer="false">
                 </div>
                 <button type="button" class="btn btn-light border js-refresh-backups backup-refresh-btn">
                     <i class="ti ti-refresh me-1"></i>Refresh
@@ -139,7 +141,7 @@ $perPage = (int)($perPage ?? 50);
                                                             </button>
                                                         </li>
                                                         <li>
-                                                            <form method="POST" action="system_backups.php?action=download" class="m-0">
+                                                            <form method="POST" action="system_backups.php?action=download" target="backupArchiveDownloadFrame" class="m-0">
                                                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES) ?>">
                                                                 <input type="hidden" name="file" value="<?= htmlspecialchars($j['file_path'], ENT_QUOTES) ?>">
                                                                 <input type="hidden" name="token" value="<?= htmlspecialchars($downloadToken, ENT_QUOTES) ?>">
@@ -174,12 +176,12 @@ $perPage = (int)($perPage ?? 50);
                     </span>
                     <div class="d-flex align-items-center gap-2">
                         <?php if ($archiveLastId > 0): ?>
-                            <button type="button" class="btn btn-sm btn-light border backup-small-btn js-backup-page" data-backup-url="system-backups?tab=archives&per_page=<?= $perPage ?>">
+                            <button type="button" class="btn btn-sm btn-light border backup-small-btn js-backup-page" data-backup-url="system-backups?tab=archives&per_page=<?= $perPage ?><?= $searchQuery ?>">
                                 <i class="ti ti-arrow-left me-1"></i>First Page
                             </button>
                         <?php endif; ?>
                         <?php if ($archiveHasNext && $archiveLastJobId > 0): ?>
-                            <button type="button" class="btn btn-sm backup-small-btn backup-primary-btn js-backup-page" data-backup-url="system-backups?tab=archives&archive_last_id=<?= $archiveLastJobId ?>&per_page=<?= $perPage ?>">
+                            <button type="button" class="btn btn-sm backup-small-btn backup-primary-btn js-backup-page" data-backup-url="system-backups?tab=archives&archive_last_id=<?= $archiveLastJobId ?>&per_page=<?= $perPage ?><?= $searchQuery ?>">
                                 Next Page <i class="ti ti-arrow-right ms-1"></i>
                             </button>
                         <?php endif; ?>
@@ -276,12 +278,12 @@ $perPage = (int)($perPage ?? 50);
                     </div>
                     <div class="d-flex align-items-center gap-2">
                         <?php if ($auditLastId > 0): ?>
-                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 backup-small-btn js-backup-page" data-backup-url="system-backups?tab=audit&per_page=<?= $perPage ?>">
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 backup-small-btn js-backup-page" data-backup-url="system-backups?tab=audit&per_page=<?= $perPage ?><?= $searchQuery ?>">
                                 <i class="ti ti-arrow-left me-1"></i> First Page
                             </button>
                         <?php endif; ?>
                         <?php if ($auditHasNext && $auditLastJobId > 0): ?>
-                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 backup-small-btn backup-primary-btn js-backup-page" data-backup-url="system-backups?tab=audit&audit_last_id=<?= $auditLastJobId ?>&per_page=<?= $perPage ?>">
+                            <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 backup-small-btn backup-primary-btn js-backup-page" data-backup-url="system-backups?tab=audit&audit_last_id=<?= $auditLastJobId ?>&per_page=<?= $perPage ?><?= $searchQuery ?>">
                                 Next Page <i class="ti ti-arrow-right ms-1"></i>
                             </button>
                         <?php endif; ?>
@@ -292,3 +294,4 @@ $perPage = (int)($perPage ?? 50);
         </div>
     </div>
 </div>
+<iframe name="backupArchiveDownloadFrame" class="d-none" title="Backup archive download"></iframe>

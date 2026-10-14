@@ -1,0 +1,626 @@
+/**
+ * ScholarAIMS - Whole-Finance Dashboard Stylesheet
+ * Standardized Modular Design System Tokens
+ */
+
+/* Main Container Scope */
+.finance-dashboard-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+/* Two-Mode Finance Dashboard Toolbar & Segmented Switcher */
+.finance-mode-toolbar {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 0.75rem 1.25rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.875rem;
+    margin-bottom: 1.25rem;
+}
+
+.finance-mode-switch-group {
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 9999px;
+    padding: 3px;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.finance-mode-btn {
+    border: none;
+    background: transparent;
+    color: #64748b;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    padding: 0.45rem 1.15rem;
+    border-radius: 9999px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    text-decoration: none;
+}
+
+.finance-mode-btn:hover {
+    color: #0f172a;
+    background: rgba(255, 255, 255, 0.6);
+}
+
+.finance-mode-btn.active {
+    background: #ffffff;
+    color: #4f46e5;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    font-weight: 700;
+}
+
+.finance-mode-panel {
+    display: none;
+}
+
+.finance-mode-panel.active {
+    display: block;
+    animation: fdFadeIn 0.2s ease-in-out;
+}
+
+@keyframes fdFadeIn {
+    from { opacity: 0; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Header & Filter Controls Bar */
+.fd-filter-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 0.875rem 1.25rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.fd-filter-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.fd-filter-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.fd-filter-select {
+    border-radius: 9999px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    padding: 0.45rem 2rem 0.45rem 1rem;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+    background-color: #f8fafc;
+}
+
+.fd-filter-select:focus {
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1);
+}
+
+/* Audit & Reconciliation Alert Banners */
+.fd-alerts-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.fd-alert-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.875rem 1.25rem;
+    border-radius: 0.875rem;
+    font-size: 0.875rem;
+    border: 1px solid transparent;
+}
+
+.fd-alert-banner.warning {
+    background: #fffbeb;
+    border-color: #fde68a;
+    color: #92400e;
+}
+
+.fd-alert-banner.danger {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+
+.fd-alert-banner.info {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1e40af;
+}
+
+.fd-alert-banner.success {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #065f46;
+}
+
+.fd-alert-content {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.fd-alert-icon {
+    font-size: 1.125rem;
+    flex-shrink: 0;
+}
+
+/* Executive 4-Hero KPI Cards Grid */
+.fd-hero-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.15rem;
+    align-items: stretch;
+}
+
+@media (max-width: 1399px) {
+    .fd-hero-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+    }
+}
+
+@media (max-width: 640px) {
+    .fd-hero-grid {
+        grid-template-columns: 1fr;
+        gap: 0.875rem;
+    }
+}
+
+.fd-hero-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1rem;
+    padding: 1.1rem 1.25rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 130px;
+    min-width: 0;
+}
+
+.fd-hero-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+    border-color: #cbd5e1;
+}
+
+.fd-hero-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.45rem;
+    min-width: 0;
+    width: 100%;
+}
+
+.fd-hero-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1;
+    min-width: 0;
+}
+
+.fd-hero-badge {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+    line-height: 1.2;
+}
+
+.fd-hero-badge i {
+    font-size: 0.8rem;
+    line-height: 1;
+}
+
+.fd-hero-badge.badge-success { background: #d1fae5; color: #065f46; }
+.fd-hero-badge.badge-danger  { background: #fee2e2; color: #991b1b; }
+.fd-hero-badge.badge-primary { background: #ede9fe; color: #5b21b6; }
+.fd-hero-badge.badge-info    { background: #e0f2fe; color: #075985; }
+
+.fd-hero-value {
+    font-size: clamp(1.25rem, 1.6vw, 1.55rem);
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.15;
+    margin-bottom: 0.45rem;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fd-hero-footer {
+    font-size: 0.78rem;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: auto;
+    padding-top: 0.45rem;
+    border-top: 1px solid #f8fafc;
+    white-space: nowrap;
+    overflow: hidden;
+    width: 100%;
+}
+
+.fd-hero-footer span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+/* Mid Tier: Visual Analytics (Chart + Breakdown) */
+.fd-analytics-grid {
+    display: grid;
+    grid-template-columns: 1fr 380px;
+    gap: 1.25rem;
+}
+
+@media (max-width: 1200px) {
+    .fd-analytics-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.fd-chart-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1.125rem;
+    padding: 1.35rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    display: flex;
+    flex-direction: column;
+}
+
+.fd-card-header-clean {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+}
+
+.fd-card-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.fd-chart-container {
+    position: relative;
+    height: 280px;
+    width: 100%;
+}
+
+.fd-donut-container {
+    position: relative;
+    height: 180px;
+    width: 100%;
+}
+
+/* Channel & Category List Bars */
+.fd-channel-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+.fd-channel-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.fd-channel-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.8125rem;
+}
+
+.fd-channel-name {
+    font-weight: 600;
+    color: #334155;
+}
+
+.fd-channel-val {
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.fd-channel-bar-bg {
+    height: 6px;
+    background: #f1f5f9;
+    border-radius: 9999px;
+    overflow: hidden;
+}
+
+.fd-channel-bar-fill {
+    height: 100%;
+    border-radius: 9999px;
+    background: #4f46e5;
+}
+
+/* Lower Tier: Live Operations Pulse (3 Columns) */
+.fd-operations-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.25rem;
+}
+
+@media (max-width: 1200px) {
+    .fd-operations-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.fd-pod-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1.125rem;
+    padding: 1.35rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    display: flex;
+    flex-direction: column;
+}
+
+/* Liquidity Rows in Pod */
+.fd-liquidity-box {
+    background: #f8fafc;
+    border: 1px solid #edf2f7;
+    border-radius: 0.875rem;
+    padding: 0.875rem 1rem;
+    margin-bottom: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.fd-liquidity-label {
+    font-weight: 600;
+    color: #334155;
+    font-size: 0.875rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.fd-liquidity-balance {
+    font-size: 1.125rem;
+    font-weight: 700;
+    color: #0f172a;
+    text-align: right;
+}
+
+.fd-liquidity-flow {
+    font-size: 0.75rem;
+    color: #64748b;
+    margin-top: 0.15rem;
+}
+
+/* Statutory Compliance Pod */
+.fd-stat-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 0;
+    border-bottom: 1px dashed #e2e8f0;
+    font-size: 0.875rem;
+}
+
+.fd-stat-item:last-child {
+    border-bottom: none;
+}
+
+.fd-stat-name {
+    font-weight: 600;
+    color: #334155;
+}
+
+.fd-stat-val {
+    font-weight: 700;
+    color: #0f172a;
+    text-align: right;
+}
+
+.fd-stat-sub {
+    font-size: 0.72rem;
+    color: #64748b;
+}
+
+.fd-stat-total-box {
+    background: #f1f5f9;
+    border-radius: 0.75rem;
+    padding: 0.75rem 1rem;
+    margin-top: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+/* Recent Vouchers Stream */
+.fd-stream-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    max-height: 290px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+}
+
+.fd-stream-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 0.75rem;
+    border-radius: 0.65rem;
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+    transition: background 0.15s ease;
+}
+
+.fd-stream-item:hover {
+    background: #f1f5f9;
+}
+
+.fd-stream-main {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.fd-stream-desc {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #1e293b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 170px;
+}
+
+.fd-stream-date {
+    font-size: 0.7rem;
+    color: #64748b;
+}
+
+.fd-stream-amount {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: #0f172a;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* Voucher Badge Types */
+.fd-voucher-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.2rem 0.45rem;
+    border-radius: 0.35rem;
+    display: inline-block;
+    letter-spacing: 0.02em;
+}
+
+.fd-voucher-badge.crv { background: #d1fae5; color: #065f46; }
+.fd-voucher-badge.cpv { background: #fee2e2; color: #991b1b; }
+.fd-voucher-badge.brv { background: #e0f2fe; color: #075985; }
+.fd-voucher-badge.bpv { background: #ffedd5; color: #9a3412; }
+.fd-voucher-badge.jv  { background: #ede9fe; color: #5b21b6; }
+
+/* Finance Launchpad Quick Navigation */
+.fd-launchpad-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 1.125rem;
+    padding: 1.25rem 1.5rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.fd-launchpad-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 0.875rem;
+}
+
+.fd-launch-tile {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.875rem;
+    padding: 0.875rem 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    text-decoration: none;
+    color: #1e293b;
+    transition: all 0.15s ease;
+}
+
+.fd-launch-tile:hover {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    color: #4f46e5;
+}
+
+.fd-launch-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.65rem;
+    background: #f1f5f9;
+    color: #475569;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.fd-launch-tile:hover .fd-launch-icon {
+    background: #ede9fe;
+    color: #4f46e5;
+}
+
+.fd-launch-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.fd-launch-desc {
+    font-size: 0.72rem;
+    color: #64748b;
+    margin-top: 0.15rem;
+}

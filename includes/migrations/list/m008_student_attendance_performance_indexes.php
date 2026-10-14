@@ -22,9 +22,9 @@ return function($conn) {
     };
 
     $tableExists = function($conn, $dbName, $tableName) {
-        $stmt = $conn->prepare("SHOW TABLES LIKE ?");
+        $stmt = $conn->prepare("SELECT 1 FROM information_schema.tables WHERE table_schema = ? AND table_name = ? LIMIT 1");
         if (!$stmt) return false;
-        $stmt->bind_param("s", $tableName);
+        $stmt->bind_param("ss", $dbName, $tableName);
         $stmt->execute();
         $res = $stmt->get_result();
         $exists = ($res && $res->num_rows > 0);

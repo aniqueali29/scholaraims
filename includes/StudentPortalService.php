@@ -5,6 +5,8 @@
  * ScholarAIMS Enterprise Architecture
  */
 require_once(__DIR__ . '/AttachmentService.php');
+require_once(__DIR__ . '/url_helpers.php');
+require_once(__DIR__ . '/TimetableService.php');
 
 class StudentPortalService {
     private $conn;
@@ -93,10 +95,11 @@ class StudentPortalService {
      */
     public function getStudentAvatarUrl(?array $student, ?string $user_email, int $user_id): string {
         $profilePic = '';
+        $appBase = function_exists('getAppBaseUrl') ? getAppBaseUrl() : '/scholaraims/';
 
         // 1. Check for personal avatar first (hashed email)
         if ($user_email) {
-            $email_hash = md5($user_email);
+            $email_hash = md5(strtolower(trim($user_email)));
             $upload_dir_abs = __DIR__ . '/../uploads/avatars/';
             $allowed_exts = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
             
@@ -105,7 +108,7 @@ class StudentPortalService {
                 if (file_exists($candidate)) {
                     if (@getimagesize($candidate)) {
                         $mtime = filemtime($candidate);
-                        $profilePic = 'api/view_avatar.php?user_id=' . $user_id . '&v=' . $mtime;
+                        $profilePic = $appBase . 'api/view_avatar.php?user_id=' . $user_id . '&v=' . rawurlencode((string)$mtime);
                         break;
                     }
                 }
@@ -113,15 +116,16 @@ class StudentPortalService {
         }
 
         // 2. Fallback to Student Table Image
-        if (empty($profilePic) && !empty($student['student_image']) && $student['student_image'] !== 'placeholder.png') {
-            if (AttachmentService::resolveFilePath(basename($student['student_image']))) {
-                $profilePic = 'api/view_attachment.php?file=' . urlencode($student['student_image']);
+        $imageFile = basename((string)($student['student_image'] ?? ''));
+        if (empty($profilePic) && $imageFile !== '' && !in_array($imageFile, ['placeholder.png', 'student_default.png'], true)) {
+            if (AttachmentService::resolveFilePath($imageFile)) {
+                $profilePic = $appBase . 'attachment/' . rawurlencode($imageFile);
             }
         }
 
         // 3. Default Student Avatar Fallback
         if (empty($profilePic)) {
-            $profilePic = 'assets/img/student_default.png';
+            $profilePic = $appBase . 'student_management/assets/img/student_default.png';
         }
 
         return $profilePic;
@@ -189,25 +193,14 @@ class StudentPortalService {
 
         // 3. Today's Timetable Schedule with Teacher & Room
         $today_day = date('l');
-        $schedule = [];
-        $ts_q = "SELECT t.*, s.subject_name, u.name as teacher_name 
-                 FROM timetables t 
-                 LEFT JOIN subjects s ON t.subject_id = s.id 
-                 LEFT JOIN users u ON t.staff_id = u.id 
-                 WHERE t.institution_id = ? AND t.class_name = ? AND t.day_of_week = ? 
-                 AND (t.section = ? OR t.section = '0' OR t.section = '' OR t.section IS NULL)
-                 AND (t.department_id = ? OR t.department_id IS NULL OR t.department_id = 0)
-                 AND (t.technology_id = ? OR t.technology_id IS NULL OR t.technology_id = 0)
-                 ORDER BY t.start_time ASC";
-        if ($stmt = $this->conn->prepare($ts_q)) {
-            $stmt->bind_param("isssii", $inst_id, $class_name, $today_day, $section, $dept_id, $tech_id);
-            $stmt->execute();
-            $res = $stmt->get_result();
-            while ($row = $res->fetch_assoc()) {
-                $schedule[] = $row;
-            }
-            $stmt->close();
-        }
+        $activeSessionId = $this->session_id > 0 ? $this->session_id : $session_id;
+        $portalTimetable = TimetableService::getStudentPortalTimetable(
+            $this->conn,
+            $student_id,
+            $inst_id,
+            $activeSessionId
+        );
+        $schedule = $portalTimetable['timetable'][$today_day] ?? [];
 
         // 4. Today's Online Classes
         $online_classes = [];
@@ -286,9 +279,10 @@ class StudentPortalService {
                   FROM announcements 
                   WHERE institution_id = ? AND (audience = 'all' OR audience = 'students') 
                   AND (target_class = 'all' OR target_class = ?) 
+                  AND (session_id IS NULL OR session_id = ?)
                   ORDER BY created_at DESC LIMIT 5";
         if ($stmt = $this->conn->prepare($ann_q)) {
-            $stmt->bind_param("is", $inst_id, $class_name);
+            $stmt->bind_param("isi", $inst_id, $class_name, $session_id);
             $stmt->execute();
             $res = $stmt->get_result();
             while ($row = $res->fetch_assoc()) {
@@ -319,9 +313,9 @@ class StudentPortalService {
      */
     public function getUserEmailById(int $userId): ?string {
         if ($userId <= 0) return null;
-        $stmt = $this->conn->prepare("SELECT email FROM users WHERE id = ?");
+        $stmt = $this->conn->prepare("SELECT email FROM users WHERE id = ? AND institution_id = ?");
         if (!$stmt) return null;
-        $stmt->bind_param("i", $userId);
+        $stmt->bind_param("ii", $userId, $this->institution_id);
         $stmt->execute();
         $email = null;
         $stmt->bind_result($email);
@@ -335,24 +329,34 @@ class StudentPortalService {
      */
     public static function getStudentPortalAnnouncements(mysqli $conn, int $student_id, int $institution_id): array {
         $className = 'Class';
-        $stmt = $conn->prepare("SELECT class_name FROM students WHERE id = ?");
+        $sessionId = 0;
+        $stmt = $conn->prepare("SELECT class_name, session_id FROM students WHERE id = ? AND institution_id = ?");
         if ($stmt) {
-            $stmt->bind_param("i", $student_id);
+            $stmt->bind_param("ii", $student_id, $institution_id);
             $stmt->execute();
-            $className = $stmt->get_result()->fetch_assoc()['class_name'] ?? 'Class';
+            $student = $stmt->get_result()->fetch_assoc() ?: [];
+            $className = $student['class_name'] ?? 'Class';
+            $sessionId = (int)($student['session_id'] ?? 0);
             $stmt->close();
         }
 
-        $sql = "SELECT * FROM announcements 
-                WHERE institution_id = ? 
-                AND (audience = 'all' OR audience = 'students')
-                AND (target_class = 'all' OR target_class = ?)
-                ORDER BY created_at DESC";
+        $sql = "SELECT a.*, n.id AS notification_id, COALESCE(n.is_read, 1) AS is_read
+                FROM announcements a
+                LEFT JOIN student_notifications n
+                  ON n.institution_id = a.institution_id
+                 AND n.student_id = ?
+                 AND n.source_type = 'announcement'
+                 AND n.source_id = a.id
+                WHERE a.institution_id = ?
+                  AND (a.audience = 'all' OR a.audience = 'students')
+                  AND (a.target_class = 'all' OR a.target_class = ?)
+                  AND (a.session_id IS NULL OR a.session_id = ?)
+                ORDER BY a.created_at DESC";
 
         $announcements = [];
         $stmt = $conn->prepare($sql);
         if ($stmt) {
-            $stmt->bind_param("is", $institution_id, $className);
+            $stmt->bind_param("iisi", $student_id, $institution_id, $className, $sessionId);
             $stmt->execute();
             $announcements = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $stmt->close();
@@ -365,10 +369,10 @@ class StudentPortalService {
     }
 
     /**
-     * Retrieve student assigned subjects by class and section
+     * Retrieve student subjects scoped to their academic placement.
      */
     public static function getStudentPortalSubjects(mysqli $conn, int $student_id, int $institution_id): ?array {
-        $stmt = $conn->prepare("SELECT class_name, section FROM students WHERE id = ? AND institution_id = ?");
+        $stmt = $conn->prepare("SELECT class_name, section, technology_id FROM students WHERE id = ? AND institution_id = ?");
         if (!$stmt) return null;
         $stmt->bind_param("ii", $student_id, $institution_id);
         $stmt->execute();
@@ -381,6 +385,7 @@ class StudentPortalService {
         $student_data = $res->fetch_assoc();
         $class_name = $student_data['class_name'] ?? '';
         $section = $student_data['section'] ?? '';
+        $technology_id = (int)($student_data['technology_id'] ?? 0);
         $stmt->close();
 
         if (!empty($class_name) && !preg_match('/^[A-Za-z0-9\s\-]+$/', $class_name)) {
@@ -389,13 +394,18 @@ class StudentPortalService {
 
         $subjects = [];
         if ($class_name) {
-            $sub_q = "SELECT id, subject_name, class_name, section FROM subjects 
-                      WHERE institution_id = ? AND class_name = ? 
-                      AND (section = ? OR section = '' OR section IS NULL)
-                      ORDER BY subject_name";
+            $sub_q = "SELECT s.id, s.subject_name, s.class_name, s.section, s.code,
+                             s.subject_type, s.credit_hours, s.weekly_periods,
+                             u.name AS teacher_name
+                      FROM subjects s
+                      LEFT JOIN users u ON u.id = s.teacher_id AND u.institution_id = s.institution_id
+                      WHERE s.institution_id = ? AND s.class_name = ? AND COALESCE(s.is_archived, 0) = 0
+                      AND (s.section = ? OR s.section = '' OR s.section IS NULL)
+                      AND (s.technology_id = ? OR s.technology_id IS NULL OR s.technology_id = 0)
+                      ORDER BY s.subject_name";
             $stmt = $conn->prepare($sub_q);
             if ($stmt) {
-                $stmt->bind_param("iss", $institution_id, $class_name, $section);
+                $stmt->bind_param("issi", $institution_id, $class_name, $section, $technology_id);
                 $stmt->execute();
                 $res = $stmt->get_result();
                 while ($row = $res->fetch_assoc()) $subjects[] = $row;
@@ -406,6 +416,7 @@ class StudentPortalService {
         return [
             'class_name' => $class_name,
             'section'    => $section,
+            'technology_id' => $technology_id,
             'subjects'   => $subjects
         ];
     }

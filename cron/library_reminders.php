@@ -19,6 +19,7 @@ if (php_sapi_name() !== 'cli' && (!isset($_GET['token']) || !hash_equals($secure
 }
 
 // Process and dispatch reminders via LibraryService
+$released_holds = LibraryService::processExpiredReservationHolds($conn);
 $sent_count = LibraryService::processOverdueReminders($conn);
 
-echo "Library Reminders Cron Execution Complete. Sent: $sent_count reminder(s).\n";
+echo "Library Reminders Cron Execution Complete. Sent: $sent_count reminder(s). Released holds: $released_holds.\n";

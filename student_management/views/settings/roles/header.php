@@ -2,16 +2,24 @@
 /**
  * ScholarAIMS - Role Management Header View Partial
  */
+require_once __DIR__ . '/../../layout/page_header.php';
+
+ob_start();
 ?>
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-    <div>
-        <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-            <i class="fas fa-shield-alt text-primary page-title-icon"></i>
-            Role &amp; Permission Manager
-        </h2>
-        <p class="text-secondary mb-0">Define dynamic administrative roles and granular module access</p>
-    </div>
-    <button class="btn btn-primary rounded-pill px-4" data-bs-toggle="modal" data-bs-target="#addRoleModal">
-        <i class="ti ti-plus me-1"></i> Create New Role
+<div class="d-flex align-items-center gap-2 flex-wrap">
+    <button class="btn btn-outline-primary rounded-pill px-3" data-bs-toggle="modal" data-bs-target="#addDesignationModal">
+        <i class="fas fa-id-badge me-1.5"></i> Add Designation
+    </button>
+    <button class="btn btn-primary rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#addRoleModal">
+        <i class="fas fa-plus me-1.5"></i> Create Custom Role
     </button>
 </div>
+<?php
+$rolesHeaderActions = ob_get_clean();
+
+renderPageHeader([
+    'icon' => 'fas fa-shield-alt',
+    'title' => 'Role & Designation Management',
+    'subtitle' => 'Define authority roles, assignable designations, and granular module access',
+    'actions' => $rolesHeaderActions,
+]);

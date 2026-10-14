@@ -5,6 +5,45 @@
  */
 require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/SecurityHelper.php';
+require_once __DIR__ . '/ModuleService.php';
+require_once __DIR__ . '/url_helpers.php';
+require_once __DIR__ . '/RolePermissionCatalog.php';
+require_once __DIR__ . '/date_helpers.php';
+
+// Direct Browser Route Guard:
+// If a module inside student_management/ is accessed directly via browser GET,
+// automatically enforce redirect to its canonical clean route.
+if (PHP_SAPI !== 'cli' && !defined('APP_SHELL_LOADED')) {
+    $visiblePath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
+    if (str_contains($visiblePath, '/student_management/') || str_ends_with($visiblePath, '/student_management')) {
+        $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
+        if (!str_ends_with($scriptName, '/index.php')) {
+            $scriptBase = basename($scriptName);
+            $standalonePrintables = [
+                'attendance_export.php',
+                'audit_logs_export.php',
+                'performance_export.php',
+                'library_report_export.php',
+                'export_payroll.php',
+                'print_salary.php',
+                'print_challan.php',
+                'print_admission_form_voucher.php',
+                'print_bulk_challans.php',
+                'fee_concession_case.php',
+                'print_timetable.php',
+                'print_student_dossier.php',
+                'print_uniform_form.php',
+                'id_card_print.php'
+            ];
+            $isAjaxOrWorker = str_contains(strtolower($scriptBase), 'ajax') || str_ends_with(strtolower($scriptBase), '_worker.php');
+            $isPrintSlips = ($scriptBase === 'student_credential_settings.php' && ($_GET['action'] ?? '') === 'print_slips');
+            if (!in_array($scriptBase, $standalonePrintables, true) && !$isPrintSlips && !$isAjaxOrWorker) {
+                enforceCleanAppRoute($scriptBase);
+            }
+        }
+    }
+}
+
 
 /**
  * Sentinel value representing the "All Time" view (no session filter).
@@ -173,7 +212,7 @@ function syncInstitutionTimezone($conn = null, ?string $timezoneName = null): Da
  * @param mysqli $conn Database connection
  * @return array ['approved' => bool, 'institution' => array|null, 'message' => string]
  */
-function checkInstitutionApproval($conn) {
+function checkInstitutionApproval($conn, ?int $explicitInstitutionId = null) {
     if (!$conn || $conn->connect_error) {
         return [
             'approved' => false, 
@@ -187,12 +226,61 @@ function checkInstitutionApproval($conn) {
         // NOTE: The effective session ID is resolved LIVE on every request (after this block)
         // so the cache never stores a stale session context.
         $cache_ttl = 300;
-        if (session_status() !== PHP_SESSION_NONE &&
+        $sessionInstitutionId = ($explicitInstitutionId !== null && $explicitInstitutionId > 0)
+            ? $explicitInstitutionId
+            : ((session_status() !== PHP_SESSION_NONE) ? (int)($_SESSION['institution_id'] ?? 0) : 0);
+        if ($sessionInstitutionId > 0) {
+            if ($explicitInstitutionId === null && session_status() !== PHP_SESSION_NONE &&
+                isset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']) &&
+                (time() - $_SESSION['institution_cache_time'] < $cache_ttl) &&
+                (int)($_SESSION['institution_cache']['id'] ?? 0) === $sessionInstitutionId &&
+                isset($_SESSION['institution_cache']['institution_name'])) {
+                $institution = $_SESSION['institution_cache'];
+            } else {
+                $stmt = $conn->prepare("SELECT * FROM institutions WHERE id = ? LIMIT 1");
+                if (!$stmt) {
+                    return [
+                        'approved'    => false,
+                        'institution' => null,
+                        'message'     => "Institutional context is unavailable.",
+                    ];
+                }
+                $stmt->bind_param("i", $sessionInstitutionId);
+                $stmt->execute();
+                $institution = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!$institution) {
+                    return [
+                        'approved'    => false,
+                        'institution' => null,
+                        'message'     => "Institutional registration is incomplete.",
+                    ];
+                }
+                if ($explicitInstitutionId === null && session_status() !== PHP_SESSION_NONE) {
+                    $_SESSION['institution_cache']      = $institution;
+                    $_SESSION['institution_cache_time'] = time();
+                }
+            }
+        } elseif (session_status() !== PHP_SESSION_NONE &&
             isset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']) &&
             (time() - $_SESSION['institution_cache_time'] < $cache_ttl) &&
             isset($_SESSION['institution_cache']['institution_name'])) {
             $institution = $_SESSION['institution_cache'];
         } else {
+            $countResult = $conn->query("SELECT COUNT(*) AS institution_count FROM institutions");
+            $institutionCount = $countResult ? (int)($countResult->fetch_assoc()['institution_count'] ?? 0) : 0;
+            if ($institutionCount > 1) {
+                error_log("Tenant isolation guard blocked anonymous first-institution bootstrap with {$institutionCount} institutions.");
+                if (session_status() !== PHP_SESSION_NONE) {
+                    unset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']);
+                }
+                return [
+                    'approved'    => false,
+                    'institution' => null,
+                    'message'     => "Institution isolation misconfiguration detected. Please contact support.",
+                ];
+            }
+
             $result = $conn->query("SELECT * FROM institutions ORDER BY id ASC LIMIT 1");
             if (!$result || $result->num_rows === 0) {
                 return [
@@ -317,6 +405,9 @@ function requireInstitutionApproval($conn, $redirectIfFail = 'institution_regist
             exit;
         }
         
+        if (basename(str_replace('\\', '/', $redirectIfFail)) === 'institution_register.php') {
+            $redirectIfFail = getAppBaseUrl() . 'install/index.php';
+        }
         header("Location: $redirectIfFail");
         exit;
     }
@@ -345,14 +436,6 @@ function isModuleEnabled($module, $institution) {
     
     $enabled = array_map('trim', explode(',', (string)$institution['enabled_modules']));
     
-    // Feature Grouping: If the parent module is enabled, sub-modules follow
-    if ($module === 'fee_invoices' && in_array('finance', $enabled)) {
-        return true;
-    }
-    if (in_array($module, ['library', 'library_books', 'library_transactions', 'student_library', 'staff_library']) && in_array('library', $enabled)) {
-        return true;
-    }
-
     $has_legacy_builder = in_array('builder', $enabled);
     if ($has_legacy_builder) {
         if (in_array($module, ['admit_cards', 'id_cards', 'qr_generator', 'admit_card_builder', 'id_card_builder'])) {
@@ -364,10 +447,9 @@ function isModuleEnabled($module, $institution) {
         $val = in_array(trim($module), $enabled);
     }
 
-    if (($module === 'admit_cards' || $module === 'admit_card_builder') && $val) {
-        if (!in_array('registration', $enabled) && !in_array('online_registration', $enabled)) {
-            return false;
-        }
+    $parent = ModuleService::getParentModuleMap()[trim((string)$module)] ?? null;
+    if ($parent !== null) {
+        $val = in_array($parent, $enabled, true);
     }
 
     return $val;
@@ -398,7 +480,22 @@ function checkPermission($module) {
     // 0. GLOBAL MODULE ENABLEMENT CHECK
     // If we have an institution in session or can fetch it, check if module is globally enabled
     // Note: Some modules/actions are core or sub-permissions and shouldn't be blocked if not in the global modules list
-    $core_modules = ['students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management', 'institution_profile', 'email_center', 'audit_logs', 'edit_past_attendance', 'id_card_builder', 'sms_monitoring', 'module_management', 'performance'];
+    $core_modules = [
+        'students', 'dashboard', 'profile', 'settings', 'staff_management', 'role_management',
+        'institution_profile', 'email_administration', 'audit_logs', 'audit_admin_activity', 'audit_staff_activity', 'audit_student_activity', 'audit_login_history', 'audit_authentication', 'audit_system_events', 'audit_sensitive', 'audit_sensitive_data', 'audit_export', 'audit_dpa_export', 'audit_dpa_redact', 'edit_past_attendance', 'module_management',
+        'attendance_records', 'attendance_scanning', 'attendance_scan_records',
+        'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help', 'approve_fee_exemption',
+        'fee_invoice_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_invoice_discount',
+        'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
+        'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
+        'communication_logs', 'roll_number_settings', 'exam_results',
+        'student_credentials', 'student_permanent_delete', 'admission_students', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
+        'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees', 'admission_reports', 'admission_locations',
+        'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
+        'transfer_student', 'issue_refund', 'reinstate_admission', 'override_seat_capacity',
+        'promotion_management', 'dashboard_executive', 'dashboard_faculty',
+        'dashboard_finance', 'dashboard_admissions', 'timetable_manage'
+    ];
     if (!in_array($module, $core_modules)) {
         $inst = $GLOBALS['institution'] ?? null;
         if (!$inst && isset($_SESSION['institution_id']) && ($conn instanceof mysqli && !$conn->connect_error)) {
@@ -419,9 +516,9 @@ function checkPermission($module) {
         }
     }
 
-    // Refresh permissions dynamically to reflect live changes (with 60s TTL)
-    $should_refresh = !isset($_SESSION['permissions']) || empty($_SESSION['perms_refresh_time']) || (time() - $_SESSION['perms_refresh_time'] > 60);
-    if (isset($_SESSION['user_id']) && ($conn instanceof mysqli && !$conn->connect_error) && !isset($GLOBALS['request_perms_refreshed']) && $should_refresh) {
+    // Refresh once per request so an administrator's access changes take effect
+    // on the target account's very next navigation/API request.
+    if (isset($_SESSION['user_id']) && ($conn instanceof mysqli && !$conn->connect_error) && !isset($GLOBALS['request_perms_refreshed'])) {
         $sessInstId = !empty($_SESSION['institution_id']) ? (int)$_SESSION['institution_id'] : 0;
         if ($sessInstId > 0) {
             $stmt = $conn->prepare("SELECT permissions, role, institution_id FROM users WHERE id = ? AND institution_id = ?");
@@ -444,32 +541,15 @@ function checkPermission($module) {
                 $inst_id = $row['institution_id'];
 
                 // 2025 Standard: Super admins and Institution heads bypass granular checks
-                if (!in_array($_SESSION['role'], ['super_admin', 'owner', 'institution_admin'])) {
+                if (!in_array($_SESSION['role'], ['super_admin', 'owner'])) {
                     
                     // 1. PRIORITY 1: User-Specific Overrides (Granular fine-tuning)
-                    if (!empty($row['permissions'])) {
-                         $_SESSION['permissions'] = explode(',', $row['permissions']);
-                    } else {
-                        // 2. PRIORITY 2: Centralized Dynamic Roles Table
-                        $r_stmt = $conn->prepare("SELECT permissions FROM roles WHERE role_slug = ? AND institution_id = ?");
-                        $role_slug = $_SESSION['role'];
-                        $r_stmt->bind_param("si", $role_slug, $inst_id);
-                        $r_stmt->execute();
-                        $r_res = $r_stmt->get_result();
-                        if ($r_row = $r_res->fetch_assoc()) {
-                            $_SESSION['permissions'] = !empty($r_row['permissions']) ? explode(',', $r_row['permissions']) : [];
-                        } else {
-                            // 3. PRIORITY 3: Hardcoded Platform Defaults (Sync with 2025 Architecture)
-                            if ($_SESSION['role'] === 'admin') {
-                                $_SESSION['permissions'] = ['all'];
-                            } elseif (in_array($_SESSION['role'], ['teacher', 'staff', 'hod'])) {
-                                $_SESSION['permissions'] = ['students', 'attendance', 'performance', 'subjects', 'homework', 'quizzes', 'online_classes'];
-                            } else {
-                                $_SESSION['permissions'] = [];
-                            }
-                        }
-                        $r_stmt->close();
-                    }
+                    $_SESSION['permissions'] = RolePermissionCatalog::resolveEffectivePermissions(
+                        $conn,
+                        (int)$inst_id,
+                        (string)$_SESSION['role'],
+                        $row['permissions'] !== null ? (string)$row['permissions'] : null
+                    );
                 } else {
                     $_SESSION['permissions'] = ['all']; // Root access
                 }
@@ -483,7 +563,7 @@ function checkPermission($module) {
     $role = $_SESSION['role'];
 
     // Platform Owners & Root Admins Bypass All
-    if (in_array($role, ['super_admin', 'owner', 'institution_admin'])) {
+    if (in_array($role, ['super_admin', 'owner'])) {
         return true;
     }
 
@@ -532,62 +612,50 @@ function getInstitutionActiveSession($conn, $institution_id) {
 }
 
 /**
+ * Resolves a relative custom branding path safely within the application root.
+ */
+function resolveSafeBrandingAssetPath(?string $customPath): ?string {
+    $custom = trim($customPath ?? '');
+    if ($custom === '') {
+        return null;
+    }
+    $baseDir = realpath(__DIR__ . '/..');
+    if (!$baseDir) {
+        return null;
+    }
+    $baseWithSep = rtrim($baseDir, '\\/') . DIRECTORY_SEPARATOR;
+    $fullPath = realpath(__DIR__ . '/../' . $custom);
+    if ($fullPath && str_starts_with($fullPath, $baseWithSep) && file_exists($fullPath)) {
+        return '../' . $custom;
+    }
+    return null;
+}
+
+/**
  * Returns the correct Logo path with default fallback
  */
 function getInstitutionLogo($institution) {
-    $custom = trim($institution['logo_path'] ?? '');
-    if (!empty($custom)) {
-        // ISSUE 1: realpath() validation for path traversal
-        $basePath = realpath(__DIR__ . '/../');
-        $fullPath = realpath(__DIR__ . '/../' . $custom);
-        
-        if ($fullPath && $basePath && str_starts_with($fullPath, $basePath) && file_exists($fullPath)) {
-            return '../' . $custom;
-        }
-    }
-    // Default system fallback
-    return 'assets/img/scholaraims_logo.png';
+    $safe = resolveSafeBrandingAssetPath($institution['logo_path'] ?? null);
+    return $safe ?? 'assets/img/scholaraims_logo.png';
+}
+
+/**
+ * Returns the correct Small Logo path with default fallback
+ */
+function getInstitutionSmallLogo($institution) {
+    $safe = resolveSafeBrandingAssetPath($institution['logo_small_path'] ?? null);
+    return $safe ?? getInstitutionLogo($institution);
 }
 
 /**
  * Returns the correct Favicon path with default fallback
  */
 function getInstitutionFavicon($institution) {
-    $custom = trim($institution['favicon_path'] ?? '');
-    if (!empty($custom)) {
-        $basePath = realpath(__DIR__ . '/../');
-        $fullPath = realpath(__DIR__ . '/../' . $custom);
-        
-        if ($fullPath && $basePath && str_starts_with($fullPath, $basePath) && file_exists($fullPath)) {
-            return '../' . $custom;
-        }
-    }
-    // Default system fallback
-    return 'assets/img/scholaraims_favicon.png';
+    $safe = resolveSafeBrandingAssetPath($institution['favicon_path'] ?? null);
+    return $safe ?? 'assets/img/scholaraims_favicon.png';
 }
 
-/**
- * Log administrative actions to the audit trail.
- * Auto-creates the table if it does not exist.
- */
-function logAdminAction($conn, $institution_id, $email, $action, $details) {
-    // ISSUE 4: Remove DDL/Migration logic from runtime path
-    // Schema should be managed via separate migration script.
-
-    try {
-        $ip   = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-        $stmt = $conn->prepare("INSERT INTO admin_logs (institution_id, admin_email, action, details, ip_address) VALUES (?, ?, ?, ?, ?)");
-        if ($stmt) {
-            $stmt->bind_param("issss", $institution_id, $email, $action, $details, $ip);
-            $stmt->execute();
-            $stmt->close();
-        } else {
-            error_log("logAdminAction: Database preparation failed for admin_logs. Check if table exists.");
-        }
-    } catch (Throwable $e) {
-        error_log("logAdminAction failed: " . $e->getMessage());
-    }
-}
+require_once(__DIR__ . '/audit_helpers.php');
 
 /**
  * Standardized JSON API Dispatcher

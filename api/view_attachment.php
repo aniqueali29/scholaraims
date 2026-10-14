@@ -6,13 +6,11 @@
 
 require_once(__DIR__ . '/../connection/db_config.php');
 require_once(__DIR__ . '/../includes/session_config.php');
+require_once(__DIR__ . '/../includes/security.php');
 require_once(__DIR__ . '/../includes/app_context.php');
 require_once(__DIR__ . '/../includes/AttachmentService.php');
 
-if (empty($_SESSION['user_id'])) {
-    http_response_code(401);
-    exit('Access denied');
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access denied');
 
 // Security Check: Authenticated user institution approval
 $institution = requireInstitutionApproval($conn);
@@ -33,9 +31,19 @@ if (!$filepath || !is_file($filepath)) {
 }
 
 // Ensure the file belongs to this institution
-if (!AttachmentService::verifyAttachmentAccess($conn, $inst_id, $filename)) {
+$userId = (int)$_SESSION['user_id'];
+$role = (string)($_SESSION['role'] ?? '');
+if (!AttachmentService::verifyAttachmentAccess($conn, $inst_id, $filename, $userId, $role)) {
     http_response_code(403);
     exit('Unauthorized access to this file');
+}
+
+// Canonical clean URL redirect if accessed directly via script filename in browser navigation
+$reqUri = $_SERVER['REQUEST_URI'] ?? '';
+if (strpos($reqUri, 'view_attachment.php') !== false) {
+    $cleanUrl = getAppBaseUrl() . 'attachment/' . rawurlencode($filename);
+    header("Location: " . $cleanUrl, true, 302);
+    exit;
 }
 
 // Send secure MIME headers and stream output

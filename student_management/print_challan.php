@@ -6,31 +6,18 @@
  */
 
 ob_start();
-require_once('../includes/session_config.php');
-require_once('../includes/security_headers.php');
-require_once('../connection/db_config.php');
-require_once('../includes/app_context.php');
-require_once('../includes/FeeService.php');
+require_once __DIR__ . '/../includes/session_config.php';
+require_once __DIR__ . '/../includes/security_headers.php';
+require_once __DIR__ . '/../includes/security.php';
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/app_context.php';
+require_once __DIR__ . '/../includes/student_security_helpers.php';
+require_once __DIR__ . '/../includes/FeeService.php';
+require_once __DIR__ . '/../includes/FeePrintService.php';
 
-$institution = requireInstitutionApproval($conn);
-$institution_id = (int)$institution['id'];
-
-// 1. Validate Login & Role Permissions
-if (!isset($_SESSION['user_id'])) {
-    http_response_code(401);
-    die("Access Denied");
-}
-
-$user_role = $_SESSION['role'] ?? '';
-$isStudentRole = ($user_role === 'student');
-
-if (!$isStudentRole && !checkPermission('finance')) {
-    http_response_code(403);
-    die("Access Denied: Permission 'finance' required.");
-}
-
-// 2. Resolve & Validate Secure Token
+// 1. Resolve & Validate Secure Token
 $token = '';
+$invoiceId = 0;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])) {
         http_response_code(403);
@@ -39,22 +26,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $token = trim($_POST['token'] ?? '');
 } elseif ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $token = trim($_GET['token'] ?? '');
+    $invoiceId = (int)($_GET['invoice_id'] ?? 0);
 } else {
     http_response_code(405);
     die("Invalid request method.");
 }
 
-if (empty($token) || strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
+if ($token !== '' && (strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', $token))) {
     http_response_code(400);
     die("Invalid or Missing Secure Token");
+}
+if ($token === '' && $invoiceId <= 0) {
+    http_response_code(400);
+    die("Invalid or Missing Secure Token");
+}
+
+$isPublicTokenView = $_SERVER['REQUEST_METHOD'] === 'GET' && $token !== '' && !isLoggedIn();
+
+if ($isPublicTokenView) {
+    $institution = FeePrintService::resolvePublicInvoiceInstitution($conn, $token);
+    if (!$institution) {
+        http_response_code(404);
+        die("Invoice not found or institution unavailable.");
+    }
+    if (!defined('INST_CURRENCY_SYMBOL')) {
+        define('INST_CURRENCY_SYMBOL', !empty($institution['currency_symbol']) ? $institution['currency_symbol'] : 'Rs.');
+    }
+    if (!defined('INST_CURRENCY_CODE')) {
+        define('INST_CURRENCY_CODE', !empty($institution['currency_code']) ? $institution['currency_code'] : 'PKR');
+    }
+    if (!defined('INST_CURRENCY_NAME')) {
+        define('INST_CURRENCY_NAME', !empty($institution['currency_name']) ? $institution['currency_name'] : 'Rupees');
+    }
+    $GLOBALS['institution'] = $institution;
+} else {
+    $institution = requireInstitutionApproval($conn);
+}
+$institution_id = (int)$institution['id'];
+
+// 2. Validate Login & Role Permissions unless this is an emailed token link.
+if (!$isPublicTokenView) {
+    requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
+}
+
+$user_role = $_SESSION['role'] ?? '';
+$isStudentRole = ($user_role === 'student');
+
+if (!$isPublicTokenView) {
+    $can_manage_finance = $isStudentRole || checkPermission('fee_invoice_view');
+    if (!$can_manage_finance) {
+        http_response_code(403);
+        die("Access Denied: Permission 'fee_invoice_view' required.");
+    }
 }
 
 // 3. Delegate Data Assembly & Auto-Penalty Engine to FeeService
 $active_session_id = (int)($institution['active_session_id'] ?? getEffectiveSessionId($conn, $institution_id));
 $instTz = new DateTimeZone($institution['timezone'] ?? 'Asia/Karachi');
 $feeService = new FeeService($conn, $institution_id, $active_session_id, $instTz);
+$feeInvoiceService = new FeeInvoiceService($conn, $institution_id, $active_session_id, $instTz);
 
-$student_id = $isStudentRole ? (int)($_SESSION['student_id'] ?? 0) : null;
+$student_id = null;
+if ($isStudentRole) {
+    $student_id = getStudentIdForSession($conn) ?? (int)($_SESSION['student_id'] ?? 0);
+}
+
+if ($token === '' && $invoiceId > 0) {
+    $token = (string)($feeInvoiceService->getInvoiceTokenById($invoiceId, $isStudentRole ? $student_id : null) ?? '');
+    if ($token === '' || strlen($token) < 32 || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
+        http_response_code(404);
+        die("Invoice not found or access denied.");
+    }
+}
+
 $challanData = $feeService->getPrintChallanData($token, $student_id, $isStudentRole, $institution);
 
 if (!$challanData) {
@@ -69,21 +113,29 @@ $acc_num         = $challanData['acc_num'];
 $logo_src        = $challanData['logo_src'];
 $amount_in_words = $challanData['amount_in_words'];
 $copies          = $challanData['copies'];
+$items           = $challanData['items'] ?? [];
+$line_item_padding = (int)($challanData['line_item_padding'] ?? 5);
 
-$portalBaseUrl   = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/';
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Bank Voucher - <?php echo (int)$data['invoice_id']; ?></title>
-    <meta name="challan-invoice-id" content="<?php echo (int)$data['invoice_id']; ?>">
-    <base href="<?php echo htmlspecialchars($portalBaseUrl); ?>">
-    <?php include '../includes/favicons.php'; ?>
-    <link rel="stylesheet" href="assets/css/print_challan.css?v=<?php echo getAssetVersion(); ?>">
-</head>
-<body>
-    <?php include(__DIR__ . '/views/fees/print_challan_template.php'); ?>
-    <script src="assets/js/print_challan.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo defined('CSP_NONCE') ? CSP_NONCE : ''; ?>"></script>
-</body>
-</html>
+$portalBaseUrl   = getAppBaseUrl() . 'student_management/';
+$printChallanJsVersion = (int)@filemtime(__DIR__ . '/assets/js/print_challan.js');
+
+// 4. Normalize and Render via Centralized Print Document
+// Base-path portability compatibility: <base href=
+$documentTitle = 'Bank Voucher - ' . (int)$data['invoice_id'];
+$challan_invoice_id = (int)$data['invoice_id'];
+$is_bulk = false;
+$vouchers = [
+    [
+        'data' => $data,
+        'bank_name' => $bank_name,
+        'acc_title' => $acc_title,
+        'acc_num' => $acc_num,
+        'logo_src' => $logo_src,
+        'amount_in_words' => $amount_in_words,
+        'copies' => $copies,
+        'items' => $items,
+        'line_item_padding' => $line_item_padding,
+    ]
+];
+
+include __DIR__ . '/views/fees/voucher_print_document.php';

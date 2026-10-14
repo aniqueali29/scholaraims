@@ -1,0 +1,527 @@
+(function () {
+  'use strict';
+
+  function initProvisionalAdmission(container) {
+    const scope = container || document;
+    const root = scope.matches && scope.matches('[data-provisional-admission]')
+      ? scope
+      : scope.querySelector('[data-provisional-admission]');
+    if (!root || root.dataset.initialized === '1') return;
+    root.dataset.initialized = '1';
+
+    const classSelect = root.querySelector('#provisionalClass');
+    const sectionSelect = root.querySelector('#provisionalSection');
+    const admissionTypeSelect = root.querySelector('#provisionalAdmissionType');
+    const admissionTypeHelp = root.querySelector('#provisionalAdmissionTypeHelp');
+    const technologySelect = root.querySelector('#provisionalTechnology');
+    const shiftSelect = root.querySelector('#provisionalShift');
+    const rollPreview = root.querySelector('#provisionalRollPreview');
+    const capacityValue = root.querySelector('#provisionalCapacityValue');
+    const capacityTechnology = root.querySelector('#provisionalCapacityTechnology');
+    const concessionSelect = root.querySelector('#provisionalConcession');
+    const exemptionFields = root.querySelector('#provisionalExemptionFields');
+    const exemptionReason = root.querySelector('#provisionalExemptionReason');
+    const exemptionReference = root.querySelector('#provisionalExemptionReference');
+    const tuitionBillingMode = root.querySelector('#provisionalTuitionBillingMode');
+    const tuitionPlanSelect = root.querySelector('#provisionalTuitionPlan');
+    const tuitionDiscountPolicy = root.querySelector('#provisionalTuitionDiscountPolicy');
+    const installmentInput = root.querySelector('#provisionalInstallments');
+    const installmentField = installmentInput?.closest('.fee-plan-col-installments');
+    const firstAmountInput = root.querySelector('#provisionalFirstAmount');
+    const recurringAmountInput = root.querySelector('#provisionalRecurringAmount');
+    const intervalMonthsInput = root.querySelector('#provisionalIntervalMonths');
+    const installmentFields = root.querySelectorAll('[data-installment-field]');
+    const monthlyFields = root.querySelectorAll('[data-monthly-field]');
+    const promiseFields = root.querySelectorAll('[data-promise-field]');
+    const arrangementNotes = root.querySelector('[data-arrangement-notes]');
+    const promiseDueDate = root.querySelector('#provisionalPromiseDueDate');
+    const feeSummary = root.querySelector('#provisionalFeePlansPayableSummary');
+    const feeSummaryRows = root.querySelector('#provisionalFeePlansSummaryRows');
+    const feePlanSelects = root.querySelectorAll('.provisional-fee-plan-select');
+    if (!classSelect || !sectionSelect) return;
+
+    let sections = {};
+    try {
+        sections = JSON.parse(root.dataset.classSections || '{}');
+    } catch (_) {
+        sections = {};
+    }
+
+    const renderSections = function () {
+      const values = Array.isArray(sections[classSelect.value]) ? sections[classSelect.value] : [];
+      sectionSelect.replaceChildren(new Option(values.length ? 'Select section' : 'No sections configured', ''));
+      values.forEach(function (section) { sectionSelect.add(new Option(section, section)); });
+      sectionSelect.disabled = values.length === 0;
+    };
+
+    classSelect.addEventListener('change', renderSections);
+    renderSections();
+
+    let rollPreviewRequestSequence = 0;
+    const refreshRollPreview = function () {
+      if (!rollPreview || !root.dataset.rollPreviewUrl) return;
+      const technologyId = Number(technologySelect?.value || 0);
+      const className = (classSelect.value || '').trim();
+      const section = (sectionSelect.value || '').trim();
+      if (!technologyId || !className || !section) {
+        rollPreview.textContent = 'Select class and section';
+        rollPreview.classList.remove('text-danger');
+        rollPreview.classList.add('text-primary');
+        return;
+      }
+
+      const requestSequence = ++rollPreviewRequestSequence;
+      rollPreview.textContent = 'Checking...';
+      rollPreview.classList.remove('text-danger');
+      rollPreview.classList.add('text-primary');
+      const params = new URLSearchParams({
+        technology_id: String(technologyId),
+        class_name: className,
+        section: section,
+        shift: shiftSelect?.value || 'Morning',
+        admission_type: admissionTypeSelect?.value || 'regular'
+      });
+      fetch(root.dataset.rollPreviewUrl + '&' + params.toString(), {
+        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+      })
+        .then(function (response) { return response.json(); })
+        .then(function (payload) {
+          if (requestSequence !== rollPreviewRequestSequence) return;
+          if (payload.status !== 'success' || !payload.roll_no) throw new Error(payload.message || 'Unable to preview roll number.');
+          rollPreview.textContent = payload.roll_no;
+        })
+        .catch(function () {
+          if (requestSequence !== rollPreviewRequestSequence) return;
+          rollPreview.textContent = 'Preview unavailable';
+          rollPreview.classList.remove('text-primary');
+          rollPreview.classList.add('text-danger');
+        });
+    };
+
+    sectionSelect.addEventListener('change', refreshRollPreview);
+    if (shiftSelect) shiftSelect.addEventListener('change', refreshRollPreview);
+
+    const syncAdmissionType = function () {
+      if (!admissionTypeSelect) return;
+      const directEntry = admissionTypeSelect.value === 'direct_2nd_year';
+      let firstYearTwoOption = null;
+      Array.from(classSelect.options).forEach(function (option) {
+        if (!option.value) return;
+        const isYearTwo = Number(option.dataset.academicYear || 0) === 2;
+        option.hidden = directEntry && !isYearTwo;
+        option.disabled = directEntry && !isYearTwo;
+        if (isYearTwo && !firstYearTwoOption) firstYearTwoOption = option;
+      });
+      if (directEntry && Number(classSelect.selectedOptions[0]?.dataset.academicYear || 0) !== 2) {
+        classSelect.value = firstYearTwoOption?.value || '';
+        classSelect.dispatchEvent(new Event('change'));
+      }
+      if (admissionTypeHelp) {
+        admissionTypeHelp.textContent = directEntry
+          ? 'Direct entry starts in academic Year 2 and follows the normal progression afterward.'
+          : 'Regular admission starts in the selected class and follows the normal progression.';
+      }
+      refreshRollPreview();
+    };
+    if (admissionTypeSelect) admissionTypeSelect.addEventListener('change', syncAdmissionType);
+    syncAdmissionType();
+
+    let packageRequestSequence = 0;
+    const prefillInstallmentTerms = function (force) {
+      if (!installmentInput || !firstAmountInput || !recurringAmountInput) return;
+      const amount = Number(tuitionPlanSelect?.selectedOptions[0]?.dataset.amount || 0);
+      const installments = Math.min(14, Math.max(2, Number(installmentInput.value || 8)));
+      if (amount <= 0) return;
+      if (!installmentInput.value) installmentInput.value = String(installments);
+      const splitAmount = (Math.round((amount / installments) * 100) / 100).toFixed(2);
+      if (force || firstAmountInput.value === '' || firstAmountInput.dataset.autoSplit === '1') {
+        firstAmountInput.value = splitAmount;
+        firstAmountInput.dataset.autoSplit = '1';
+      }
+      if (force || recurringAmountInput.value === '' || recurringAmountInput.dataset.autoSplit === '1') {
+        const firstAmount = Number(firstAmountInput.value || splitAmount);
+        const remainingAmount = amount - firstAmount;
+        recurringAmountInput.value = remainingAmount > 0
+          ? (Math.round((remainingAmount / (installments - 1)) * 100) / 100).toFixed(2)
+          : '';
+        recurringAmountInput.dataset.autoSplit = '1';
+      }
+    };
+
+    const refreshFeePlanOptions = function () {
+      const technologyId = Number(technologySelect?.value || 0);
+      const selectedClass = (classSelect.value || '').trim();
+      if (!root.dataset.plansUrl || !technologyId || !selectedClass) return Promise.resolve();
+
+      const requestSequence = ++packageRequestSequence;
+      const separator = root.dataset.plansUrl.indexOf('?') === -1 ? '?' : '&';
+      const url = root.dataset.plansUrl + separator
+        + 'technology_id=' + encodeURIComponent(technologyId)
+        + '&class_name=' + encodeURIComponent(selectedClass);
+      feePlanSelects.forEach(function (select) { select.disabled = true; });
+
+      return fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+        .then(function (response) {
+          if (!response.ok) throw new Error('Unable to load eligible fee packages.');
+          return response.json();
+        })
+        .then(function (payload) {
+          if (requestSequence !== packageRequestSequence) return;
+          if (payload.status !== 'success' || !Array.isArray(payload.plans)) {
+            throw new Error(payload.message || 'Unable to load eligible fee packages.');
+          }
+          const admissionPlans = payload.plans.filter(function (plan) {
+            return String(plan.plan_type || '').toLowerCase() === 'admission';
+          });
+          const tuitionPlans = payload.plans.filter(function (plan) {
+            return ['tuition', 'monthly', 'regular'].includes(String(plan.plan_type || '').toLowerCase());
+          });
+          [[root.querySelector('#provisionalAdmissionPlan'), admissionPlans, 'Select admission package'],
+           [tuitionPlanSelect, tuitionPlans, 'Select tuition package']].forEach(function (entry) {
+            const select = entry[0];
+            if (!select) return;
+            const previous = select.value;
+            select.replaceChildren(new Option(entry[2], ''));
+            entry[1].forEach(function (plan) {
+              const option = new Option(String(plan.formatted_label || plan.name || ''), String(plan.id));
+              option.dataset.type = String(plan.plan_type || '');
+              option.dataset.amount = String(plan.total_amount || 0);
+              option.dataset.tuitionAmount = String(plan.tuition_amount || 0);
+              option.dataset.discountPolicies = JSON.stringify(plan.discount_policies || []);
+              option.dataset.sessionId = String(plan.session_id || 0);
+              option.dataset.departmentId = String(plan.department_id || 0);
+              option.dataset.technologyId = String(plan.technology_id || 0);
+              option.dataset.className = String(plan.applies_to_class || '');
+              select.add(option);
+            });
+            if (Array.from(select.options).some(function (option) { return option.value === previous; })) {
+              select.value = previous;
+            } else if (entry[1].length === 1) {
+              select.value = String(entry[1][0].id);
+            }
+            select.disabled = false;
+          });
+          refreshDiscountPolicies();
+          prefillInstallmentTerms(true);
+          updateFeeSummary();
+        })
+        .catch(function (error) {
+          if (requestSequence !== packageRequestSequence) return;
+          feePlanSelects.forEach(function (select) { select.disabled = false; });
+          if (typeof window.showToast === 'function') window.showToast(error.message, 'error');
+        });
+    };
+
+    const refreshDiscountPolicies = function () {
+      if (!tuitionDiscountPolicy || !tuitionPlanSelect) return;
+      const currentId = tuitionDiscountPolicy.value;
+      let policies = [];
+      try {
+        policies = JSON.parse(tuitionPlanSelect.selectedOptions[0]?.dataset.discountPolicies || '[]');
+      } catch (_) {
+        policies = [];
+      }
+      const sessionId = Number(root.dataset.sessionId || 0);
+      const billingMode = tuitionBillingMode?.value || 'installments';
+      tuitionDiscountPolicy.replaceChildren(new Option('No payment discount', ''));
+      policies.forEach(function (policy) {
+        if (Number(policy.session_id || 0) > 0 && Number(policy.session_id) !== sessionId) return;
+        const valueLabel = policy.discount_type === 'percent'
+          ? Number(policy.discount_value || 0) + '%'
+          : formatMoney(policy.discount_value || 0);
+        const scope = policy.discount_scope === 'tuition' ? 'tuition only' : 'whole package';
+        const lumpSumOnly = policy.payment_condition === 'lump_sum';
+        const option = new Option(String(policy.name || 'Discount') + ' — ' + valueLabel + ' (' + scope + (lumpSumOnly ? ', lump-sum only' : '') + ')', String(policy.id));
+        option.dataset.type = String(policy.discount_type || '');
+        option.dataset.value = String(policy.discount_value || 0);
+        option.dataset.scope = String(policy.discount_scope || 'package');
+        option.dataset.condition = String(policy.payment_condition || 'none');
+        option.disabled = lumpSumOnly && !['one_time', 'annual'].includes(billingMode);
+        tuitionDiscountPolicy.add(option);
+      });
+      if (Array.from(tuitionDiscountPolicy.options).some(function (option) { return option.value === currentId && !option.disabled; })) {
+        tuitionDiscountPolicy.value = currentId;
+      }
+      const concessionPending = Boolean(concessionSelect?.value && concessionSelect.value !== 'None');
+      if (concessionPending) tuitionDiscountPolicy.value = '';
+      tuitionDiscountPolicy.disabled = concessionPending;
+    };
+
+    const syncExclusiveDiscounts = function (source) {
+      if (!concessionSelect || !tuitionDiscountPolicy) return;
+      if (source === tuitionDiscountPolicy && tuitionDiscountPolicy.value) {
+        concessionSelect.value = 'None';
+      } else if (concessionSelect.value !== 'None') {
+        tuitionDiscountPolicy.value = '';
+      }
+      refreshDiscountPolicies();
+      updateFeeSummary();
+    };
+
+    const refreshCapacity = function () {
+      if (!technologySelect || !capacityValue || !root.dataset.capacityUrl) return;
+      capacityValue.textContent = 'Checking availability...';
+      capacityValue.classList.remove('text-success', 'text-danger');
+      capacityValue.classList.add('text-muted');
+
+      const separator = root.dataset.capacityUrl.indexOf('?') === -1 ? '?' : '&';
+      fetch(root.dataset.capacityUrl + separator + 'technology_id=' + encodeURIComponent(technologySelect.value), {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error('Unable to load seat availability.');
+          return response.json();
+        })
+        .then(function (payload) {
+          if (payload.status !== 'success' || !payload.capacity) throw new Error(payload.message || 'Unable to load seat availability.');
+          const info = payload.capacity;
+          if (capacityTechnology) capacityTechnology.textContent = info.technology_name || technologySelect.options[technologySelect.selectedIndex].text;
+          capacityValue.textContent = info.is_unlimited
+            ? 'Available'
+            : String(info.available_seats || 0) + ' of ' + String(info.seat_capacity || 0) + ' available';
+          capacityValue.classList.remove('text-muted', 'text-success', 'text-danger');
+          capacityValue.classList.add(info.is_full ? 'text-danger' : 'text-success');
+        })
+        .catch(function () {
+          capacityValue.textContent = 'Availability unavailable';
+          capacityValue.classList.remove('text-muted', 'text-success');
+          capacityValue.classList.add('text-danger');
+        });
+    };
+
+    if (technologySelect) technologySelect.addEventListener('change', function () {
+      refreshCapacity();
+      refreshFeePlanOptions();
+      updateFeeSummary();
+      refreshRollPreview();
+    });
+
+    const formatMoney = function (amount) {
+      return (root.dataset.currencySymbol || 'Rs.') + ' ' + Number(amount || 0).toLocaleString(undefined, {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2
+      });
+    };
+
+    const formatSignedMoney = function (sign, amount) {
+      return sign + ' ' + formatMoney(amount);
+    };
+
+    const concessionRate = function () {
+      if (concessionSelect?.value === 'Half') return 0.5;
+      if (concessionSelect?.value === 'Quarter') return 0.25;
+      if (concessionSelect?.value === 'Full') return 0.75;
+      if (concessionSelect?.value === 'Exempted') return 1;
+      return 0;
+    };
+
+    const escapeHtml = function (value) {
+      const span = document.createElement('span');
+      span.textContent = value || '';
+      return span.innerHTML;
+    };
+
+    const updateFeeSummary = function () {
+      const concessionPending = concessionSelect?.value && concessionSelect.value !== 'None';
+      exemptionFields?.classList.toggle('d-none', !concessionPending);
+      if (exemptionReason) exemptionReason.required = concessionPending;
+      if (exemptionReference) exemptionReference.required = false;
+      if (!feeSummary || !feeSummaryRows) return;
+
+      const rows = [];
+      let grossTotal = 0;
+      let concessionTotal = 0;
+      let netTotal = 0;
+      let firstInvoiceTotal = 0;
+      const installments = Math.min(14, Math.max(2, Number(installmentInput?.value || 8)));
+
+      feePlanSelects.forEach(function (select) {
+        const option = select.selectedOptions[0];
+        const amount = option?.value ? Number(option.dataset.amount || 0) : 0;
+        const row = select.closest('[data-provisional-fee-row]');
+        const mode = row?.dataset.billingMode || 'one_time';
+        const badge = row?.querySelector('.plan-badge');
+
+        if (badge) {
+          badge.textContent = amount > 0 ? formatMoney(amount) : '';
+          badge.classList.toggle('d-none', amount <= 0);
+        }
+        if (amount <= 0) return;
+
+        const planType = (option.dataset.type || '').toLowerCase();
+        const planText = option.textContent.toLowerCase();
+        const isTuition = planType.includes('tuition') || planText.includes('tuition');
+        const paymentPolicy = isTuition ? tuitionDiscountPolicy?.selectedOptions[0] : null;
+        const policyType = (paymentPolicy?.dataset.type || '').toLowerCase();
+        const policyValue = Number(paymentPolicy?.dataset.value || 0);
+        const policyScope = (paymentPolicy?.dataset.scope || 'package').toLowerCase();
+        const tuitionAmount = Number(option.dataset.tuitionAmount || 0);
+        const policyBase = policyScope === 'tuition' ? tuitionAmount : amount;
+        const discount = paymentPolicy?.value
+          ? (policyType === 'percent' ? policyBase * Math.min(policyValue, 100) / 100 : Math.min(policyValue, policyBase))
+          : ((isTuition || concessionSelect?.value === 'Exempted') ? amount * concessionRate() : 0);
+        const net = Math.max(0, amount - discount);
+        const configuredFirst = Number(firstAmountInput?.value || 0);
+        const configuredRecurring = Number(recurringAmountInput?.value || 0);
+        const scheduleFactor = amount > 0 ? net / amount : 1;
+        const netFirst = configuredFirst > 0 ? configuredFirst * scheduleFactor : 0;
+        const netRecurring = configuredRecurring > 0 ? configuredRecurring * scheduleFactor : 0;
+        const firstInvoice = mode === 'installments'
+          ? Math.min(net, netFirst > 0 ? netFirst : (netRecurring > 0 ? netRecurring : net / installments))
+          : (mode === 'deferred' ? Math.min(net, netFirst) : net);
+        grossTotal += amount;
+        concessionTotal += discount;
+        netTotal += net;
+        firstInvoiceTotal += firstInvoice;
+        rows.push({
+          label: option.textContent.trim(),
+          gross: amount,
+          concession: discount,
+          net: net,
+          firstInvoice: firstInvoice,
+          isTuition: isTuition,
+          mode: mode,
+          configuredFirst: configuredFirst,
+          configuredRecurring: configuredRecurring,
+          installments: mode === 'installments'
+            ? (netRecurring > 0 ? formatSignedMoney('=', netRecurring) + ' monthly; final auto-adjusts' : formatSignedMoney('=', firstInvoice) + ' x ' + installments)
+            : (mode === 'deferred' ? formatSignedMoney('=', Math.max(0, net - firstInvoice)) + ' promised' : 'None')
+        });
+      });
+
+      feeSummary.classList.toggle('d-none', rows.length === 0);
+      feeSummaryRows.innerHTML = rows.map(function (row) {
+        return '<div class="fee-plan-summary-row">'
+          + '<span class="fee-plan-summary-package" title="' + escapeHtml(row.label) + '">' + escapeHtml(row.label) + '</span>'
+          + '<strong>' + formatSignedMoney('+', row.gross) + '</strong>'
+          + '<strong>' + formatSignedMoney('-', row.concession) + '</strong>'
+          + '<strong>' + formatSignedMoney('=', row.net) + '</strong>'
+          + '<strong>' + formatSignedMoney('=', row.firstInvoice) + '</strong>'
+          + '<strong>' + row.installments + '</strong>'
+          + '</div>';
+      }).join('') + (rows.length ? '<div class="fee-plan-summary-row fee-plan-summary-total">'
+        + '<span>Total</span>'
+        + '<strong>' + formatSignedMoney('+', grossTotal) + '</strong>'
+        + '<strong>' + formatSignedMoney('-', concessionTotal) + '</strong>'
+        + '<strong>' + formatSignedMoney('=', netTotal) + '</strong>'
+        + '<strong>' + formatSignedMoney('=', firstInvoiceTotal) + '</strong>'
+        + '<strong>' + (rows.filter(function (row) { return row.installments !== 'None'; }).length === 1
+          ? rows.find(function (row) { return row.installments !== 'None'; }).installments
+          : (rows.some(function (row) { return row.installments !== 'None'; }) ? 'Mixed schedules' : 'None')) + '</strong>'
+        + '</div>' : '');
+    };
+
+    classSelect.addEventListener('change', function () {
+      refreshFeePlanOptions();
+      updateFeeSummary();
+      refreshRollPreview();
+    });
+    refreshFeePlanOptions();
+    feePlanSelects.forEach(function (select) {
+      select.addEventListener('change', function () {
+        if (select === tuitionPlanSelect) {
+          refreshDiscountPolicies();
+          prefillInstallmentTerms(true);
+        }
+        updateFeeSummary();
+      });
+    });
+    if (tuitionDiscountPolicy) tuitionDiscountPolicy.addEventListener('change', function () { syncExclusiveDiscounts(tuitionDiscountPolicy); });
+    if (concessionSelect) concessionSelect.addEventListener('change', function () { syncExclusiveDiscounts(concessionSelect); });
+    if (tuitionBillingMode) {
+      const syncTuitionBillingMode = function () {
+        const row = tuitionBillingMode.closest('[data-provisional-fee-row]');
+        const mode = tuitionBillingMode.value;
+        const isInstallments = mode === 'installments';
+        const isDeferred = mode === 'deferred';
+        if (row) row.dataset.billingMode = mode;
+        if (installmentField) installmentField.hidden = !isInstallments;
+        installmentFields.forEach(function (field) { field.classList.toggle('d-none', !(isInstallments || isDeferred)); });
+        monthlyFields.forEach(function (field) { field.classList.toggle('d-none', !isInstallments); });
+        promiseFields.forEach(function (field) { field.classList.toggle('d-none', !isDeferred); });
+        arrangementNotes?.classList.toggle('d-none', !(isInstallments || isDeferred));
+        if (installmentInput) {
+          installmentInput.disabled = !isInstallments;
+          installmentInput.required = isInstallments;
+        }
+        if (firstAmountInput) firstAmountInput.required = isDeferred;
+        if (promiseDueDate) promiseDueDate.required = isDeferred;
+        refreshDiscountPolicies();
+        updateFeeSummary();
+      };
+      tuitionBillingMode.addEventListener('change', syncTuitionBillingMode);
+      syncTuitionBillingMode();
+    }
+    if (installmentInput) {
+      installmentInput.addEventListener('input', function () {
+        prefillInstallmentTerms(false);
+        updateFeeSummary();
+      });
+      installmentInput.addEventListener('change', updateFeeSummary);
+    }
+    if (firstAmountInput) {
+      firstAmountInput.addEventListener('input', function () {
+        delete firstAmountInput.dataset.autoSplit;
+        prefillInstallmentTerms(false);
+      });
+    }
+    if (recurringAmountInput) {
+      recurringAmountInput.addEventListener('input', function () { delete recurringAmountInput.dataset.autoSplit; });
+    }
+    [firstAmountInput, recurringAmountInput, intervalMonthsInput, promiseDueDate].forEach(function (input) {
+      if (!input) return;
+      input.addEventListener('input', updateFeeSummary);
+      input.addEventListener('change', updateFeeSummary);
+    });
+    prefillInstallmentTerms(false);
+    if (!tuitionBillingMode) updateFeeSummary();
+
+    const approverSearch = root.querySelector('#provisionalApproverSearch');
+    const approverItems = root.querySelectorAll('.approver-item');
+    const approverCheckboxes = root.querySelectorAll('.js-approver-checkbox');
+    const approverCountLabel = root.querySelector('#provisionalApproverSelectedCount');
+
+    if (approverSearch) {
+      approverSearch.addEventListener('input', function () {
+        const term = (approverSearch.value || '').trim().toLowerCase();
+        approverItems.forEach(function (item) {
+          const name = (item.dataset.approverName || '').toLowerCase();
+          item.classList.toggle('d-none', term !== '' && name.indexOf(term) === -1);
+        });
+      });
+    }
+
+    const updateApproverSelection = function () {
+      const selected = Array.from(approverCheckboxes).filter(function (cb) { return cb.checked; });
+      if (approverCountLabel) {
+        approverCountLabel.textContent = selected.length + (selected.length === 1 ? ' approver selected' : ' approvers selected');
+      }
+    };
+    approverCheckboxes.forEach(function (cb) {
+      cb.addEventListener('change', updateApproverSelection);
+    });
+    updateApproverSelection();
+
+    const form = root.querySelector('.js-provisional-admission-form');
+    if (form) {
+      form.addEventListener('submit', function (e) {
+        const concessionPending = concessionSelect && concessionSelect.value && concessionSelect.value !== 'None';
+        if (concessionPending) {
+          const selected = Array.from(approverCheckboxes).filter(function (cb) { return cb.checked; });
+          if (selected.length === 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof window.showToast === 'function') {
+              window.showToast('Please select at least one eligible staff approver for this concession request.', 'warning');
+            }
+            if (approverSearch) approverSearch.focus();
+            return false;
+          }
+        }
+      }, true);
+    }
+  }
+
+  window.initProvisionalAdmission = initProvisionalAdmission;
+  initProvisionalAdmission(document);
+})();

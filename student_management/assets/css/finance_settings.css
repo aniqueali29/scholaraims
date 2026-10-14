@@ -1,0 +1,94 @@
+/**
+ * ScholarAIMS - Finance Settings Stylesheet
+ * Dense, operational, and scannable configuration UI styles.
+ */
+
+.finance-settings-container {
+    max-width: 100%;
+    margin: 0 auto;
+}
+
+.finance-tabbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.finance-tabbar .nav-item {
+    flex: 1 0 auto;
+}
+
+.finance-settings-card {
+    background: #ffffff;
+    border: 1px solid #f1f5f9;
+    border-radius: 18px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
+}
+
+.fs-card-icon-blue {
+    width: 44px;
+    height: 44px;
+    background: #e0f2fe;
+    color: #0284c7;
+    border-radius: 12px;
+}
+
+.fs-card-icon-amber {
+    width: 44px;
+    height: 44px;
+    background: #fef3c7;
+    color: #d97706;
+    border-radius: 12px;
+}
+
+.fs-card-icon-indigo {
+    width: 44px;
+    height: 44px;
+    background: #e0e7ff;
+    color: #4338ca;
+    border-radius: 12px;
+}
+
+.fs-card-icon-green {
+    width: 44px;
+    height: 44px;
+    background: #dcfce7;
+    color: #15803d;
+    border-radius: 12px;
+}
+
+.fs-logo-preview {
+    width: 130px;
+    height: 60px;
+    border-radius: 8px;
+}
+
+.fs-logo-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.fs-import-dropzone {
+    border: 2px dashed #cbd5e1;
+    background: #f8fafc;
+    transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.fs-import-dropzone:hover {
+    border-color: #3b82f6;
+    background: #eff6ff;
+}
+
+.fs-upload-icon-circle {
+    width: 54px;
+    height: 54px;
+}
+
+.fs-file-input {
+    max-width: 380px;
+}
+
+.shadow-xs {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}

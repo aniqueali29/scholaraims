@@ -21,8 +21,8 @@
 
         <div class="row g-3 sp-form-group">
             <div class="col-md-6">
-                <label class="sp-label">Username</label>
-                <input type="text" name="username" class="sp-input" value="<?= htmlspecialchars($user['username'] ?? '') ?>" placeholder="username (optional)">
+                <label class="sp-label">Username <span class="text-danger">*</span></label>
+                <input type="text" name="username" class="sp-input" value="<?= htmlspecialchars($user['username'] ?? '') ?>" required minlength="3" maxlength="50" pattern="[a-z0-9._-]{3,50}" autocomplete="username" title="Use 3-50 lowercase letters, numbers, dots, underscores, or hyphens." placeholder="Enter username">
             </div>
             <div class="col-md-6">
                 <label class="sp-label">Phone / WhatsApp</label>

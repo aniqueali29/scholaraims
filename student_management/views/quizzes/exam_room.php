@@ -4,7 +4,7 @@
  */
 ?>
 <div class="exam-header-sticky">
-    <div class="container-fluid d-flex justify-content-between align-items-center">
+    <div class="d-flex justify-content-between align-items-center">
         <div>
             <h5 class="fw-bold text-dark mb-0"><?php echo htmlspecialchars($quiz['title']); ?></h5>
             <span class="small text-muted">
@@ -23,7 +23,7 @@
     </div>
 </div>
 
-<div class="container py-4">
+<div class="sa-module-page">
     <!-- Anti-Cheat Banner -->
     <div class="exam-anti-cheat-alert d-flex align-items-center justify-content-between mb-4">
         <div>

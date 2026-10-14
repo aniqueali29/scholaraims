@@ -86,18 +86,16 @@
         }
     }
 
-    if (window.studentOnlineClassHandlersBound) return;
-    window.studentOnlineClassHandlersBound = true;
+    if (typeof $ !== 'undefined') {
+        $(document).off('.studentOnlineClasses');
 
-    document.addEventListener('click', function(e) {
-        const btn = e.target.closest('.js-btn-view-oc[data-oc], .js-btn-view-details[data-class]');
-        if (!btn) return;
-
-        try {
-            const rawData = btn.dataset.oc || btn.dataset.class;
-            viewOnlineClass(typeof rawData === 'string' ? JSON.parse(rawData) : rawData);
-        } catch (err) {
-            if (window.showToast) window.showToast('Unable to open class details.', 'error');
-        }
-    });
+        $(document).on('click.studentOnlineClasses', '.js-btn-view-oc[data-oc], .js-btn-view-details[data-class]', function() {
+            try {
+                const rawData = this.dataset.oc || this.dataset.class;
+                viewOnlineClass(typeof rawData === 'string' ? JSON.parse(rawData) : rawData);
+            } catch (err) {
+                if (window.showToast) window.showToast('Unable to open class details.', 'error');
+            }
+        });
+    }
 })();

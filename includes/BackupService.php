@@ -62,10 +62,7 @@ class BackupService {
         } elseif (preg_match('#/student_management/system_backups\.php$#', $path)) {
             $path = preg_replace('#/student_management/system_backups\.php$#', '/system-backups', $path);
         } else {
-            $scriptName = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '');
-            $studentManagementPos = strpos($scriptName, '/student_management/');
-            $basePath = $studentManagementPos !== false ? substr($scriptName, 0, $studentManagementPos) : rtrim(dirname($path), '/');
-            $path = rtrim($basePath, '/') . '/system-backups';
+            $path = rtrim(getAppBaseUrl(), '/') . '/system-backups';
         }
 
         return $scheme . '://' . $host . $path . '/gdrive-callback';
@@ -81,6 +78,73 @@ class BackupService {
 
     private static function redirectToSystemBackups(): void {
         header("Location: " . self::getSystemBackupsUrl());
+        exit;
+    }
+
+    private static function getBackupDir(): string {
+        $dir = __DIR__ . '/../storage/backups';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        return realpath($dir) ?: $dir;
+    }
+
+    private static function hasValidBackupSignature(string $path, string $extension): bool {
+        $handle = @fopen($path, 'rb');
+        if (!$handle) return false;
+        $header = fread($handle, 9);
+        fclose($handle);
+
+        if ($extension === 'slbackup') return $header === 'SA_ENC_V1';
+        return in_array(substr($header, 0, 4), ["PK\x03\x04", "PK\x05\x06", "PK\x07\x08"], true);
+    }
+
+    private static function importUploadedBackupArchive(mysqli $conn, array $file): array {
+        if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+            return ['success' => false, 'message' => 'Please choose a valid backup archive.'];
+        }
+
+        $originalName = basename((string)($file['name'] ?? ''));
+        $ext = strtolower(pathinfo($originalName, PATHINFO_EXTENSION));
+        if ($ext !== 'slbackup') {
+            return ['success' => false, 'message' => 'Only encrypted .slbackup archives are accepted for restore.'];
+        }
+        $tmpPath = (string)($file['tmp_name'] ?? '');
+        if (($file['size'] ?? 0) < 1 || !is_file($tmpPath) || !self::hasValidBackupSignature($tmpPath, $ext)) {
+            return ['success' => false, 'message' => 'The selected file is not a valid ScholarAIMS backup archive.'];
+        }
+
+        $dir = self::getBackupDir();
+        $filename = 'uploaded-backup-' . date('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $target = $dir . '/' . $filename;
+        if (!move_uploaded_file($tmpPath, $target)) {
+            return ['success' => false, 'message' => 'Backup archive upload failed.'];
+        }
+
+        $jobToken = bin2hex(random_bytes(16));
+        $size = filesize($target) ?: 0;
+        $checksum = hash_file('sha256', $target);
+        $stmt = $conn->prepare("INSERT INTO backup_jobs (job_token, type, status, current_stage, progress, file_path, file_size, checksum_sha256) VALUES (?, 'uploaded', 'completed', 'uploaded', 100, ?, ?, ?)");
+        if ($stmt) {
+            $stmt->bind_param("ssis", $jobToken, $filename, $size, $checksum);
+            $stmt->execute();
+            $stmt->close();
+        }
+
+        return ['success' => true, 'file' => $filename, 'message' => 'Backup archive uploaded. Verify OTP to restore it.'];
+    }
+
+    private static function downloadRecoveryKey(string $csrfToken, array $params): void {
+        $submittedCsrf = $params['csrf_token'] ?? '';
+        if (!hash_equals($csrfToken, $submittedCsrf)) {
+            http_response_code(403);
+            exit("Invalid security token.");
+        }
+
+        header('Content-Type: text/plain; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Disposition: attachment; filename="scholaraims-backup-recovery-key.txt"');
+        echo BackupEngine::recoveryKeyDownloadText();
         exit;
     }
 
@@ -149,7 +213,7 @@ class BackupService {
         }
 
         $otp = (string)random_int(100000, 999999);
-        $_SESSION['backup_restore_otp'] = [
+        $otpState = [
             'file' => $filename,
             'hash' => password_hash($otp, PASSWORD_DEFAULT),
             'expires' => time() + 300,
@@ -157,20 +221,25 @@ class BackupService {
         ];
         $_SESSION['backup_restore_otp_last_sent'] = time();
 
-        $smtpDisabled = strtolower($_ENV['SMTP_ENABLED'] ?? getenv('SMTP_ENABLED') ?: '') === 'false';
-        $sent = false;
+        $smtpDisabled = !MailConfig::isEnabled('AUTH_SEC');
+        $delivery = ['accepted' => false];
         if (!$smtpDisabled && filter_var($userEmail, FILTER_VALIDATE_EMAIL)) {
-            $sent = EmailService::sendTemplate($institutionId, $userEmail, 'backup_restore_otp', [
+            $delivery = EmailService::sendTemplateResult($institutionId, $userEmail, 'backup_restore_otp', [
                 'filename' => $filename,
                 'otp' => $otp,
                 'expires_in' => '5 minutes',
             ], 'AUTH_SEC', 'high');
         }
+        $sent = !empty($delivery['accepted']);
 
         self::logBackupSecurityEvent($conn, 'BACKUP_RESTORE_OTP_SENT', "Restore OTP requested for {$filename}.", $institutionId, $userEmail);
 
+        if ($sent) {
+            $_SESSION['backup_restore_otp'] = $otpState;
+        }
         $response = ['success' => $sent, 'message' => $sent ? 'Restore OTP sent to your account email.' : 'Unable to send restore OTP. Check SMTP settings.'];
         if (!$sent && $smtpDisabled && EnvLoader::allowsDebugOtp()) {
+            $_SESSION['backup_restore_otp'] = $otpState;
             $response['debug_otp'] = $otp;
             $response['success'] = true;
         }
@@ -201,6 +270,30 @@ class BackupService {
      */
     public static function deleteBackupArchive(mysqli $conn, string $filename): array {
         $filename = basename($filename);
+        if ($filename === '') {
+            return ['success' => false, 'message' => 'Invalid backup file.'];
+        }
+
+        $lockDir = dirname(self::getBackupDir()) . '/locks';
+        if (!is_dir($lockDir) && !@mkdir($lockDir, 0755, true) && !is_dir($lockDir)) {
+            return ['success' => false, 'message' => 'Unable to prepare the backup deletion.'];
+        }
+
+        // Per-archive local lock; move this to a shared DB lock if backups run on multiple web servers.
+        $lockPath = $lockDir . '/delete-' . hash('sha256', $filename) . '.lock';
+        $lock = @fopen($lockPath, 'c');
+        if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) {
+            if (is_resource($lock)) {
+                fclose($lock);
+            }
+            return [
+                'success' => false,
+                'in_progress' => true,
+                'message' => 'This backup is already being deleted. Please wait for it to finish.'
+            ];
+        }
+
+        try {
         $escapedName = addcslashes($filename, '%_\\');
         $likePattern = "%" . $escapedName;
 
@@ -214,9 +307,12 @@ class BackupService {
 
         if (!empty($row['drive_file_id'])) {
             try {
-                GoogleDriveAdapter::deleteFile($row['drive_file_id'], $conn);
+                if (!GoogleDriveAdapter::deleteFile($row['drive_file_id'], $conn)) {
+                    return ['success' => false, 'message' => 'The cloud copy could not be removed. Nothing was deleted locally.'];
+                }
             } catch (Exception $e) {
                 error_log("Google Drive Delete Exception: " . $e->getMessage());
+                return ['success' => false, 'message' => 'The cloud copy could not be removed. Nothing was deleted locally.'];
             }
         }
 
@@ -232,6 +328,11 @@ class BackupService {
             'success' => $deleted,
             'message' => $deleted ? 'Backup record and archive removed successfully.' : 'Failed to delete backup file.'
         ];
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+            @unlink($lockPath);
+        }
     }
 
     /**
@@ -260,7 +361,7 @@ class BackupService {
         $email = (string)($userContext['email'] ?? '');
 
         // CSRF Protection for state-changing actions
-        $stateChangingActions = ['save_gdrive_credentials', 'disconnect_gdrive', 'run_backup', 'delete_backup', 'send_restore_otp', 'restore_backup', 'save_settings', 'scheduler_tick'];
+        $stateChangingActions = ['save_gdrive_credentials', 'disconnect_gdrive', 'run_backup', 'upload_backup_archive', 'delete_backup', 'send_restore_otp', 'restore_backup', 'save_settings', 'scheduler_tick'];
         if (in_array($action, $stateChangingActions, true)) {
             $submittedCsrf = $params['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
             if (!hash_equals($csrfToken, $submittedCsrf)) {
@@ -291,6 +392,14 @@ class BackupService {
             }
             BackupHelper::downloadBackup($filename, $token);
             exit;
+        }
+
+        if ($action === 'download_recovery_key') {
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                exit("Method not allowed.");
+            }
+            self::downloadRecoveryKey($csrfToken, $params);
         }
 
         // 2. Google Drive Connect Redirect
@@ -350,6 +459,12 @@ class BackupService {
             $jobToken = bin2hex(random_bytes(16));
             $res = BackupEngine::executeJob($jobToken, $conn, true);
             self::backupJson($res);
+        }
+
+        // 6b. Upload Backup Archive for Disaster Recovery Restore
+        if ($action === 'upload_backup_archive' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            $res = self::importUploadedBackupArchive($conn, $_FILES['backup_archive'] ?? []);
+            self::backupJson($res, !empty($res['success']) ? 200 : 400);
         }
 
         // 7. Delete Backup File
@@ -412,17 +527,34 @@ class BackupService {
 
         $activeTab = $queryParams['tab'] ?? 'archives';
         $perPage = isset($queryParams['per_page']) ? max(10, min(100, intval($queryParams['per_page']))) : 50;
+        $search = substr(trim((string)($queryParams['search'] ?? '')), 0, 120);
+        $searchPattern = '%' . addcslashes($search, '%_\\') . '%';
 
         // 1. Fetch Archives Tab
         $archiveLastId = isset($queryParams['archive_last_id']) ? intval($queryParams['archive_last_id']) : 0;
         $whereArchive = "(file_path LIKE '%.slbackup' OR (drive_file_id IS NOT NULL AND drive_file_id != ''))";
-        $archiveJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $archiveLastId, $perPage, $whereArchive, '', [], 'DESC');
+        $archiveTypes = '';
+        $archiveParams = [];
+        if ($search !== '') {
+            $whereArchive .= " AND (file_path LIKE ? ESCAPE '\\\\' OR job_token LIKE ? ESCAPE '\\\\' OR status LIKE ? ESCAPE '\\\\' OR current_stage LIKE ? ESCAPE '\\\\')";
+            $archiveTypes = 'ssss';
+            $archiveParams = [$searchPattern, $searchPattern, $searchPattern, $searchPattern];
+        }
+        $archiveJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $archiveLastId, $perPage, $whereArchive, $archiveTypes, $archiveParams, 'DESC');
         $archiveLastJobId = !empty($archiveJobs) ? end($archiveJobs)['id'] : 0;
         $archiveHasNext = (count($archiveJobs) === $perPage);
 
         // 2. Fetch Audit Logs Tab
         $auditLastId = isset($queryParams['audit_last_id']) ? intval($queryParams['audit_last_id']) : 0;
-        $auditJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $auditLastId, $perPage, '1=1', '', [], 'DESC');
+        $whereAudit = '1=1';
+        $auditTypes = '';
+        $auditParams = [];
+        if ($search !== '') {
+            $whereAudit .= " AND (file_path LIKE ? ESCAPE '\\\\' OR job_token LIKE ? ESCAPE '\\\\' OR type LIKE ? ESCAPE '\\\\' OR status LIKE ? ESCAPE '\\\\' OR current_stage LIKE ? ESCAPE '\\\\' OR error_message LIKE ? ESCAPE '\\\\')";
+            $auditTypes = 'ssssss';
+            $auditParams = array_fill(0, 6, $searchPattern);
+        }
+        $auditJobs = SeekPaginator::fetch($conn, 'backup_jobs', 'id', $auditLastId, $perPage, $whereAudit, $auditTypes, $auditParams, 'DESC');
         $auditLastJobId = !empty($auditJobs) ? end($auditJobs)['id'] : 0;
         $auditHasNext = (count($auditJobs) === $perPage);
 
@@ -435,15 +567,31 @@ class BackupService {
         $totalFormatted = BackupHelper::formatBytes($quotaTotal);
         $availableFormatted = BackupHelper::formatBytes(max(0, $quotaTotal - $quotaUsed));
 
-        $lastBackupTime = !empty($settings['last_backup_at']) ? date('d M Y, h:i A', strtotime($settings['last_backup_at'])) : 'Never';
-        $lastBackupTimestamp = !empty($settings['last_backup_at']) ? strtotime($settings['last_backup_at']) : 0;
-        $isRecentSuccess = ($lastBackupTimestamp > 0 && (time() - $lastBackupTimestamp) < (14 * 86400));
-        $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status'] === 'success') && $isRecentSuccess);
+        $dailyResult = $conn->query("SELECT status, created_at, drive_file_id, error_message FROM backup_jobs WHERE type = 'daily' ORDER BY id DESC LIMIT 1");
+        $lastDailyJob = $dailyResult ? $dailyResult->fetch_assoc() : null;
+        $lastBackupTimestamp = !empty($lastDailyJob['created_at']) ? strtotime($lastDailyJob['created_at']) : 0;
+        $lastBackupTime = $lastBackupTimestamp > 0 ? date('d M Y, h:i A', $lastBackupTimestamp) : 'Never';
+        $isRecentSuccess = (($lastDailyJob['status'] ?? '') === 'completed'
+            && $lastBackupTimestamp > 0
+            && (time() - $lastBackupTimestamp) < (36 * 3600));
+        $cloudRequired = !empty($settings['gdrive_connected']);
+        $cloudHealthy = !$cloudRequired || !empty($lastDailyJob['drive_file_id']);
+        $isProtected = (!empty($settings['enabled']) && $isRecentSuccess && $cloudHealthy);
+        $protectionMessage = $isProtected
+            ? 'Latest scheduled backup is current and all configured destinations succeeded.'
+            : (empty($settings['enabled'])
+                ? 'Automatic backups are disabled.'
+                : (($lastDailyJob['status'] ?? '') === 'failed'
+                    ? 'The latest scheduled backup failed. Review the audit log and retry.'
+                    : (!$isRecentSuccess
+                        ? 'No successful scheduled backup was completed within the last 36 hours.'
+                        : 'The local backup completed, but its configured cloud mirror did not.')));
 
         return [
             'settings' => $settings,
             'activeTab' => $activeTab,
             'perPage' => $perPage,
+            'search' => $search,
             'archiveJobs' => $archiveJobs,
             'archiveLastId' => $archiveLastId,
             'archiveLastJobId' => $archiveLastJobId,
@@ -462,6 +610,7 @@ class BackupService {
             'lastBackupTimestamp' => $lastBackupTimestamp,
             'isRecentSuccess' => $isRecentSuccess,
             'isProtected' => $isProtected,
+            'protectionMessage' => $protectionMessage,
             'gdriveRedirectUri' => self::getGoogleDriveRedirectUri(),
             'gdriveConnectUrl' => self::getGoogleDriveConnectUrl()
         ];

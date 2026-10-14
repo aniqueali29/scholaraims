@@ -6,6 +6,10 @@
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
+$studentsCssFile = __DIR__ . '/../../assets/css/students.css';
+$studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ? filemtime($studentsCssFile) : '1');
+$studentPerformanceViewJsFile = __DIR__ . '/../../assets/js/student_performance_view.js';
+$studentPerformanceViewJsVersion = getAssetVersion() . '_' . (file_exists($studentPerformanceViewJsFile) ? filemtime($studentPerformanceViewJsFile) : '1');
 ?>
 <?php if (!$isAjax): ?>
 <!DOCTYPE html>
@@ -16,8 +20,10 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <title><?php echo htmlspecialchars($dossier['student']['name']); ?> - Student Dossier</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
+    <link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/students.css?v=<?php echo $studentsCssVersion; ?>">
     <link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo getAssetVersion(); ?>">
     <script src="assets/vendors/chart.js/chart.umd.js"></script>
 </head>
@@ -25,9 +31,19 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <?php include(__DIR__ . '/../../../includes/layout/nav.php'); ?>
 <?php endif; ?>
 
-<div class="container-fluid py-4 student-performance-view-page" id="performanceViewContainer" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-export-end-date="<?php echo date('Y-m-d'); ?>">
+<?php if ($isAjax): ?>
+<!-- External Module Stylesheets -->
+<link rel="stylesheet" href="assets/vendors/intl-tel-input/css/intlTelInput.css">
+<link rel="stylesheet" href="assets/css/students.css?v=<?php echo $studentsCssVersion; ?>">
+<link rel="stylesheet" href="assets/css/student_performance_view.css?v=<?php echo getAssetVersion(); ?>">
+<?php endif; ?>
+
+<div class="sa-module-page student-performance-view-page" id="performanceViewContainer" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-export-end-date="<?php echo date('Y-m-d'); ?>">
     <!-- Header Demographic Dossier Card -->
     <?php include __DIR__ . '/header_card.php'; ?>
+
+    <!-- Student Admission & Physical Record Details -->
+    <?php include __DIR__ . '/student_record_details.php'; ?>
 
     <!-- 4 Overview KPI Cards -->
     <?php include __DIR__ . '/kpis.php'; ?>
@@ -48,7 +64,19 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <?php if (!$isAjax): ?>
       <script src="assets/vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
 <?php endif; ?>
-<script src="assets/js/student_performance_view.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+<script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
+<script nonce="<?php echo CSP_NONCE; ?>">
+    window.currentCsrfToken = "<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>";
+    window.USER_TECH_ID = "<?php echo !empty($is_restricted_role) ? (int)$user_tech_id : ''; ?>";
+    <?php if (!empty($_SESSION['toast_message'])): ?>
+    document.addEventListener('DOMContentLoaded', function() {
+        if (typeof showToast === 'function') {
+            showToast(<?php echo json_encode($_SESSION['toast_message']); ?>, <?php echo json_encode($_SESSION['toast_type'] ?? 'info'); ?>);
+        }
+    });
+    <?php unset($_SESSION['toast_message'], $_SESSION['toast_type']); endif; ?>
+</script>
+<script src="assets/js/student_performance_view.js?v=<?php echo $studentPerformanceViewJsVersion; ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
 
 <?php if (!$isAjax): ?>
 </body>

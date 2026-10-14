@@ -11,12 +11,12 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
 }
 ?>
 
-<div class="row g-4">
+<div class="row g-3">
     <!-- Responsive Filters Sidebar (Offcanvas on Mobile/Tablet, Inline on Desktop) -->
     <div class="col-xl-3 col-lg-4">
         <div class="offcanvas-lg offcanvas-start h-100 filter-sidebar-offcanvas" tabindex="-1" id="filterSidebar" aria-labelledby="filterSidebarLabel">
-            <div class="glass-panel h-100 p-4 w-100">
-                <div class="d-flex justify-content-between align-items-center mb-4">
+            <div class="glass-panel h-100 p-3 w-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
                     <h5 class="fw-bold mb-0" id="filterSidebarLabel">
                         <i class="fas fa-filter me-2 text-primary"></i>Filters
                     </h5>
@@ -100,8 +100,8 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
 
     <!-- Main Records Table -->
     <div class="col-xl-9 col-lg-8">
-        <div class="glass-panel p-0 overflow-hidden">
-            <div class="p-3 p-md-4 border-bottom d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div class="glass-panel p-0 overflow-hidden attendance-log-panel">
+            <div class="attendance-log-toolbar px-3 py-3 border-bottom d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                 <div class="d-flex align-items-center justify-content-between">
                     <h5 class="fw-bold mb-0 text-nowrap">Attendance Log</h5>
                 </div>
@@ -135,7 +135,7 @@ if (isset($institution['active_session_id']) && $institution['active_session_id'
             </div>
 
             <!-- Slice Pagination Controls -->
-            <div class="px-3 px-md-4 py-3 border-top bg-light d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2" id="attPaginationControls">
+            <div class="px-3 py-2 border-top bg-light d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2" id="attPaginationControls">
                 <div class="text-muted small">
                     Showing <b id="attPageShowingStart">0</b> to <b id="attPageShowingEnd">0</b> of <b id="attPageTotalRecords">0</b> entries
                 </div>

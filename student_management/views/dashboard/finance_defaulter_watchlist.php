@@ -72,7 +72,7 @@ $csrf_token = $_SESSION['csrf_token'] ?? '';
                                             <i class="fas fa-eye"></i>
                                         </a>
                                         <?php if (!empty($d['token'])): ?>
-                                        <a href="print_challan.php?token=<?= urlencode($d['token']) ?>"
+                                        <a href="<?= htmlspecialchars(getAppBaseUrl() . 'print-challan?token=' . urlencode($d['token']), ENT_QUOTES, 'UTF-8') ?>"
                                            target="_blank"
                                            class="btn btn-outline-secondary btn-xs py-0"
                                            title="Print Challan">

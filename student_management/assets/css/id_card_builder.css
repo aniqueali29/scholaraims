@@ -4,10 +4,16 @@
  */
 
 .id-builder-wrap {
-    width: 100%;
-    max-width: 100%;
     min-width: 0;
-    overflow-x: hidden;
+    overflow-x: clip;
+}
+
+/* Keep the app shell from becoming the sticky containing block on this page. */
+html:has(.id-builder-wrap),
+body:has(.id-builder-wrap),
+#main-wrapper:has(.id-builder-wrap) {
+    overflow-x: clip !important;
+    overflow-y: visible !important;
 }
 
 .id-grid {
@@ -23,6 +29,11 @@
 .id-preview-card {
     min-width: 0;
     max-width: 100%;
+}
+
+.id-preview-column {
+    min-width: 0;
+    align-self: stretch;
 }
 
 /* Designer Form Container */
@@ -156,17 +167,18 @@
 
 .id-input {
     width: 100%;
-    padding: 10px 14px;
-    border: 1.5px solid #e2e8f0;
-    border-radius: 10px;
-    font-size: 0.9rem;
+    padding: 0.58rem var(--sa-input-padding-x);
+    border: 1px solid var(--sa-control-border);
+    border-radius: var(--sa-input-radius);
+    font-size: var(--sa-text-sm);
+    min-height: var(--sa-input-height);
     transition: all 0.2s;
 }
 
 .id-input:focus {
     outline: none;
-    border-color: #2563eb;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+    border-color: var(--sa-primary);
+    box-shadow: var(--sa-focus-ring);
 }
 
 /* 1-Click Preset Palettes */
@@ -341,28 +353,27 @@
 }
 
 .btn-save-id {
-    background: #2563eb;
+    background: var(--sa-primary);
     color: #fff;
-    border: none;
-    height: 40px;
+    border: 1px solid var(--sa-primary);
+    min-height: 40px;
     padding: 0 18px;
-    border-radius: 10px;
-    font-weight: 700;
-    font-size: 0.88rem;
+    border-radius: var(--sa-input-radius);
+    font-weight: var(--sa-weight-semibold);
+    font-size: var(--sa-text-sm);
     cursor: pointer;
     transition: all 0.2s;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+    box-shadow: var(--sa-shadow-action);
     white-space: nowrap;
 }
 
 .btn-save-id:hover:not(:disabled) {
-    background: #1d4ed8;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 8px rgba(37, 99, 235, 0.3);
+    background: var(--sa-primary-hover);
+    border-color: var(--sa-primary-hover);
 }
 
 .btn-save-id:disabled {
@@ -403,8 +414,9 @@
 /* Live Studio Preview Card */
 .id-preview-sticky {
     position: sticky;
-    top: 90px;
+    top: 76px;
     align-self: start;
+    z-index: 5;
 }
 
 .id-preview-card {
@@ -457,7 +469,7 @@
 
 .pv-wrapper {
     width: 100%;
-    min-height: 350px;
+    min-height: calc(var(--card-preview-height, 358px) + 30px);
     display: flex;
     justify-content: center;
     align-items: center;
@@ -468,7 +480,7 @@
 .pv-scale-box {
     transform: none;
     width: 480px;
-    height: 320px;
+    height: var(--card-preview-height, 358px);
     perspective: 1200px;
     -webkit-perspective: 1200px;
     -webkit-font-smoothing: antialiased;
@@ -479,7 +491,7 @@
 /* ID Card Structure */
 #pvCardContainer {
     width: 480px;
-    height: 320px;
+    height: var(--card-preview-height, 358px);
     transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
     transform-style: preserve-3d;
     -webkit-transform-style: preserve-3d;
@@ -495,7 +507,7 @@
 .pv-side {
     position: absolute;
     width: 480px;
-    height: 320px;
+    height: var(--card-preview-height, 358px);
     top: 0;
     left: 0;
     backface-visibility: hidden;
@@ -604,9 +616,9 @@
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    width: 160px;
-    height: 160px;
-    opacity: .2;
+    width: 145px;
+    height: 145px;
+    opacity: .12;
     pointer-events: none;
 }
 
@@ -678,14 +690,14 @@
     color: #0f172a;
     letter-spacing: .04em;
     text-transform: uppercase;
-    margin-bottom: 12px;
+    margin-bottom: 8px;
     line-height: 1;
 }
 
 .info-row {
     display: flex;
     align-items: baseline;
-    margin-bottom: 7px;
+    margin-bottom: 5px;
     font-size: .75rem;
 }
 
@@ -790,7 +802,7 @@
 }
 
 .foot-address {
-    font-size: .52rem;
+    font-size: .58rem;
     font-weight: 600;
     color: rgba(255,255,255,.9);
     text-align: center;
@@ -805,7 +817,7 @@
 }
 
 .back-preview-inner {
-    padding: 24px 28px 0 28px;
+    padding: 18px 28px 0;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -815,105 +827,101 @@
 }
 
 .back-preview-title {
-    font-size: 1.05rem;
+    font-size: 1rem;
     font-weight: 800;
     color: #1e3a8a;
     border-bottom: 2px solid #1e3a8a;
-    padding-bottom: 6px;
-    margin-bottom: 12px;
+    padding-bottom: 4px;
+    margin-bottom: 7px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
 
-.back-preview-terms {
-    font-size: 0.82rem;
-    color: #334155;
-    line-height: 1.6;
-    white-space: pre-line;
+.back-preview-details {
     margin-bottom: 8px;
-}
-
-.back-preview-meta {
-    margin: 6px 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 5px;
+    font-size: 0.76rem;
+    color: #334155;
 }
 
-.back-preview-session {
-    font-size: 0.74rem;
-    color: #1e293b;
-    font-weight: 700;
+.back-detail-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
 }
 
-.back-preview-date {
-    font-size: 0.70rem;
-    color: #64748b;
+.back-detail-pair,
+.back-detail-wide {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
 }
 
-.back-preview-address {
-    font-size: 0.70rem;
-    color: #64748b;
-    font-style: italic;
+.back-detail-wide {
+    grid-template-columns: 52px minmax(0, 1fr);
 }
 
-.back-fees-row {
-    margin-top: 6px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.back-fees-label {
-    font-size: 0.72rem;
-    color: #475569;
-    font-weight: 600;
-}
-
-.back-fees-status {
-    background: #ecfdf5;
-    color: #065f46;
-    font-size: 0.65rem;
+.back-detail-label {
+    color: #1e3a8a;
     font-weight: 800;
-    padding: 2px 8px;
-    border-radius: 4px;
-    border: 1px solid #a7f3d0;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    white-space: nowrap;
 }
 
-.back-fees-amount {
-    font-size: 0.68rem;
-    color: #64748b;
+.back-detail-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
-.back-contact-row {
-    display: flex;
-    justify-content: flex-end;
-    align-items: flex-end;
+.back-preview-section-title {
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: #1e3a8a;
+    margin: 2px 0 4px;
+    padding-top: 5px;
+    border-top: 1px solid #e2e8f0;
+}
+
+.back-preview-terms {
+    font-size: 0.78rem;
+    color: #334155;
+    line-height: 1.45;
+    white-space: pre-line;
+}
+
+.back-preview-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 170px));
+    justify-content: center;
+    gap: 24px;
     margin-top: auto;
-    padding-bottom: 8px;
+    padding: 7px 0 8px;
+    border-top: 1px solid #e2e8f0;
     z-index: 1;
 }
 
-.back-contact {
-    text-align: right;
+.back-link-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    min-width: 0;
+    text-align: center;
 }
 
-.back-contact-label {
-    font-size: 0.62rem;
-    text-transform: uppercase;
+.back-preview-links span {
+    font-size: 0.68rem;
     color: #64748b;
     font-weight: 700;
-    letter-spacing: 0.05em;
-    margin-bottom: 1px;
 }
 
-.back-contact-phone {
-    font-size: 1.05rem;
-    font-weight: 800;
-    color: #1e3a8a;
-    line-height: 1.1;
+.back-preview-links strong {
+    font-size: 0.76rem;
+    color: #1e293b;
+    overflow-wrap: anywhere;
 }
 
 .back-foot {
@@ -927,7 +935,7 @@
 }
 
 .back-footer-text {
-    font-size: 0.62rem;
+    font-size: 0.68rem;
     color: #ffffff;
     letter-spacing: 0.14em;
     font-weight: 700;
@@ -958,17 +966,17 @@
 }
 
 .student-listing #studentSearchInput {
-    border: 1.5px solid #e2e8f0 !important;
+    border: 1px solid var(--sa-control-border) !important;
     background: #ffffff !important;
     color: #1e293b;
-    font-size: 0.84rem;
+    font-size: var(--sa-text-sm);
     transition: all 0.2s ease;
 }
 
 .student-listing #studentSearchInput:focus {
-    border-color: #3b82f6 !important;
+    border-color: var(--sa-primary) !important;
     background: #ffffff !important;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12) !important;
+    box-shadow: var(--sa-focus-ring) !important;
 }
 
 .student-row-item {
@@ -980,6 +988,11 @@
 .student-row-item:hover {
     background-color: #f8fafc !important;
     border-left-color: #3b82f6;
+}
+
+.student-row-item:has(.student-checkbox:checked) {
+    background-color: #eff6ff !important;
+    border-left-color: #2563eb;
 }
 
 .student-row-item .student-checkbox {
@@ -1114,8 +1127,8 @@
 }
 
 .id-header-actions .btn-primary:hover {
-    background: #1d4ed8;
-    border-color: #1d4ed8;
+    background: var(--sa-primary-hover);
+    border-color: var(--sa-primary-hover);
     transform: translateY(-1px);
     box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
 }
@@ -1208,7 +1221,7 @@
     }
     .pv-wrapper {
         width: 100%;
-        height: 240px;
+        height: var(--card-preview-68, 270px);
         overflow: hidden;
         position: relative;
     }
@@ -1219,7 +1232,7 @@
         transform: translate(-50%, -50%) scale(0.68);
         transform-origin: center center;
         width: 480px;
-        height: 320px;
+        height: var(--card-preview-height, 358px);
     }
 }
 
@@ -1228,7 +1241,7 @@
         grid-template-columns: repeat(2, 1fr) !important;
     }
     .pv-wrapper {
-        height: 205px;
+        height: var(--card-preview-58, 230px);
     }
     .pv-scale-box {
         transform: translate(-50%, -50%) scale(0.58);
@@ -1249,7 +1262,7 @@
         grid-template-columns: 1fr !important;
     }
     .pv-wrapper {
-        height: 175px;
+        height: var(--card-preview-48, 195px);
     }
     .pv-scale-box {
         transform: translate(-50%, -50%) scale(0.48);
@@ -1265,7 +1278,7 @@
 
 @media (max-width: 330px) {
     .pv-wrapper {
-        height: 155px;
+        height: var(--card-preview-42, 175px);
     }
     .pv-scale-box {
         transform: translate(-50%, -50%) scale(0.42);

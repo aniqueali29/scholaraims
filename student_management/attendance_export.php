@@ -7,21 +7,20 @@
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/AttendanceService.php');
+require_once('../includes/AuditEventService.php');
 
 // REQUIRE LOGIN
-if (empty($_SESSION['user_id']) || empty($_SESSION['email'])) {
-    http_response_code(401);
-    exit("Access Denied: Please login.");
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied: Please login.');
 
 $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = (int)$institution['id'];
 $institution_name = $institution['institution_name'];
 
 // PERMISSION CHECK
-if (!checkPermission('attendance')) {
+if (!checkPermission('attendance_records') && !checkPermission('attendance')) {
     http_response_code(403);
     exit("Access Denied: You do not have permission.");
 }
@@ -56,6 +55,26 @@ $end_date     = $exportData['end_date'];
 $student_id   = $exportData['student_id'];
 
 if ($format === 'csv') {
+    $auditService = new AuditEventService($conn);
+    $auditService->record([
+        'institution_id' => $institution_id,
+        'actor_user_id' => $user_id > 0 ? $user_id : null,
+        'actor_email' => (string)($_SESSION['email'] ?? ''),
+        'action_code' => 'ATTENDANCE_EXPORTED',
+        'module' => 'attendance',
+        'target_type' => 'attendance_records',
+        'target_id' => (string)count($rows),
+        'outcome' => 'success',
+        'severity' => 'notice',
+        'retention_class' => 'critical',
+        'summary' => 'Exported attendance records CSV (' . count($rows) . ' rows, ' . $start_date . ' to ' . $end_date . ')',
+        'metadata' => [
+            'row_count' => count($rows),
+            'start_date' => $start_date,
+            'end_date' => $end_date,
+            'student_id' => $student_id ?: null,
+        ],
+    ]);
     $attendanceService->exportAttendanceCsv($rows);
 } else {
     include(__DIR__ . '/views/attendance/export_print_layout.php');

@@ -4,7 +4,7 @@
  */
 ?>
 <div class="modal fade" id="setupWizardModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-hidden="true" style="z-index: 9999;">
-  <div class="modal-dialog modal-dialog-centered modal-lg">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
     <div class="modal-content border-0 shadow-lg overflow-hidden" style="border-radius: 20px;">
       <div class="row g-0">
         <!-- Sidebar with Gradient -->
@@ -18,7 +18,7 @@
                    <i class="fas fa-rocket fa-2x text-white"></i>
                </div>
                <h3 class="fw-bold mb-2 text-white">Welcome!</h3>
-               <p class="small opacity-75 px-3">Let's get your digital campus ready in just a few seconds.</p>
+               <p class="setup-wizard-welcome-text small px-3">Let's get your digital campus ready in just a few seconds.</p>
            </div>
            
            <div class="mt-auto w-100 ps-3">
@@ -36,7 +36,7 @@
         </div>
 
         <!-- Main Form Area -->
-        <div class="col-md-7 bg-white p-5">
+        <div class="setup-wizard-form-panel col-md-7 bg-white p-5">
             <div class="text-end mb-4">
                 <span class="badge bg-light text-secondary rounded-pill px-3 py-2 fw-normal">Step 1 of 1</span>
             </div>
@@ -50,11 +50,11 @@
                  
                  <div class="mb-4">
                      <label class="form-label text-uppercase fw-bold text-secondary" style="font-size: 0.75rem; letter-spacing: 0.5px;">Name of Session</label>
-                     <div class="d-flex align-items-center bg-light border rounded px-3 py-2" id="sessionInputContainer" style="transition: all 0.2s;">
-                         <i class="fas fa-tag text-muted me-3"></i>
-                         <input type="text" class="form-control border-0 bg-transparent p-0 shadow-none" name="session_name" placeholder="e.g. 2025-2026" required data-session-focus="sessionInputContainer">
+                     <div class="setup-wizard-session-input" id="sessionInputContainer">
+                         <i class="fas fa-tag" aria-hidden="true"></i>
+                         <input type="text" class="form-control" name="session_name" placeholder="e.g. 2025-2026" required autocomplete="off">
                      </div>
-                     <div class="form-text mt-1 ms-1">Recommended: Year-Range (2025-26) or Semester Name.</div>
+                     <div class="form-text mt-1 ms-1">Recommended: Year-Range (2025-26) or Session Name.</div>
                  </div>
 
                  <!-- Dates are auto-set for convenience -->

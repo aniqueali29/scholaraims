@@ -6,7 +6,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     'use strict';
 
-    // Print Button
+    // Print Buttons (Single voucher: #downloadBtn, Bulk vouchers: #printBtn)
     const downloadBtn = document.getElementById('downloadBtn');
     if (downloadBtn) {
         downloadBtn.addEventListener('click', function() {
@@ -14,14 +14,11 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Clean URL history replacement
-    const invoiceIdMeta = document.querySelector('meta[name="challan-invoice-id"]');
-    const invoiceId = invoiceIdMeta ? invoiceIdMeta.getAttribute('content') : '';
-    if (invoiceId && window.history && window.history.replaceState) {
-        const scriptPath = window.location.pathname;
-        const appRoot = scriptPath.replace(/\/student_management\/.*/, '').replace(/\/print-challan.*/, '');
-        const cleanPath = (appRoot ? appRoot : '') + '/bank-voucher/' + encodeURIComponent(invoiceId);
-        window.history.replaceState(null, document.title, cleanPath);
+    const printBtn = document.getElementById('printBtn');
+    if (printBtn) {
+        printBtn.addEventListener('click', function() {
+            window.print();
+        });
     }
 
     // Broken logo fallback SVG toggle

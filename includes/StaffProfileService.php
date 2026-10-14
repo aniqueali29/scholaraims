@@ -17,7 +17,7 @@ class StaffProfileService {
         $stmt = $conn->prepare("SELECT 
             u.id, u.name, u.email, u.username, u.role, u.phone, u.bio, u.created_at, 
             u.blocked, u.permissions, u.profile_photo,
-            u.cnic, u.joining_date, u.gender, u.dob, u.designation, u.employment_type,
+            u.cnic, u.joining_date, u.gender, u.dob, u.designation, u.employment_type, u.staff_status,
             u.base_salary, u.bank_account, u.emergency_contact, u.address,
             u.qualifications, u.subjects,
             d.name AS dept_name, t.name AS tech_name 
@@ -43,8 +43,10 @@ class StaffProfileService {
             $staffPhoto = basename((string)$user['profile_photo']);
             $isPlaceholderPhoto = in_array(strtolower($staffPhoto), ['staff', 'default', 'avatar', 'user', 'none', 'default_staff.png', 'placeholder.png'], true);
             $staffPhotoPath = __DIR__ . '/../uploads/' . $staffPhoto;
-            if (!$isPlaceholderPhoto && is_file($staffPhotoPath)) {
-                $avatarSrc = 'api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . filemtime($staffPhotoPath);
+            $staffPhotoAvatarPath = __DIR__ . '/../uploads/avatars/' . $staffPhoto;
+            $resolvedPath = is_file($staffPhotoPath) ? $staffPhotoPath : (is_file($staffPhotoAvatarPath) ? $staffPhotoAvatarPath : null);
+            if (!$isPlaceholderPhoto && $resolvedPath) {
+                $avatarSrc = 'api/view_attachment.php?file=' . rawurlencode($staffPhoto) . '&v=' . filemtime($resolvedPath);
                 $hasCustom = true;
             }
         }
@@ -62,7 +64,7 @@ class StaffProfileService {
             } elseif ($institution && !empty($institution['favicon_path']) && file_exists(__DIR__ . '/../' . ltrim($institution['favicon_path'], '/\\'))) {
                 $avatarSrc = '../' . ltrim($institution['favicon_path'], '/\\');
             } else {
-                $avatarSrc = '../includes/favicon_icon.php';
+                $avatarSrc = '../favicon.php';
             }
         }
 
@@ -94,40 +96,62 @@ class StaffProfileService {
             return ['success' => false, 'message' => $validation['error']];
         }
 
-        $ext = $validation['ext'];
-        $email_hash = md5($admin_email);
-        $upload_dir = __DIR__ . '/../uploads/avatars/';
-        if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
+        // Validate target staff user exists in this institution
+        $uStmt = $conn->prepare("SELECT id, name, email, profile_photo FROM users WHERE id = ? AND institution_id = ? LIMIT 1");
+        $uStmt->bind_param("ii", $user_id, $institution_id);
+        $uStmt->execute();
+        $targetUser = $uStmt->get_result()->fetch_assoc();
+        $uStmt->close();
 
-        // Remove old avatar files
-        $real_dir = realpath($upload_dir);
-        foreach (glob($upload_dir . $email_hash . '.*') as $old) {
-            $real_old = realpath($old);
-            if ($real_dir && $real_old && strpos($real_old, $real_dir) === 0 && file_exists($real_old)) {
-                @unlink($real_old);
-            }
+        if (!$targetUser) {
+            return ['success' => false, 'message' => 'Staff user not found.'];
         }
 
-        $filename = $email_hash . '.' . $ext;
-        $target_path = $upload_dir . $filename;
+        $safeExt = in_array(strtolower($validation['ext']), ['jpg', 'jpeg', 'png', 'webp', 'gif'], true) ? strtolower($validation['ext']) : 'jpg';
+        $uniqueFilename = 'avatar_' . $user_id . '_' . bin2hex(random_bytes(12)) . '.' . $safeExt;
 
-        if (move_uploaded_file($file['tmp_name'], $target_path)) {
-            $profilePhotoName = 'avatar_' . $filename;
-            $staffPhotoPath = __DIR__ . '/../uploads/' . $profilePhotoName;
-            if (@copy($target_path, $staffPhotoPath)) {
-                $photo_stmt = $conn->prepare("UPDATE users SET profile_photo = ? WHERE id = ? AND institution_id = ?");
-                $photo_stmt->bind_param("sii", $profilePhotoName, $user_id, $institution_id);
-                $photo_stmt->execute();
-                $photo_stmt->close();
+        $upload_dir = __DIR__ . '/../uploads/avatars/';
+        if (!file_exists($upload_dir)) mkdir($upload_dir, 0755, true);
+        $target_path = $upload_dir . $uniqueFilename;
+
+        $moved = php_sapi_name() === 'cli'
+            ? @copy($file['tmp_name'], $target_path)
+            : move_uploaded_file($file['tmp_name'], $target_path);
+
+        if ($moved) {
+            $legacyUploadDir = __DIR__ . '/../uploads/';
+            if (!file_exists($legacyUploadDir)) mkdir($legacyUploadDir, 0755, true);
+            @copy($target_path, $legacyUploadDir . $uniqueFilename);
+
+            // Clean up previous avatar files belonging to this target user
+            $oldPhoto = trim((string)($targetUser['profile_photo'] ?? ''));
+            if (!empty($oldPhoto)) {
+                $oldBase = basename($oldPhoto);
+                $ignoreFiles = ['default.png', 'user-placeholder.png', 'placeholder.png', 'default_staff.png', 'student_default.png'];
+                if (!in_array(strtolower($oldBase), $ignoreFiles, true)) {
+                    $oldAvatarPath = $upload_dir . $oldBase;
+                    $oldLegacyPath = $legacyUploadDir . $oldBase;
+                    if (file_exists($oldAvatarPath) && is_file($oldAvatarPath)) @unlink($oldAvatarPath);
+                    if (file_exists($oldLegacyPath) && is_file($oldLegacyPath)) @unlink($oldLegacyPath);
+                }
             }
 
+            $photo_stmt = $conn->prepare("UPDATE users SET profile_photo = ? WHERE id = ? AND institution_id = ?");
+            $photo_stmt->bind_param("sii", $uniqueFilename, $user_id, $institution_id);
+            $photo_stmt->execute();
+            $photo_stmt->close();
+
             if (function_exists('logAdminAction')) {
-                logAdminAction($conn, $institution_id, $admin_email, "STAFF_AVATAR_UPDATE", "Updated their own profile avatar/photo.");
+                if (strcasecmp($admin_email, (string)$targetUser['email']) === 0) {
+                    logAdminAction($conn, $institution_id, $admin_email, "STAFF_AVATAR_UPDATE", "Updated their own profile avatar/photo.");
+                } else {
+                    logAdminAction($conn, $institution_id, $admin_email, "STAFF_AVATAR_UPDATE", "Updated profile avatar for " . $targetUser['name'] . " (ID: " . $user_id . ").");
+                }
             }
 
             return [
                 'success' => true,
-                'path'    => 'api/view_attachment.php?file=' . rawurlencode($profilePhotoName) . '&v=' . time()
+                'path'    => 'api/view_attachment.php?file=' . rawurlencode($uniqueFilename) . '&v=' . time()
             ];
         }
 
@@ -139,7 +163,7 @@ class StaffProfileService {
      */
     public static function updateProfile(mysqli $conn, int $user_id, int $institution_id, array $data, string $admin_email): array {
         $name     = trim($data['name'] ?? '');
-        $username = trim($data['username'] ?? '');
+        $username = strtolower(trim((string)($data['username'] ?? '')));
         $phone    = trim($data['phone'] ?? '');
         $bio      = trim($data['bio'] ?? '');
 
@@ -147,30 +171,45 @@ class StaffProfileService {
             return ['success' => false, 'message' => 'Full name cannot be empty.'];
         }
 
-        // Check username uniqueness if provided
-        if (!empty($username)) {
-            $ucheck = $conn->prepare("SELECT id FROM users WHERE username = ? AND id != ? AND institution_id = ?");
-            $ucheck->bind_param("sii", $username, $user_id, $institution_id);
-            $ucheck->execute();
-            $ucheck->store_result();
-            if ($ucheck->num_rows > 0) {
-                $ucheck->close();
-                return ['success' => false, 'message' => 'That username is already taken by another staff member.'];
-            }
-            $ucheck->close();
+        if (!preg_match('/^[a-z0-9._-]{3,50}$/', $username)) {
+            return ['success' => false, 'message' => 'Username must be 3-50 characters and use only letters, numbers, dots, underscores, or hyphens.'];
         }
 
+        // Keep the lookup tenant-scoped. The global database unique key remains the
+        // final authority for cross-tenant collisions and concurrent updates.
+        $ucheck = $conn->prepare("SELECT id FROM users WHERE username = ? AND id != ? AND institution_id = ?");
+        if (!$ucheck) {
+            return ['success' => false, 'message' => 'Failed to validate the username.'];
+        }
+        $ucheck->bind_param("sii", $username, $user_id, $institution_id);
+        $ucheck->execute();
+        $ucheck->store_result();
+        if ($ucheck->num_rows > 0) {
+            $ucheck->close();
+            return ['success' => false, 'message' => 'That username is already taken.'];
+        }
+        $ucheck->close();
+
         $stmt = $conn->prepare("UPDATE users SET name=?, username=?, phone=?, bio=? WHERE id=? AND institution_id=?");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Failed to update profile information.'];
+        }
         $stmt->bind_param("ssssii", $name, $username, $phone, $bio, $user_id, $institution_id);
         $success = $stmt->execute();
+        $errorCode = $stmt->errno;
         $stmt->close();
 
         if ($success) {
             $_SESSION['name'] = $name;
+            $_SESSION['username'] = $username;
             if (function_exists('logAdminAction')) {
                 logAdminAction($conn, $institution_id, $admin_email, "STAFF_PROFILE_UPDATE", "Updated their own profile information.");
             }
             return ['success' => true, 'message' => 'Profile information updated successfully!'];
+        }
+
+        if ($errorCode === 1062) {
+            return ['success' => false, 'message' => 'That username is already taken.'];
         }
 
         return ['success' => false, 'message' => 'Failed to update profile information.'];
@@ -227,7 +266,8 @@ class StaffProfileService {
                 'students', 'attendance', 'performance', 'departments', 'manage_classes', 
                 'finance', 'fee_invoices', 'subjects', 'timetable', 'homework', 'online_classes', 
                 'quizzes', 'announcements', 'registration_form', 'registration_records', 
-                'admit_card_builder'
+                'admit_card_builder', 'admission_lifecycle', 'dashboard_executive',
+                'dashboard_faculty', 'dashboard_finance', 'dashboard_admissions'
             ];
         }
 
@@ -248,6 +288,11 @@ class StaffProfileService {
             'registration_form'    => ['label' => 'Reg. Form',        'icon' => 'fas fa-file-signature',  'color' => '#be185d'],
             'registration_records' => ['label' => 'Reg. Records',     'icon' => 'fas fa-address-book',    'color' => '#b45309'],
             'admit_card_builder'   => ['label' => 'Admit Cards',      'icon' => 'fas fa-id-card-clip',    'color' => '#4338ca'],
+            'admission_lifecycle'  => ['label' => 'Admissions',       'icon' => 'fas fa-user-check',      'color' => '#047857'],
+            'dashboard_executive' => ['label' => 'Executive Dashboard', 'icon' => 'fas fa-shield-halved', 'color' => '#475569'],
+            'dashboard_faculty'   => ['label' => 'Faculty Dashboard',   'icon' => 'fas fa-chalkboard-teacher', 'color' => '#7c3aed'],
+            'dashboard_finance'   => ['label' => 'Finance Dashboard',   'icon' => 'fas fa-coins',         'color' => '#b45309'],
+            'dashboard_admissions'=> ['label' => 'Admissions Dashboard','icon' => 'fas fa-user-plus',     'color' => '#0369a1'],
         ];
 
         $result = [];

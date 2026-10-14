@@ -9,6 +9,25 @@
     --lib-text: #1e293b;
     --lib-muted: #64748b;
     --lib-bg-subtle: #f8fafc;
+
+    /* Unified KPI Design Tokens */
+    --perf-primary: #4f46e5;
+    --perf-primary-hover: #4338ca;
+    --perf-primary-light: rgba(79, 70, 229, 0.08);
+    --perf-success: #059669;
+    --perf-success-light: rgba(5, 150, 105, 0.08);
+    --perf-danger: #e11d48;
+    --perf-danger-light: rgba(225, 29, 72, 0.08);
+    --perf-warning: #d97706;
+    --perf-warning-light: rgba(217, 119, 6, 0.08);
+    --perf-info: #0284c7;
+    --perf-info-light: rgba(2, 132, 199, 0.08);
+    --perf-surface: #ffffff;
+    --perf-border: #e2e8f0;
+    --perf-radius-lg: 16px;
+    --perf-shadow-soft: 0 4px 6px -1px rgba(0, 0, 0, 0.02), 0 2px 4px -2px rgba(0, 0, 0, 0.02);
+    --perf-shadow-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.04), 0 4px 6px -4px rgba(0, 0, 0, 0.02);
+    --perf-transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Theme Action & Header Buttons (1:1 with Admissions Image 3 Theme) */
@@ -146,6 +165,33 @@
     justify-content: flex-end;
 }
 
+.lib-books-toolbar-row {
+    flex-wrap: nowrap;
+}
+
+.lib-books-toolbar-row .search-input-wrapper {
+    flex: 0 1 380px;
+    max-width: 380px !important;
+    min-width: 220px !important;
+}
+
+.lib-books-toolbar-row .lib-toolbar-controls {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+.lib-books-toolbar-row .lib-filter-select,
+.lib-books-toolbar-row .lib-per-page-select {
+    flex: 1 1 118px;
+    min-width: 0 !important;
+}
+
+.lib-books-toolbar-row #bookPerPageSelect {
+    flex-grow: 0;
+    min-width: 96px !important;
+}
+
 .lib-search-control {
     height: 40px;
     border-radius: 50px !important;
@@ -164,6 +210,7 @@
     box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
 }
 
+.lib-filter-select,
 .lib-per-page-select {
     height: 40px;
     border-radius: 50px !important;
@@ -177,10 +224,36 @@
     transition: all 0.2s ease;
 }
 
+.lib-filter-select {
+    min-width: 140px;
+}
+
+.lib-filter-select:focus,
 .lib-per-page-select:focus {
     background-color: #ffffff !important;
     border-color: var(--lib-primary) !important;
     box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12) !important;
+    color: #1e293b;
+}
+
+.lib-btn-clear-filters {
+    font-size: 0.82rem;
+    font-weight: 600;
+    height: 40px;
+    border-color: var(--lib-border) !important;
+    color: #64748b !important;
+    transition: all 0.2s ease;
+}
+
+.lib-btn-clear-filters:hover {
+    background: #fee2e2 !important;
+    border-color: #fca5a5 !important;
+    color: #b91c1c !important;
+}
+
+.lib-results-count {
+    font-size: 0.85rem;
+    color: #64748b;
 }
 
 /* Stock Badges */
@@ -260,7 +333,99 @@
     100% { opacity: 0.9; }
 }
 
-/* KPI Cards */
+/* KPI Cards (Matches Global Records, Performance, Admissions) */
+.perf-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.perf-kpi-card {
+    background: var(--perf-surface, #ffffff);
+    border: 1px solid var(--perf-border, #e2e8f0);
+    border-radius: var(--perf-radius-lg, 16px);
+    padding: 1.25rem;
+    box-shadow: var(--perf-shadow-soft, 0 4px 6px -1px rgba(0, 0, 0, 0.02));
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: var(--perf-transition, all 0.25s ease);
+    position: relative;
+    overflow: hidden;
+}
+
+.perf-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--perf-shadow-hover, 0 10px 15px -3px rgba(0, 0, 0, 0.04));
+    border-color: #cbd5e1;
+}
+
+.perf-kpi-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+}
+
+.perf-kpi-title {
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: normal;
+    color: #64748b;
+    margin: 0;
+}
+
+.perf-kpi-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.perf-kpi-value {
+    font-size: 1.85rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: #0f172a;
+    line-height: 1.2;
+    margin-bottom: 0.35rem;
+}
+
+.perf-kpi-context {
+    font-size: 0.76rem;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-weight: 500;
+}
+
+@media (max-width: 1024px) {
+    .perf-kpi-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+    }
+}
+
+@media (max-width: 576px) {
+    .perf-kpi-row {
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+    .perf-kpi-card {
+        padding: 1rem;
+    }
+    .perf-kpi-value {
+        font-size: 1.5rem;
+    }
+}
+
 .lib-kpi-card {
     background: #ffffff;
     border: 1px solid var(--lib-border);
@@ -284,14 +449,275 @@
     font-size: 1.3rem;
 }
 
-/* Card Table Wrapper */
+/* ────────────────────────────────────────────────────────────────
+   Library Unified Tables (1:1 with Admissions & Global Records Table)
+   ──────────────────────────────────────────────────────────────── */
 .lib-table-card {
-    background: #ffffff;
-    border: 1px solid var(--lib-border);
-    border-radius: 16px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+    background: var(--sa-card-bg);
+    border: 1px solid var(--sa-card-border);
+    border-radius: var(--sa-card-radius);
+    box-shadow: var(--sa-card-shadow);
     overflow: hidden;
+    margin-bottom: 24px;
 }
+
+.lib-books-card-container {
+    overflow: visible;
+}
+
+.lib-table-card .table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.lib-books-card-container .table-responsive {
+    overflow: visible;
+}
+
+.lib-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 0;
+}
+
+.lib-table th, .lib-table-card table th {
+    text-align: left;
+    padding: var(--sa-table-cell-y) var(--sa-table-cell-x);
+    background: var(--sa-table-head-bg);
+    color: #0f172a;
+    font-size: var(--sa-text-xs);
+    font-weight: var(--sa-weight-bold);
+    text-transform: uppercase;
+    letter-spacing: 0.035em;
+    border-bottom: 1px solid var(--sa-table-border);
+    white-space: nowrap;
+}
+
+.lib-table td, .lib-table-card table td {
+    padding: var(--sa-table-cell-y) var(--sa-table-cell-x);
+    border-bottom: 1px solid var(--sa-table-row-border);
+    font-size: var(--sa-text-sm);
+    color: #1e293b;
+    font-weight: 500;
+    vertical-align: middle;
+}
+
+.lib-table tr:hover, .lib-table-card table tbody tr:hover {
+    background: var(--sa-table-hover-bg);
+}
+
+/* Action Buttons (1:1 with Admissions & Records Design System) */
+.btn-action-return {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: #ecfdf5;
+    color: #059669;
+    border: 1px solid #a7f3d0;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none;
+}
+.btn-action-return:hover {
+    background: #059669;
+    color: #ffffff;
+    border-color: #059669;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(5, 150, 105, 0.2);
+}
+
+.btn-action-renew {
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: #eff6ff;
+    color: #2563eb;
+    border: 1px solid #bfdbfe;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none;
+}
+.btn-action-renew:hover {
+    background: #2563eb;
+    color: #ffffff;
+    border-color: #2563eb;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+}
+
+.action-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #64748b;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-decoration: none;
+    font-size: 0.88rem;
+}
+.action-btn:hover {
+    background: #f8fafc;
+    color: #4f46e5;
+    border-color: #cbd5e1;
+    transform: translateY(-1px);
+}
+.action-btn.delete:hover, .action-btn.danger:hover {
+    background: #fee2e2;
+    color: #ef4444;
+    border-color: #fecaca;
+}
+.action-btn.return:hover, .action-btn.success:hover {
+    background: #dcfce7;
+    color: #16a34a;
+    border-color: #bbf7d0;
+}
+
+.closed-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: #f8fafc;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+}
+.action-btn.success:hover {
+    background: #dcfce7;
+    color: #15803d;
+    border-color: #bbf7d0;
+}
+
+/* Status Badges */
+.status-badge {
+    padding: 5px 12px;
+    border-radius: 50px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+.status-badge.status-approved, .status-badge.status-returned, .status-badge.status-in-stock {
+    background: #dcfce7;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+.status-badge.status-pending, .status-badge.status-issued {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+.status-badge.status-low-stock {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+.status-badge.status-rejected, .status-badge.status-out-of-stock, .status-badge.status-lost, .status-badge.status-overdue {
+    background: #fee2e2;
+    color: #dc2626;
+    border: 1px solid #fecaca;
+}
+
+/* Modern Empty State */
+.lib-empty-state {
+    text-align: center;
+    padding: 70px 20px !important;
+    color: #94a3b8;
+}
+.lib-empty-state i {
+    font-size: 3.5rem;
+    margin-bottom: 18px;
+    opacity: 0.2;
+    color: #1e293b;
+    display: inline-block;
+}
+.lib-empty-state h5 {
+    font-weight: 700;
+    color: #1e293b;
+    margin-bottom: 8px;
+    font-size: 1.1rem;
+}
+.lib-empty-state p {
+    color: #64748b;
+    font-size: 0.88rem;
+}
+
+.lib-modal-empty-state {
+    color: #64748b;
+    padding: 36px 20px 34px !important;
+}
+
+.lib-modal-empty-state .lib-modal-empty-icon {
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+    color: #94a3b8;
+    display: inline-flex;
+    height: 64px;
+    justify-content: center;
+    margin-bottom: 14px;
+    width: 64px;
+}
+
+.lib-modal-empty-state-success .lib-modal-empty-icon {
+    background: #ecfdf5;
+    border-color: #bbf7d0;
+    color: #10b981;
+}
+
+.lib-modal-empty-state i {
+    color: inherit;
+    font-size: 2rem;
+    margin: 0;
+    opacity: 1;
+}
+
+.lib-modal-empty-state strong,
+.lib-modal-empty-state span {
+    display: block;
+}
+
+.lib-modal-empty-state strong {
+    color: #1e293b;
+    font-size: 0.98rem;
+    margin-bottom: 4px;
+}
+
+.lib-modal-empty-state span {
+    font-size: 0.86rem;
+}
+
+/* Pagination Info */
+.admissions-pagination-info {
+    font-size: 0.85rem;
+    color: #64748b;
+    font-weight: 600;
+}
+
 .lib-table-header {
     padding: 16px 22px;
     border-bottom: 1px solid #f1f5f9;
@@ -304,14 +730,1539 @@
 }
 
 .lib-avatar-badge {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
     background: #eff6ff;
     color: var(--lib-primary);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-weight: 800;
-    font-size: 0.85rem;
+    font-size: 0.9rem;
+    flex-shrink: 0;
 }
+
+/* ==========================================================================
+   Library Modal Select2 Modernization & UI Hardening
+   ========================================================================== */
+
+#issueBookModal .form-select,
+#issueBookModal .form-control {
+    height: var(--sa-input-height);
+    border: 1px solid var(--sa-control-border) !important;
+    border-radius: var(--sa-input-radius) !important;
+    font-size: var(--sa-text-sm) !important;
+    background-color: var(--sa-control-bg-soft);
+    color: #1e293b;
+    padding: 0.5rem var(--sa-input-padding-x);
+    transition: all 0.2s ease;
+}
+
+#issueBookModal .form-select:focus,
+#issueBookModal .form-control:focus {
+    border-color: var(--sa-primary) !important;
+    background-color: #ffffff !important;
+    box-shadow: var(--sa-focus-ring) !important;
+}
+
+/* Select2 Trigger Box */
+#issueBookModal .select2-container {
+    width: 100% !important;
+}
+
+#issueBookModal .select2-container .select2-selection--single {
+    height: var(--sa-input-height) !important;
+    border: 1px solid var(--sa-control-border) !important;
+    border-radius: var(--sa-input-radius) !important;
+    background-color: var(--sa-control-bg-soft) !important;
+    display: flex !important;
+    align-items: center !important;
+    padding: 0 12px !important;
+    box-shadow: none !important;
+    transition: all 0.2s ease !important;
+}
+
+#issueBookModal .select2-container--open .select2-selection--single,
+#issueBookModal .select2-container--focus .select2-selection--single {
+    border-color: var(--sa-primary) !important;
+    background-color: #ffffff !important;
+    box-shadow: var(--sa-focus-ring) !important;
+}
+
+#issueBookModal .select2-container .select2-selection--single .select2-selection__rendered {
+    color: #1e293b !important;
+    font-size: var(--sa-text-sm) !important;
+    font-weight: 500 !important;
+    padding: 0 !important;
+    line-height: var(--sa-input-height) !important;
+    width: 100% !important;
+    padding-right: 28px !important;
+}
+
+#issueBookModal .select2-container .select2-selection--single .select2-selection__placeholder {
+    color: #94a3b8 !important;
+    font-size: var(--sa-text-sm) !important;
+    font-weight: 400 !important;
+}
+
+#issueBookModal .select2-container .select2-selection--single .select2-selection__arrow {
+    height: var(--sa-input-height) !important;
+    right: 10px !important;
+    top: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+#issueBookModal .select2-container .select2-selection--single .select2-selection__arrow b {
+    border-color: #64748b transparent transparent transparent !important;
+    border-width: 5px 4px 0 4px !important;
+}
+
+#issueBookModal .select2-container--open .select2-selection--single .select2-selection__arrow b {
+    border-color: transparent transparent var(--sa-primary) transparent !important;
+    border-width: 0 4px 5px 4px !important;
+}
+
+/* Select2 Dropdown Popup */
+#issueBookModal .select2-dropdown {
+    border: 1.5px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14) !important;
+    z-index: 1065 !important;
+    overflow: hidden !important;
+    padding-bottom: 6px !important;
+    margin-top: 4px !important;
+}
+
+/* Search input inside dropdown */
+#issueBookModal .select2-search--dropdown {
+    padding: 10px 12px 6px 12px !important;
+    background: #ffffff !important;
+}
+
+#issueBookModal .select2-search--dropdown .select2-search__field {
+    height: 38px !important;
+    border: 1.5px solid #e2e8f0 !important;
+    border-radius: 8px !important;
+    background: #f8fafc !important;
+    color: #1e293b !important;
+    padding: 6px 12px !important;
+    font-size: 0.85rem !important;
+    outline: none !important;
+    box-shadow: none !important;
+    transition: all 0.2s ease !important;
+}
+
+#issueBookModal .select2-search--dropdown .select2-search__field:focus {
+    border-color: #4f46e5 !important;
+    background: #ffffff !important;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1) !important;
+}
+
+/* Dropdown Results List */
+#issueBookModal .select2-results__options {
+    max-height: 210px !important;
+    overflow-y: auto !important;
+    padding: 4px 6px !important;
+}
+
+#issueBookModal .select2-results__option {
+    padding: 9px 12px !important;
+    font-size: 0.85rem !important;
+    color: #334155 !important;
+    border-radius: 8px !important;
+    margin-bottom: 2px !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+}
+
+#issueBookModal .select2-results__option--highlighted[aria-selected] {
+    background-color: #4f46e5 !important;
+    color: #ffffff !important;
+    font-weight: 500 !important;
+}
+
+#issueBookModal .select2-results__option[aria-selected="true"] {
+    border-width: 0 4px 5px 4px !important;
+}
+
+/* Select2 Dropdown Popup */
+#issueBookModal .select2-dropdown {
+    border: 1.5px solid #e2e8f0 !important;
+    border-radius: 12px !important;
+    background: #ffffff !important;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14) !important;
+    z-index: 1065 !important;
+    overflow: hidden !important;
+    padding-bottom: 6px !important;
+    margin-top: 4px !important;
+}
+
+/* Search input inside dropdown */
+#issueBookModal .select2-search--dropdown {
+    padding: 10px 12px 6px 12px !important;
+    background: #ffffff !important;
+}
+
+#issueBookModal .select2-search--dropdown .select2-search__field {
+    height: 38px !important;
+    border: 1.5px solid #e2e8f0 !important;
+    border-radius: 8px !important;
+    background: #f8fafc !important;
+    color: #1e293b !important;
+    padding: 6px 12px !important;
+    font-size: 0.85rem !important;
+    outline: none !important;
+    box-shadow: none !important;
+    transition: all 0.2s ease !important;
+}
+
+#issueBookModal .select2-search--dropdown .select2-search__field:focus {
+    border-color: #4f46e5 !important;
+    background: #ffffff !important;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.1) !important;
+}
+
+/* Dropdown Results List */
+#issueBookModal .select2-results__options {
+    max-height: 210px !important;
+    overflow-y: auto !important;
+    padding: 4px 6px !important;
+}
+
+#issueBookModal .select2-results__option {
+    padding: 9px 12px !important;
+    font-size: 0.85rem !important;
+    color: #334155 !important;
+    border-radius: 8px !important;
+    margin-bottom: 2px !important;
+    cursor: pointer !important;
+    transition: all 0.15s ease !important;
+}
+
+#issueBookModal .select2-results__option--highlighted[aria-selected] {
+    background-color: #4f46e5 !important;
+    color: #ffffff !important;
+    font-weight: 500 !important;
+}
+
+#issueBookModal .select2-results__option[aria-selected="true"] {
+    background-color: #eef2ff !important;
+    color: #4f46e5 !important;
+    font-weight: 600 !important;
+}
+
+#issueBookModal .select2-results__option[aria-disabled="true"] {
+    color: #94a3b8 !important;
+    background: transparent !important;
+    cursor: not-allowed !important;
+    opacity: 0.6;
+}
+
+/* ==========================================================================
+   Library Analytics Responsive Tables & Cards (Ultra-Compact)
+   ========================================================================== */
+.lib-field-label {
+    display: none;
+}
+.lib-mob-dates-strip {
+    display: none !important;
+}
+.lib-days-badge-mob {
+    display: none !important;
+}
+.lib-type-pill {
+    display: none !important;
+}
+.lib-due-mob {
+    display: none !important;
+}
+
+@media (max-width: 767.98px) {
+    .lib-mob-dates-strip {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 6px !important;
+        padding: 3px 8px !important;
+        margin-top: 3px !important;
+        font-size: 0.72rem !important;
+        width: 100% !important;
+    }
+    .lib-date-col {
+        display: flex !important;
+        align-items: center !important;
+        gap: 3px !important;
+    }
+    .lib-d-lbl {
+        font-size: 0.65rem !important;
+        color: #94a3b8 !important;
+        font-weight: 700 !important;
+    }
+    .lib-d-val {
+        font-size: 0.72rem !important;
+        color: #334155 !important;
+    }
+    .lib-days-badge-mob {
+        display: inline-flex !important;
+        font-size: 0.65rem !important;
+        padding: 1px 6px !important;
+        border-radius: 10px !important;
+    }
+    .lib-type-pill {
+        display: inline-block !important;
+        font-size: 0.64rem !important;
+        padding: 1px 5px !important;
+    }
+    .lib-due-mob {
+        display: inline-block !important;
+        font-size: 0.7rem !important;
+    }
+
+    .lib-analytics-card {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin-bottom: 12px !important;
+    }
+    .lib-analytics-card .lib-table-header {
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        padding: 10px 12px !important;
+        margin-bottom: 8px !important;
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+    }
+    .lib-analytics-card.border-danger-subtle .lib-table-header {
+        background: #fff1f2 !important;
+        border-color: #fecdd3 !important;
+    }
+
+    .lib-table-responsive {
+        overflow: visible !important;
+    }
+
+    .lib-analytics-table {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        border: none !important;
+        border-collapse: separate !important;
+        background: transparent !important;
+    }
+    .lib-analytics-table thead {
+        display: none !important;
+    }
+    .lib-analytics-table tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+        width: 100% !important;
+    }
+
+    /* Strict TD Reset: Prevent Bootstrap table-hover background & padding leaks */
+    .lib-analytics-table td,
+    .lib-analytics-table th,
+    .lib-analytics-table > tbody > tr > td,
+    .lib-analytics-table > tbody > tr:hover > td,
+    .lib-analytics-table.table-hover > tbody > tr:hover > * {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        border: none !important;
+        --bs-table-accent-bg: transparent !important;
+        --bs-table-bg: transparent !important;
+        --bs-table-hover-bg: transparent !important;
+        --bs-table-bg-state: transparent !important;
+    }
+
+    /* Common Card Styling (Ultra-Compact) */
+    .lib-analytics-table tbody tr.lib-card-row {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 4px !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        padding: 8px 10px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+        position: relative !important;
+        transition: all 0.15s ease-in-out !important;
+    }
+    .lib-analytics-table tbody tr.lib-card-row:hover {
+        border-color: #cbd5e1 !important;
+        box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.06) !important;
+    }
+
+    /* Hide Redundant Columns */
+    .lib-activity-row .lib-cell-borrower,
+    .lib-activity-row .lib-cell-type,
+    .lib-activity-row .lib-cell-issue,
+    .lib-activity-row .lib-cell-due,
+    .lib-activity-row .lib-cell-return,
+    .lib-activity-row .lib-cell-status,
+    .lib-overdue-row .lib-cell-borrower,
+    .lib-overdue-row .lib-cell-type,
+    .lib-overdue-row .lib-cell-due,
+    .lib-overdue-row .lib-cell-days {
+        display: none !important;
+    }
+
+    /* Title & Top Row */
+    .lib-cell-title {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        border: none !important;
+    }
+    .lib-book-title-row {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 6px !important;
+        width: 100% !important;
+    }
+    .lib-book-icon {
+        font-size: 0.78rem !important;
+        flex-shrink: 0 !important;
+    }
+    .lib-book-title {
+        font-size: 0.86rem !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        line-height: 1.2;
+    }
+    .lib-borrower-subtext {
+        font-size: 0.72rem !important;
+        color: #64748b !important;
+        margin-top: 2px !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 3px !important;
+    }
+
+    /* Overdue Action Button */
+    .lib-overdue-row .lib-cell-action {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin-top: 1px !important;
+        border: none !important;
+    }
+    .lib-btn-resolve {
+        width: 100% !important;
+        height: 26px !important;
+        border-radius: 6px !important;
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 4px !important;
+    }
+
+    /* Pagination Wrap */
+    .lib-pagination-wrap {
+        background: #ffffff !important;
+        border-radius: 0 0 12px 12px !important;
+        padding: 10px 12px !important;
+        gap: 6px !important;
+    }
+    .lib-pagination-info {
+        font-size: 0.74rem !important;
+    }
+    .lib-pagination-nav .page-link {
+        padding: 4px 8px !important;
+        font-size: 0.74rem !important;
+    }
+}
+
+/* ==========================================================================
+   Library Books Inventory Responsive Table & Cards (Ultra-Compact)
+   ========================================================================== */
+.lib-btn-label {
+    display: none;
+}
+.lib-stock-pill-mob {
+    display: none !important;
+}
+.lib-mob-meta-inline {
+    display: none !important;
+}
+.lib-mob-price {
+    display: none !important;
+}
+
+@media (max-width: 767.98px) {
+    .lib-stock-pill-mob {
+        display: inline-flex !important;
+    }
+    .lib-mob-meta-inline {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 3px;
+    }
+    .lib-mob-price {
+        display: inline-block !important;
+        font-size: 0.78rem !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+    }
+
+    .lib-filter-card {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin-bottom: 8px !important;
+    }
+    .lib-filter-card .card-body {
+        padding: 0 !important;
+    }
+    .lib-books-toolbar-row {
+        align-items: stretch !important;
+        flex-direction: column !important;
+        gap: 8px !important;
+    }
+    .lib-books-toolbar-row .search-input-wrapper {
+        max-width: none !important;
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+    .lib-filter-select {
+        height: 36px !important;
+        font-size: 0.8rem !important;
+        min-width: 0 !important;
+        width: 100% !important;
+    }
+
+    .lib-toolbar-controls {
+        display: flex !important;
+        width: 100% !important;
+        gap: 6px !important;
+        margin-left: 0 !important;
+        align-items: center !important;
+    }
+    .lib-toolbar-controls .search-input-wrapper {
+        flex: 1 !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+    .lib-search-control {
+        height: 36px !important;
+        font-size: 0.78rem !important;
+        padding-left: 30px !important;
+    }
+    .lib-toolbar-controls #bookPerPageSelect {
+        width: 85px !important;
+        height: 36px !important;
+        min-width: 0 !important;
+        flex-shrink: 0 !important;
+        padding: 0 18px 0 6px !important;
+        font-size: 0.74rem !important;
+    }
+    #stockHistoryModal .modal-header,
+    #reservationQueueModal .modal-header,
+    #stockHistoryModal .modal-body,
+    #reservationQueueModal .modal-body,
+    #stockHistoryModal .modal-footer,
+    #reservationQueueModal .modal-footer {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+    #stockHistoryModal .modal-header .d-flex,
+    #reservationQueueModal .modal-header .d-flex {
+        min-width: 0;
+    }
+    #stockHistoryModal .modal-title,
+    #reservationQueueModal .modal-title {
+        font-size: 1rem;
+    }
+    #stockHistoryModal .modal-header .text-muted,
+    #reservationQueueModal .modal-header .text-muted {
+        font-size: 0.78rem;
+        line-height: 1.35;
+    }
+    .scanner-desk-dialog {
+        max-width: calc(100vw - 16px);
+        margin: 8px auto;
+    }
+    .scanner-desk-content {
+        max-height: calc(100vh - 16px);
+    }
+    .scanner-desk-header,
+    .scanner-desk-body,
+    #scannerDeskModal .modal-footer {
+        padding-left: 16px !important;
+        padding-right: 16px !important;
+    }
+    .scanner-desk-header {
+        align-items: flex-start;
+    }
+    .scanner-desk-title-wrap {
+        align-items: flex-start !important;
+    }
+    .scanner-desk-title-wrap .lib-avatar-badge {
+        width: 34px !important;
+        height: 34px !important;
+    }
+    .scanner-desk-title-wrap .modal-title {
+        font-size: 1rem;
+        line-height: 1.2;
+    }
+    .scanner-desk-title-wrap .text-muted {
+        font-size: 0.78rem;
+        line-height: 1.35;
+    }
+    .scanner-desk-header-actions .badge {
+        display: none;
+    }
+    .scanner-desk-body {
+        padding-top: 16px !important;
+        padding-bottom: 16px !important;
+    }
+    .scanner-desk-panel {
+        padding: 12px !important;
+    }
+    .scanner-desk-panel .form-label {
+        align-items: flex-start !important;
+        flex-direction: column;
+        gap: 6px;
+    }
+    .scanner-desk-panel .input-group-text,
+    .scanner-desk-panel .btn {
+        padding-left: 12px !important;
+        padding-right: 12px !important;
+    }
+    .scanner-desk-result-card {
+        min-height: 116px;
+        padding: 12px !important;
+    }
+    .scanner-desk-empty {
+        min-height: 88px;
+        padding: 18px 12px;
+    }
+    .scanner-desk-empty i {
+        height: 46px;
+        width: 46px;
+    }
+    .scanner-desk-issue-section,
+    .scanner-desk-due-wrap {
+        align-items: stretch !important;
+        flex-direction: column;
+    }
+    .scanner-desk-due-wrap,
+    #btnDeskQuickIssue {
+        width: 100%;
+    }
+    #deskIssueDueDate {
+        width: 100%;
+    }
+    .lib-modal-empty-state {
+        padding: 28px 14px 30px !important;
+    }
+    .lib-modal-empty-state .lib-modal-empty-icon {
+        height: 56px;
+        width: 56px;
+    }
+    .lib-modal-empty-state i {
+        font-size: 1.75rem;
+    }
+
+    .lib-books-card-container {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin-bottom: 10px !important;
+    }
+
+    .lib-books-table {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        border: none !important;
+        border-collapse: separate !important;
+        background: transparent !important;
+    }
+    .lib-books-table thead {
+        display: none !important;
+    }
+    .lib-books-table tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 6px !important;
+        width: 100% !important;
+    }
+
+    /* Strict TD Background & Padding Reset */
+    .lib-books-table td,
+    .lib-books-table th,
+    .lib-books-table > tbody > tr > td,
+    .lib-books-table > tbody > tr:hover > td,
+    .lib-books-table.table-hover > tbody > tr:hover > * {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        border: none !important;
+        --bs-table-accent-bg: transparent !important;
+        --bs-table-bg: transparent !important;
+        --bs-table-hover-bg: transparent !important;
+        --bs-table-bg-state: transparent !important;
+    }
+
+    /* Ultra-Compact Book Card */
+    .lib-books-table tbody tr.lib-book-row {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 5px !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px !important;
+        padding: 8px 10px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04) !important;
+        position: relative !important;
+        transition: all 0.15s ease-in-out !important;
+    }
+    .lib-books-table tbody tr.lib-book-row:hover {
+        border-color: #cbd5e1 !important;
+        box-shadow: 0 2px 6px -1px rgba(15, 23, 42, 0.06) !important;
+    }
+
+    /* Hide Standalone Cells Replaced by Compact Inlines */
+    .book-cell-isbn,
+    .book-cell-category,
+    .book-cell-stock,
+    .book-cell-price {
+        display: none !important;
+    }
+
+    /* Title & Meta Header */
+    .book-cell-title {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+    }
+    .lib-book-title-row {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 6px !important;
+        width: 100% !important;
+    }
+    .lib-avatar-badge {
+        width: 22px !important;
+        height: 22px !important;
+        border-radius: 6px !important;
+        font-size: 0.68rem !important;
+        flex-shrink: 0 !important;
+    }
+    .lib-book-heading {
+        font-size: 0.86rem !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        line-height: 1.2;
+    }
+    .lib-stock-pill-mob {
+        font-size: 0.64rem !important;
+        padding: 1px 6px !important;
+        border-radius: 10px !important;
+        font-weight: 700 !important;
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+    }
+    .lib-book-subtext {
+        font-size: 0.7rem !important;
+        color: #64748b !important;
+        margin-top: 2px !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 3px !important;
+    }
+    .lib-mob-isbn {
+        font-family: monospace;
+        font-size: 0.68rem;
+    }
+    .lib-mob-category {
+        font-size: 0.64rem !important;
+        padding: 1px 5px !important;
+    }
+
+    /* Location & Price Merged Strip */
+    .book-cell-location {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        background: #f8fafc !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 6px !important;
+        padding: 3px 8px !important;
+        font-size: 0.72rem !important;
+        width: 100% !important;
+    }
+    .book-cell-location .lib-field-label {
+        display: none !important;
+    }
+    .book-cell-location .badge-rack {
+        font-size: 0.66rem !important;
+        padding: 1px 5px !important;
+        border-radius: 4px;
+    }
+
+    /* Mini Action Buttons */
+    .book-cell-actions {
+        display: block !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin-top: 1px !important;
+    }
+    .lib-book-action-buttons {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+        gap: 5px !important;
+        width: 100% !important;
+    }
+    .lib-book-action-buttons .action-btn {
+        width: 100% !important;
+        height: 26px !important;
+        border-radius: 6px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 4px !important;
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+        padding: 0 6px !important;
+        border: 1px solid #e2e8f0 !important;
+        background: #f8fafc !important;
+    }
+    .lib-book-action-buttons .action-btn i {
+        font-size: 0.68rem !important;
+    }
+    .lib-book-action-buttons .action-btn.delete {
+        background: #fee2e2 !important;
+        color: #ef4444 !important;
+        border-color: #fecaca !important;
+    }
+    .lib-btn-label {
+        display: inline !important;
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+    }
+}
+
+/* ==========================================================================
+   Header Dropdown & Action Menu Visibility
+   ========================================================================== */
+.sa-export-menu {
+    z-index: 1080 !important;
+}
+
+/* ==========================================================================
+   Library Floating Bulk Action Toolbar (Phase 2)
+   ========================================================================== */
+.lib-bulk-floating-toolbar {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(120px);
+    background: #ffffff;
+    border: 1px solid #dbe4ef;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+    border-radius: 18px;
+    max-width: calc(100vw - 32px);
+    padding: 10px 12px;
+    z-index: 1040;
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.lib-bulk-floating-toolbar.active {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+    pointer-events: all;
+}
+
+.lib-bulk-toolbar-inner {
+    flex-wrap: nowrap !important;
+    gap: 10px !important;
+    justify-content: center;
+}
+
+.lib-bulk-count-badge {
+    border-right-color: #e2e8f0 !important;
+    gap: 7px;
+    margin-right: 4px;
+}
+
+.lib-bulk-count-label {
+    line-height: 1;
+}
+
+.lib-bulk-toolbar-inner .btn {
+    align-items: center;
+    background: #f8fafc;
+    border-color: #cbd5e1;
+    color: #334155;
+    display: inline-flex;
+    font-size: 0.82rem;
+    font-weight: 700;
+    gap: 6px;
+    justify-content: center;
+    min-height: 34px;
+    min-width: 88px;
+    padding-left: 14px;
+    padding-right: 14px;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+
+.lib-bulk-toolbar-inner .btn:hover {
+    background: #eef2ff;
+    border-color: #c7d2fe;
+    color: #1d4ed8;
+}
+
+.lib-bulk-toolbar-inner #bulkBtnExportDrop {
+    background: #ecfdf5;
+    border-color: #bbf7d0;
+    color: #047857;
+}
+
+.lib-bulk-toolbar-inner #bulkBtnExportDrop:hover {
+    background: #d1fae5;
+    border-color: #86efac;
+    color: #065f46;
+}
+
+.lib-bulk-toolbar-inner #bulkBtnDelete {
+    background: #fff1f2;
+    border-color: #fecdd3;
+    color: #be123c;
+}
+
+.lib-bulk-toolbar-inner #bulkBtnDelete:hover {
+    background: #ffe4e6;
+    border-color: #fda4af;
+    color: #9f1239;
+}
+
+.lib-bulk-toolbar-inner .dropdown .btn {
+    min-width: 98px;
+}
+
+#bulkBtnClear {
+    background: transparent;
+    border-color: transparent;
+    color: #64748b;
+    min-width: 70px;
+    padding-left: 10px;
+    padding-right: 10px;
+}
+
+#bulkBtnClear:hover {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #334155;
+}
+
+@media (max-width: 991.98px) {
+    .lib-bulk-floating-toolbar {
+        bottom: 12px;
+        left: 12px;
+        max-width: none;
+        padding: 10px;
+        right: 12px;
+        transform: translateY(120px);
+        width: auto;
+        border-radius: 18px;
+    }
+    .lib-bulk-floating-toolbar.active {
+        transform: translateY(0);
+    }
+    .lib-bulk-toolbar-inner {
+        display: grid !important;
+        gap: 8px !important;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        width: 100%;
+    }
+    .lib-bulk-count-badge {
+        border-right: 0 !important;
+        grid-column: 1 / -1;
+        justify-content: center;
+        margin-right: 0;
+        padding-right: 0 !important;
+    }
+    .lib-bulk-toolbar-inner .dropdown {
+        min-width: 0;
+        width: 100%;
+    }
+    .lib-bulk-toolbar-inner .btn {
+        font-size: 0.76rem;
+        min-width: 0;
+        padding: 6px 8px;
+        width: 100%;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .lib-bulk-toolbar-inner {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    #bulkBtnClear {
+        grid-column: 1 / -1;
+    }
+}
+
+/* ==========================================================================
+   Milestone 3: Stock Movement Audit & Reservation Queue Buttons
+   ========================================================================== */
+.lib-book-btn-history {
+    background: #f0f9ff;
+    color: #0284c7;
+    border: 1px solid #bae6fd;
+}
+.lib-book-btn-history:hover {
+    background: #0284c7;
+    color: #ffffff;
+    border-color: #0284c7;
+}
+
+.lib-book-btn-queue {
+    background: #fffbeb;
+    color: #d97706;
+    border: 1px solid #fde68a;
+}
+.lib-book-btn-queue:hover {
+    background: #d97706;
+    color: #ffffff;
+    border-color: #d97706;
+}
+
+.lib-book-action-menu {
+    display: inline-flex;
+    justify-content: flex-end;
+}
+
+.lib-book-action-toggle {
+    background: #ffffff;
+    border-color: #e2e8f0;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    color: #64748b;
+}
+
+.lib-book-action-toggle::after {
+    display: none;
+}
+
+.lib-book-action-dropdown {
+    border: 1px solid rgba(15, 23, 42, 0.08) !important;
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 4px 6px -2px rgba(15, 23, 42, 0.05) !important;
+    font-size: 0.85rem;
+    min-width: 210px;
+    z-index: 1070 !important;
+}
+
+.lib-book-action-dropdown .dropdown-item {
+    border-radius: 6px;
+    color: #334155;
+    font-size: 0.82rem;
+    font-weight: 500;
+    margin: 0 4px;
+    transition: all 0.15s ease;
+    width: calc(100% - 8px);
+}
+
+.lib-book-action-dropdown .dropdown-item:hover {
+    background-color: #f1f5f9;
+    color: #0f172a;
+}
+
+.lib-book-action-dropdown .dropdown-item.text-danger:hover {
+    background: #fff1f2;
+    color: #be123c !important;
+}
+
+.lib-book-action-dropdown .dropdown-item i {
+    font-size: 1rem;
+    width: 18px;
+}
+
+/* ==========================================================================
+   Milestone 4: Circulation Desk Scanner Modal
+   ========================================================================== */
+.scanner-desk-dialog {
+    max-width: min(1140px, calc(100vw - 32px));
+}
+
+.scanner-desk-content {
+    max-height: calc(100vh - 48px);
+    overflow: hidden;
+}
+
+.scanner-desk-header {
+    gap: 14px;
+}
+
+.scanner-desk-title-wrap {
+    min-width: 0;
+}
+
+.scanner-desk-title-wrap > div:last-child {
+    min-width: 0;
+}
+
+.scanner-desk-title-wrap .modal-title,
+.scanner-desk-title-wrap .text-muted {
+    overflow-wrap: anywhere;
+}
+
+.scanner-desk-header-actions {
+    flex-shrink: 0;
+}
+
+.scanner-desk-body {
+    overflow-y: auto;
+}
+
+.scanner-desk-panel,
+.scanner-desk-result-card,
+.scanner-desk-issue-section {
+    border-color: #dbe4ef !important;
+}
+
+.scanner-desk-panel .form-label {
+    gap: 10px;
+}
+
+.scanner-desk-panel .form-label > span:first-child {
+    min-width: 0;
+}
+
+.scanner-desk-panel .input-group {
+    flex-wrap: nowrap;
+}
+
+.scanner-desk-panel .form-control {
+    min-width: 0;
+}
+
+.scanner-desk-result-card {
+    min-height: 130px;
+}
+
+.scanner-desk-empty {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    justify-content: center;
+    min-height: 96px;
+    padding: 22px 18px;
+}
+
+.scanner-desk-empty i {
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    color: #64748b;
+    display: inline-flex;
+    font-size: 1.55rem;
+    height: 52px;
+    justify-content: center;
+    margin-bottom: 10px;
+    width: 52px;
+}
+
+.scanner-desk-empty span {
+    line-height: 1.35;
+    max-width: 360px;
+}
+
+.scanner-desk-issue-section {
+    flex-wrap: nowrap;
+}
+
+.scanner-desk-due-wrap {
+    min-width: 0;
+}
+
+.scanner-desk-due-wrap #deskIssueValidationNote {
+    min-width: 0;
+}
+
+#btnDeskQuickIssue {
+    flex: 0 0 auto;
+}
+
+/* ==========================================================================
+   Milestone 5: Shelf Audit & Scanner Terminal Styles
+   ========================================================================== */
+.audit-sessions-card {
+    border-radius: 14px;
+}
+
+.audit-sessions-card .lib-empty-state {
+    padding: 52px 20px 58px !important;
+    vertical-align: middle;
+}
+
+.audit-sessions-card .lib-empty-icon {
+    align-items: center;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.06);
+    color: #94a3b8;
+    display: inline-flex;
+    height: 72px;
+    justify-content: center;
+    margin-bottom: 18px;
+    width: 72px;
+}
+
+.audit-sessions-card .lib-empty-icon i {
+    color: inherit;
+    display: inline-flex;
+    font-size: 2.35rem;
+    margin: 0;
+    opacity: 1;
+}
+
+.audit-sessions-card .lib-empty-state h5 {
+    font-size: 1.05rem;
+}
+
+.audit-sessions-card .lib-empty-state p {
+    margin-left: auto;
+    margin-right: auto;
+    max-width: 460px;
+}
+
+.audit-sessions-card .btn-add-main {
+    min-height: 46px;
+    padding-inline: 30px;
+}
+
+.audit-mobile-label {
+    display: none;
+}
+
+.audit-sessions-table .audit-col-count,
+.audit-sessions-table .audit-cell-count {
+    padding-left: 12px;
+    padding-right: 12px;
+    text-align: center;
+    width: 120px;
+}
+
+.audit-scanner-box {
+    background: #ffffff;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+}
+
+.audit-input-group {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.audit-scanner-input {
+    height: 48px;
+    border-radius: 50px !important;
+    padding-left: 48px !important;
+    padding-right: 140px !important;
+    border: 1.5px solid #cbd5e1 !important;
+    font-size: 0.95rem !important;
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.audit-scanner-input:focus {
+    background: #ffffff !important;
+    border-color: #4f46e5 !important;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12) !important;
+}
+
+.audit-scan-btn {
+    position: absolute;
+    right: 4px;
+    top: 4px;
+    bottom: 4px;
+    height: 40px;
+    border-radius: 50px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.88rem;
+    font-weight: 700;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+    z-index: 10;
+    transition: all 0.2s ease;
+}
+
+.audit-scan-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35);
+}
+
+.audit-condition-select {
+    height: 48px;
+    border-radius: 50px !important;
+    border: 1.5px solid #cbd5e1 !important;
+    font-size: 0.9rem !important;
+    font-weight: 600;
+    background-color: #f8fafc !important;
+    color: #1e293b !important;
+    padding: 0 36px 0 18px !important;
+    transition: all 0.2s ease;
+}
+
+.audit-condition-select:focus {
+    background-color: #ffffff !important;
+    border-color: #4f46e5 !important;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.12) !important;
+}
+
+.scanner-live-dot {
+    width: 8px;
+    height: 8px;
+    background-color: #10b981;
+    border-radius: 50%;
+    display: inline-block;
+    animation: scannerPulse 1.8s infinite;
+}
+
+@keyframes scannerPulse {
+    0% {
+        transform: scale(0.95);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    }
+    70% {
+        transform: scale(1);
+        box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+    }
+    100% {
+        transform: scale(0.95);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+    }
+}
+
+/* ==========================================================================
+   Clean Clickable & Focus States (Zero Harsh Blue Outline)
+   ========================================================================== */
+.library-audit-page-wrap :where(a, button, input, select, textarea, [tabindex]),
+.library-audit-page-wrap :where(a, button, input, select, textarea, [tabindex]):focus,
+.library-audit-page-wrap :where(a, button, input, select, textarea, [tabindex]):focus-visible,
+.lib-cat-pill:focus,
+.lib-cat-pill:focus-visible,
+.btn-add-main:focus,
+.btn-add-main:focus-visible,
+.btn-header-nav:focus,
+.btn-header-nav:focus-visible,
+.action-btn:focus,
+.action-btn:focus-visible,
+.audit-scan-btn:focus,
+.audit-scan-btn:focus-visible {
+    outline: none !important;
+}
+
+@media (max-width: 1199.98px) {
+    .audit-sessions-card {
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+    }
+
+    .audit-sessions-card .lib-table-responsive {
+        overflow: visible !important;
+    }
+
+    .audit-sessions-table {
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        display: block;
+        min-width: 0;
+        overflow: visible;
+    }
+
+    .audit-sessions-table thead {
+        display: none;
+    }
+
+    .audit-sessions-table tbody {
+        display: grid;
+        gap: 10px;
+        width: 100%;
+    }
+
+    .audit-sessions-table tr {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        display: grid;
+        gap: 8px 14px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 12px;
+        width: 100%;
+    }
+
+    .audit-sessions-table td {
+        display: block;
+        min-width: 0;
+        padding: 0 !important;
+        width: 100%;
+    }
+
+    .audit-sessions-table .audit-col-count,
+    .audit-sessions-table .audit-cell-count {
+        text-align: left;
+        width: 100%;
+    }
+
+    .audit-sessions-table td {
+        border-bottom: 0;
+    }
+
+    .audit-mobile-label {
+        color: #64748b;
+        display: block;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.03em;
+        margin-bottom: 3px;
+        text-transform: uppercase;
+    }
+
+    .audit-sessions-table td:first-child,
+    .audit-sessions-table td:last-child {
+        grid-column: 1 / -1;
+    }
+
+    .audit-sessions-table td:last-child {
+        padding-top: 2px !important;
+        text-align: left !important;
+    }
+
+    .audit-sessions-table td:last-child .btn-header-nav {
+        justify-content: center;
+        width: 100%;
+    }
+
+    .audit-sessions-table .badge {
+        margin-bottom: 3px;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .audit-sessions-table tr {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .audit-sessions-card .lib-empty-state {
+        padding: 36px 16px 40px !important;
+    }
+
+    .audit-sessions-card .lib-empty-icon {
+        height: 60px;
+        width: 60px;
+    }
+
+    .audit-sessions-card .lib-empty-icon i {
+        font-size: 2rem;
+    }
+
+    .audit-sessions-card .btn-add-main {
+        justify-content: center;
+        width: 100%;
+    }
+}
+
+/* ==========================================================================
+   Reservation Queue & History Audit Trail Modal Styles
+   ========================================================================== */
+.lib-avatar-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    flex-shrink: 0;
+}
+
+#reservationQueueModal .lib-table,
+#reservationHistoryModal .lib-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+#reservationQueueModal .lib-table thead th,
+#reservationHistoryModal .lib-table thead th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    padding: 10px 14px;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+#reservationQueueModal .lib-table tbody td,
+#reservationHistoryModal .lib-table tbody td {
+    padding: 12px 14px;
+    border-bottom: 1px solid #f1f5f9;
+    font-size: 0.86rem;
+    vertical-align: middle;
+}
+
+#reservationQueueModal .lib-table tbody tr:hover,
+#reservationHistoryModal .lib-table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.extra-small {
+    font-size: 0.75rem;
+    line-height: 1.2;
+}
+
+@media (max-width: 767.98px) {
+    #reservationQueueModal .modal-footer,
+    #reservationHistoryModal .modal-footer {
+        flex-direction: column-reverse;
+        gap: 10px;
+    }
+
+    #reservationQueueModal .modal-footer .btn,
+    #reservationHistoryModal .modal-footer .btn {
+        width: 100%;
+    }
+}
+
+
+

@@ -8,13 +8,11 @@ ob_start();
 require_once('../includes/session_config.php');
 require_once('../includes/security_headers.php');
 include('../connection/db_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/TimetableService.php');
 
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl());
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
@@ -35,12 +33,15 @@ if (empty($_POST['csrf_token']) || empty($_SESSION['csrf_token']) || !hash_equal
 }
 
 $institution_tz = !empty($institution['timezone']) ? $institution['timezone'] : 'UTC';
-date_default_timezone_set($institution_tz);
+syncInstitutionTimezone($conn, $institution_tz);
 
 $active_session_id = (int)($institution['active_session_id'] ?? getEffectiveSessionId($conn, $institution_id));
 $timetableService = new TimetableService($conn, $institution_id, $active_session_id);
 
-$printData = $timetableService->getPrintTimetableData($_POST, $institution);
+$user_id   = (int)($_SESSION['user_id'] ?? 0);
+$user_role = (string)($_SESSION['role'] ?? '');
+
+$printData = $timetableService->getPrintTimetableData($_POST, $institution, $user_id, $user_role);
 
 $view_mode           = $printData['view_mode'];
 $selected_class      = $printData['selected_class'];
@@ -61,7 +62,7 @@ $target_label        = $printData['target_label'];
 $target_value        = $printData['target_value'];
 $sub_details         = $printData['sub_details'];
 $logo_src            = $printData['logo_src'];
-$portalBaseUrl       = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\') . '/';
+$portalBaseUrl       = getAppBaseUrl() . 'student_management/';
 
 // Render Presentation Layout Shell
 require_once(__DIR__ . '/views/timetables/print_timetable_layout.php');

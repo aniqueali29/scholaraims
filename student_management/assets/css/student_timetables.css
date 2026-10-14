@@ -43,13 +43,15 @@
     .tt-title-group h2 {
         font-size: 1.5rem;
         font-weight: 700;
+        color: #ffffff !important;
         margin: 0;
         letter-spacing: -0.025em;
     }
 
     .tt-subtitle {
         font-size: 0.85rem;
-        opacity: 0.8;
+        color: rgba(255, 255, 255, 0.85) !important;
+        opacity: 0.85;
         font-weight: 500;
     }
 

@@ -10,6 +10,7 @@
 
 require_once(__DIR__ . '/app_context.php');
 require_once(__DIR__ . '/security.php');
+require_once(__DIR__ . '/AcademicClassService.php');
 
 class IdCardService {
 
@@ -84,15 +85,15 @@ class IdCardService {
         $stmtFeeStructs->close();
 
         // Fetch Distinct Classes
-        $classes = [];
-        $stmtC = $conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name IS NOT NULL AND class_name != '' ORDER BY class_name ASC");
-        $stmtC->bind_param("i", $inst_id);
-        $stmtC->execute();
-        $resC = $stmtC->get_result();
-        while($r = $resC->fetch_assoc()) {
-            $classes[] = $r['class_name'];
+        $configured = (new AcademicClassService($conn, $inst_id))->getActiveClasses();
+        $classes = array_column($configured, 'class_name');
+        if (!$classes) {
+            $stmtC = $conn->prepare("SELECT DISTINCT class_name FROM students WHERE institution_id = ? AND class_name IS NOT NULL AND class_name != '' ORDER BY class_name ASC");
+            $stmtC->bind_param('i', $inst_id);
+            $stmtC->execute();
+            $classes = array_column($stmtC->get_result()->fetch_all(MYSQLI_ASSOC), 'class_name');
+            $stmtC->close();
         }
-        $stmtC->close();
 
         // Fetch Distinct Sections
         $sections = [];
@@ -128,10 +129,29 @@ class IdCardService {
      * Save ID Card Designer settings with strict validation and image handling.
      */
     public static function saveConfig(mysqli $conn, int $inst_id, array $post, array $files, string $userEmail): array {
-        $title    = strip_tags($post['card_title'] ?? '');
-        $validity = strip_tags($post['validity_label'] ?? '');
-        $footer   = strip_tags($post['footer_text'] ?? '');
-        $sig      = strip_tags($post['signature_label'] ?? '');
+        $text = static function(string $key, string $default = '', int $max = 255) use ($post): string {
+            return mb_substr(trim(strip_tags((string)($post[$key] ?? $default))), 0, $max);
+        };
+
+        $title    = $text('card_title', 'STUDENT ID CARD', 100);
+        $validity = $text('validity_label', 'Valid up to', 50);
+        $footer   = $text('footer_text', 'If found, please return to the institution.');
+        $sig      = $text('signature_label', 'Principal / Controller', 100);
+        $rollLabel = $text('roll_label', 'Roll No.', 50);
+        $fatherLabel = $text('father_label', 'Father Name', 50);
+        $programGroupLabel = $text('program_group_label', 'Program Group', 50);
+        $technologyLabel = $text('technology_label', 'Technology', 50);
+        $sessionLabel = $text('session_label', 'Session', 50);
+        $backDetailsHeading = $text('back_details_heading', 'IMPORTANT Details', 100);
+        $issueDateLabel = $text('issue_date_label', 'Date Issue', 50);
+        $addressLabel = $text('address_label', 'Address', 50);
+        $studentPhoneLabel = $text('student_phone_label', 'Phone Cell', 50);
+        $parentPhoneLabel = $text('parent_phone_label', 'Parent Cell', 50);
+        $termsHeading = $text('terms_heading', 'Instructions / Terms', 100);
+        $websiteLabel = $text('website_label', 'Website Link', 50);
+        $websiteText = $text('website_text');
+        $collegeNoLabel = $text('college_no_label', 'College No', 50);
+        $collegeNoText = $text('college_no_text', '', 100);
 
         // Fetch existing config for current signature fallback
         $stmtEx = $conn->prepare("SELECT signature_path FROM id_card_configs WHERE institution_id = ?");
@@ -173,9 +193,16 @@ class IdCardService {
         $s_photo   = !empty($post['show_photo']) ? 1 : 0;
         $s_qr      = !empty($post['show_qr']) ? 1 : 0;
         $s_logo    = !empty($post['show_logo']) ? 1 : 0;
+        $s_watermark = !empty($post['show_watermark']) ? 1 : 0;
+        $watermark_size = max(80, min(220, (int)($post['watermark_size'] ?? 145)));
+        $watermark_opacity = max(1, min(20, (int)($post['watermark_opacity'] ?? 12)));
+        $card_height = max(320, min(480, (int)($post['card_height'] ?? 358)));
+        $card_width = max(440, min(600, (int)($post['card_width'] ?? 480)));
         $s_roll    = !empty($post['show_roll']) ? 1 : 0;
+        $s_father  = !empty($post['show_father_name']) ? 1 : 0;
         $s_dept    = !empty($post['show_department']) ? 1 : 0;
         $s_prog    = !empty($post['show_program']) ? 1 : 0;
+        $s_session = !empty($post['show_front_session']) ? 1 : 0;
         $s_blood   = !empty($post['show_blood_group']) ? 1 : 0;
         $s_phone   = !empty($post['show_phone']) ? 1 : 0;
         $s_border  = !empty($post['show_border']) ? 1 : 0;
@@ -184,37 +211,94 @@ class IdCardService {
         $s_b_sess  = !empty($post['show_back_session']) ? 1 : 0;
         $s_b_dates = !empty($post['show_back_dates']) ? 1 : 0;
         $s_b_addr  = !empty($post['show_back_address']) ? 1 : 0;
-        $s_b_phone = !empty($post['show_back_phone']) ? 1 : 0;
+        $s_student_phone = !empty($post['show_student_phone']) ? 1 : 0;
+        $s_parent_phone = !empty($post['show_parent_phone']) ? 1 : 0;
+        $s_b_phone = ($s_student_phone || $s_parent_phone) ? 1 : 0;
         $s_b_fees  = !empty($post['show_back_fees']) ? 1 : 0;
-        $exp_m     = (int)($post['expiry_months'] ?? 24);
+        $exp_m     = max(1, min(120, (int)($post['expiry_months'] ?? 12)));
         $b_terms   = $post['back_terms'] ?? '';
         $b_footer  = $post['back_footer_text'] ?? '';
         $b_bg_col  = preg_match('/^#[a-fA-F0-9]{3,6}$/', $post['back_footer_bg_color'] ?? '') ? $post['back_footer_bg_color'] : '#1e3a8a';
         $b_tx_col  = preg_match('/^#[a-fA-F0-9]{3,6}$/', $post['back_footer_text_color'] ?? '') ? $post['back_footer_text_color'] : '#ffffff';
         $l_style   = $post['logo_style'] ?? 'normal';
 
-        $upd = $conn->prepare("UPDATE id_card_configs SET
-            card_title=?, validity_label=?, footer_text=?, signature_label=?,
-            header_bg_color=?, header_text_color=?, accent_color=?, card_bg_color=?,
-            footer_bg_color=?, footer_text_color=?, border_color=?,
-            signature_path=?, signature_height=?, logo_bg_color=?,
-            back_terms=?, back_footer_text=?, back_footer_bg_color=?, back_footer_text_color=?,
-            show_photo=?, show_qr=?, show_logo=?, show_roll=?,
-            show_department=?, show_program=?, show_blood_group=?, show_phone=?, show_border=?, show_logo_bg=?,
-            show_back_blood=?, show_back_session=?, show_back_dates=?, show_back_address=?, show_back_phone=?, show_back_fees=?,
-            expiry_months=?, logo_style=?
-            WHERE institution_id = ?");
-
-        $upd->bind_param("ssssssssssssisssssiiiiiiiiiiiiiiiiisi",
-            $title, $validity, $footer, $sig,
-            $h_bg, $h_text, $accent, $c_bg,
-            $f_bg, $f_text, $b_color, $sig_path,
-            $sig_h,
-            $l_bg, $b_terms, $b_footer, $b_bg_col, $b_tx_col,
-            $s_photo, $s_qr, $s_logo, $s_roll,
-            $s_dept, $s_prog, $s_blood, $s_phone, $s_border, $s_l_bg,
-            $s_b_blood, $s_b_sess, $s_b_dates, $s_b_addr, $s_b_phone, $s_b_fees,
-            $exp_m, $l_style, $inst_id);
+        $values = [
+            'card_title' => ['s', $title],
+            'validity_label' => ['s', $validity],
+            'footer_text' => ['s', $footer],
+            'signature_label' => ['s', $sig],
+            'roll_label' => ['s', $rollLabel],
+            'father_label' => ['s', $fatherLabel],
+            'program_group_label' => ['s', $programGroupLabel],
+            'technology_label' => ['s', $technologyLabel],
+            'session_label' => ['s', $sessionLabel],
+            'back_details_heading' => ['s', $backDetailsHeading],
+            'issue_date_label' => ['s', $issueDateLabel],
+            'address_label' => ['s', $addressLabel],
+            'student_phone_label' => ['s', $studentPhoneLabel],
+            'parent_phone_label' => ['s', $parentPhoneLabel],
+            'terms_heading' => ['s', $termsHeading],
+            'website_label' => ['s', $websiteLabel],
+            'website_text' => ['s', $websiteText],
+            'college_no_label' => ['s', $collegeNoLabel],
+            'college_no_text' => ['s', $collegeNoText],
+            'header_bg_color' => ['s', $h_bg],
+            'header_text_color' => ['s', $h_text],
+            'accent_color' => ['s', $accent],
+            'card_bg_color' => ['s', $c_bg],
+            'footer_bg_color' => ['s', $f_bg],
+            'footer_text_color' => ['s', $f_text],
+            'border_color' => ['s', $b_color],
+            'signature_path' => ['s', $sig_path],
+            'signature_height' => ['i', $sig_h],
+            'logo_bg_color' => ['s', $l_bg],
+            'back_terms' => ['s', $b_terms],
+            'back_footer_text' => ['s', $b_footer],
+            'back_footer_bg_color' => ['s', $b_bg_col],
+            'back_footer_text_color' => ['s', $b_tx_col],
+            'show_photo' => ['i', $s_photo],
+            'show_qr' => ['i', $s_qr],
+            'show_logo' => ['i', $s_logo],
+            'show_watermark' => ['i', $s_watermark],
+            'watermark_size' => ['i', $watermark_size],
+            'watermark_opacity' => ['i', $watermark_opacity],
+            'card_height' => ['i', $card_height],
+            'card_width' => ['i', $card_width],
+            'show_roll' => ['i', $s_roll],
+            'show_father_name' => ['i', $s_father],
+            'show_department' => ['i', $s_dept],
+            'show_program' => ['i', $s_prog],
+            'show_front_session' => ['i', $s_session],
+            'show_blood_group' => ['i', $s_blood],
+            'show_phone' => ['i', $s_phone],
+            'show_border' => ['i', $s_border],
+            'show_logo_bg' => ['i', $s_l_bg],
+            'show_back_blood' => ['i', $s_b_blood],
+            'show_back_session' => ['i', $s_b_sess],
+            'show_back_dates' => ['i', $s_b_dates],
+            'show_back_address' => ['i', $s_b_addr],
+            'show_back_phone' => ['i', $s_b_phone],
+            'show_student_phone' => ['i', $s_student_phone],
+            'show_parent_phone' => ['i', $s_parent_phone],
+            'show_back_fees' => ['i', $s_b_fees],
+            'expiry_months' => ['i', $exp_m],
+            'logo_style' => ['s', $l_style],
+        ];
+        $assignments = [];
+        $types = '';
+        $params = [];
+        foreach ($values as $column => [$type, $value]) {
+            $assignments[] = "`{$column}` = ?";
+            $types .= $type;
+            $params[] = $value;
+        }
+        $types .= 'i';
+        $params[] = $inst_id;
+        $upd = $conn->prepare('UPDATE `id_card_configs` SET ' . implode(', ', $assignments) . ' WHERE `institution_id` = ?');
+        if (!$upd) {
+            return ['success' => false, 'message' => $conn->error];
+        }
+        $upd->bind_param($types, ...$params);
 
         if ($upd->execute()) {
             $upd->close();
@@ -339,13 +423,14 @@ class IdCardService {
                       </div>';
             while ($s = $res->fetch_assoc()) {
                 $searchStr = htmlspecialchars(strtolower($s['name'] . ' ' . $s['roll_no']), ENT_QUOTES, 'UTF-8');
-                $html .= '<div class="list-group-item student-row-item align-items-center gap-3 py-2.5 px-3" data-search="' . $searchStr . '" style="display: flex;">
-                            <input type="checkbox" class="form-check-input student-checkbox mt-0" name="student_ids[]" value="' . $s['id'] . '">
+                $checkboxId = 'studentSelect' . (int)$s['id'];
+                $html .= '<label class="list-group-item student-row-item align-items-center gap-3 py-2.5 px-3" for="' . $checkboxId . '" data-search="' . $searchStr . '" style="display: flex;">
+                            <input type="checkbox" class="form-check-input student-checkbox mt-0" id="' . $checkboxId . '" name="student_ids[]" value="' . (int)$s['id'] . '">
                             <div class="flex-grow-1">
                                 <div class="fw-bold small text-dark">' . htmlspecialchars($s['name']) . '</div>
                                 <div class="text-muted small" style="font-size: 0.78rem;">Roll No: ' . htmlspecialchars($s['roll_no']) . '</div>
                             </div>
-                          </div>';
+                          </label>';
             }
             $html .= '<div class="p-3 sticky-bottom bg-white border-top shadow-sm">
                         <button type="button" id="printSelectedBtn" class="btn btn-primary w-100 fw-bold rounded-pill py-2.5 d-flex align-items-center justify-content-center gap-2">
@@ -394,11 +479,14 @@ class IdCardService {
                 'id' => 1,
                 'name' => 'Muhammad Ali',
                 'roll_no' => '2026-CS-101',
+                'father_name' => 'Farrukh Ali',
                 'dept_name' => 'Comp. Science',
                 'tech_name' => 'BSCS',
                 'session_name' => '2025-2026',
                 'blood_group' => 'O+',
-                'phone' => '+92-300-1234567',
+                'phone' => '03000000000',
+                'parent_phone' => '0300000000',
+                'address' => 'Students address here',
                 'photo' => '',
                 'created_at' => date('Y-m-d')
             ]];
@@ -430,7 +518,7 @@ class IdCardService {
      * Calculate student fee status for ID card back side.
      */
     public static function getStudentFeeStatus(mysqli $conn, int $studentId, int $institutionId, string $feeFilter = ''): array {
-        $fSql = "SELECT SUM(total_amount - IFNULL(discount_amount, 0)) as total_payable, SUM(paid_amount) as total_paid
+        $fSql = "SELECT SUM(total_amount) as total_payable, SUM(paid_amount) as total_paid
                  FROM fee_invoices WHERE student_id = ? AND institution_id = ?";
         if (!empty($feeFilter)) {
             $fSql .= " AND title = ?";

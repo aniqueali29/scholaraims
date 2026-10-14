@@ -22,6 +22,16 @@
     window.initExamRoom = function (config) {
         if (!config || !config.attemptId) return;
 
+        // Teardown previous listeners & timers for Exam Room
+        if (typeof $ !== 'undefined') {
+            $(document).off('.examRoom');
+            $(window).off('.examRoom');
+        }
+        if (window._examTimerInterval) {
+            clearInterval(window._examTimerInterval);
+            window._examTimerInterval = null;
+        }
+
         const attemptId = config.attemptId;
         const endTime = new Date(config.endTime).getTime();
         const durationMinutes = config.durationMinutes || 30;
@@ -49,26 +59,55 @@
         };
 
         // Delegated Exam Room Action Listener
-        document.addEventListener('click', function (e) {
-            const btn = e.target.closest('[data-exam-action]');
-            if (!btn) return;
+        if (typeof $ !== 'undefined') {
+            $(document).on('click.examRoom', '[data-exam-action]', function (e) {
+                const action = this.dataset.examAction;
+                if (action === 'submit') {
+                    e.preventDefault();
+                    window.submitExam();
+                } else if (action === 'prev') {
+                    e.preventDefault();
+                    window.goToQuestion(currentQuestion - 1);
+                } else if (action === 'next') {
+                    e.preventDefault();
+                    window.goToQuestion(currentQuestion + 1);
+                } else if (action === 'go-to') {
+                    e.preventDefault();
+                    const q = parseInt(this.dataset.q || '1', 10);
+                    window.goToQuestion(q);
+                }
+            });
 
-            const action = btn.dataset.examAction;
-            if (action === 'submit') {
-                e.preventDefault();
-                window.submitExam();
-            } else if (action === 'prev') {
-                e.preventDefault();
-                window.goToQuestion(currentQuestion - 1);
-            } else if (action === 'next') {
-                e.preventDefault();
-                window.goToQuestion(currentQuestion + 1);
-            } else if (action === 'go-to') {
-                e.preventDefault();
-                const q = parseInt(btn.dataset.q || '1', 10);
-                window.goToQuestion(q);
-            }
-        });
+            // Option Click & Real-Time Save
+            $(document).on('click.examRoom', '.exam-option-card', function () {
+                const optCard = this;
+                const qSlide = optCard.closest('.exam-question-slide');
+                if (!qSlide) return;
+
+                const questionId = qSlide.dataset.questionId;
+                const selectedOpt = optCard.dataset.opt;
+
+                qSlide.querySelectorAll('.exam-option-card').forEach(c => c.classList.remove('selected'));
+                optCard.classList.add('selected');
+
+                // Update navigator bubble
+                const qNum = qSlide.dataset.qNum;
+                const bubble = document.querySelector(`.q-nav-bubble[data-q="${qNum}"]`);
+                if (bubble) bubble.classList.add('answered');
+
+                // Save to server
+                const fd = new FormData();
+                fd.append('action', 'save_answer');
+                fd.append('csrf_token', getCsrfToken());
+                fd.append('attempt_id', attemptId);
+                fd.append('question_id', questionId);
+                fd.append('option', selectedOpt);
+
+                fetch('take_quiz.php', { method: 'POST', body: fd })
+                    .then(r => r.json())
+                    .catch(() => {});
+            });
+        }
 
         // Live Countdown Timer
         function updateTimer() {
@@ -93,40 +132,8 @@
             }
         }
 
-        const timerInterval = setInterval(updateTimer, 1000);
+        window._examTimerInterval = setInterval(updateTimer, 1000);
         updateTimer();
-
-        // Option Click & Real-Time Save
-        document.addEventListener('click', function (e) {
-            const optCard = e.target.closest('.exam-option-card');
-            if (!optCard) return;
-
-            const qSlide = optCard.closest('.exam-question-slide');
-            if (!qSlide) return;
-
-            const questionId = qSlide.dataset.questionId;
-            const selectedOpt = optCard.dataset.opt;
-
-            qSlide.querySelectorAll('.exam-option-card').forEach(c => c.classList.remove('selected'));
-            optCard.classList.add('selected');
-
-            // Update navigator bubble
-            const qNum = qSlide.dataset.qNum;
-            const bubble = document.querySelector(`.q-nav-bubble[data-q="${qNum}"]`);
-            if (bubble) bubble.classList.add('answered');
-
-            // Save to server
-            const fd = new FormData();
-            fd.append('action', 'save_answer');
-            fd.append('csrf_token', getCsrfToken());
-            fd.append('attempt_id', attemptId);
-            fd.append('question_id', questionId);
-            fd.append('option', selectedOpt);
-
-            fetch('take_quiz.php', { method: 'POST', body: fd })
-                .then(r => r.json())
-                .catch(() => {});
-        });
 
         // Anti-Cheat Tab-Switch & Blur Detection
         let isTabSwitching = false;
@@ -144,6 +151,11 @@
                 .then(data => {
                     if (data.disqualified) {
                         notify("Disqualified: You exceeded the allowed tab-switching limit.", 'error');
+                        if (typeof $ !== 'undefined') {
+                            $(document).off('.examRoom');
+                            $(window).off('.examRoom');
+                        }
+                        if (window._examTimerInterval) clearInterval(window._examTimerInterval);
                         setTimeout(() => window.location.reload(), 1200);
                     } else if (typeof window.showToast === 'function') {
                         window.showToast(`Warning: Tab switch recorded (${data.violations_count}/${data.violation_limit})`, 'warning');
@@ -154,15 +166,17 @@
                 });
         }
 
-        document.addEventListener('visibilitychange', function () {
-            if (document.visibilityState === 'hidden') {
-                handleViolation();
-            }
-        });
+        if (typeof $ !== 'undefined') {
+            $(document).on('visibilitychange.examRoom', function () {
+                if (document.visibilityState === 'hidden') {
+                    handleViolation();
+                }
+            });
 
-        window.addEventListener('blur', function () {
-            handleViolation();
-        });
+            $(window).on('blur.examRoom', function () {
+                handleViolation();
+            });
+        }
 
         // Submit Action
         window.submitExam = function () {
@@ -174,7 +188,15 @@
         };
 
         function autoSubmitExam(forced) {
-            clearInterval(timerInterval);
+            if (window._examTimerInterval) {
+                clearInterval(window._examTimerInterval);
+                window._examTimerInterval = null;
+            }
+            if (typeof $ !== 'undefined') {
+                $(document).off('.examRoom');
+                $(window).off('.examRoom');
+            }
+
             const fd = new FormData();
             fd.append('action', 'submit_quiz');
             fd.append('csrf_token', getCsrfToken());

@@ -8,6 +8,7 @@
  * (header.php, table.php, modals.php), toast feedback alerts, and assets/js/homework.js.
  */
 ?>
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/homework.css?v=<?php echo file_exists('assets/css/homework.css') ? filemtime('assets/css/homework.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
@@ -16,7 +17,7 @@
     window.scholarHomeworkSubjects = <?php echo json_encode($all_subjects); ?>;
 </script>
 
-<div class="homework-page-wrap">
+<div class="sa-module-page homework-page-wrap">
     <?php include(__DIR__ . '/header.php'); ?>
 
     <?php if ($message): ?>

@@ -5,98 +5,93 @@ require_once('../includes/session_config.php');
 require_once('../includes/SecurityHelper.php');
 require_once('../includes/security.php');
 
-if (!isset($_SESSION['2fa_pending']) || !isset($_SESSION['2fa_user_id'])) {
+if (!isset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_login_payload'])
+    || !is_array($_SESSION['2fa_login_payload'])) {
     header("Location: login.php");
     exit;
 }
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $payload = $_SESSION['2fa_login_payload'];
+    $userId = (int)$_SESSION['2fa_user_id'];
+    $institutionId = (int)($payload['institution_id'] ?? 0);
+    $ip = getUserIP();
+    $helper = new SecurityHelper($conn);
+    $authContext = [
+        'institution_id' => $institutionId,
+        'actor_category' => ($payload['role'] ?? '') === 'student' ? 'student' : 'user_admin',
+        'user_id' => $userId,
+        'student_id' => !empty($payload['student_id']) ? (int)$payload['student_id'] : null,
+        'role_snapshot' => (string)($payload['role'] ?? 'staff'),
+        'identifier' => (string)($payload['email'] ?? 'unknown'),
+        'ip_address' => $ip,
+        'authentication_stage' => 'two_factor',
+    ];
+
     if (!verifyCSRFToken()) {
+        $helper->logAuthenticationEvent($authContext + [
+            'event_type' => 'two_factor_failure',
+            'outcome' => 'failure',
+            'reason_code' => 'csrf_failed',
+        ]);
         $error = "Invalid security token. Please refresh and try again.";
     } else {
-        $code = trim($_POST['code']);
-    
-    // Fetch Secret
-    $userId = $_SESSION['2fa_user_id'];
-    $stmt = $conn->prepare("SELECT two_factor_secret, email, username, name, institution_id, role, is_verified, technology_id, department_id FROM users WHERE id = ? AND blocked = 0 AND is_verified = 1");
-    $stmt->bind_param("i", $userId);
-    $stmt->execute();
-    $res = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-    
-    if ($res) {
-        $helper = new SecurityHelper($conn);
-        if ($helper->verifyTOTP($res['two_factor_secret'], $code)) {
-            // Success - Set Session
-            unset($_SESSION['2fa_pending']);
-            unset($_SESSION['2fa_user_id']);
-            
-            $_SESSION['user_id'] = $userId;
-            $_SESSION['email'] = $res['email'];
-            $_SESSION['username'] = $res['username'];
-            $_SESSION['name'] = $res['name'];
-            $_SESSION['institution_id'] = $res['institution_id'];
-            $_SESSION['role'] = $res['role'];
-            $_SESSION['technology_id'] = $res['technology_id'];
-            $_SESSION['department_id'] = $res['department_id'];
-            
-            // Student ID Resolution logic (Ported from login.php)
-            $db_username = $res['username'];
-            $db_email = $res['email'];
-            $is_student = false;
-            $resolved_student_id = null;
-            
-            // 1. Try finding in students table by Username
-            $institution_id = (int)$res['institution_id'];
-            if (!empty($db_username)) {
-                $stu_q = $conn->prepare("SELECT id FROM students WHERE username = ? AND institution_id = ?");
-                $stu_q->bind_param("si", $db_username, $institution_id);
-                $stu_q->execute();
-                $stu_res = $stu_q->get_result();
-                if ($stu_row = $stu_res->fetch_assoc()) {
-                    $resolved_student_id = $stu_row['id'];
-                    $is_student = true;
-                }
-                $stu_q->close();
-            }
-            
-            // 2. If not found, try by Email
-            if (!$is_student && !empty($db_email)) {
-                $stu_q = $conn->prepare("SELECT id FROM students WHERE email = ? AND institution_id = ?");
-                $stu_q->bind_param("si", $db_email, $institution_id);
-                $stu_q->execute();
-                $stu_res = $stu_q->get_result();
-                if ($stu_row = $stu_res->fetch_assoc()) {
-                    $resolved_student_id = $stu_row['id'];
-                    $is_student = true;
-                }
-                $stu_q->close();
-            }
+        $code = trim((string)($_POST['code'] ?? ''));
 
-            $final_role = $res['role'];
-            if ($is_student && !in_array($res['role'], ['admin', 'institution_admin', 'super_admin', 'teacher', 'staff'], true)) {
-                $final_role = 'student';
-                $_SESSION['role'] = $final_role;
-                $_SESSION['student_id'] = $resolved_student_id;
+        $stmt = $conn->prepare("SELECT two_factor_secret, email FROM users WHERE id = ? AND institution_id = ? AND blocked = 0 LIMIT 1");
+        $stmt->bind_param('ii', $userId, $institutionId);
+        $stmt->execute();
+        $res = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$res || !hash_equals((string)($payload['email'] ?? ''), (string)$res['email'])) {
+            unset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_login_payload']);
+            $helper->logAuthenticationEvent($authContext + [
+                'event_type' => 'two_factor_failure',
+                'outcome' => 'revoked',
+                'reason_code' => 'challenge_invalidated',
+            ]);
+            $error = "Your login session is no longer valid. Please sign in again.";
+        } else {
+            $throttleEmail = '2fa:' . strtolower((string)$res['email']);
+            if (!$helper->checkLoginThrottle($ip, $throttleEmail)) {
+                unset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_login_payload']);
+                $helper->logAuthenticationEvent($authContext + [
+                    'event_type' => 'two_factor_blocked',
+                    'outcome' => 'blocked',
+                    'reason_code' => 'rate_limited',
+                ]);
+                $error = "Too many invalid codes. Please sign in again.";
+            } elseif ($helper->verifyTOTP((string)$res['two_factor_secret'], $code)) {
+                unset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_login_payload']);
+                foreach (['user_id', 'email', 'username', 'name', 'institution_id', 'technology_id', 'department_id', 'role', 'permissions'] as $key) {
+                    $_SESSION[$key] = $payload[$key] ?? null;
+                }
+                if (!empty($payload['is_student'])) {
+                    $_SESSION['student_id'] = $payload['student_id'];
+                }
+                $_SESSION['force_password_change'] = !empty($payload['force_password_change']);
+                $_SESSION['announcement_login_token'] = bin2hex(random_bytes(32));
+                session_regenerate_id(true);
+                $helper->logAuthenticationEvent($authContext + [
+                    'event_type' => 'login_success',
+                    'outcome' => 'success',
+                    'reason_code' => 'two_factor_verified',
+                    'session_id' => session_id(),
+                ]);
+
+                $base = getAppBaseUrl();
+                header('Location: ' . $base . (($payload['role'] ?? '') === 'student' ? 'portal' : 'dashboard'));
+                exit;
+            } else {
+                $error = "Invalid Code. Please try again.";
+                $helper->logAuthenticationEvent($authContext + [
+                    'event_type' => 'two_factor_failure',
+                    'outcome' => 'failure',
+                    'reason_code' => 'invalid_code',
+                ]);
             }
-            
-            // Log It
-            $helper->logActivity($userId, $res['email'], 'Login 2FA', '2FA Verification Successful');
-            
-             $base = getAppBaseUrl();
-             if ($final_role === 'student') {
-                  header("Location: " . $base . "portal");
-             } else {
-                  header("Location: " . $base . "dashboard");
-             }
-            exit;
-        } else {
-            $error = "Invalid Code. Please try again.";
-            $helper->logActivity($userId, $res['email'], 'Login 2FA Fail', 'Invalid TOTP Code entered');
-        }
-        } else {
-            $error = "User not found.";
         }
     }
 }

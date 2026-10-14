@@ -11,104 +11,391 @@
         <div class="opacity-25 mb-3">
             <i class="fas fa-user-graduate fa-4x"></i>
         </div>
+        <?php if (!empty($student_scope_missing)): ?>
+        <h4 class="text-muted">No program access assigned</h4>
+        <p class="text-secondary mb-1">Your Students permission is active, but this account is not assigned to any academic program.</p>
+        <p class="text-secondary small">Ask an administrator to open Staff Management &gt; Edit Profile and assign the permitted program(s).</p>
+        <?php else: ?>
         <h4 class="text-muted">No students found</h4>
-        <p class="text-secondary">Get started by adding a new student.</p>
-        <button class="btn btn-primary rounded-pill mt-2" type="button" data-bs-toggle="collapse" data-bs-target="#addStudentCollapse">
-            <i class="fas fa-plus me-2"></i>Add Student
-        </button>
+        <p class="text-secondary">Start an admission from a paid form voucher.</p>
+        <?php endif; ?>
+        <?php if (!empty($can_access_admission_form)): ?>
+        <a href="admission-form-vouchers" class="btn btn-primary rounded-pill mt-2 js-btn-load-module" data-module="admission_form_vouchers.php">
+            <i class="fas fa-clipboard-list me-2"></i>Admission Intake
+        </a>
+        <?php endif; ?>
     </div>
 <?php else: ?>
-    <div class="row g-3" id="studentsGrid">
+    <div class="student-results-wrap" id="studentResultsWrap">
+        <div class="students-list-header" id="studentsListHeader" aria-hidden="true">
+            <span class="list-head-student">Student</span>
+            <span>Roll No. / Status</span>
+            <span>Account / Class</span>
+            <span class="text-end">Actions</span>
+        </div>
+    <div class="row g-3" id="studentsGrid" data-layout="card">
         <?php foreach ($students as $student): ?>
-            <div class="col-md-6 col-lg-4 student-item" data-name="<?php echo strtolower($student['name']); ?>" data-roll="<?php echo strtolower($student['roll_no']); ?>">
+            <?php
+                $displayRoll = $student['admission_roll'] ?? $student['roll_no'] ?? '';
+                $displayClass = $student['session_class_name'] ?? $student['class_name'] ?? '-';
+                $baseSection = trim((string)($student['section'] ?? ''));
+                $sessionSection = trim((string)($student['session_section'] ?? ''));
+                $validSections = $class_sections[$displayClass] ?? [];
+                $displaySection = $baseSection !== ''
+                    ? $baseSection
+                    : (($sessionSection !== '' && (empty($validSections) || in_array($sessionSection, $validSections, true))) ? $sessionSection : '-');
+                $displayShift = trim((string)($student['admission_shift'] ?? $student['shift'] ?? ''));
+                $concessionType = $student['concession_type'] ?? 'None';
+                $concessionLabels = [
+                    'Half'          => 'HF - Half Freeship',
+                    'Quarter'       => 'QF - Quarter Freeship',
+                    'Full'          => 'FF - Full Freeship',
+                    'Re-Adm'        => 'Re-Adm',
+                    'Custom/Legacy' => 'Custom',
+                ];
+                $concessionLabel = $concessionLabels[$concessionType] ?? '';
+                $admissionReadiness = $student['admission_readiness'] ?? null;
+                $isAdmissionReady = !empty($admissionReadiness['complete']);
+                $missingAdmissionFields = $admissionReadiness['missing_fields'] ?? [];
+                $missingAdmissionMessage = implode(', ', $missingAdmissionFields);
+                $paymentProgress = $student['admission_payment_progress'] ?? [];
+                $admissionFeePaid = !empty($paymentProgress['admission_paid']);
+                $tuitionFirstPaid = !empty($paymentProgress['tuition_first_paid']);
+                $nextRequiredInvoice = $paymentProgress['next_invoice'] ?? null;
+                $challanTokens = $paymentProgress['challan_tokens'] ?? [];
+                $reservationUntil = trim((string)($student['seat_reserved_until'] ?? ''));
+                $reservationExpired = $reservationUntil !== '' && strtotime($reservationUntil) <= time();
+                $isHistoricalAdmission = !empty($student['historical_admission']);
+            ?>
+            <div class="col-md-6 col-lg-4 student-item" data-name="<?php echo strtolower($student['name']); ?>" data-roll="<?php echo strtolower($displayRoll); ?>">
                 <div class="student-card">
                     <div class="form-check card-checkbox">
                         <input class="form-check-input student-checkbox" type="checkbox" name="selected_students[]" value="<?php echo $student['id']; ?>">
                     </div>
-                    
-                    <div class="d-flex align-items-start">
+
+                    <div class="d-flex align-items-start student-card-main">
                         <div class="student-avatar-wrap flex-shrink-0 me-3 position-relative">
-                            <?php 
-                                $img_p = (!empty($student['student_image']) && $student['student_image'] !== 'placeholder.png' && class_exists('AttachmentService') && AttachmentService::resolveFilePath(basename($student['student_image']))) 
-                                    ? "../api/view_attachment.php?file=" . urlencode($student['student_image']) 
+                            <?php
+                                $imageFile = basename((string)($student['student_image'] ?? ''));
+                                $img_p = ($imageFile !== '' && !in_array($imageFile, ['placeholder.png', 'student_default.png'], true) && class_exists('AttachmentService') && AttachmentService::resolveFilePath($imageFile))
+                                    ? (function_exists('getAppBaseUrl') ? getAppBaseUrl() : '../') . "attachment/" . rawurlencode($imageFile)
                                     : "assets/img/student_default.png";
                             ?>
-                            <img src="<?php echo $img_p; ?>" class="student-avatar-img shadow-sm" alt="Student">
+                            <img src="<?php echo htmlspecialchars($img_p, ENT_QUOTES, 'UTF-8'); ?>" class="student-avatar-img shadow-sm" alt="Student" loading="lazy" decoding="async">
                         </div>
-                        <div class="flex-grow-1 overflow-hidden">
-                            
+                        <div class="flex-grow-1 overflow-hidden student-details">
+
                             <h6 class="student-name text-truncate" title="<?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>">
                                 <?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>
                             </h6>
-                            
+
                             <!-- Badges Row -->
-                            <div class="d-flex align-items-center gap-2 mb-3">
+                            <div class="d-flex align-items-center gap-2 mb-3 student-badges">
                                 <span class="badge-pro badge-pro-blue">
-                                    <?php echo htmlspecialchars($student['roll_no']); ?>
+                                    <?php echo htmlspecialchars($displayRoll); ?>
                                 </span>
-                                 <?php if (($student['status'] ?? 'active') === 'suspended'): ?>
+                                 <?php
+                                     $admStatus = strtolower($student['admission_status'] ?? $student['status'] ?? 'active');
+                                 ?>
+                                 <?php if ($admStatus === 'frozen'): ?>
+                                     <span class="badge-pro" style="background:#e0f2fe;color:#0284c7;border:1px solid #7dd3fc;"><i class="fas fa-snowflake me-1"></i>FROZEN</span>
+                                 <?php elseif ($admStatus === 'cancelled'): ?>
+                                     <span class="badge-pro badge-pro-red"><i class="fas fa-times-circle me-1"></i>CANCELLED</span>
+                                 <?php elseif ($admStatus === 'dropped_out'): ?>
+                                     <span class="badge-pro badge-pro-gold"><i class="fas fa-user-minus me-1"></i>DROPPED OUT</span>
+                                 <?php elseif ($admStatus === 'completed'): ?>
+                                     <span class="badge-pro" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;"><i class="fas fa-user-graduate me-1"></i>COMPLETED</span>
+                                 <?php elseif ($admStatus === 'transferred'): ?>
+                                     <span class="badge-pro" style="background:#e0e7ff;color:#4338ca;border:1px solid #a5b4fc;"><i class="fas fa-exchange-alt me-1"></i>TRANSFERRED</span>
+                                 <?php elseif ($admStatus === 're_admitted'): ?>
+                                     <span class="badge-pro" style="background:#ccfbf1;color:#0f766e;border:1px solid #5eead4;"><i class="fas fa-redo me-1"></i>RE-ADMITTED</span>
+                                 <?php elseif (($student['status'] ?? 'active') === 'pending_payment'): ?>
+                                     <span class="badge-pro badge-pro-gold">PENDING PAYMENT</span>
+                                 <?php elseif (($student['status'] ?? 'active') === 'pending_confirmation'): ?>
+                                     <span class="badge-pro badge-pro-gold">PENDING CONFIRMATION</span>
+                                 <?php elseif (($student['status'] ?? 'active') === 'suspended'): ?>
                                      <span class="badge-pro badge-pro-red">SUSPENDED</span>
-                                 <?php elseif (($student['status'] ?? 'active') === 'graduated'): ?>
-                                     <span class="badge-pro badge-pro-gold">GRADUATED</span>
                                  <?php else: ?>
                                      <span class="badge-pro badge-pro-green">ACTIVE</span>
+                                 <?php endif; ?>
+                                 <?php if (($student['previous_academic_record_status'] ?? '') === 'pending'): ?>
+                                     <span class="badge-pro badge-pro-academic-pending" title="Previous Academic Record Pending"><i class="fas fa-clock me-1"></i>Acad. Pending</span>
                                  <?php endif; ?>
                             </div>
 
                             <!-- Unified Info Pill -->
-                            <div class="d-flex gap-2 mb-3">
+                            <div class="d-flex gap-2 mb-3 student-info">
                                 <div class="info-pill">
                                  <div class="meta-text" title="Username">
-                                    <i class="fas fa-user-circle"></i> 
+                                    <i class="fas fa-user-circle"></i>
                                     <?php echo htmlspecialchars($student['username'] ?? '-'); ?>
                                  </div>
                                     <i class="fas fa-graduation-cap"></i>
-                                    <?php echo htmlspecialchars($student['class_name'] ?? '-'); ?> 
-                                    <span class="text-muted mx-1">&bull;</span> 
-                                    Sec <?php echo htmlspecialchars($student['section'] ?? '-'); ?>
+                                    <?php echo htmlspecialchars($displayClass); ?>
+                                    <span class="text-muted mx-1">&bull;</span>
+                                    Sec <?php echo htmlspecialchars($displaySection); ?>
+                                    <?php if ($displayShift !== ''): ?>
+                                        <span class="text-muted mx-1">&bull;</span>
+                                        Shift <?php echo htmlspecialchars($displayShift); ?>
+                                    <?php endif; ?>
+                                    <?php if ($concessionLabel !== ''): ?>
+                                        <span class="text-muted mx-1">&bull;</span>
+                                        <span class="student-concession-inline"><?php echo htmlspecialchars($concessionLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                                    <?php endif; ?>
                                 </div>
                             </div>
 
-                             <div class="d-flex gap-1 justify-content-end">
-                                 <button type="button" class="card-action-btn js-btn-edit-student"
+                            <?php if (($student['status'] ?? '') === 'pending_payment'): ?>
+                            <div class="small border-top pt-2 mb-2 d-flex flex-wrap gap-2 admission-payment-progress" aria-label="Required admission payment progress">
+                                <span class="<?php echo $admissionFeePaid ? 'text-success' : 'text-danger'; ?>">
+                                    <i class="fas <?php echo $admissionFeePaid ? 'fa-check-circle' : 'fa-times-circle'; ?> me-1"></i>Admission Fee
+                                </span>
+                                <span class="<?php echo $tuitionFirstPaid ? 'text-success' : 'text-danger'; ?>">
+                                    <i class="fas <?php echo $tuitionFirstPaid ? 'fa-check-circle' : 'fa-times-circle'; ?> me-1"></i>Tuition #1
+                                </span>
+                                <?php if (($student['status'] ?? '') === 'pending_payment' && $reservationUntil !== ''): ?>
+                                <span class="<?php echo $reservationExpired ? 'text-danger' : 'text-muted'; ?>">
+                                    <i class="fas <?php echo $reservationExpired ? 'fa-triangle-exclamation' : 'fa-hourglass-half'; ?> me-1"></i>
+                                    <?php echo $reservationExpired ? (($admissionFeePaid || $tuitionFirstPaid) ? 'Hold expired: manual review' : 'Hold expired') : 'Held until ' . htmlspecialchars(formatDisplayDateTime($reservationUntil), ENT_QUOTES, 'UTF-8'); ?>
+                                </span>
+                                <?php endif; ?>
+                            </div>
+                            <?php endif; ?>
+
+                            <?php if (($student['status'] ?? '') === 'pending_confirmation' && is_array($admissionReadiness)): ?>
+                            <div class="small border-top pt-2 mb-2 d-flex flex-wrap gap-2 admission-readiness" aria-label="Admission readiness checklist">
+                                <span class="text-success"><i class="fas fa-check-circle me-1"></i>Payments</span>
+                                <?php $detailsReady = !empty($admissionReadiness['personal_complete']) && !empty($admissionReadiness['placement_complete']); ?>
+                                <span class="<?php echo $detailsReady ? 'text-success' : 'text-warning'; ?>">
+                                    <i class="fas <?php echo $detailsReady ? 'fa-check-circle' : 'fa-exclamation-circle'; ?> me-1"></i>Details
+                                </span>
+                                <?php if (!empty($admissionReadiness['academic_deferred'])): ?>
+                                <span class="text-warning" title="Academic details were skipped and can be completed later"><i class="fas fa-clock me-1"></i>Academic deferred</span>
+                                <?php else: ?>
+                                <span class="<?php echo !empty($admissionReadiness['academic_complete']) ? 'text-success' : 'text-warning'; ?>">
+                                    <i class="fas <?php echo !empty($admissionReadiness['academic_complete']) ? 'fa-check-circle' : 'fa-exclamation-circle'; ?> me-1"></i>Academic
+                                </span>
+                                <?php endif; ?>
+                                <span class="<?php echo !empty($admissionReadiness['documents_complete']) ? 'text-success' : 'text-warning'; ?>">
+                                    <i class="fas <?php echo !empty($admissionReadiness['documents_complete']) ? 'fa-check-circle' : 'fa-exclamation-circle'; ?> me-1"></i>Documents
+                                </span>
+                            </div>
+                            <?php endif; ?>
+
+                             <div class="d-flex justify-content-end student-actions">
+                                 <?php
+                                     $studentToken = trim((string)($student['username'] ?? $student['student_token'] ?? ''));
+                                    $isProvisionalAdmission = empty($student['username'])
+                                        && in_array((string)($student['status'] ?? ''), ['pending_payment', 'pending_confirmation'], true);
+                                     $needsAdmissionDetails = !empty($can_access_admission_form)
+                                         && ($student['status'] ?? 'active') === 'pending_confirmation'
+                                         && !$isAdmissionReady;
+                                     $studentPrintUrl = $studentToken !== ''
+                                         ? 'print-dossier/' . rawurlencode($studentToken)
+                                         : 'print-dossier?student_id=' . (int)$student['id'];
+                                     $studentCsvUrl = 'preview?' . http_build_query([
+                                         'source' => 'student_record',
+                                         'doc_type' => 'csv',
+                                         'student_id' => (int)$student['id'],
+                                     ]);
+                                     $uniformFormUrl = 'print-uniform-form?' . http_build_query([
+                                         'student_id' => (int)$student['id'],
+                                     ]);
+                                     $studentMenuId = 'studentActionsMenu' . (int)$student['id'];
+                                     $nextInvoiceId = (int)($nextRequiredInvoice['invoice_id'] ?? 0);
+                                     $collectPaymentModule = $nextInvoiceId > 0
+                                         ? 'fee_invoices.php?' . http_build_query(['view_id' => $nextInvoiceId, 'open_payment' => $nextInvoiceId])
+                                         : '';
+                                     $collectPaymentUrl = $nextInvoiceId > 0
+                                         ? 'invoices?' . http_build_query(['view_id' => $nextInvoiceId, 'open_payment' => $nextInvoiceId])
+                                         : '';
+                                     $requiredChallansPaid = $admissionFeePaid && $tuitionFirstPaid;
+                                     $challanPaidAmount = (float)($paymentProgress['fee_summary']['total_paid'] ?? 0);
+                                     $challanOutstanding = (float)($paymentProgress['fee_summary']['total_outstanding'] ?? 0);
+                                     $challanPaymentComplete = $requiredChallansPaid || ($challanPaidAmount > 0 && $challanOutstanding <= 0.009);
+                                     $challanPaymentLabel = $challanPaymentComplete ? 'Paid' : ($challanPaidAmount > 0 ? 'Partial' : 'Unpaid');
+                                     $challanPaymentClass = $challanPaymentComplete ? 'text-bg-success' : ($challanPaidAmount > 0 ? 'text-bg-warning' : 'text-bg-danger');
+                                     $bulkChallanUrl = $challanTokens
+                                         ? 'print-bulk-challans?' . http_build_query(['tokens' => implode(',', $challanTokens)])
+                                         : '';
+                                 ?>
+                                 <div class="dropdown student-action-menu">
+                                     <button type="button" class="card-action-btn student-action-menu-toggle" id="<?php echo htmlspecialchars($studentMenuId, ENT_QUOTES, 'UTF-8'); ?>" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false" title="More actions">
+                                         <i class="fas fa-ellipsis-h"></i>
+                                     </button>
+                                     <ul class="dropdown-menu dropdown-menu-end shadow-sm student-action-dropdown" aria-labelledby="<?php echo htmlspecialchars($studentMenuId, ENT_QUOTES, 'UTF-8'); ?>">
+                                         <?php if (!empty($student['admission_id']) && !empty($can_manage_lifecycle)): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item js-btn-lifecycle"
+                                                 data-student-id="<?php echo htmlspecialchars($student['id']); ?>"
+                                                 data-student-name="<?php echo htmlspecialchars($student['name'], ENT_QUOTES); ?>"
+                                                 data-admission-id="<?php echo htmlspecialchars($student['admission_id'] ?? ''); ?>"
+                                                 data-admission-status="<?php echo htmlspecialchars($admStatus); ?>">
+                                                 <i class="fas fa-history me-2 text-primary"></i>Lifecycle
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
+                                         <?php if (!empty($can_collect_student_fees) && $collectPaymentModule !== ''): ?>
+                                         <li>
+                                             <a href="<?php echo htmlspecialchars($collectPaymentUrl, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-module="<?php echo htmlspecialchars($collectPaymentModule, ENT_QUOTES, 'UTF-8'); ?>"
+                                                 class="dropdown-item text-success js-btn-load-module">
+                                                 <i class="fas fa-hand-holding-usd me-2"></i>Collect Payment
+                                             </a>
+                                         </li>
+                                         <?php endif; ?>
+                                         <?php if (!empty($can_collect_student_fees) && $bulkChallanUrl !== ''): ?>
+                                         <li>
+                                             <a href="<?php echo htmlspecialchars($bulkChallanUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" class="dropdown-item d-flex align-items-center justify-content-between gap-3">
+                                                 <span><i class="fas fa-print me-2 text-secondary"></i>View / Print Challans</span>
+                                                 <span class="badge rounded-pill <?php echo $challanPaymentClass; ?>">
+                                                     <?php echo $challanPaymentLabel; ?>
+                                                 </span>
+                                             </a>
+                                         </li>
+                                         <?php endif; ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item js-btn-edit-student<?php echo $needsAdmissionDetails ? ' student-action-highlight js-btn-edit-missing-details' : ''; ?>" id="editStudentAction<?php echo (int)$student['id']; ?>"
+                                     <?php echo $isHistoricalAdmission ? 'disabled title="Historical admission records are read-only"' : ''; ?>
                                      data-id="<?php echo htmlspecialchars($student['id']); ?>"
+                                     data-admission-id="<?php echo htmlspecialchars($student['admission_id'] ?? ''); ?>"
+                                     data-status="<?php echo htmlspecialchars($student['status'] ?? 'active'); ?>"
+                                     data-provisional="<?php echo $isProvisionalAdmission ? '1' : '0'; ?>"
+                                     data-missing-message="<?php echo htmlspecialchars($missingAdmissionMessage, ENT_QUOTES, 'UTF-8'); ?>"
                                      data-roll="<?php echo htmlspecialchars($student['roll_no']); ?>"
                                      data-name="<?php echo htmlspecialchars($student['name']); ?>"
                                      data-father="<?php echo htmlspecialchars($student['father_name'] ?? ''); ?>"
+                                     data-father_cnic="<?php echo htmlspecialchars($student['father_cnic'] ?? ''); ?>"
+                                     data-father_profession="<?php echo htmlspecialchars($student['father_profession'] ?? ''); ?>"
                                      data-gender="<?php echo htmlspecialchars($student['gender'] ?? ''); ?>"
                                      data-dob="<?php echo htmlspecialchars($student['dob'] ?? ''); ?>"
                                      data-address="<?php echo htmlspecialchars($student['address'] ?? ''); ?>"
+                                     data-nationality="<?php echo htmlspecialchars($student['nationality'] ?? ''); ?>"
+                                     data-place_of_birth="<?php echo htmlspecialchars($student['place_of_birth'] ?? ''); ?>"
+                                     data-permanent_address="<?php echo htmlspecialchars($student['permanent_address'] ?? ''); ?>"
+                                     data-domicile_province="<?php echo htmlspecialchars($student['domicile_province'] ?? ''); ?>"
+                                     data-domicile_city="<?php echo htmlspecialchars($student['domicile_city'] ?? ''); ?>"
+                                     data-domicile_district="<?php echo htmlspecialchars($student['domicile_district'] ?? ''); ?>"
+                                     data-domicile_town="<?php echo htmlspecialchars($student['domicile_town'] ?? ''); ?>"
                                      data-cnic="<?php echo htmlspecialchars($student['cnic'] ?? ''); ?>"
+                                     data-religion="<?php echo htmlspecialchars($student['religion'] ?? ''); ?>"
+                                     data-admission_form_no="<?php echo htmlspecialchars($student['admission_form_no'] ?? ''); ?>"
+                                     data-admission_remarks="<?php echo htmlspecialchars($student['admission_remarks'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-session_id="<?php echo htmlspecialchars($student['session_id'] ?? ''); ?>"
+                                     data-enrollment_date="<?php echo htmlspecialchars($student['enrollment_date'] ?? ''); ?>"
                                      data-email="<?php echo htmlspecialchars($student['email'] ?? ''); ?>"
                                      data-phone="<?php echo htmlspecialchars($student['phone'] ?? ''); ?>"
                                      data-parent_phone="<?php echo htmlspecialchars($student['parent_phone'] ?? ''); ?>"
                                      data-class="<?php echo htmlspecialchars($student['class_name'] ?? ''); ?>"
                                      data-section="<?php echo htmlspecialchars($student['section'] ?? ''); ?>"
+                                     data-shift="<?php echo htmlspecialchars($student['shift'] ?? 'Morning'); ?>"
+                                     data-admission-type="<?php echo htmlspecialchars($student['admission_type_name'] ?? $student['admission_type'] ?? 'regular', ENT_QUOTES, 'UTF-8'); ?>"
                                      data-technology="<?php echo htmlspecialchars($student['technology_id'] ?? ''); ?>"
                                      data-department="<?php echo htmlspecialchars($student['department_id'] ?? ''); ?>"
                                      data-image="<?php echo htmlspecialchars($student['student_image'] ?? 'placeholder.png'); ?>"
                                      data-plan="<?php echo htmlspecialchars($student['fee_plan_id'] ?? ''); ?>"
+                                     data-concession="<?php echo htmlspecialchars($student['concession_type'] ?? 'None', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-ssc_exam_passed="<?php echo htmlspecialchars($student['ssc_exam_passed'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-ssc_board="<?php echo htmlspecialchars($student['ssc_board'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-ssc_roll_no="<?php echo htmlspecialchars($student['ssc_roll_no'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-ssc_passing_year="<?php echo htmlspecialchars($student['ssc_passing_year'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-ssc_marks_obtained="<?php echo htmlspecialchars($student['ssc_marks_obtained'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-ssc_total_marks="<?php echo htmlspecialchars($student['ssc_total_marks'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-ssc_grade="<?php echo htmlspecialchars($student['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-ssc_letter_grade="<?php echo htmlspecialchars($student['ssc_letter_grade'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-previous_academic_record_status="<?php echo htmlspecialchars($student['previous_academic_record_status'] ?? 'complete', ENT_QUOTES, 'UTF-8'); ?>"
+                                     data-docs_provisional_certificate="<?php echo !empty($student['docs_provisional_certificate']) ? '1' : '0'; ?>"
+                                     data-docs_marks_sheet="<?php echo !empty($student['docs_marks_sheet']) ? '1' : '0'; ?>"
+                                     data-docs_photographs="<?php echo !empty($student['docs_photographs']) ? '1' : '0'; ?>"
+                                     data-docs_cnic_bform="<?php echo !empty($student['docs_cnic_bform']) ? '1' : '0'; ?>"
+                                     data-docs_migration_certificate="<?php echo !empty($student['docs_migration_certificate']) ? '1' : '0'; ?>"
                                      data-created_at="<?php echo htmlspecialchars($student['created_at'] ?? ''); ?>"
-                                     data-updated_at="<?php echo htmlspecialchars($student['updated_at'] ?? ''); ?>"
-                                     title="Edit">
-                                     <i class="fas fa-pen"></i>
-                                 </button>
-
-                                 <button type="button" class="card-action-btn js-btn-view-details" data-username="<?php echo htmlspecialchars($student['username'] ?? '', ENT_QUOTES, 'UTF-8'); ?>" title="Performance">
-                                     <i class="fas fa-chart-line"></i>
-                                 </button>
-                                 <button type="button" class="card-action-btn js-btn-change-pass" data-student-id="<?php echo $student['id']; ?>" data-student-name="<?php echo htmlspecialchars($student['name'], ENT_QUOTES); ?>" title="Password">
-                                     <i class="fas fa-key"></i>
-                                 </button>
-                                 <button type="button" class="card-action-btn text-danger js-btn-suspend" data-student-id="<?php echo $student['id']; ?>" data-student-status="<?php echo htmlspecialchars($student['status'] ?? 'active'); ?>" data-reason="<?php echo htmlspecialchars($student['suspension_reason'] ?? ''); ?>" title="Suspend">
-                                     <i class="fas fa-ban"></i>
-                                 </button>
+                                     data-updated_at="<?php echo htmlspecialchars($student['updated_at'] ?? ''); ?>">
+                                                 <i class="fas fa-pen me-2 text-secondary"></i><?php echo $isHistoricalAdmission ? 'Historical Record (read-only)' : ($needsAdmissionDetails ? 'Complete Admission Details' : ($isProvisionalAdmission ? 'Complete Details' : 'Edit')); ?>
+                                             </button>
+                                         </li>
+                                         <?php if ($studentToken !== ''): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item js-btn-view-details" data-username="<?php echo htmlspecialchars($studentToken, ENT_QUOTES, 'UTF-8'); ?>">
+                                                 <i class="fas fa-chart-line me-2 text-secondary"></i>Details
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
+                                         <li>
+                                             <a href="<?php echo htmlspecialchars($studentPrintUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" class="dropdown-item">
+                                                 <i class="fas fa-file-pdf me-2 text-danger"></i>Export PDF
+                                             </a>
+                                         </li>
+                                         <li>
+                                             <a href="<?php echo htmlspecialchars($studentCsvUrl, ENT_QUOTES, 'UTF-8'); ?>" target="scholaraims_student_record_preview" class="dropdown-item">
+                                                 <i class="fas fa-file-csv me-2 text-success"></i>Export CSV
+                                             </a>
+                                         </li>
+                                         <?php if (!empty($can_export_student_id_card)): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item js-btn-export-id-card" data-student-id="<?php echo (int)$student['id']; ?>">
+                                                 <i class="fas fa-id-card me-2 text-primary"></i>ID Card
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
+                                          <?php if (!empty($can_access_admission_form) && in_array(($student['status'] ?? 'active'), ['pending_confirmation', 'active'], true)): ?>
+                                          <li>
+                                              <a href="<?php echo htmlspecialchars($uniformFormUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" class="dropdown-item">
+                                                  <i class="fas fa-tshirt me-2 text-primary"></i>Uniform Form
+                                              </a>
+                                          </li>
+                                          <?php endif; ?>
+                                         <?php if (!empty($can_access_admission_form) && ($student['status'] ?? 'active') === 'pending_confirmation'): ?>
+                                         <?php if ($isAdmissionReady): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item text-success js-btn-confirm-admission"
+                                                 data-student-id="<?php echo (int)$student['id']; ?>"
+                                                 data-student-name="<?php echo htmlspecialchars($student['name'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                 <i class="fas fa-check-circle me-2"></i>Confirm Admission
+                                             </button>
+                                         </li>
+                                         <?php else: ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item text-muted" disabled title="Complete required details before confirmation">
+                                                 <i class="fas fa-lock me-2"></i>Confirm Admission
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
+                                         <?php endif; ?>
+                                         <li><hr class="dropdown-divider"></li>
+                                         <?php if (!empty($can_manage_student_credentials)): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item js-btn-change-pass" data-student-id="<?php echo $student['id']; ?>" data-student-name="<?php echo htmlspecialchars($student['name'], ENT_QUOTES); ?>">
+                                                 <i class="fas fa-key me-2 text-secondary"></i>Password
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
+                                         <?php if (!empty($can_change_student_status)): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item text-danger js-btn-suspend" data-student-id="<?php echo $student['id']; ?>" data-student-status="<?php echo htmlspecialchars($student['status'] ?? 'active'); ?>" data-reason="<?php echo htmlspecialchars($student['suspension_reason'] ?? ''); ?>">
+                                                 <i class="fas fa-ban me-2"></i>Suspend
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
+                                         <?php if (!empty($can_permanently_delete_students)): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item text-danger js-btn-permanent-delete"
+                                                 data-student-id="<?php echo (int)$student['id']; ?>"
+                                                 data-student-name="<?php echo htmlspecialchars($student['name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-roll-no="<?php echo htmlspecialchars($student['roll_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                 <i class="fas fa-user-times me-2"></i>Permanently Remove
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
+                                     </ul>
+                                 </div>
                              </div>
                         </div>
                     </div>
                 </div>
             </div>
         <?php endforeach; ?>
+    </div>
     </div>
 <?php endif; ?>
 
@@ -119,12 +406,12 @@
     $pagination_end = min($students_total_pages, $students_page + 2);
 ?>
 
-<div class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 mt-4">
+<div class="students-pagination-wrap d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 mt-4">
     <div class="text-muted small">
         Showing <?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?> students
     </div>
     <?php if ($students_total_pages > 1): ?>
-        <nav aria-label="Students pagination">
+        <nav class="students-pagination-nav" aria-label="Students pagination">
             <ul class="pagination pagination-sm mb-0">
                 <li class="page-item <?php echo $students_page <= 1 ? 'disabled' : ''; ?>">
                     <button type="button" class="page-link js-student-page" data-page="<?php echo max(1, $students_page - 1); ?>">Prev</button>

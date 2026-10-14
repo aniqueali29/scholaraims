@@ -36,6 +36,37 @@
         </div>
     </div>
 
+    <!-- Public Admission QR & Portal Entry -->
+    <div class="builder-card">
+        <div class="builder-card-header">
+            <div class="d-flex align-items-center gap-2">
+                <i class="ti ti-qrcode text-primary"></i>
+                <h3 class="m-0 fw-bold fs-6 text-dark">Admission QR &amp; Portal Entry</h3>
+            </div>
+        </div>
+        <div class="builder-card-body text-center">
+            <p class="text-muted small mb-2">Applicants can scan this QR code on their mobile devices to access the registration portal directly:</p>
+            <?php if (!empty($admissionQrUri)): ?>
+                <div class="d-inline-block p-2 bg-white rounded border shadow-sm mb-2">
+                    <img src="<?= htmlspecialchars($admissionQrUri, ENT_QUOTES, 'UTF-8') ?>" alt="Admission Portal QR" style="width: 128px; height: 128px; display: block; object-fit: contain;">
+                </div>
+            <?php endif; ?>
+            <div class="small text-muted mb-3 text-break" style="font-size: 0.75rem;">
+                <code><?= htmlspecialchars($portalUrl ?? '', ENT_QUOTES, 'UTF-8') ?></code>
+            </div>
+            <div class="d-flex gap-2 justify-content-center">
+                <a href="<?= htmlspecialchars($portalUrl ?? '../registration-portal/', ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary rounded-pill px-3">
+                    <i class="ti ti-external-link me-1"></i> Open Portal
+                </a>
+                <?php if (!empty($admissionQrUri)): ?>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3" onclick="window.open('<?= htmlspecialchars($admissionQrUri, ENT_QUOTES, 'UTF-8') ?>', '_blank')">
+                        <i class="ti ti-maximize me-1"></i> View QR
+                    </button>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
     <!-- Session Control -->
     <div class="builder-card">
         <div class="builder-card-header">

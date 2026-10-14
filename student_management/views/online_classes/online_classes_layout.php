@@ -6,12 +6,14 @@
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
+require_once __DIR__ . '/../layout/page_header.php';
 ?>
 <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/page_header.css') ? filemtime(__DIR__ . '/../../assets/css/page_header.css') : time(); ?>">
 <link rel="stylesheet" href="assets/css/online_classes.css?v=<?php echo file_exists(__DIR__ . '/../../assets/css/online_classes.css') ? filemtime(__DIR__ . '/../../assets/css/online_classes.css') : time(); ?>">
 <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 
-<div class="online-classes-page-wrap">
+<div class="sa-module-page online-classes-page-wrap">
     <?php if (!empty($flash_text)): ?>
     <script nonce="<?= CSP_NONCE; ?>">
     if (typeof window.showToast === 'function') {
@@ -20,17 +22,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     </script>
     <?php endif; ?>
 
-    <!-- Page Header & Single-Row Controls Toolbar -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-        <div>
-            <h2 class="head-header d-flex align-items-center gap-3 mb-1 text-nowrap">
-                <i class="fas fa-video text-primary page-title-icon"></i>
-                Online Classes
-            </h2>
-            <p class="text-secondary mb-0">Schedule and manage virtual learning sessions</p>
-        </div>
-        <div class="online-classes-controls-row">
-            <select id="filterClass" class="pro-filter-select shadow-none" style="min-width: 140px;">
+    <?php ob_start(); ?>
+    <div class="online-classes-controls-row">
+            <select id="filterClass" class="pro-filter-select shadow-none" style="width: 140px; min-width: 140px;">
                 <option value="">All Classes</option>
                 <?php foreach ($classes as $c): ?>
                     <option value="<?php echo htmlspecialchars($c); ?>" <?php echo $class_filter === $c ? 'selected' : ''; ?>>
@@ -40,7 +34,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             </select>
 
             <?php if (!$is_restricted_role || count($user_tech_ids) > 1): ?>
-                <select id="filterDeptTech" class="pro-filter-select shadow-none" style="min-width: 180px;">
+                <select id="filterDeptTech" class="pro-filter-select shadow-none" style="width: 180px; min-width: 180px;">
                     <option value=""><?php echo ($is_restricted_role && count($user_tech_ids) > 1) ? 'My Technologies' : 'All Programs'; ?></option>
                     <?php foreach ($departments as $dept): 
                         if ($is_restricted_role) {
@@ -72,8 +66,16 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                 <input type="text" id="searchInput" class="form-control pro-search-input shadow-none" placeholder="Search classes...">
                 <button type="button" class="btn-search-clear" style="display:none;" aria-label="Clear search"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;pointer-events:none;"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg></button>
             </div>
-        </div>
     </div>
+    <?php
+    $onlineClassesHeaderActions = ob_get_clean();
+    renderPageHeader([
+        'icon' => 'fas fa-video',
+        'title' => 'Online Classes',
+        'subtitle' => 'Schedule and manage virtual learning sessions',
+        'actions' => $onlineClassesHeaderActions,
+    ]);
+    ?>
 
     <!-- Classes List Table Partial -->
     <?php include(__DIR__ . '/list_table.php'); ?>

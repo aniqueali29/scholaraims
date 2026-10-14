@@ -66,11 +66,11 @@
 .individual-mode-select {
     border-radius: 50px !important;
     background-color: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
+    border: 1px solid var(--sa-control-border) !important;
     color: #475569 !important;
-    font-size: 0.88rem !important;
+    font-size: var(--sa-text-sm) !important;
     font-weight: 500 !important;
-    height: 44px !important;
+    height: var(--sa-input-height) !important;
     padding-left: 18px !important;
     padding-right: 36px !important;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02) !important;
@@ -78,8 +78,8 @@
 }
 
 .individual-mode-select:focus {
-    border-color: #1e5ed4 !important;
-    box-shadow: 0 0 0 3px rgba(30, 94, 212, 0.12) !important;
+    border-color: var(--sa-primary) !important;
+    box-shadow: var(--sa-focus-ring) !important;
     outline: none !important;
 }
 
@@ -92,10 +92,10 @@
 .individual-mode-search-input {
     border-radius: 50px !important;
     background-color: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
+    border: 1px solid var(--sa-control-border) !important;
     color: #334155 !important;
-    font-size: 0.92rem !important;
-    height: 48px !important;
+    font-size: var(--sa-text-sm) !important;
+    height: var(--sa-input-height) !important;
     padding-left: 48px !important;
     padding-right: 20px !important;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.02) !important;
@@ -108,8 +108,8 @@
 }
 
 .individual-mode-search-input:focus {
-    border-color: #1e5ed4 !important;
-    box-shadow: 0 0 0 3px rgba(30, 94, 212, 0.12) !important;
+    border-color: var(--sa-primary) !important;
+    box-shadow: var(--sa-focus-ring) !important;
     outline: none !important;
 }
 
@@ -127,8 +127,8 @@
 /* ── Single-Row Responsive Filter & Header Toolbar ───────────── */
 .attendance-filter-bar {
     background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
+    border: 1px solid var(--sa-card-border);
+    border-radius: var(--sa-card-radius);
     padding: 12px 18px;
     margin-bottom: 18px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
@@ -150,9 +150,9 @@
 
 .attendance-filter-select {
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: var(--sa-text-sm);
     font-weight: 600;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--sa-control-border);
     border-radius: 50px;
     color: #334155;
     background: #f8fafc;
@@ -163,15 +163,15 @@
 }
 
 .attendance-filter-select:focus {
-    border-color: #1e5ed4;
+    border-color: var(--sa-primary);
     background: #ffffff;
-    box-shadow: 0 0 0 3px rgba(30, 94, 212, 0.1);
+    box-shadow: var(--sa-focus-ring);
 }
 
 /* ── Individual Mode Search Input ────────────────────────────── */
 #studentSearch:focus {
-    border-color: #1e5ed4 !important;
-    box-shadow: 0 0 0 3px rgba(30, 94, 212, 0.12) !important;
+    border-color: var(--sa-primary) !important;
+    box-shadow: var(--sa-focus-ring) !important;
     outline: none !important;
 }
 
@@ -598,6 +598,147 @@
     .container {
         padding-bottom: 90px !important;
     }
+
+/* ── Auto-Subject Suggest Toggle ─────────────────────────────── */
+.suggest-toggle-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: linear-gradient(135deg, #f0f4ff, #e8f5e9);
+    border: 1px solid rgba(99,102,241,0.18);
+    border-radius: 50px;
+    cursor: pointer;
+    transition: box-shadow 0.2s, transform 0.2s;
+    user-select: none;
+}
+
+.suggest-toggle-wrap:hover {
+    box-shadow: 0 4px 14px rgba(99,102,241,0.15);
+    transform: translateY(-1px);
+}
+
+.suggest-toggle-switch {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    flex-shrink: 0;
+}
+
+.suggest-toggle-switch input { display: none; }
+
+.suggest-toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: #cbd5e0;
+    border-radius: 22px;
+    transition: background 0.25s;
+}
+
+.suggest-toggle-slider::before {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 16px;
+    height: 16px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.25s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+.suggest-toggle-switch input:checked + .suggest-toggle-slider { background: #6366f1; }
+.suggest-toggle-switch input:checked + .suggest-toggle-slider::before { transform: translateX(18px); }
+
+/* ── Smart QR Session & Projective View ──────────────────────── */
+.qr-container {
+    transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
+}
+
+.qr-container:hover {
+    transform: scale(1.02);
+    box-shadow: 0 15px 30px rgba(0,0,0,0.1) !important;
+}
+
+.qr-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(79, 70, 229, 0.4);
+    opacity: 0;
+    transition: opacity 0.3s;
+    border-radius: 20px;
+}
+
+.qr-container:hover .qr-overlay {
+    opacity: 1;
+}
+
+#fullscreenQRModal .modal-dialog {
+    margin: 1.75rem auto;
+}
+
+#fullscreenQRModal .modal-content {
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(0,0,0,0.05);
+    border-radius: 30px;
+    box-shadow: 0 25px 50px rgba(0,0,0,0.25);
+}
+
+.full-qr-wrapper {
+    background: white;
+    padding: 20px;
+    border-radius: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.08);
+    border: 1px solid #f1f5f9;
+    max-width: 100%;
+    max-height: 65vh;
+    aspect-ratio: 1/1;
+    overflow: hidden;
+}
+
+#qrcode img, #qrcode canvas, #modalQRCanvas img, #modalQRCanvas canvas {
+    display: block;
+    margin: 0 auto;
+    image-rendering: pixelated;
+    max-width: 100%;
+    max-height: 100%;
+    width: auto !important;
+    height: auto !important;
+    object-fit: contain;
+}
+
+/* ── Mobile Responsive Adaptation ───────────────────────────── */
+.mobile-sticky-stats { display: none; }
+
+@media (max-width: 991px) {
+    .mobile-sticky-stats {
+        display: flex;
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 1050;
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border-top: 1px solid rgba(255,255,255,0.5);
+        padding: 14px 20px;
+        gap: 16px;
+        align-items: center;
+        box-shadow: 0 -10px 40px rgba(0,0,0,0.1);
+        border-radius: 20px 20px 0 0;
+        margin: 0;
+    }
+    
+    .container {
+        padding-bottom: 90px !important;
+    }
     
     .summary-sidebar {
         display: none;
@@ -607,4 +748,22 @@
         width: 44px;
         height: 44px;
     }
+    
+    .attendance-grid {
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 12px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .mobile-icon-btn {
+        width: 38px !important;
+        height: 38px !important;
+        padding: 0 !important;
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        border-radius: 50% !important;
+    }
+    .mobile-icon-btn i { margin: 0 !important; }
 }

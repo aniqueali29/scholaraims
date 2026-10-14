@@ -10,6 +10,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 }
 
 require_once(__DIR__ . '/security.php');
+require_once(__DIR__ . '/audit_helpers.php');
 
 class ModuleService {
     private mysqli $conn;
@@ -19,7 +20,7 @@ class ModuleService {
     }
 
     /**
-     * Get the canonical 13 core modules catalog with icons, descriptions, colors, and sub-modules
+     * Get the canonical 12 core modules catalog with icons, descriptions, colors, and sub-modules
      */
     public static function getModuleCatalog(): array {
         return [
@@ -27,86 +28,101 @@ class ModuleService {
                 'name'  => 'Student Management',
                 'desc'  => 'Core module for managing student profiles, admissions, and records.',
                 'icon'  => 'ti ti-users',
-                'color' => '#4f46e5'
+                'color' => '#4f46e5',
+                'locked' => true,
+                'items' => ['Student Profiles', 'Enrollment Records', 'Class/Section Assignment', 'Student Portal Access']
             ],
             'attendance' => [
                 'name'  => 'Attendance System',
                 'desc'  => 'Track subject-wise and daily card-scanning attendance.',
                 'icon'  => 'ti ti-calendar-time',
-                'color' => '#0ea5e9'
+                'color' => '#0ea5e9',
+                'items' => ['Subject Attendance', 'Attendance Records', 'Card Scan Kiosk', 'Daily Scan Records']
             ],
             'performance' => [
                 'name'  => 'Performance Analytics',
                 'desc'  => 'Generate reports and analyze student academic progress.',
                 'icon'  => 'ti ti-chart-bar',
-                'color' => '#10b981'
+                'color' => '#10b981',
+                'items' => ['Performance Dashboard', 'Progress Analytics', 'Subject Ranking']
             ],
             'finance' => [
                 'name'        => 'Finance & Fees',
                 'desc'        => 'Manage fee structures, payments, and financial records.',
                 'icon'        => 'ti ti-cash',
                 'color'       => '#f59e0b',
-                'sub_modules' => ['fee_invoices']
+                'sub_modules' => ['fee_invoices'],
+                'items'       => ['Fee Structures', 'Fee Invoices', 'Fee Reports', 'Payroll & EOBI', 'Accounting Daybook']
             ],
             'academics' => [
                 'name'        => 'Academics Suite',
                 'desc'        => 'Includes Homework, Quizzes, and Online Classes management.',
                 'icon'        => 'ti ti-book-2',
                 'color'       => '#8b5cf6',
-                'sub_modules' => ['homework', 'quizzes', 'online_classes']
+                'sub_modules' => ['homework', 'quizzes', 'online_classes'],
+                'items'       => ['Assessment Setup', 'Homework', 'Online Classes', 'Quizzes']
             ],
             'registration' => [
-                'name'        => 'Online Registration',
-                'desc'        => 'Form builder for admissions and registration record tracking.',
+                'name'        => 'Online Admissions',
+                'desc'        => 'Online admission form builder and applicant record tracking.',
                 'icon'        => 'ti ti-user-plus',
                 'color'       => '#ec4899',
-                'sub_modules' => ['registration_form', 'registration_records']
+                'sub_modules' => ['registration_form', 'registration_records'],
+                'items'       => ['Admission Form Builder', 'Admission Records', 'Public Applicant Portal']
             ],
             'admit_cards' => [
                 'name'        => 'Admit Card Designer',
-                'desc'        => 'Customize and generate provisional admit cards for registrations.',
+                'desc'        => 'Customize and generate examination admit cards, roll slips, and candidate verification.',
                 'icon'        => 'ti ti-id-badge',
                 'color'       => '#14b8a6',
-                'sub_modules' => ['admit_card_builder']
+                'sub_modules' => ['admit_card_builder'],
+                'items'       => ['Admit Card Builder', 'Printable Admit Cards', 'Roll Slip Verification']
+            ],
+            'exam_results' => [
+                'name'        => 'Exam & Sessional Marks',
+                'desc'        => 'Continuous sessional assessment, board exam marks compilation, grace rules, and gazette management.',
+                'icon'        => 'ti ti-report-analytics',
+                'color'       => '#0ea5e9',
+                'items'       => ['Sessional Marks Entry', 'Board Exam Marks', '20/80 Weighted Compilation', 'Grace Marks Engine', 'Result Gazette']
             ],
             'id_cards' => [
                 'name'        => 'Student ID Cards',
                 'desc'        => 'Professional ID card builder with custom layout and theme options.',
                 'icon'        => 'ti ti-id-badge-2',
                 'color'       => '#6366f1',
-                'sub_modules' => ['id_card_builder']
+                'sub_modules' => ['id_card_builder'],
+                'items'       => ['ID Card Designer', 'Batch ID Card Printing']
             ],
             'qr_generator' => [
                 'name'  => 'Bulk QR Generator',
                 'desc'  => 'Generate and print high-quality QR codes for students in bulk.',
                 'icon'  => 'ti ti-qrcode',
-                'color' => '#f59e0b'
+                'color' => '#f59e0b',
+                'items' => ['Bulk QR Code Generator', 'Printable QR Sheets']
             ],
             'announcements' => [
-                'name'  => 'Announcements',
-                'desc'  => 'Broadcast school news and updates to students and staff.',
-                'icon'  => 'ti ti-speakerphone',
-                'color' => '#f43f5e'
+                'name'        => 'Communications',
+                'desc'        => 'Manage announcements, email, SMS, and communication logs.',
+                'icon'        => 'ti ti-speakerphone',
+                'color'       => '#f43f5e',
+                'sub_modules' => ['communication_logs', 'email_center', 'sms_monitoring'],
+                'items'       => ['Announcements', 'Communication Logs', 'Email Center', 'SMS Monitor']
             ],
             'core_setup' => [
                 'name'        => 'Core School Setup',
                 'desc'        => 'Manage Departments, Classes, Sections, and Subjects configuration.',
                 'icon'        => 'ti ti-settings',
                 'color'       => '#64748b',
-                'sub_modules' => ['departments', 'manage_classes', 'subjects']
-            ],
-            'timetable' => [
-                'name'  => 'Scheduling & Timetable',
-                'desc'  => 'Automate and manage school timetables and subject slots.',
-                'icon'  => 'ti ti-calendar',
-                'color' => '#6366f1'
+                'sub_modules' => ['departments', 'manage_classes', 'subjects', 'timetable'],
+                'items'       => ['Departments', 'Classes & Sections', 'Subjects', 'Timetable']
             ],
             'library' => [
                 'name'        => 'Library Management',
                 'desc'        => 'Manage book catalogs, shelf locations, and track loans/fines for students & staff.',
                 'icon'        => 'ti ti-books',
                 'color'       => '#10b981',
-                'sub_modules' => ['library_books', 'library_transactions', 'student_library', 'staff_library']
+                'sub_modules' => ['library_books', 'library_transactions', 'student_library', 'staff_library'],
+                'items'       => ['Library Analytics', 'Book Inventory', 'Book Transactions', 'Student Library', 'Staff Library']
             ]
         ];
     }
@@ -117,16 +133,23 @@ class ModuleService {
     public static function getParentModuleMap(): array {
         return [
             'fee_invoices'         => 'finance',
+            'payroll'              => 'finance',
             'homework'             => 'academics',
             'quizzes'              => 'academics',
             'online_classes'       => 'academics',
+            'grading'              => 'academics',
             'registration_form'    => 'registration',
             'registration_records' => 'registration',
             'admit_card_builder'   => 'admit_cards',
             'id_card_builder'      => 'id_cards',
+            'promotion_management' => 'students',
             'departments'          => 'core_setup',
             'manage_classes'       => 'core_setup',
             'subjects'             => 'core_setup',
+            'timetable'            => 'core_setup',
+            'communication_logs'   => 'announcements',
+            'email_center'         => 'announcements',
+            'sms_monitoring'       => 'announcements',
             'library_books'        => 'library',
             'library_transactions' => 'library',
             'student_library'      => 'library',
@@ -144,7 +167,8 @@ class ModuleService {
             'homework', 'quizzes', 'online_classes', 'registration_form', 
             'registration_records', 'admit_card_builder', 'id_card_builder', 'departments', 
             'manage_classes', 'subjects', 'sms_pro', 'staff_management', 
-            'module_management', 'audit_logs', 'institution_profile', 'email_center', 'fee_invoices',
+            'module_management', 'audit_logs', 'institution_profile', 'communication_logs',
+            'email_center', 'sms_monitoring', 'fee_invoices',
             'library', 'library_books', 'library_transactions', 'student_library', 'staff_library'
         ];
     }
@@ -153,7 +177,12 @@ class ModuleService {
      * Parse and return enabled modules array from institution record
      */
     public static function getEnabledModules(array $institution): array {
-        $enabled = explode(',', $institution['enabled_modules'] ?? '');
+        $configured = trim((string)($institution['enabled_modules'] ?? ''));
+        if ($configured === '') {
+            return array_keys(self::getModuleCatalog());
+        }
+
+        $enabled = explode(',', $configured);
         return array_values(array_filter(array_map('trim', $enabled)));
     }
 
@@ -175,6 +204,17 @@ class ModuleService {
                 if (!in_array($parent, $validated, true)) {
                     $validated[] = $parent;
                 }
+            }
+        }
+
+        if (in_array('sms_pro', $validated, true)) {
+            $stmt = $this->conn->prepare("SELECT has_pro_sms_addon FROM institutions WHERE id = ? LIMIT 1");
+            $stmt->bind_param("i", $institutionId);
+            $stmt->execute();
+            $hasSmsEntitlement = !empty($stmt->get_result()->fetch_assoc()['has_pro_sms_addon']);
+            $stmt->close();
+            if (!$hasSmsEntitlement) {
+                $validated = array_values(array_diff($validated, ['sms_pro']));
             }
         }
 
@@ -227,22 +267,39 @@ class ModuleService {
             return ['success' => false, 'message' => 'Invalid addon specified.'];
         }
 
+        $stmt = $this->conn->prepare("SELECT enabled_modules FROM institutions WHERE id = ? LIMIT 1");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Could not read the add-on state.'];
+        }
+        $stmt->bind_param("i", $institutionId);
+        $stmt->execute();
+        $institution = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$institution) {
+            return ['success' => false, 'message' => 'Institution not found.'];
+        }
+
+        $enabled = array_values(array_diff(self::getEnabledModules($institution), ['sms_pro']));
+        $enabledModules = implode(',', $enabled);
+
+        $stmt = $this->conn->prepare("UPDATE institutions SET has_pro_sms_addon = 0, enabled_modules = ? WHERE id = ?");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Could not prepare add-on removal.'];
+        }
+        $stmt->bind_param("si", $enabledModules, $institutionId);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return ['success' => false, 'message' => 'Could not remove the add-on.'];
+        }
+        $stmt->close();
+
         $addonPath = realpath(__DIR__ . '/../student_management/addons/sms_pro');
         if ($addonPath && is_dir($addonPath)) {
             self::recursiveRemoveDir($addonPath);
         }
 
-        $stmt = $this->conn->prepare("UPDATE institutions SET has_pro_sms_addon = 0 WHERE id = ?");
-        if ($stmt) {
-            $stmt->bind_param("i", $institutionId);
-            if ($stmt->execute()) {
-                if (isset($_SESSION['institution_cache'])) {
-                    unset($_SESSION['institution_cache']);
-                }
-                logAdminAction($this->conn, $institutionId, $userEmail, "ADDON_REMOVE", "Permanently removed Pro SMS Addon and reset institutional flags.");
-            }
-            $stmt->close();
-        }
+        unset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']);
+        logAdminAction($this->conn, $institutionId, $userEmail, "ADDON_REMOVE", "Removed Pro SMS Addon entitlement and activation state.");
 
         return ['success' => true, 'message' => 'Addon removed and flag reset successfully.'];
     }
@@ -320,6 +377,7 @@ class ModuleService {
             self::recursiveRemoveDir($extractTemp);
             return ['success' => false, 'message' => 'Failed to extract addon package.', 'code' => 500];
         }
+
         $zip->close();
 
         // Digital Signature Verification
@@ -340,6 +398,11 @@ class ModuleService {
         $instId = $manifest['institution_id'] ?? 0;
         $providedSig = $manifest['signature'] ?? '';
 
+        if ($moduleName !== 'sms_pro') {
+            self::recursiveRemoveDir($extractTemp);
+            return ['success' => false, 'message' => 'Unsupported add-on package.', 'code' => 400];
+        }
+
         $addonSigningSecret = getenv('ADDON_SIGNING_SECRET') ?: ($_ENV['ADDON_SIGNING_SECRET'] ?? '');
         if ($addonSigningSecret === '' || strlen($addonSigningSecret) < 32) {
             self::recursiveRemoveDir($extractTemp);
@@ -357,38 +420,43 @@ class ModuleService {
             return ['success' => false, 'message' => 'Invalid or Unauthorized Addon Package.', 'code' => 403];
         }
 
-        $isSmsPro = ($moduleName === 'sms_pro');
-
-        // Malware sanitization
-        self::sanitizeAddonDirectory($extractTemp);
-
-        // Copy sanitized files
-        self::recursiveCopy($extractTemp, $addonsDir . DIRECTORY_SEPARATOR);
+        $entries = array_values(array_diff(scandir($extractTemp) ?: [], ['.', '..', 'scholaraims_addon.json']));
+        if ($entries !== []) {
+            self::recursiveRemoveDir($extractTemp);
+            return ['success' => false, 'message' => 'SMS entitlement packages may only contain the signed manifest.', 'code' => 400];
+        }
         self::recursiveRemoveDir($extractTemp);
 
-        // Database Activation & Logging
-        if ($isSmsPro) {
-            try {
-                $stmt = $this->conn->prepare("UPDATE institutions SET has_pro_sms_addon = 1 WHERE id = ?");
-                if ($stmt) {
-                    $stmt->bind_param("i", $institutionId);
-                    $stmt->execute();
-                    $stmt->close();
-                }
-            } catch (Throwable $e) {
-                error_log("Addon DB activation error: " . $e->getMessage());
-            }
-
-            if (isset($_SESSION['institution_cache'])) {
-                unset($_SESSION['institution_cache']);
-            }
-
-            logAdminAction($this->conn, $institutionId, $userEmail, "ADDON_INSTALL", "Installed and activated Pro SMS Addon (Official Signature Verified)");
-
-            return ['success' => true, 'message' => 'Addon Verified & Activated! (Official Digital Signature confirmed)', 'code' => 200];
+        $stmt = $this->conn->prepare("SELECT enabled_modules FROM institutions WHERE id = ? LIMIT 1");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Could not read the module state.', 'code' => 500];
+        }
+        $stmt->bind_param("i", $institutionId);
+        $stmt->execute();
+        $institution = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$institution) {
+            return ['success' => false, 'message' => 'Institution not found.', 'code' => 404];
         }
 
-        return ['success' => true, 'message' => 'Addon structure verified and extracted.', 'code' => 200];
+        $enabled = self::getEnabledModules($institution);
+        $enabled[] = 'sms_pro';
+        $enabledModules = implode(',', array_unique($enabled));
+        $stmt = $this->conn->prepare("UPDATE institutions SET has_pro_sms_addon = 1, enabled_modules = ? WHERE id = ?");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Could not prepare add-on activation.', 'code' => 500];
+        }
+        $stmt->bind_param("si", $enabledModules, $institutionId);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return ['success' => false, 'message' => 'Could not activate the add-on.', 'code' => 500];
+        }
+        $stmt->close();
+
+        unset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']);
+        logAdminAction($this->conn, $institutionId, $userEmail, "ADDON_INSTALL", "Verified and activated Pro SMS Addon entitlement.");
+
+        return ['success' => true, 'message' => 'Pro SMS Gateway Addon verified and activated.', 'code' => 200];
     }
 
     /**

@@ -18,20 +18,7 @@
         if (typeof window.getAjaxTargetUrl === 'function') {
             return window.getAjaxTargetUrl(endpoint);
         }
-        if (typeof getAjaxTargetUrl === 'function') {
-            return getAjaxTargetUrl(endpoint);
-        }
-        let pathname = window.location.pathname;
-        let base = '/scholaraims';
-        let smIdx = pathname.indexOf('/student_management');
-        if (smIdx !== -1) {
-            base = pathname.substring(0, smIdx);
-        } else {
-            let pParts = pathname.split('/').filter(Boolean);
-            if (pParts.length > 0) base = '/' + pParts[0];
-        }
-        if (base === '/' || !base) base = '';
-        return base + '/student_management/' + (endpoint || '').replace(/^\/+/, '');
+        return endpoint;
     }
 
     function escapeHtml(value) {
@@ -43,11 +30,19 @@
             .replace(/'/g, '&#039;');
     }
 
+    function formatDateYMD(d) {
+        if (!d || !(d instanceof Date) || isNaN(d.getTime())) return '';
+        const year = d.getFullYear();
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
     var trendChart = null;
     var allStudentsData = [];
     var perfCurrentPage = 1;
     var perfPageSize = 10;
-    var debounceTimeout = null;
+    var activeGradeFilter = null;
 
     window.updateFiltersDynamic = function() {
         const sessEl = document.getElementById('filter-session');
@@ -88,6 +83,14 @@
                 if (startEl && !startEl.value && res.dates) startEl.value = res.dates.start;
                 if (endEl && !endEl.value && res.dates) endEl.value = res.dates.end;
 
+                if (res.dates && sessEl && sessEl.options && sessEl.selectedIndex >= 0) {
+                    const selOpt = sessEl.options[sessEl.selectedIndex];
+                    if (selOpt && (!selOpt.getAttribute('data-start') || !selOpt.getAttribute('data-end'))) {
+                        selOpt.setAttribute('data-start', res.dates.start || '');
+                        selOpt.setAttribute('data-end', res.dates.end || '');
+                    }
+                }
+
                 if (class_el && res.classes) {
                     let html = '<option value="">All Classes</option>';
                     res.classes.forEach(c => {
@@ -126,6 +129,7 @@
                     stu_el.innerHTML = html;
                 }
                 
+                updateFilterSummaryUI();
                 loadPerformanceHistory();
             }
         })
@@ -179,12 +183,18 @@
             if (res.success) {
                 renderStats(res.stats || {});
                 renderCategoryBreakdown(res.stats.category_breakdown || []);
+                renderGradeDistribution(res.stats.grade_distribution || [], res.stats || {});
                 allStudentsData = res.students || [];
                 perfCurrentPage = 1;
+                activeGradeFilter = null;
+                updateGradeFilterUI();
                 renderPerformanceView();
                 renderCharts(res.stats || {});
             } else {
                 allStudentsData = [];
+                renderGradeDistribution([], {});
+                activeGradeFilter = null;
+                updateGradeFilterUI();
                 renderPerformanceView();
                 if (body) body.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-danger">${escapeHtml(res.message || 'Error loading data')}</td></tr>`;
             }
@@ -272,7 +282,7 @@
                         <span class="perf-breakdown-meta fw-bold">${fmtPct(avg)}</span>
                     </div>
                     <div class="perf-progress-track">
-                        <div class="perf-progress-fill" style="width: ${avg}%;"></div>
+                        <div class="perf-progress-fill" data-progress="${avg}"></div>
                     </div>
                 </div>
             `;
@@ -280,14 +290,107 @@
         
         container.insertAdjacentHTML('beforeend', html);
         
-        // Trigger animations
-        setTimeout(() => {
-            container.querySelectorAll('.perf-progress-fill').forEach(el => {
-                const w = el.style.width;
-                el.style.width = '0%';
-                setTimeout(() => { el.style.width = w; }, 50);
-            });
-        }, 10);
+        // Trigger animations via safe DOM manipulation
+        container.querySelectorAll('.perf-progress-fill').forEach(el => {
+            const pct = Math.min(100, Math.max(0, parseFloat(el.getAttribute('data-progress')) || 0));
+            el.style.width = '0%';
+            setTimeout(() => { el.style.width = pct + '%'; }, 50);
+        });
+    }
+
+    function renderGradeDistribution(gradeDist, stats) {
+        const barContainer = document.getElementById('gradeSegmentedBar');
+        const emptyState = document.getElementById('gradeDistEmptyState');
+        const gridContainer = document.getElementById('gradePillGrid');
+        const assessedCountEl = document.getElementById('gradeDistAssessedCount');
+        const totalCountEl = document.getElementById('gradeDistTotalCount');
+
+        const assessedCount = (stats && stats.assessed_count !== undefined) ? stats.assessed_count : 0;
+        const totalCount = (stats && stats.total_enrolled !== undefined) ? stats.total_enrolled : 0;
+
+        if (assessedCountEl) assessedCountEl.textContent = assessedCount;
+        if (totalCountEl) totalCountEl.textContent = totalCount;
+
+        if (!gridContainer) return;
+
+        const defaultBands = [
+            { grade: 'A+', label: '90% - 100%', count: 0, percentage: 0 },
+            { grade: 'A',  label: '80% - 89.9%', count: 0, percentage: 0 },
+            { grade: 'B',  label: '70% - 79.9%', count: 0, percentage: 0 },
+            { grade: 'C',  label: '60% - 69.9%', count: 0, percentage: 0 },
+            { grade: 'D',  label: '50% - 59.9%', count: 0, percentage: 0 },
+            { grade: 'F',  label: '< 50%',       count: 0, percentage: 0 }
+        ];
+
+        const bands = (Array.isArray(gradeDist) && gradeDist.length > 0) ? gradeDist : defaultBands;
+
+        // 1. Render Segmented Bar
+        if (barContainer) {
+            if (assessedCount === 0) {
+                barContainer.innerHTML = '';
+                barContainer.classList.add('d-none');
+                if (emptyState) emptyState.classList.remove('d-none');
+            } else {
+                if (emptyState) emptyState.classList.add('d-none');
+                barContainer.classList.remove('d-none');
+                barContainer.innerHTML = '';
+
+                bands.forEach(b => {
+                    if (b.count > 0) {
+                        const gradeClassKey = String(b.grade).toLowerCase().replace('+', '-plus');
+                        const isActive = activeGradeFilter === b.grade;
+                        const pct = b.percentage || 0;
+                        const safeGrade = String(b.grade);
+                        const safeLabel = String(b.label || '');
+
+                        const seg = document.createElement('div');
+                        seg.className = `perf-grade-segment perf-grade-seg-${gradeClassKey}${isActive ? ' active' : ''}`;
+                        seg.setAttribute('data-grade', safeGrade);
+                        seg.setAttribute('title', `${safeGrade} (${safeLabel}): ${b.count} student${b.count === 1 ? '' : 's'} (${pct}%)`);
+                        seg.style.width = pct + '%';
+                        barContainer.appendChild(seg);
+                    }
+                });
+            }
+        }
+
+        // 2. Render Cards Grid
+        let gridHtml = '';
+        bands.forEach(b => {
+            const gradeClassKey = String(b.grade).toLowerCase().replace('+', '-plus');
+            const isActive = activeGradeFilter === b.grade;
+            const safeGrade = escapeHtml(b.grade);
+            const safeLabel = escapeHtml(b.label);
+            const pct = b.percentage !== undefined ? b.percentage : 0;
+            gridHtml += `
+                <div class="perf-grade-card ${isActive ? 'active' : ''}" data-grade="${safeGrade}" role="button" tabindex="0" title="Filter by Grade ${safeGrade}">
+                    <span class="perf-grade-badge perf-grade-badge-${gradeClassKey}">${safeGrade}</span>
+                    <span class="perf-grade-count">${b.count || 0}</span>
+                    <span class="perf-grade-pct">${pct}%</span>
+                    <span class="perf-grade-range">${safeLabel}</span>
+                </div>
+            `;
+        });
+        gridContainer.innerHTML = gridHtml;
+
+        updateGradeFilterUI();
+    }
+
+    function updateGradeFilterUI() {
+        const btnClear = document.getElementById('btnClearGradeFilter');
+        if (btnClear) {
+            btnClear.classList.toggle('d-none', !activeGradeFilter);
+        }
+
+        document.querySelectorAll('.perf-grade-card').forEach(el => {
+            const g = el.getAttribute('data-grade');
+            el.classList.toggle('active', !!activeGradeFilter && g === activeGradeFilter);
+        });
+
+        document.querySelectorAll('.perf-grade-segment').forEach(el => {
+            const g = el.getAttribute('data-grade');
+            el.classList.toggle('active', !!activeGradeFilter && g === activeGradeFilter);
+        });
     }
 
     function ensureChartJsLoaded() {
@@ -406,8 +509,12 @@
 
     function getFilteredStudents() {
         const query = (document.getElementById('rosterSearch')?.value || '').toLowerCase().trim();
-        if (!query) return allStudentsData;
-        return allStudentsData.filter(s => {
+        let filtered = allStudentsData;
+        if (activeGradeFilter) {
+            filtered = filtered.filter(s => s.grade === activeGradeFilter);
+        }
+        if (!query) return filtered;
+        return filtered.filter(s => {
             const name = (s.name || '').toLowerCase();
             const roll = (s.roll_no || '').toLowerCase();
             const cls = (s.class_name || '').toLowerCase();
@@ -425,6 +532,37 @@
         const pagedData = filtered.slice(offset, offset + perfPageSize);
 
         renderPerformanceTable(pagedData, totalRecords);
+        renderPerformancePager(totalRecords, totalPages);
+    }
+
+    function renderPerformancePager(totalRecords, totalPages) {
+        const pager = document.getElementById('performancePager');
+        const summary = document.getElementById('performancePageSummary');
+        const numbers = document.getElementById('performancePageNumbers');
+        const prev = document.getElementById('performancePrevPage');
+        const next = document.getElementById('performanceNextPage');
+        if (!pager || !summary || !numbers || !prev || !next) return;
+
+        if (totalRecords <= perfPageSize) {
+            pager.classList.add('d-none');
+            return;
+        }
+
+        const start = ((perfCurrentPage - 1) * perfPageSize) + 1;
+        const end = Math.min(totalRecords, perfCurrentPage * perfPageSize);
+        pager.classList.remove('d-none');
+        summary.textContent = `Showing ${start}-${end} of ${totalRecords} students`;
+        prev.disabled = perfCurrentPage <= 1;
+        next.disabled = perfCurrentPage >= totalPages;
+
+        const pages = [];
+        const first = Math.max(1, perfCurrentPage - 2);
+        const last = Math.min(totalPages, first + 4);
+        for (let i = Math.max(1, last - 4); i <= last; i++) pages.push(i);
+
+        numbers.innerHTML = pages.map(page => `
+            <button type="button" class="perf-page-number${page === perfCurrentPage ? ' active' : ''}" data-page="${page}" aria-label="Page ${page}">${page}</button>
+        `).join('');
     }
 
     function renderPerformanceTable(data, totalCount) {
@@ -437,7 +575,7 @@
                         <div class="d-flex flex-column align-items-center justify-content-center py-4">
                             <i class="fas fa-user-slash text-muted mb-3 fs-1"></i>
                             <h6 class="fw-bold text-secondary mb-1">${totalCount === 0 ? 'No Data Available' : 'No matches found'}</h6>
-                            <p class="text-muted small mb-0">${totalCount === 0 ? 'Adjust filters to see results.' : 'Try a different search term.'}</p>
+                            <p class="text-muted small mb-0">${totalCount === 0 ? 'Adjust filters to see results.' : 'Try a different search term or clear the grade filter.'}</p>
                         </div>
                     </td>
                 </tr>
@@ -454,12 +592,15 @@
 
             const avg = s.academic_average !== null ? s.academic_average : null;
             let avgDisplay = fmtPct(avg);
-            let avgColor = 'var(--perf-text-muted)';
+            let avgClass = 'perf-avg-muted';
             if (avg !== null) {
-                if (avg >= 80) avgColor = 'var(--perf-success)';
-                else if (avg >= 50) avgColor = 'var(--perf-primary)';
-                else avgColor = 'var(--perf-danger)';
+                if (avg >= 80) avgClass = 'perf-avg-high';
+                else if (avg >= 50) avgClass = 'perf-avg-mid';
+                else avgClass = 'perf-avg-low';
             }
+
+            const gradeBand = s.grade && s.grade !== '-' ? s.grade : '';
+            const gradePillHtml = gradeBand ? `<span class="perf-grade-pill perf-grade-badge-${escapeHtml(String(gradeBand).toLowerCase().replace('+', '-plus'))} ms-1" title="Grade ${escapeHtml(gradeBand)}">${escapeHtml(gradeBand)}</span>` : '';
 
             const riskStatus = s.risk_status || 'Insufficient Data';
             let riskBadgeClass = 'perf-badge-muted';
@@ -469,12 +610,12 @@
             const covDisplay = fmtPct(s.assessment_coverage);
 
             html += `
-                <tr>
-                    <td class="perf-student-cell" data-label="Student">
+                <tr class="perf-student-row">
+                    <td class="perf-student-cell perf-student-clickable" data-student-id="${s.id}" data-student-token="${encodeURIComponent(s.student_token || '')}" data-label="Student" title="Click for Quick Snapshot">
                         <div class="d-flex align-items-center gap-3">
                             <div class="perf-avatar">${safeName.charAt(0)}</div>
                             <div>
-                                <div class="fw-bold text-dark">${safeName}</div>
+                                <div class="fw-bold text-dark perf-student-name">${safeName}</div>
                                 <div class="small text-muted">Roll: ${safeRoll}</div>
                             </div>
                         </div>
@@ -482,8 +623,11 @@
                     <td data-label="Class">
                         <span class="badge bg-light text-dark border">${safeClass} (${safeSection})</span>
                     </td>
-                    <td data-label="Average" class="fw-bold" style="color: ${avgColor};">
-                        ${avgDisplay}
+                    <td data-label="Average" class="fw-bold ${avgClass}">
+                        <div class="d-inline-flex align-items-center">
+                            <span>${avgDisplay}</span>
+                            ${gradePillHtml}
+                        </div>
                     </td>
                     <td data-label="Coverage" class="text-muted fw-bold">
                         ${covDisplay}
@@ -495,6 +639,9 @@
                         </span>
                     </td>
                     <td class="text-end" data-label="Actions">
+                        <button type="button" class="btn btn-sm btn-outline-info rounded-circle me-1 btn-quick-preview" data-student-id="${s.id}" data-student-token="${encodeURIComponent(s.student_token || '')}" title="Quick Snapshot">
+                            <i class="fas fa-eye"></i>
+                        </button>
                         <button type="button" data-module="student_performance_view.php?student_token=${encodeURIComponent(s.student_token || '')}&from=performance.php" class="btn btn-sm btn-outline-primary rounded-circle view-report-btn js-btn-load-module" title="View Student Report">
                             <i class="fas fa-arrow-right"></i>
                         </button>
@@ -508,8 +655,8 @@
     window.exportPerformance = function(format) {
         const form = document.createElement('form');
         form.method = 'POST';
-        form.action = resolveAjaxUrl('performance_export.php');
-        form.target = '_blank';
+        form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
+        form.target = 'scholaraims_performance_preview';
 
         const addInput = (name, value) => {
             const input = document.createElement('input');
@@ -524,7 +671,8 @@
             return el ? el.value : '';
         };
 
-        addInput('format', format);
+        addInput('source', 'performance');
+        addInput('doc_type', format);
         addInput('csrf_token', getCsrfToken());
         addInput('session_id', getVal('filter-session') || -1);
         addInput('start_date', getVal('filter-date-start'));
@@ -540,38 +688,43 @@
         
         if (typeof showToast === 'function') {
             const msg = format === 'pdf' 
-                ? 'Report generated! Check the new tab to print.' 
-                : 'Success! Your CSV export is ready.';
+                ? 'Opening PDF document preview in new tab...'
+                : 'Opening CSV preview in new tab...';
             showToast(msg, 'success');
         }
     };
 
-    $(document).on('click', '#btnExportPdf', function(e) { e.preventDefault(); exportPerformance('pdf'); });
-    $(document).on('click', '#btnExportCsv', function(e) { e.preventDefault(); exportPerformance('csv'); });
+    $(document).off('.performanceModule');
 
-    $(document).on('change', '#filter-session, #filter-technology, #filter-class, #filter-section', function() {
+    $(document).on('click.performanceModule', '#btnExportPdf', function(e) { e.preventDefault(); exportPerformance('pdf'); });
+    $(document).on('click.performanceModule', '#btnExportCsv', function(e) { e.preventDefault(); exportPerformance('csv'); });
+
+    $(document).on('change.performanceModule', '#filter-session, #filter-technology, #filter-class, #filter-section', function() {
+        $('.perf-date-preset-btn').removeClass('active');
         updateFiltersDynamic();
+        updateFilterSummaryUI();
     });
     
-    $(document).on('change', '#filter-exam-type', function() {
+    $(document).on('change.performanceModule', '#filter-exam-type', function() {
         loadPerformanceHistory(); // Exam type doesn't need to cascade other filters
+        updateFilterSummaryUI();
     });
 
-    $(document).on('click', '#btnApplyPerfFilters', function() {
+    $(document).on('click.performanceModule', '#btnApplyPerfFilters', function() {
         loadPerformanceHistory();
-        const offcanvas = document.getElementById('performanceFiltersOffcanvas');
+        const offcanvas = document.getElementById('filterSidebar') || document.getElementById('performanceFiltersOffcanvas');
         if (offcanvas && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
             const bsOffcanvas = bootstrap.Offcanvas.getInstance(offcanvas);
             if (bsOffcanvas) bsOffcanvas.hide();
         }
     });
 
-    $(document).on('submit', '#performanceFilterForm', function(e) {
+    $(document).on('submit.performanceModule', '#performanceFilterForm', function(e) {
         e.preventDefault();
         loadPerformanceHistory();
     });
 
-    $(document).on('click', '#btnResetPerfFilters', function(e) {
+    $(document).on('click.performanceModule', '#btnResetPerfFilters', function(e) {
         e.preventDefault();
         const startEl = document.getElementById('filter-date-start');
         const endEl = document.getElementById('filter-date-end');
@@ -583,25 +736,848 @@
         if (startEl) startEl.value = startEl.defaultValue || '';
         if (endEl) endEl.value = endEl.defaultValue || '';
         if (document.getElementById('rosterSearch')) document.getElementById('rosterSearch').value = '';
+        $('.perf-date-preset-btn').removeClass('active');
+        activeGradeFilter = null;
+        updateGradeFilterUI();
         updateFiltersDynamic();
+        initDatePresets();
+        updateFilterSummaryUI();
     });
 
-    $(document).on('input', '#rosterSearch', function() {
-        clearTimeout(debounceTimeout);
-        debounceTimeout = setTimeout(() => {
+    // ────────────────────────────────────────────────────────────────
+    // Date Preset Filters & Active Scope Summary (Chunk C)
+    // ────────────────────────────────────────────────────────────────
+    function updateFilterSummaryUI() {
+        const parts = [];
+
+        // 1. Session
+        const sessEl = document.getElementById('filter-session');
+        if (sessEl && sessEl.selectedIndex >= 0) {
+            const sVal = sessEl.value;
+            const sText = sessEl.options[sessEl.selectedIndex].text.trim();
+            if (sVal === '-1' || sText.toLowerCase().includes('all session')) {
+                parts.push('All Sessions');
+            } else {
+                parts.push(sText.toLowerCase().startsWith('session') ? sText : `Session ${sText}`);
+            }
+        }
+
+        // 2. Technology / Program
+        const techEl = document.getElementById('filter-technology');
+        if (techEl && techEl.selectedIndex >= 0 && techEl.value !== '0' && techEl.value !== '') {
+            let tText = techEl.options[techEl.selectedIndex].text.trim();
+            if (tText.includes(' - ')) {
+                const split = tText.split(' - ');
+                tText = split[split.length - 1].trim();
+            }
+            parts.push(tText);
+        }
+
+        // 3. Class & Section
+        const classEl = document.getElementById('filter-class');
+        const secEl = document.getElementById('filter-section');
+        const cVal = classEl ? classEl.value.trim() : '';
+        const secVal = secEl ? secEl.value.trim() : '';
+
+        if (cVal && secVal) {
+            parts.push(`${cVal} (${secVal})`);
+        } else if (cVal) {
+            parts.push(`Class ${cVal}`);
+        } else if (secVal) {
+            parts.push(`Section ${secVal}`);
+        }
+
+        // 4. Category
+        const typeEl = document.getElementById('filter-exam-type');
+        if (typeEl && typeEl.value.trim()) {
+            parts.push(typeEl.value.trim());
+        }
+
+        // 5. Date Preset or Custom Date Range
+        const activePresetBtn = document.querySelector('.perf-date-preset-btn.active');
+        if (activePresetBtn) {
+            parts.push(activePresetBtn.textContent.trim());
+        } else {
+            const startVal = document.getElementById('filter-date-start')?.value.trim();
+            const endVal = document.getElementById('filter-date-end')?.value.trim();
+            if (startVal && endVal) {
+                parts.push(`${startVal} to ${endVal}`);
+            } else if (startVal) {
+                parts.push(`From ${startVal}`);
+            } else if (endVal) {
+                parts.push(`Up to ${endVal}`);
+            }
+        }
+
+        const summaryText = parts.join(' • ');
+        const textEl = document.getElementById('perfFilterSummaryText');
+        const mobileTextEl = document.getElementById('perfMobileFilterSummaryText');
+        if (textEl) textEl.textContent = summaryText || 'No active filters';
+        if (mobileTextEl) mobileTextEl.textContent = summaryText || 'No active filters';
+    }
+
+    function initDatePresets() {
+        const startEl = document.getElementById('filter-date-start');
+        const endEl = document.getElementById('filter-date-end');
+        if (!startEl || !endEl) return;
+
+        const startVal = (startEl.value || '').trim();
+        const endVal = (endEl.value || '').trim();
+        if (!startVal || !endVal) return;
+
+        const sessSelect = document.getElementById('filter-session');
+        const selectedOpt = sessSelect && sessSelect.selectedIndex >= 0 ? sessSelect.options[sessSelect.selectedIndex] : null;
+        const sessionStart = (selectedOpt?.getAttribute('data-start') || sessSelect?.getAttribute('data-active-start') || '').trim();
+        const sessionEnd = (selectedOpt?.getAttribute('data-end') || sessSelect?.getAttribute('data-active-end') || '').trim();
+
+        $('.perf-date-preset-btn').removeClass('active');
+
+        // 1. Current Session
+        if (sessionStart && sessionEnd && startVal === sessionStart && endVal === sessionEnd) {
+            $('.perf-date-preset-btn[data-preset="current-session"]').addClass('active');
+            return;
+        }
+
+        // 2. This Month
+        const now = new Date();
+        const firstDay = formatDateYMD(new Date(now.getFullYear(), now.getMonth(), 1));
+        const lastDay = formatDateYMD(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+        if (startVal === firstDay && endVal === lastDay) {
+            $('.perf-date-preset-btn[data-preset="this-month"]').addClass('active');
+            return;
+        }
+
+        // 3. Last 30 Days
+        const past30 = formatDateYMD(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29));
+        const todayStr = formatDateYMD(now);
+        if (startVal === past30 && endVal === todayStr) {
+            $('.perf-date-preset-btn[data-preset="last-30"]').addClass('active');
+            return;
+        }
+    }
+
+    function applyDatePreset(preset) {
+        const startEl = document.getElementById('filter-date-start');
+        const endEl = document.getElementById('filter-date-end');
+        if (!startEl || !endEl) return;
+
+        const now = new Date();
+        const sessSelect = document.getElementById('filter-session');
+        const selectedOpt = sessSelect && sessSelect.selectedIndex >= 0 ? sessSelect.options[sessSelect.selectedIndex] : null;
+
+        let sessionStart = (selectedOpt && selectedOpt.getAttribute('data-start')) ? selectedOpt.getAttribute('data-start') : '';
+        let sessionEnd = (selectedOpt && selectedOpt.getAttribute('data-end')) ? selectedOpt.getAttribute('data-end') : '';
+
+        if (!sessionStart && sessSelect) {
+            sessionStart = sessSelect.getAttribute('data-active-start') || '';
+        }
+        if (!sessionEnd && sessSelect) {
+            sessionEnd = sessSelect.getAttribute('data-active-end') || '';
+        }
+
+        let newStart = '';
+        let newEnd = '';
+
+        switch (preset) {
+            case 'current-session':
+                if (sessionStart && sessionEnd) {
+                    newStart = sessionStart;
+                    newEnd = sessionEnd;
+                } else {
+                    newStart = `${now.getFullYear()}-01-01`;
+                    newEnd = `${now.getFullYear()}-12-31`;
+                }
+                break;
+
+            case 'last-30': {
+                const pastDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29);
+                newStart = formatDateYMD(pastDate);
+                newEnd = formatDateYMD(now);
+                break;
+            }
+
+            case 'this-month': {
+                const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
+                const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+                newStart = formatDateYMD(firstDay);
+                newEnd = formatDateYMD(lastDay);
+                break;
+            }
+
+            case 'full-year': {
+                if (sessionStart && /^\d{4}-\d{2}-\d{2}$/.test(sessionStart)) {
+                    newStart = sessionStart;
+                    if (sessionEnd && /^\d{4}-\d{2}-\d{2}$/.test(sessionEnd)) {
+                        newEnd = sessionEnd;
+                    } else {
+                        const parts = sessionStart.split('-');
+                        const sYear = parseInt(parts[0], 10);
+                        const sMonth = parseInt(parts[1], 10) - 1;
+                        const sDay = parseInt(parts[2], 10);
+                        const eDate = new Date(sYear + 1, sMonth, sDay - 1);
+                        newEnd = formatDateYMD(eDate);
+                    }
+                } else {
+                    newStart = `${now.getFullYear()}-01-01`;
+                    newEnd = `${now.getFullYear()}-12-31`;
+                }
+                break;
+            }
+
+            default:
+                return;
+        }
+
+        if (newStart && newEnd) {
+            startEl.value = newStart;
+            endEl.value = newEnd;
+
+            $('.perf-date-preset-btn').removeClass('active');
+            $(`.perf-date-preset-btn[data-preset="${preset}"]`).addClass('active');
+
+            updateFilterSummaryUI();
+            loadPerformanceHistory();
+        }
+    }
+
+    $(document).on('click.performanceModule', '.perf-date-preset-btn', function(e) {
+        e.preventDefault();
+        const preset = $(this).data('preset');
+        if (preset) {
+            applyDatePreset(preset);
+        }
+    });
+
+    $(document).on('change.performanceModule input.performanceModule', '#filter-date-start, #filter-date-end', function() {
+        $('.perf-date-preset-btn').removeClass('active');
+        updateFilterSummaryUI();
+    });
+
+    // Grade Distribution Widget Event Handlers
+    $(document).on('click.performanceModule', '.perf-grade-card, .perf-grade-segment', function(e) {
+        e.preventDefault();
+        const selectedGrade = $(this).data('grade');
+        if (!selectedGrade) return;
+
+        if (activeGradeFilter === selectedGrade) {
+            activeGradeFilter = null;
+        } else {
+            activeGradeFilter = selectedGrade;
+        }
+        updateGradeFilterUI();
+        perfCurrentPage = 1;
+        renderPerformanceView();
+    });
+
+    $(document).on('keydown.performanceModule', '.perf-grade-card', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            $(this).trigger('click');
+        }
+    });
+
+    $(document).on('click.performanceModule', '#btnClearGradeFilter', function(e) {
+        e.preventDefault();
+        activeGradeFilter = null;
+        updateGradeFilterUI();
+        perfCurrentPage = 1;
+        renderPerformanceView();
+    });
+
+    $(document).on('click.performanceModule', '#performancePrevPage', function(e) {
+        e.preventDefault();
+        if (perfCurrentPage > 1) {
+            perfCurrentPage--;
+            renderPerformanceView();
+        }
+    });
+
+    $(document).on('click.performanceModule', '#performanceNextPage', function(e) {
+        e.preventDefault();
+        const totalPages = Math.ceil(getFilteredStudents().length / perfPageSize) || 1;
+        if (perfCurrentPage < totalPages) {
+            perfCurrentPage++;
+            renderPerformanceView();
+        }
+    });
+
+    $(document).on('click.performanceModule', '.perf-page-number', function(e) {
+        e.preventDefault();
+        const page = parseInt(this.getAttribute('data-page'), 10);
+        if (!Number.isNaN(page)) {
+            perfCurrentPage = page;
+            renderPerformanceView();
+        }
+    });
+
+    $(document).on('keydown.performanceModule', '#rosterSearch', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
             perfCurrentPage = 1;
             renderPerformanceView();
-        }, 300);
+        }
     });
 
-    $(document).on('click', '#kpiCardRisk', function() {
+    $(document).on('click.performanceModule', '#kpiCardRisk, #btnOpenRiskPolicyModal', function(e) {
+        e.preventDefault();
         const modal = document.getElementById('academicRiskModal');
         if (modal && typeof bootstrap !== 'undefined') {
             bootstrap.Modal.getOrCreateInstance(modal).show();
         }
     });
 
+    // Toggle rule sub-options state
+    $(document).on('change.performanceModule', '.risk-toggle', function() {
+        const container = $(this).closest('.tab-pane, .risk-rule-card');
+        const subOptions = container.find('.risk-sub-options');
+        if (this.checked) {
+            subOptions.removeClass('risk-disabled');
+        } else {
+            subOptions.addClass('risk-disabled');
+        }
+    });
+
+    // Auto-focus input when custom radio is checked
+    $(document).on('change.performanceModule', 'input[name="min_average_source"]', function() {
+        if (this.value === 'custom') {
+            $('#custom_min_average, #custom_min_average_card').focus();
+        }
+    });
+
+    $(document).on('change.performanceModule', 'input[name="min_attendance_source"]', function() {
+        if (this.value === 'custom') {
+            $('#custom_min_attendance, #custom_min_attendance_card').focus();
+        }
+    });
+
+    // Auto-check custom radio when input is focused
+    $(document).on('focus.performanceModule', '#custom_min_average, #custom_min_average_card', function() {
+        $('#avg_source_custom, #avg_source_custom_card').prop('checked', true);
+    });
+
+    $(document).on('focus.performanceModule', '#custom_min_attendance, #custom_min_attendance_card', function() {
+        $('#att_source_custom, #att_source_custom_card').prop('checked', true);
+    });
+
+    // Search filter for Academic Risk Policy modal settings
+    $(document).on('input.performanceModule keydown.performanceModule', '#cgRiskPolicySearch', function(e) {
+        if (e.type === 'keydown' && e.key === 'Escape') {
+            $(this).val('').trigger('input');
+            return;
+        }
+        const query = $(this).val().toLowerCase().trim();
+        const rows = $('#academicRiskModal .cg-setting-row');
+        const tabs = $('#cgRiskPolicyTabs .cg-nav-item');
+
+        if (!query) {
+            rows.show();
+            tabs.show();
+            return;
+        }
+
+        let firstMatchingTab = null;
+
+        tabs.each(function() {
+            const tabBtn = $(this);
+            const targetSelector = tabBtn.data('bs-target');
+            const targetPane = $(targetSelector);
+            const tabText = tabBtn.text().toLowerCase();
+
+            let tabHasMatch = tabText.includes(query);
+
+            targetPane.find('.cg-setting-row').each(function() {
+                const row = $(this);
+                const rowText = row.text().toLowerCase();
+                if (rowText.includes(query) || tabHasMatch) {
+                    row.show();
+                    tabHasMatch = true;
+                } else {
+                    row.hide();
+                }
+            });
+
+            if (tabHasMatch) {
+                tabBtn.show();
+                if (!firstMatchingTab) {
+                    firstMatchingTab = tabBtn;
+                }
+            } else {
+                tabBtn.hide();
+            }
+        });
+
+        if (firstMatchingTab && (e.type === 'keydown' ? e.key === 'Enter' : (!tabs.filter('.active:visible').length))) {
+            if (typeof bootstrap !== 'undefined') {
+                bootstrap.Tab.getOrCreateInstance(firstMatchingTab[0]).show();
+            }
+        }
+    });
+
+    $('#academicRiskModal').on('show.bs.modal', function() {
+        $('#cgRiskPolicySearch').val('');
+        $('#academicRiskModal .cg-setting-row').show();
+        $('#cgRiskPolicyTabs .cg-nav-item').show();
+    });
+
+    // Save Academic Risk Policy
+    $(document).on('submit.performanceModule', '#academicRiskSettingsForm', function(e) {
+        e.preventDefault();
+        const form = this;
+        const $form = $(form);
+        const $btn = $('#btnSaveRiskPolicy');
+        const origBtnHtml = $btn.html();
+
+        const formData = new FormData(form);
+        formData.append('action', 'save_risk_settings');
+
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Saving...');
+
+        const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
+        fetch(ajaxUrl, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            $btn.prop('disabled', false).html(origBtnHtml);
+            if (data.success) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.message || 'Academic Risk Policy saved successfully.', 'success');
+                }
+                const modal = document.getElementById('academicRiskModal');
+                if (modal && typeof bootstrap !== 'undefined') {
+                    const inst = bootstrap.Modal.getInstance(modal);
+                    if (inst) inst.hide();
+                }
+                loadPerformanceHistory();
+            } else {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.message || 'Failed to save Academic Risk Policy.', 'danger');
+                }
+            }
+        })
+        .catch(err => {
+            $btn.prop('disabled', false).html(origBtnHtml);
+            if (typeof window.showToast === 'function') {
+                window.showToast('Network error while saving settings.', 'danger');
+            }
+        });
+    });
+
+    // Reset to Defaults
+    $(document).on('click.performanceModule', '#btnResetRiskDefaults', function() {
+        const doReset = function() {
+            const formData = new FormData();
+            formData.append('action', 'reset_risk_settings');
+            formData.append('csrf_token', $('[data-csrf-token]').data('csrf-token') || '');
+
+            const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
+            fetch(ajaxUrl, {
+                method: 'POST',
+                body: formData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast('Academic Risk Policy reset to defaults.', 'success');
+                    }
+                    const modal = document.getElementById('academicRiskModal');
+                    if (modal && typeof bootstrap !== 'undefined') {
+                        const inst = bootstrap.Modal.getInstance(modal);
+                        if (inst) inst.hide();
+                    }
+                    loadPerformanceHistory();
+                } else {
+                    if (typeof window.showToast === 'function') {
+                        window.showToast(data.message || 'Failed to reset settings.', 'danger');
+                    }
+                }
+            })
+            .catch(() => {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('Network error while resetting policy.', 'danger');
+                }
+            });
+        };
+
+        if (typeof window.smartConfirm === 'function') {
+            window.smartConfirm('Reset Policy', 'Are you sure you want to reset all Academic Risk thresholds to system defaults?', doReset);
+        } else {
+            doReset();
+        }
+    });
+
+    // Preview Impact
+    $(document).on('click.performanceModule', '#btnPreviewRiskImpact', function() {
+        const $btn = $(this);
+        const origHtml = $btn.html();
+        const form = document.getElementById('academicRiskSettingsForm');
+        if (!form) return;
+
+        const formData = new FormData(form);
+        formData.append('action', 'preview_risk_impact');
+
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin me-1"></i> Evaluating...');
+
+        const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
+        fetch(ajaxUrl, {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(res => res.json())
+        .then(data => {
+            $btn.prop('disabled', false).html(origHtml);
+            if (data.success) {
+                const diff = data.difference;
+                const diffSign = diff > 0 ? `+${diff}` : `${diff}`;
+                const diffBadge = diff > 0
+                    ? `<span class="badge bg-danger ms-1">${diffSign} more</span>`
+                    : (diff < 0 ? `<span class="badge bg-success ms-1">${diffSign} fewer</span>` : `<span class="badge bg-secondary ms-1">no change</span>`);
+
+                $('#riskImpactPreviewText').html(
+                    `Current: <strong>${data.current_risk_count}</strong> &rarr; Proposed: <strong>${data.proposed_risk_count}</strong> ${diffBadge}`
+                );
+            } else {
+                if (typeof window.showToast === 'function') {
+                    window.showToast(data.message || 'Failed to evaluate impact.', 'warning');
+                }
+            }
+        })
+        .catch(() => {
+            $btn.prop('disabled', false).html(origHtml);
+            if (typeof window.showToast === 'function') {
+                window.showToast('Network error evaluating policy preview.', 'danger');
+            }
+        });
+    });
+
+    // ─────────────────────────────────────────────────────────────
+    // Student Quick Preview Drawer
+    // ─────────────────────────────────────────────────────────────
+    let activePreviewStudentId = 0;
+    let activePreviewStudentToken = '';
+
+    function openStudentPreviewDrawer(studentId, studentToken) {
+        const drawerEl = document.getElementById('studentPreviewDrawer');
+        if (!drawerEl) return;
+
+        if (typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+            const bsOffcanvas = bootstrap.Offcanvas.getOrCreateInstance(drawerEl);
+            bsOffcanvas.show();
+        }
+
+        activePreviewStudentId = parseInt(studentId, 10) || 0;
+        activePreviewStudentToken = String(studentToken || '');
+
+        setDrawerState('loading');
+
+        const fd = new FormData();
+        fd.append('action', 'get_student_performance_snapshot');
+        fd.append('csrf_token', getCsrfToken());
+        if (activePreviewStudentId > 0) fd.append('student_id', activePreviewStudentId);
+        if (activePreviewStudentToken) fd.append('student_token', activePreviewStudentToken);
+
+        const ajaxUrl = resolveAjaxUrl('performance_ajax.php');
+        fetch(ajaxUrl, {
+            method: 'POST',
+            body: fd,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-Token': getCsrfToken()
+            }
+        })
+        .then(r => r.json())
+        .then(res => {
+            if (res.success && res.data) {
+                renderStudentPreviewData(res.data);
+                setDrawerState('loaded');
+            } else {
+                showDrawerError(res.message || 'Unable to load student snapshot.');
+            }
+        })
+        .catch(err => {
+            console.error('Snapshot fetch error:', err);
+            showDrawerError('A network error occurred while loading student snapshot.');
+        });
+    }
+
+    function setDrawerState(state) {
+        const loading = document.getElementById('drawerStateLoading');
+        const error = document.getElementById('drawerStateError');
+        const loaded = document.getElementById('drawerStateLoaded');
+        if (!loading || !error || !loaded) return;
+
+        loading.classList.toggle('d-none', state !== 'loading');
+        loading.classList.toggle('d-flex', state === 'loading');
+
+        error.classList.toggle('d-none', state !== 'error');
+        error.classList.toggle('d-flex', state === 'error');
+
+        loaded.classList.toggle('d-none', state !== 'loaded');
+        loaded.classList.toggle('d-flex', state === 'loaded');
+    }
+
+    function showDrawerError(message) {
+        const msgEl = document.getElementById('drawerErrorMessage');
+        if (msgEl) msgEl.textContent = message;
+        setDrawerState('error');
+    }
+
+    function renderStudentPreviewData(data) {
+        const st = data.student || {};
+        const sum = data.summary || {};
+        const risk = data.risk || {};
+        const subjects = data.subject_breakdown || [];
+        const missed = data.missed_assessments || [];
+        const recent = data.recent_results || [];
+
+        const name = st.name || 'Student';
+        const avatarImg = document.getElementById('drawerStudentPhoto');
+        const avatarInitial = document.getElementById('drawerStudentInitial');
+        if (avatarInitial) avatarInitial.textContent = name.charAt(0).toUpperCase();
+        if (avatarImg) {
+            const photoUrl = String(st.photo_url || '').trim();
+            const showInitial = () => {
+                avatarImg.classList.add('d-none');
+                avatarImg.removeAttribute('src');
+                if (avatarInitial) avatarInitial.classList.remove('d-none');
+            };
+            const showImage = () => {
+                avatarImg.classList.remove('d-none');
+                if (avatarInitial) avatarInitial.classList.add('d-none');
+            };
+            avatarImg.onload = null;
+            avatarImg.onerror = null;
+            if (photoUrl !== '') {
+                avatarImg.onerror = showInitial;
+                avatarImg.onload = showImage;
+                avatarImg.src = photoUrl;
+                if (avatarImg.complete && avatarImg.naturalWidth > 0) {
+                    showImage();
+                }
+            } else {
+                showInitial();
+            }
+        }
+
+        const nameEl = document.getElementById('drawerStudentName');
+        if (nameEl) nameEl.textContent = name;
+
+        const rollEl = document.getElementById('drawerStudentRoll');
+        if (rollEl) rollEl.textContent = st.roll_no || 'N/A';
+
+        const classEl = document.getElementById('drawerStudentClass');
+        if (classEl) classEl.textContent = `${st.class_name || 'N/A'} (${st.section || '-'})`;
+
+        const techEl = document.getElementById('drawerStudentTech');
+        if (techEl) {
+            techEl.textContent = st.technology_name || 'General';
+            techEl.classList.toggle('d-none', !st.technology_name);
+        }
+
+        const fullReportBtn = document.getElementById('drawerFullReportBtn');
+        if (fullReportBtn) {
+            const tokenParam = encodeURIComponent(st.student_token || '');
+            const reportUrl = `student_performance_view.php?student_token=${tokenParam}&from=performance.php`;
+            fullReportBtn.setAttribute('data-module', reportUrl);
+            fullReportBtn.setAttribute('href', reportUrl);
+        }
+
+        const avgEl = document.getElementById('drawerAcademicAverage');
+        if (avgEl) {
+            avgEl.textContent = sum.academic_average !== null ? `${sum.academic_average}%` : '--';
+        }
+
+        const covEl = document.getElementById('drawerCoverageMeta');
+        if (covEl) {
+            covEl.textContent = `Coverage: ${sum.coverage ?? 0}%`;
+        }
+
+        const gradeBadge = document.getElementById('drawerGradeBadge');
+        if (gradeBadge) {
+            gradeBadge.textContent = sum.grade || '-';
+            gradeBadge.className = 'badge ' + (
+                sum.grade === 'A+' || sum.grade === 'A' ? 'bg-success' :
+                (sum.grade === 'B' ? 'bg-primary' :
+                (sum.grade === 'C' ? 'bg-warning text-dark' :
+                (sum.grade === 'D' ? 'bg-secondary' :
+                (sum.grade === 'F' ? 'bg-danger' : 'bg-light text-secondary border'))))
+            );
+        }
+
+        const attEl = document.getElementById('drawerAttendanceRate');
+        if (attEl) {
+            attEl.textContent = sum.attendance_percentage !== null ? `${sum.attendance_percentage}%` : '--';
+        }
+
+        const attMeta = document.getElementById('drawerAttendanceMeta');
+        if (attMeta) {
+            attMeta.textContent = `${sum.attendance_present || 0} / ${sum.attendance_total || 0} Days`;
+        }
+
+        const riskBadge = document.getElementById('drawerRiskBadge');
+        if (riskBadge) {
+            const rStatus = risk.status || 'Insufficient Data';
+            riskBadge.textContent = rStatus;
+            riskBadge.className = 'perf-badge ' + (
+                rStatus === 'At Risk' ? 'perf-badge-danger' :
+                (rStatus === 'Good Standing' ? 'perf-badge-success' : 'perf-badge-muted')
+            );
+        }
+
+        const missedCountEl = document.getElementById('drawerMissedCount');
+        if (missedCountEl) {
+            missedCountEl.textContent = sum.missed_assessments_count || 0;
+            missedCountEl.className = 'fs-4 fw-bold lh-1 mt-1 ' + (
+                (sum.missed_assessments_count || 0) > 0 ? 'text-warning' : 'text-success'
+            );
+        }
+
+        const riskNotice = document.getElementById('drawerRiskNotice');
+        const reasonsList = document.getElementById('drawerRiskReasonsList');
+        if (riskNotice && reasonsList) {
+            if (risk.is_at_risk && risk.reasons && risk.reasons.length > 0) {
+                riskNotice.classList.remove('d-none');
+                reasonsList.innerHTML = risk.reasons.map(r => `<li>${escapeHtml(r)}</li>`).join('');
+            } else {
+                riskNotice.classList.add('d-none');
+                reasonsList.innerHTML = '';
+            }
+        }
+
+        const subjCountEl = document.getElementById('drawerSubjectCount');
+        if (subjCountEl) subjCountEl.textContent = `${subjects.length} Subjects`;
+
+        const subjListEl = document.getElementById('drawerSubjectList');
+        if (subjListEl) {
+            if (subjects.length === 0) {
+                subjListEl.innerHTML = '<div class="text-center py-3 text-muted small">No enrolled subject data.</div>';
+            } else {
+                let sHtml = '';
+                subjects.forEach(s => {
+                    const sAvg = s.average !== null ? s.average : null;
+                    const sAvgFmt = sAvg !== null ? `${sAvg}%` : '--';
+                    const pctBar = sAvg !== null ? Math.min(100, Math.max(0, sAvg)) : 0;
+                    const barColor = sAvg === null ? 'bg-secondary' :
+                        (sAvg >= 80 ? 'bg-success' : (sAvg >= 50 ? 'bg-primary' : 'bg-danger'));
+                    const gradeClass = s.grade === 'F' ? 'bg-danger-subtle text-danger' :
+                        (s.grade === 'A+' || s.grade === 'A' ? 'bg-success-subtle text-success' :
+                        (s.grade === 'B' ? 'bg-primary-subtle text-primary' :
+                        (s.grade === 'C' ? 'bg-warning-subtle text-warning-emphasis' :
+                        (s.grade === 'D' ? 'bg-secondary-subtle text-secondary' : 'bg-light text-secondary border'))));
+
+                    sHtml += `
+                        <div class="perf-drawer-card perf-drawer-subject-card p-2 rounded-3 border bg-white shadow-xs">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold text-dark small text-truncate pe-2">${escapeHtml(s.subject_name)}</span>
+                                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                    <span class="badge ${gradeClass} rounded-pill">${escapeHtml(s.grade)}</span>
+                                    <span class="fw-bold small text-dark">${sAvgFmt}</span>
+                                </div>
+                            </div>
+                            <div class="progress perf-drawer-progress-track">
+                                <div class="progress-bar ${barColor}" role="progressbar" data-progress="${pctBar}" aria-valuenow="${pctBar}" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+                            <div class="d-flex justify-content-between mt-1 text-muted perf-drawer-subtext">
+                                <span>Coverage: ${s.coverage || 0}%</span>
+                                <span>${escapeHtml(s.evidence_status)}</span>
+                            </div>
+                        </div>
+                    `;
+                });
+                subjListEl.innerHTML = sHtml;
+                subjListEl.querySelectorAll('.progress-bar[data-progress]').forEach(bar => {
+                    const val = parseFloat(bar.getAttribute('data-progress')) || 0;
+                    bar.style.width = Math.min(100, Math.max(0, val)) + '%';
+                });
+            }
+        }
+
+        const missedListEl = document.getElementById('drawerMissedList');
+        if (missedListEl) {
+            if (missed.length === 0) {
+                missedListEl.innerHTML = `
+                    <div class="alert alert-success border-success-subtle rounded-3 py-2 px-3 mb-0 d-flex align-items-center gap-2 small">
+                        <i class="fas fa-check-circle text-success flex-shrink-0"></i>
+                        <span>No overdue or unattempted assessments. Student is fully up to date!</span>
+                    </div>
+                `;
+            } else {
+                let mHtml = '';
+                missed.forEach(m => {
+                    const badgeClass = m.type === 'Homework' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-danger-subtle text-danger';
+                    mHtml += `
+                        <div class="perf-drawer-card p-2 px-3 rounded-3 border bg-white shadow-xs d-flex justify-content-between align-items-center gap-2">
+                            <div class="min-w-0">
+                                <div class="fw-semibold text-dark small text-truncate mb-0">${escapeHtml(m.title)}</div>
+                                <span class="text-muted perf-drawer-subtext">${escapeHtml(m.subject)} &bull; Due: ${escapeHtml(m.due_date)}</span>
+                            </div>
+                            <span class="badge ${badgeClass} rounded-pill flex-shrink-0">${escapeHtml(m.type)}</span>
+                        </div>
+                    `;
+                });
+                missedListEl.innerHTML = mHtml;
+            }
+        }
+
+        const recentListEl = document.getElementById('drawerRecentList');
+        if (recentListEl) {
+            if (recent.length === 0) {
+                recentListEl.innerHTML = '<div class="text-center py-3 text-muted small">No assessment records found.</div>';
+            } else {
+                let rHtml = '';
+                recent.forEach(r => {
+                    const pctFmt = r.percentage !== null ? `${r.percentage}%` : '--';
+                    const scoreFmt = `${r.marks} / ${r.max_marks}`;
+                    rHtml += `
+                        <div class="perf-drawer-card p-2 px-3 rounded-3 border bg-white shadow-xs d-flex justify-content-between align-items-center gap-2">
+                            <div class="min-w-0">
+                                <div class="fw-semibold text-dark small text-truncate mb-0">${escapeHtml(r.subject_name)}</div>
+                                <span class="text-muted perf-drawer-subtext">${escapeHtml(r.exam_name)} &bull; ${escapeHtml(r.exam_date || '')}</span>
+                            </div>
+                            <div class="text-end flex-shrink-0">
+                                <div class="fw-bold small text-dark">${pctFmt}</div>
+                                <span class="text-muted perf-drawer-subtext">${scoreFmt}</span>
+                            </div>
+                        </div>
+                    `;
+                });
+                recentListEl.innerHTML = rHtml;
+            }
+        }
+    }
+
+    // Delegated click listeners for preview drawer
+    $(document).on('click.performanceModule', '.btn-quick-preview', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const sid = $(this).data('student-id');
+        const token = $(this).data('student-token');
+        openStudentPreviewDrawer(sid, token);
+    });
+
+    $(document).on('click.performanceModule', '.perf-student-clickable', function(e) {
+        if ($(e.target).closest('a, button').length) return;
+        const sid = $(this).data('student-id');
+        const token = $(this).data('student-token');
+        openStudentPreviewDrawer(sid, token);
+    });
+
+    $(document).on('click.performanceModule', '#drawerRetryBtn', function() {
+        if (activePreviewStudentId > 0 || activePreviewStudentToken) {
+            openStudentPreviewDrawer(activePreviewStudentId, activePreviewStudentToken);
+        }
+    });
+
     $(document).ready(function() {
+        initDatePresets();
+        updateFilterSummaryUI();
         loadPerformanceHistory();
     });
 })();
+
+

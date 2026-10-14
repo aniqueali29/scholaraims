@@ -7,6 +7,7 @@
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/version.php');
+require_once('../includes/registration_context.php');
 require_once('../includes/RegistrationPortalService.php');
 require_once('../includes/AdmitCardService.php');
 
@@ -23,8 +24,10 @@ if ($refId === 'PREVIEW' && (empty($_SESSION['user_id']) || ($_SESSION['role'] ?
 }
 
 // 2. Fetch Submission & Field Data via Service Layer
+$institution = resolveRegistrationInstitution($conn);
+if (!$institution) die("Registration portal not found");
 $regService = new RegistrationPortalService($conn);
-$admitResult = $regService->getAdmitCardData($refId);
+$admitResult = $regService->getAdmitCardData($refId, (int)$institution['id']);
 
 if (!$admitResult) die("Invalid Reference ID");
 
@@ -78,7 +81,7 @@ foreach (['photo','profile_photo','student_photo','avatar'] as $phk) {
     }
 }
 
-$instName     = !empty($data['institution_name']) ? $data['institution_name'] : 'ScholarAims Institute';
+$instName     = !empty($data['institution_name']) ? $data['institution_name'] : 'Institution Name';
 $instAddress  = !empty($data['address']) ? $data['address'] : '';
 $instPhone    = !empty($data['phone']) ? $data['phone'] : '';
 $sessionTitle = !empty($data['session_name']) ? $data['session_name'] : 'Active Session';
@@ -113,15 +116,10 @@ if (!empty($logoPathToUse)) {
 }
 
 // 4. Generate Live Verification QR Code
-require_once('../includes/phpqrcode.php');
+require_once('../includes/qr_image_helper.php');
 if (!function_exists('admitCardQrBase64')) {
     function admitCardQrBase64(string $data): string {
-        if (empty($data)) return '';
-        ob_start();
-        QRcode::png($data, null, QR_ECLEVEL_L, 4, 1);
-        $imageData = ob_get_clean();
-        if (!$imageData) return '';
-        return 'data:image/png;base64,' . base64_encode($imageData);
+        return scholarAimsQrDataUri($data);
     }
 }
 $verifyUrl = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $portalHome . 'track/' . urlencode($refId);

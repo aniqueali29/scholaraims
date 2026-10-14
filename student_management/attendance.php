@@ -6,17 +6,11 @@
  * and smart QR scanner integration.
  */
 
-require_once('../includes/security_headers.php');
-require_once('../includes/session_config.php');
-include('../connection/db_config.php');
-require_once('../includes/app_context.php');
+require_once __DIR__ . '/../includes/bootstrap.php';
 require_once('../includes/AttendanceService.php');
 
 // 1. Require Authentication
-if (!isset($_SESSION['user_id'])) {
-    header("Location: " . getLoginUrl($_SERVER['REQUEST_URI']));
-    exit;
-}
+requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 if (isset($_SESSION['role']) && $_SESSION['role'] === 'student' && !empty($_SESSION['student_id'])) {
     header("Location: student_portal.php");

@@ -2,6 +2,8 @@
 /**
  * View Partial: Quiz Results Analytics Dashboard (Rebuilt Premium UI)
  */
+require_once __DIR__ . '/../layout/page_header.php';
+
 $total_marks = max(1, intval($quiz['total_marks'] ?? 1));
 $passing_pct = intval($quiz['passing_percentage'] ?? 50);
 $completed_count = intval($analytics['completed'] ?? 0);
@@ -17,46 +19,67 @@ $violations_total = 0;
 foreach ($attempts as $a) {
     if (intval($a['violations_count'] ?? 0) > 0) $violations_total++;
 }
-?>
-<div class="container-fluid pt-4 mb-5 px-4 results-dashboard-wrapper">
-    <!-- Page Header (Standard ScholarAIMS Header Design) -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 gap-3">
-        <div>
-            <div class="text-muted small mb-1 d-flex align-items-center gap-1">
-                <button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-btn-load-module p-0 align-baseline" data-module="quizzes.php">
-                    <i class="fas fa-arrow-left me-1"></i> Quizzes
-                </button>
-                <span>/</span>
-                <span>Analytics &amp; Submissions</span>
-            </div>
-            <h2 class="head-header d-flex align-items-center gap-2 mb-1 flex-wrap">
-                <i class="fas fa-poll-h text-primary"></i>
-                <span><?php echo htmlspecialchars($quiz['title']); ?></span>
-                <?php if (!empty($quiz['subject_name'])): ?>
-                    <span class="badge bg-primary-subtle text-primary fs-6 px-3 py-1 rounded-pill fw-semibold"><?php echo htmlspecialchars($quiz['subject_name']); ?></span>
-                <?php endif; ?>
-            </h2>
-            <p class="text-muted small mb-0">
-                Class: <b class="text-dark"><?php echo htmlspecialchars($quiz['class_name'] ?: 'All Classes'); ?></b> &bull; Marks: <b class="text-dark"><?php echo $total_marks; ?></b> &bull; Passing: <b class="text-dark"><?php echo $passing_pct; ?>%</b> (<?php echo round(($total_marks * $passing_pct) / 100, 1); ?> pts) &bull; Duration: <b class="text-dark"><?php echo intval($quiz['duration_minutes'] ?? 30); ?>m</b>
-            </p>
-        </div>
 
-        <div class="d-flex align-items-center gap-2 flex-shrink-0">
-            <form method="POST" action="quiz_results.php?quiz_id=<?php echo $quiz_id; ?>" class="d-inline m-0">
+ob_start();
+?>
+<div class="dropdown">
+    <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
+        <i class="fas fa-file-export me-2"></i>Export
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg rounded-4 mt-2 sa-export-menu" style="min-width: 220px;">
+        <li>
+            <form method="POST" action="preview" target="scholaraims_quiz_preview" class="m-0">
+                <input type="hidden" name="source" value="quiz_results">
+                <input type="hidden" name="doc_type" value="pdf">
+                <input type="hidden" name="quiz_id" value="<?php echo (int)$quiz_id; ?>">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
-                <input type="hidden" name="export" value="csv">
-                <button type="submit" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 text-dark bg-white border shadow-sm fw-semibold d-inline-flex align-items-center btn-sm text-nowrap">
-                    <i class="fas fa-file-export text-primary me-1"></i> Export<span class="d-none d-sm-inline">&nbsp;CSV</span>
+                <button type="submit" class="dropdown-item py-2">
+                    <i class="fas fa-file-pdf me-2 text-danger"></i>PDF File
                 </button>
             </form>
-            <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 shadow-sm fw-semibold d-inline-flex align-items-center js-btn-load-module btn-sm text-nowrap" data-module="quizzes.php">
-                <i class="fas fa-arrow-left me-1"></i> Back<span class="d-none d-sm-inline">&nbsp;to Quizzes</span>
-            </button>
-        </div>
-    </div>
+        </li>
+        <li><hr class="dropdown-divider"></li>
+        <li>
+            <form method="POST" action="preview" target="scholaraims_quiz_preview" class="m-0">
+                <input type="hidden" name="source" value="quiz_results">
+                <input type="hidden" name="doc_type" value="csv">
+                <input type="hidden" name="quiz_id" value="<?php echo (int)$quiz_id; ?>">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
+                <button type="submit" class="dropdown-item py-2">
+                    <i class="fas fa-file-csv me-2 text-success"></i>CSV File
+                </button>
+            </form>
+        </li>
+    </ul>
+</div>
+<?php
+$quizResultsHeaderActions = ob_get_clean();
+
+ob_start();
+?>
+<span class="sa-page-meta-item">Class:<b><?php echo htmlspecialchars($quiz['class_name'] ?: 'All Classes'); ?></b></span>
+<?php if (!empty($quiz['subject_name'])): ?>
+    <span class="sa-page-meta-item">Subject:<b><?php echo htmlspecialchars($quiz['subject_name']); ?></b></span>
+<?php endif; ?>
+<span class="sa-page-meta-item">Marks:<b><?php echo $total_marks; ?></b></span>
+<span class="sa-page-meta-item">Passing:<b><?php echo $passing_pct; ?>%</b> (<?php echo round(($total_marks * $passing_pct) / 100, 1); ?> pts)</span>
+<span class="sa-page-meta-item">Duration:<b><?php echo intval($quiz['duration_minutes'] ?? 30); ?>m</b></span>
+<?php
+$quizResultsHeaderMeta = ob_get_clean();
+?>
+<div class="sa-module-page results-dashboard-wrapper">
+    <?php renderPageHeader([
+        'title' => (string)$quiz['title'],
+        'meta' => $quizResultsHeaderMeta,
+        'actions' => $quizResultsHeaderActions,
+        'breadcrumb' => [
+            ['html' => '<button type="button" class="btn btn-link text-primary text-decoration-none fw-semibold js-btn-load-module p-0 align-baseline" data-module="quizzes.php"><i class="fas fa-arrow-left me-1"></i> Quizzes</button>'],
+            ['label' => 'Analytics & Submissions'],
+        ],
+    ]); ?>
 
     <!-- 2. Rich KPI Stat Cards Grid (Responsive 2x2 on Mobile, 4x1 on Desktop) -->
-    <div class="row g-2 g-sm-3 mb-4">
+    <div class="row g-2 g-sm-3 mb-3">
         <!-- Card 1: Submissions -->
         <div class="col-6 col-md-3">
             <div class="kpi-stat-card">
@@ -452,8 +475,10 @@ foreach ($attempts as $a) {
         });
     });
 
-    ['input', 'keyup', 'change'].forEach(evt => {
-        searchInput?.addEventListener(evt, () => applyFilters(true));
+    searchInput?.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        applyFilters(true);
     });
     window.filterQuizResults = () => applyFilters(true);
 

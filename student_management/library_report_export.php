@@ -6,6 +6,7 @@
 
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
+require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/license_helper.php');
 require_once('../includes/LibraryService.php');
@@ -13,7 +14,9 @@ require_once('../includes/LibraryService.php');
 $institution = requireInstitutionApproval($conn);
 $inst_id = (int)$institution['id'];
 
-if (!isset($_SESSION['user_id']) || !isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library'))) {
+requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied.');
+
+if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'Admin' && !checkPermission('library_analytics') && !checkPermission('library_books') && !checkPermission('library_transactions') && !checkPermission('library'))) {
     http_response_code(403);
     exit("Access Denied.");
 }

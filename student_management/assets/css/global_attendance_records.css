@@ -56,6 +56,19 @@
 .header-action-btn { min-width: 110px; }
 .export-menu { min-width: 220px; }
 
+@media (max-width: 767.98px) {
+    .mobile-icon-btn {
+        width: 38px !important;
+        height: 38px !important;
+        padding: 0 !important;
+        display: flex !important;
+        justify-content: center !important;
+        align-items: center !important;
+        border-radius: 50% !important;
+    }
+    .mobile-icon-btn i { margin: 0 !important; }
+}
+
 /* ── KPI Row & Cards ─────────────────────────────────────────── */
 .perf-kpi-row {
     display: grid;
@@ -85,22 +98,6 @@
     border-color: var(--perf-primary-light);
 }
 
-.perf-kpi-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 4px;
-    height: 100%;
-    background: var(--perf-primary);
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-
-.perf-kpi-card:hover::before {
-    opacity: 1;
-}
-
 .perf-kpi-header {
     display: flex;
     justify-content: space-between;
@@ -108,8 +105,8 @@
 }
 
 .perf-kpi-title {
-    font-size: 0.8rem;
-    font-weight: 700;
+    font-size: 0.82rem;
+    font-weight: 600;
     color: var(--perf-text-secondary);
     margin: 0;
     line-height: 1.2;
@@ -127,12 +124,12 @@
 }
 
 .perf-kpi-value {
-    font-size: 2rem;
-    font-weight: 800;
-    letter-spacing: -0.04em;
+    font-size: 1.85rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
     color: var(--perf-text-primary);
-    margin: 0.5rem 0;
-    line-height: 1;
+    margin: 0.4rem 0;
+    line-height: 1.1;
 }
 
 .perf-kpi-context {
@@ -165,13 +162,13 @@
 
 .filter-date-input {
     width: 100%;
-    height: 44px;
+    height: var(--sa-input-height);
     padding-left: 42px;
     padding-right: 14px;
     background: #ffffff;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--sa-control-border);
     border-radius: 50px;
-    font-size: 0.85rem;
+    font-size: var(--sa-text-sm);
     font-weight: 600;
     color: #1e293b;
     outline: none;
@@ -182,22 +179,22 @@
 
 .filter-date-input:focus {
     background: #ffffff;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    border-color: var(--sa-primary);
+    box-shadow: var(--sa-focus-ring);
 }
 
 .filter-select-input {
     width: 100%;
-    height: 44px;
+    height: var(--sa-input-height);
     padding: 0 36px 0 16px;
     background-color: #ffffff;
     background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
     background-repeat: no-repeat;
     background-position: right 14px center;
     background-size: 11px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--sa-control-border);
     border-radius: 50px;
-    font-size: 0.85rem;
+    font-size: var(--sa-text-sm);
     font-weight: 600;
     color: #1e293b;
     outline: none;
@@ -210,8 +207,8 @@
 
 .filter-select-input:focus {
     background-color: #ffffff;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    border-color: var(--sa-primary);
+    box-shadow: var(--sa-focus-ring);
 }
 
 /* ── Global Attendance Table & Cell Components ───────────────── */
@@ -341,6 +338,7 @@
     background-color: #94a3b8;
 }
 
+#globalAttendanceTable,
 #globalHistoryTable {
     min-width: 680px;
     width: 100%;
@@ -538,18 +536,18 @@
     width: 100%;
     height: 36px;
     padding: 6px 12px 6px 30px;
-    font-size: 0.82rem;
+    font-size: var(--sa-text-sm);
     color: #1e293b;
     background-color: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
+    border: 1px solid var(--sa-control-border);
+    border-radius: var(--sa-input-radius);
     transition: all 0.15s ease;
 }
 
 .session-filter-input:focus {
     outline: none;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    border-color: var(--sa-primary);
+    box-shadow: var(--sa-focus-ring);
 }
 
 .session-filter-selects {
@@ -562,12 +560,12 @@
 .session-filter-select {
     height: 36px;
     padding: 6px 28px 6px 10px;
-    font-size: 0.82rem;
+    font-size: var(--sa-text-sm);
     font-weight: 500;
     color: #334155;
     background-color: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
+    border: 1px solid var(--sa-control-border);
+    border-radius: var(--sa-input-radius);
     cursor: pointer;
     transition: all 0.15s ease;
     min-width: 115px;
@@ -580,8 +578,8 @@
 
 .session-filter-select:focus {
     outline: none;
-    border-color: #3b82f6;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+    border-color: var(--sa-primary);
+    box-shadow: var(--sa-focus-ring);
 }
 
 .modal-inspector-table-wrap {
@@ -709,21 +707,25 @@
         overflow-x: visible !important;
     }
 
+    #globalAttendanceTable,
     #globalHistoryTable {
         min-width: 0 !important;
         width: 100% !important;
         display: block !important;
     }
 
+    #globalAttendanceTable thead,
     #globalHistoryTable thead {
         display: none !important;
     }
 
+    #globalAttendanceTable tbody,
     #globalHistoryTable tbody {
         display: block !important;
         width: 100% !important;
     }
 
+    #globalAttendanceTable tbody tr,
     #globalHistoryTable tbody tr {
         display: grid !important;
         grid-template-columns: 1fr auto !important;
@@ -740,12 +742,17 @@
         transition: background-color 0.15s ease;
     }
 
+    #globalAttendanceTable tbody tr:hover,
+    #globalAttendanceTable tbody tr:active,
+    #globalAttendanceTable tbody tr:focus-within,
     #globalHistoryTable tbody tr:hover,
     #globalHistoryTable tbody tr:active,
     #globalHistoryTable tbody tr:focus-within {
         background-color: #f8fafc !important;
     }
 
+    #globalAttendanceTable.table-hover > tbody > tr:hover > *,
+    #globalAttendanceTable tbody tr > td,
     #globalHistoryTable.table-hover > tbody > tr:hover > *,
     #globalHistoryTable tbody tr > td {
         background-color: transparent !important;

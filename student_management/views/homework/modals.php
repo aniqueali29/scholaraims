@@ -6,7 +6,7 @@
 <!-- Add/Edit Homework Modal -->
 <div class="modal fade" id="addHomeworkModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <form method="POST" enctype="multipart/form-data" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+        <form method="POST" enctype="multipart/form-data" id="homeworkAssignmentForm" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
             <input type="hidden" name="action" value="add_homework">
             <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
             
@@ -32,7 +32,7 @@
                         </div>
 
                         <div class="col-md-4" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'style="display:none;"' : ''; ?>>
-                            <label class="form-label small fw-bold text-dark mb-1">Department / Program *</label>
+                            <label class="form-label small fw-bold text-dark mb-1">Program Group / Program *</label>
                             <select name="dept_tech" id="deptTechInput" class="form-select rounded-3 shadow-none border" <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? '' : 'required'; ?>>
                                 <option value="">Select Dept/Prog</option>
                                 <?php foreach ($departments as $dept): 
@@ -102,45 +102,20 @@
                             <label class="form-label small fw-bold text-dark mb-1">Instructions / Description</label>
                             <textarea name="description" class="form-control rounded-3 shadow-none border" rows="2" placeholder="Write clear instructions for students..."></textarea>
                         </div>
+
+                        <div class="col-12">
+                            <div id="homeworkAudiencePreview" class="homework-audience-preview" role="status" aria-live="polite">
+                                <i class="fas fa-users" aria-hidden="true"></i>
+                                <span>Select a class and program to check recipients.</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
                 <div class="modal-footer border-top bg-light py-3 px-4 d-flex justify-content-end gap-2">
                     <button type="button" class="btn btn-light rounded-pill px-4 fw-semibold border shadow-none" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">Save Changes</button>
+                    <button type="submit" id="homeworkSubmitButton" class="btn btn-primary rounded-pill px-4 fw-semibold shadow-sm">Assign Homework</button>
                 </div>
             </form>
         </div>
     </div>
-
-<!-- View Assigned Students Modal -->
-<div class="modal fade" id="viewStudentsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width: 540px;">
-        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header border-bottom py-3 px-4 bg-white align-items-start">
-                <div class="flex-grow-1 min-width-0 pe-2">
-                    <h5 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-2 text-truncate" style="font-size: 1.15rem;">
-                        <i class="fas fa-users text-primary"></i>
-                        <span id="viewStudentsTitle" class="text-truncate">Homework Title</span>
-                    </h5>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge px-3 py-1 rounded-pill fw-semibold bg-light text-secondary border" id="viewStudentsSection">All Sections</span>
-                        <span class="badge px-3 py-1 rounded-pill fw-semibold bg-primary bg-opacity-10 text-primary border border-primary-subtle">
-                            <i class="fas fa-user-graduate me-1"></i>
-                            <span id="viewStudentsCount" class="fw-bold">0</span> Students Assigned
-                        </span>
-                    </div>
-                </div>
-                <button type="button" class="btn-close shadow-none mt-1" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-0 bg-light">
-                <div id="assignedStudentsList">
-                    <!-- Dynamic Student Cards and Search Input injected by JS -->
-                </div>
-            </div>
-            <div class="modal-footer border-top bg-white py-2.5 px-4 d-flex justify-content-end">
-                <button type="button" class="btn btn-light rounded-pill px-4 fw-semibold border shadow-none" data-bs-dismiss="modal">Close</button>
-            </div>
-        </div>
-    </div>
-</div>

@@ -38,6 +38,45 @@
           'library': 'student_library.php',
           'profile': 'student_profile.php'
       };
+      const HASH_ALIASES = { timetables: 'timetable' };
+
+      const MODULE_STYLES = {
+          'student_overview.php': ['dashboard_home.css', 'student_overview.css'],
+          'student_subjects_view.php': ['student_subjects.css'],
+          'student_timetables.php': ['student_timetables.css'],
+          'student_attendance.php': ['student_attendance.css'],
+          'student_fees_view.php': ['student_fees.css'],
+          'student_scan.php': ['student_scan.css'],
+          'student_performance.php': ['student_performance.css'],
+          'student_homework.php': ['student_homework.css'],
+          'student_quizzes.php': ['student_quizzes.css'],
+          'student_quiz_review.php': ['student_quiz_review.css'],
+          'student_announcements.php': ['student_announcements.css'],
+          'student_online_classes.php': ['student_online_classes.css'],
+          'student_library.php': ['student_library.css'],
+          'student_profile.php': ['student_profile.css']
+      };
+
+      function loadModuleStyles(moduleUrl) {
+          const moduleFile = (moduleUrl || '').split('?')[0];
+          const files = MODULE_STYLES[moduleFile] || [];
+          const version = document.body.dataset.assetVersion || '';
+          return Promise.all(files.map((file) => new Promise((resolve) => {
+              const href = 'assets/css/' + file + (version ? '?v=' + encodeURIComponent(version) : '');
+              const fullHref = new URL(href, document.baseURI).href;
+              const exists = Array.from(document.querySelectorAll('link[rel~="stylesheet"][href]'))
+                  .some(link => link.href === fullHref);
+              if (exists) {
+                  resolve();
+                  return;
+              }
+              const link = document.createElement('link');
+              link.rel = 'stylesheet';
+              link.href = href;
+              link.onload = link.onerror = resolve;
+              document.head.appendChild(link);
+          })));
+      }
 
       // Handle hash-based navigation
       function handleHashChange() {
@@ -58,6 +97,7 @@
           if (hashName.endsWith('_view')) {
               hashName = hashName.slice(0, -5);
           }
+          hashName = HASH_ALIASES[hashName] || hashName;
 
           let targetFile = HASH_MAP[hashName] || (hashName + '.php');
           const moduleOnly = targetFile.split('?')[0];
@@ -65,25 +105,16 @@
           if (ALLOWED_MODULES.includes(moduleOnly)) {
               const moduleLink = document.querySelector(`a[href="#${hashName}"]`) || document.querySelector(`a[href="#student_${hashName}"]`);
               
-              // Clean URL in browser address bar: /scholaraims/portal#announcements
-              let pathname = window.location.pathname;
-              let appBase = '/scholaraims';
-              let smIdx = pathname.indexOf('/student_management');
-              if (smIdx !== -1) {
-                  appBase = pathname.substring(0, smIdx);
-              } else {
-                  let pParts = pathname.split('/').filter(Boolean);
-                  if (pParts.length > 0) {
-                      appBase = '/' + pParts[0];
-                  }
-              }
-              if (appBase === '/' || !appBase) appBase = '';
-              let cleanBasePath = appBase + '/portal';
-              
-              history.replaceState(null, '', cleanBasePath + '#' + hashName + queryStr);
+              // Clean URL in browser address bar: /portal#announcements or /app/portal#announcements
+              const cleanPortalUrl = window.SAUrls ? window.SAUrls.portalUrl(hashName + queryStr) : '#'+ hashName + queryStr;
+              history.replaceState(null, '', cleanPortalUrl);
               loadModuleContent(targetFile + queryStr, moduleLink);
           } else {
               console.warn('Blocked unauthorized module load attempt:', rawHash);
+              const contentArea = document.getElementById('content-area');
+              if (contentArea) {
+                  contentArea.innerHTML = '<div class="alert alert-warning m-4">This portal page is unavailable.</div>';
+              }
           }
       }
 
@@ -92,6 +123,68 @@
       
       // Load initial module on page load
       document.addEventListener("DOMContentLoaded", handleHashChange);
+
+      function updateNotificationBadges(totalCount, announcementCount) {
+          const total = Number(totalCount || 0);
+          const announcements = Number(announcementCount || 0);
+          const badge = document.querySelector('.portal-notification-badge');
+          if (badge) {
+              badge.textContent = Math.min(99, total);
+              badge.classList.toggle('d-none', total === 0);
+          }
+          const announcementBadge = document.querySelector('.portal-sidebar-badge');
+          if (announcementBadge) {
+              announcementBadge.textContent = Math.min(99, announcements);
+              announcementBadge.classList.toggle('d-none', announcements === 0);
+          }
+          document.querySelector('.portal-notification-mark-all')?.classList.toggle('d-none', total <= announcements);
+      }
+
+      function refreshStudentNotifications() {
+          if (document.hidden) return;
+          fetch('student_notifications.php', { headers: { 'Accept': 'application/json' } })
+              .then(response => response.ok ? response.json() : null)
+              .then(result => {
+                  if (!result?.success) return;
+                  updateNotificationBadges(result.unread_count, result.announcement_unread_count);
+                  const list = document.querySelector('.portal-notification-list');
+                  if (!list) return;
+                  list.replaceChildren();
+                  if (!result.notifications.length) {
+                      const empty = document.createElement('div');
+                      empty.className = 'portal-notification-empty';
+                      empty.textContent = 'You are all caught up.';
+                      list.appendChild(empty);
+                      return;
+                  }
+                  const icons = { quiz: 'fa-clipboard-question', online_class: 'fa-video', homework: 'fa-book-open', announcement: 'fa-bullhorn' };
+                  result.notifications.forEach(notice => {
+                      const item = document.createElement('a');
+                      item.className = 'portal-notification-item' + (Number(notice.is_read) ? '' : ' is-unread');
+                      item.href = '#' + notice.route;
+                      item.dataset.notificationId = notice.id;
+                      item.dataset.notificationSource = notice.source_type;
+                      const icon = document.createElement('span');
+                      icon.className = 'portal-notification-icon';
+                      const iconGlyph = document.createElement('i');
+                      iconGlyph.className = 'fas ' + (icons[notice.source_type] || 'fa-bell');
+                      icon.appendChild(iconGlyph);
+                      const copy = document.createElement('span');
+                      copy.className = 'portal-notification-copy';
+                      const title = document.createElement('strong');
+                      title.textContent = notice.title;
+                      const message = document.createElement('small');
+                      message.textContent = notice.message;
+                      copy.append(title, message);
+                      item.append(icon, copy);
+                      list.appendChild(item);
+                  });
+              })
+              .catch(() => {});
+      }
+
+      window.setInterval(refreshStudentNotifications, 60000);
+      document.addEventListener('visibilitychange', refreshStudentNotifications);
 
       function syncResponsiveSidebarState() {
           if (window.matchMedia('(max-width: 991px)').matches) {
@@ -106,6 +199,74 @@
 
       // Prevent full page reload on hash link clicks (e.g. sidebar navigation)
       document.addEventListener('click', function(e) {
+          const markAll = e.target.closest('.portal-notification-mark-all');
+          if (markAll) {
+              e.preventDefault();
+              e.stopPropagation();
+              const body = new URLSearchParams({
+                  action: 'mark_all_read',
+                  csrf_token: document.body.dataset.csrfToken || ''
+              });
+              markAll.disabled = true;
+              fetch('student_notifications.php', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body })
+                  .then(response => response.ok ? response.json() : null)
+                  .then(result => {
+                      if (!result?.success) {
+                          markAll.disabled = false;
+                          return;
+                      }
+                      document.querySelectorAll('.portal-notification-item.is-unread').forEach(item => item.classList.remove('is-unread'));
+                      updateNotificationBadges(result.unread_count, result.announcement_unread_count);
+                  });
+              return;
+          }
+
+          const announcementRead = e.target.closest('.announcement-mark-read[data-notification-id]');
+          if (announcementRead) {
+              e.preventDefault();
+              const body = new URLSearchParams({
+                  notification_id: announcementRead.dataset.notificationId,
+                  csrf_token: document.body.dataset.csrfToken || ''
+              });
+              announcementRead.disabled = true;
+              fetch('student_notifications.php', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body })
+                  .then(response => response.ok ? response.json() : null)
+                  .then(result => {
+                      if (!result?.success) {
+                          announcementRead.disabled = false;
+                          return;
+                      }
+                      const card = announcementRead.closest('.announcement-card');
+                      if (card) card.classList.remove('is-unread');
+                      const matchingNotification = document.querySelector('.portal-notification-item[data-notification-id="' + announcementRead.dataset.notificationId + '"]');
+                      if (matchingNotification) matchingNotification.classList.remove('is-unread');
+                      const status = document.createElement('span');
+                      status.className = 'announcement-read-status';
+                      const icon = document.createElement('i');
+                      icon.className = 'fas fa-check-double';
+                      status.append(icon, document.createTextNode(' Read'));
+                      announcementRead.replaceWith(status);
+                      updateNotificationBadges(result.unread_count, result.announcement_unread_count);
+                  })
+                  .catch(() => { announcementRead.disabled = false; });
+              return;
+          }
+
+          const notification = e.target.closest('.portal-notification-item[data-notification-id]');
+          if (notification && notification.classList.contains('is-unread') && notification.dataset.notificationSource !== 'announcement') {
+              const body = new URLSearchParams({
+                  notification_id: notification.dataset.notificationId,
+                  csrf_token: document.body.dataset.csrfToken || ''
+              });
+              fetch('student_notifications.php', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body })
+                  .then(response => response.ok ? response.json() : null)
+                  .then(result => {
+                      if (!result?.success) return;
+                      notification.classList.remove('is-unread');
+                      updateNotificationBadges(result.unread_count, result.announcement_unread_count);
+                  });
+          }
+
           const moduleButton = e.target.closest('.js-btn-load-module[data-module]');
           if (moduleButton) {
               e.preventDefault();
@@ -142,6 +303,7 @@
           if (cleanHash.startsWith('student_')) cleanHash = cleanHash.substring(8);
           if (cleanHash.endsWith('.php')) cleanHash = cleanHash.slice(0, -4);
           if (cleanHash.endsWith('_view')) cleanHash = cleanHash.slice(0, -5);
+          cleanHash = HASH_ALIASES[cleanHash] || cleanHash;
           window.location.hash = cleanHash;
       }
 
@@ -171,15 +333,15 @@
 
           // Show Loading
           contentArea.innerHTML = '<div class="d-flex justify-content-center align-items-center h-100 portal-loading-shell"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div></div>';
+          const stylesReady = loadModuleStyles(moduleUrl);
 
-          // Fetch Content with Cache Buster - target physical student_management/ path
+          // Fetch content through the physical student_management path.
           let fetchTarget = moduleUrl;
-          if (!fetchTarget.startsWith('student_management/') && !fetchTarget.startsWith('/scholaraims/student_management/')) {
-              fetchTarget = '/scholaraims/student_management/' + fetchTarget;
+          if (!fetchTarget.startsWith('student_management/') && !fetchTarget.startsWith('/')) {
+              fetchTarget = window.SAUrls ? window.SAUrls.studentManagement(fetchTarget) : fetchTarget;
           }
-          const cacheBuster = '&_t=' + Date.now();
           const cspNonce = document.querySelector('script[nonce]')?.nonce || '';
-          fetch(fetchTarget + (fetchTarget.includes('?') ? '&' : '?') + 'ajax=1' + cacheBuster, {
+          fetch(fetchTarget + (fetchTarget.includes('?') ? '&' : '?') + 'ajax=1', {
               method: 'GET',
               headers: cspNonce ? { 'X-CSP-Nonce': cspNonce } : {}
           })
@@ -187,7 +349,7 @@
                   if (!response.ok) throw new Error("Network response was not ok");
                   return response.text();
               })
-              .then(html => {
+              .then(async html => {
                   // Safety Check: If response is JSON, we likely got a data response instead of UI
                   if (html.trim().startsWith('{')) {
                       try {
@@ -210,6 +372,7 @@
                       return;
                   }
 
+                  await stylesReady;
                   contentArea.innerHTML = html;
                   // Re-initialize plugins if needed (e.g., DataTables, Charts) here
                   executeScripts(contentArea);
@@ -220,31 +383,6 @@
               });
       }
       
-      // Theme Toggle Logic
-      const themeToggle = document.getElementById('theme-toggle');
-      const themeIcon = document.getElementById('theme-icon');
-      
-      let currentTheme = localStorage.getItem('scholaraims_theme') || 'light';
-      document.documentElement.setAttribute('data-theme', currentTheme);
-      updateThemeIcon(currentTheme);
-
-      if (themeToggle) {
-          themeToggle.addEventListener('click', () => {
-              currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
-              document.documentElement.setAttribute('data-theme', currentTheme);
-              localStorage.setItem('scholaraims_theme', currentTheme);
-              updateThemeIcon(currentTheme);
-          });
-      }
-
-      function updateThemeIcon(theme) {
-          if (theme === 'light') {
-              themeIcon.className = 'fas fa-moon';
-          } else {
-              themeIcon.className = 'fas fa-sun';
-          }
-      }
-
       function executeScripts(container) {
           const scripts = container.querySelectorAll("script");
           const nonce = document.querySelector('script[nonce]')?.nonce || '';
@@ -252,8 +390,10 @@
               const newScript = document.createElement("script");
               if (nonce) newScript.setAttribute('nonce', nonce);
               if (script.src) {
+                  const existingScript = Array.from(document.scripts).some(existing => existing !== script && existing.src === script.src);
+                  if (existingScript) return;
                   newScript.src = script.src;
-                  newScript.async = true;
+                  newScript.async = false;
               } else {
                   // Wrap in IIFE/Block to prevent 'Identifier has already been declared' errors with let/const
                   newScript.textContent = '{' + script.textContent + '}';

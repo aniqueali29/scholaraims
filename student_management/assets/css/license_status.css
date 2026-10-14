@@ -21,22 +21,6 @@
     --lic-shadow: 0 2px 8px -1px rgba(15, 23, 42, 0.03), 0 1px 3px -1px rgba(15, 23, 42, 0.02);
 }
 
-body:has(.license-status-page),
-.body-wrapper:has(.license-status-page),
-.container-fluid:has(.license-status-page),
-#main-wrapper:has(.license-status-page) .body-wrapper,
-.license-status-page {
-    background-color: #F4F7FE !important;
-}
-
-.license-container {
-    padding: 18px 20px 48px;
-    max-width: 1160px;
-    margin: 0 auto;
-    box-sizing: border-box;
-    width: 100%;
-}
-
 /* ── 1. Structural Cards (Unified Radius & Border) ───────────── */
 .lic-card {
     background: var(--lic-card-bg);

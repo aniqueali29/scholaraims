@@ -6,13 +6,16 @@ header("X-Content-Type-Options: nosniff");
 header("X-Frame-Options: SAMEORIGIN");
 header("Referrer-Policy: strict-origin-when-cross-origin");
 header("X-Permitted-Cross-Domain-Policies: none");
+header("Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=(), fullscreen=(self)");
 
 // Strict Transport Security (HSTS) when running under HTTPS
 if (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') {
     header("Strict-Transport-Security: max-age=31536000; includeSubDomains; preload");
 }
 
-if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
+if (session_status() === PHP_SESSION_NONE
+    && !headers_sent()
+    && !defined('SCHOLARAIMS_STATELESS_PUBLIC_REQUEST')) {
     require_once __DIR__ . '/session_config.php';
 }
 
@@ -34,7 +37,7 @@ if (!defined('SCHOLARAIMS_CSP_NONCE_BUFFER')) {
 }
 
 $csp = "default-src 'self'; ";
-$csp .= "script-src 'self' 'nonce-{$cspNonce}' https://challenges.cloudflare.com; ";
+$csp .= "script-src 'self' 'nonce-{$cspNonce}' 'wasm-unsafe-eval' https://challenges.cloudflare.com; ";
 $csp .= "script-src-attr 'none'; ";
 $csp .= "style-src 'self' 'nonce-{$cspNonce}'; ";
 $csp .= "style-src-attr 'unsafe-inline'; ";

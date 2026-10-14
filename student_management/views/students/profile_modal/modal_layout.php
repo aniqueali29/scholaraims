@@ -29,6 +29,9 @@ defined('SCHOLARAIMS_ROOT') || define('SCHOLARAIMS_ROOT', dirname(dirname(dirnam
 <!-- 2. Statistics KPI Cards Row Partial -->
 <?php require __DIR__ . '/tab_overview.php'; ?>
 
+<!-- 2.1 Admissions History & Academic Lifecycle Partial -->
+<?php require __DIR__ . '/tab_admissions.php'; ?>
+
 <!-- 3. Attendance Chart & Logs Partial -->
 <?php require __DIR__ . '/tab_attendance.php'; ?>
 

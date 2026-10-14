@@ -18,14 +18,48 @@ try {
     require_once __DIR__ . '/../connection/db_config.php';
 
     if (isset($conn) && $conn instanceof mysqli) {
-        $res = $conn->query("SELECT favicon_path FROM institutions LIMIT 1");
-        if ($res && $row = $res->fetch_assoc()) {
-            if (!empty($row['favicon_path'])) {
-                // favicon_path is relative to system root
-                $candidate = __DIR__ . '/../' . $row['favicon_path'];
-                if (file_exists($candidate)) {
-                    $faviconFile = $candidate;
+        $targetId = null;
+        if (session_status() === PHP_SESSION_NONE) {
+            $sessName = session_name();
+            if (isset($_COOKIE[$sessName])) {
+                @session_start(['read_and_close' => true]);
+            }
+        }
+        if (!empty($_SESSION['institution_id'])) {
+            $targetId = (int)$_SESSION['institution_id'];
+        }
+
+        // If no institution identified, check if this is a single-tenant database
+        if ($targetId === null || $targetId <= 0) {
+            $countRes = $conn->query("SELECT COUNT(*) AS total FROM institutions");
+            $total = 0;
+            if ($countRes && ($cRow = $countRes->fetch_assoc())) {
+                $total = (int)($cRow['total'] ?? 0);
+            }
+            if ($total === 1) {
+                $sRes = $conn->query("SELECT id FROM institutions LIMIT 1");
+                if ($sRes && ($sRow = $sRes->fetch_assoc())) {
+                    $targetId = (int)($sRow['id'] ?? 0);
                 }
+            }
+        }
+
+        if ($targetId !== null && $targetId > 0) {
+            $stmt = $conn->prepare("SELECT favicon_path FROM institutions WHERE id = ? LIMIT 1");
+            if ($stmt) {
+                $stmt->bind_param("i", $targetId);
+                $stmt->execute();
+                $res = $stmt->get_result();
+                if ($res && ($row = $res->fetch_assoc())) {
+                    if (!empty($row['favicon_path'])) {
+                        $cleanRel = ltrim(str_replace(['\\', '..'], ['/', ''], (string)$row['favicon_path']), '/');
+                        $candidate = __DIR__ . '/../' . $cleanRel;
+                        if (file_exists($candidate)) {
+                            $faviconFile = $candidate;
+                        }
+                    }
+                }
+                $stmt->close();
             }
         }
     }

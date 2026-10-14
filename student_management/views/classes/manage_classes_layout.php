@@ -1,6 +1,6 @@
 <?php
 /**
- * ScholarAIMS - Grade & Class Management Presentation Layout Shell
+ * ScholarAIMS - Classes & Sections Presentation Layout Shell
  * Extracted View Partial (Step 91)
  */
 if (!defined('SCHOLARAIMS_EXEC')) {
@@ -12,11 +12,13 @@ if (!$isAjax): ?>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Manage Classes — Student Management</title>
+    <title>Classes & Sections - ScholarAIMS</title>
     <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
     <link rel="stylesheet" href="assets/css/student_owner_portal.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
+    <link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
     <link rel="stylesheet" href="assets/css/classes.css?v=<?php echo getAssetVersion(); ?>">
 </head>
 <body>
@@ -24,10 +26,12 @@ if (!$isAjax): ?>
 
 <?php if ($isAjax): ?>
 <!-- External Module Stylesheet -->
+<link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
+<link rel="stylesheet" href="assets/css/email_center.css?v=<?php echo getAssetVersion(); ?>">
 <link rel="stylesheet" href="assets/css/classes.css?v=<?php echo getAssetVersion(); ?>">
 <?php endif; ?>
 
-<div class="classes-page-wrap">
+<div class="sa-module-page classes-page-wrap">
     <?php include(__DIR__ . '/overview.php'); ?>
 
     <?php if (!empty($message)): ?>
@@ -37,11 +41,10 @@ if (!$isAjax): ?>
     </div>
     <?php endif; ?>
 
-    <div class="row g-4">
-        <?php
-        include(__DIR__ . '/class_list.php');
-        include(__DIR__ . '/section_list.php');
-        ?>
+    <div class="glass-panel p-3 p-md-4 mb-4">
+        <div class="row g-4">
+            <?php include(__DIR__ . '/class_list.php'); ?>
+        </div>
     </div>
 </div>
 
