@@ -453,8 +453,13 @@
           initialInstallmentInput.disabled = !isInstallments;
           initialInstallmentInput.required = isInstallments;
         }
-        if (firstAmountInput) firstAmountInput.required = isDeferred;
+        if (firstAmountInput) {
+          firstAmountInput.required = isDeferred;
+          firstAmountInput.readOnly = isInstallments;
+        }
+        if (recurringAmountInput) recurringAmountInput.readOnly = isInstallments;
         if (promiseDueDate) promiseDueDate.required = isDeferred;
+        if (isInstallments) prefillInstallmentTerms(true);
         refreshDiscountPolicies();
         updateFeeSummary();
       };
@@ -463,17 +468,23 @@
     }
     if (installmentInput) {
       installmentInput.addEventListener('input', function () {
-        prefillInstallmentTerms(false);
+        prefillInstallmentTerms(true);
         updateFeeSummary();
       });
-      installmentInput.addEventListener('change', updateFeeSummary);
+      installmentInput.addEventListener('change', function () {
+        prefillInstallmentTerms(true);
+        updateFeeSummary();
+      });
     }
     if (initialInstallmentInput) {
       initialInstallmentInput.addEventListener('input', function () {
-        prefillInstallmentTerms(false);
+        prefillInstallmentTerms(true);
         updateFeeSummary();
       });
-      initialInstallmentInput.addEventListener('change', updateFeeSummary);
+      initialInstallmentInput.addEventListener('change', function () {
+        prefillInstallmentTerms(true);
+        updateFeeSummary();
+      });
     }
     if (firstAmountInput) {
       firstAmountInput.addEventListener('input', function () {
@@ -489,7 +500,7 @@
       input.addEventListener('input', updateFeeSummary);
       input.addEventListener('change', updateFeeSummary);
     });
-    prefillInstallmentTerms(false);
+    prefillInstallmentTerms(true);
     if (!tuitionBillingMode) updateFeeSummary();
 
     const approverSearch = root.querySelector('#provisionalApproverSearch');

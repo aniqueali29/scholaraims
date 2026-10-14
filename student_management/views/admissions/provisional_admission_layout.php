@@ -298,7 +298,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <input type="number" class="form-control fee-plan-control text-center" name="initial_installment_count" id="provisionalInitialInstallments" min="1" max="13" value="1" required>
                                         </div>
                                         <div class="fee-plan-col-installments" data-installment-field>
-                                            <div class="fee-plan-label">First Amount</div>
+                                            <div class="fee-plan-label">Due Now Amount</div>
                                             <input type="number" class="form-control fee-plan-control" name="first_installment_amount" id="provisionalFirstAmount" min="0.01" step="0.01" placeholder="Auto split">
                                         </div>
                                         <div class="fee-plan-col-installments" data-monthly-field>
