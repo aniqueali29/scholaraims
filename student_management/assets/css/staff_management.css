@@ -56,7 +56,28 @@
 .staff-role-default { background: #F1F5F9; color: #475569; }
 .staff-role-badge { border: 1px solid rgba(0,0,0,0.05); min-width: 55px; text-align: center; }
 .staff-department { font-size: 0.82rem; }
-.staff-tech-badge { font-size: 0.68rem; }
+.staff-tech-badge {
+    flex: 0 0 auto;
+    margin: 0 !important;
+    font-size: 0.68rem;
+    white-space: nowrap;
+}
+.staff-technologies-heading,
+.staff-technologies-cell {
+    width: 28%;
+    min-width: 190px;
+    max-width: 380px;
+}
+.table tbody td.staff-technologies-cell {
+    white-space: normal;
+}
+.staff-technologies-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+    min-width: 0;
+    max-width: 100%;
+}
 .staff-designation { font-size: 0.65rem; letter-spacing: 0.5px; }
 .staff-employment { font-size: 0.72rem; }
 .staff-phone-icon { font-size: 0.75rem; }

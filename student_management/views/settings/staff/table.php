@@ -64,7 +64,7 @@ if (!function_exists('getStaffSortIcon')) {
                         <th class="ps-3 staff-sortable" <?= getStaffSortAttrs('u.name', $page, $filters) ?>>Staff Member <?= getStaffSortIcon('u.name', $sortBy, $sortOrder) ?></th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('u.role', $page, $filters) ?>>Role &amp; Access <?= getStaffSortIcon('u.role', $sortBy, $sortOrder) ?></th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('d.name', $page, $filters) ?>>Program Group <?= getStaffSortIcon('d.name', $sortBy, $sortOrder) ?></th>
-                        <th>Technologies</th>
+                        <th class="staff-technologies-heading">Technologies</th>
                         <th class="staff-sortable" <?= getStaffSortAttrs('u.designation', $page, $filters) ?>>Designation <?= getStaffSortIcon('u.designation', $sortBy, $sortOrder) ?></th>
                         <th>Contact</th>
                         <th class="text-end pe-3">Actions</th>
@@ -174,7 +174,8 @@ if (!function_exists('getStaffSortIcon')) {
                             <td>
                                 <div class="fw-600 text-slate-700 staff-department"><?= htmlspecialchars($staff['department_name'] ?? 'General') ?></div>
                             </td>
-                            <td>
+                            <td class="staff-technologies-cell">
+                                <div class="staff-technologies-list">
                                 <?php 
                                     if (empty($staff['technology_names'])) {
                                         echo '<span class="text-slate-400 small">None</span>';
@@ -185,6 +186,7 @@ if (!function_exists('getStaffSortIcon')) {
                                         }
                                     }
                                 ?>
+                                </div>
                             </td>
                             <td>
                                 <div class="small fw-700 text-slate-700 text-uppercase staff-designation"><?= htmlspecialchars($desigText) ?></div>
