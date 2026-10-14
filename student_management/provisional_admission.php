@@ -225,6 +225,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'installment_count' => isset($_POST['installment_count']) && $_POST['installment_count'] !== ''
                         ? (int)$_POST['installment_count']
                         : null,
+                    'initial_installment_count' => isset($_POST['initial_installment_count']) && $_POST['initial_installment_count'] !== ''
+                        ? (int)$_POST['initial_installment_count']
+                        : 1,
                     'first_installment_amount' => $_POST['first_installment_amount'] ?? null,
                     'recurring_amount' => $_POST['recurring_amount'] ?? null,
                     'interval_months' => (int)($_POST['interval_months'] ?? 1),

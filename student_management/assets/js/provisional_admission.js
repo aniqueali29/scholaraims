@@ -26,6 +26,7 @@
     const tuitionPlanSelect = root.querySelector('#provisionalTuitionPlan');
     const tuitionDiscountPolicy = root.querySelector('#provisionalTuitionDiscountPolicy');
     const installmentInput = root.querySelector('#provisionalInstallments');
+    const initialInstallmentInput = root.querySelector('#provisionalInitialInstallments');
     const installmentField = installmentInput?.closest('.fee-plan-col-installments');
     const firstAmountInput = root.querySelector('#provisionalFirstAmount');
     const recurringAmountInput = root.querySelector('#provisionalRecurringAmount');
@@ -131,19 +132,20 @@
       if (!installmentInput || !firstAmountInput || !recurringAmountInput) return;
       const amount = Number(tuitionPlanSelect?.selectedOptions[0]?.dataset.amount || 0);
       const installments = Math.min(14, Math.max(2, Number(installmentInput.value || 8)));
+      const dueNow = Math.min(installments - 1, Math.max(1, Number(initialInstallmentInput?.value || 1)));
       if (amount <= 0) return;
       if (!installmentInput.value) installmentInput.value = String(installments);
+      if (initialInstallmentInput) {
+        initialInstallmentInput.max = String(installments - 1);
+        initialInstallmentInput.value = String(dueNow);
+      }
       const splitAmount = (Math.round((amount / installments) * 100) / 100).toFixed(2);
       if (force || firstAmountInput.value === '' || firstAmountInput.dataset.autoSplit === '1') {
-        firstAmountInput.value = splitAmount;
+        firstAmountInput.value = (Math.round((Number(splitAmount) * dueNow) * 100) / 100).toFixed(2);
         firstAmountInput.dataset.autoSplit = '1';
       }
       if (force || recurringAmountInput.value === '' || recurringAmountInput.dataset.autoSplit === '1') {
-        const firstAmount = Number(firstAmountInput.value || splitAmount);
-        const remainingAmount = amount - firstAmount;
-        recurringAmountInput.value = remainingAmount > 0
-          ? (Math.round((remainingAmount / (installments - 1)) * 100) / 100).toFixed(2)
-          : '';
+        recurringAmountInput.value = splitAmount;
         recurringAmountInput.dataset.autoSplit = '1';
       }
     };
@@ -334,6 +336,7 @@
       let netTotal = 0;
       let firstInvoiceTotal = 0;
       const installments = Math.min(14, Math.max(2, Number(installmentInput?.value || 8)));
+      const dueNow = Math.min(installments - 1, Math.max(1, Number(initialInstallmentInput?.value || 1)));
 
       feePlanSelects.forEach(function (select) {
         const option = select.selectedOptions[0];
@@ -384,7 +387,9 @@
           configuredFirst: configuredFirst,
           configuredRecurring: configuredRecurring,
           installments: mode === 'installments'
-            ? (netRecurring > 0 ? formatSignedMoney('=', netRecurring) + ' monthly; final auto-adjusts' : formatSignedMoney('=', firstInvoice) + ' x ' + installments)
+            ? (netRecurring > 0
+              ? formatSignedMoney('=', netRecurring) + ' monthly; ' + dueNow + ' due now; next ' + (dueNow + 1) + '/' + installments
+              : formatSignedMoney('=', firstInvoice) + ' x ' + installments)
             : (mode === 'deferred' ? formatSignedMoney('=', Math.max(0, net - firstInvoice)) + ' promised' : 'None')
         });
       });
@@ -444,6 +449,10 @@
           installmentInput.disabled = !isInstallments;
           installmentInput.required = isInstallments;
         }
+        if (initialInstallmentInput) {
+          initialInstallmentInput.disabled = !isInstallments;
+          initialInstallmentInput.required = isInstallments;
+        }
         if (firstAmountInput) firstAmountInput.required = isDeferred;
         if (promiseDueDate) promiseDueDate.required = isDeferred;
         refreshDiscountPolicies();
@@ -458,6 +467,13 @@
         updateFeeSummary();
       });
       installmentInput.addEventListener('change', updateFeeSummary);
+    }
+    if (initialInstallmentInput) {
+      initialInstallmentInput.addEventListener('input', function () {
+        prefillInstallmentTerms(false);
+        updateFeeSummary();
+      });
+      initialInstallmentInput.addEventListener('change', updateFeeSummary);
     }
     if (firstAmountInput) {
       firstAmountInput.addEventListener('input', function () {
