@@ -509,8 +509,8 @@ class RollNumberService {
                 $currentSeq = $seqRow ? intval($seqRow['current_seq']) : 0;
             }
 
-            // Issued roll numbers are permanent identifiers; never recycle a deleted gap.
-            $scanSeq = max($startingSeq, $currentSeq + 1);
+            // Active roll numbers must be unique; released transfer/void gaps are reusable.
+            $scanSeq = $startingSeq;
             $scanLimit = max($startingSeq, $currentSeq + 1) + $maxScanDistance;
             while ($scanSeq <= $scanLimit) {
                 $seqStr = (string)$scanSeq;

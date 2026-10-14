@@ -3751,6 +3751,24 @@ class StudentService {
             }
         }
 
+        $transferredMatchSql = "'' AS transferred_roll_match";
+        $selectParams = [];
+        $selectTypes = '';
+        if ($hasLifecycle && $search_roll !== '') {
+            $transferredMatchSql = "COALESCE((
+                SELECT rh_transferred.old_roll_number
+                FROM student_admission_roll_history rh_transferred
+                WHERE rh_transferred.student_id = students.id
+                  AND rh_transferred.institution_id = students.institution_id
+                  AND LOWER(rh_transferred.change_type) LIKE '%transfer%'
+                  AND rh_transferred.old_roll_number LIKE ?
+                ORDER BY rh_transferred.id DESC
+                LIMIT 1
+            ), '') AS transferred_roll_match";
+            $selectParams[] = '%' . $search_roll . '%';
+            $selectTypes = 's';
+        }
+
         // Fetch Records (Admission Domain Data when available, otherwise clean legacy students query)
         if ($sessionScopedLifecycle) {
             $historicalAdmissionSql = "CASE WHEN sa_scope.id = (
@@ -3765,6 +3783,7 @@ class StudentService {
             $query = "SELECT students.*,
                              sa_scope.id AS admission_id,
                              {$historicalAdmissionSql} AS historical_admission,
+                             {$transferredMatchSql},
                              sa_scope.status AS admission_status,
                              sa_scope.roll_number AS admission_roll,
                              sa_scope.class_name AS session_class_name,
@@ -3784,6 +3803,7 @@ class StudentService {
             $query = "SELECT students.*,
                              sa.id AS admission_id,
                              0 AS historical_admission,
+                             {$transferredMatchSql},
                              sa.status AS admission_status,
                              sa.roll_number AS admission_roll,
                              sa.admission_type AS admission_type_name,
@@ -3806,8 +3826,8 @@ class StudentService {
         } else {
             $query = "SELECT students.* " . $where . " ORDER BY students.class_name, students.section, LENGTH(students.roll_no), students.roll_no LIMIT ? OFFSET ?";
         }
-        $page_params = array_merge($params, [$limit, $offset]);
-        $page_types = $types . 'ii';
+        $page_params = array_merge($selectParams, $params, [$limit, $offset]);
+        $page_types = $selectTypes . $types . 'ii';
         $stmt = $this->conn->prepare($query);
         $stmt->bind_param($page_types, ...$page_params);
         $stmt->execute();
@@ -3822,6 +3842,16 @@ class StudentService {
 
         $students = [];
         foreach ($studentRows as $row) {
+            $currentRollMatch = $search_roll !== '' && (
+                stripos((string)($row['roll_no'] ?? ''), $search_roll) !== false
+                || (
+                    in_array((string)($row['admission_status'] ?? ''), ['active', 'pending_payment', 'pending_confirmation', 'frozen'], true)
+                    && stripos((string)($row['admission_roll'] ?? ''), $search_roll) !== false
+                )
+            );
+            $row['roll_search_match_type'] = !$currentRollMatch && !empty($row['transferred_roll_match'])
+                ? 'transferred_roll'
+                : ($currentRollMatch ? 'active_roll' : '');
             if ($isAdmissionContext) {
                 $row['admission_payment_progress'] = $paymentProgress[(int)$row['id']] ?? [];
             }

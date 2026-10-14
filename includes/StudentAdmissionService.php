@@ -210,6 +210,23 @@ class StudentAdmissionService {
         $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+
+        foreach ($rows as &$row) {
+            $matchesCurrent = stripos((string)($row['current_roll_no'] ?? ''), $cleanRoll) !== false;
+            $matchesTransferredAdmission = (string)($row['admission_status'] ?? '') === 'transferred'
+                && stripos((string)($row['admission_roll'] ?? ''), $cleanRoll) !== false;
+            $matchesTransferHistory = str_contains(strtolower((string)($row['change_type'] ?? '')), 'transfer')
+                && stripos((string)($row['old_roll_number'] ?? ''), $cleanRoll) !== false;
+            $row['roll_match_type'] = $matchesCurrent
+                ? 'active_roll'
+                : (($matchesTransferredAdmission || $matchesTransferHistory) ? 'transferred_roll' : 'historical_roll');
+            $row['roll_match_label'] = match ($row['roll_match_type']) {
+                'active_roll' => 'Active Roll',
+                'transferred_roll' => 'Transferred Roll',
+                default => 'Historical Roll',
+            };
+        }
+        unset($row);
         return $rows ?: [];
     }
 
