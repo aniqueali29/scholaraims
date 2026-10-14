@@ -323,7 +323,6 @@ try {
             $res = $transferService->transferTechnology($admissionId, [
                 'new_technology_id' => (int)($_POST['new_technology_id'] ?? 0),
                 'new_roll_number' => $_POST['new_roll_number'] ?? '',
-                'effective_date' => $_POST['effective_date'] ?? date('Y-m-d'),
                 'reason' => $_POST['reason'] ?? 'Technology Transfer',
                 'remarks' => $_POST['remarks'] ?? '',
                 'due_date' => $_POST['due_date'] ?? '',
@@ -344,12 +343,28 @@ try {
             $res = $transferService->transferShift($admissionId, [
                 'new_shift' => $_POST['new_shift'] ?? '',
                 'new_roll_number' => $_POST['new_roll_number'] ?? '',
-                'effective_date' => $_POST['effective_date'] ?? date('Y-m-d'),
                 'reason' => $_POST['reason'] ?? 'Shift Transfer',
                 'remarks' => $_POST['remarks'] ?? '',
                 'due_date' => $_POST['due_date'] ?? '',
                 'user_email' => $_SESSION['email'] ?? ''
             ], $userId);
+            echo json_encode($res);
+            exit;
+        }
+
+        case 'cancel_pending_transfer': {
+            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to cancel transfer requests.']);
+                exit;
+            }
+
+            $res = $transferService->cancelPendingTransfer(
+                (int)($_POST['request_id'] ?? 0),
+                $userId,
+                (string)($_SESSION['email'] ?? ''),
+                (string)($_POST['reason'] ?? '')
+            );
             echo json_encode($res);
             exit;
         }

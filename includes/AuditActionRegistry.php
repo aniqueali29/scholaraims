@@ -470,6 +470,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'ADMISSION_TRANSFER_REQUEST_CANCELLED' => [
+            'module' => 'admission',
+            'label' => 'Transfer Request Cancelled',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'target_type' => 'student_transfer_request',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'ADMISSION_DIRECT_TO_REGULAR_COMPLETED' => [
             'module' => 'admission',
             'label' => 'Direct to Regular Transition Completed',
