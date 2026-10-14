@@ -1,9 +1,9 @@
 <?php
 /**
- * ScholarAIMS v4.4.0-rc5 Isolated Packaged Schema and Smoke Test Suite
+ * ScholarAIMS v4.4.0-rc9 Isolated Packaged Schema and Smoke Test Suite
  *
  * Performs:
- * 1. Extraction of dist/scholaraims-v4.4.0-rc5-production.zip into an isolated release-test directory
+ * 1. Extraction of dist/scholaraims-v4.4.0-rc9-production.zip into an isolated release-test directory
  * 2. Configuration of isolated .env for database scholaraims_release_test_440rc2 and creation of install.lock
  * 3. Fresh schema import and migration runner execution
  * 4. Packaged functional validation across FeeService split, FoxPro parity, installments, BRV vouchers, reports, and disabled bank scroll
@@ -26,7 +26,7 @@ $targetDir = $expectedDir;
 $targetDb  = $expectedDb;
 
 echo "=================================================================\n";
-echo " SCHOLARAIMS v4.4.0-rc5 ISOLATED PACKAGED SCHEMA & SMOKE VALIDATION\n";
+echo " SCHOLARAIMS v4.4.0-rc9 ISOLATED PACKAGED SCHEMA & SMOKE VALIDATION\n";
 echo " Target Directory: {$targetDir}\n";
 echo " Target Database:  {$targetDb}\n";
 echo "=================================================================\n\n";
@@ -53,13 +53,13 @@ if ($targetDb !== 'scholaraims_release_test_440rc2') {
 $packageOverride = trim((string)(getenv('SA_RELEASE_PACKAGE') ?: ''));
 if ($packageOverride === '') {
     $distDir = dirname(__DIR__) . '/dist';
-    $zips = glob($distDir . '/scholaraims-v4.4.0-rc5*.zip');
+    $zips = glob($distDir . '/scholaraims-v4.4.0-rc9*.zip');
     if (!empty($zips)) {
         usort($zips, fn($a, $b) => filemtime($b) <=> filemtime($a));
         $packageOverride = $zips[0];
     }
 }
-$zipFile = $packageOverride !== '' ? $packageOverride : dirname(__DIR__) . '/dist/scholaraims-v4.4.0-rc5-production.zip';
+$zipFile = $packageOverride !== '' ? $packageOverride : dirname(__DIR__) . '/dist/scholaraims-v4.4.0-rc9-production.zip';
 $resolvedZip = realpath($zipFile);
 if ($resolvedZip === false || strtolower(pathinfo($resolvedZip, PATHINFO_EXTENSION)) !== 'zip') {
     fwrite(STDERR, "[ERROR] Release package path is invalid: {$zipFile}\n");
@@ -254,7 +254,7 @@ $zip->extractTo($targetDir);
 $extractedCount = $zip->numFiles;
 $zip->close();
 
-report("Extracted v4.4.0-rc5 ZIP into isolated test directory", is_file($targetDir . '/includes/FeeService.php'), "{$extractedCount} files extracted");
+report("Extracted v4.4.0-rc9 ZIP into isolated test directory", is_file($targetDir . '/includes/FeeService.php'), "{$extractedCount} files extracted");
 
 $requiredComparisonFiles = [
     'includes/AdmissionsComparisonService.php',
@@ -481,7 +481,7 @@ $feeRef = new ReflectionClass('FeeService');
 $publicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
 $totalMethods  = $feeRef->getMethods();
 
-report("SA_VERSION in packaged version.php is 4.4.0-rc5", defined('SA_VERSION') && SA_VERSION === '4.4.0-rc5', SA_VERSION);
+report("SA_VERSION in packaged version.php is 4.4.0-rc9", defined('SA_VERSION') && SA_VERSION === '4.4.0-rc9', SA_VERSION);
 report("Packaged FeeService retains at least 87 public compatibility methods", count($publicMethods) >= 87, count($publicMethods) . " found");
 report("Packaged FeeService retains at least 90 total compatibility methods", count($totalMethods) >= 90, count($totalMethods) . " found");
 
