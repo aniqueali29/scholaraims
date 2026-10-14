@@ -899,6 +899,65 @@ try {
 
     assertCondition($rawReplacedResult, "Database engine allows multiple inactive/replaced assignments without uniqueness collision");
 
+    // =========================================================================
+    // TEST 16: Two Installments Due at Admission Preserve the 8-Part Schedule
+    // =========================================================================
+    echo "\n--- Test 16: Initial Multi-Installment Coverage ---\n";
+
+    $rollInitialTwo = 'DEV-TEST-' . substr($suffix, 0, 8);
+    $resInitialTwo = $serviceA->addStudent([
+        'roll_no' => $rollInitialTwo,
+        'name' => 'Initial Two Installments',
+        'class_name' => '1st Year',
+        'section' => 'A',
+        'enrollment_date' => '2026-09-15',
+        'fee_plan_assignments' => [
+            [
+                'fee_plan_id' => $planIdA_Admission,
+                'billing_mode' => 'one_time',
+                'first_due_date' => $firstDueDate,
+            ],
+            [
+                'fee_plan_id' => $planIdA_Tuition,
+                'billing_mode' => 'installments',
+                'installment_count' => 8,
+                'initial_installment_count' => 2,
+                'first_due_date' => $firstDueDate,
+            ],
+        ],
+    ], [], null, false, $emailA);
+    assertCondition(($resInitialTwo['status'] ?? '') === 'success', 'Admission accepts two installments due now without reducing the contract to seven installments: ' . ($resInitialTwo['message'] ?? 'unknown error'));
+
+    $initialTwoStudent = $conn->query("SELECT id FROM students WHERE institution_id = {$instIdA} AND roll_no = '" . $conn->real_escape_string($rollInitialTwo) . "'")->fetch_assoc();
+    $initialTwoStudentId = (int)($initialTwoStudent['id'] ?? 0);
+    $createdStudentIds[] = $initialTwoStudentId;
+    $initialTwoInvoice = $conn->query("SELECT title, billing_period_key, installment_no, installment_count, total_amount
+        FROM fee_invoices
+        WHERE institution_id = {$instIdA} AND student_id = {$initialTwoStudentId} AND fee_plan_id = {$planIdA_Tuition}
+        LIMIT 1")->fetch_assoc() ?: [];
+    $initialTwoAssignment = $conn->query("SELECT installment_count, first_installment_amount, recurring_amount, next_installment_no, next_due_date
+        FROM student_fee_plan_assignments
+        WHERE institution_id = {$instIdA} AND student_id = {$initialTwoStudentId} AND fee_plan_id = {$planIdA_Tuition} AND status = 'active'
+        LIMIT 1")->fetch_assoc() ?: [];
+
+    assertCondition(
+        ($initialTwoInvoice['billing_period_key'] ?? '') === 'installments:1-2'
+        && str_contains((string)($initialTwoInvoice['title'] ?? ''), '(Installment 1-2/8)')
+        && (int)($initialTwoInvoice['installment_no'] ?? 0) === 1
+        && (int)($initialTwoInvoice['installment_count'] ?? 0) === 8
+        && abs((float)($initialTwoInvoice['total_amount'] ?? 0) - 6000.00) < 0.01,
+        'The first voucher covers installments 1-2/8 for exactly Rs. 6,000'
+    );
+    assertCondition(
+        (int)($initialTwoAssignment['installment_count'] ?? 0) === 8
+        && abs((float)($initialTwoAssignment['first_installment_amount'] ?? 0) - 6000.00) < 0.01
+        && abs((float)($initialTwoAssignment['recurring_amount'] ?? 0) - 3000.00) < 0.01
+        && (int)($initialTwoAssignment['next_installment_no'] ?? 0) === 3,
+        'The contract remains eight installments and advances directly to installment 3'
+    );
+    $expectedNextDue = (new DateTimeImmutable($firstDueDate))->modify('+1 month')->format('Y-m-d');
+    assertCondition(($initialTwoAssignment['next_due_date'] ?? '') === $expectedNextDue, 'Installment 3 becomes due in the next month');
+
 } finally {
     // Teardown
     echo "\nCleaning up test records...\n";

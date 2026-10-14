@@ -283,8 +283,12 @@ class StudentFeePlanService {
                 }
 
                 $installmentCount = null;
+                $initialInstallmentCount = 1;
                 if ($billingMode === 'installments') {
                     $installmentCount = (isset($row['installment_count']) && $row['installment_count'] !== '') ? intval($row['installment_count']) : null;
+                    $initialInstallmentCount = (isset($row['initial_installment_count']) && $row['initial_installment_count'] !== '')
+                        ? intval($row['initial_installment_count'])
+                        : 1;
                 }
 
                 $firstDueDate = !empty($row['first_due_date']) ? trim((string)$row['first_due_date']) : null;
@@ -304,6 +308,7 @@ class StudentFeePlanService {
                     'fee_plan_id'       => $planId,
                     'billing_mode'      => $billingMode,
                     'installment_count' => $installmentCount,
+                    'initial_installment_count' => $initialInstallmentCount,
                     'first_installment_amount' => $firstInstallmentAmount,
                     'recurring_amount'  => $recurringAmount,
                     'interval_months'   => $intervalMonths,
@@ -496,6 +501,7 @@ class StudentFeePlanService {
             }
 
             $instCount = null;
+            $initialInstallmentCount = 1;
             $firstInstallmentAmount = null;
             $recurringAmount = null;
             $intervalMonths = 1;
@@ -507,6 +513,10 @@ class StudentFeePlanService {
                     if ($instCount < 2 || $instCount > 14) {
                         return ['valid' => false, 'message' => "Installment count must be between 2 and 14 (provided: {$instCount})."];
                     }
+                }
+                $initialInstallmentCount = (int)($a['initial_installment_count'] ?? 1);
+                if ($initialInstallmentCount < 1 || $initialInstallmentCount >= $instCount) {
+                    return ['valid' => false, 'message' => "Installments due now must be between 1 and " . ($instCount - 1) . "."];
                 }
                 $firstInstallmentAmount = isset($a['first_installment_amount']) && $a['first_installment_amount'] !== null
                     ? round((float)$a['first_installment_amount'], 2)
@@ -588,6 +598,7 @@ class StudentFeePlanService {
                 'total_amount'      => (float)$foundPlans[$pid]['total_amount'],
                 'billing_mode'      => $mode,
                 'installment_count' => $instCount,
+                'initial_installment_count' => $initialInstallmentCount,
                 'first_installment_amount' => $firstInstallmentAmount,
                 'recurring_amount'  => $recurringAmount,
                 'interval_months'   => $intervalMonths,
@@ -865,6 +876,7 @@ class StudentFeePlanService {
                 };
                 $mode = $a['billing_mode'];
                 $count = ($mode === 'installments') ? (int)$a['installment_count'] : ($mode === 'deferred' ? 2 : null);
+                $initialInstallmentCount = $mode === 'installments' ? (int)($a['initial_installment_count'] ?? 1) : 1;
                 $firstInstallmentAmount = in_array($mode, ['installments', 'deferred'], true) ? ($a['first_installment_amount'] ?? null) : null;
                 $recurringAmount = $mode === 'installments' ? ($a['recurring_amount'] ?? null) : null;
                 $intervalMonths = $mode === 'installments' ? (int)($a['interval_months'] ?? 1) : 1;
@@ -880,10 +892,17 @@ class StudentFeePlanService {
                 $scheduleFactor = $contractGross > 0 ? $contractNet / $contractGross : 1.0;
                 if ($firstInstallmentAmount !== null) $firstInstallmentAmount = round((float)$firstInstallmentAmount * $scheduleFactor, 2);
                 if ($recurringAmount !== null) $recurringAmount = round((float)$recurringAmount * $scheduleFactor, 2);
+                if ($mode === 'installments' && $initialInstallmentCount > 1) {
+                    $recurringAmount ??= round($contractNet / (int)$count, 2);
+                    $firstInstallmentAmount ??= round($recurringAmount * $initialInstallmentCount, 2);
+                }
+                $paymentCount = $mode === 'installments'
+                    ? max(2, (int)$count - $initialInstallmentCount + 1)
+                    : (int)$count;
                 $scheduleAmounts = $contractNet <= 0.009
                     ? [0.0]
                     : (in_array($mode, ['installments', 'deferred'], true)
-                    ? $this->buildInstallmentAmounts($contractNet, (int)$count, $firstInstallmentAmount, $recurringAmount)
+                    ? $this->buildInstallmentAmounts($contractNet, $paymentCount, $firstInstallmentAmount, $recurringAmount)
                     : [$contractNet]);
                 if ($mode === 'installments') {
                     $firstInstallmentAmount = round((float)$scheduleAmounts[0], 2);
@@ -958,8 +977,10 @@ class StudentFeePlanService {
                 $invoiceCount = $contractNet <= 0.009
                     ? 1
                     : (in_array($mode, ['installments', 'deferred'], true) ? (int)$count : 1);
+                $initialInstallmentCount = $invoiceCount > 1 ? min($initialInstallmentCount, $invoiceCount - 1) : 1;
+                $initialRange = $initialInstallmentCount > 1 ? '1-' . $initialInstallmentCount : '1';
                 $invoiceTitle = $invoiceCount > 1
-                    ? $invoiceTitle . ' (Installment 1/' . $invoiceCount . ')'
+                    ? $invoiceTitle . ' (Installment ' . $initialRange . '/' . $invoiceCount . ')'
                     : $invoiceTitle;
                 $invRes = $invoiceService->createInvoice(
                     $studentId,
@@ -978,7 +999,7 @@ class StudentFeePlanService {
                     $invoiceDiscountReason,
                     [
                         'assignment_id' => $assignmentId,
-                        'billing_period_key' => 'installment:1',
+                        'billing_period_key' => $initialInstallmentCount > 1 ? 'installments:' . $initialRange : 'installment:1',
                         'charge_amount' => $initialCharge,
                         'installment_no' => 1,
                         'installment_count' => $invoiceCount,
@@ -992,12 +1013,12 @@ class StudentFeePlanService {
 
                 $createdInvoiceIds[] = (int)$invRes['invoice_id'];
 
-                $nextNo = $invoiceCount > 1 ? 2 : null;
+                $nextNo = $invoiceCount > 1 ? $initialInstallmentCount + 1 : null;
                 $nextDate = null;
                 if ($nextNo !== null) {
                     $nextDate = $mode === 'deferred'
                         ? (string)$promiseDueDate
-                        : $this->generateInstallmentDueDates($firstDue, $invoiceCount, $intervalMonths)[1];
+                        : $this->generateInstallmentDueDates($firstDue, $paymentCount, $intervalMonths)[1];
                 }
                 $advance = $this->conn->prepare('UPDATE student_fee_plan_assignments SET next_installment_no = ?, next_due_date = ? WHERE id = ? AND institution_id = ?');
                 if (!$advance) {

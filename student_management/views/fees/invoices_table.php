@@ -14,7 +14,11 @@ $renderInvoiceRow = function(array $inv, bool $isChild = false, $parentGroupId =
     $rowAttrs = $isChild && $parentGroupId ? ' data-parent-group="' . htmlspecialchars((string)$parentGroupId, ENT_QUOTES, 'UTF-8') . '"' : '';
     $installmentLabel = '';
     if ($isChild && !empty($inv['installment_no']) && !empty($inv['installment_count'])) {
-        $installmentLabel = 'Installment ' . (int)$inv['installment_no'] . '/' . (int)$inv['installment_count'];
+        $installmentRange = (string)(int)$inv['installment_no'];
+        if (preg_match('/^installments:(\d+)-(\d+)$/', (string)($inv['billing_period_key'] ?? ''), $rangeMatch)) {
+            $installmentRange = (int)$rangeMatch[1] . '-' . (int)$rangeMatch[2];
+        }
+        $installmentLabel = 'Installment ' . $installmentRange . '/' . (int)$inv['installment_count'];
     }
     $balance = (float)($inv['balance_amount'] ?? max(0, (float)($inv['total_amount'] ?? 0) - (float)($inv['paid_amount'] ?? 0)));
     $balanceClass = $balance > 0 ? 'text-danger' : 'text-success';

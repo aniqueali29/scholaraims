@@ -1498,21 +1498,12 @@ class FeeInvoiceService {
                 return ((int)$rows[$a]['id'] <=> (int)$rows[$b]['id']);
             });
             $rollInstallmentCount = count($tuitionInstallmentIndexes);
-            foreach ($tuitionInstallmentIndexes as $seq => $idx) {
-                $rows[$idx]['installment_no'] = $seq + 1;
-                $rows[$idx]['installment_count'] = $rollInstallmentCount;
-            }
             $isInstallmentSchedule = $rollInstallmentCount > 1 && $f_status === 'installments';
             $isHistoricalInstallments = $historicalInstallmentPayments > 1 && $f_status === 'installments';
             if ($isInstallmentSchedule) {
                 usort($rows, function($a, $b) {
                     return ((int)($a['installment_no'] ?? 0) <=> (int)($b['installment_no'] ?? 0)) ?: ((int)$a['id'] <=> (int)$b['id']);
                 });
-                foreach ($rows as $idx => $row) {
-                    if (!empty($row['installment_no'])) {
-                        $rows[$idx]['installment_count'] = $rollInstallmentCount;
-                    }
-                }
             } else {
                 usort($rows, static function(array $a, array $b): int {
                     $sectionOrder = ['package' => 0, 'standalone' => 1];
