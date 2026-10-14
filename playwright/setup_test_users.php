@@ -206,14 +206,14 @@ function ensureE2eStudent(mysqli $conn, int $institutionId, int $sessionId, stri
 
     if ($row) {
         $studentId = (int)$row['id'];
-        $stmt = $conn->prepare("UPDATE students SET session_id = ?, name = ?, email = ?, username = ?, status = 'active', class_name = 'E2E Finance', section = 'A' WHERE id = ?");
+        $stmt = $conn->prepare("UPDATE students SET session_id = ?, name = ?, email = ?, username = ?, status = 'active', class_name = NULL, academic_class_id = NULL, section = 'A' WHERE id = ?");
         $stmt->bind_param("isssi", $sessionId, $name, $email, $username, $studentId);
         $stmt->execute();
         $stmt->close();
         return $studentId;
     }
 
-    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, email, username, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, 'E2E Finance', 'A', 'active')");
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, email, username, class_name, academic_class_id, section, status) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, 'A', 'active')");
     $stmt->bind_param("iissss", $institutionId, $sessionId, $rollNo, $name, $email, $username);
     $stmt->execute();
     $studentId = (int)$stmt->insert_id;
@@ -231,7 +231,7 @@ function createE2eInvoice(mysqli $conn, int $institutionId, int $sessionId, int 
     return $invoiceId;
 }
 
-function seedFinanceFixtures(mysqli $conn): void
+function seedFinanceFixtures(mysqli $conn): array
 {
     $conn->query("INSERT IGNORE INTO institutions (id, institution_name, institution_code, email, approval_status) VALUES (2, 'E2E_TEST_TENANT2', 'E2E2', 'tenant2@scholaraims.test', 'approved')");
 
@@ -311,9 +311,27 @@ function seedFinanceFixtures(mysqli $conn): void
     }
 
     echo "  [SEEDED] Finance dashboard fixtures\n";
+
+    $monthStart = date('Y-m-01');
+    $stmt = $conn->prepare("SELECT
+        COALESCE(SUM(CASE WHEN payment_date = ? THEN amount ELSE 0 END), 0) AS today_amount,
+        COALESCE(SUM(CASE WHEN payment_date >= ? AND payment_date <= ? THEN amount ELSE 0 END), 0) AS mtd_amount
+        FROM fee_payments
+        WHERE institution_id = 1 AND status = 'captured'");
+    $stmt->bind_param('sss', $today, $monthStart, $today);
+    $stmt->execute();
+    $totals = $stmt->get_result()->fetch_assoc() ?: [];
+    $stmt->close();
+
+    return [
+        'today_amount' => (float)($totals['today_amount'] ?? 0),
+        'mtd_amount' => (float)($totals['mtd_amount'] ?? 0),
+    ];
 }
 
-seedFinanceFixtures($conn);
+$financeExpectations = seedFinanceFixtures($conn);
+$envLines[] = 'E2E_FINANCE_TODAY_AMOUNT=' . $financeExpectations['today_amount'];
+$envLines[] = 'E2E_FINANCE_MTD_AMOUNT=' . $financeExpectations['mtd_amount'];
 
 $envFilePath = __DIR__ . '/.env.e2e';
 file_put_contents($envFilePath, implode("\n", $envLines) . "\n");

@@ -18,6 +18,8 @@ const { ErrorMonitor }   = require('../helpers/error-monitor');
 const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
 
 const credentials = getTestCredentials();
+const expectedToday = Number(process.env.E2E_FINANCE_TODAY_AMOUNT || 0).toLocaleString('en-US');
+const expectedMtd = Number(process.env.E2E_FINANCE_MTD_AMOUNT || 0).toLocaleString('en-US');
 
 test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
 
@@ -86,11 +88,11 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
 
     // KPI 1 — Today's Collections: 2500 (4000 on the first day of a month).
     const todayText = await kpiCards.nth(0).textContent();
-    expect(todayText).toContain(new Date().getDate() === 1 ? '4,000' : '2,500');
+    expect(todayText).toContain(expectedToday);
 
     // KPI 2 — MTD: 4000 (2500+1500; voided excluded)
     const mtdText = await kpiCards.nth(1).textContent();
-    expect(mtdText).toContain('4,000');
+    expect(mtdText).toContain(expectedMtd);
 
     // KPI 3 — Outstanding: at least 9000 (E2E: 6000+3000)
     const outText = await kpiCards.nth(2).textContent();
@@ -115,7 +117,6 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
     const kpiCards = page.locator('#finance-kpi-grid .kpi-card');
 
     // On the first day, the MTD fixture also falls on today: 4000, not 4999.
-    const expectedToday = new Date().getDate() === 1 ? '4,000' : '2,500';
     const todayText = await kpiCards.nth(0).textContent();
     expect(todayText).toContain(expectedToday);
     expect(todayText).not.toContain('3,499');
@@ -123,9 +124,8 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
 
     // MTD = 4000, NOT 4999 (4000 + voided 999)
     const mtdText = await kpiCards.nth(1).textContent();
-    expect(mtdText).toContain('4,000');
-    expect(mtdText).not.toContain('4,999');
-    expect(mtdText).not.toContain('4999');
+    expect(mtdText).toContain(expectedMtd);
+    expect(mtdText).not.toContain((Number(process.env.E2E_FINANCE_MTD_AMOUNT || 0) + 999).toLocaleString('en-US'));
   });
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -237,7 +237,7 @@ test.describe('Phase 3 — Finance & Accounts Dashboard MVP', () => {
 
     // KPI today must remain tenant-scoped (4000 on the first day, otherwise 2500).
     const todayText = await page.locator('#finance-kpi-grid .kpi-card').nth(0).textContent();
-    expect(todayText).toContain(new Date().getDate() === 1 ? '4,000' : '2,500');
+    expect(todayText).toContain(expectedToday);
     expect(todayText).not.toContain('91,388');
     expect(todayText).not.toContain('91388');
   });

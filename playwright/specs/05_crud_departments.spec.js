@@ -158,7 +158,7 @@ test.describe('Phase 7 — Safe Master Data CRUD (Academic Departments)', () => 
     await expect(moduleContainer).toBeVisible({ timeout: 15000 });
 
     // Verify Attendance Average KPI card is rendered
-    const attKpi = page.locator('.dept-kpi-row:has-text("Attendance Average")');
+    const attKpi = page.locator('.ec-metric:has-text("Attendance Average")');
     await expect(attKpi).toBeVisible({ timeout: 5000 });
 
     // 2. Ensure at least one department card exists
