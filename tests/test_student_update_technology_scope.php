@@ -184,8 +184,8 @@ try {
     $controller = file_get_contents(__DIR__ . '/../student_management/students.php');
     scopeAssert(
         str_contains($controller, '$student_scope_restricted = $is_restricted_role')
-        && str_contains($controller, '!($students_context === \'admission\' && $can_manage_admissions)'),
-        'Controller does not derive admission-authorized student scope from the explicit lifecycle permission.'
+        && str_contains($controller, '!($students_context === \'admission\' && $can_view_admission_students)'),
+        'Controller does not derive admission-authorized student scope from the dedicated directory permission.'
     );
     scopeAssert(str_contains($controller, 'updateStudent($_POST, $_FILES, $user_tech_ids, $student_scope_restricted'), 'Controller does not pass the effective permitted program scope.');
     scopeAssert(str_contains($controller, '$can_edit_student_financial_contract)'), 'Controller does not pass the dedicated fee-plan configuration capability.');

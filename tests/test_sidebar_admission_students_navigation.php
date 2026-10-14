@@ -13,8 +13,8 @@ if ($academicStart === false || $admissionStart === false
     || $academicStudentsLink === false || $academicStudentsLink > $admissionStart
     || $admissionStudentsLink === false
     || $studentsLinks !== 2
-    || strpos($sidebar, '$can_see_admission_directory = $can_see_students && checkPermission(\'admission_lifecycle\');') === false
-    || strpos($sidebar, "checkPermission('admission_lifecycle')") === false) {
+    || strpos($sidebar, "checkPermission('admission_students')") === false
+    || strpos($sidebar, "\$can_see_students && checkPermission('admission_lifecycle')") === false) {
     fwrite(STDERR, "FAIL: Students directory is not available under both Academic and Admission sidebar groups.\n");
     exit(1);
 }

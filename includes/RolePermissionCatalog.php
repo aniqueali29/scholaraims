@@ -15,6 +15,7 @@ final class RolePermissionCatalog {
         'quizzes'                => 'Quizzes',
         'registration_form'      => 'Online Admission Form',
         'registration_records'   => 'Admission Records',
+        'admission_students'     => 'Admission Students',
         'admission_intake'       => 'Admission Intake',
         'issue_admission_form_voucher' => 'Issue Admission Form Voucher (Action)',
         'delete_admission_form_voucher' => 'Delete Admission Form Voucher (Action)',
@@ -104,7 +105,7 @@ final class RolePermissionCatalog {
             'edit_past_attendance',
         ],
         'Admissions & Lifecycle' => [
-            'registration_form', 'registration_records', 'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees',
+            'registration_form', 'registration_records', 'admission_students', 'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees',
             'admission_reports', 'admission_locations', 'admission_lifecycle', 'view_lifecycle_history',
             'override_seat_capacity', 'freeze_admission', 'resume_admission', 'cancel_admission',
             'dropout_student', 'readmit_student', 'transfer_student', 'issue_refund',

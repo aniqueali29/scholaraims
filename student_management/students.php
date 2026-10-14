@@ -24,13 +24,24 @@ if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
 $isAjax = isset($_GET['ajax']);
 
 // Permission Check
-if (!checkPermission('students')) {
+$requested_students_context = strtolower(trim((string)($_GET['context'] ?? $_GET['group'] ?? 'academic')));
+$requested_students_context = $requested_students_context === 'admission' ? 'admission' : 'academic';
+$early_role = strtolower((string)($_SESSION['role'] ?? ''));
+$early_student_admin = in_array($early_role, ['admin', 'super_admin'], true);
+$can_view_academic_students = checkPermission('students');
+$can_view_admission_students = checkPermission('admission_students')
+    || ($can_view_academic_students && checkPermission('admission_lifecycle'))
+    || $early_student_admin;
+$can_view_requested_students = $requested_students_context === 'admission'
+    ? $can_view_admission_students
+    : $can_view_academic_students;
+if (!$can_view_requested_students) {
     if ($isAjax || isset($_REQUEST['action_fetch'])) {
         header('Content-Type: application/json');
         echo json_encode(['error' => 'Access Denied']);
         exit;
     }
-    $_SESSION['error_message'] = "Access Denied: You do not have permission to access the Students module.";
+    $_SESSION['error_message'] = "Access Denied: You do not have permission to access this Students directory.";
     header("Location: ../dashboard/dashboard_home.php");
     exit;
 }
@@ -73,8 +84,7 @@ $user_role = strtolower($_SESSION['role'] ?? '');
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
 $is_student_admin = in_array($user_role, ['admin', 'super_admin'], true);
-$students_context = strtolower(trim((string)($_GET['context'] ?? $_GET['group'] ?? 'academic')));
-$students_context = $students_context === 'admission' ? 'admission' : 'academic';
+$students_context = $requested_students_context;
 $can_manage_admissions = checkPermission('admission_lifecycle') || $is_student_admin;
 $can_manage_student_credentials = checkPermission('student_credentials') || $is_student_admin;
 $can_change_student_status = checkPermission('admission_lifecycle') || $is_student_admin;
@@ -92,21 +102,21 @@ $can_edit_student_financial_contract = checkPermission('fee_plan_configure') || 
 $can_collect_student_fees = $students_context === 'admission'
     && $can_view_student_finance;
 
-if ($students_context === 'admission' && !$can_manage_admissions) {
+if ($students_context === 'admission' && !$can_view_admission_students) {
     http_response_code(403);
     if ($isAjax || strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest') {
         header('Content-Type: application/json');
-        echo json_encode(['status' => 'error', 'message' => 'Admission lifecycle permission is required.']);
+        echo json_encode(['status' => 'error', 'message' => 'Admission Students permission is required.']);
     } else {
-        die('Access Denied: Admission lifecycle permission is required.');
+        die('Access Denied: Admission Students permission is required.');
     }
     exit;
 }
 
-// Admission lifecycle permission is institution-wide within the tenant. A user's
+// Admission-directory access is institution-wide within the tenant. A user's
 // base Staff/HOD role must not re-apply academic program scope in this context.
 $student_scope_restricted = $is_restricted_role
-    && !($students_context === 'admission' && $can_manage_admissions);
+    && !($students_context === 'admission' && $can_view_admission_students);
 
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : 0;

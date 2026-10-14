@@ -17,6 +17,15 @@ $studentTable = (string)file_get_contents($root . '/student_management/views/stu
 $accessModal = (string)file_get_contents($root . '/student_management/views/settings/staff/access_modal.php');
 
 granularNavigationAssert(
+    str_contains($sidebar, "checkPermission('admission_students')"),
+    'Admission Students navigation supports its own permission'
+);
+granularNavigationAssert(
+    str_contains($students, "checkPermission('admission_students')")
+        && str_contains($students, '$can_view_requested_students'),
+    'Students controller enforces the directory permission for the requested context'
+);
+granularNavigationAssert(
     str_contains($sidebar, '$can_see_admission_vouchers = checkPermission(\'admission_intake\');'),
     'Admission Intake navigation requires its own permission'
 );

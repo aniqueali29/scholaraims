@@ -24,7 +24,7 @@
     },
     "admissions_operations": {
       "label": "Admissions Operations",
-      "permissions": ["dashboard_admissions", "students", "registration_records", "admission_intake", "issue_admission_form_voucher", "admission_collect_fees", "admission_reports", "admission_locations", "admission_lifecycle", "view_lifecycle_history"],
+      "permissions": ["dashboard_admissions", "admission_students", "registration_records", "admission_intake", "issue_admission_form_voucher", "admission_collect_fees", "admission_reports", "admission_locations", "admission_lifecycle", "view_lifecycle_history"],
       "scope_requirements": ["active_staff_account", "admissions_authorization"]
     },
     "admissions_full": {
@@ -79,7 +79,7 @@
     "operator": {
       "name": "Operator",
       "default_designation": "Data Entry Operator",
-      "permissions": ["dashboard_admissions", "students", "registration_records"]
+      "permissions": ["dashboard_admissions", "admission_students", "registration_records"]
     },
     "admission_officer": {
       "name": "Admissions Officer",
