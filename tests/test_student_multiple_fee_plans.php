@@ -922,6 +922,10 @@ try {
                 'billing_mode' => 'installments',
                 'installment_count' => 8,
                 'initial_installment_count' => 2,
+                // Simulate stale values from an already-open browser. The server must
+                // derive Rs. 3,000 x 2 from the authoritative Rs. 24,000 / 8 contract.
+                'first_installment_amount' => 10000.00,
+                'recurring_amount' => 4285.71,
                 'first_due_date' => $firstDueDate,
             ],
         ],
@@ -946,7 +950,7 @@ try {
         && (int)($initialTwoInvoice['installment_no'] ?? 0) === 1
         && (int)($initialTwoInvoice['installment_count'] ?? 0) === 8
         && abs((float)($initialTwoInvoice['total_amount'] ?? 0) - 6000.00) < 0.01,
-        'The first voucher covers installments 1-2/8 for exactly Rs. 6,000'
+        'The first voucher ignores stale browser math and covers installments 1-2/8 for exactly Rs. 6,000'
     );
     assertCondition(
         (int)($initialTwoAssignment['installment_count'] ?? 0) === 8

@@ -518,18 +518,12 @@ class StudentFeePlanService {
                 if ($initialInstallmentCount < 1 || $initialInstallmentCount >= $instCount) {
                     return ['valid' => false, 'message' => "Installments due now must be between 1 and " . ($instCount - 1) . "."];
                 }
-                $firstInstallmentAmount = isset($a['first_installment_amount']) && $a['first_installment_amount'] !== null
-                    ? round((float)$a['first_installment_amount'], 2)
-                    : null;
-                $recurringAmount = isset($a['recurring_amount']) && $a['recurring_amount'] !== null
-                    ? round((float)$a['recurring_amount'], 2)
-                    : null;
-                if ($firstInstallmentAmount !== null && $firstInstallmentAmount <= 0) {
-                    return ['valid' => false, 'message' => 'First installment amount must be greater than zero.'];
-                }
-                if ($recurringAmount !== null && $recurringAmount <= 0) {
-                    return ['valid' => false, 'message' => 'Recurring installment amount must be greater than zero.'];
-                }
+                // The package total and installment count are authoritative. Never trust
+                // stale browser amounts when the number due now changes: one installment
+                // is total/N, while the first invoice combines exactly the requested count.
+                $grossInstallmentAmount = round((float)$foundPlans[$pid]['total_amount'] / $instCount, 2);
+                $recurringAmount = $grossInstallmentAmount;
+                $firstInstallmentAmount = round($grossInstallmentAmount * $initialInstallmentCount, 2);
                 $intervalMonths = (int)($a['interval_months'] ?? 1);
                 if ($intervalMonths < 1 || $intervalMonths > 12) {
                     return ['valid' => false, 'message' => 'Installment interval must be between 1 and 12 months.'];
