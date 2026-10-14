@@ -102,11 +102,16 @@ jobs:
 
           rsync -az --delete \
             --exclude='.env' \
+            --exclude='install/install.lock' \
             --exclude='storage/' \
             --exclude='uploads/' \
+            --exclude='registration-portal/uploads/' \
+            --exclude='backups/' \
             --exclude='config/license.key' \
             --exclude='config/backup_recovery.key' \
             --exclude='config/addon_entitlements/' \
+            --exclude='config/addon_entitlements.key' \
+            --exclude='student_management/addons/scholaraims_addon.json' \
             -e 'ssh -i ~/.ssh/hostinger_lms -p 65002' \
             production-repository/ \
             u350652960@145.79.25.99:/home/u350652960/domains/jpikhi.edu.pk/public_html/lms/
