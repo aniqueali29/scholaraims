@@ -87,7 +87,26 @@ body{margin:0;padding:32px;background:#edf2f8;color:var(--ink);font-family:Arial
 .actions{text-align:center;margin:22px 0 0}
 .actions button{border:0;border-radius:8px;padding:11px 24px;background:var(--brand);color:#fff;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 5px 14px rgba(11,87,208,.22)}
 @page{size:A4;margin:12mm}
-@media print{body{padding:0;background:#fff}.receipt{min-height:0;border:0;box-shadow:none}.sheet{padding:24px 28px 20px}.actions{display:none}}
+@media print{
+    body{padding:0;background:#fff}
+    .receipt{min-height:0;border:0;box-shadow:none;break-inside:avoid;page-break-inside:avoid}
+    .sheet{padding:18px 26px 14px}
+    .head{padding-bottom:14px}
+    .brand img{width:58px;height:58px}
+    .meta-strip{margin:14px 0}
+    .meta-item{padding:9px 12px}
+    .section{margin-top:13px}
+    .section-title{margin-bottom:7px}
+    .field{min-height:52px;padding:9px 12px}
+    .amount-panel{margin-top:14px}
+    .amount-copy,.amount-total{padding:12px 14px}
+    .amount-total strong{font-size:24px}
+    .remarks{min-height:46px;padding:9px 12px}
+    .audit-line{margin-top:8px;padding:7px 10px}
+    .signatures{margin-top:42px}
+    .footer{margin-top:18px;padding-top:9px}
+    .actions{display:none}
+}
 @media(max-width:680px){body{padding:10px}.receipt{min-height:0}.sheet{padding:24px 20px}.head{display:block}.document{margin-top:22px;text-align:left}.meta-strip,.details,.amount-panel{grid-template-columns:1fr}.meta-item{border-right:0;border-bottom:1px solid var(--line)}.meta-item:last-child{border-bottom:0}.field-wide{grid-column:auto}.amount-total{text-align:left}.signatures{gap:30px}.brand img{width:58px;height:58px}.brand h1{font-size:18px}}
 </style></head><body><main class="receipt">
 <div class="accent"></div><div class="sheet">
