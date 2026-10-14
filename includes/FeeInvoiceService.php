@@ -3650,6 +3650,17 @@ class FeeInvoiceService {
                 return ['status' => 'error', 'message' => 'Cannot delete an invoice with payment audit history.'];
             }
 
+            $transferChk = $this->conn->prepare("SELECT 1 FROM student_transfer_requests
+                WHERE invoice_id = ? AND institution_id = ? AND status = 'pending_payment' LIMIT 1");
+            $transferChk->bind_param('ii', $id, $this->institutionId);
+            $transferChk->execute();
+            $hasPendingTransfer = $transferChk->get_result()->num_rows > 0;
+            $transferChk->close();
+            if ($hasPendingTransfer) {
+                $this->conn->rollback();
+                return ['status' => 'error', 'message' => 'This voucher belongs to a pending admission transfer and cannot be deleted.'];
+            }
+
             $reissueChk = $this->conn->prepare("SELECT 1 FROM fee_voucher_reissues WHERE invoice_id = ? AND institution_id = ? LIMIT 1");
             $reissueChk->bind_param('ii', $id, $this->institutionId);
             $reissueChk->execute();
@@ -3715,6 +3726,9 @@ class FeeInvoiceService {
                           AND (i.fee_assignment_id IS NOT NULL OR i.paid_amount > 0 OR i.status != 'unpaid' OR i.due_date IS NULL
                               OR i.due_date < ? OR i.late_fee_applied != 0 OR EXISTS (
                              SELECT 1 FROM fee_payments p WHERE p.invoice_id = i.id AND p.institution_id = i.institution_id
+                         ) OR EXISTS (
+                             SELECT 1 FROM student_transfer_requests tr
+                             WHERE tr.invoice_id = i.id AND tr.institution_id = i.institution_id AND tr.status = 'pending_payment'
                          )) LIMIT 1";
             $chkStmt = $this->conn->prepare($chkSql);
             $chkStmt->bind_param($guardTypes, ...$guardParams);
@@ -3860,7 +3874,10 @@ class FeeInvoiceService {
                 $invId = intval($invId);
                 if (isset($invoiceSessions[$invId])) {
                     $transferService = new AdmissionTransferService($this->conn, $this->institutionId, $invoiceSessions[$invId]);
-                    $transferService->completePaidTransferForInvoice($invId, $userId, $userEmail);
+                    $transferResult = $transferService->completePaidTransferForInvoice($invId, $userId, $userEmail);
+                    if (($transferResult['status'] ?? 'noop') !== 'success' && ($transferResult['status'] ?? 'noop') !== 'noop') {
+                        throw new DomainException((string)($transferResult['message'] ?? 'A transfer could not be applied, so no selected payments were recorded.'));
+                    }
                 }
                 $sStmt = $this->conn->prepare("SELECT student_id FROM fee_invoices WHERE id = ? AND institution_id = ?");
                 $sStmt->bind_param("ii", $invId, $this->institutionId);

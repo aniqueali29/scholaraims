@@ -58,7 +58,26 @@ class AdmissionTransferService {
             if ($hasAdm) return true;
         }
 
+        // 3. An unpaid transfer request reserves its destination roll. Without this
+        // guard, two students can pay vouchers for the same apparently-free roll.
+        $chk3 = $this->conn->prepare("SELECT id FROM student_transfer_requests
+            WHERE new_roll_number = ? AND institution_id = ? AND status = 'pending_payment'
+              AND admission_id != ?
+            LIMIT 1");
+        if ($chk3) {
+            $chk3->bind_param("sii", $roll, $this->institutionId, $admissionId);
+            $chk3->execute();
+            $hasPending = ($chk3->get_result()->num_rows > 0);
+            $chk3->close();
+            if ($hasPending) return true;
+        }
+
         return false;
+    }
+
+    private function isValidEffectiveDate(string $date): bool {
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        return $parsed !== false && $parsed->format('Y-m-d') === $date;
     }
 
     /**
@@ -176,6 +195,24 @@ class AdmissionTransferService {
         }
 
         return null;
+    }
+
+    private function getAnyPendingTransferForAdmission(int $admissionId, bool $forUpdate = false): ?array {
+        $sql = "
+            SELECT r.*, i.token, i.consumer_number, i.status AS invoice_status, i.total_amount, i.paid_amount
+            FROM student_transfer_requests r
+            LEFT JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id
+            WHERE r.institution_id = ? AND r.admission_id = ? AND r.status = 'pending_payment'
+            ORDER BY r.id DESC
+            LIMIT 1
+        " . ($forUpdate ? " FOR UPDATE" : "");
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return null;
+        $stmt->bind_param('ii', $this->institutionId, $admissionId);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ? $this->decorateTransferRequest($row) : null;
     }
 
     public function getPendingTransferForInvoice(int $invoiceId): ?array {
@@ -306,6 +343,9 @@ class AdmissionTransferService {
         $admStmt->close();
         if (!$currentAdm) {
             throw new Exception('Admission record not found for pending shift transfer.');
+        }
+        if (($currentAdm['status'] ?? '') !== 'active') {
+            throw new DomainException('The transfer cannot be applied because the admission is no longer active.');
         }
 
         $actualOldShift = (string)$currentAdm['shift'];
@@ -473,6 +513,9 @@ class AdmissionTransferService {
         $admStmt->close();
         if (!$currentAdm) {
             throw new Exception('Admission record not found for pending technology transfer.');
+        }
+        if (($currentAdm['status'] ?? '') !== 'active') {
+            throw new DomainException('The transfer cannot be applied because the admission is no longer active.');
         }
 
         $capacityService = new ProgramCapacityService(
@@ -683,6 +726,9 @@ class AdmissionTransferService {
         }
 
         $effectiveDate = !empty($data['effective_date']) ? trim($data['effective_date']) : date('Y-m-d');
+        if (!$this->isValidEffectiveDate($effectiveDate)) {
+            return ['success' => false, 'error' => 'INVALID_EFFECTIVE_DATE', 'message' => 'Please enter a valid transfer effective date.'];
+        }
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Technology Transfer';
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
         $newRollNumber = !empty($data['new_roll_number']) ? trim($data['new_roll_number']) : '';
@@ -718,6 +764,11 @@ class AdmissionTransferService {
             if (!$currentAdm) {
                 $this->conn->rollback();
                 return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
+            }
+
+            if (($currentAdm['status'] ?? '') !== 'active') {
+                $this->conn->rollback();
+                return ['success' => false, 'error' => 'INVALID_STATE', 'message' => 'Only an active admission can be transferred.'];
             }
 
             $studentId = (int)$currentAdm['student_id'];
@@ -789,13 +840,14 @@ class AdmissionTransferService {
                 }
             }
 
-            $pending = $this->getPendingTechnologyTransferForAdmission($admissionId, true);
+            $pending = $this->getAnyPendingTransferForAdmission($admissionId, true);
             if ($pending) {
                 $this->conn->rollback();
+                $pendingType = (string)($pending['transfer_type'] ?? '');
                 return [
                     'success' => false,
-                    'error' => 'PENDING_TECHNOLOGY_TRANSFER',
-                    'message' => 'A technology transfer is already pending payment for this student.',
+                    'error' => $pendingType === 'technology' ? 'PENDING_TECHNOLOGY_TRANSFER' : 'PENDING_TRANSFER',
+                    'message' => 'A transfer is already pending payment for this admission.',
                     'pending_transfer' => $pending,
                     'voucher_created' => !empty($pending['invoice_id']),
                     'voucher_print_url' => $pending['voucher_print_url'] ?? null,
@@ -954,6 +1006,9 @@ class AdmissionTransferService {
         }
 
         $effectiveDate = !empty($data['effective_date']) ? trim($data['effective_date']) : date('Y-m-d');
+        if (!$this->isValidEffectiveDate($effectiveDate)) {
+            return ['success' => false, 'error' => 'INVALID_EFFECTIVE_DATE', 'message' => 'Please enter a valid transfer effective date.'];
+        }
         $reason = !empty($data['reason']) ? trim($data['reason']) : 'Shift Transfer';
         $remarks = !empty($data['remarks']) ? trim($data['remarks']) : '';
         $newRollNumber = !empty($data['new_roll_number']) ? trim($data['new_roll_number']) : '';
@@ -972,6 +1027,11 @@ class AdmissionTransferService {
                 return ['success' => false, 'error' => 'ADMISSION_NOT_FOUND', 'message' => 'Admission record not found.'];
             }
 
+            if (($currentAdm['status'] ?? '') !== 'active') {
+                $this->conn->rollback();
+                return ['success' => false, 'error' => 'INVALID_STATE', 'message' => 'Only an active admission can be transferred.'];
+            }
+
             $studentId = (int)$currentAdm['student_id'];
             $oldShift = $currentAdm['shift'];
             $oldRollNumber = $currentAdm['roll_number'];
@@ -986,13 +1046,14 @@ class AdmissionTransferService {
                 ];
             }
 
-            $pending = $this->getPendingShiftTransferForAdmission($admissionId, true);
+            $pending = $this->getAnyPendingTransferForAdmission($admissionId, true);
             if ($pending) {
                 $this->conn->rollback();
+                $pendingType = (string)($pending['transfer_type'] ?? '');
                 return [
                     'success' => false,
-                    'error' => 'PENDING_SHIFT_TRANSFER',
-                    'message' => 'A shift transfer is already pending payment for this student.',
+                    'error' => $pendingType === 'shift' ? 'PENDING_SHIFT_TRANSFER' : 'PENDING_TRANSFER',
+                    'message' => 'A transfer is already pending payment for this admission.',
                     'pending_transfer' => $pending,
                     'voucher_created' => !empty($pending['invoice_id']),
                     'voucher_print_url' => $pending['voucher_print_url'] ?? null,

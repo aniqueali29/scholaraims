@@ -318,11 +318,39 @@ function safeCommit($conn) {
  */
 function rollNumberExists($conn, $institution_id, $rollNo, $excludeStudentId = null) {
     if ($excludeStudentId) {
-        $stmt = $conn->prepare("SELECT id FROM students WHERE institution_id = ? AND roll_no = ? AND id != ?");
-        $stmt->bind_param("isi", $institution_id, $rollNo, $excludeStudentId);
+        $stmt = $conn->prepare("SELECT 1
+            FROM (
+                SELECT s.id AS student_id
+                FROM students s
+                WHERE s.institution_id = ? AND s.roll_no = ? AND s.id != ?
+                UNION ALL
+                SELECT sa.student_id
+                FROM student_admissions sa
+                WHERE sa.institution_id = ? AND sa.roll_number = ? AND sa.status = 'active' AND sa.student_id != ?
+                UNION ALL
+                SELECT tr.student_id
+                FROM student_transfer_requests tr
+                WHERE tr.institution_id = ? AND tr.new_roll_number = ? AND tr.status = 'pending_payment' AND tr.student_id != ?
+            ) occupied_rolls
+            LIMIT 1");
+        $stmt->bind_param("isiisiisi", $institution_id, $rollNo, $excludeStudentId, $institution_id, $rollNo, $excludeStudentId, $institution_id, $rollNo, $excludeStudentId);
     } else {
-        $stmt = $conn->prepare("SELECT id FROM students WHERE institution_id = ? AND roll_no = ?");
-        $stmt->bind_param("is", $institution_id, $rollNo);
+        $stmt = $conn->prepare("SELECT 1
+            FROM (
+                SELECT s.id AS student_id
+                FROM students s
+                WHERE s.institution_id = ? AND s.roll_no = ?
+                UNION ALL
+                SELECT sa.student_id
+                FROM student_admissions sa
+                WHERE sa.institution_id = ? AND sa.roll_number = ? AND sa.status = 'active'
+                UNION ALL
+                SELECT tr.student_id
+                FROM student_transfer_requests tr
+                WHERE tr.institution_id = ? AND tr.new_roll_number = ? AND tr.status = 'pending_payment'
+            ) occupied_rolls
+            LIMIT 1");
+        $stmt->bind_param("isisis", $institution_id, $rollNo, $institution_id, $rollNo, $institution_id, $rollNo);
     }
     
     $stmt->execute();

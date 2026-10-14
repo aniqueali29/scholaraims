@@ -279,6 +279,8 @@ class FeePaymentService {
                 $transferResult = $transferService->completePaidTransferForInvoice($invoiceId, $userId, $userEmail);
                 if (($transferResult['status'] ?? 'noop') === 'success') {
                     logAdminAction($this->conn, $this->institutionId, $userEmail, "TRANSFER_PAYMENT_COMPLETE", "Applied pending transfer after full payment of invoice #$invoiceId.");
+                } elseif (($transferResult['status'] ?? 'noop') !== 'noop') {
+                    throw new DomainException((string)($transferResult['message'] ?? 'The transfer could not be applied, so the payment was not recorded.'));
                 }
             }
 
