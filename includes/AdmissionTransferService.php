@@ -1507,6 +1507,19 @@ class AdmissionTransferService {
             }
             $statHist->close();
 
+            $sequenceReconciliation = (new RollNumberService($this->conn, $this->institutionId, $userId))
+                ->reconcileSequenceAfterRollCorrection([
+                    'session_id' => (int)$adm['academic_session_id'],
+                    'technology_id' => (int)($adm['technology_id'] ?? 0),
+                    'class_name' => (string)($adm['class_name'] ?? ''),
+                    'section' => (string)($adm['section'] ?? ''),
+                    'shift' => (string)($adm['shift'] ?? 'Morning'),
+                    'admission_type' => (string)($adm['admission_type'] ?? 'regular'),
+                ], $oldRoll);
+            if (empty($sequenceReconciliation['success'])) {
+                throw new Exception($sequenceReconciliation['message'] ?? 'Failed to reconcile the roll-number sequence.');
+            }
+
             $this->recordTransferAudit([
                 'actor_user_id' => $userId,
                 'action_code' => 'ADMISSION_ROLL_NUMBER_CHANGED',
@@ -1519,7 +1532,12 @@ class AdmissionTransferService {
                     'roll_number' => ['before' => $oldRoll, 'after' => $newRoll],
                     'username' => ['before' => $oldUsername, 'after' => $newUsername],
                 ],
-                'metadata' => ['student_id' => $studentId, 'change_type' => $changeType, 'reason' => $reason],
+                'metadata' => [
+                    'student_id' => $studentId,
+                    'change_type' => $changeType,
+                    'reason' => $reason,
+                    'sequence_reconciliation' => $sequenceReconciliation,
+                ],
                 'idempotency_key' => "admission-roll-history:{$rollHistoryId}",
             ]);
 

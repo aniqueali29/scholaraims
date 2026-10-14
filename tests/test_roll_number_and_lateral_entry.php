@@ -155,6 +155,49 @@ try {
     ], null, false);
     test_assert(($reusePreview['sequence'] ?? 0) === $seq1 + 2, "Deleted roll number is not reused; sequence remains monotonic: " . ($reusePreview['roll_no'] ?? ''));
 
+    $gen3 = $rollService->generateRollNumber([
+        'session_id'     => $sessionId,
+        'technology_id'  => $techId,
+        'tech_code'      => 'MEC',
+        'program_code'   => 'DAE',
+        'shift'          => 'Morning',
+        'admission_type' => 'regular'
+    ], null, true);
+    test_assert(($gen3['sequence'] ?? 0) === $seq1 + 2, "Committed the next high-water sequence for correction testing");
+
+    $reuseName3 = 'DEV_TEST Roll Reuse 3 ' . $suffix;
+    $reuseStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, technology_id, status) VALUES (?, ?, ?, ?, '1st Year', 'A', ?, 'active')");
+    $reuseStmt->bind_param('iissi', $institutionId, $sessionId, $gen3['roll_no'], $reuseName3, $techId);
+    $reuseStmt->execute();
+    $reuseStudent3 = (int)$conn->insert_id;
+    $reuseStmt->close();
+    $createdStudentIds[] = $reuseStudent3;
+
+    $correctedRoll = 'DEV_TEST_CORRECTED_' . $suffix;
+    $correctStmt = $conn->prepare("UPDATE students SET roll_no = ? WHERE id = ? AND institution_id = ?");
+    $correctStmt->bind_param('sii', $correctedRoll, $reuseStudent3, $institutionId);
+    $correctStmt->execute();
+    $correctStmt->close();
+    $reconcile = $rollService->reconcileSequenceAfterRollCorrection([
+        'session_id' => $sessionId,
+        'technology_id' => $techId,
+        'tech_code' => 'MEC',
+        'program_code' => 'DAE',
+        'shift' => 'Morning',
+        'admission_type' => 'regular',
+    ], $gen3['roll_no']);
+    test_assert(!empty($reconcile['success']) && (int)($reconcile['current_seq'] ?? -1) === $seq1 + 1, "Manual correction released only the abandoned high-water sequence");
+
+    $correctedPreview = $rollService->generateRollNumber([
+        'session_id'     => $sessionId,
+        'technology_id'  => $techId,
+        'tech_code'      => 'MEC',
+        'program_code'   => 'DAE',
+        'shift'          => 'Morning',
+        'admission_type' => 'regular'
+    ], null, false);
+    test_assert(($correctedPreview['sequence'] ?? 0) === $seq1 + 2, "Corrected high-water sequence is offered again without recycling lower deletion gaps");
+
     // 5. Test Direct 2nd Year Lateral Entry (Must have separate sequence counter and 'D' type)
     $directGen = $rollService->processDirect2ndYearAdmission([
         'tech_code'      => 'MEC',

@@ -577,6 +577,107 @@ class RollNumberService {
     }
 
     /**
+     * Release an abandoned high-water sequence after an audited manual roll correction.
+     * Ordinary deletion/void workflows do not call this method, so their issued numbers
+     * remain consumed. Only the current assignments for this exact configured scope are
+     * used to move the counter backwards.
+     */
+    public function reconcileSequenceAfterRollCorrection(array $context, string $oldRoll, ?int $configId = null): array {
+        $config = null;
+        if ($configId && $configId > 0) {
+            $stmt = $this->conn->prepare("SELECT * FROM `roll_number_configurations` WHERE `id` = ? AND `institution_id` = ? LIMIT 1");
+            if (!$stmt) {
+                return ['success' => false, 'message' => 'Unable to prepare roll-number configuration lookup.'];
+            }
+            $stmt->bind_param('ii', $configId, $this->institutionId);
+            $stmt->execute();
+            $config = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+        }
+        if (!$config) {
+            $config = $this->getDefaultConfiguration();
+        }
+        if (!$config) {
+            return ['success' => true, 'reconciled' => false, 'current_seq' => 0];
+        }
+
+        $tokens = $this->extractTokens($context, $config);
+        $scopeKey = $this->buildScopeKey((string)$config['reset_scope'], $tokens);
+        $configId = (int)$config['id'];
+
+        $sequenceStmt = $this->conn->prepare("SELECT `current_seq` FROM `roll_number_sequences`
+            WHERE `institution_id` = ? AND `config_id` = ? AND `scope_key` = ? FOR UPDATE");
+        if (!$sequenceStmt) {
+            return ['success' => false, 'message' => 'Unable to prepare roll-number sequence lookup.'];
+        }
+        $sequenceStmt->bind_param('iis', $this->institutionId, $configId, $scopeKey);
+        $sequenceStmt->execute();
+        $sequence = $sequenceStmt->get_result()->fetch_assoc();
+        $sequenceStmt->close();
+        if (!$sequence) {
+            return ['success' => true, 'reconciled' => false, 'current_seq' => 0];
+        }
+
+        $marker = 'SEQUENCEMARKER';
+        foreach (['SEQ', 'SEQ_PAD2', 'SEQ_PAD3', 'SEQ_PAD4', 'SEQ_PAD5'] as $key) {
+            $tokens[$key] = $marker;
+        }
+        $patternRoll = $this->renderTemplate($this->resolveShiftTemplate($config, $context), $tokens);
+        if (!str_contains($patternRoll, $marker)) {
+            return ['success' => false, 'message' => 'The active roll-number template has no sequence token.'];
+        }
+        $pattern = '/^' . str_replace(preg_quote($marker, '/'), '(\d+)', preg_quote($patternRoll, '/')) . '$/i';
+
+        $storedSequence = (int)$sequence['current_seq'];
+        if (!preg_match($pattern, $oldRoll, $oldMatch) || (int)$oldMatch[1] !== $storedSequence) {
+            return ['success' => true, 'reconciled' => false, 'current_seq' => $storedSequence];
+        }
+
+        $rollStmt = $this->conn->prepare("SELECT `roll_no` AS `roll_number` FROM `students`
+            WHERE `institution_id` = ? AND `roll_no` IS NOT NULL AND `roll_no` <> ''
+            UNION
+            SELECT `roll_number` FROM `student_admissions`
+            WHERE `institution_id` = ? AND `status` = 'active' AND `roll_number` IS NOT NULL AND `roll_number` <> ''");
+        if (!$rollStmt) {
+            return ['success' => false, 'message' => 'Unable to inspect current roll-number assignments.'];
+        }
+        $rollStmt->bind_param('ii', $this->institutionId, $this->institutionId);
+        $rollStmt->execute();
+        $rolls = $rollStmt->get_result();
+        $highestAssigned = 0;
+        while ($row = $rolls->fetch_assoc()) {
+            if (preg_match($pattern, (string)$row['roll_number'], $matches)) {
+                $highestAssigned = max($highestAssigned, (int)$matches[1]);
+            }
+        }
+        $rollStmt->close();
+
+        if ($highestAssigned === $storedSequence) {
+            return ['success' => true, 'reconciled' => false, 'current_seq' => $storedSequence];
+        }
+
+        $updateStmt = $this->conn->prepare("UPDATE `roll_number_sequences` SET `current_seq` = ?
+            WHERE `institution_id` = ? AND `config_id` = ? AND `scope_key` = ?");
+        if (!$updateStmt) {
+            return ['success' => false, 'message' => 'Unable to prepare roll-number sequence reconciliation.'];
+        }
+        $updateStmt->bind_param('iiis', $highestAssigned, $this->institutionId, $configId, $scopeKey);
+        $ok = $updateStmt->execute();
+        $updateStmt->close();
+        if (!$ok) {
+            return ['success' => false, 'message' => 'Unable to reconcile the roll-number sequence.'];
+        }
+
+        return [
+            'success' => true,
+            'reconciled' => true,
+            'previous_seq' => $storedSequence,
+            'current_seq' => $highestAssigned,
+            'scope_key' => $scopeKey,
+        ];
+    }
+
+    /**
      * Process Direct 2nd Year Lateral Admission
      * Replaces direct2ndyear.scx logic from FoxPro
      */
