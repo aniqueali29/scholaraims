@@ -28,6 +28,9 @@ reports/
 tools/reports/
 storage/exports/
 
+# Local finance reconciliation exports may contain student/payment data
+Plan and Management of the Project/fee_management_reconciliation_*.csv
+
 # Private registration uploads
 storage/registration_uploads/*
 !storage/registration_uploads/.gitkeep
