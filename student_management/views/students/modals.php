@@ -30,6 +30,10 @@ if (!empty($can_change_student_status)) {
     require __DIR__ . '/modals/suspend_account_modal.php';
 }
 
+if (!empty($can_permanently_delete_students)) {
+    require __DIR__ . '/modals/permanent_delete_modal.php';
+}
+
 // 8. Floating Bulk Selection Action Toolbar
 require __DIR__ . '/modals/bulk_floating_toolbar.php';
 

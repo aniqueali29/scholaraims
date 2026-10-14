@@ -233,7 +233,7 @@ ob_start();
                 <span class="badge <?= $isAuthoritative ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' ?> border"><?= $sourceLabel ?></span>
             </td>
             <td data-label="Due">
-                <span class="small text-nowrap"><?= htmlspecialchars(date('M d, Y', strtotime($row['due_date'])), ENT_QUOTES, 'UTF-8') ?></span>
+                <span class="small text-nowrap"><?= htmlspecialchars(formatDisplayDate($row['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
             </td>
             <td data-label="Fee Heads">
                 <span class="font-size-13"><?= htmlspecialchars($row['fee_heads'] ?: 'Unspecified', ENT_QUOTES, 'UTF-8') ?></span>

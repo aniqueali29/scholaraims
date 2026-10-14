@@ -1,0 +1,42 @@
+<?php
+
+$database = 'dev_test_native_dump_' . bin2hex(random_bytes(4));
+putenv('BACKUP_FORCE_PHP_DUMP=true');
+$_ENV['BACKUP_FORCE_PHP_DUMP'] = 'true';
+require_once __DIR__ . '/../includes/BackupEngine.php';
+
+$admin = new mysqli('localhost', 'root', '');
+$escaped = str_replace('`', '``', $database);
+$dump = sys_get_temp_dir() . DIRECTORY_SEPARATOR . $database . '.sql';
+$exitCode = 1;
+try {
+    $admin->query("CREATE DATABASE `{$escaped}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
+    $conn = new mysqli('localhost', 'root', '', $database);
+    $conn->multi_query("CREATE TABLE source_rows (id INT PRIMARY KEY, label VARCHAR(30)); INSERT INTO source_rows VALUES (1, 'alpha'), (2, 'beta'); CREATE VIEW source_view AS SELECT id FROM source_rows; CREATE TRIGGER source_rows_before_insert BEFORE INSERT ON source_rows FOR EACH ROW SET NEW.label = TRIM(NEW.label)");
+    while ($conn->more_results() && $conn->next_result()) {
+        if ($result = $conn->store_result()) $result->free();
+    }
+
+    $method = new ReflectionMethod(BackupEngine::class, 'dumpDatabase');
+    $method->setAccessible(true);
+    $created = $method->invoke(null, 'localhost', 'root', '', $database, $dump, $conn);
+    $sql = is_file($dump) ? (string)file_get_contents($dump) : '';
+    $checks = [
+        'Native dump succeeds' => $created === true,
+        'Native dump includes drop-and-create table' => str_contains($sql, 'DROP TABLE IF EXISTS `source_rows`') && str_contains($sql, 'CREATE TABLE `source_rows`'),
+        'Native dump includes row data' => str_contains($sql, "INSERT INTO `source_rows` VALUES('1', 'alpha')"),
+        'Native dump includes view' => str_contains($sql, 'DROP VIEW IF EXISTS `source_view`'),
+        'Native dump includes trigger' => str_contains($sql, 'DROP TRIGGER IF EXISTS `source_rows_before_insert`'),
+    ];
+    $failed = 0;
+    foreach ($checks as $label => $passed) {
+        echo ($passed ? '[PASS] ' : '[FAIL] ') . $label . PHP_EOL;
+        if (!$passed) $failed++;
+    }
+    $exitCode = $failed === 0 ? 0 : 1;
+} finally {
+    if (is_file($dump)) @unlink($dump);
+    $admin->query("DROP DATABASE IF EXISTS `{$escaped}`");
+    $admin->close();
+}
+exit($exitCode);

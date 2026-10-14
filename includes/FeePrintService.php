@@ -39,6 +39,10 @@ class FeePrintService {
         $invoiceId = (int)($row['invoice_id'] ?? $row['id'] ?? 0);
         $sequence = !empty($row['challan_sequence_no']) ? (int)$row['challan_sequence_no'] : $invoiceId;
 
+        if (empty($row['challan_sequence_no']) && !empty($row['consumer_number'])) {
+            return (string)$row['consumer_number'];
+        }
+
         if ($pattern === '' && !empty($row['roll_voucher_no'])) {
             return (string)$row['roll_voucher_no'];
         }

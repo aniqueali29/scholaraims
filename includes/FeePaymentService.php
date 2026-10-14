@@ -82,11 +82,20 @@ class FeePaymentService {
     /**
      * Record Invoice Payment
      */
-    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null): array {
+    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null): array {
         $method = PaymentMethodService::normalize($method);
         if (!PaymentMethodService::isAllowed($method)) return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
         if ($invoiceId <= 0) return ['status' => 'error', 'message' => 'Invalid invoice ID'];
         if ($amount <= 0 || $amount > 10000000) return ['status' => 'error', 'message' => 'Payment amount must be valid (0 - 10M)'];
+        $notes = trim((string)$notes);
+        if (mb_strlen($notes) > 500) return ['status' => 'error', 'message' => 'Payment remarks cannot exceed 500 characters.'];
+        $notes = $notes !== '' ? $notes : null;
+
+        // Default voucher types must exist before the payment transaction starts;
+        // their setup routine owns its own transactions and cannot be nested safely.
+        require_once __DIR__ . '/DaybookService.php';
+        $daybookService = new DaybookService($this->conn, $this->institutionId, $userId);
+        $daybookService->ensureDefaultVoucherTypes();
 
         $this->conn->begin_transaction();
         try {
@@ -252,8 +261,8 @@ class FeePaymentService {
             $actualPaymentDate = (!empty($paymentDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $paymentDate))
                 ? $paymentDate
                 : (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
-            $pay_stmt = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, recorded_by, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'captured')");
-            $pay_stmt->bind_param("iiiidssi", $this->institutionId, $invoiceSessionId, $invoiceId, $invoice['student_id'], $amount, $method, $actualPaymentDate, $userId);
+            $pay_stmt = $this->conn->prepare("INSERT INTO fee_payments (institution_id, session_id, invoice_id, student_id, amount, payment_method, payment_date, recorded_by, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'captured', ?)");
+            $pay_stmt->bind_param("iiiidssis", $this->institutionId, $invoiceSessionId, $invoiceId, $invoice['student_id'], $amount, $method, $actualPaymentDate, $userId, $notes);
             if (!$pay_stmt->execute() || $pay_stmt->affected_rows !== 1) {
                 $error = $pay_stmt->error;
                 $pay_stmt->close();
@@ -274,7 +283,8 @@ class FeePaymentService {
             }
 
             $methodLabel = PaymentMethodService::label($method);
-            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId via {$methodLabel} (Student: " . $invoice['student_name'] . ")");
+            $auditRemark = $notes !== null ? ' | Remarks: ' . $notes : '';
+            logAdminAction($this->conn, $this->institutionId, $userEmail, "FEE_PAYMENT_RECORD", "Recorded payment of $amount for invoice #$invoiceId via {$methodLabel} (Student: " . $invoice['student_name'] . "){$auditRemark}");
 
             $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No student email address.'];
             if (!empty($invoice['student_email'])) {
@@ -304,8 +314,6 @@ class FeePaymentService {
 
             // Post the accounting voucher inside this transaction so a configured
             // daybook can never diverge from the fee ledger.
-            require_once __DIR__ . '/DaybookService.php';
-            $daybookService = new DaybookService($this->conn, $this->institutionId);
             $accountingResult = $daybookService->postFeeCollectionVoucher($paymentId, $userId, false);
             if (empty($accountingResult['success'])
                 && empty($accountingResult['setup_missing'])
@@ -330,10 +338,17 @@ class FeePaymentService {
                 'delivered' => ' Receipt email delivered.',
                 'queued' => ' Receipt email queued.',
                 'simulated' => ' Receipt email simulated; no message was delivered.',
-                'skipped' => ' Receipt email skipped because email delivery is disabled.',
                 'failed' => ' Receipt email could not be delivered.',
             ];
-            $deliveryNotice = $deliveryLabels[$emailDelivery['status'] ?? 'failed'] ?? $deliveryLabels['failed'];
+            $deliveryStatus = (string)($emailDelivery['status'] ?? 'failed');
+            if ($deliveryStatus === 'skipped') {
+                $deliveryReason = strtolower((string)($emailDelivery['message'] ?? ''));
+                $deliveryNotice = str_contains($deliveryReason, 'no student email')
+                    ? ' Receipt email skipped because no valid student email is recorded.'
+                    : ' Receipt email skipped because Finance email delivery is disabled.';
+            } else {
+                $deliveryNotice = $deliveryLabels[$deliveryStatus] ?? $deliveryLabels['failed'];
+            }
 
             return [
                 'status'     => 'success',
@@ -507,6 +522,48 @@ class FeePaymentService {
             error_log('Fee payment void failed: ' . $e->getMessage());
             return ['status' => 'error', 'message' => 'Unable to void the payment. Please try again or contact an administrator.'];
         }
+    }
+
+    /** Load one immutable captured-payment receipt within the current tenant. */
+    public function getPaymentReceipt(int $paymentId, ?int $studentId = null): ?array {
+        if ($paymentId <= 0) return null;
+        $studentScope = $studentId !== null ? ' AND p.student_id = ?' : '';
+        $stmt = $this->conn->prepare("SELECT
+                    p.id AS receipt_id, p.amount, p.payment_method, p.transaction_ref,
+                    p.payment_date, p.created_at AS recorded_at, p.notes AS payment_notes,
+                    i.id AS invoice_id, i.title AS invoice_title, i.consumer_number,
+                    s.id AS student_id, s.name AS student_name, s.roll_no, s.class_name, s.shift,
+                    COALESCE(t.name, d.name, 'N/A') AS program_name,
+                    COALESCE(sess.name, '') AS session_name,
+                    COALESCE(u.name, u.username, 'System Administrator') AS cashier_name,
+                    CASE
+                      WHEN a.financial_purpose = 'admission' OR fp.plan_type = 'admission' THEN 'Admission fee'
+                      WHEN a.financial_purpose = 'tuition' OR fp.plan_type IN ('tuition', 'monthly', 'scholarship') THEN 'Tuition fee'
+                      WHEN i.charge_scope = 'package' THEN 'Assigned package'
+                      ELSE 'Other invoice'
+                    END AS payment_source
+                FROM fee_payments p
+                JOIN fee_invoices i ON i.id = p.invoice_id AND i.institution_id = p.institution_id
+                JOIN students s ON s.id = p.student_id AND s.institution_id = p.institution_id
+                LEFT JOIN users u ON u.id = p.recorded_by AND u.institution_id = p.institution_id
+                LEFT JOIN academic_sessions sess ON sess.id = COALESCE(p.session_id, i.session_id) AND sess.institution_id = p.institution_id
+                LEFT JOIN technologies t ON t.id = s.technology_id
+                  AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = p.institution_id)
+                LEFT JOIN departments d ON d.id = t.dept_id AND d.institution_id = p.institution_id
+                LEFT JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
+                LEFT JOIN fee_plans fp ON fp.id = COALESCE(a.fee_plan_id, i.fee_plan_id) AND fp.institution_id = i.institution_id
+                WHERE p.id = ? AND p.institution_id = ? AND p.status = 'captured'{$studentScope}
+                LIMIT 1");
+        if (!$stmt) return null;
+        if ($studentId !== null) {
+            $stmt->bind_param('iii', $paymentId, $this->institutionId, $studentId);
+        } else {
+            $stmt->bind_param('ii', $paymentId, $this->institutionId);
+        }
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+        return $row;
     }
 
     /**
@@ -695,9 +752,17 @@ class FeePaymentService {
         unset($sectionTotals);
 
         $paymentSessionSql = $ledgerSessionId !== null ? ' AND i.session_id = ?' : '';
-        $p_stmt = $this->conn->prepare("SELECT p.*, i.title as invoice_title
+        $p_stmt = $this->conn->prepare("SELECT p.*, i.title AS invoice_title,
+                                         CASE
+                                           WHEN a.financial_purpose = 'admission' OR fp.plan_type = 'admission' THEN 'Admission fee'
+                                           WHEN a.financial_purpose = 'tuition' OR fp.plan_type IN ('tuition', 'monthly', 'scholarship') THEN 'Tuition fee'
+                                           WHEN i.charge_scope = 'package' THEN 'Assigned package'
+                                           ELSE 'Other invoice'
+                                         END AS payment_source
                                   FROM fee_payments p
                                   JOIN fee_invoices i ON p.invoice_id = i.id AND i.institution_id = p.institution_id
+                                  LEFT JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
+                                  LEFT JOIN fee_plans fp ON fp.id = COALESCE(a.fee_plan_id, i.fee_plan_id) AND fp.institution_id = i.institution_id
                                   WHERE p.student_id = ? AND p.institution_id = ? AND p.status = 'captured'{$paymentSessionSql}
                                   ORDER BY p.payment_date DESC");
         if ($ledgerSessionId !== null) {

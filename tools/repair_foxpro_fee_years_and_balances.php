@@ -3,8 +3,8 @@
  * Repairs imported FoxPro fee invoice year tags and legacy balance rows.
  *
  * Usage:
- *   php tools/repair_foxpro_fee_years_and_balances.php --dry-run
- *   php tools/repair_foxpro_fee_years_and_balances.php --execute
+ *   php tools/repair_foxpro_fee_years_and_balances.php --dry-run --institution-id=1
+ *   php tools/repair_foxpro_fee_years_and_balances.php --execute --institution-id=1
  */
 
 require_once __DIR__ . '/cli_only.php';
@@ -13,8 +13,17 @@ require_once __DIR__ . '/../includes/audit_helpers.php';
 require_once __DIR__ . '/StreamingDbfReader.php';
 
 $config = require __DIR__ . '/migration_config.php';
-$institutionId = 1;
+$institutionId = 0;
 $execute = in_array('--execute', $argv, true);
+foreach ($argv as $arg) {
+    if (str_starts_with($arg, '--institution-id=')) {
+        $institutionId = (int)substr($arg, strlen('--institution-id='));
+    }
+}
+if ($institutionId <= 0) {
+    fwrite(STDERR, "FATAL: Pass --institution-id=ID. Example: --institution-id=1\n");
+    exit(1);
+}
 
 $slotYear = [
     1 => 1, 2 => 1, 3 => 1, 10 => 1, 13 => 1, 14 => 1,

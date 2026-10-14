@@ -15,6 +15,21 @@ $show_dashboard = checkPermission('dashboard_executive')
     || checkPermission('dashboard_finance')
     || checkPermission('dashboard_admissions');
 $can_see_my_approvals = checkPermission('approve_fee_exemption');
+$has_pending_my_approvals = false;
+if ($can_see_my_approvals && !empty($_SESSION['user_id']) && !empty($institution['id'])) {
+    require_once __DIR__ . '/../../../includes/FeeExemptionService.php';
+    $sidebarApprovalService = new FeeExemptionService(
+        $conn,
+        (int)$institution['id'],
+        !empty($institution['active_session_id']) ? (int)$institution['active_session_id'] : null
+    );
+    $sidebarApprovalCounts = $sidebarApprovalService->getMyApprovalsCounts(
+        (int)$_SESSION['user_id'],
+        checkPermission('staff_management')
+    );
+    $has_pending_my_approvals = (int)$sidebarApprovalCounts['pending'] > 0
+        || (int)$sidebarApprovalCounts['assignment_required'] > 0;
+}
 
 // 2. Academic
 $can_see_students = isModuleEnabled('students', $institution) && checkPermission('students');
@@ -159,8 +174,11 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                 <!-- My Approvals -->
                 <li class="sidebar-item">
                   <a class="sidebar-link" href="my_approvals.php" data-module="my_approvals.php">
-                    <span class="sidebar-icon">
+                    <span class="sidebar-icon sidebar-approval-icon">
                       <i class="ti ti-checklist"></i>
+                      <?php if ($has_pending_my_approvals): ?>
+                        <span class="sidebar-approval-dot" title="Pending approvals" aria-label="Pending approvals"></span>
+                      <?php endif; ?>
                     </span>
                     <span class="hide-menu">My Approvals</span>
                   </a>
@@ -246,6 +264,12 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="attendance.php" data-module="attendance.php">
                         <span><i class="ti ti-calendar-check"></i></span>
                         <span class="hide-menu">Subject Attendance</span>
+                      </a>
+                    </li>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="alumni.php" data-module="alumni.php">
+                        <span><i class="ti ti-certificate"></i></span>
+                        <span class="hide-menu">Alumni Directory</span>
                       </a>
                     </li>
                   <?php endif; ?>

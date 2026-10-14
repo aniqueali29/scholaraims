@@ -39,6 +39,7 @@ $createdClassSectionIds = [];
 $createdClassIds = [];
 $createdDeptIds = [];
 $createdTechIds = [];
+$createdUserIds = [];
 
 try {
     echo "Starting Promotion Management Test Suite ($suffix)...\n";
@@ -51,6 +52,14 @@ try {
     pm_assert($stmt->execute(), 'Failed to create main test institution');
     $mainInstId = (int)$stmt->insert_id;
     $createdInstIds[] = $mainInstId;
+    $stmt->close();
+
+    $adminEmail = 'admin@example.test';
+    $passwordHash = password_hash('DEV_TEST_password', PASSWORD_DEFAULT);
+    $stmt = $conn->prepare("INSERT INTO users (name, email, institution_id, password, role, is_verified) VALUES ('DEV_TEST Admin', ?, ?, ?, 'admin', 1)");
+    $stmt->bind_param('sis', $adminEmail, $mainInstId, $passwordHash);
+    pm_assert($stmt->execute(), 'Failed to create graduation audit actor');
+    $createdUserIds[] = (int)$stmt->insert_id;
     $stmt->close();
 
     $inst2Name = 'DEV_TEST_Inst_2_' . $suffix;
@@ -95,6 +104,11 @@ try {
     $classGrade9 = 'Grade_9_' . $suffix;
     $classGrade10 = 'Grade_10_' . $suffix;
     $classNoSec = 'Diploma_' . $suffix;
+
+    $stmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 1, 1), (?, ?, 2, 2, 1)");
+    $stmt->bind_param('isis', $mainInstId, $classGrade9, $mainInstId, $classGrade10);
+    pm_assert($stmt->execute(), 'Failed to configure canonical promotion classes');
+    $stmt->close();
 
     // Grade 9 has Sections A & B
     $stmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, ?, 'A', 1), (?, ?, 'B', 1)");
@@ -557,9 +571,14 @@ try {
         $conn->query("DELETE FROM students WHERE id IN ($in)");
     }
     if (!empty($mainInstId)) {
+        $conn->query("DELETE FROM audit_events WHERE institution_id = $mainInstId");
         $conn->query("DELETE FROM admin_logs WHERE institution_id = $mainInstId");
         $conn->query("DELETE FROM academic_class_sections WHERE institution_id = $mainInstId");
         $conn->query("DELETE FROM academic_classes WHERE institution_id = $mainInstId");
+    }
+    if (!empty($createdUserIds)) {
+        $in = implode(',', array_map('intval', $createdUserIds));
+        $conn->query("DELETE FROM users WHERE id IN ($in)");
     }
     if (!empty($createdTechIds)) {
         $in = implode(',', array_map('intval', $createdTechIds));

@@ -317,6 +317,40 @@ reportCheck(
     $smsWorkerFailure
 );
 
+// 15. Runtime invoice generation must remain centralized.
+$invoiceWriterViolations = [];
+$allowedInvoiceWriter = str_replace('\\', '/', $root . '/includes/FeeInvoiceService.php');
+$migrationDirectory = str_replace('\\', '/', $root . '/includes/migrations/list/');
+$runtimeDirectories = [
+    $root . '/includes',
+    $root . '/student_management',
+    $root . '/api',
+    $root . '/auth',
+    $root . '/registration-portal',
+    $root . '/student_portal',
+];
+foreach ($runtimeDirectories as $runtimeDirectory) {
+    if (!is_dir($runtimeDirectory)) continue;
+    $runtimeFiles = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($runtimeDirectory, RecursiveDirectoryIterator::SKIP_DOTS)
+    );
+    foreach ($runtimeFiles as $file) {
+        if ($file->isDir() || strtolower($file->getExtension()) !== 'php') continue;
+        $path = str_replace('\\', '/', $file->getPathname());
+        if ($path === $allowedInvoiceWriter || str_starts_with($path, $migrationDirectory)) continue;
+        $source = file_get_contents($file->getPathname());
+        if ($source !== false && preg_match('/\bINSERT\s+(?:IGNORE\s+)?INTO\s+`?fee_invoices`?/i', $source)) {
+            $invoiceWriterViolations[] = ltrim(str_replace(str_replace('\\', '/', $root), '', $path), '/');
+        }
+    }
+}
+reportCheck(
+    "15. CENTRALIZED INVOICE GENERATION",
+    empty($invoiceWriterViolations),
+    "All runtime fee-invoice inserts are centralized in FeeInvoiceService.",
+    "Runtime fee-invoice inserts bypass FeeInvoiceService in: " . implode(', ', $invoiceWriterViolations)
+);
+
 echo "=================================================================\n";
 echo sprintf("PRODUCTION READINESS AUDIT RESULT: %d PASSED | %d WARNINGS | %d FAILED\n", $passCount, $warnCount, $failCount);
 echo "=================================================================\n";

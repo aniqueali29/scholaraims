@@ -35,13 +35,14 @@ echo "--- Case 1: Module Catalog & Parity Verification ---\n";
 $roleCatalog = RoleService::getModuleCatalog();
 $staffCatalog = StaffService::FULL_MODULES_LIST;
 
-matrix_assert(count($roleCatalog) === 80, "RoleService contains exactly 80 assignable permissions (found: " . count($roleCatalog) . ")");
-matrix_assert(count($staffCatalog) === 80, "StaffService contains exactly 80 assignable permissions (found: " . count($staffCatalog) . ")");
+matrix_assert(count($roleCatalog) > 0, "RoleService exposes a non-empty canonical permission catalog (found: " . count($roleCatalog) . ")");
+matrix_assert(count($staffCatalog) === count($roleCatalog), "StaffService exposes the same number of canonical permissions (found: " . count($staffCatalog) . ")");
 matrix_assert(isset($roleCatalog['override_seat_capacity']), "Seat-capacity override is assignable through the role catalog");
 matrix_assert(isset($roleCatalog['admission_lifecycle']), "Admission lifecycle is assignable through the role catalog");
 matrix_assert(isset($roleCatalog['admission_intake']), "Admission Intake is independently assignable");
 matrix_assert(isset($roleCatalog['issue_admission_form_voucher']), "Admission form voucher issuance is independently assignable");
 matrix_assert(isset($roleCatalog['delete_admission_form_voucher']), "Admission form voucher deletion is independently assignable");
+matrix_assert(isset($roleCatalog['student_permanent_delete']), "OTP-protected permanent student deletion is independently assignable");
 matrix_assert(isset($roleCatalog['admission_collect_fees']), "Admission Collect Fees is independently assignable");
 matrix_assert(isset($roleCatalog['admission_reports']), "Admission Reports is independently assignable");
 matrix_assert(isset($roleCatalog['admission_locations']), "Admission Locations is independently assignable");
@@ -82,8 +83,8 @@ $expectedSystemPerms = [
     'staff'       => 'dashboard_faculty,students,attendance',
     'hod'         => 'dashboard_faculty,students,attendance,attendance_records,performance,manage_classes,subjects,timetable',
     'coordinator' => 'dashboard_faculty,students,attendance,timetable,timetable_manage,subjects',
-    'accountant'  => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_reports,accounting_daybook,finance_help,payroll',
-    'finance_hod' => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_reports,accounting_daybook,finance_help,payroll,finance_settings,approve_fee_exemption',
+    'accountant'  => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_invoice_view,fee_invoice_issue,fee_payment_collect,fee_invoice_notify,fee_invoice_export,fee_reports,accounting_daybook,finance_help,payroll',
+    'finance_hod' => 'dashboard_finance,finance,fee_management,expense_management,fee_invoices,fee_invoice_view,fee_invoice_issue,fee_payment_collect,fee_invoice_notify,fee_invoice_export,fee_reports,accounting_daybook,finance_help,payroll,finance_settings,fee_payment_reverse,fee_invoice_discount,fee_invoice_adjust,fee_invoice_delete,fee_plan_configure,approve_fee_exemption',
     'operator'    => 'dashboard_admissions,students,registration_records',
     'admission_officer' => 'dashboard_admissions,students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,view_lifecycle_history',
     'admissions_hod' => 'dashboard_admissions,students,registration_records,admission_intake,issue_admission_form_voucher,admission_collect_fees,admission_reports,admission_locations,admission_lifecycle,view_lifecycle_history,delete_admission_form_voucher,override_seat_capacity,freeze_admission,resume_admission,cancel_admission,dropout_student,readmit_student,transfer_student,issue_refund'

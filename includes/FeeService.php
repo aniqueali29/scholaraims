@@ -23,6 +23,7 @@ require_once __DIR__ . '/sms_helper.php';
 require_once __DIR__ . '/url_helpers.php';
 require_once __DIR__ . '/student_security_helpers.php';
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/date_helpers.php';
 require_once __DIR__ . '/ExamPolicyService.php';
 require_once __DIR__ . '/FeeSettingsService.php';
 require_once __DIR__ . '/FeeCatalogService.php';
@@ -176,6 +177,18 @@ class FeeService {
      */
     public function saveChallanPrintSettings(array $params): array {
         return $this->settingsService->saveChallanPrintSettings($params);
+    }
+
+    public function getDueDateDefaults(?DateTimeZone $timezone = null): array {
+        return $this->settingsService->getDueDateDefaults($timezone ?? $this->instTz);
+    }
+
+    public function getDuePeriodDefaults(): array {
+        return $this->settingsService->getDuePeriodDefaults();
+    }
+
+    public function saveDueDateDefaults(array $params): array {
+        return $this->settingsService->saveDueDateDefaults($params);
     }
 
     /**
@@ -382,8 +395,12 @@ class FeeService {
     /**
      * Record Invoice Payment
      */
-    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null): array {
-        return $this->paymentService->recordPayment($invoiceId, $amount, $method, $userId, $userEmail, $institution, $paymentDate);
+    public function recordPayment(int $invoiceId, float $amount, string $method, int $userId, string $userEmail, array $institution, ?string $paymentDate = null, ?string $notes = null): array {
+        return $this->paymentService->recordPayment($invoiceId, $amount, $method, $userId, $userEmail, $institution, $paymentDate, $notes);
+    }
+
+    public function getPaymentReceipt(int $paymentId, ?int $studentId = null): ?array {
+        return $this->paymentService->getPaymentReceipt($paymentId, $studentId);
     }
 
     /**
@@ -1099,7 +1116,7 @@ class FeeService {
         $collected_data = [];
         $expense_chart_data = [];
         for ($i = 5; $i >= 0; $i--) {
-            $m_str = date('M Y', strtotime("-$i months"));
+            $m_str = formatDisplayMonth(date('Y-m-d', strtotime("-$i months")));
             $months[] = $m_str;
             $billed_data[] = 0.0;
             $collected_data[] = 0.0;
@@ -1346,12 +1363,12 @@ class FeeService {
         return $this->invoiceService->getBulkOneOffRunPreview($structureId, $targetClass, $deptId, $techId, $dueDate);
     }
 
-    public function buildBulkOneOffPreviewCsv(?int $structureId, string $targetClass, ?int $deptId, ?int $techId, string $dueDate, string $expectedPreviewKey, string $institutionName): array {
-        return $this->invoiceService->buildBulkOneOffPreviewCsv($structureId, $targetClass, $deptId, $techId, $dueDate, $expectedPreviewKey, $institutionName);
+    public function buildBulkOneOffPreviewCsv(?int $structureId, string $targetClass, ?int $deptId, ?int $techId, string $dueDate, string $expectedPreviewKey, string $institutionName, ?array $selectedStudentIds = null): array {
+        return $this->invoiceService->buildBulkOneOffPreviewCsv($structureId, $targetClass, $deptId, $techId, $dueDate, $expectedPreviewKey, $institutionName, $selectedStudentIds);
     }
 
-    public function buildScheduledBillingPreviewCsv(string $billingMonth, string $targetClass, ?int $deptId, ?int $techId, string $runType, ?int $studentId, string $expectedPreviewKey, string $institutionName): array {
-        return $this->invoiceService->buildScheduledBillingPreviewCsv($billingMonth, $targetClass, $deptId, $techId, $runType, $studentId, $expectedPreviewKey, $institutionName);
+    public function buildScheduledBillingPreviewCsv(string $billingMonth, string $targetClass, ?int $deptId, ?int $techId, string $runType, ?int $studentId, string $expectedPreviewKey, string $institutionName, ?array $selectedAssignmentIds = null): array {
+        return $this->invoiceService->buildScheduledBillingPreviewCsv($billingMonth, $targetClass, $deptId, $techId, $runType, $studentId, $expectedPreviewKey, $institutionName, $selectedAssignmentIds);
     }
 
     public function createAssignmentCharge(
@@ -1397,7 +1414,9 @@ class FeeService {
         string $userEmail,
         array $institution,
         ?array $smsSettings = null,
-        string $expectedPreviewKey = ''
+        string $expectedPreviewKey = '',
+        bool $notifyEmail = false,
+        bool $notifyPhone = false
     ): array {
         return $this->invoiceService->issuePackageBalanceRun(
             $amountMode,
@@ -1410,7 +1429,9 @@ class FeeService {
             $userEmail,
             $institution,
             $smsSettings,
-            $expectedPreviewKey
+            $expectedPreviewKey,
+            $notifyEmail,
+            $notifyPhone
         );
     }
 
@@ -1431,7 +1452,8 @@ class FeeService {
         bool $notifyPhone = false,
         string $expectedPreviewKey = '',
         string $runType = 'monthly_installments',
-        ?int $studentId = null
+        ?int $studentId = null,
+        ?array $selectedAssignmentIds = null
     ): array {
         return $this->invoiceService->issueScheduledBillingRun(
             $billingMonth,
@@ -1446,15 +1468,16 @@ class FeeService {
             $notifyPhone,
             $expectedPreviewKey,
             $runType,
-            $studentId
+            $studentId,
+            $selectedAssignmentIds
         );
     }
 
     /**
      * Bulk generate fee invoices for students matching criteria
      */
-    public function bulkGenerateInvoices(string $billingMode, ?int $feePlanId, ?int $structureId, float $customAmount, string $targetClass, ?int $deptId, ?int $techId, string $dueDate, int $userId, string $userEmail, array $institution, ?array $smsSettings, string $expectedPreviewKey = ''): array {
-        return $this->invoiceService->bulkGenerateInvoices($billingMode, $feePlanId, $structureId, $customAmount, $targetClass, $deptId, $techId, $dueDate, $userId, $userEmail, $institution, $smsSettings, $expectedPreviewKey);
+    public function bulkGenerateInvoices(string $billingMode, ?int $feePlanId, ?int $structureId, float $customAmount, string $targetClass, ?int $deptId, ?int $techId, string $dueDate, int $userId, string $userEmail, array $institution, ?array $smsSettings, string $expectedPreviewKey = '', bool $notifyEmail = false, bool $notifyPhone = false, ?array $selectedStudentIds = null): array {
+        return $this->invoiceService->bulkGenerateInvoices($billingMode, $feePlanId, $structureId, $customAmount, $targetClass, $deptId, $techId, $dueDate, $userId, $userEmail, $institution, $smsSettings, $expectedPreviewKey, $notifyEmail, $notifyPhone, $selectedStudentIds);
     }
 
     /**
@@ -1522,6 +1545,14 @@ class FeeService {
 
     public function syncOverdueStatuses(): int {
         return $this->invoiceService->syncOverdueStatuses();
+    }
+
+    public function reissueInvoiceVoucher(int $invoiceId, string $newDueDate, string $reason, int $actorUserId, string $actorEmail): array {
+        return $this->invoiceService->reissueInvoiceVoucher($invoiceId, $newDueDate, $reason, $actorUserId, $actorEmail);
+    }
+
+    public function bulkReissueInvoiceVouchers(array $ids, string $newDueDate, string $reason, int $actorUserId, string $actorEmail): array {
+        return $this->invoiceService->bulkReissueInvoiceVouchers($ids, $newDueDate, $reason, $actorUserId, $actorEmail);
     }
 
     public function reschedulePackageInvoices(int $studentId, array $invoiceIds, array $dueDates, string $reason, string $userEmail): array {

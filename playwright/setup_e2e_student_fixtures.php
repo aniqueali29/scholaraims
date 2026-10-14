@@ -100,17 +100,37 @@ if ($sessionId < 1) {
     failFixture('The E2E institution needs an academic session.');
 }
 
+$stmt = $conn->prepare('SELECT id, class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 ORDER BY id ASC LIMIT 1');
+$stmt->bind_param('i', $institutionId);
+$stmt->execute();
+$academicClass = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+if (!$academicClass) {
+    failFixture('The E2E institution needs an active academic class.');
+}
+$academicClassId = (int)$academicClass['id'];
+$className = (string)$academicClass['class_name'];
+
+$stmt = $conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ? ORDER BY t.id ASC LIMIT 1');
+$stmt->bind_param('i', $institutionId);
+$stmt->execute();
+$technologyId = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
+$stmt->close();
+if ($technologyId < 1) {
+    failFixture('The E2E institution needs a technology/program.');
+}
+
 // This is the dedicated E2E student profile created by setup_test_users.php.
-$stmt = $conn->prepare("UPDATE students SET name = 'E2E Test Student', roll_no = 'E2E-STD-01', class_name = '1st', section = 'A', session_id = ?, status = 'active' WHERE id = ? AND institution_id = ?");
-$stmt->bind_param('iii', $sessionId, $studentId, $institutionId);
+$stmt = $conn->prepare("UPDATE students SET name = 'E2E Test Student', roll_no = 'E2E-STD-01', class_name = ?, academic_class_id = ?, technology_id = ?, section = 'A', session_id = ?, status = 'active' WHERE id = ? AND institution_id = ?");
+$stmt->bind_param('siiiii', $className, $academicClassId, $technologyId, $sessionId, $studentId, $institutionId);
 if (!$stmt->execute()) {
     failFixture('Could not normalize the dedicated E2E student profile.');
 }
 $stmt->close();
 
 $subjectName = $prefix . '_SUBJECT';
-$stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, section, is_archived) VALUES (?, ?, '1st', 'A', 0)");
-$stmt->bind_param('is', $institutionId, $subjectName);
+$stmt = $conn->prepare("INSERT INTO subjects (institution_id, subject_name, class_name, academic_class_id, technology_id, section, is_archived) VALUES (?, ?, ?, ?, ?, 'A', 0)");
+$stmt->bind_param('issii', $institutionId, $subjectName, $className, $academicClassId, $technologyId);
 if (!$stmt->execute()) {
     failFixture('Could not create the student dashboard subject fixture.');
 }
@@ -128,11 +148,11 @@ if ($unownedAttendance > 0) {
     failFixture('The dedicated E2E student has attendance outside this fixture; refusing to delete or overwrite it.');
 }
 
-$stmt = $conn->prepare("INSERT INTO attendance (institution_id, session_id, student_id, date, subject_id, class_name, section, status, remarks) VALUES (?, ?, ?, ?, ?, '1st', 'A', ?, ?)");
+$stmt = $conn->prepare("INSERT INTO attendance (institution_id, session_id, student_id, date, subject_id, class_name, academic_class_id, section, status, remarks) VALUES (?, ?, ?, ?, ?, ?, ?, 'A', ?, ?)");
 for ($i = 1; $i <= 10; $i++) {
     $attendanceDate = date('Y-m-d', strtotime("-{$i} days"));
     $status = $i <= 8 ? 'present' : 'absent';
-    $stmt->bind_param('iiisiss', $institutionId, $sessionId, $studentId, $attendanceDate, $subjectId, $status, $attendanceMarker);
+    $stmt->bind_param('iiisisiss', $institutionId, $sessionId, $studentId, $attendanceDate, $subjectId, $className, $academicClassId, $status, $attendanceMarker);
     if (!$stmt->execute()) {
         failFixture('Could not create attendance fixtures.');
     }
@@ -140,30 +160,30 @@ for ($i = 1; $i <= 10; $i++) {
 $stmt->close();
 
 $timetableMarker = $prefix . '_TIMETABLE';
-$stmt = $conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, section, subject_id, is_break, break_label, day_of_week, start_time, end_time, room_number, color_code) VALUES (?, ?, '1st', 'A', ?, ?, ?, ?, ?, ?, ?, '#3b82f6')");
+$stmt = $conn->prepare("INSERT INTO timetables (institution_id, session_id, class_name, academic_class_id, technology_id, section, subject_id, is_break, break_label, day_of_week, start_time, end_time, room_number, color_code) VALUES (?, ?, ?, ?, ?, 'A', ?, ?, ?, ?, ?, ?, ?, '#3b82f6')");
 foreach (['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as $day) {
     $isBreak = 0;
     $breakLabel = null;
     $start = '09:00:00';
     $end = '10:00:00';
-    $stmt->bind_param('iiiisssss', $institutionId, $sessionId, $subjectId, $isBreak, $breakLabel, $day, $start, $end, $timetableMarker);
-    if (!$stmt->execute()) failFixture('Could not create timetable fixtures.');
+    $stmt->bind_param('iisiiiisssss', $institutionId, $sessionId, $className, $academicClassId, $technologyId, $subjectId, $isBreak, $breakLabel, $day, $start, $end, $timetableMarker);
+    if (!$stmt->execute()) failFixture('Could not create timetable fixtures: ' . $stmt->error);
 
     $isBreak = 1;
     $breakLabel = 'Lunch & Prayer Break';
     $breakSubjectId = null;
     $start = '12:00:00';
     $end = '13:00:00';
-    $stmt->bind_param('iiiisssss', $institutionId, $sessionId, $breakSubjectId, $isBreak, $breakLabel, $day, $start, $end, $timetableMarker);
-    if (!$stmt->execute()) failFixture('Could not create timetable break fixtures.');
+    $stmt->bind_param('iisiiiisssss', $institutionId, $sessionId, $className, $academicClassId, $technologyId, $breakSubjectId, $isBreak, $breakLabel, $day, $start, $end, $timetableMarker);
+    if (!$stmt->execute()) failFixture('Could not create timetable break fixtures: ' . $stmt->error);
 }
 $stmt->close();
 
 $homeworkTitle = $prefix . '_HOMEWORK';
 $homeworkToken = hash('sha256', $prefix . '_HOMEWORK');
 $homeworkDueDate = date('Y-m-d', strtotime('+7 days'));
-$stmt = $conn->prepare("INSERT INTO homework (institution_id, session_id, class_name, section, subject_id, title, description, due_date, token) VALUES (?, ?, '1st', 'A', ?, ?, 'Solve chapter 4 exercises completely.', ?, ?)");
-$stmt->bind_param('iiisss', $institutionId, $sessionId, $subjectId, $homeworkTitle, $homeworkDueDate, $homeworkToken);
+$stmt = $conn->prepare("INSERT INTO homework (institution_id, session_id, class_name, academic_class_id, technology_id, section, subject_id, title, description, due_date, token) VALUES (?, ?, ?, ?, ?, 'A', ?, ?, 'Solve chapter 4 exercises completely.', ?, ?)");
+$stmt->bind_param('iisiiisss', $institutionId, $sessionId, $className, $academicClassId, $technologyId, $subjectId, $homeworkTitle, $homeworkDueDate, $homeworkToken);
 if (!$stmt->execute()) failFixture('Could not create homework fixture.');
 $stmt->close();
 
@@ -175,8 +195,8 @@ $stmt->close();
 
 $quizTitle = $prefix . '_QUIZ';
 $quizToken = hash('sha256', $prefix . '_QUIZ');
-$stmt = $conn->prepare("INSERT INTO quizzes (token, institution_id, session_id, subject_id, class_name, section, title, description, duration_minutes, total_marks, start_time, end_time) VALUES (?, ?, ?, ?, '1st', 'A', ?, 'Midterm examination quiz', 60, 100, NOW(), DATE_ADD(NOW(), INTERVAL 7 DAY))");
-$stmt->bind_param('siiis', $quizToken, $institutionId, $sessionId, $subjectId, $quizTitle);
+$stmt = $conn->prepare("INSERT INTO quizzes (token, institution_id, session_id, subject_id, class_name, academic_class_id, technology_id, section, title, description, duration_minutes, total_marks, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?, ?, 'A', ?, 'Midterm examination quiz', 60, 100, NOW(), DATE_ADD(NOW(), INTERVAL 7 DAY))");
+$stmt->bind_param('siiisiis', $quizToken, $institutionId, $sessionId, $subjectId, $className, $academicClassId, $technologyId, $quizTitle);
 if (!$stmt->execute()) failFixture('Could not create quiz fixture.');
 $stmt->close();
 

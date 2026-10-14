@@ -774,13 +774,13 @@ PHP;
     $resDaily = runCsvExportChild('FeeReportService', 'exportDailyCashCollectionCsv', $tenantA, $sessionA, ['date' => $today]);
     report_test_assert($resDaily['exit_code'] === 0, "exportDailyCashCollectionCsv child process exited with code 0");
     $dailyHeader = $resDaily['rows'][0] ?? [];
-    $expectedDailyHeaders = ['Receipt #', 'Date', 'Time Recorded', 'Challan / Consumer #', 'Student Name', 'Roll No', 'Class / Program', 'Shift', 'Payment Method', 'Transaction Ref', 'Cashier / Operator', 'Amount (PKR)'];
-    report_test_assert($dailyHeader === $expectedDailyHeaders, "Daily Cash CSV has the exact 12-column schema");
+    $expectedDailyHeaders = ['Receipt #', 'Date', 'Time Recorded', 'Challan / Consumer #', 'Student Name', 'Roll No', 'Class / Program', 'Shift', 'Source', 'Payment Method', 'Transaction Ref', 'Payment Remarks', 'Cashier / Operator', 'Amount (PKR)'];
+    report_test_assert($dailyHeader === $expectedDailyHeaders, "Daily Cash CSV has the exact 14-column schema");
     $dailyData = csvFindRow($resDaily['rows'], 3, 'CONS-A1-1');
-    report_test_assert($dailyData !== null && count($dailyData) === 12 && ($dailyData[11] ?? '') === '2000.00', "Daily Cash CSV preserves the expected tenant A payment row");
+    report_test_assert($dailyData !== null && count($dailyData) === 14 && ($dailyData[13] ?? '') === '2000.00', "Daily Cash CSV preserves the expected tenant A payment row");
     report_test_assert(csvContainsCell($resDaily['rows'], "'{$nameA1}"), "Daily Cash CSV escapes formula-leading student names");
     $dailySummary = csvFindRow($resDaily['rows'], 0, 'SUMMARY');
-    report_test_assert($dailySummary !== null && count($dailySummary) === 12 && ($dailySummary[11] ?? '') === '2000.00', "Daily Cash CSV has the expected 12-column summary");
+    report_test_assert($dailySummary !== null && count($dailySummary) === 14 && ($dailySummary[13] ?? '') === '2000.00', "Daily Cash CSV has the expected 14-column summary");
     report_test_assert(preg_match('//u', $resDaily['stdout']) === 1 && $resDaily['stderr'] === '', "Daily Cash CSV is valid UTF-8 with no child-process errors");
 
     // Façade parity

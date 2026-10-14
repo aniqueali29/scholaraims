@@ -1622,6 +1622,75 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   `tests/test_email_queue_policy.php`, `tests/test_auth_email_tenant_scope.php`, and
   `tests/test_email_transport_security.php`.
 
+#### EMAIL-099 - Partially paid invoice resend demands the original total (`P1`, `RESOLVED`)
+
+- **Files / functions:** `FeeInvoiceService::resendInvoiceEmail()`,
+  `MailService::sendFeeInvoice()`, and the `fee_invoice` template.
+- **Original behavior:** Resending a partially paid invoice passed `total_amount` as the
+  amount due, even though SMS and the invoice ledger used the remaining balance.
+- **Resolution (2026-10-09):** Resend now uses the authoritative non-negative balance.
+  The centralized template shows original invoice amount, paid to date, and balance due
+  as separate values. Verified by `tests/test_fee_invoice_resend_amount.php` and
+  `tests/test_email_transport_security.php` without sending real email.
+
+#### EMAIL-100 - Fee concession approval assignments do not notify approvers (`P1`, `RESOLVED`)
+
+- **Files / functions:** `FeeExemptionService::request()`,
+  `FeeExemptionService::assignApprovers()`, `MailService`, `MailQueue`, and the
+  `fee_exemption_approval_request` template.
+- **Original behavior:** Creating or reassigning a concession approval saved only the
+  in-app assignment. No centralized email intent was created, although the admission UI
+  described the action as sending approval to the selected staff.
+- **Resolution (2026-10-12):** Initial assignments and newly added/reopened assignees now
+  stage a tenant-scoped, idempotent `FINANCE` email in the same transaction as the
+  assignment. Queue workers recheck that the request and assignee are still pending before
+  delivery. Missing, placeholder, and reserved-domain addresses are skipped explicitly,
+  while the UI now accurately describes the control as assignment.
+- **Verification:** `tests/test_fee_exemption_workflow.php` passes without external test
+  delivery; a rollback-scoped queue test also confirmed worker-time validation for a live
+  pending request and assigned approver.
+
+#### EMAIL-101 - Fee concession decisions do not notify the student (`P1`, `RESOLVED`)
+
+- **Files / functions:** `FeeExemptionService::approve()`,
+  `FeeExemptionService::reject()`, `MailQueue`, and the `fee_exemption_approved` and
+  `fee_exemption_rejected` templates.
+- **Original behavior:** Approving or rejecting a concession closed the workflow but did
+  not create a student notification, leaving the student unaware of the final decision.
+- **Resolution (2026-10-13):** Approval and rejection now stage a tenant-scoped,
+  idempotent `FINANCE` decision email in the same transaction as the decision. The queue
+  worker revalidates the exact exemption, student owner, tenant, and final status before
+  delivery. Missing or invalid student addresses are returned as explicit skipped outcomes.
+- **Verification:** `tests/test_fee_exemption_workflow.php`,
+  `tests/test_email_queue_policy.php`, and `tests/test_email_transport_security.php` pass
+  without external delivery.
+
+#### EMAIL-102 - Post-commit dispatch failure misreports a completed admission (`P1`, `RESOLVED`)
+
+- **Files / functions:** `MailService::dispatchStagedResult()` and provisional admission conversion.
+- **Original behavior:** A provisional admission and its transactional email outbox could
+  commit successfully, then a worker wake or immediate dispatch exception escaped and made
+  the browser report that admission creation failed. Retrying then found the voucher already
+  linked, even though the first business transaction had completed.
+- **Resolution (2026-10-13):** The centralized staged-dispatch boundary now preserves the
+  accepted durable outbox result when post-commit dispatch throws, logs only the safe message
+  identity, and leaves delivery to the autonomous worker. Converted-voucher UI now links staff
+  directly to the already-created admission instead of showing a generic unavailable warning.
+- **Verification:** `tests/test_email_queue_policy.php` and
+  `tests/test_provisional_admission_service.php` cover the post-commit boundary and recovery UI.
+
+#### EMAIL-103 - Skipped receipt email is always reported as disabled (`P2`, `RESOLVED`)
+
+- **Files / functions:** `AdmissionFormVoucherService::markPaid()`,
+  `FeePaymentService::recordPayment()`, and provisional-admission response messaging.
+- **Original behavior:** Every `skipped` result displayed “email delivery is disabled,”
+  including vouchers and students with no valid recipient email.
+- **Resolution (2026-10-14):** User-facing outcomes now distinguish a missing recipient
+  address from a disabled Finance/Admissions email channel while preserving the typed
+  centralized delivery result.
+- **Verification:** `tests/test_provisional_admission_service.php` covers both disabled
+  Finance delivery and a paid voucher with no candidate email (121 checks passed).
+
 ---
 
 ## 4. Current Flow Classification
@@ -1633,6 +1702,7 @@ This classification records the audited behavior, not the desired design.
 | Authentication verification / OTP / password change | Verification uses secure intent; password-reset OTP uses a bounded high-priority queue in queue mode; session/backup OTP remains immediate; notices use transactional outbox | Yes | Tenant-scoped; failed resend preserves prior usable secret |
 | Staff credentials / password reset | Delivery-time secure intent with hashed expiring token | Yes | Tenant-scoped; no token or rendered link is stored in the outbox |
 | Fee invoice / payment confirmation | Transactional outbox plus typed business state | Yes | Provider acceptance and recipient delivery remain distinct |
+| Fee concession approval and decision | Transactional outbox for approver assignments and student decisions | Yes | Pending assignments and final student-owned decisions are revalidated at delivery |
 | Registration received / rejection | Transactional outbox with exact post-commit dispatch | Yes | Typed lifecycle and tenant ownership enforced |
 | Admission approved | Delivery-time secure intent | Yes | User and admission eligibility rechecked before delivery |
 | Provisional reserved / admission confirmed | Transactional outbox; final credentials use secure intent | Yes | Reservation and account state commit with the outbox intent |

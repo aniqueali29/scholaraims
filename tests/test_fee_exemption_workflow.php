@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/FeeReportService.php';
 require_once __DIR__ . '/../includes/PerformanceService.php';
 require_once __DIR__ . '/../includes/FeePaymentService.php';
 require_once __DIR__ . '/../includes/FeeInvoiceService.php';
+require_once __DIR__ . '/../includes/StudentFeePlanService.php';
 
 function exemptionAssert(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -202,6 +203,8 @@ try {
     $requestNumber = (string)($request['request_number'] ?? '');
     exemptionAssert((bool)preg_match('/^FEX-\d{4}-\d{6,}$/', $requestNumber), 'The system generates the exemption request number automatically.');
     exemptionAssert(str_contains((string)$request['message'], 'Pending approval from:'), 'Submission message clearly announces Pending approval from: staff names.');
+    exemptionAssert(count($request['approval_email_deliveries'] ?? []) === 2, 'Each assigned approver receives an explicit email-delivery outcome.');
+    exemptionAssert(count(array_filter($request['approval_email_deliveries'] ?? [], static fn(array $delivery): bool => ($delivery['status'] ?? '') === 'skipped')) === 2, 'Reserved test-domain approver addresses are not sent to a real provider.');
 
     $conn->query("UPDATE student_fee_plan_assignments SET discount_policy_id = {$paymentDiscountPolicyId} WHERE id = {$exemptAssignmentId}");
     $stackedApproval = $service->approve($exemptionId, $approverId, $approverEmail, true);
@@ -307,6 +310,7 @@ try {
     // 4. Test "First decision wins" rule
     $approved = $service->approve($exemptionId, $approverId, $approverEmail, true);
     exemptionAssert(($approved['status'] ?? '') === 'success', 'First assigned approver successfully approves the concession.');
+    exemptionAssert(($approved['email_delivery']['status'] ?? '') === 'skipped', 'Approval returns an explicit student-email outcome when no student email is available.');
 
     // Check assignee statuses after decision
     $assigneeStatuses = $conn->query("SELECT approver_user_id, assignment_status, closure_reason, completed_at FROM fee_exemption_assignees WHERE exemption_id = {$exemptionId}")->fetch_all(MYSQLI_ASSOC);
@@ -668,6 +672,11 @@ try {
     // Test rejection by secondary approver (approver2Id)
     $rejected = $quarterService->reject($quarterExemptionId, 'Insufficient supporting documents provided.', $approver2Id, $approver2Email, true);
     exemptionAssert(($rejected['status'] ?? '') === 'success', 'Peer approver can reject the concession request.');
+    exemptionAssert(($rejected['email_delivery']['status'] ?? '') === 'skipped', 'Rejection returns an explicit student-email outcome when no student email is available.');
+
+    exemptionAssert(MailQueue::supportsBusinessType('fee_exemption_decision'), 'Email queue recognizes concession decision notifications.');
+    exemptionAssert(MailTemplate::loadDefault('fee_exemption_approved')['subject'] !== '', 'Approved concession email template is registered.');
+    exemptionAssert(MailTemplate::loadDefault('fee_exemption_rejected')['subject'] !== '', 'Rejected concession email template is registered.');
 
     $qAssignees = $conn->query("SELECT approver_user_id, assignment_status FROM fee_exemption_assignees WHERE exemption_id = {$quarterExemptionId}")->fetch_all(MYSQLI_ASSOC);
     $qStatusByApp = [];
@@ -713,8 +722,9 @@ try {
     $stmt->close();
     $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments
         (institution_id, session_id, admission_id, student_id, fee_plan_id, financial_purpose,
-         billing_mode, contract_gross_amount, contract_discount_amount, contract_net_amount, status)
-        VALUES (?, ?, ?, ?, ?, 'tuition', 'one_time', 40000, 0, 40000, 'active')");
+         billing_mode, installment_count, first_installment_amount, recurring_amount,
+         contract_gross_amount, contract_discount_amount, contract_net_amount, status)
+        VALUES (?, ?, ?, ?, ?, 'tuition', 'installments', 8, 5000, 5000, 40000, 0, 40000, 'active')");
     $stmt->bind_param('iiiii', $institutionId, $mixedSessionId, $mixedAdmissionId, $studentId, $mixedPlanId);
     $stmt->execute();
     $mixedAssignmentId = (int)$stmt->insert_id;
@@ -773,11 +783,22 @@ try {
         && (float)$tuitionAfter['paid_amount'] === 0.0
         && $tuitionAfter['status'] === 'unpaid',
         'Approval applies the concession only to the unpaid tuition invoice.');
-    $mixedContract = $conn->query("SELECT contract_gross_amount, contract_discount_amount, contract_net_amount FROM student_fee_plan_assignments WHERE id = {$mixedAssignmentId}")->fetch_assoc();
+    $mixedContract = $conn->query("SELECT contract_gross_amount, contract_discount_amount, contract_net_amount, first_installment_amount, recurring_amount FROM student_fee_plan_assignments WHERE id = {$mixedAssignmentId}")->fetch_assoc();
     exemptionAssert((float)$mixedContract['contract_gross_amount'] === 40000.0
         && (float)$mixedContract['contract_discount_amount'] === 20000.0
-        && (float)$mixedContract['contract_net_amount'] === 20000.0,
-        'Approval updates the immutable tuition contract snapshot used by future billing.');
+        && (float)$mixedContract['contract_net_amount'] === 20000.0
+        && (float)$mixedContract['first_installment_amount'] === 2500.0
+        && (float)$mixedContract['recurring_amount'] === 2500.0,
+        'Approval updates the tuition contract and proportionally reduces its first and recurring installment schedule.');
+    $mixedSchedule = (new StudentFeePlanService($conn, $institutionId, $mixedSessionId))->buildInstallmentAmounts(
+        (float)$mixedContract['contract_net_amount'],
+        8,
+        (float)$mixedContract['first_installment_amount'],
+        (float)$mixedContract['recurring_amount']
+    );
+    exemptionAssert(count($mixedSchedule) === 8
+        && count(array_filter($mixedSchedule, static fn(float $amount): bool => abs($amount - 2500.0) < 0.01)) === 8,
+        'Half concession produces all eight tuition installments at Rs. 2,500.');
 
     // 9. Payment activity guard for a targeted invoice
     $paidSessionName = "E2E-EXEMPT-PAID-{$suffix}";
@@ -818,8 +839,11 @@ try {
     $intakeView = file_get_contents(__DIR__ . '/../student_management/admission_form_vouchers.php');
     $myApprovalsPage = file_get_contents(__DIR__ . '/../student_management/my_approvals.php');
     $sidebarView = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php');
+    $sidebarCss = file_get_contents(__DIR__ . '/../student_management/assets/css/app_shell.css');
 
-    exemptionAssert(strpos($requestView, 'Send approval to') !== false && strpos($requestView, 'approver_user_ids[]') !== false, 'Admission UI shows Send approval to accessible multi-select.');
+    exemptionAssert(strpos($requestView, 'Assign approval to') !== false && strpos($requestView, 'approver_user_ids[]') !== false, 'Admission UI shows Assign approval to accessible multi-select.');
+    exemptionAssert(strpos($sidebarView, 'sidebar-approval-dot') !== false && strpos($sidebarView, '$has_pending_my_approvals') !== false, 'Sidebar renders a pending-approval notification dot conditionally.');
+    exemptionAssert(strpos($sidebarCss, '.sidebar-approval-dot') !== false, 'Application shell styles the pending-approval notification dot.');
     exemptionAssert(strpos($requestJs, 'approverCheckboxes') !== false && strpos($requestJs, 'provisionalApproverSearch') !== false, 'Provisional JS handles real-time approver search filtering.');
     exemptionAssert(strpos($requestJs, "concessionSelect?.value === 'Exempted'") !== false && strpos($requestJs, "isTuition || concessionSelect?.value === 'Exempted'") !== false, 'Exempted preview applies a 100% concession to both admission and tuition packages.');
     exemptionAssert(strpos($intakeView, 'Pending approval from:') !== false, 'Admission Intake displays Pending approval from: staff names.');

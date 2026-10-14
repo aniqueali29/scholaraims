@@ -60,6 +60,8 @@ $feeService = new FeeService($conn, $institution_id, $active_session_id, $inst_t
 $admissionFormVoucherService = new AdmissionFormVoucherService($conn, $institution_id, $active_session_id, $inst_tz);
 $paymentMethods = PaymentMethodService::all();
 $sms_settings = $feeService->getFinanceSettings();
+$due_date_defaults = $feeService->getDueDateDefaults($inst_tz);
+$due_period_defaults = $feeService->getDuePeriodDefaults();
 
 $is_email_enabled = MailConfig::isEnabled('FINANCE');
 $is_sms_enabled = !empty($sms_settings['enable_sms']) && ($sms_settings['enable_sms_fees'] ?? 1);
@@ -141,9 +143,6 @@ $admission_form_vouchers = $includeAdmissionVouchers && $voucherLimit > 0
     ? $admissionFormVoucherService->list($admissionVoucherFilters, 1, $voucherLimit, $voucherOffset)
     : [];
 $offset = $globalOffset;
-$admission_voucher_options = $admissionFormVoucherService->getFilterOptions();
-$admission_voucher_today = (new DateTime('now', $inst_tz))->format('Y-m-d');
-$admission_form_fee_default = $admissionFormVoucherService->getDefaultFormFee();
 $feeInvoicesCssFile = __DIR__ . '/assets/css/fee_invoices.css';
 $feeInvoicesCssVersion = getAssetVersion() . '_' . (file_exists($feeInvoicesCssFile) ? filemtime($feeInvoicesCssFile) : '1');
 $feeInvoicesJsFile = __DIR__ . '/assets/js/fee_invoices.js';
@@ -212,6 +211,7 @@ window.ACTION_HUB = 'fees.php?ajax=1';
 window.MODULE_SELF = 'fee_invoices.php';
 window.INST_CURRENCY_SYMBOL = <?php echo json_encode(INST_CURRENCY_SYMBOL); ?>;
 window.INST_CURRENCY_CODE = <?php echo json_encode(INST_CURRENCY_CODE); ?>;
+window.FEE_PAYMENT_RECEIPT_URL = <?php echo json_encode(getAppBaseUrl() . 'print-fee-payment-receipt'); ?>;
 window.currentCsrfToken = <?php echo json_encode($_SESSION['csrf_token']); ?>;
 window.currentPage = <?php echo (int)$page; ?>;
 window.currentLimit = <?php echo (int)$limit; ?>;

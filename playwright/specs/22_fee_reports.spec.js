@@ -128,6 +128,8 @@ test.describe('Phase 3.2 — Fee Reports', () => {
     expect(layout.rowDisplay).toBe('table-row');
     await expect(page.locator('.report-student-name').first()).toHaveAttribute('title', new RegExp(prefix));
     await expect(page.locator('.report-amount-value').first()).toContainText('100,000.00');
+    await expect(page.locator('.report-receipt-badge').first()).toHaveAttribute('href', /print-fee-payment-receipt\?payment_id=\d+/);
+    await expect(page.locator('.report-cell-invoice .badge').first()).toContainText(/fee|invoice|package/i);
   });
 
   test('22.04: an empty custom range remains usable and reports zero totals', async ({ page }) => {

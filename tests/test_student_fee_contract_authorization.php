@@ -37,6 +37,7 @@ contractAuthAssert(str_contains($plans, '(fp.department_id IS NULL OR fp.departm
 contractAuthAssert(str_contains($plans, '(fp.technology_id IS NULL OR fp.technology_id = ?)'), 'Fee-plan catalogue is not technology scoped.');
 contractAuthAssert(str_contains($plans, 'LOWER(fp.applies_to_class) = LOWER(?)'), 'Fee-plan catalogue is not class scoped.');
 contractAuthAssert(str_contains($client, 'window.editStudentEligibleFeePlans || []'), 'Edit Student does not render the scoped fee-plan catalogue.');
+contractAuthAssert(str_contains($client, 'if (feePlanInput) feePlanInput.value = data.plan;'), 'Edit Student crashes when financial controls are hidden from non-finance staff.');
 contractAuthAssert(!str_contains($client, 'const plans = window.allFeePlansData || [];'), 'Edit Student still renders the institution-wide fee-plan catalogue.');
 contractAuthAssert(!str_contains($client, 'window.addEditFeePlanRow({ fee_plan_id: defaultPlanId })'), 'Failed assignment fetch still reconstructs a financial contract from the legacy primary plan.');
 contractAuthAssert(str_contains($client, "editForm.dataset.feePlansState = 'loading'"), 'Edit Student does not hold submission while the authoritative financial contract loads.');

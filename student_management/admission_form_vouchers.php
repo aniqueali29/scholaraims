@@ -11,6 +11,7 @@ include('../connection/db_config.php');
 require_once('../includes/security.php');
 require_once('../includes/app_context.php');
 require_once('../includes/AdmissionFormVoucherService.php');
+require_once('../includes/FeeSettingsService.php');
 require_once('../includes/ProvisionalAdmissionService.php');
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
@@ -64,12 +65,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $action = trim((string)($_POST['action'] ?? ''));
         if ($action === 'create_voucher' && !$can_issue_form_voucher) {
             $notice = ['status' => 'error', 'message' => 'Issue Admission Form Voucher permission is required for this action.'];
+        } elseif ($action === 'reissue_voucher' && !$can_cancel_form_voucher) {
+            $notice = ['status' => 'error', 'message' => 'Voucher adjustment permission is required for this action.'];
         } elseif ($action === 'cancel_voucher' && !$can_cancel_form_voucher) {
             $notice = ['status' => 'error', 'message' => 'Voucher adjustment permission is required for this action.'];
         } elseif ($action === 'delete_unpaid_voucher' && !$can_delete_form_voucher) {
             $notice = ['status' => 'error', 'message' => 'Delete Admission Form Voucher permission is required for this action.'];
         } elseif ($action === 'create_voucher') {
             $notice = $service->create($_POST, $currentUserEmail);
+        } elseif ($action === 'reissue_voucher') {
+            $notice = $service->reissue(
+                (int)($_POST['id'] ?? 0),
+                trim((string)($_POST['due_date'] ?? '')),
+                trim((string)($_POST['reason'] ?? '')),
+                $currentUserEmail,
+                (int)($_SESSION['user_id'] ?? 0)
+            );
         } elseif ($action === 'cancel_voucher') {
             $notice = $service->cancel((int)($_POST['id'] ?? 0), $currentUserEmail);
         } elseif ($action === 'delete_unpaid_voucher') {
@@ -122,6 +133,9 @@ if ($page > $totalPages) {
 $rows = $service->list($filters, $page, $limit);
 $options = $service->getFilterOptions();
 $today = (new DateTime('now', $inst_tz))->format('Y-m-d');
+$feeSettingsService = new FeeSettingsService($conn, $institution_id);
+$formVoucherDueDate = $feeSettingsService->getDueDateDefaults($inst_tz)['admission_form_voucher_due_date'];
+$formVoucherDueDays = $feeSettingsService->getDuePeriodDefaults()['small_payment_due_days'];
 $admission_form_fee_default = $service->getDefaultFormFee();
 $buildPageUrl = function (int $targetPage) use ($filters, $limit): string {
     $query = array_filter([
@@ -236,11 +250,10 @@ if (empty($_GET['ajax'])):
                     </li>
                 </ul>
             </div>
-            <?php if ($can_collect_admission_fees): ?>
-                <a href="admission_collect_fees.php" data-module="admission_collect_fees.php" class="btn btn-outline-primary rounded-pill px-4">
-                    <i class="fas fa-cash-register me-1"></i> Collect Fees
-                </a>
-            <?php endif; ?>
+            <?php $refreshUrl = $buildPageUrl($page); ?>
+            <a href="<?php echo htmlspecialchars($refreshUrl, ENT_QUOTES, 'UTF-8'); ?>" data-module="<?php echo htmlspecialchars($refreshUrl, ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-outline-secondary rounded-pill px-3" title="Refresh Admission Intake">
+                <i class="fas fa-rotate-right me-1"></i> Refresh
+            </a>
         </div>
     </div>
 
@@ -398,6 +411,7 @@ if (empty($_GET['ajax'])):
                     <?php foreach ($rows as $row): ?>
                         <?php
                             $status = strtolower((string)$row['status']);
+                            $hasReissueHistory = !empty($row['has_reissue_history']);
                             $workflowStatus = strtolower((string)($row['workflow_status'] ?? 'form_issued'));
                             $isProvisional = $workflowStatus === 'provisional' && !empty($row['student_id']);
                             $exemptionStatus = strtolower((string)($row['exemption_status'] ?? ''));
@@ -457,8 +471,8 @@ if (empty($_GET['ajax'])):
                                 <?php if (!empty($row['is_historical'])): ?>
                                     <span class="badge rounded-pill text-bg-light border text-secondary small py-0 px-2 mt-1">Historical</span>
                                 <?php endif; ?>
-                                <div class="small text-muted mt-1">Issued <?php echo htmlspecialchars(date('M d, Y', strtotime((string)$row['issue_date'])), ENT_QUOTES, 'UTF-8'); ?></div>
-                                <div class="small text-muted">Due <?php echo htmlspecialchars(date('M d, Y', strtotime((string)$row['due_date'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                                <div class="small text-muted mt-1">Issued <?php echo htmlspecialchars(formatDisplayDate($row['issue_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
+                                <div class="small text-muted">Due <?php echo htmlspecialchars(formatDisplayDate($row['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                             </td>
                             <td>
                                 <div class="fw-semibold text-dark"><?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?></div>
@@ -513,7 +527,7 @@ if (empty($_GET['ajax'])):
                                         <?php echo strtoupper(htmlspecialchars($status, ENT_QUOTES, 'UTF-8')); ?>
                                     </span>
                                     <?php if ($status === 'paid' && !empty($row['paid_at'])): ?>
-                                        <div class="small text-success">Paid <?php echo htmlspecialchars(date('M d, Y h:i A', strtotime((string)$row['paid_at'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                                        <div class="small text-success">Paid <?php echo htmlspecialchars(formatDisplayDateTime($row['paid_at'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                                     <?php endif; ?>
                                 <?php endif; ?>
                             </td>
@@ -551,14 +565,14 @@ if (empty($_GET['ajax'])):
                                 <?php if (!$requirementsConfigured): ?>
                                     <div class="small text-danger mt-1">Required fee packages are incomplete.</div>
                                 <?php elseif (!$provisionalPaymentComplete && $nextRequiredInvoice && !empty($nextRequiredInvoice['due_date'])): ?>
-                                    <div class="small text-muted mt-1">Required fees due <?php echo htmlspecialchars(date('M d, Y', strtotime((string)$nextRequiredInvoice['due_date'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <div class="small text-muted mt-1">Required fees due <?php echo htmlspecialchars(formatDisplayDate($nextRequiredInvoice['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php endif; ?>
                                 <?php if ($linkedStudentStatus === 'pending_payment' && $reservationUntil !== ''): ?>
                                     <div class="small <?php echo $reservationExpired ? 'text-danger fw-semibold' : 'text-muted'; ?> mt-1">
                                         <i class="fas <?php echo $reservationExpired ? 'fa-triangle-exclamation' : 'fa-hourglass-half'; ?> me-1"></i>
                                         <?php echo $reservationExpired
                                             ? (($admissionFeePaid || $tuitionFirstPaid) ? 'Partial payment received; manual review required.' : 'Seat hold expired.')
-                                            : 'Seat hold until ' . htmlspecialchars(date('M d, Y h:i A', strtotime($reservationUntil)), ENT_QUOTES, 'UTF-8'); ?>
+                                            : 'Seat hold until ' . htmlspecialchars(formatDisplayDateTime($reservationUntil), ENT_QUOTES, 'UTF-8'); ?>
                                     </div>
                                 <?php elseif ($provisionalPaymentComplete): ?>
                                     <div class="small text-primary mt-1">Continue admission details and final confirmation.</div>
@@ -569,7 +583,7 @@ if (empty($_GET['ajax'])):
                                     <?php echo htmlspecialchars($workflowLabels[$workflowStatus] ?? ucfirst($workflowStatus), ENT_QUOTES, 'UTF-8'); ?>
                                 </span>
                                 <?php if ($workflowStatus === 'waitlisted' && !empty($row['waitlisted_at'])): ?>
-                                    <div class="small text-warning">Queue #<?php echo (int)($row['waitlist_position'] ?? 0); ?> since <?php echo htmlspecialchars(date('M d, h:i A', strtotime((string)$row['waitlisted_at'])), ENT_QUOTES, 'UTF-8'); ?></div>
+                                    <div class="small text-warning">Queue #<?php echo (int)($row['waitlist_position'] ?? 0); ?> since <?php echo htmlspecialchars(formatDisplayDateTime($row['waitlisted_at'] ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
                                 <?php endif; ?>
                                 <?php endif; ?>
                             </td>
@@ -593,6 +607,9 @@ if (empty($_GET['ajax'])):
                                     </a>
                                 <?php endif; ?>
 
+                                <?php if ($status === 'cancelled'): ?>
+                                    <span class="small text-muted">No actions</span>
+                                <?php else: ?>
                                 <div class="dropdown d-inline-block admission-intake-actions-dropdown">
                                     <button class="btn btn-sm btn-outline-secondary rounded-circle" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-popper-config='{"strategy":"fixed"}' data-bs-auto-close="outside" aria-expanded="false" title="More actions" aria-label="More actions for <?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>">
                                         <i class="fas fa-ellipsis-v"></i>
@@ -608,12 +625,26 @@ if (empty($_GET['ajax'])):
                                                 <i class="fas fa-arrow-up-right-from-square me-2 text-primary"></i>Open Admission
                                             </a>
                                         <?php endif; ?>
+                                        <?php if ($status === 'unpaid' && (float)($row['paid_amount'] ?? 0) <= 0.009 && $can_cancel_form_voucher): ?>
+                                            <button type="button" class="dropdown-item js-open-voucher-reissue" data-id="<?php echo (int)$row['id']; ?>" data-voucher-no="<?php echo htmlspecialchars((string)$row['voucher_no'], ENT_QUOTES, 'UTF-8'); ?>" data-candidate="<?php echo htmlspecialchars((string)$row['candidate_name'], ENT_QUOTES, 'UTF-8'); ?>" data-due-date="<?php echo htmlspecialchars((string)$row['due_date'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <i class="fas fa-calendar-plus me-2 text-primary"></i>Reissue / Extend Voucher
+                                            </button>
+                                        <?php endif; ?>
                                         <?php if ($status !== 'cancelled'): ?>
                                             <a class="dropdown-item" href="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-admission-form-voucher?token=' . rawurlencode((string)$row['token']), ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">
-                                                <i class="fas fa-print me-2 text-secondary"></i>Print Original Form
+                                                <i class="fas fa-print me-2 text-secondary"></i>Print Current Voucher
                                             </a>
                                         <?php endif; ?>
-                                        <?php if ($status === 'unpaid' && empty($row['student_id']) && $can_delete_form_voucher): ?>
+                                        <?php if ($status === 'unpaid' && empty($row['student_id']) && $hasReissueHistory && $can_cancel_form_voucher): ?>
+                                            <form method="post" action="admission_form_vouchers.php" class="js-voucher-confirm" data-confirm-title="Cancel Reissued Voucher" data-confirm-message="Cancel this reissued voucher? It will remain in the audit history and can no longer be collected.">
+                                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                <input type="hidden" name="action" value="cancel_voucher">
+                                                <input type="hidden" name="id" value="<?php echo (int)$row['id']; ?>">
+                                                <button class="dropdown-item text-danger" type="submit">
+                                                    <i class="fas fa-ban me-2"></i>Cancel Voucher
+                                                </button>
+                                            </form>
+                                        <?php elseif ($status === 'unpaid' && empty($row['student_id']) && $can_delete_form_voucher): ?>
                                             <form method="post" action="admission_form_vouchers.php" class="js-voucher-confirm" data-confirm-title="Delete Unpaid Voucher" data-confirm-message="Delete this unpaid voucher permanently? Use this only for mistaken entries.">
                                                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                                                 <input type="hidden" name="action" value="delete_unpaid_voucher">
@@ -642,6 +673,7 @@ if (empty($_GET['ajax'])):
                                         <?php endif; ?>
                                     </div>
                                 </div>
+                                <?php endif; ?>
                                 </div>
                             </td>
                         </tr>
@@ -686,7 +718,7 @@ if (empty($_GET['ajax'])):
 <div class="modal fade" id="issueFormVoucherModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="issueFormVoucherModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content border-0 shadow">
-            <form id="issueFormVoucherForm" method="post" action="admission_form_vouchers.php">
+            <form id="issueFormVoucherForm" method="post" action="admission_form_vouchers.php" data-ajax-self>
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="action" value="create_voucher">
                 <div class="modal-header">
@@ -713,8 +745,8 @@ if (empty($_GET['ajax'])):
                             <input type="tel" id="issueVoucherPhone" name="phone" class="form-control rounded-pill phone-input" autocomplete="tel" inputmode="tel" placeholder="300 1234567">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-bold text-muted">Candidate Email</label>
-                            <input type="email" name="email" class="form-control rounded-pill" required placeholder="student@example.com">
+                            <label class="form-label small fw-bold text-muted">Candidate Email <span class="fw-normal">(Optional)</span></label>
+                            <input type="email" name="email" class="form-control rounded-pill" placeholder="student@example.com">
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-muted">Amount</label>
@@ -722,7 +754,7 @@ if (empty($_GET['ajax'])):
                         </div>
                         <div class="col-md-3">
                             <label class="form-label small fw-bold text-muted">Due Date</label>
-                            <input type="date" name="due_date" class="form-control rounded-pill" value="<?php echo htmlspecialchars($today, ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="date" name="due_date" class="form-control rounded-pill bg-light" value="<?php echo htmlspecialchars($formVoucherDueDate, ENT_QUOTES, 'UTF-8'); ?>" min="<?php echo htmlspecialchars($formVoucherDueDate, ENT_QUOTES, 'UTF-8'); ?>" max="<?php echo htmlspecialchars($formVoucherDueDate, ENT_QUOTES, 'UTF-8'); ?>" readonly aria-readonly="true">
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-bold text-muted">Session</label>
@@ -754,6 +786,38 @@ if (empty($_GET['ajax'])):
                     <button class="btn btn-primary rounded-pill px-4 fw-semibold" type="submit">
                         <i class="fas fa-file-circle-plus me-1"></i> Issue Form Voucher
                     </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($can_cancel_form_voucher): ?>
+<div class="modal fade" id="admissionVoucherReissueModal" tabindex="-1" aria-labelledby="admissionVoucherReissueModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <form method="post" action="admission_form_vouchers.php" class="js-voucher-reissue">
+                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'], ENT_QUOTES, 'UTF-8'); ?>">
+                <input type="hidden" name="action" value="reissue_voucher">
+                <input type="hidden" name="id" id="admissionVoucherReissueId">
+                <div class="modal-header">
+                    <div>
+                        <h5 class="modal-title fw-bold" id="admissionVoucherReissueModalLabel"><i class="fas fa-calendar-plus text-primary me-2"></i>Reissue Form Voucher</h5>
+                        <div class="small text-muted mt-1" id="admissionVoucherReissueSummary"></div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning small">A new voucher number and print token will replace the expired voucher. The form fee amount remains unchanged.</div>
+                    <label class="form-label small fw-bold text-muted" for="admissionVoucherReissueDueDate">New due date</label>
+                    <input type="date" class="form-control rounded-pill mb-3" id="admissionVoucherReissueDueDate" name="due_date" required>
+                    <label class="form-label small fw-bold text-muted" for="admissionVoucherReissueReason">Reason</label>
+                    <textarea class="form-control" id="admissionVoucherReissueReason" name="reason" rows="2" minlength="5" maxlength="500" placeholder="Example: Bank declined expired voucher" required></textarea>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold">Issue Replacement</button>
                 </div>
             </form>
         </div>

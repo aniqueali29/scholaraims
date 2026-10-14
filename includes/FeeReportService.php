@@ -8,6 +8,7 @@ require_once __DIR__ . '/ExamPolicyService.php';
 require_once __DIR__ . '/FeeCatalogService.php';
 require_once __DIR__ . '/FeePrintService.php';
 require_once __DIR__ . '/DaybookService.php';
+require_once __DIR__ . '/date_helpers.php';
 
 class FeeReportService {
 
@@ -421,7 +422,7 @@ class FeeReportService {
             'filter'            => $filter_preset,
             'start_date'        => $startDate,
             'end_date'          => $endDate,
-            'display_range'     => date('M d, Y', strtotime($startDate)) . ' – ' . date('M d, Y', strtotime($endDate)),
+            'display_range'     => formatDisplayDate($startDate) . ' – ' . formatDisplayDate($endDate),
             'session_id'        => $active_session_id,
             'board_label'       => $resolvedBoardLabel,
         ];
@@ -865,6 +866,7 @@ class FeeReportService {
                 p.created_at    AS recorded_at,
                 p.payment_method,
                 p.transaction_ref,
+                p.notes AS payment_notes,
                 i.title         AS invoice_title,
                 i.consumer_number,
                 s.name          AS student_name,
@@ -2110,12 +2112,13 @@ class FeeReportService {
 
         if ($search !== '') {
             $searchTerm = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
-            $whereClauses[] = "(s.name LIKE ? OR s.roll_no LIKE ? OR i.consumer_number LIKE ? OR p.transaction_ref LIKE ?)";
+            $whereClauses[] = "(s.name LIKE ? OR s.roll_no LIKE ? OR i.consumer_number LIKE ? OR p.transaction_ref LIKE ? OR p.notes LIKE ?)";
             $params[] = $searchTerm;
             $params[] = $searchTerm;
             $params[] = $searchTerm;
             $params[] = $searchTerm;
-            $types .= "ssss";
+            $params[] = $searchTerm;
+            $types .= "sssss";
         }
 
         $whereSql = implode(" AND ", $whereClauses);
@@ -2128,6 +2131,7 @@ class FeeReportService {
                 p.created_at AS recorded_at,
                 p.payment_method,
                 p.transaction_ref,
+                p.notes AS payment_notes,
                 p.recorded_by AS cashier_id,
                 COALESCE(u.name, 'System Administrator') AS cashier_name,
                 COALESCE(u.username, '') AS cashier_username,
@@ -2136,6 +2140,12 @@ class FeeReportService {
                 i.consumer_number,
                 i.challan_sequence_no,
                 i.academic_year_no AS invoice_academic_year_no,
+                CASE
+                  WHEN a.financial_purpose = 'admission' OR fp.plan_type = 'admission' THEN 'Admission fee'
+                  WHEN a.financial_purpose = 'tuition' OR fp.plan_type IN ('tuition', 'monthly', 'scholarship') THEN 'Tuition fee'
+                  WHEN i.charge_scope = 'package' THEN 'Assigned package'
+                  ELSE 'Other invoice'
+                END AS payment_source,
                 inst.challan_serial_pattern,
                 s.id AS student_id,
                 s.name AS student_name,
@@ -2150,6 +2160,8 @@ class FeeReportService {
             JOIN  students s ON i.student_id = s.id AND s.institution_id = p.institution_id
             JOIN  institutions inst ON inst.id = p.institution_id
             LEFT JOIN users u ON p.recorded_by = u.id AND u.institution_id = p.institution_id
+            LEFT JOIN student_fee_plan_assignments a ON a.id = i.fee_assignment_id AND a.institution_id = i.institution_id
+            LEFT JOIN fee_plans fp ON fp.id = COALESCE(a.fee_plan_id, i.fee_plan_id) AND fp.institution_id = i.institution_id
             LEFT JOIN academic_sessions sess ON p.session_id = sess.id AND sess.institution_id = p.institution_id
             LEFT JOIN technologies t ON t.id = s.technology_id AND EXISTS (
                 SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = p.institution_id
@@ -2371,8 +2383,7 @@ class FeeReportService {
         header('Pragma: no-cache');
 
         $out = fopen('php://output', 'w');
-        // Standard 12-column header
-        fputcsv($out, ['Receipt #', 'Date', 'Time Recorded', 'Challan / Consumer #', 'Student Name', 'Roll No', 'Class / Program', 'Shift', 'Payment Method', 'Transaction Ref', 'Cashier / Operator', 'Amount (' . $currencyCode . ')']);
+        fputcsv($out, ['Receipt #', 'Date', 'Time Recorded', 'Challan / Consumer #', 'Student Name', 'Roll No', 'Class / Program', 'Shift', 'Source', 'Payment Method', 'Transaction Ref', 'Payment Remarks', 'Cashier / Operator', 'Amount (' . $currencyCode . ')']);
 
         foreach ($report['rows'] as $r) {
             $recTime = !empty($r['recorded_at']) ? date('h:i A', strtotime($r['recorded_at'])) : '';
@@ -2385,18 +2396,20 @@ class FeeReportService {
                 $safe($r['roll_no']),
                 $safe(trim(($r['program_name'] !== 'N/A' ? $r['program_name'] . ' - ' : '') . ($r['academic_year_label'] ?? $r['class_name'] ?? ''))),
                 $safe($r['shift'] ?? ''),
+                $safe($r['payment_source'] ?? 'Other invoice'),
                 $safe(ucfirst($r['payment_method'] ?? 'cash')),
                 $safe($r['transaction_ref'] ?? ''),
+                $safe($r['payment_notes'] ?? ''),
                 $safe($r['cashier_name'] ?? 'System Administrator'),
                 number_format($r['amount'], 2, '.', '')
             ]);
         }
 
-        // Summary Block: exactly 12 columns per row, aligned under Cashier (col 10) and Amount (col 11)
+        // Summary rows keep the same 14-column shape as the payment register.
         fputcsv($out, []);
-        fputcsv($out, ['SUMMARY', '', '', '', '', '', '', '', '', '', 'Cash Total (' . $currencyCode . ')', number_format($report['cash_total'], 2, '.', '')]);
-        fputcsv($out, ['Total Transactions: ' . count($report['rows']), '', '', '', '', '', '', '', '', '', 'Bank Total (' . $currencyCode . ')', number_format($report['bank_total'], 2, '.', '')]);
-        fputcsv($out, ['Unique Students: ' . (int)$report['unique_students'], '', '', '', '', '', '', '', '', '', 'Grand Total (' . $currencyCode . ')', number_format($report['total_collected'], 2, '.', '')]);
+        fputcsv($out, ['SUMMARY', '', '', '', '', '', '', '', '', '', '', '', 'Cash Total (' . $currencyCode . ')', number_format($report['cash_total'], 2, '.', '')]);
+        fputcsv($out, ['Total Transactions: ' . count($report['rows']), '', '', '', '', '', '', '', '', '', '', '', 'Bank Total (' . $currencyCode . ')', number_format($report['bank_total'], 2, '.', '')]);
+        fputcsv($out, ['Unique Students: ' . (int)$report['unique_students'], '', '', '', '', '', '', '', '', '', '', '', 'Grand Total (' . $currencyCode . ')', number_format($report['total_collected'], 2, '.', '')]);
 
         fclose($out);
         exit;
@@ -2637,7 +2650,7 @@ class FeeReportService {
 
         $tierStats = [
             'exempted'   => ['key' => 'exempted', 'label' => 'Authority Exempted (100%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'success'],
-            'full'        => ['key' => 'full', 'label' => 'Full Freeship (100%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'danger'],
+            'full'        => ['key' => 'full', 'label' => 'Full Concession (75%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'danger'],
             'half'        => ['key' => 'half', 'label' => 'Half Concession (50%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'warning'],
             'quarter'     => ['key' => 'quarter', 'label' => 'Quarter Concession (25%)', 'count' => 0, 'discount' => 0.0, 'badge' => 'info'],
             'readmission' => ['key' => 'readmission', 'label' => 'Re-Admission Concession', 'count' => 0, 'discount' => 0.0, 'badge' => 'secondary'],
@@ -2655,7 +2668,7 @@ class FeeReportService {
         $availableCategories = [
             ['key' => 'all', 'label' => 'All Categories'],
             ['key' => 'exempted', 'label' => 'Authority Exempted (100%)'],
-            ['key' => 'full', 'label' => 'Full Freeship (100%)'],
+            ['key' => 'full', 'label' => 'Full Concession (75%)'],
             ['key' => 'half', 'label' => 'Half Concession (50%)'],
             ['key' => 'quarter', 'label' => 'Quarter Concession (25%)'],
             ['key' => 'readmission', 'label' => 'Re-Admission'],
@@ -2773,9 +2786,9 @@ class FeeReportService {
                 $tierKey = 'readmission';
                 $tierLabel = 'Re-Admission Concession';
                 $tierBadge = 'secondary';
-            } elseif ($ratio >= 0.99 || str_contains($combinedText, 'full') || str_contains($combinedText, '100%')) {
+            } elseif (($ratio >= 0.70 && $ratio <= 0.80) || $ratio >= 0.99 || str_contains($combinedText, 'full') || str_contains($combinedText, '75%') || str_contains($combinedText, '100%')) {
                 $tierKey = 'full';
-                $tierLabel = 'Full Freeship (100%)';
+                $tierLabel = 'Full Concession (75%)';
                 $tierBadge = 'danger';
             } elseif (($ratio >= 0.45 && $ratio <= 0.55) || str_contains($combinedText, 'half') || str_contains($combinedText, '50%')) {
                 $tierKey = 'half';

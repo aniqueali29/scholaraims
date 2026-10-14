@@ -106,6 +106,57 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 
             <hr class="my-4">
 
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <i class="fas fa-calendar-alt text-primary"></i>
+                <h6 class="fw-bold mb-0 text-dark">Incremental Billing Cycle</h6>
+            </div>
+
+            <?php
+            $monthNames = [1 => 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+            $billingStartMonth = (int)($sms_settings['billing_cycle_start_month'] ?? 7);
+            $billingFinalMonth = (int)($sms_settings['billing_final_settlement_month'] ?? 4);
+            $billingCatchUp = (string)($sms_settings['billing_catch_up_policy'] ?? 'one_current_charge');
+            ?>
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1" for="billingCycleStartMonth">Cycle Start Month</label>
+                    <select class="form-select border-0 bg-light fw-semibold" id="billingCycleStartMonth" name="billing_cycle_start_month" required>
+                        <?php foreach ($monthNames as $number => $label): ?>
+                            <option value="<?= $number ?>" <?= $billingStartMonth === $number ? 'selected' : '' ?>><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1" for="billingFinalSettlementMonth">Final Settlement Month</label>
+                    <select class="form-select border-0 bg-light fw-semibold" id="billingFinalSettlementMonth" name="billing_final_settlement_month" required>
+                        <?php foreach ($monthNames as $number => $label): ?>
+                            <option value="<?= $number ?>" <?= $billingFinalMonth === $number ? 'selected' : '' ?>><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small text-muted mb-1" for="billingCatchUpPolicy">Missed-Month Policy</label>
+                    <select class="form-select border-0 bg-light fw-semibold" id="billingCatchUpPolicy" name="billing_catch_up_policy" required>
+                        <option value="one_current_charge" <?= $billingCatchUp === 'one_current_charge' ? 'selected' : '' ?>>One current charge</option>
+                        <option value="all_due_charges" <?= $billingCatchUp === 'all_due_charges' ? 'selected' : '' ?>>All missed charges</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small text-muted mb-1">Closing-Month Settlement</label>
+                    <div class="form-check form-switch bg-light rounded-3 px-3 py-2 d-flex align-items-center gap-2">
+                        <input class="form-check-input ms-0" type="checkbox" role="switch" id="billingFinalSettlementEnabled" name="billing_final_settlement_enabled" value="1" <?= !empty($sms_settings['billing_final_settlement_enabled']) ? 'checked' : '' ?>>
+                        <label class="form-check-label fw-semibold" for="billingFinalSettlementEnabled">Enable final settlement in the closing month</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <div class="alert alert-light border small text-muted mb-0">
+                        Installment amounts come from each student's assigned fee package. These settings control timing only.
+                    </div>
+                </div>
+            </div>
+
+            <hr class="my-4">
+
             <!-- Late Fee Automation Section -->
             <div class="d-flex align-items-center gap-2 mb-3">
                 <i class="fas fa-clock text-warning"></i>
@@ -149,7 +200,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 
             <div class="d-flex justify-content-end">
                 <button type="submit" class="btn btn-primary rounded-pill px-4 py-2.5 fw-bold shadow-sm">
-                    <i class="fas fa-save me-2"></i>Save Print &amp; Penalty Settings
+                    <i class="fas fa-save me-2"></i>Save Challan &amp; Billing Settings
                 </button>
             </div>
         </form>

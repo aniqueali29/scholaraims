@@ -132,7 +132,7 @@ $institutionAddress = trim((string)($institution['address'] ?? ''));
             <div class="text-muted small"><?= htmlspecialchars($institutionAddress) ?></div>
         <?php endif; ?>
         <h5 class="fw-bold mt-2 mb-0 text-dark">Staff Loan Balances &amp; Recoveries Register</h5>
-        <div class="text-muted small">FoxPro Parity: <code>loan_bal.frx</code> | As of: <?= date('d M, Y') ?></div>
+        <div class="text-muted small">FoxPro Parity: <code>loan_bal.frx</code> | As of: <?= htmlspecialchars(formatDisplayDate('now'), ENT_QUOTES, 'UTF-8') ?></div>
     </div>
 
     <!-- Summary KPIs -->
@@ -185,7 +185,7 @@ $institutionAddress = trim((string)($institution['address'] ?? ''));
                             <strong><?= htmlspecialchars($acc['staff_name']) ?></strong>
                             <div class="text-muted" style="font-size: 9.5px;"><?= htmlspecialchars($acc['department'] ?: $acc['role']) ?></div>
                         </td>
-                        <td><?= date('d-M-Y', strtotime($acc['issued_date'])) ?></td>
+                        <td><?= htmlspecialchars(formatDisplayDate($acc['issued_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                         <td class="text-end"><?= number_format((float)$acc['principal_amount'], 2) ?></td>
                         <td class="text-end"><?= number_format((float)$acc['monthly_installment'], 2) ?></td>
                         <td class="text-end text-success"><?= number_format((float)$acc['total_recovered_amount'], 2) ?></td>

@@ -84,7 +84,7 @@ return function(mysqli $conn): bool {
         LIMIT 1
     ");
     if ((!$constraint || $constraint->num_rows === 0)
-        && !$conn->query('ALTER TABLE student_admissions ADD CONSTRAINT fk_sa_academic_class FOREIGN KEY (institution_id, academic_class_id) REFERENCES academic_classes (institution_id, id) ON DELETE RESTRICT ON UPDATE CASCADE')) {
+        && !$conn->query('ALTER TABLE student_admissions ADD CONSTRAINT fk_sa_academic_class FOREIGN KEY (institution_id, academic_class_id) REFERENCES academic_classes (institution_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT')) {
         throw new RuntimeException('m162 could not enforce admission class identity: ' . $conn->error);
     }
 

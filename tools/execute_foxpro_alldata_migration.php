@@ -47,7 +47,7 @@ $options = getopt('', $longOptions);
 
 $dataDir = isset($options['data-dir']) ? rtrim($options['data-dir'], '\\/') : 'C:\\Users\\hp\\Desktop\\jinnah';
 $targetDb = $options['target-db'] ?? 'scholaraims_migration_test';
-$institutionId = isset($options['institution-id']) ? (int)$options['institution-id'] : 1;
+$institutionId = isset($options['institution-id']) ? (int)$options['institution-id'] : 0;
 $sampleLimit = isset($options['sample']) ? (int)$options['sample'] : 0;
 $testRollback = isset($options['test-rollback']);
 
@@ -55,6 +55,11 @@ $testRollback = isset($options['test-rollback']);
 $isProductionExec = isset($options['execute-production']);
 $isTestExec = isset($options['execute-test']);
 $isDryRun = isset($options['dry-run']) || (!$isProductionExec && !$isTestExec);
+
+if ($institutionId <= 0) {
+    fwrite(STDERR, "\n[FATAL ERROR] Pass the target tenant explicitly with --institution-id=ID.\n");
+    exit(1);
+}
 
 // Guard 1: Prevent --execute-test on production database
 if ($isTestExec && strtolower($targetDb) === 'scholaraims') {
@@ -528,6 +533,38 @@ if ($dupCheck->num_rows > 0) {
     exit(1);
 }
 echo "  [OK] No duplicate transaction_ref values (including empty strings) found in fee_payments.\n";
+
+// 3e. Refuse to rerun this legacy importer over its older, collision-prone output.
+//     Those invoices must be reconciled first; otherwise payment cleanup below could
+//     attach multiple receipts to a single same-title/same-date invoice again.
+$legacyShapeCheck = $mysqli->prepare("
+    SELECT COUNT(*) AS cnt
+    FROM fee_payments fp
+    INNER JOIN fee_invoices fi
+        ON fi.id = fp.invoice_id
+       AND fi.institution_id = fp.institution_id
+    WHERE fp.institution_id = ?
+      AND fp.transaction_ref REGEXP '^(OF1-P|OF2-P)-'
+      AND fi.title NOT LIKE '% [Legacy %]'
+");
+if (!$legacyShapeCheck) {
+    fwrite(STDERR, "\n[GATE 3 FAIL] Could not prepare legacy invoice-shape check: " . $mysqli->error . "\n");
+    exit(1);
+}
+$legacyShapeCheck->bind_param('i', $institutionId);
+if (!$legacyShapeCheck->execute()) {
+    fwrite(STDERR, "\n[GATE 3 FAIL] Could not run legacy invoice-shape check: " . $legacyShapeCheck->error . "\n");
+    $legacyShapeCheck->close();
+    exit(1);
+}
+$legacyShapeCount = (int)($legacyShapeCheck->get_result()->fetch_assoc()['cnt'] ?? 0);
+$legacyShapeCheck->close();
+if ($legacyShapeCount > 0) {
+    fwrite(STDERR, "\n[GATE 3 FAIL] Found {$legacyShapeCount} older auxiliary payments attached to collision-prone invoice titles.\n");
+    fwrite(STDERR, "  This legacy importer cannot safely rerun over that dataset. Use tools/migrate_foxpro_to_mysql.php.\n");
+    exit(1);
+}
+echo "  [OK] Existing auxiliary invoices use collision-safe legacy identities.\n";
 echo ">>> GATE 3 PASSED: Schema and data preconditions verified.\n\n";
 
 // ==================================================================================================
@@ -1149,7 +1186,7 @@ try {
             $insNo = 99; // auxiliary
             $installmentCount = null;
             $ayNo = 1;
-            $title = "Auxiliary: " . $category;
+            $title = substr("Auxiliary: {$category}", 0, 230) . " [Legacy OF1-{$idx}]";
 
             $invoiceToken = bin2hex(random_bytes(32));
             $invInsertStmt->bind_param("iiiiiissdds", $institutionId, $sessId, $stId, $insNo, $installmentCount, $ayNo, $title, $dt, $amt, $amt, $invoiceToken);
@@ -1235,7 +1272,7 @@ try {
             $insNo = 99;
             $installmentCount = null;
             $ayNo = 1;
-            $title = "Counter: " . $category;
+            $title = substr("Counter: {$category}", 0, 230) . " [Legacy OF2-{$idx}]";
 
             $invoiceToken = bin2hex(random_bytes(32));
             $invInsertStmt->bind_param("iiiiiissdds", $institutionId, $sessId, $stId, $insNo, $installmentCount, $ayNo, $title, $dt, $amt, $amt, $invoiceToken);

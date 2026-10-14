@@ -37,7 +37,7 @@ $display_outstanding = $total_outstanding ?? $total_pending ?? 0.0;
             <h3 class="fee-report-stat-value">
                 <?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?> <?php echo number_format($total_collected, 2); ?>
             </h3>
-            <div class="fee-report-stat-context"><i class="fas fa-calendar-check"></i> <?php echo htmlspecialchars(date('M d, Y', strtotime($start_date)), ENT_QUOTES, 'UTF-8'); ?> – <?php echo htmlspecialchars(date('M d, Y', strtotime($end_date)), ENT_QUOTES, 'UTF-8'); ?></div>
+            <div class="fee-report-stat-context"><i class="fas fa-calendar-check"></i> <?php echo htmlspecialchars(formatDisplayDate($start_date ?? null), ENT_QUOTES, 'UTF-8'); ?> – <?php echo htmlspecialchars(formatDisplayDate($end_date ?? null), ENT_QUOTES, 'UTF-8'); ?></div>
         </div>
     </div>
 

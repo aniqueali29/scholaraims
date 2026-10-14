@@ -3034,10 +3034,25 @@ class TimetableService {
     public function createClassSection(string $class_name, string $section, ?int $academic_year_no = null): array {
         $class_name = substr(trim($class_name), 0, 50);
         $section = substr(trim($section), 0, 10);
-        $academic_year_no = $academic_year_no !== null && $academic_year_no > 0 ? min($academic_year_no, 20) : null;
 
         if ($class_name === '' || $section === '') {
             return ['status' => 'error', 'message' => 'Class and section are required.'];
+        }
+        if ($academic_year_no === null || $academic_year_no < 1) {
+            return ['status' => 'error', 'message' => 'Academic year number is required.'];
+        }
+        $academic_year_no = min($academic_year_no, 20);
+
+        $existing = $this->conn->prepare('SELECT academic_year_no FROM academic_classes WHERE institution_id = ? AND class_name = ? LIMIT 1');
+        if (!$existing) {
+            return ['status' => 'error', 'message' => 'Class setup could not be verified.'];
+        }
+        $existing->bind_param('is', $this->institution_id, $class_name);
+        $existing->execute();
+        $existingYear = $existing->get_result()->fetch_assoc()['academic_year_no'] ?? null;
+        $existing->close();
+        if ($existingYear !== null && (int)$existingYear !== $academic_year_no) {
+            return ['status' => 'error', 'message' => "{$class_name} is already configured as academic year " . (int)$existingYear . '.'];
         }
 
         $this->conn->begin_transaction();

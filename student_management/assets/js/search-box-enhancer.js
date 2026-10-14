@@ -269,9 +269,15 @@
             }
         }
 
-        if ((id === 'invoiceSearch' || id === 'invoiceSearchInput') && typeof window.filterInvoices === 'function') {
-            window.filterInvoices();
-            return;
+        if (id === 'invoiceSearch' || id === 'invoiceSearchInput') {
+            if (typeof window.searchInvoices === 'function') {
+                window.searchInvoices(null, 1);
+                return;
+            }
+            if (typeof window.filterInvoices === 'function') {
+                window.filterInvoices();
+                return;
+            }
         }
 
         if (id === 'subjectSearchInput' && typeof window.loadSubjects === 'function') {

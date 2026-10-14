@@ -149,11 +149,7 @@ class BackupEngine {
         $macKey = hash_hmac('sha256', 'mac_key_v1', $secret['secret'], true);
 
         $magicHeader = 'SA_ENC_V1';
-        $iv = openssl_random_pseudo_bytes(16);
-        $ciphertext = openssl_encrypt(file_get_contents($plainZip), 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA, $iv);
-        if ($ciphertext === false) {
-            throw new Exception('Backup archive encryption failed.');
-        }
+        $iv = random_bytes(16);
 
         $metadata = json_encode(['k' => 'recovery', 'fp' => $secret['fingerprint']], JSON_UNESCAPED_SLASHES);
         $metadata = $metadata === false ? '' : $metadata;
@@ -164,8 +160,157 @@ class BackupEngine {
 
         // SA_ENC_V1: magic | flags | metadata length | metadata | IV | HMAC | ciphertext.
         $flags = "\x01";
-        $hmacTag = hash_hmac('sha256', $magicHeader . $flags . $metaLen . $metadata . $iv . $ciphertext, $macKey, true);
-        file_put_contents($outPath, $magicHeader . $flags . $metaLen . $metadata . $iv . $hmacTag . $ciphertext);
+        $signedPrefix = $magicHeader . $flags . $metaLen . $metadata . $iv;
+        $cipherTemp = $outPath . '.cipher.' . bin2hex(random_bytes(4));
+        $in = fopen($plainZip, 'rb');
+        $cipherOut = fopen($cipherTemp, 'wb');
+        if (!$in || !$cipherOut) {
+            if (is_resource($in)) fclose($in);
+            if (is_resource($cipherOut)) fclose($cipherOut);
+            @unlink($cipherTemp);
+            throw new Exception('Backup archive encryption could not open its streams.');
+        }
+
+        $hmac = hash_init('sha256', HASH_HMAC, $macKey);
+        hash_update($hmac, $signedPrefix);
+        $buffer = '';
+        $currentIv = $iv;
+        try {
+            while (!feof($in)) {
+                $chunk = fread($in, 1024 * 1024);
+                if ($chunk === false) throw new Exception('Backup archive could not be read during encryption.');
+                $buffer .= $chunk;
+                $encryptLength = intdiv(max(0, strlen($buffer) - 16), 16) * 16;
+                if ($encryptLength === 0) continue;
+                $plainChunk = substr($buffer, 0, $encryptLength);
+                $buffer = substr($buffer, $encryptLength);
+                $cipherChunk = openssl_encrypt($plainChunk, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, $currentIv);
+                if ($cipherChunk === false || fwrite($cipherOut, $cipherChunk) !== strlen($cipherChunk)) {
+                    throw new Exception('Backup archive encryption failed.');
+                }
+                hash_update($hmac, $cipherChunk);
+                $currentIv = substr($cipherChunk, -16);
+            }
+
+            $padLength = 16 - (strlen($buffer) % 16);
+            $buffer .= str_repeat(chr($padLength), $padLength);
+            $cipherChunk = openssl_encrypt($buffer, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, $currentIv);
+            if ($cipherChunk === false || fwrite($cipherOut, $cipherChunk) !== strlen($cipherChunk)) {
+                throw new Exception('Backup archive final encryption block failed.');
+            }
+            hash_update($hmac, $cipherChunk);
+        } finally {
+            fclose($in);
+            fclose($cipherOut);
+        }
+
+        $hmacTag = hash_final($hmac, true);
+        $out = fopen($outPath, 'wb');
+        $cipherIn = fopen($cipherTemp, 'rb');
+        if (!$out || !$cipherIn) {
+            if (is_resource($out)) fclose($out);
+            if (is_resource($cipherIn)) fclose($cipherIn);
+            @unlink($cipherTemp);
+            throw new Exception('Encrypted backup archive could not be assembled.');
+        }
+        try {
+            $header = $signedPrefix . $hmacTag;
+            if (fwrite($out, $header) !== strlen($header) || stream_copy_to_stream($cipherIn, $out) === false) {
+                throw new Exception('Encrypted backup archive could not be written.');
+            }
+        } finally {
+            fclose($cipherIn);
+            fclose($out);
+            @unlink($cipherTemp);
+        }
+    }
+
+    private static function decryptArchiveFile(string $inputPath, string $outputPath): void {
+        $in = fopen($inputPath, 'rb');
+        if (!$in) throw new Exception('Backup archive could not be opened.');
+        $prefix = fread($in, 12);
+        if ($prefix === false || strlen($prefix) < 12 || substr($prefix, 0, 9) !== 'SA_ENC_V1' || (ord($prefix[9]) & 1) !== 1) {
+            fclose($in);
+            $raw = file_get_contents($inputPath);
+            if ($raw === false || file_put_contents($outputPath, self::decryptArchive($raw), LOCK_EX) === false) {
+                throw new Exception('Legacy backup archive could not be decrypted.');
+            }
+            return;
+        }
+
+        $metaLen = unpack('n', substr($prefix, 10, 2))[1] ?? 0;
+        $metadataJson = $metaLen > 0 ? fread($in, $metaLen) : '';
+        $iv = fread($in, 16);
+        $hmacTag = fread($in, 32);
+        if ($metadataJson === false || strlen($metadataJson) !== $metaLen || $iv === false || strlen($iv) !== 16 || $hmacTag === false || strlen($hmacTag) !== 32) {
+            fclose($in);
+            throw new Exception('Corrupted backup archive header.');
+        }
+        $cipherOffset = ftell($in);
+        $metadata = json_decode($metadataJson, true);
+        $fingerprint = is_array($metadata) ? ($metadata['fp'] ?? null) : null;
+        $signedPrefix = $prefix . $metadataJson . $iv;
+        $matchedSecret = null;
+
+        foreach (self::getArchiveSecrets() as $candidate) {
+            if ($fingerprint && $candidate['fingerprint'] && !hash_equals((string)$fingerprint, $candidate['fingerprint'])) continue;
+            $macKey = hash_hmac('sha256', 'mac_key_v1', $candidate['secret'], true);
+            $hmac = hash_init('sha256', HASH_HMAC, $macKey);
+            hash_update($hmac, $signedPrefix);
+            fseek($in, $cipherOffset);
+            while (!feof($in)) {
+                $chunk = fread($in, 1024 * 1024);
+                if ($chunk === false) {
+                    fclose($in);
+                    throw new Exception('Backup archive could not be read during verification.');
+                }
+                if ($chunk !== '') hash_update($hmac, $chunk);
+            }
+            if (hash_equals(hash_final($hmac, true), $hmacTag)) {
+                $matchedSecret = $candidate['secret'];
+                break;
+            }
+        }
+        if ($matchedSecret === null) {
+            fclose($in);
+            throw new Exception('Security Alert: Backup archive HMAC integrity verification failed.');
+        }
+
+        $encKey = hash_hmac('sha256', 'enc_key_v1', $matchedSecret, true);
+        $out = fopen($outputPath, 'wb');
+        if (!$out) {
+            fclose($in);
+            throw new Exception('Decrypted backup staging file could not be opened.');
+        }
+        fseek($in, $cipherOffset);
+        $buffer = '';
+        $currentIv = $iv;
+        try {
+            while (!feof($in)) {
+                $chunk = fread($in, 1024 * 1024);
+                if ($chunk === false) throw new Exception('Backup archive could not be read during decryption.');
+                $buffer .= $chunk;
+                $decryptLength = intdiv(max(0, strlen($buffer) - 16), 16) * 16;
+                if ($decryptLength === 0) continue;
+                $cipherChunk = substr($buffer, 0, $decryptLength);
+                $buffer = substr($buffer, $decryptLength);
+                $plain = openssl_decrypt($cipherChunk, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, $currentIv);
+                if ($plain === false || fwrite($out, $plain) !== strlen($plain)) throw new Exception('Backup archive decryption failed.');
+                $currentIv = substr($cipherChunk, -16);
+            }
+            if ($buffer === '' || strlen($buffer) % 16 !== 0) throw new Exception('Corrupted backup archive ciphertext.');
+            $plain = openssl_decrypt($buffer, 'aes-256-cbc', $encKey, OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING, $currentIv);
+            if ($plain === false || $plain === '') throw new Exception('Backup archive final decryption block failed.');
+            $padLength = ord(substr($plain, -1));
+            if ($padLength < 1 || $padLength > 16 || substr($plain, -$padLength) !== str_repeat(chr($padLength), $padLength)) {
+                throw new Exception('Backup archive padding is invalid.');
+            }
+            $plain = substr($plain, 0, -$padLength);
+            if ($plain !== '' && fwrite($out, $plain) !== strlen($plain)) throw new Exception('Decrypted backup archive could not be written.');
+        } finally {
+            fclose($out);
+            fclose($in);
+        }
     }
 
     private static function decryptArchive(string $rawContent, ?string $overrideRecoveryKey = null): string {
@@ -304,29 +449,38 @@ class BackupEngine {
         $currentTime = $clock['time'];
         $preferredTime = $settings['preferred_time'] ?? '02:00';
 
-        // Check if backup has already run today
-        $stmt = $conn->prepare("SELECT id FROM backup_jobs WHERE backup_lock = ? AND status = 'completed'");
+        // One successful run per day. Failed or abandoned lock rows are reusable.
+        $stmt = $conn->prepare("SELECT id, status, updated_at FROM backup_jobs WHERE backup_lock = ? LIMIT 1");
         $stmt->bind_param("s", $todayLock);
         $stmt->execute();
-        $alreadyRun = $stmt->get_result()->fetch_assoc();
+        $existingJob = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        if ($alreadyRun) return false;
+        if (($existingJob['status'] ?? '') === 'completed') return false;
 
         // Ensure the saved run time has passed for every automatic trigger.
         if ($currentTime < $preferredTime) {
             return false;
         }
 
-        // Create atomic DB lock row
+        // Create or reclaim the atomic daily lock. A live job keeps ownership for six hours.
         $jobToken = bin2hex(random_bytes(16));
-        $stmt = $conn->prepare("INSERT IGNORE INTO backup_jobs (job_token, backup_lock, type, status, current_stage) VALUES (?, ?, 'daily', 'pending', 'initializing')");
-        $stmt->bind_param("ss", $jobToken, $todayLock);
-        $stmt->execute();
-        $inserted = $stmt->affected_rows > 0;
-        $stmt->close();
+        if ($existingJob) {
+            $stmt = $conn->prepare("UPDATE backup_jobs SET job_token = ?, status = 'pending', current_stage = 'initializing', progress = 0, file_path = NULL, file_size = NULL, checksum_sha256 = NULL, drive_file_id = NULL, error_message = NULL, updated_at = NOW() WHERE id = ? AND (status = 'failed' OR (status IN ('pending', 'running') AND updated_at < DATE_SUB(NOW(), INTERVAL 6 HOUR)))");
+            $jobId = (int)$existingJob['id'];
+            $stmt->bind_param("si", $jobToken, $jobId);
+            $stmt->execute();
+            $acquired = $stmt->affected_rows > 0;
+            $stmt->close();
+        } else {
+            $stmt = $conn->prepare("INSERT IGNORE INTO backup_jobs (job_token, backup_lock, type, status, current_stage) VALUES (?, ?, 'daily', 'pending', 'initializing')");
+            $stmt->bind_param("ss", $jobToken, $todayLock);
+            $stmt->execute();
+            $acquired = $stmt->affected_rows > 0;
+            $stmt->close();
+        }
 
-        if (!$inserted) {
+        if (!$acquired) {
             return false; // Another request acquired lock first
         }
 
@@ -380,7 +534,9 @@ class BackupEngine {
         $tempFolder = "{$dir}/temp_{$jobToken}";
         @mkdir($tempFolder, 0755, true);
 
+        $operationLock = null;
         try {
+            $operationLock = self::acquireOperationLock();
             $dbDumpFile = "{$tempFolder}/scholaraims.sql";
             $dbDumpGz = "{$tempFolder}/scholaraims.sql.gz";
             $manifestFile = "{$tempFolder}/manifest.json";
@@ -389,15 +545,31 @@ class BackupEngine {
             $dbSuccess = self::dumpDatabase($dbHost, $dbUser, $dbPass, $dbName, $dbDumpFile, $conn);
             $dbSize = 0;
 
-            if ($dbSuccess && file_exists($dbDumpFile)) {
-                $gz = gzopen($dbDumpGz, 'w9');
-                if ($gz) {
-                    gzwrite($gz, file_get_contents($dbDumpFile));
+            if (!$dbSuccess || !is_file($dbDumpFile) || filesize($dbDumpFile) <= 100) {
+                throw new Exception('Database dump failed or produced an empty file.');
+            }
+            $source = fopen($dbDumpFile, 'rb');
+            $gz = gzopen($dbDumpGz, 'w9');
+            if (!$source || !$gz) {
+                if (is_resource($source)) fclose($source);
+                if (is_resource($gz)) gzclose($gz);
+                throw new Exception('Database dump compression could not be started.');
+            }
+            while (!feof($source)) {
+                $chunk = fread($source, 1024 * 1024);
+                if ($chunk === false || ($chunk !== '' && gzwrite($gz, $chunk) === false)) {
+                    fclose($source);
                     gzclose($gz);
-                    @unlink($dbDumpFile);
-                    $dbSize = filesize($dbDumpGz);
+                    throw new Exception('Database dump compression failed.');
                 }
             }
+            fclose($source);
+            gzclose($gz);
+            @unlink($dbDumpFile);
+            if (!is_file($dbDumpGz) || filesize($dbDumpGz) < 1) {
+                throw new Exception('Compressed database dump is missing or empty.');
+            }
+            $dbSize = filesize($dbDumpGz);
 
             self::updateJob($conn, $jobToken, ['current_stage' => 'packaging_uploads', 'progress' => 35]);
 
@@ -422,7 +594,10 @@ class BackupEngine {
                 'uploads_size' => $uploadsSize,
                 'checksum_type' => 'SHA256'
             ];
-            file_put_contents($manifestFile, json_encode($manifestData, JSON_PRETTY_PRINT));
+            $manifestJson = json_encode($manifestData, JSON_PRETTY_PRINT);
+            if ($manifestJson === false || file_put_contents($manifestFile, $manifestJson, LOCK_EX) === false) {
+                throw new Exception('Backup manifest creation failed.');
+            }
 
             if (is_file(self::getLicenseCachePath())) {
                 $licenseTargetDir = $tempFolder . DIRECTORY_SEPARATOR . 'config';
@@ -435,25 +610,31 @@ class BackupEngine {
             self::updateJob($conn, $jobToken, ['current_stage' => 'zipping_archive', 'progress' => 60]);
 
             // Step 4: Zip Master Archive
-            $archiveName = "scholaraims-backup-{$timestamp}.zip";
+            $jobSuffix = substr(preg_replace('/[^a-f0-9]/i', '', (string)$jobToken), 0, 8);
+            $archiveName = "scholaraims-backup-{$timestamp}-{$jobSuffix}.zip";
             $archivePath = "{$dir}/{$archiveName}";
-            self::zipFolder($tempFolder, $archivePath);
+            $zipCreated = self::zipFolder($tempFolder, $archivePath);
 
-            if (!file_exists($archivePath)) {
-                self::updateJob($conn, $jobToken, ['status' => 'failed', 'error_message' => 'Archive creation failed.']);
-                return false;
+            if (!$zipCreated || !is_file($archivePath) || filesize($archivePath) < 1) {
+                throw new Exception('Archive creation failed.');
             }
 
             // Step 5: AES-256 Encrypt-then-MAC (SA_ENC_V1 Format) & SHA-256 Checksum Calculation
             self::updateJob($conn, $jobToken, ['current_stage' => 'encrypting_sha256', 'progress' => 75]);
 
-            $checksum = hash_file('sha256', $archivePath);
-            $finalFileName = "scholaraims-backup-{$timestamp}.slbackup";
+            $finalFileName = "scholaraims-backup-{$timestamp}-{$jobSuffix}.slbackup";
             $finalFilePath = "{$dir}/{$finalFileName}";
 
             self::encryptArchive($archivePath, $finalFilePath);
             @unlink($archivePath); // Remove unencrypted Zip
 
+            if (!is_file($finalFilePath) || filesize($finalFilePath) < 58) {
+                throw new Exception('Encrypted backup archive is missing or invalid.');
+            }
+            $checksum = hash_file('sha256', $finalFilePath);
+            if (!is_string($checksum) || strlen($checksum) !== 64) {
+                throw new Exception('Encrypted backup checksum calculation failed.');
+            }
             $finalSize = filesize($finalFilePath);
 
             self::updateJob($conn, $jobToken, [
@@ -491,7 +672,9 @@ class BackupEngine {
             self::updateJob($conn, $jobToken, $finalJobState);
 
             // Update settings stats
-            $stmt = $conn->prepare("UPDATE backup_settings SET last_backup_at = NOW(), last_backup_status = 'success' WHERE id = 1");
+            $lastBackupStatus = $cloudSyncError === null ? 'success' : 'degraded';
+            $stmt = $conn->prepare("UPDATE backup_settings SET last_backup_at = NOW(), last_backup_status = ? WHERE id = 1");
+            $stmt->bind_param('s', $lastBackupStatus);
             $stmt->execute();
             $stmt->close();
 
@@ -516,6 +699,7 @@ class BackupEngine {
         } finally {
             // Guarantee staging folder cleanup even on abort or exception
             self::deleteRecursive($tempFolder);
+            self::releaseOperationLock($operationLock);
         }
     }
 
@@ -543,44 +727,102 @@ class BackupEngine {
 
     private static function dumpDatabase($host, $user, $pass, $name, $outputPath, $conn) {
         $mysqldumpBin = 'mysqldump';
+        $canUseCli = function_exists('exec') && !in_array('exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true);
+        if (filter_var($_ENV['BACKUP_FORCE_PHP_DUMP'] ?? getenv('BACKUP_FORCE_PHP_DUMP') ?: false, FILTER_VALIDATE_BOOL)) {
+            $canUseCli = false;
+        }
         if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
             $xamppDump = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
             if (file_exists($xamppDump)) {
                 $mysqldumpBin = "\"{$xamppDump}\"";
+            } else {
+                $canUseCli = false;
             }
         }
 
         $passArg = !empty($pass) ? "-p" . escapeshellarg($pass) : "";
-        $cmd = "{$mysqldumpBin} -h " . escapeshellarg($host) . " -u " . escapeshellarg($user) . " {$passArg} --max_allowed_packet=512M --single-transaction " . escapeshellarg($name) . " > " . escapeshellarg($outputPath);
+        $cmd = "{$mysqldumpBin} -h " . escapeshellarg($host) . " -u " . escapeshellarg($user) . " {$passArg} --max_allowed_packet=512M --single-transaction --routines --events --triggers " . escapeshellarg($name) . " > " . escapeshellarg($outputPath);
 
-        @exec($cmd, $output, $returnVar);
-        if ($returnVar === 0 && file_exists($outputPath) && filesize($outputPath) > 100) {
-            return true;
+        if ($canUseCli) {
+            @exec($cmd, $output, $returnVar);
+            if ($returnVar === 0 && file_exists($outputPath) && filesize($outputPath) > 100) {
+                return true;
+            }
+            @unlink($outputPath);
         }
 
-        // Native PHP Backup Fallback
+        // Native PHP streaming fallback for hosts where mysqldump is unavailable.
         if ($conn && !$conn->connect_error) {
             $conn->set_charset("utf8mb4");
-            $tables = [];
-            $res = $conn->query("SHOW TABLES");
-            while ($row = $res->fetch_row()) $tables[] = $row[0];
-
-            $sql = "-- ScholarAIMS Native Database Dump\nSET FOREIGN_KEY_CHECKS=0;\n\n";
-            foreach ($tables as $table) {
-                $row2 = $conn->query("SHOW CREATE TABLE `{$table}`")->fetch_row();
-                $sql .= "\n\n" . $row2[1] . ";\n\n";
-                $res3 = $conn->query("SELECT * FROM `{$table}`");
-                while ($row3 = $res3->fetch_assoc()) {
-                    $sql .= "INSERT INTO `{$table}` VALUES(";
-                    $vals = [];
-                    foreach ($row3 as $val) {
-                        $vals[] = ($val === null) ? "NULL" : "'" . $conn->real_escape_string($val) . "'";
-                    }
-                    $sql .= implode(', ', $vals) . ");\n";
-                }
+            $routineCountResult = $conn->query("SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema = DATABASE()");
+            $eventCountResult = $conn->query("SELECT COUNT(*) FROM information_schema.events WHERE event_schema = DATABASE()");
+            if (($routineCountResult && (int)$routineCountResult->fetch_row()[0] > 0)
+                || ($eventCountResult && (int)$eventCountResult->fetch_row()[0] > 0)) {
+                error_log('Native backup fallback refuses to omit stored routines or events. Configure mysqldump for this database.');
+                return false;
             }
-            $sql .= "\nSET FOREIGN_KEY_CHECKS=1;\n";
-            return (file_put_contents($outputPath, $sql) !== false);
+
+            $out = fopen($outputPath, 'wb');
+            if (!$out) return false;
+            $write = static function ($handle, string $data): void {
+                if (fwrite($handle, $data) !== strlen($data)) {
+                    throw new RuntimeException('Native database dump write failed.');
+                }
+            };
+
+            try {
+                $write($out, "-- ScholarAIMS Native Database Dump\nSET FOREIGN_KEY_CHECKS=0;\n\n");
+                $tables = [];
+                $views = [];
+                $res = $conn->query("SHOW FULL TABLES");
+                while ($row = $res->fetch_row()) {
+                    if (strtoupper((string)($row[1] ?? '')) === 'VIEW') $views[] = $row[0];
+                    else $tables[] = $row[0];
+                }
+
+                foreach ($tables as $table) {
+                    $escapedTable = str_replace('`', '``', $table);
+                    $createRow = $conn->query("SHOW CREATE TABLE `{$escapedTable}`")->fetch_row();
+                    if (empty($createRow[1])) throw new RuntimeException("Could not read table definition for {$table}.");
+                    $write($out, "DROP TABLE IF EXISTS `{$escapedTable}`;\n{$createRow[1]};\n");
+                    $rows = $conn->query("SELECT * FROM `{$escapedTable}`", MYSQLI_USE_RESULT);
+                    if (!$rows) throw new RuntimeException("Could not read table data for {$table}.");
+                    while ($row = $rows->fetch_assoc()) {
+                        $values = [];
+                        foreach ($row as $value) {
+                            $values[] = $value === null ? 'NULL' : "'" . $conn->real_escape_string((string)$value) . "'";
+                        }
+                        $write($out, "INSERT INTO `{$escapedTable}` VALUES(" . implode(', ', $values) . ");\n");
+                    }
+                    $rows->free();
+                    $write($out, "\n");
+                }
+
+                foreach ($views as $view) {
+                    $escapedView = str_replace('`', '``', $view);
+                    $create = $conn->query("SHOW CREATE VIEW `{$escapedView}`")->fetch_assoc();
+                    $definition = $create['Create View'] ?? '';
+                    if ($definition === '') throw new RuntimeException("Could not read view definition for {$view}.");
+                    $write($out, "DROP VIEW IF EXISTS `{$escapedView}`;\n{$definition};\n\n");
+                }
+
+                $triggers = $conn->query('SHOW TRIGGERS');
+                while ($triggers && ($trigger = $triggers->fetch_assoc())) {
+                    $nameEscaped = str_replace('`', '``', (string)$trigger['Trigger']);
+                    $create = $conn->query("SHOW CREATE TRIGGER `{$nameEscaped}`")->fetch_assoc();
+                    $definition = $create['SQL Original Statement'] ?? ($create['Create Trigger'] ?? '');
+                    if ($definition === '') throw new RuntimeException("Could not read trigger definition for {$nameEscaped}.");
+                    $write($out, "DROP TRIGGER IF EXISTS `{$nameEscaped}`;\nDELIMITER $$\n{$definition}$$\nDELIMITER ;\n\n");
+                }
+                $write($out, "SET FOREIGN_KEY_CHECKS=1;\n");
+            } catch (Throwable $e) {
+                error_log('Native database dump failed: ' . $e->getMessage());
+                fclose($out);
+                @unlink($outputPath);
+                return false;
+            }
+            fclose($out);
+            return is_file($outputPath) && filesize($outputPath) > 100;
         }
 
         return false;
@@ -696,12 +938,35 @@ class BackupEngine {
             $modified = @filemtime($path);
             if ($modified === false || $modified >= $cutoff) continue;
 
-            if (is_dir($path) && preg_match('/^(?:temp_[a-f0-9]{32}|restore_temp_\d{8}-\d{6})$/', $item)) {
+            if (is_dir($path) && preg_match('/^(?:temp_[a-f0-9]{32}|(?:restore|rollback)_temp_\d{8}-\d{6}(?:-[a-f0-9]{8})?)$/', $item)) {
                 self::deleteRecursive($path);
-            } elseif (is_file($path) && preg_match('/^scholaraims-backup-\d{8}-\d{6}\.zip(?:\.[a-f0-9]+)?$/', $item)) {
+            } elseif (is_file($path) && preg_match('/^scholaraims-backup-\d{8}-\d{6}(?:-[a-f0-9]{1,32})?\.zip(?:\.[a-f0-9]+)?$/', $item)) {
                 @unlink($path);
             }
         }
+    }
+
+    private static function acquireOperationLock() {
+        return self::acquireNamedLock('backup-restore.lock', 'Another backup or restore operation is already running.');
+    }
+
+    private static function acquireNamedLock(string $fileName, string $busyMessage) {
+        $lockDir = self::getProjectRoot() . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'locks';
+        if (!is_dir($lockDir) && !mkdir($lockDir, 0755, true) && !is_dir($lockDir)) {
+            throw new Exception('Backup operation lock directory is unavailable.');
+        }
+        $handle = fopen($lockDir . DIRECTORY_SEPARATOR . $fileName, 'c+');
+        if (!$handle || !flock($handle, LOCK_EX | LOCK_NB)) {
+            if (is_resource($handle)) fclose($handle);
+            throw new Exception($busyMessage);
+        }
+        return $handle;
+    }
+
+    private static function releaseOperationLock($handle): void {
+        if (!is_resource($handle)) return;
+        flock($handle, LOCK_UN);
+        fclose($handle);
     }
 
     /**
@@ -845,20 +1110,42 @@ class BackupEngine {
             }
         }
 
-        $timestamp = date('Ymd-His');
+        $preRestoreArchive = null;
+        $timestamp = date('Ymd-His') . '-' . bin2hex(random_bytes(4));
         $tempFolder = "{$dir}/restore_temp_{$timestamp}";
         @mkdir($tempFolder, 0755, true);
 
+        $operationLock = null;
+        $restoreLock = null;
+        $maintenanceLock = self::getProjectRoot() . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'maintenance.lock';
+        $maintenancePlaced = false;
+        $liveDatabaseMutationStarted = false;
         try {
+            $restoreLock = self::acquireNamedLock('restore.lock', 'Another restore operation is already running.');
+            if (file_put_contents($maintenanceLock, json_encode(['started_at' => time(), 'operation' => 'restore']), LOCK_EX) === false) {
+                throw new Exception('Could not place the portal in maintenance mode for restore.');
+            }
+            $maintenancePlaced = true;
+
+            $existingTables = $conn->query('SHOW TABLES');
+            $requiresStagingValidation = $existingTables && $existingTables->num_rows > 0;
+            if ($requiresStagingValidation) {
+                // Quiesce browser writes before taking the recovery point that
+                // protects this destructive operation.
+                $recoveryPoint = self::executeJob(bin2hex(random_bytes(16)), $conn, true, false, false);
+                $preRestoreArchive = $dir . DIRECTORY_SEPARATOR . ($recoveryPoint['file'] ?? '');
+                if (!is_file($preRestoreArchive)) {
+                    throw new Exception('Pre-restore recovery point was not created. Live restore was canceled.');
+                }
+            }
+            $operationLock = self::acquireOperationLock();
             $zipPath = "{$tempFolder}/extracted.zip";
 
             // Step 1: Decrypt & Authenticate HMAC if .slbackup container
             if (substr($fileName, -9) === '.slbackup') {
-                $rawContent = file_get_contents($filePath);
-                $decryptedContent = self::decryptArchive($rawContent);
-                file_put_contents($zipPath, $decryptedContent);
-            } else {
-                copy($filePath, $zipPath);
+                self::decryptArchiveFile($filePath, $zipPath);
+            } elseif (!copy($filePath, $zipPath)) {
+                throw new Exception('Backup archive could not be staged.');
             }
 
             // Step 2: Unzip Master Archive (File-by-file safe extraction)
@@ -873,11 +1160,15 @@ class BackupEngine {
 
             // Step 3: Validate Product Manifest
             $manifestPath = "{$tempFolder}/manifest.json";
-            if (file_exists($manifestPath)) {
-                $manifest = json_decode(file_get_contents($manifestPath), true);
-                if (empty($manifest['product']) || strtolower($manifest['product']) !== 'scholaraims') {
-                    throw new Exception("Security Alert: Invalid or untrusted backup manifest product signature.");
-                }
+            if (!is_file($manifestPath)) {
+                throw new Exception('Security Alert: Backup manifest is missing.');
+            }
+            $manifest = json_decode((string)file_get_contents($manifestPath), true);
+            if (!is_array($manifest)
+                || strtolower((string)($manifest['product'] ?? '')) !== 'scholaraims'
+                || ($manifest['format'] ?? '') !== self::BACKUP_FORMAT
+                || ($manifest['database']['file'] ?? '') !== 'scholaraims.sql.gz') {
+                throw new Exception("Security Alert: Invalid or unsupported backup manifest.");
             }
 
             // Step 4: Restore Database SQL Dump (Preserve active system settings and cloud drive file mappings)
@@ -909,20 +1200,40 @@ class BackupEngine {
                     $sqlDump = substr($sqlGz, 0, -3);
                     $gz = gzopen($sqlGz, 'rb');
                     $out = fopen($sqlDump, 'wb');
-                    if ($gz && $out) {
-                        while (!gzeof($gz)) {
-                            fwrite($out, gzread($gz, 4096));
+                    if (!$gz || !$out) {
+                        if (is_resource($gz)) gzclose($gz);
+                        if (is_resource($out)) fclose($out);
+                        throw new Exception('Compressed database dump could not be opened.');
+                    }
+                    while (!gzeof($gz)) {
+                        $chunk = gzread($gz, 1024 * 1024);
+                        if ($chunk === false || ($chunk !== '' && fwrite($out, $chunk) !== strlen($chunk))) {
+                            gzclose($gz);
+                            fclose($out);
+                            throw new Exception('Compressed database dump could not be extracted.');
                         }
-                        gzclose($gz);
-                        fclose($out);
+                    }
+                    gzclose($gz);
+                    fclose($out);
+                    if (!is_file($sqlDump) || filesize($sqlDump) <= 100) {
+                        throw new Exception('Extracted database dump is missing or empty.');
                     }
                 }
                 $sqlFiles = glob("{$tempFolder}/*.sql");
             }
 
+            if (empty($sqlFiles)) {
+                throw new Exception('Backup archive does not contain a database dump.');
+            }
+            if ($requiresStagingValidation) {
+                self::validateSqlFilesInTemporaryDatabase($sqlFiles);
+            }
             if (!empty($sqlFiles)) {
                 foreach ($sqlFiles as $sqlFile) {
-                    self::importSqlFile($sqlFile, $conn);
+                    $liveDatabaseMutationStarted = true;
+                    if (!self::importSqlFile($sqlFile, $conn)) {
+                        throw new Exception('Database restore failed while importing SQL.');
+                    }
                 }
 
                 // Mark any ghost running jobs imported from the SQL dump as completed so they don't spin forever
@@ -997,10 +1308,81 @@ class BackupEngine {
             }
 
             return true;
-
+        } catch (Throwable $e) {
+            if ($liveDatabaseMutationStarted && is_string($preRestoreArchive) && is_file($preRestoreArchive)) {
+                try {
+                    self::rollbackFromRecoveryArchive($preRestoreArchive, $conn);
+                } catch (Throwable $rollbackError) {
+                    throw new Exception($e->getMessage() . ' Automatic rollback also failed; the encrypted pre-restore archive is preserved at ' . basename($preRestoreArchive) . '.', 0, $e);
+                }
+                throw new Exception($e->getMessage() . ' The pre-restore database and uploads were restored automatically.', 0, $e);
+            }
+            throw $e;
         } finally {
             // Guarantee cleanup of restore temp directory
             self::deleteRecursive($tempFolder);
+            if ($maintenancePlaced) @unlink($maintenanceLock);
+            self::releaseOperationLock($operationLock);
+            self::releaseOperationLock($restoreLock);
+        }
+    }
+
+    private static function rollbackFromRecoveryArchive(string $archivePath, $conn): void {
+        $tempFolder = self::getBackupDir() . DIRECTORY_SEPARATOR . 'rollback_temp_' . date('Ymd-His') . '-' . bin2hex(random_bytes(4));
+        if (!mkdir($tempFolder, 0755, true) && !is_dir($tempFolder)) {
+            throw new Exception('Rollback staging directory could not be created.');
+        }
+        try {
+            $zipPath = $tempFolder . DIRECTORY_SEPARATOR . 'rollback.zip';
+            self::decryptArchiveFile($archivePath, $zipPath);
+            $zip = new ZipArchive();
+            if ($zip->open($zipPath) !== true) throw new Exception('Rollback archive is unreadable.');
+            self::validateZipEntries($zip);
+            self::extractZipSafely($zip, $tempFolder, false);
+            $zip->close();
+
+            $sqlGz = $tempFolder . DIRECTORY_SEPARATOR . 'scholaraims.sql.gz';
+            $sqlFile = $tempFolder . DIRECTORY_SEPARATOR . 'scholaraims.sql';
+            if (!is_file($sqlGz)) throw new Exception('Rollback database dump is missing.');
+            $gz = gzopen($sqlGz, 'rb');
+            $out = fopen($sqlFile, 'wb');
+            if (!$gz || !$out) throw new Exception('Rollback database dump could not be opened.');
+            while (!gzeof($gz)) {
+                $chunk = gzread($gz, 1024 * 1024);
+                if ($chunk === false || ($chunk !== '' && fwrite($out, $chunk) !== strlen($chunk))) {
+                    gzclose($gz);
+                    fclose($out);
+                    throw new Exception('Rollback database dump extraction failed.');
+                }
+            }
+            gzclose($gz);
+            fclose($out);
+            self::clearDatabaseForRollback($conn);
+            if (!self::importSqlFile($sqlFile, $conn)) throw new Exception('Rollback database import failed.');
+
+            $uploadsZip = $tempFolder . DIRECTORY_SEPARATOR . 'uploads.zip';
+            if (is_file($uploadsZip)) self::restoreUploadsArchive($uploadsZip);
+        } finally {
+            self::deleteRecursive($tempFolder);
+        }
+    }
+
+    private static function clearDatabaseForRollback($conn): void {
+        $objects = $conn->query('SHOW FULL TABLES');
+        if (!$objects) throw new Exception('Rollback could not inspect the current database.');
+        $tables = [];
+        $views = [];
+        while ($row = $objects->fetch_row()) {
+            $escaped = '`' . str_replace('`', '``', (string)$row[0]) . '`';
+            if (strtoupper((string)($row[1] ?? '')) === 'VIEW') $views[] = $escaped;
+            else $tables[] = $escaped;
+        }
+        $conn->query('SET FOREIGN_KEY_CHECKS=0');
+        try {
+            if ($views && !$conn->query('DROP VIEW IF EXISTS ' . implode(', ', $views))) throw new Exception('Rollback could not remove restored views.');
+            if ($tables && !$conn->query('DROP TABLE IF EXISTS ' . implode(', ', $tables))) throw new Exception('Rollback could not remove restored tables.');
+        } finally {
+            $conn->query('SET FOREIGN_KEY_CHECKS=1');
         }
     }
 
@@ -1011,6 +1393,11 @@ class BackupEngine {
         }
 
         $root = self::getProjectRoot();
+        $stageRoot = $root . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . '.restore_uploads_' . bin2hex(random_bytes(6));
+        if (!mkdir($stageRoot, 0755, true) && !is_dir($stageRoot)) {
+            $uZip->close();
+            throw new Exception('Backup restore could not create upload staging directory.');
+        }
         $hasRootedEntries = false;
         for ($i = 0; $i < $uZip->numFiles; $i++) {
             $name = self::normalizeZipEntryName($uZip->getNameIndex($i));
@@ -1021,17 +1408,53 @@ class BackupEngine {
             }
         }
 
-        if ($hasRootedEntries) {
-            self::extractZipSafely($uZip, $root, true, true);
-        } else {
-            $legacyTarget = $root . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'registration_uploads';
-            if (!is_dir($legacyTarget) && !mkdir($legacyTarget, 0755, true)) {
-                $uZip->close();
-                throw new Exception("Backup restore could not create legacy registration upload directory.");
+        $swapped = [];
+        try {
+            if ($hasRootedEntries) {
+                self::extractZipSafely($uZip, $stageRoot, true, true);
+            } else {
+                $legacyStage = $stageRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'registration_uploads';
+                if (!mkdir($legacyStage, 0755, true) && !is_dir($legacyStage)) {
+                    throw new Exception("Backup restore could not create legacy registration upload staging directory.");
+                }
+                self::extractZipSafely($uZip, $legacyStage, true, false);
             }
-            self::extractZipSafely($uZip, $legacyTarget, true, false);
+            $uZip->close();
+
+            foreach (self::getDataDirectories() as $relativeDir) {
+                $relativePath = str_replace('/', DIRECTORY_SEPARATOR, $relativeDir);
+                $staged = $stageRoot . DIRECTORY_SEPARATOR . $relativePath;
+                if (!is_dir($staged)) continue;
+
+                $target = $root . DIRECTORY_SEPARATOR . $relativePath;
+                $old = $target . '.restore-old-' . bin2hex(random_bytes(4));
+                if (is_dir($target) && !rename($target, $old)) {
+                    throw new Exception("Backup restore could not preserve the current {$relativeDir} directory.");
+                }
+                if (!is_dir(dirname($target)) && !mkdir(dirname($target), 0755, true) && !is_dir(dirname($target))) {
+                    if (is_dir($old)) rename($old, $target);
+                    throw new Exception("Backup restore could not create the {$relativeDir} parent directory.");
+                }
+                if (!rename($staged, $target)) {
+                    if (is_dir($old)) rename($old, $target);
+                    throw new Exception("Backup restore could not activate the restored {$relativeDir} directory.");
+                }
+                $swapped[] = ['target' => $target, 'old' => $old];
+            }
+
+            foreach ($swapped as $entry) {
+                if (is_dir($entry['old'])) self::deleteRecursive($entry['old']);
+            }
+        } catch (Throwable $e) {
+            @$uZip->close();
+            foreach (array_reverse($swapped) as $entry) {
+                if (is_dir($entry['target'])) self::deleteRecursive($entry['target']);
+                if (is_dir($entry['old'])) rename($entry['old'], $entry['target']);
+            }
+            throw $e;
+        } finally {
+            self::deleteRecursive($stageRoot);
         }
-        $uZip->close();
     }
 
     private static function validateZipEntries($zip, $uploadsOnly = false) {
@@ -1130,44 +1553,123 @@ class BackupEngine {
         }
     }
 
-    private static function importSqlFile($sqlFile, $conn) {
+    private static function validateSqlFilesInTemporaryDatabase(array $sqlFiles): void {
         $dbHost = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
         $dbUser = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
         $dbPass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
-        $dbName = $_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholaraims';
+        $stageDatabase = 'scholaraims_restore_stage_' . bin2hex(random_bytes(6));
+        $escapedStage = str_replace('`', '``', $stageDatabase);
+        $admin = @new mysqli($dbHost, $dbUser, $dbPass);
+        if ($admin->connect_error || !$admin->query("CREATE DATABASE `{$escapedStage}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")) {
+            throw new Exception('Live restore requires CREATE DATABASE permission for isolated validation. Use installer disaster recovery with a host-created empty database instead.');
+        }
+        $stage = null;
+        try {
+            $stage = @new mysqli($dbHost, $dbUser, $dbPass, $stageDatabase);
+            if ($stage->connect_error) {
+                throw new Exception('Restore validation database could not be opened.');
+            }
+            foreach ($sqlFiles as $sqlFile) {
+                if (!self::importSqlFile($sqlFile, $stage, $stageDatabase)) {
+                    throw new Exception('Restore archive failed isolated database validation. Live data was not changed.');
+                }
+            }
+            $tables = $stage->query('SHOW TABLES');
+            if (!$tables || $tables->num_rows === 0) {
+                throw new Exception('Restore archive validation produced no database tables. Live data was not changed.');
+            }
+        } finally {
+            if ($stage instanceof mysqli) $stage->close();
+            $admin->query("DROP DATABASE IF EXISTS `{$escapedStage}`");
+            $admin->close();
+        }
+    }
+
+    private static function importSqlFile($sqlFile, $conn, ?string $targetDatabase = null) {
+        $dbHost = $_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost';
+        $dbUser = $_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root';
+        $dbPass = $_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '';
+        $dbName = $targetDatabase ?: ($_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholaraims');
 
         // Method A: CLI mysql.exe (Fast & 100% Reliable for MySQL Dumps)
         $mysqlBin = 'mysql';
+        $canUseCli = function_exists('exec') && !in_array('exec', array_map('trim', explode(',', (string)ini_get('disable_functions'))), true);
         if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
             $xamppMysql = 'C:\\xampp\\mysql\\bin\\mysql.exe';
             if (file_exists($xamppMysql)) {
                 $mysqlBin = "\"{$xamppMysql}\"";
+            } else {
+                $canUseCli = false;
             }
         }
 
-        $passArg = !empty($dbPass) ? "-p" . escapeshellarg($dbPass) : "";
-        $cmd = "{$mysqlBin} -h " . escapeshellarg($dbHost) . " -u " . escapeshellarg($dbUser) . " {$passArg} --max_allowed_packet=512M " . escapeshellarg($dbName) . " < " . escapeshellarg($sqlFile);
-        @exec($cmd, $output, $returnVar);
-
-        if ($returnVar === 0) {
-            return true;
+        if ($canUseCli) {
+            $passArg = !empty($dbPass) ? "-p" . escapeshellarg($dbPass) : "";
+            $cmd = "{$mysqlBin} -h " . escapeshellarg($dbHost) . " -u " . escapeshellarg($dbUser) . " {$passArg} --max_allowed_packet=512M " . escapeshellarg($dbName) . " < " . escapeshellarg($sqlFile);
+            @exec($cmd, $output, $returnVar);
+            // A failed mysql client may already have applied earlier statements.
+            // Never replay the same dump through another parser into that database.
+            return $returnVar === 0;
         }
 
-        // Method B: Robust PHP multi_query Fallback
-        $sql = file_get_contents($sqlFile);
-        if (empty($sql)) return false;
-
-        $conn->query("SET FOREIGN_KEY_CHECKS=0;");
-        if ($conn->multi_query($sql)) {
-            do {
-                if ($result = $conn->store_result()) {
-                    $result->free();
+        // Method B: streaming PHP fallback. Keep only one SQL statement in memory.
+        $handle = fopen($sqlFile, 'rb');
+        if (!$handle) return false;
+        try {
+            $foreignKeysDisabled = $conn->query("SET FOREIGN_KEY_CHECKS=0");
+        } catch (Throwable $e) {
+            $foreignKeysDisabled = false;
+        }
+        if (!$foreignKeysDisabled) {
+            fclose($handle);
+            return false;
+        }
+        $delimiter = ';';
+        $statement = '';
+        $ok = true;
+        try {
+            while (($line = fgets($handle)) !== false) {
+                $trimmedLine = trim($line);
+                if ($statement === '' && ($trimmedLine === '' || str_starts_with($trimmedLine, '-- ') || str_starts_with($trimmedLine, '#'))) {
+                    continue;
                 }
-            } while ($conn->more_results() && $conn->next_result());
-        }
-        $conn->query("SET FOREIGN_KEY_CHECKS=1;");
+                if ($statement === '' && preg_match('/^DELIMITER\s+(\S+)$/i', $trimmedLine, $match)) {
+                    $delimiter = $match[1];
+                    continue;
+                }
+                $statement .= $line;
+                $trimmedStatement = rtrim($statement);
+                if ($trimmedStatement === '' || !str_ends_with($trimmedStatement, $delimiter)) continue;
 
-        return true;
+                $sql = trim(substr($trimmedStatement, 0, -strlen($delimiter)));
+                $statement = '';
+                if ($sql === '' || preg_match('/^--[^\r\n]*$/', $sql)) continue;
+                try {
+                    $executed = $conn->query($sql);
+                } catch (Throwable $e) {
+                    $executed = false;
+                    error_log('Backup SQL import failed: ' . $e->getMessage());
+                }
+                if (!$executed) {
+                    if ($conn->error !== '') error_log('Backup SQL import failed: ' . $conn->error);
+                    $ok = false;
+                    break;
+                }
+            }
+            if ($ok && trim($statement) !== '') {
+                error_log('Backup SQL import ended with an incomplete statement.');
+                $ok = false;
+            }
+        } finally {
+            fclose($handle);
+            try {
+                if (!$conn->query("SET FOREIGN_KEY_CHECKS=1")) $ok = false;
+            } catch (Throwable $e) {
+                $ok = false;
+            }
+        }
+
+        return $ok;
     }
 }
 ?>

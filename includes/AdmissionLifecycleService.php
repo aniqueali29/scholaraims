@@ -41,7 +41,7 @@ class AdmissionLifecycleService {
             'actor_user_id' => $userId,
             'action_code' => $actionCode,
             'module' => 'admission',
-            'target_type' => 'student_admission',
+            'target_type' => 'admission',
             'target_id' => (string)$admissionId,
             'target_label' => 'Student ID ' . $studentId,
             'severity' => $severity,
@@ -314,7 +314,7 @@ class AdmissionLifecycleService {
             $historyId = (int)$hist->insert_id;
             $hist->close();
 
-            $this->recordLifecycleAudit($userId, 'ADMISSION_FREEZE', $admissionId, $studentId, 'active', 'frozen', $reason, $effectiveDate, $historyId);
+            $this->recordLifecycleAudit($userId, 'ADMISSION_FROZEN', $admissionId, $studentId, 'active', 'frozen', $reason, $effectiveDate, $historyId);
 
             $this->conn->commit();
             return [
@@ -424,7 +424,7 @@ class AdmissionLifecycleService {
             $historyId = (int)$hist->insert_id;
             $hist->close();
 
-            $this->recordLifecycleAudit($userId, 'ADMISSION_RESUME', $admissionId, $studentId, 'frozen', 'active', $reason, $resumeDate, $historyId);
+            $this->recordLifecycleAudit($userId, 'ADMISSION_RESUMED', $admissionId, $studentId, 'frozen', 'active', $reason, $resumeDate, $historyId);
 
             $this->conn->commit();
             return [
@@ -529,7 +529,7 @@ class AdmissionLifecycleService {
                 $refundInfo = $refRes;
             }
 
-            $this->recordLifecycleAudit($userId, 'ADMISSION_CANCEL', $admissionId, $studentId, $oldStatus, 'cancelled', $reason, $cancelDate, $historyId, 'warning');
+            $this->recordLifecycleAudit($userId, 'ADMISSION_CANCELLED', $admissionId, $studentId, $oldStatus, 'cancelled', $reason, $cancelDate, $historyId, 'warning');
 
             $this->conn->commit();
             return [
@@ -620,7 +620,7 @@ class AdmissionLifecycleService {
             $historyId = (int)$hist->insert_id;
             $hist->close();
 
-            $this->recordLifecycleAudit($userId, 'ADMISSION_REINSTATE', $admissionId, $studentId, 'cancelled', 'active', $justification, $effectiveDate, $historyId, 'warning');
+            $this->recordLifecycleAudit($userId, 'ADMISSION_REINSTATED', $admissionId, $studentId, 'cancelled', 'active', $justification, $effectiveDate, $historyId, 'warning');
 
             $this->conn->commit();
             return [
@@ -701,7 +701,7 @@ class AdmissionLifecycleService {
             $historyId = (int)$hist->insert_id;
             $hist->close();
 
-            $this->recordLifecycleAudit($userId, 'ADMISSION_DROPOUT', $admissionId, $studentId, $oldStatus, 'dropped_out', $reason, $effectiveDate, $historyId, 'warning');
+            $this->recordLifecycleAudit($userId, 'ADMISSION_DROPPED_OUT', $admissionId, $studentId, $oldStatus, 'dropped_out', $reason, $effectiveDate, $historyId, 'warning');
 
             $this->conn->commit();
             return [
@@ -783,7 +783,7 @@ class AdmissionLifecycleService {
             $historyId = (int)$hist->insert_id;
             $hist->close();
 
-            $this->recordLifecycleAudit($userId, 'ADMISSION_REJOIN', $admissionId, $studentId, 'dropped_out', 'active', $reason, $effectiveDate, $historyId);
+            $this->recordLifecycleAudit($userId, 'ADMISSION_REJOINED', $admissionId, $studentId, 'dropped_out', 'active', $reason, $effectiveDate, $historyId);
 
             $this->conn->commit();
             return [
@@ -1032,7 +1032,7 @@ class AdmissionLifecycleService {
             }
             $rollHist->close();
 
-            $this->recordLifecycleAudit($userId, 'ADMISSION_READMIT', $newAdmissionId, $studentId, 'new', 'active', $reason, $effectiveDate, $historyId);
+            $this->recordLifecycleAudit($userId, 'ADMISSION_READMITTED', $newAdmissionId, $studentId, 'new', 'active', $reason, $effectiveDate, $historyId);
 
             $this->conn->commit();
             return [
@@ -1065,60 +1065,107 @@ class AdmissionLifecycleService {
             return ['success' => false, 'error' => 'INVALID_STATE', 'message' => "Cannot complete admission in '{$adm['status']}' state. Must be 'active'."];
         }
 
-        $completionDateCheck = $this->resolveLifecycleDate($data['completion_date'] ?? null, 'Completion date', $adm);
-        if (!$completionDateCheck['valid']) {
-            $this->conn->rollback();
-            return ['success' => false] + $completionDateCheck;
-        }
-        $completionDate = $completionDateCheck['date'];
-        $remarks = !empty($data['remarks']) ? trim($data['remarks']) : 'Course Completed / Graduated';
-        $studentId = (int)$adm['student_id'];
-
         try {
-            $stmt = $this->conn->prepare("
-                UPDATE student_admissions 
-                SET status = 'completed', 
-                    remarks = CONCAT(COALESCE(remarks, ''), '\n[COMPLETED ', ?, ']: ', ?),
-                    updated_by_user_id = ?,
-                    updated_at = CURRENT_TIMESTAMP
-                WHERE id = ? AND institution_id = ?
-            ");
-            $stmt->bind_param("ssiii", $completionDate, $remarks, $userId, $admissionId, $this->institutionId);
-            if (!$stmt->execute()) {
-                throw new Exception("Failed to complete admission: " . $stmt->error);
-            }
-            $stmt->close();
-
-            $this->syncStudentCompatibilityStatus($studentId);
-
-            $hist = $this->conn->prepare("
-                INSERT INTO `student_admission_status_history` (
-                    `institution_id`, `student_id`, `admission_id`,
-                    `action_type`, `status_before`, `status_after`,
-                    `effective_date`, `reason`, `remarks`,
-                    `changed_by_user_id`
-                ) VALUES (?, ?, ?, 'complete', 'active', 'completed', ?, 'Graduated', ?, ?)
-            ");
-            $hist->bind_param("iiissi", $this->institutionId, $studentId, $admissionId, $completionDate, $remarks, $userId);
-            if (!$hist->execute()) {
-                throw new Exception("Failed to insert completion history: " . $hist->error);
-            }
-            $historyId = (int)$hist->insert_id;
-            $hist->close();
-
-            $this->recordLifecycleAudit($userId, 'ADMISSION_COMPLETE', $admissionId, $studentId, 'active', 'completed', $remarks, $completionDate, $historyId);
-
+            $completed = $this->completeAdmissionRecord($adm, $data, $userId, false);
             $this->conn->commit();
             return [
                 'success' => true,
                 'admission_id' => $admissionId,
-                'student_id' => $studentId,
+                'student_id' => (int)$adm['student_id'],
                 'status' => 'completed',
+                'history_id' => $completed['history_id'],
                 'message' => 'Admission marked as completed.'
             ];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'error' => 'INVALID_DATE', 'message' => $e->getMessage()];
         } catch (Exception $e) {
             $this->conn->rollback();
             return ['success' => false, 'error' => 'EXECUTION_FAILED', 'message' => $e->getMessage()];
         }
+    }
+
+    public function completeStudents(array $studentIds, array $data, int $userId, array $allowedTechnologyIds = [], bool $restricted = false): array
+    {
+        $studentIds = array_values(array_unique(array_filter(array_map('intval', $studentIds), static fn(int $id): bool => $id > 0)));
+        if (!$studentIds) return ['success' => false, 'message' => 'No students selected.'];
+        if ($restricted && !$allowedTechnologyIds) return ['success' => false, 'message' => 'No assigned program access for graduation.'];
+
+        $this->conn->begin_transaction();
+        $completed = 0;
+        $noOp = 0;
+        try {
+            foreach ($studentIds as $studentId) {
+                $sql = "SELECT sa.* FROM student_admissions sa
+                        JOIN students s ON s.id = sa.student_id AND s.institution_id = sa.institution_id
+                        WHERE sa.institution_id = ? AND sa.student_id = ?";
+                $types = 'ii';
+                $params = [$this->institutionId, $studentId];
+                if ($restricted) {
+                    $sql .= ' AND s.technology_id IN (' . implode(',', array_fill(0, count($allowedTechnologyIds), '?')) . ')';
+                    $types .= str_repeat('i', count($allowedTechnologyIds));
+                    $params = array_merge($params, array_map('intval', $allowedTechnologyIds));
+                }
+                $sql .= " ORDER BY (sa.status = 'active') DESC, sa.id DESC LIMIT 1 FOR UPDATE";
+                $stmt = $this->conn->prepare($sql);
+                $stmt->bind_param($types, ...$params);
+                $stmt->execute();
+                $admission = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+                if (!$admission) throw new DomainException('A selected student has no accessible admission record.');
+                if ($admission['status'] === 'completed') {
+                    $noOp++;
+                    continue;
+                }
+                if ($admission['status'] !== 'active') {
+                    throw new DomainException("Cannot complete admission in '{$admission['status']}' state. Must be 'active'.");
+                }
+                $this->completeAdmissionRecord($admission, $data, $userId, true);
+                $completed++;
+            }
+            $this->conn->commit();
+            return [
+                'success' => true, 'status' => 'success', 'count' => $completed, 'no_op_count' => $noOp,
+                'message' => $completed > 0 ? "Successfully graduated {$completed} student(s)." : 'No changes needed. Selected student(s) were already graduated.',
+            ];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['success' => false, 'status' => 'error', 'message' => $e->getMessage()];
+        }
+    }
+
+    private function completeAdmissionRecord(array $adm, array $data, int $userId, bool $writePromotionHistory): array
+    {
+        $dateCheck = $this->resolveLifecycleDate($data['completion_date'] ?? null, 'Completion date', $adm);
+        if (!$dateCheck['valid']) throw new DomainException($dateCheck['message']);
+        $completionDate = $dateCheck['date'];
+        $remarks = trim((string)($data['remarks'] ?? '')) ?: 'Course Completed / Graduated';
+        $admissionId = (int)$adm['id'];
+        $studentId = (int)$adm['student_id'];
+
+        $stmt = $this->conn->prepare("UPDATE student_admissions SET status = 'completed', remarks = CONCAT(COALESCE(remarks, ''), '\n[COMPLETED ', ?, ']: ', ?), updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = 'active'");
+        $stmt->bind_param('ssiii', $completionDate, $remarks, $userId, $admissionId, $this->institutionId);
+        if (!$stmt->execute() || $stmt->affected_rows !== 1) throw new RuntimeException('Failed to complete the admission safely.');
+        $stmt->close();
+
+        $hist = $this->conn->prepare("INSERT INTO student_admission_status_history (institution_id, student_id, admission_id, action_type, status_before, status_after, effective_date, reason, remarks, changed_by_user_id) VALUES (?, ?, ?, 'complete', 'active', 'completed', ?, 'Graduated', ?, ?)");
+        $hist->bind_param('iiissi', $this->institutionId, $studentId, $admissionId, $completionDate, $remarks, $userId);
+        if (!$hist->execute()) throw new RuntimeException('Failed to record completion history.');
+        $historyId = (int)$hist->insert_id;
+        $hist->close();
+
+        if ($writePromotionHistory) {
+            $promotion = $this->conn->prepare("INSERT INTO student_promotion_history (institution_id, student_id, from_class, from_section, to_class, to_section, action_type, session_id, technology_id, promoted_by) VALUES (?, ?, ?, ?, 'Alumni', '', 'graduate', NULL, ?, ?)");
+            $fromClass = (string)$adm['class_name'];
+            $fromSection = (string)($adm['section'] ?? '');
+            $technologyId = $adm['technology_id'] !== null ? (int)$adm['technology_id'] : null;
+            $promotion->bind_param('iissii', $this->institutionId, $studentId, $fromClass, $fromSection, $technologyId, $userId);
+            if (!$promotion->execute()) throw new RuntimeException('Failed to record graduation history.');
+            $promotion->close();
+        }
+
+        $this->syncStudentCompatibilityStatus($studentId);
+        $this->recordLifecycleAudit($userId, 'ADMISSION_COMPLETED', $admissionId, $studentId, 'active', 'completed', $remarks, $completionDate, $historyId);
+        return ['history_id' => $historyId, 'completion_date' => $completionDate];
     }
 }

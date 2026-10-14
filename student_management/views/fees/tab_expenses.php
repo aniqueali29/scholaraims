@@ -53,7 +53,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                                 $method = strtoupper($exp['payment_method'] ?? 'CASH');
                             ?>
                             <tr class="expense-row" data-expense-id="<?php echo (int)$exp['id']; ?>">
-                                <td class="expense-cell-date text-nowrap"><?php echo date('M d, Y', strtotime($exp['expense_date'])); ?></td>
+                                <td class="expense-cell-date text-nowrap"><?php echo htmlspecialchars(formatDisplayDate($exp['expense_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></td>
                                 <td class="expense-cell-title">
                                     <div class="fw-bold text-dark font-monospace"><?php echo htmlspecialchars($exp['title']); ?></div>
                                     <div class="d-flex align-items-center gap-1 mt-1">

@@ -19,8 +19,16 @@ if (!is_dir($backupDir)) {
 
 $timestamp = date('Ymd_His');
 $backupFile = $backupDir . "/scholaraims_prod_backup_{$timestamp}.sql";
-$restoreDb = 'scholaraims_restore_test';
-$prodDb = 'scholaraims';
+$restoreDb = 'scholaraims_restore_test_' . bin2hex(random_bytes(4));
+$prodDb = (string)($_ENV['DB_NAME'] ?? getenv('DB_NAME') ?: 'scholaraims');
+if (!preg_match('/^scholaraims_restore_test_[a-f0-9]{8}$/', $restoreDb)) {
+    throw new RuntimeException('Unsafe restore drill database name.');
+}
+register_shutdown_function(static function () use ($conn, $restoreDb, $backupFile): void {
+    $escapedRestoreDb = str_replace('`', '``', $restoreDb);
+    $conn->query("DROP DATABASE IF EXISTS `{$escapedRestoreDb}`");
+    if (is_file($backupFile)) @unlink($backupFile);
+});
 
 echo "===============================================================================\n";
 echo "    ScholarAIMS - Production Backup & Restore Verification Drill               \n";
@@ -34,7 +42,11 @@ echo "--------------------------------------------------------------------------
 // 1. Take Backup using mysqldump
 echo "Step 1: Creating full SQL backup of production database `$prodDb`...\n";
 $mysqldumpPath = 'C:\\xampp\\mysql\\bin\\mysqldump.exe';
-$cmdDump = "\"$mysqldumpPath\" -u root $prodDb --routines --triggers --single-transaction --result-file=\"$backupFile\" 2>&1";
+$dbHost = (string)($_ENV['DB_HOST'] ?? getenv('DB_HOST') ?: 'localhost');
+$dbUser = (string)($_ENV['DB_USER'] ?? getenv('DB_USER') ?: 'root');
+$dbPass = (string)($_ENV['DB_PASS'] ?? getenv('DB_PASS') ?: '');
+$passwordArg = $dbPass !== '' ? ' -p' . escapeshellarg($dbPass) : '';
+$cmdDump = "\"$mysqldumpPath\" -h " . escapeshellarg($dbHost) . ' -u ' . escapeshellarg($dbUser) . $passwordArg . ' ' . escapeshellarg($prodDb) . " --routines --triggers --single-transaction --result-file=\"$backupFile\" 2>&1";
 
 exec($cmdDump, $outputDump, $exitDump);
 if ($exitDump !== 0 || !file_exists($backupFile) || filesize($backupFile) === 0) {
@@ -54,7 +66,7 @@ echo "  [OK] Created empty database `$restoreDb`.\n\n";
 // 3. Restore Backup into scholaraims_restore_test
 echo "Step 3: Restoring backup into `$restoreDb`...\n";
 $mysqlPath = 'C:\\xampp\\mysql\\bin\\mysql.exe';
-$cmdRestore = "\"$mysqlPath\" -u root $restoreDb < \"$backupFile\" 2>&1";
+$cmdRestore = "\"$mysqlPath\" -h " . escapeshellarg($dbHost) . ' -u ' . escapeshellarg($dbUser) . $passwordArg . ' ' . escapeshellarg($restoreDb) . " < \"$backupFile\" 2>&1";
 
 exec($cmdRestore, $outputRestore, $exitRestore);
 if ($exitRestore !== 0) {
@@ -160,3 +172,4 @@ $reportData = [
 file_put_contents($reportDir . '/backup_restore_verification.json', json_encode($reportData, JSON_PRETTY_PRINT));
 
 echo "Saved audit report to tools/reports/backup_restore_verification.json\n";
+echo "Temporary SQL dump and restore database will now be removed.\n";

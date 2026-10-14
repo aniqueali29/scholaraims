@@ -33,11 +33,6 @@ if (!defined('CSP_NONCE')) exit;
                     </button>
                 </li>
                 <li>
-                    <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" data-fee-action="show-admission-voucher-modal">
-                        <i class="fas fa-file-signature text-success"></i><span>Form Voucher</span>
-                    </button>
-                </li>
-                <li>
                     <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" data-fee-action="show-scheduled-billing-modal">
                         <i class="fas fa-calendar-check text-info"></i><span>Bulk Scheduled Challans</span>
                     </button>

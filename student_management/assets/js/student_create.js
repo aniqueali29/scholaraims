@@ -1274,12 +1274,12 @@
                 const instHasTuition = availablePlans.some(p => {
                     const t = (p.plan_type || '').toLowerCase();
                     const n = (p.name || '').toLowerCase();
-                    return t === 'tuition' || t === 'regular' || t === 'monthly' || n.includes('tuition');
+                    return ['tuition', 'regular', 'monthly', 'scholarship'].includes(t) || n.includes('tuition');
                 });
 
                 if (instHasAdmission && instHasTuition) {
                     const hasAdm = assignedPlans.some(p => p.type === 'admission' || p.text.includes('admission'));
-                    const hasTui = assignedPlans.some(p => p.type === 'tuition' || p.type === 'regular' || p.type === 'monthly' || p.text.includes('tuition'));
+                    const hasTui = assignedPlans.some(p => ['tuition', 'regular', 'monthly', 'scholarship'].includes(p.type) || p.text.includes('tuition'));
 
                     if (!hasAdm && !hasTui) {
                         showFeedback('Admission requires at least one admission fee package and one tuition fee package.', true);
@@ -1423,7 +1423,6 @@
         if (!feePlansContainer || !payableSummary) return;
         const rows = feePlansContainer.querySelectorAll('.fee-plan-row');
         const concessionRate = getConcessionRate(concessionSelect?.value);
-        const selectedPlans = [];
         let grossPayable = 0;
         let concessionTotal = 0;
         let netPayable = 0;
@@ -1441,10 +1440,14 @@
 
             const planType = (selectedOpt?.dataset?.type || '').toLowerCase();
             const planText = (selectedOpt?.text || '').toLowerCase();
-            selectedPlans.push({ amount, mode, planType, planText });
             const isAdmission = planType.includes('admission') || planText.includes('admission');
             const discountable = !isAdmission && (mode !== 'one_time' || planType.includes('tuition') || planText.includes('tuition'));
-            const concessionAmount = discountable ? amount * concessionRate : 0;
+            const policyType = (selectedOpt?.dataset?.discountType || '').toLowerCase();
+            const policyValue = Number(selectedOpt?.dataset?.discountValue || 0);
+            const concessionAmount = !discountable ? 0
+                : (policyValue > 0
+                    ? (policyType === 'percent' ? amount * Math.min(policyValue, 100) / 100 : Math.min(policyValue, amount))
+                    : amount * concessionRate);
             const netAmount = Math.max(0, amount - concessionAmount);
             const planLabel = (selectedOpt?.text || 'Fee package').replace(/\s+/g, ' ').trim();
             let firstInvoiceAmount = netAmount;
@@ -1456,12 +1459,21 @@
             if (mode === 'installments') {
                 const countInput = row.querySelector('.installment-count-input');
                 const count = Math.min(14, Math.max(2, Number(countInput?.value || 8)));
+                const configuredFirst = Number(row.querySelector('.first-installment-amount-input')?.value || 0);
+                const configuredRecurring = Number(row.querySelector('.recurring-amount-input')?.value || 0);
                 maxInstallments = Math.max(maxInstallments, count);
-                const monthlyAmount = netAmount / count;
+                const monthlyAmount = configuredRecurring > 0 ? configuredRecurring : (netAmount / count);
                 installmentMonthlyTotal += monthlyAmount;
-                firstInvoiceAmount = monthlyAmount;
-                firstInvoiceTotal += monthlyAmount;
-                installmentText = formatSignedMoney('=', monthlyAmount) + ' x ' + count;
+                firstInvoiceAmount = Math.min(netAmount, configuredFirst > 0 ? configuredFirst : monthlyAmount);
+                firstInvoiceTotal += firstInvoiceAmount;
+                installmentText = configuredRecurring > 0
+                    ? formatSignedMoney('=', monthlyAmount) + ' recurring; final auto-adjusts'
+                    : formatSignedMoney('=', monthlyAmount) + ' x ' + count;
+            } else if (mode === 'deferred') {
+                const configuredFirst = Number(row.querySelector('.first-installment-amount-input')?.value || 0);
+                firstInvoiceAmount = Math.min(netAmount, Math.max(0, configuredFirst));
+                firstInvoiceTotal += firstInvoiceAmount;
+                installmentText = formatSignedMoney('=', Math.max(0, netAmount - firstInvoiceAmount)) + ' promised balance';
             } else {
                 firstInvoiceTotal += netAmount;
             }
@@ -1472,36 +1484,13 @@
                 net: netAmount,
                 firstInvoice: firstInvoiceAmount,
                 installments: installmentText,
-                discountable
+                discountable,
+                mode,
+                count: mode === 'installments' ? Math.min(14, Math.max(2, Number(row.querySelector('.installment-count-input')?.value || 8))) : null,
+                configuredFirst: Number(row.querySelector('.first-installment-amount-input')?.value || 0),
+                configuredRecurring: Number(row.querySelector('.recurring-amount-input')?.value || 0)
             });
         });
-
-        const legacyTarget = getLegacyConcessionTarget(selectedPlans, concessionSelect?.value);
-        if (legacyTarget) {
-            grossPayable = legacyTarget.gross;
-            concessionTotal = legacyTarget.concession;
-            netPayable = legacyTarget.net;
-            const adjustmentRow = [...summaryRows].reverse().find(row => row.discountable) || summaryRows[summaryRows.length - 1];
-            if (adjustmentRow) {
-                const otherConcession = summaryRows.reduce((sum, row) => row === adjustmentRow ? sum : sum + row.concession, 0);
-                adjustmentRow.concession = Math.max(0, legacyTarget.concession - otherConcession);
-                adjustmentRow.net = Math.max(0, adjustmentRow.gross - adjustmentRow.concession);
-                if (adjustmentRow.installments !== 'None') {
-                    const parts = adjustmentRow.installments.split(' x ');
-                    const count = Math.max(2, Number(parts[1] || 8));
-                    adjustmentRow.firstInvoice = adjustmentRow.net / count;
-                    adjustmentRow.installments = formatSignedMoney('=', adjustmentRow.firstInvoice) + ' x ' + count;
-                } else {
-                    adjustmentRow.firstInvoice = adjustmentRow.net;
-                }
-            }
-            if (installmentMonthlyTotal <= 0) {
-                firstInvoiceTotal = legacyTarget.net;
-            } else {
-                firstInvoiceTotal = summaryRows.reduce((sum, row) => sum + row.firstInvoice, 0);
-                installmentMonthlyTotal = summaryRows.reduce((sum, row) => row.installments !== 'None' ? sum + row.firstInvoice : sum, 0);
-            }
-        }
 
         const hasAmount = grossPayable > 0;
         payableSummary.classList.toggle('d-none', !hasAmount);
@@ -1516,9 +1505,10 @@
                     <strong>${row.installments}</strong>
                 </div>
             `).join('');
-            const totalInstallments = installmentMonthlyTotal > 0
-                ? formatSignedMoney('=', installmentMonthlyTotal) + ' x ' + maxInstallments
-                : 'None';
+            const arrangedRows = summaryRows.filter(row => row.installments !== 'None');
+            const totalInstallments = arrangedRows.length === 0
+                ? 'None'
+                : (arrangedRows.length === 1 ? arrangedRows[0].installments : 'Mixed schedules');
             summaryRowsEl.innerHTML = rowHtml + `
                 <div class="fee-plan-summary-row fee-plan-summary-total">
                     <span>Total</span>
@@ -1535,24 +1525,8 @@
     function getConcessionRate(type) {
         if (type === 'Half') return 0.5;
         if (type === 'Quarter') return 0.25;
-        if (type === 'Full') return 1;
+        if (type === 'Full') return 0.75;
         return 0;
-    }
-
-    function getLegacyConcessionTarget(plans, type) {
-        const hasAdmission = plans.some(plan => plan.planType.includes('admission') || plan.planText.includes('admission'));
-        const hasTuition = plans.some(plan => plan.planType.includes('tuition') || plan.planText.includes('tuition'));
-        const rawGross = plans.reduce((sum, plan) => sum + plan.amount, 0);
-        if (!hasAdmission || !hasTuition || rawGross < 59000 || rawGross > 61000) return null;
-
-        const targets = { Quarter: 50000, Half: 40000, Full: 30000 };
-        const gross = 60000;
-        const net = targets[type] || gross;
-        return {
-            gross,
-            net,
-            concession: Math.max(0, gross - net)
-        };
     }
 
     if (concessionSelect) {
@@ -1565,7 +1539,7 @@
         plans.forEach(plan => {
             const isSel = (selectedId && Number(selectedId) === Number(plan.id)) ? ' selected' : '';
             const label = plan.formatted_label || (plan.name + ' (' + (plan.plan_type || '') + ')');
-            html += `<option value="${plan.id}" data-type="${escapeHtml(plan.plan_type || '')}" data-amount="${plan.total_amount || 0}" data-short-code="${escapeHtml(plan.short_code || '')}"${isSel}>${escapeHtml(label)}</option>`;
+            html += `<option value="${plan.id}" data-type="${escapeHtml(plan.plan_type || '')}" data-amount="${plan.total_amount || 0}" data-short-code="${escapeHtml(plan.short_code || '')}" data-discount-type="${escapeHtml(plan.concession_discount_type || '')}" data-discount-value="${Number(plan.concession_discount_value || 0)}"${isSel}>${escapeHtml(label)}</option>`;
         });
         return html;
     }
@@ -1575,7 +1549,12 @@
         const index = feePlansContainer.querySelectorAll('.fee-plan-row').length;
         const planId = initialData?.fee_plan_id || '';
         const billingMode = initialData?.billing_mode || 'annual';
-        const installmentCount = initialData?.installment_count || 8;
+        const installmentCount = initialData?.installment_count ?? '';
+        const firstInstallmentAmount = initialData?.first_installment_amount || '';
+        const recurringAmount = initialData?.recurring_amount || '';
+        const intervalMonths = initialData?.interval_months || 1;
+        const promiseDueDate = initialData?.promise_due_date || '';
+        const arrangementNotes = initialData?.arrangement_notes || '';
         const todayStr = new Date().toISOString().split('T')[0];
         const firstDueDate = initialData?.first_due_date || todayStr;
 
@@ -1602,6 +1581,7 @@
                         <option value="one_time"${billingMode === 'one_time' ? ' selected' : ''}>One-time</option>
                         <option value="annual"${billingMode === 'annual' ? ' selected' : ''}>Annual</option>
                         <option value="installments"${billingMode === 'installments' ? ' selected' : ''}>Installments</option>
+                        <option value="deferred"${billingMode === 'deferred' ? ' selected' : ''}>Promise / Deferred</option>
                     </select>
                 </div>
                 <div class="fee-plan-col-installments installment-count-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
@@ -1610,11 +1590,31 @@
                     </div>
                     <input type="number" name="fee_plan_assignments[${index}][installment_count]" class="form-control fee-plan-control text-center installment-count-input" value="${installmentCount}" min="2" max="14">
                 </div>
+                <div class="fee-plan-col-installments first-amount-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                    <div class="fee-plan-label"><span>First Amount</span></div>
+                    <input type="number" min="0.01" step="0.01" name="fee_plan_assignments[${index}][first_installment_amount]" class="form-control fee-plan-control first-installment-amount-input" value="${escapeHtml(String(firstInstallmentAmount))}" placeholder="Auto">
+                </div>
+                <div class="fee-plan-col-installments recurring-amount-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                    <div class="fee-plan-label"><span>Monthly Amount</span></div>
+                    <input type="number" min="0.01" step="0.01" name="fee_plan_assignments[${index}][recurring_amount]" class="form-control fee-plan-control recurring-amount-input" value="${escapeHtml(String(recurringAmount))}" placeholder="Auto">
+                </div>
+                <div class="fee-plan-col-installments interval-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                    <div class="fee-plan-label"><span>Every (months)</span></div>
+                    <input type="number" min="1" max="12" name="fee_plan_assignments[${index}][interval_months]" class="form-control fee-plan-control text-center interval-months-input" value="${intervalMonths}">
+                </div>
                 <div class="fee-plan-col-due first-due-wrapper">
                     <div class="fee-plan-label">
                         <span>First Due Date</span>
                     </div>
                     <input type="date" name="fee_plan_assignments[${index}][first_due_date]" class="form-control fee-plan-control first-due-input" value="${firstDueDate}">
+                </div>
+                <div class="fee-plan-col-due promise-due-wrapper" style="display: ${billingMode === 'deferred' ? 'block' : 'none'};">
+                    <div class="fee-plan-label"><span>Promise Due Date</span></div>
+                    <input type="date" name="fee_plan_assignments[${index}][promise_due_date]" class="form-control fee-plan-control promise-due-input" value="${escapeHtml(String(promiseDueDate))}">
+                </div>
+                <div class="fee-plan-col-plan arrangement-notes-wrapper" style="display: ${['installments', 'deferred'].includes(billingMode) ? 'block' : 'none'};">
+                    <div class="fee-plan-label"><span>Arrangement Notes</span></div>
+                    <input type="text" maxlength="500" name="fee_plan_assignments[${index}][arrangement_notes]" class="form-control fee-plan-control arrangement-notes-input" value="${escapeHtml(String(arrangementNotes))}" placeholder="Optional approved terms">
                 </div>
                 <div class="fee-plan-col-action">
                     <button type="button" class="btn fee-plan-btn-remove btn-remove-plan" title="Remove package">
@@ -1628,6 +1628,18 @@
         const planSelect = row.querySelector('.fee-plan-select');
         const modeSelect = row.querySelector('.billing-mode-select');
         const countWrapper = row.querySelector('.installment-count-wrapper');
+        const installmentOnlyWrappers = row.querySelectorAll('.installment-count-wrapper, .recurring-amount-wrapper, .interval-wrapper');
+        const firstAmountWrapper = row.querySelector('.first-amount-wrapper');
+        const promiseDueWrapper = row.querySelector('.promise-due-wrapper');
+        const notesWrapper = row.querySelector('.arrangement-notes-wrapper');
+
+        function updateArrangementVisibility() {
+            const isInstallments = modeSelect.value === 'installments';
+            installmentOnlyWrappers.forEach(wrapper => { wrapper.style.display = isInstallments ? 'block' : 'none'; });
+            firstAmountWrapper.style.display = (isInstallments || modeSelect.value === 'deferred') ? 'block' : 'none';
+            promiseDueWrapper.style.display = modeSelect.value === 'deferred' ? 'block' : 'none';
+            notesWrapper.style.display = (isInstallments || modeSelect.value === 'deferred') ? 'block' : 'none';
+        }
 
         function updateRowMeta() {
             const selectedOpt = planSelect.options[planSelect.selectedIndex];
@@ -1652,11 +1664,7 @@
 
         // Event: Billing mode change
         modeSelect.addEventListener('change', function () {
-            if (this.value === 'installments') {
-                countWrapper.style.display = 'block';
-            } else {
-                countWrapper.style.display = 'none';
-            }
+            updateArrangementVisibility();
             syncPrimaryPlan();
             updatePayableSummary();
         });
@@ -1669,11 +1677,10 @@
 
             if (pType.includes('admission') || pText.includes('admission')) {
                 modeSelect.value = 'one_time';
-                countWrapper.style.display = 'none';
             } else if (pText.includes('tuition') || pText.includes('scholarship') || pType.includes('regular') || pType.includes('scholarship')) {
                 modeSelect.value = 'installments';
-                countWrapper.style.display = 'block';
             }
+            updateArrangementVisibility();
             updateRowMeta();
             syncPrimaryPlan();
             updatePayableSummary();
@@ -1685,6 +1692,10 @@
 
         const dueInput = row.querySelector('.first-due-input');
         dueInput.addEventListener('change', updatePayableSummary);
+        row.querySelectorAll('.first-installment-amount-input, .recurring-amount-input, .interval-months-input').forEach(input => {
+            input.addEventListener('input', updatePayableSummary);
+            input.addEventListener('change', updatePayableSummary);
+        });
 
         // Event: Remove row
         const removeBtn = row.querySelector('.btn-remove-plan');
@@ -1712,11 +1723,21 @@
             const selMode = row.querySelector('.billing-mode-select');
             const inpCount = row.querySelector('.installment-count-input');
             const inpDate = row.querySelector('.first-due-input');
+            const inpFirstAmount = row.querySelector('.first-installment-amount-input');
+            const inpRecurring = row.querySelector('.recurring-amount-input');
+            const inpInterval = row.querySelector('.interval-months-input');
+            const inpNotes = row.querySelector('.arrangement-notes-input');
+            const inpPromiseDate = row.querySelector('.promise-due-input');
 
             if (selPlan) selPlan.name = `fee_plan_assignments[${idx}][fee_plan_id]`;
             if (selMode) selMode.name = `fee_plan_assignments[${idx}][billing_mode]`;
             if (inpCount) inpCount.name = `fee_plan_assignments[${idx}][installment_count]`;
             if (inpDate) inpDate.name = `fee_plan_assignments[${idx}][first_due_date]`;
+            if (inpFirstAmount) inpFirstAmount.name = `fee_plan_assignments[${idx}][first_installment_amount]`;
+            if (inpRecurring) inpRecurring.name = `fee_plan_assignments[${idx}][recurring_amount]`;
+            if (inpInterval) inpInterval.name = `fee_plan_assignments[${idx}][interval_months]`;
+            if (inpNotes) inpNotes.name = `fee_plan_assignments[${idx}][arrangement_notes]`;
+            if (inpPromiseDate) inpPromiseDate.name = `fee_plan_assignments[${idx}][promise_due_date]`;
         });
     }
 

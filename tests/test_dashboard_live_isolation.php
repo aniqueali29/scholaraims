@@ -30,9 +30,9 @@ try {
     foreach ($institutionIds as $index => $institutionId) {
         $rollNo = 'E2E-DASH-' . $index . '-' . $suffix;
         $name = 'E2E Dashboard Student ' . $index;
-        $stmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, class_name, status) VALUES (?, ?, ?, 'E2E Dashboard', 'active')");
+        $stmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, status) VALUES (?, ?, ?, 'active')");
         $stmt->bind_param('iss', $institutionId, $rollNo, $name);
-        dashboard_assert($stmt->execute(), 'Could not create test student.');
+        dashboard_assert($stmt->execute(), 'Could not create test student: ' . $stmt->error);
         $studentIds[] = (int)$stmt->insert_id;
         $stmt->close();
     }

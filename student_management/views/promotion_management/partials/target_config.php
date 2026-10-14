@@ -102,6 +102,16 @@ defined('APP_SECURE') or define('APP_SECURE', true);
                         Selected students will be transitioned to <strong>Graduated</strong> lifecycle status and placed in the permanent Alumni directory. No target class or section is required.
                     </div>
                 </div>
+                <div class="row g-3 mt-1">
+                    <div class="col-md-5">
+                        <label class="pm-form-label" for="completionDate">Completion date <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control pm-select" id="completionDate" value="<?= htmlspecialchars((new DateTimeImmutable('now', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>" max="<?= htmlspecialchars((new DateTimeImmutable('now', $inst_tz))->format('Y-m-d'), ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="col-md-7">
+                        <label class="pm-form-label" for="completionRemarks">Graduation remarks</label>
+                        <input type="text" class="form-control pm-select" id="completionRemarks" maxlength="500" placeholder="Course completed / graduated">
+                    </div>
+                </div>
             </div>
 
             <!-- Re-admission Notice Box -->

@@ -1095,6 +1095,48 @@ class FoxProFeeMapper {
     }
 
     /**
+     * Build stable, column-safe identities for one legacy invoice and payment.
+     * The legacy reference is part of the title because fee_invoices currently
+     * enforces uniqueness by institution, student, title, and due date.
+     */
+    public static function buildInvoiceIdentity(
+        string $feeHead,
+        ?string $month,
+        ?string $challanNo,
+        ?string $receiptNo,
+        ?string $sourceHash,
+        int $recordIndex
+    ): array {
+        $compactRef = static function (string $value): string {
+            $value = trim($value);
+            return strlen($value) <= 50
+                ? $value
+                : substr($value, 0, 33) . '-' . strtoupper(substr(hash('sha256', $value), 0, 16));
+        };
+
+        $seed = trim((string)$sourceHash) . '|' . $recordIndex . '|' . $feeHead . '|' . (string)$month;
+        $fallback = 'LEG-' . strtoupper(substr(hash('sha256', $seed), 0, 16));
+        $invoiceRef = $compactRef(trim((string)$challanNo) ?: (trim((string)$receiptNo) ?: $fallback));
+        $paymentRef = $compactRef(trim((string)$receiptNo) ?: 'LEG-P-' . strtoupper(substr(hash('sha256', $seed . '|payment'), 0, 16)));
+
+        $baseTitle = trim($feeHead) ?: 'Legacy Fee';
+        if (trim((string)$month) !== '') {
+            $baseTitle .= ' (' . trim((string)$month) . ')';
+        }
+        $suffix = ' [Legacy ' . $invoiceRef . ']';
+        $maxBaseBytes = max(0, 255 - strlen($suffix));
+        $baseTitle = function_exists('mb_strcut')
+            ? mb_strcut($baseTitle, 0, $maxBaseBytes, 'UTF-8')
+            : substr($baseTitle, 0, $maxBaseBytes);
+
+        return [
+            'title' => $baseTitle . $suffix,
+            'consumer_number' => $invoiceRef,
+            'transaction_ref' => $paymentRef,
+        ];
+    }
+
+    /**
      * Build detailed fee and challan payment dry-run import plan
      */
     public static function buildFeeImportPlan(
@@ -3683,12 +3725,23 @@ class FoxProMigrator {
                     $payMethod   = $payment['payment_method'] ?? 'cash';
                     $receiptNo   = $payment['receipt_no']    ?? null;
 
+                    $identity = FoxProFeeMapper::buildInvoiceIdentity(
+                        (string)$feeHead,
+                        isset($payment['month']) ? (string)$payment['month'] : null,
+                        $challanNo !== null ? (string)$challanNo : null,
+                        $receiptNo !== null ? (string)$receiptNo : null,
+                        isset($rec['legacy_reference']['source_hash']) ? (string)$rec['legacy_reference']['source_hash'] : null,
+                        (int)($rec['legacy_record_index'] ?? 0)
+                    );
+                    $invoiceRef = $identity['consumer_number'];
+                    $paymentRef = $identity['transaction_ref'];
+
                     // Skip already-written challans or receipts (duplicates flagged in dry-run or already in DB)
-                    if ($challanNo !== null && isset($insertedChallans[strtoupper($challanNo)])) {
+                    if (isset($insertedChallans[strtoupper($invoiceRef)])) {
                         $feeSkipped++;
                         continue;
                     }
-                    if ($receiptNo !== null && isset($insertedReceipts[strtoupper($receiptNo)])) {
+                    if (isset($insertedReceipts[strtoupper($paymentRef)])) {
                         $feeSkipped++;
                         continue;
                     }
@@ -3700,7 +3753,7 @@ class FoxProMigrator {
                     }
 
                     // Insert fee_invoices
-                    $title = $feeHead . ($payment['month'] ? ' (' . $payment['month'] . ')' : '');
+                    $title = $identity['title'];
                     $stInvoice->bind_param(
                         "iissdds",
                         $instId,
@@ -3709,7 +3762,7 @@ class FoxProMigrator {
                         $payDate,
                         $amount,
                         $amount,
-                        $challanNo
+                        $invoiceRef
                     );
                     if (!$stInvoice->execute()) {
                         throw new RuntimeException("fee_invoices INSERT failed (challan '{$challanNo}'): " . $stInvoice->error);
@@ -3726,7 +3779,7 @@ class FoxProMigrator {
                         $studentId,
                         $amount,
                         $payMethod,
-                        $receiptNo,
+                        $paymentRef,
                         $payDate,
                         $notes
                     );
@@ -3735,12 +3788,8 @@ class FoxProMigrator {
                     }
                     $paymentsInserted++;
 
-                    if ($challanNo !== null) {
-                        $insertedChallans[strtoupper($challanNo)] = true;
-                    }
-                    if ($receiptNo !== null) {
-                        $insertedReceipts[strtoupper($receiptNo)] = true;
-                    }
+                    $insertedChallans[strtoupper($invoiceRef)] = true;
+                    $insertedReceipts[strtoupper($paymentRef)] = true;
                 }
             }
             $stInvoice->close();

@@ -23,10 +23,8 @@ $institution_id = (int)$institution['id'];
 $active_session_id = isset($institution['active_session_id']) ? (int)$institution['active_session_id'] : null;
 $userRole = strtolower((string)($_SESSION['role'] ?? ''));
 $can_collect = checkPermission('admission_collect_fees')
-    || checkPermission('finance')
-    || checkPermission('fee_invoices')
-    || checkPermission('admission_lifecycle')
-    || in_array($userRole, ['admin', 'super_admin', 'accountant'], true);
+    || checkPermission('fee_payment_collect')
+    || checkPermission('admission_lifecycle');
 if (!$can_collect) {
     http_response_code(403);
     die('Access Denied.');
@@ -99,12 +97,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     (string)($_POST['method'] ?? 'cash'),
                     $userId,
                     $currentUserEmail,
-                    $institution
+                    $institution,
+                    null,
+                    $_POST['payment_notes'] ?? null
                 );
             }
         } elseif ($action === 'collect_admission_form_voucher') {
             $notice = $allowAdmissionFormVoucherCollection
-                ? $formVoucherService->collectByRef($ref, $currentUserEmail, (string)($_POST['method'] ?? 'cash'))
+                ? $formVoucherService->collectByRef($ref, $currentUserEmail, (string)($_POST['method'] ?? 'cash'), $_POST['payment_notes'] ?? null)
                 : ['status' => 'error', 'message' => 'Admission form voucher collection is disabled for the Admission desk in Finance Settings.'];
         }
     }
@@ -245,7 +245,11 @@ if (empty($_GET['ajax'])):
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-md-4 d-grid">
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Payment Remarks <span class="fw-normal">(optional)</span></label>
+                            <textarea name="payment_notes" class="form-control" rows="2" maxlength="500" placeholder="Example: Received against transfer request"></textarea>
+                        </div>
+                        <div class="col-md-4 d-grid ms-auto">
                             <button class="btn btn-success rounded-pill fw-semibold" type="submit">
                                 <i class="fas fa-check-circle me-1"></i> Collect Payment
                             </button>
@@ -309,7 +313,11 @@ if (empty($_GET['ajax'])):
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-md-4 d-grid">
+                        <div class="col-12">
+                            <label class="form-label small fw-bold text-muted">Payment Remarks <span class="fw-normal">(optional)</span></label>
+                            <textarea name="payment_notes" class="form-control" rows="2" maxlength="500" placeholder="Example: Form fee received at admission counter"></textarea>
+                        </div>
+                        <div class="col-md-4 d-grid ms-auto">
                             <button class="btn btn-success rounded-pill fw-semibold" type="submit">
                                 <i class="fas fa-check-circle me-1"></i> Collect Payment
                             </button>

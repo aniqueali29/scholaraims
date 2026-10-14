@@ -95,9 +95,9 @@ if ($reportType === 'daily_cash') {
     $cashierBreakdown = $reportData['cashier_breakdown'] ?? [];
     $yearBreakdown = $reportData['year_breakdown'] ?? [];
 
-    $datePeriodDisplay = !empty($reportData['target_date']) ? date('l, F d, Y', strtotime($reportData['target_date'])) : date('l, F d, Y');
+    $datePeriodDisplay = formatDisplayDate($reportData['target_date'] ?? 'now');
     if (!empty($filters['start_date']) && !empty($filters['end_date']) && $filters['start_date'] !== $filters['end_date']) {
-        $datePeriodDisplay = date('M d, Y', strtotime($filters['start_date'])) . ' to ' . date('M d, Y', strtotime($filters['end_date']));
+        $datePeriodDisplay = formatDisplayDate($filters['start_date'] ?? null) . ' to ' . formatDisplayDate($filters['end_date'] ?? null);
     }
 
     if (!empty($filters['payment_method']) && $filters['payment_method'] !== 'all') {
@@ -136,7 +136,7 @@ if ($reportType === 'daily_cash') {
     $reportTitle = 'CHALLAN REGISTER & RECEIVABLES REPORT';
     $rows = $reportData['rows'] ?? [];
 
-    $datePeriodDisplay = date('M d, Y', strtotime($reportData['filters']['start_date'])) . ' to ' . date('M d, Y', strtotime($reportData['filters']['end_date']));
+    $datePeriodDisplay = formatDisplayDate($reportData['filters']['start_date'] ?? null) . ' to ' . formatDisplayDate($reportData['filters']['end_date'] ?? null);
 
     if (!empty($filters['status']) && $filters['status'] !== 'all') {
         $activeFiltersDisplay[] = 'Status: ' . ucfirst($filters['status']);
@@ -162,7 +162,7 @@ if ($reportType === 'daily_cash') {
     ];
 }
 
-$printTimestamp = date('d-M-Y h:i A');
+$printTimestamp = formatDisplayDateTime('now');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -530,8 +530,10 @@ $printTimestamp = date('d-M-Y h:i A');
                                     <td><?= htmlspecialchars($r['shift'] ?? '—', ENT_QUOTES, 'UTF-8') ?></td>
                                     <td style="font-family: Consolas, Monaco, monospace; font-size: 10px;">
                                         <?= htmlspecialchars($r['challan_number'] ?? $r['consumer_number'] ?? ('INV-' . $r['invoice_id']), ENT_QUOTES, 'UTF-8') ?>
+                                        <div style="font-family: Arial, sans-serif; color: #64748b; font-size: 8.5px;"><?= htmlspecialchars($r['payment_source'] ?? 'Other invoice', ENT_QUOTES, 'UTF-8') ?></div>
+                                        <?php if (!empty($r['payment_notes'])): ?><div style="font-family: Arial, sans-serif; color: #475569; font-size: 8.5px;"><?= htmlspecialchars($r['payment_notes'], ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
                                     </td>
-                                    <td><?= date('d-M-Y', strtotime($r['payment_date'])) ?></td>
+                                    <td><?= htmlspecialchars(formatDisplayDate($r['payment_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="num-col"><?= number_format((float)$r['amount'], 2) ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -591,8 +593,8 @@ $printTimestamp = date('d-M-Y h:i A');
                                         <?= htmlspecialchars($r['program_name'] !== 'N/A' ? $r['program_name'] : '', ENT_QUOTES, 'UTF-8') ?>
                                         <span style="color: #64748b;">(<?= htmlspecialchars($r['academic_year_label'] ?? $r['class_name'] ?? '—', ENT_QUOTES, 'UTF-8') ?>)</span>
                                     </td>
-                                    <td><?= date('d-M-Y', strtotime($r['issue_date'])) ?></td>
-                                    <td><?= date('d-M-Y', strtotime($r['due_date'])) ?></td>
+                                    <td><?= htmlspecialchars(formatDisplayDate($r['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><?= htmlspecialchars(formatDisplayDate($r['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="center-col" style="font-size: 9.5px; font-weight: 700; text-transform: uppercase;">
                                         <?= htmlspecialchars($r['status'] ?? 'unpaid', ENT_QUOTES, 'UTF-8') ?>
                                     </td>

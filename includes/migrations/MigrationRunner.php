@@ -105,10 +105,19 @@ class MigrationRunner {
 
                     if ($success) {
                         $stmt = $conn->prepare("INSERT INTO schema_version (version, migration_name) VALUES (?, ?)");
-                        if ($stmt) {
-                            $stmt->bind_param("ss", $version, $file);
-                            $stmt->execute();
-                            $stmt->close();
+                        if (!$stmt) {
+                            error_log("[MIGRATION_RUNNER_ERROR] Could not record migration {$file}: " . $conn->error);
+                            $allSuccess = false;
+                            break;
+                        }
+                        $stmt->bind_param("ss", $version, $file);
+                        $recorded = $stmt->execute();
+                        $recordError = $stmt->error;
+                        $stmt->close();
+                        if (!$recorded) {
+                            error_log("[MIGRATION_RUNNER_ERROR] Could not record migration {$file}: {$recordError}");
+                            $allSuccess = false;
+                            break;
                         }
                     } else {
                         error_log("[MIGRATION_RUNNER_ERROR] Migration {$file} failed. Stopping migration sequence.");

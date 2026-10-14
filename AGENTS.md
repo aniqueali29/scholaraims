@@ -31,7 +31,7 @@
 - **Status**: ScholarAIMS is an **actively developed product**, not a finished or frozen codebase.
 - **Released Baseline**: **`v4.2.0` at commit `aad3505`**.
 - Passing E2E test suites, modernization audits, and fresh-install tests confirm baseline stability; they do **not** mean the project is complete.
-- **Current Release Candidate**: `v4.4.0-rc1` (`SA_VERSION = '4.4.0-rc1'`). Uncommitted working-tree changes must never be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
+- **Current Release Candidate**: `v4.4.0-rc4` (`SA_VERSION = '4.4.0-rc4'`). Uncommitted working-tree changes must never be described as part of HEAD or as a "clean" repository when untracked/modified files exist.
 - **Released Baseline Candidate**: **`v4.3.0`**.
 - **Immutable Release Packaging Rule**: Once a version has been released, changed source code must never be packaged under that same released version number. Packaging tools (`tools/build_release_package.php`) output development builds as `scholaraims-v{version}.zip` (e.g. `scholaraims-v4.3.0-dev.zip`) and prevent accidental overwrite of immutable historical production packages.
 
@@ -68,6 +68,11 @@ Production Package (dist/scholaraims-v{VERSION}-production.zip)
 ```
 - Development contains local tooling, tests, and debugging helpers.
 - Production ZIPs generated via `tools/build_release_package.php` represent clean customer distribution snapshots and must exclude all test/dev artifacts.
+
+### 5A. Mandatory Live-Folder Development Rule
+- Perform all ScholarAIMS inspection, editing, testing, and packaging directly in `C:\xampp\htdocs\scholaraims`.
+- Do not create, use, or synchronize Codex/Git worktrees for this project, including paths under `C:\Users\hp\.codex\worktrees\`.
+- If an agent starts with a worktree as its current directory, it must switch to `C:\xampp\htdocs\scholaraims` before reading or changing project files.
 
 ### 6. Proportional Testing Strategy
 - **Small isolated edits**: PHP/JS syntax check + targeted unit/E2E spec.

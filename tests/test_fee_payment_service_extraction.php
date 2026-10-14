@@ -98,11 +98,13 @@ $targetPublicMethods = [
     'lockFinancialScopeAndAssertNoPendingConcession',
     'recordPayment',
     'voidPayment',
+    'getPaymentReceipt',
     'getStudentLedger',
 ];
 $targetFacadeMethods = [
     'recordPayment',
     'voidPayment',
+    'getPaymentReceipt',
     'getStudentLedger',
 ];
 
@@ -128,7 +130,7 @@ $publicInstanceMethods = array_filter(
     $payRef->getMethods(ReflectionMethod::IS_PUBLIC),
     fn(ReflectionMethod $method): bool => $method->getName() !== '__construct' && !$method->isStatic()
 );
-payment_test_assert(count($publicInstanceMethods) === 4, 'FeePaymentService has exactly 4 public instance domain methods');
+payment_test_assert(count($publicInstanceMethods) === 5, 'FeePaymentService has exactly 5 public instance domain methods');
 
 // Constructor contract check
 $ctor = $payRef->getMethod('__construct');
@@ -532,7 +534,8 @@ try {
 
     // Record partial payment of 2500.00 via FeePaymentService directly
     $payDate = '2026-08-15';
-    $res = $payServiceA->recordPayment($invA1, 2500.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, $payDate);
+    $paymentRemark = 'Received against deposit slip #1234';
+    $res = $payServiceA->recordPayment($invA1, 2500.00, 'cash', $adminUserId, $adminEmail, $institutionDataA, $payDate, $paymentRemark);
     payment_test_assert($res['status'] === 'success', "Partial payment of 2500.00 recorded successfully");
     $payId1 = (int)($res['payment_id'] ?? 0);
     payment_test_assert($payId1 > 0, "Valid payment ID returned: #{$payId1}");
@@ -548,7 +551,7 @@ try {
     payment_test_assert($invRow['status'] === 'partial', "Invoice status transitioned to 'partial'");
 
     // Verify fee_payments row
-    $pStmt = $conn->prepare("SELECT institution_id, invoice_id, amount, payment_method, payment_date, status FROM fee_payments WHERE id = ?");
+    $pStmt = $conn->prepare("SELECT institution_id, invoice_id, amount, payment_method, payment_date, status, notes FROM fee_payments WHERE id = ?");
     $pStmt->bind_param('i', $payId1);
     $pStmt->execute();
     $pRow = $pStmt->get_result()->fetch_assoc();
@@ -559,6 +562,11 @@ try {
     payment_test_assert($pRow['payment_method'] === 'cash', "Payment method is cash");
     payment_test_assert($pRow['payment_date'] === $payDate, "Payment date preserved custom date 2026-08-15");
     payment_test_assert($pRow['status'] === 'captured', "Payment status is captured");
+    payment_test_assert($pRow['notes'] === $paymentRemark, "Payment remarks are persisted exactly");
+    $receipt = $payServiceA->getPaymentReceipt($payId1);
+    payment_test_assert(($receipt['payment_notes'] ?? '') === $paymentRemark, "Payment receipt exposes the persisted remarks");
+    payment_test_assert(!empty($receipt['payment_source']), "Payment receipt exposes a source label");
+    payment_test_assert($payServiceB->getPaymentReceipt($payId1) === null, "Payment receipt lookup fails closed across tenants");
 
     // Verify Daybook CRV voucher posted
     payment_test_assert(!empty($res['accounting']['voucher_no']), "Daybook accounting voucher generated: " . ($res['accounting']['voucher_no'] ?? 'none'));
@@ -1013,7 +1021,24 @@ try {
     foreach ($ledger['payments'] as $p) {
         payment_test_assert($p['status'] === 'captured', "Payment row is captured");
         payment_test_assert(!empty($p['invoice_title']), "Payment row has joined invoice_title");
+        payment_test_assert(!empty($p['payment_source']), "Payment row has a source label");
     }
+    $remarkLedgerRows = array_values(array_filter(
+        $ledger['payments'],
+        fn(array $payment): bool => ($payment['notes'] ?? '') === $paymentRemark
+    ));
+    payment_test_assert(count($remarkLedgerRows) === 1, "Ledger exposes the persisted payment remarks exactly once");
+
+    $cashReport = FeeReportService::getDailyCashCollectionReport(
+        $conn,
+        $tenantA,
+        $sessionA,
+        ['date' => $payDate, 'search' => 'deposit slip #1234']
+    );
+    $cashReportRows = $cashReport['rows'] ?? [];
+    payment_test_assert(count($cashReportRows) === 1, "Daily cash report can search payment remarks");
+    payment_test_assert(($cashReportRows[0]['payment_notes'] ?? '') === $paymentRemark, "Daily cash report exposes payment remarks");
+    payment_test_assert(!empty($cashReportRows[0]['payment_source']), "Daily cash report exposes the payment source label");
 
     $archivedLedger = $payServiceA->getStudentLedger($studentA1, $otherSessionA);
     payment_test_assert(count($archivedLedger['history'] ?? []) === 1, "Explicit session ledger contains only that session's invoice");
@@ -1062,6 +1087,10 @@ try {
     $voidLogs = array_filter($auditLogs, fn($l) => $l['action'] === 'FEE_PAYMENT_VOID');
     payment_test_assert(count($recordLogs) >= 4, "FEE_PAYMENT_RECORD audit logs written (got " . count($recordLogs) . ")");
     payment_test_assert(count($voidLogs) >= 3, "FEE_PAYMENT_VOID audit logs written (got " . count($voidLogs) . ")");
+    payment_test_assert(
+        count(array_filter($recordLogs, fn($log) => str_contains((string)($log['details'] ?? ''), $paymentRemark))) === 1,
+        "FEE_PAYMENT_RECORD audit history includes the optional remarks"
+    );
 
 } finally {
     // =========================================================================

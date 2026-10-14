@@ -71,6 +71,8 @@ try {
     $secondSectionResult = $firstSectionService->createClassSection($firstSectionClass, 'B', 1);
     class_overview_assert(($secondSectionResult['status'] ?? '') === 'success', 'Second section setup failed.');
     class_overview_assert((int)($secondSectionResult['assigned_students'] ?? -1) === 0, 'Adding a later section moved existing students unexpectedly.');
+    class_overview_assert(($firstSectionService->createClassSection($firstSectionClass, 'C', null)['status'] ?? '') === 'error', 'Class setup rejects a missing academic year number.');
+    class_overview_assert(($firstSectionService->createClassSection($firstSectionClass, 'C', 2)['status'] ?? '') === 'error', 'Adding a section cannot change the class academic year.');
 
     $stmt = $conn->prepare("SELECT COUNT(*) AS cnt FROM students WHERE institution_id = ? AND class_name = ? AND (section IS NULL OR section = '')");
     $stmt->bind_param('is', $institutionIds['empty'], $firstSectionClass);

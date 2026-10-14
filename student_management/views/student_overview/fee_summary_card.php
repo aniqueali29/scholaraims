@@ -55,7 +55,7 @@ $fee_pending = (float)($overview['fee_pending'] ?? 0.0);
 
             <div class="d-flex align-items-center justify-content-between pt-1">
                 <span style="font-size:0.75rem;color:#64748b;">
-                    <i class="far fa-calendar-alt me-1"></i> Due: <strong style="color:#334155;"><?= date('M j, Y', strtotime($inv['due_date'] ?? 'now')) ?></strong>
+                    <i class="far fa-calendar-alt me-1"></i> Due: <strong style="color:#334155;"><?= htmlspecialchars(formatDisplayDate($inv['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></strong>
                 </span>
                 <?php if (!empty($inv['token'])): ?>
                     <a href="<?= htmlspecialchars(getAppBaseUrl() . 'print-challan?token=' . urlencode($inv['token']), ENT_QUOTES, 'UTF-8') ?>"

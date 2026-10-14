@@ -4,6 +4,7 @@ require_once __DIR__ . '/AuditEventService.php';
 require_once __DIR__ . '/AdmissionPaymentGateService.php';
 require_once __DIR__ . '/FeeConcessionService.php';
 require_once __DIR__ . '/RolePermissionCatalog.php';
+require_once __DIR__ . '/email_service.php';
 
 final class FeeExemptionService {
     public function __construct(
@@ -310,16 +311,16 @@ final class FeeExemptionService {
 
         if ($manageTransaction) $this->conn->begin_transaction();
         try {
-            $scope = $this->conn->prepare("SELECT sa.id FROM student_admissions sa
+            $scope = $this->conn->prepare("SELECT sa.id, s.name AS student_name, s.roll_no FROM student_admissions sa
                 INNER JOIN students s ON s.id = sa.student_id AND s.institution_id = sa.institution_id
                 INNER JOIN academic_sessions sess ON sess.id = sa.academic_session_id AND sess.institution_id = sa.institution_id
                 WHERE sa.id = ? AND sa.student_id = ? AND sa.academic_session_id = ? AND sa.institution_id = ? FOR UPDATE");
             if (!$scope) throw new RuntimeException('Unable to validate exemption scope.');
             $scope->bind_param('iiii', $admissionId, $studentId, $sessionId, $this->institutionId);
             $scope->execute();
-            $valid = (bool)$scope->get_result()->fetch_assoc();
+            $admission = $scope->get_result()->fetch_assoc();
             $scope->close();
-            if (!$valid) throw new DomainException('The admission does not belong to this institution and session.');
+            if (!$admission) throw new DomainException('The admission does not belong to this institution and session.');
 
             $discountPolicy = $this->conn->prepare("SELECT id
                 FROM student_fee_plan_assignments
@@ -427,7 +428,15 @@ final class FeeExemptionService {
                     'assigned_approver_names' => $approverNames,
                 ]);
 
+            $emailDeliveries = $this->stageApprovalEmails($requestId, $requestNumber, $concessionType, (string)$admission['student_name'], (string)$admission['roll_no'], $validatedApprovers);
+
             if ($manageTransaction) $this->conn->commit();
+            if ($manageTransaction) {
+                foreach ($emailDeliveries as &$emailDelivery) {
+                    $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
+                }
+                unset($emailDelivery);
+            }
 
             return [
                 'status' => 'success',
@@ -436,12 +445,79 @@ final class FeeExemptionService {
                 'request_number' => $requestNumber,
                 'assigned_approvers' => $validatedApprovers,
                 'approver_names' => $approverNames,
+                'approval_email_deliveries' => $emailDeliveries,
             ];
         } catch (Throwable $e) {
             if ($manageTransaction) $this->conn->rollback();
             if (!$manageTransaction) throw $e;
             return ['status' => 'error', 'message' => $e instanceof DomainException ? $e->getMessage() : 'Unable to submit the fee concession request.'];
         }
+    }
+
+    private function stageApprovalEmails(int $exemptionId, string $requestNumber, string $concessionType, string $studentName, string $rollNo, array $approvers): array {
+        $deliveries = [];
+        $approvalUrl = EmailService::getAppBaseUrl('my_approvals.php?tab=pending');
+        foreach ($approvers as $approver) {
+            $email = strtolower(trim((string)($approver['email'] ?? '')));
+            $host = strtolower((string)substr(strrchr($email, '@') ?: '', 1));
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $host === ''
+                || in_array($host, ['example.com', 'example.net', 'example.org'], true)
+                || str_ends_with($host, '.local') || str_ends_with($host, '.invalid') || str_ends_with($host, '.test')) {
+                $deliveries[] = ['status' => 'skipped', 'accepted' => false, 'recipient_user_id' => (int)$approver['id'], 'message' => 'Approver has no deliverable email address.'];
+                continue;
+            }
+            $deliveries[] = EmailService::sendFeeExemptionApprovalRequest($this->institutionId, $email, [
+                'approver_name' => (string)$approver['name'],
+                'request_number' => $requestNumber,
+                'concession_type' => $concessionType,
+                'student_name' => $studentName,
+                'roll_no' => $rollNo,
+                'approval_url' => $approvalUrl,
+            ], [
+                'business_type' => 'fee_exemption_approval',
+                'business_id' => (string)$exemptionId,
+                'recipient_owner_type' => 'user',
+                'recipient_owner_id' => (int)$approver['id'],
+                'idempotency_key' => 'fee-exemption-approval-' . $this->institutionId . '-' . $exemptionId . '-' . (int)$approver['id'],
+                'transactional_outbox' => true,
+            ]);
+        }
+        return $deliveries;
+    }
+
+    private function stageStudentDecisionEmail(array $request, string $decision, string $rejectionReason = ''): array {
+        $email = strtolower(trim((string)($request['student_email'] ?? '')));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['status' => 'skipped', 'accepted' => false, 'message' => 'Student has no valid email address.'];
+        }
+
+        $delivery = EmailService::sendTemplateResult(
+            $this->institutionId,
+            $email,
+            $decision === 'approved' ? 'fee_exemption_approved' : 'fee_exemption_rejected',
+            [
+                'student_name' => (string)($request['student_name'] ?? ''),
+                'student_reference' => (string)($request['student_reference'] ?? ''),
+                'request_number' => (string)($request['authority_reference'] ?? ''),
+                'concession_type' => (string)($request['requested_concession_type'] ?? ''),
+                'decision' => ucfirst($decision),
+                'rejection_reason' => $rejectionReason,
+            ],
+            'FINANCE',
+            'normal',
+            [
+                'business_type' => 'fee_exemption_decision',
+                'business_id' => (int)$request['id'] . ':' . $decision,
+                'recipient_owner_type' => 'student',
+                'recipient_owner_id' => (int)$request['student_id'],
+                'idempotency_key' => 'fee-exemption-decision-' . $this->institutionId . '-' . (int)$request['id'] . '-' . $decision,
+                'transactional_outbox' => true,
+            ]
+        );
+        if (($delivery['status'] ?? '') === 'failed') {
+            throw new RuntimeException('Student concession-decision email could not be staged for delivery.');
+        }
+        return $delivery;
     }
 
     public function list(array $filters = []): array {
@@ -783,7 +859,7 @@ final class FeeExemptionService {
         $rate = match ((string)$request['requested_concession_type']) {
             'Quarter' => 0.25,
             'Half' => 0.50,
-            'Full' => 1.0,
+            'Full' => 0.75,
             'Exempted' => 1.0,
             default => 0.0,
         };
@@ -833,7 +909,7 @@ final class FeeExemptionService {
 
         $this->conn->begin_transaction();
         try {
-            $stmt = $this->conn->prepare("SELECT fe.*, s.name AS student_name FROM fee_exemptions fe
+            $stmt = $this->conn->prepare("SELECT fe.*, s.name AS student_name, s.roll_no FROM fee_exemptions fe
                 INNER JOIN students s ON s.id = fe.student_id AND s.institution_id = fe.institution_id
                 WHERE fe.id = ? AND fe.institution_id = ? FOR UPDATE");
             if (!$stmt) throw new RuntimeException('Unable to lock exemption request.');
@@ -873,6 +949,7 @@ final class FeeExemptionService {
             }
 
             $isInitialAssignment = empty($existingAssignees);
+            $newlyAssignedIds = array_values(array_diff($newApproverIds, $existingPendingIds));
 
             // 1. Close pending assignments for users who are NOT in the new list
             $toCloseIds = array_diff($existingPendingIds, $newApproverIds);
@@ -922,12 +999,30 @@ final class FeeExemptionService {
                     'previous_assignee_count' => count($existingAssignees),
                 ]);
 
+            $newlyAssignedApprovers = array_values(array_filter(
+                $validatedApprovers,
+                static fn(array $approver): bool => in_array((int)$approver['id'], $newlyAssignedIds, true)
+            ));
+            $emailDeliveries = $this->stageApprovalEmails(
+                $exemptionId,
+                (string)$request['authority_reference'],
+                (string)$request['requested_concession_type'],
+                (string)$request['student_name'],
+                (string)$request['roll_no'],
+                $newlyAssignedApprovers
+            );
+
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit concession approver assignments.');
+            foreach ($emailDeliveries as &$emailDelivery) {
+                $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
+            }
+            unset($emailDelivery);
             $this->cachedEligibleApproverIds = null;
             return [
                 'status' => 'success',
                 'message' => 'Approvers successfully ' . ($isInitialAssignment ? 'assigned.' : 'reassigned.'),
                 'approver_names' => $newApproverNames,
+                'approval_email_deliveries' => $emailDeliveries,
             ];
         } catch (Throwable $e) {
             $this->conn->rollback();
@@ -975,7 +1070,9 @@ final class FeeExemptionService {
             $admissionLock->close();
             if (!$lockedAdmission) throw new DomainException('The concession admission scope is no longer valid.');
 
-            $stmt = $this->conn->prepare("SELECT fe.*, s.name AS student_name FROM fee_exemptions fe
+            $stmt = $this->conn->prepare("SELECT fe.*, s.name AS student_name, s.email AS student_email,
+                    s.roll_no AS student_reference
+                FROM fee_exemptions fe
                 INNER JOIN students s ON s.id = fe.student_id AND s.institution_id = fe.institution_id
                 WHERE fe.id = ? AND fe.institution_id = ? FOR UPDATE");
             if (!$stmt) throw new RuntimeException('Unable to lock exemption request.');
@@ -1075,8 +1172,10 @@ final class FeeExemptionService {
                         'requested_concession_type' => (string)$request['requested_concession_type'],
                         'rejection_reason' => $rejectionReason,
                     ]);
+                $emailDelivery = $this->stageStudentDecisionEmail($request, 'rejected', $rejectionReason);
                 if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the concession rejection.');
-                return ['status' => 'success', 'message' => 'Fee concession request rejected.'];
+                $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
+                return ['status' => 'success', 'message' => 'Fee concession request rejected.', 'email_delivery' => $emailDelivery];
             }
 
             $concessionType = (string)$request['requested_concession_type'];
@@ -1118,7 +1217,7 @@ final class FeeExemptionService {
             $discountRate = match ($concessionType) {
                 'Quarter' => 0.25,
                 'Half' => 0.50,
-                'Full' => 1.0,
+                'Full' => 0.75,
                 'Exempted' => 1.0,
                 default => throw new DomainException('The requested concession type is invalid.'),
             };
@@ -1159,12 +1258,20 @@ final class FeeExemptionService {
                 : "financial_purpose = 'tuition'";
             $assignmentUpdate = $this->conn->prepare("UPDATE student_fee_plan_assignments
                 SET contract_discount_amount = ROUND(contract_gross_amount * ?, 2),
-                    contract_net_amount = GREATEST(0, contract_gross_amount - ROUND(contract_gross_amount * ?, 2))
+                    contract_net_amount = GREATEST(0, contract_gross_amount - ROUND(contract_gross_amount * ?, 2)),
+                    first_installment_amount = CASE
+                        WHEN first_installment_amount IS NULL THEN NULL
+                        ELSE ROUND(first_installment_amount * (1 - ?), 2)
+                    END,
+                    recurring_amount = CASE
+                        WHEN recurring_amount IS NULL THEN NULL
+                        ELSE ROUND(recurring_amount * (1 - ?), 2)
+                    END
                 WHERE institution_id = ? AND session_id = ? AND admission_id = ? AND student_id = ?
                   AND status = 'active' AND contract_gross_amount IS NOT NULL
                   AND {$assignmentPurposeSql}");
             if (!$assignmentUpdate) throw new RuntimeException('Unable to prepare the approved concession contract update.');
-            $assignmentUpdate->bind_param('ddiiii', $discountRate, $discountRate, $this->institutionId, $request['session_id'], $request['admission_id'], $studentId);
+            $assignmentUpdate->bind_param('ddddiiii', $discountRate, $discountRate, $discountRate, $discountRate, $this->institutionId, $request['session_id'], $request['admission_id'], $studentId);
             if (!$assignmentUpdate->execute()) {
                 $error = $assignmentUpdate->error;
                 $assignmentUpdate->close();
@@ -1197,8 +1304,15 @@ final class FeeExemptionService {
                     'request_number' => (string)$request['authority_reference'],
                     'external_reference' => (string)($request['external_reference'] ?? ''),
                 ]);
+            $emailDelivery = $this->stageStudentDecisionEmail($request, 'approved');
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the concession approval.');
-            return ['status' => 'success', 'message' => $concessionType . ' concession approved and applied.', 'invoice_ids' => $invoiceIds];
+            $emailDelivery = EmailService::dispatchStagedResult($this->institutionId, $emailDelivery);
+            return [
+                'status' => 'success',
+                'message' => $concessionType . ' concession approved and applied.',
+                'invoice_ids' => $invoiceIds,
+                'email_delivery' => $emailDelivery,
+            ];
         } catch (Throwable $e) {
             $this->conn->rollback();
             if ($denial !== null) {

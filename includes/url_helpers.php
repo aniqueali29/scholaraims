@@ -126,6 +126,7 @@ if (!function_exists('getCleanModuleRoute')) {
             'print_challan'             => 'print-challan',
             'print_admission_form_voucher' => 'print-admission-form-voucher',
             'print_bulk_challans'       => 'print-bulk-challans',
+            'print_final_settlements'   => 'print-final-settlements',
             'fee_concession_case'       => 'fee-concession-case',
             'id_card_print'             => 'print-id-cards',
             'print_timetable'           => 'print-timetable',

@@ -1,10 +1,10 @@
 <?php
 /**
- * ScholarAIMS v4.4.0-rc1 Isolated Packaged Schema and Smoke Test Suite
+ * ScholarAIMS v4.4.0-rc5 Isolated Packaged Schema and Smoke Test Suite
  *
  * Performs:
- * 1. Extraction of dist/scholaraims-v4.4.0-rc1-production.zip into C:\xampp\htdocs\scholaraims_release_test_440rc1
- * 2. Configuration of isolated .env for database scholaraims_release_test_440rc1 and creation of install.lock
+ * 1. Extraction of dist/scholaraims-v4.4.0-rc5-production.zip into an isolated release-test directory
+ * 2. Configuration of isolated .env for database scholaraims_release_test_440rc2 and creation of install.lock
  * 3. Fresh schema import and migration runner execution
  * 4. Packaged functional validation across FeeService split, FoxPro parity, installments, BRV vouchers, reports, and disabled bank scroll
  * 5. Clean teardown of RELEASE_TEST_ fixtures
@@ -19,14 +19,14 @@ if ($htdocsRoot === false) {
     fwrite(STDERR, "[SAFETY ERROR] C:/xampp/htdocs could not be resolved.\n");
     exit(1);
 }
-$expectedDir = str_replace('\\', '/', $htdocsRoot) . '/scholaraims_release_test_440rc1';
-$expectedDb  = 'scholaraims_release_test_440rc1';
+$expectedDir = str_replace('\\', '/', $htdocsRoot) . '/scholaraims_release_test_440rc2';
+$expectedDb  = 'scholaraims_release_test_440rc2';
 
 $targetDir = $expectedDir;
 $targetDb  = $expectedDb;
 
 echo "=================================================================\n";
-echo " SCHOLARAIMS v4.4.0-rc1 ISOLATED PACKAGED SCHEMA & SMOKE VALIDATION\n";
+echo " SCHOLARAIMS v4.4.0-rc5 ISOLATED PACKAGED SCHEMA & SMOKE VALIDATION\n";
 echo " Target Directory: {$targetDir}\n";
 echo " Target Database:  {$targetDb}\n";
 echo "=================================================================\n\n";
@@ -45,21 +45,21 @@ if (file_exists($targetDir)) {
     }
 }
 
-if ($targetDb !== 'scholaraims_release_test_440rc1') {
-    fwrite(STDERR, "[SAFETY ERROR] Target database is not scholaraims_release_test_440rc1: {$targetDb}\n");
+if ($targetDb !== 'scholaraims_release_test_440rc2') {
+    fwrite(STDERR, "[SAFETY ERROR] Target database is not scholaraims_release_test_440rc2: {$targetDb}\n");
     exit(1);
 }
 
 $packageOverride = trim((string)(getenv('SA_RELEASE_PACKAGE') ?: ''));
 if ($packageOverride === '') {
     $distDir = dirname(__DIR__) . '/dist';
-    $zips = glob($distDir . '/scholaraims-v4.4.0-rc1*.zip');
+    $zips = glob($distDir . '/scholaraims-v4.4.0-rc5*.zip');
     if (!empty($zips)) {
         usort($zips, fn($a, $b) => filemtime($b) <=> filemtime($a));
         $packageOverride = $zips[0];
     }
 }
-$zipFile = $packageOverride !== '' ? $packageOverride : dirname(__DIR__) . '/dist/scholaraims-v4.4.0-rc1-production.zip';
+$zipFile = $packageOverride !== '' ? $packageOverride : dirname(__DIR__) . '/dist/scholaraims-v4.4.0-rc5-production.zip';
 $resolvedZip = realpath($zipFile);
 if ($resolvedZip === false || strtolower(pathinfo($resolvedZip, PATHINFO_EXTENSION)) !== 'zip') {
     fwrite(STDERR, "[ERROR] Release package path is invalid: {$zipFile}\n");
@@ -92,7 +92,7 @@ function runPackagedRouteProbe(string $targetDir, string $mode, int $userId = 0,
     $sessionId = 'sa-rel-' . $mode . '-' . bin2hex(random_bytes(4));
     if ($mode !== 'anonymous') {
         $sessionCode = <<<'PHP'
-    session_name('scholaraims_rel_sess_440rc1');
+    session_name('scholaraims_rel_sess_440rc2');
     session_id($argv[1]);
     session_start();
     $_SESSION = [
@@ -122,17 +122,18 @@ PHP;
         }
     }
 
-    $curl = curl_init('http://localhost/scholaraims_release_test_440rc1/student_management/fees.php?ajax=1');
+    $csrfToken = $mode === 'rbac' ? 'expected-token' : 'invalid-token';
+    $curl = curl_init('http://localhost/scholaraims_release_test_440rc2/student_management/fees.php?ajax=1');
     curl_setopt_array($curl, [
         CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => http_build_query(['action' => 'upload_bank_scroll', 'csrf_token' => 'invalid-token']),
+        CURLOPT_POSTFIELDS => http_build_query(['action' => 'upload_bank_scroll', 'csrf_token' => $csrfToken]),
         CURLOPT_HTTPHEADER => ['X-Requested-With: XMLHttpRequest'],
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_TIMEOUT => 15,
     ]);
     if ($mode !== 'anonymous') {
-        curl_setopt($curl, CURLOPT_COOKIE, 'scholaraims_rel_sess_440rc1=' . $sessionId);
+        curl_setopt($curl, CURLOPT_COOKIE, 'scholaraims_rel_sess_440rc2=' . $sessionId);
     }
     $body = curl_exec($curl);
     $httpCode = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
@@ -150,7 +151,7 @@ function runPackagedGetProbe(string $path, int $userId = 0, int $institutionId =
     $sessionId = 'sa-rel-get-' . bin2hex(random_bytes(4));
     if ($userId > 0) {
         $sessionCode = <<<'PHP'
-session_name('scholaraims_rel_sess_440rc1');
+session_name('scholaraims_rel_sess_440rc2');
 session_id($argv[1]);
 session_start();
 $_SESSION = [
@@ -180,14 +181,14 @@ PHP;
         }
     }
 
-    $curl = curl_init('http://localhost/scholaraims_release_test_440rc1/' . ltrim($path, '/'));
+    $curl = curl_init('http://localhost/scholaraims_release_test_440rc2/' . ltrim($path, '/'));
     curl_setopt_array($curl, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_TIMEOUT => 20,
     ]);
     if ($userId > 0) {
-        curl_setopt($curl, CURLOPT_COOKIE, 'scholaraims_rel_sess_440rc1=' . $sessionId);
+        curl_setopt($curl, CURLOPT_COOKIE, 'scholaraims_rel_sess_440rc2=' . $sessionId);
     }
     $body = curl_exec($curl);
     $httpCode = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
@@ -253,7 +254,7 @@ $zip->extractTo($targetDir);
 $extractedCount = $zip->numFiles;
 $zip->close();
 
-report("Extracted v4.4.0-rc1 ZIP into isolated test directory", is_file($targetDir . '/includes/FeeService.php'), "{$extractedCount} files extracted");
+report("Extracted v4.4.0-rc5 ZIP into isolated test directory", is_file($targetDir . '/includes/FeeService.php'), "{$extractedCount} files extracted");
 
 $requiredComparisonFiles = [
     'includes/AdmissionsComparisonService.php',
@@ -325,7 +326,7 @@ DB_PASS=
 # Security
 APP_KEY={$appKey}
 SESSION_SECURE_COOKIE=false
-SESSION_NAME=scholaraims_rel_sess_440rc1
+SESSION_NAME=scholaraims_rel_sess_440rc2
 
 # Application
 APP_ENV=production
@@ -349,8 +350,8 @@ if (!is_dir($targetDir . '/config')) {
 }
 $localKey = hash('sha256', 'license_local_key_' . $appKey);
 $licenseData = json_encode([
-    'license_key' => 'RELEASE-TEST-440RC1',
-    'email' => 'release_test_440rc1@scholaraims.test',
+    'license_key' => 'RELEASE-TEST-440RC2',
+    'email' => 'release_test_440rc2@scholaraims.test',
     'license_type' => 'single',
     'expires' => 'lifetime',
     'domain' => 'localhost',
@@ -381,7 +382,7 @@ if ($conn->connect_error) {
 $conn->set_charset('utf8mb4');
 
 // Verify DB name safety before dropping/creating
-if ($targetDb !== $expectedDb || !preg_match('/^scholaraims_release_test_440rc1$/D', $targetDb)) {
+if ($targetDb !== $expectedDb || !preg_match('/^scholaraims_release_test_440rc2$/D', $targetDb)) {
     fwrite(STDERR, "[SAFETY ERROR] Refusing destructive database operation for: {$targetDb}\n");
     exit(1);
 }
@@ -468,6 +469,9 @@ report("Bank Scroll tables remain absent after m056 non-destructive migration", 
 echo "\n[STEP 5: PACKAGED FEESERVICE REFLECTION AUDIT]\n";
 
 // Load from isolated target directory
+if (!defined('APP_ENCRYPTION_KEY')) {
+    define('APP_ENCRYPTION_KEY', $appKey);
+}
 require_once $targetDir . '/includes/version.php';
 require_once $targetDir . '/includes/FeeService.php';
 require_once $targetDir . '/includes/AdmissionsComparisonService.php';
@@ -477,7 +481,7 @@ $feeRef = new ReflectionClass('FeeService');
 $publicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
 $totalMethods  = $feeRef->getMethods();
 
-report("SA_VERSION in packaged version.php is 4.4.0-rc1", defined('SA_VERSION') && SA_VERSION === '4.4.0-rc1', SA_VERSION);
+report("SA_VERSION in packaged version.php is 4.4.0-rc5", defined('SA_VERSION') && SA_VERSION === '4.4.0-rc5', SA_VERSION);
 report("Packaged FeeService retains at least 87 public compatibility methods", count($publicMethods) >= 87, count($publicMethods) . " found");
 report("Packaged FeeService retains at least 90 total compatibility methods", count($totalMethods) >= 90, count($totalMethods) . " found");
 
@@ -495,6 +499,7 @@ echo "\n[STEP 6: PACKAGED-BUILD FUNCTIONAL SMOKE TESTS]\n";
 $createdFixtureIds = [
     'institutions' => [],
     'sessions'     => [],
+    'classes'      => [],
     'departments'  => [],
     'technologies' => [],
     'users'        => [],
@@ -545,11 +550,22 @@ try {
     $sessionIdB = $conn->insert_id;
     $createdFixtureIds['sessions'][] = $sessionIdB;
 
+    $conn->query("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES ({$instIdA}, 'Class 10', 1, 1, 1)");
+    $classIdA = $conn->insert_id;
+    $createdFixtureIds['classes'][] = $classIdA;
+    $conn->query("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES ({$instIdB}, 'Class 10', 1, 1, 1)");
+    $classIdB = $conn->insert_id;
+    $createdFixtureIds['classes'][] = $classIdB;
+
     // Users
     $adminPass = password_hash('Pass123!', PASSWORD_BCRYPT);
     $conn->query("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified) VALUES ('Admin A', 'admin-a', 'admin_a@rel.test', 'admin_a_rel', '{$adminPass}', 'super_admin', 'all', {$instIdA}, 1)");
     $userIdA = $conn->insert_id;
     $createdFixtureIds['users'][] = $userIdA;
+
+    $conn->query("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified) VALUES ('Restricted Staff A', 'restricted-staff-a', 'restricted_staff_a@rel.test', 'restricted_staff_a_rel', '{$adminPass}', 'staff', '[]', {$instIdA}, 1)");
+    $restrictedUserIdA = $conn->insert_id;
+    $createdFixtureIds['users'][] = $restrictedUserIdA;
 
     $conn->query("INSERT INTO users (name, slug, email, username, password, role, permissions, institution_id, is_verified) VALUES ('Admin B', 'admin-b', 'admin_b@rel.test', 'admin_b_rel', '{$adminPass}', 'super_admin', 'all', {$instIdB}, 1)");
     $userIdB = $conn->insert_id;
@@ -830,7 +846,7 @@ CSVCODE;
         $anonymousProbe['output']
     );
 
-    $rbacProbe = runPackagedRouteProbe($targetDir, 'rbac', $userIdA, $instIdA);
+    $rbacProbe = runPackagedRouteProbe($targetDir, 'rbac', $restrictedUserIdA, $instIdA);
     report(
         "Packaged finance controller rejects authenticated users without finance permission",
         $rbacProbe['exit_code'] === 0 && $rbacProbe['http_code'] === 200 && str_contains($rbacProbe['output'], 'Finance permission required'),
@@ -884,74 +900,10 @@ CSVCODE;
     // -------------------------------------------------------------
     // STEP 7: CLEAN FIXTURE TEARDOWN
     // -------------------------------------------------------------
-    echo "\n[STEP 7: FIXTURE TEARDOWN IN scholaraims_release_test_440rc1]\n";
+    echo "\n[STEP 7: FIXTURE TEARDOWN IN scholaraims_release_test_440rc2]\n";
 
-    if (!empty($createdFixtureIds['admissions'])) {
-        $admIds = implode(',', array_map('intval', $createdFixtureIds['admissions']));
-        $conn->query("DELETE FROM student_admissions WHERE id IN ({$admIds})");
-    }
-
-    if (!empty($createdFixtureIds['vouchers'])) {
-        $vIds = implode(',', array_map('intval', $createdFixtureIds['vouchers']));
-        $conn->query("DELETE FROM accounting_ledger_entries WHERE voucher_id IN ({$vIds})");
-        $conn->query("DELETE FROM accounting_vouchers WHERE id IN ({$vIds})");
-    }
-
-    if (!empty($createdFixtureIds['accounts'])) {
-        $aIds = implode(',', array_map('intval', $createdFixtureIds['accounts']));
-        $conn->query("DELETE FROM accounting_accounts WHERE id IN ({$aIds})");
-    }
-
-    if (!empty($createdFixtureIds['payments'])) {
-        $pIds = implode(',', array_map('intval', $createdFixtureIds['payments']));
-        $conn->query("DELETE FROM fee_payments WHERE id IN ({$pIds})");
-    }
-
-    if (!empty($createdFixtureIds['invoices'])) {
-        $iIds = implode(',', array_map('intval', $createdFixtureIds['invoices']));
-        $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN ({$iIds})");
-        $conn->query("DELETE FROM fee_invoices WHERE id IN ({$iIds})");
-    }
-
-    if (!empty($createdFixtureIds['fee_plans'])) {
-        $fpIds = implode(',', array_map('intval', $createdFixtureIds['fee_plans']));
-        $conn->query("DELETE FROM fee_plan_items WHERE plan_id IN ({$fpIds})");
-        $conn->query("DELETE FROM fee_plans WHERE id IN ({$fpIds})");
-    }
-
-    if (!empty($createdFixtureIds['students'])) {
-        $stIds = implode(',', array_map('intval', $createdFixtureIds['students']));
-        $conn->query("DELETE FROM students WHERE id IN ({$stIds})");
-    }
-
-    if (!empty($createdFixtureIds['technologies'])) {
-        $techIds = implode(',', array_map('intval', $createdFixtureIds['technologies']));
-        $conn->query("DELETE FROM technologies WHERE id IN ({$techIds})");
-    }
-
-    if (!empty($createdFixtureIds['departments'])) {
-        $deptIds = implode(',', array_map('intval', $createdFixtureIds['departments']));
-        $conn->query("DELETE FROM departments WHERE id IN ({$deptIds})");
-    }
-
-    if (!empty($createdFixtureIds['users'])) {
-        $uIds = implode(',', array_map('intval', $createdFixtureIds['users']));
-        $conn->query("DELETE FROM users WHERE id IN ({$uIds})");
-    }
-
-    if (!empty($createdFixtureIds['sessions'])) {
-        $sessIds = implode(',', array_map('intval', $createdFixtureIds['sessions']));
-        $conn->query("DELETE FROM academic_sessions WHERE id IN ({$sessIds})");
-    }
-
-    if (!empty($createdFixtureIds['institutions'])) {
-        $instIds = implode(',', array_map('intval', $createdFixtureIds['institutions']));
-        $conn->query("DELETE FROM fee_structures WHERE institution_id IN ({$instIds})");
-        $conn->query("DELETE FROM fee_heads WHERE institution_id IN ({$instIds})");
-        $conn->query("DELETE FROM institutions WHERE id IN ({$instIds})");
-    }
-
-    echo "  Cleaned up all RELEASE_TEST_ fixtures from scholaraims_release_test_440rc1.\n";
+    // The complete database is isolated and disposable. Dropping it is both faster
+    // and safer than maintaining a manual child-before-parent deletion list.
     $conn->select_db('mysql');
     $conn->query("DROP DATABASE IF EXISTS `{$targetDb}`");
     $conn->close();

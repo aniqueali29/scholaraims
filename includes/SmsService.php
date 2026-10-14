@@ -74,7 +74,7 @@ class SmsService {
         $total_pages = max(1, (int)ceil($total_count / $per_page));
 
         // Load paginated queue items
-        $q_stmt = $conn->prepare("SELECT q.id, q.source, q.phone_number, q.message, q.messaging_mode, q.status, q.error_message, q.created_at, q.processed_at, s.name as student_name, s.email as student_email 
+        $q_stmt = $conn->prepare("SELECT q.id, q.source, q.phone_number, q.message, q.messaging_mode, q.status, q.error_message, q.safe_error_code, q.created_at, q.processed_at, s.name as student_name, s.email as student_email
             FROM sms_queue q 
             LEFT JOIN students s ON q.student_id = s.id AND s.institution_id = q.institution_id
             WHERE q.institution_id=? ORDER BY q.id DESC LIMIT ? OFFSET ?");
@@ -722,6 +722,9 @@ class SmsService {
                AND (
                     (s.enable_sms = 1 AND s.auto_send_sms = 1 AND q.status IN ('pending','retry'))
                     OR
+                    (s.enable_sms = 1 AND s.auto_send_sms = 1 AND i.has_pro_sms_addon = 1
+                     AND q.status = 'blocked' AND q.safe_error_code = 'ADDON_ENTITLEMENT_UNAVAILABLE')
+                    OR
                      (q.status = 'provider_accepted' AND q.provider_message_id IS NOT NULL
                      AND (q.reconciliation_next_at IS NULL OR q.reconciliation_next_at <= NOW()))
                )
@@ -772,56 +775,21 @@ class SmsService {
         if (!self::applyMessagingTimezone($conn, (string)($settings['sms_timezone'] ?? 'Asia/Karachi'))) {
             return ['success' => false, 'processed' => 0, 'failed' => 0, 'error' => 'Messaging timezone configuration is invalid.'];
         }
-        $smsgateDue = $conn->prepare(
-             "SELECT 1 FROM sms_queue
-             WHERE institution_id = ? AND provider = 'smsgate'
-               AND (status IN ('pending','retry','processing')
-                    OR (status='blocked' AND safe_error_code='ADDON_ENTITLEMENT_UNAVAILABLE'))
-             LIMIT 1"
-        );
-        $hasSmsGateDue = false;
-        if ($smsgateDue) {
-            $smsgateDue->bind_param('i', $institution_id);
-            $smsgateDue->execute();
-            $hasSmsGateDue = (bool)$smsgateDue->get_result()->fetch_row();
-            $smsgateDue->close();
-        }
-        if ($hasSmsGateDue) {
-            if (!AddonLicenseService::hasValidSmsProEntitlement($conn, $institution_id)) {
-                $blocked = self::blockForEntitlement($conn, $institution_id);
-                return ['success' => false, 'processed' => 0, 'failed' => $blocked, 'blocked' => $blocked, 'batch_size' => 0, 'error' => 'The Pro SMS add-on license is inactive or outside its outage grace period.'];
-            }
-            $restore = $conn->prepare(
-                "UPDATE sms_queue SET status='retry', next_attempt_at=NOW(), safe_error_code=NULL, error_message=NULL
-                 WHERE institution_id=? AND provider='smsgate'
-                   AND status='blocked' AND safe_error_code='ADDON_ENTITLEMENT_UNAVAILABLE'"
-            );
-            if ($restore) {
-                $restore->bind_param('i', $institution_id);
-                $restore->execute();
-                $restore->close();
-            }
-        }
-        $configuredBatchSize = max(1, min(100, (int)($settings['sms_batch_size'] ?? 10)));
-        $batchDelayMs = max(100, min(30000, (int)($settings['sms_batch_delay'] ?? 1500)));
-        $limit = min(max(1, min(100, $limit)), $configuredBatchSize);
         $source_filter = trim($source_filter);
         if ($source_filter !== '' && !MessagingQueueService::isAllowedSource($source_filter)) {
             return ['success' => false, 'processed' => 0, 'failed' => 0, 'error' => 'Invalid queue source filter.'];
         }
 
-        $recover = $conn->prepare(
+        $recoverSql =
             "UPDATE sms_queue
              SET status = IF(delivery_started_at IS NULL, 'retry', 'uncertain'),
                  safe_error_code = IF(delivery_started_at IS NULL, 'LEASE_EXPIRED_BEFORE_SEND', 'DELIVERY_OUTCOME_UNCERTAIN'),
                  error_message = IF(delivery_started_at IS NULL, 'Worker lease expired before delivery started.', 'Worker stopped during provider delivery; reconciliation required.'),
                  next_attempt_at = IF(delivery_started_at IS NULL, NOW(), NULL),
                  claim_token = NULL, claimed_at = NULL, lease_expires_at = NULL
-             WHERE institution_id = ? AND status = 'processing' AND lease_expires_at < NOW()"
-        );
-        if (!$recover) {
-            return ['success' => false, 'processed' => 0, 'failed' => 0, 'error' => 'Unable to prepare expired-lease recovery.'];
-        }
+             WHERE institution_id = ? AND status = 'processing' AND lease_expires_at < NOW()";
+        $recover = $conn->prepare($recoverSql);
+        if (!$recover) return ['success' => false, 'processed' => 0, 'failed' => 0, 'error' => 'Unable to prepare expired-lease recovery.'];
         $recover->bind_param('i', $institution_id);
         if (!$recover->execute()) {
             $recover->close();
@@ -829,6 +797,43 @@ class SmsService {
         }
         $recover->close();
 
+        $smsgateDueSql =
+            "SELECT 1 FROM sms_queue
+             WHERE institution_id = ? AND provider = 'smsgate'
+               AND (status IN ('pending','retry','processing')
+                    OR (status='blocked' AND safe_error_code='ADDON_ENTITLEMENT_UNAVAILABLE'))";
+        if ($source_filter !== '') $smsgateDueSql .= " AND source = ?";
+        $smsgateDueSql .= " LIMIT 1";
+        $smsgateDue = $conn->prepare($smsgateDueSql);
+        $hasSmsGateDue = false;
+        if ($smsgateDue) {
+            if ($source_filter !== '') $smsgateDue->bind_param('is', $institution_id, $source_filter);
+            else $smsgateDue->bind_param('i', $institution_id);
+            $smsgateDue->execute();
+            $hasSmsGateDue = (bool)$smsgateDue->get_result()->fetch_row();
+            $smsgateDue->close();
+        }
+        if ($hasSmsGateDue) {
+            if (!AddonLicenseService::hasValidSmsProEntitlement($conn, $institution_id)) {
+                $blocked = self::blockForEntitlement($conn, $institution_id, $source_filter);
+                return ['success' => false, 'processed' => 0, 'failed' => $blocked, 'blocked' => $blocked, 'batch_size' => 0, 'error' => 'The Pro SMS add-on license is inactive or outside its outage grace period.'];
+            }
+            $restoreSql =
+                "UPDATE sms_queue SET status='retry', next_attempt_at=NOW(), safe_error_code=NULL, error_message=NULL
+                 WHERE institution_id=? AND provider='smsgate'
+                   AND status='blocked' AND safe_error_code='ADDON_ENTITLEMENT_UNAVAILABLE'";
+            if ($source_filter !== '') $restoreSql .= " AND source=?";
+            $restore = $conn->prepare($restoreSql);
+            if ($restore) {
+                if ($source_filter !== '') $restore->bind_param('is', $institution_id, $source_filter);
+                else $restore->bind_param('i', $institution_id);
+                $restore->execute();
+                $restore->close();
+            }
+        }
+        $configuredBatchSize = max(1, min(100, (int)($settings['sms_batch_size'] ?? 10)));
+        $batchDelayMs = max(100, min(30000, (int)($settings['sms_batch_delay'] ?? 1500)));
+        $limit = min(max(1, min(100, $limit)), $configuredBatchSize);
         $claimToken = bin2hex(random_bytes(32));
         $claimSql =
             "UPDATE sms_queue
@@ -915,6 +920,12 @@ class SmsService {
             }
             $m_service = (string)$providerSnapshot['service'];
 
+            $providerRequestId = (string)($msg['message_uuid'] ?? '');
+            if (($m_service === 'smsgate_cloud' || $m_service === 'smsgate_local')
+                && !empty($msg['provider_message_id']) && !empty($msg['accepted_at'])) {
+                $providerRequestId = substr($providerRequestId . '-retry-' . max(1, (int)($msg['attempts'] ?? 1)), 0, 191);
+            }
+
             $dispatchPolicy = MessagingQueueService::canDispatch(
                 $conn,
                 $institution_id,
@@ -941,15 +952,19 @@ class SmsService {
                 continue;
             }
 
-            $start = $conn->prepare(
-                "UPDATE sms_queue SET delivery_started_at = NOW()
-                 WHERE id = ? AND institution_id = ? AND status = 'processing' AND claim_token = ?"
+            $isSmsGate = $m_service === 'smsgate_cloud' || $m_service === 'smsgate_local';
+            $start = $conn->prepare($isSmsGate
+                ? "UPDATE sms_queue SET delivery_started_at = NOW(), provider_message_id = ?
+                   WHERE id = ? AND institution_id = ? AND status = 'processing' AND claim_token = ?"
+                : "UPDATE sms_queue SET delivery_started_at = NOW()
+                   WHERE id = ? AND institution_id = ? AND status = 'processing' AND claim_token = ?"
             );
             if (!$start) {
                 $failed++;
                 continue;
             }
-            $start->bind_param('iis', $msg['id'], $institution_id, $claimToken);
+            if ($isSmsGate) $start->bind_param('siis', $providerRequestId, $msg['id'], $institution_id, $claimToken);
+            else $start->bind_param('iis', $msg['id'], $institution_id, $claimToken);
             $startOk = $start->execute() && $start->affected_rows === 1;
             $start->close();
             if (!$startOk) {
@@ -969,7 +984,7 @@ class SmsService {
                         $msg['message'],
                         (string)($providerSnapshot['device_id'] ?? ''),
                         !empty($providerSnapshot['allow_insecure_lan']),
-                        (string)($msg['message_uuid'] ?? '')
+                        $providerRequestId
                     );
                 } else {
                     $isWhatsApp = ($msg['messaging_mode'] ?? 'sms') === 'whatsapp';
@@ -1087,10 +1102,13 @@ class SmsService {
         ];
     }
 
-    private static function blockForEntitlement(mysqli $conn, int $institutionId): int {
-        $find = $conn->prepare("SELECT id, message_uuid FROM sms_queue WHERE institution_id=? AND provider='smsgate' AND status IN ('pending','retry') AND messaging_mode IN ('sms','whatsapp')");
+    private static function blockForEntitlement(mysqli $conn, int $institutionId, string $sourceFilter = ''): int {
+        $where = " WHERE institution_id=? AND provider='smsgate' AND status IN ('pending','retry') AND messaging_mode IN ('sms','whatsapp')";
+        if ($sourceFilter !== '') $where .= ' AND source=?';
+        $find = $conn->prepare("SELECT id, message_uuid FROM sms_queue" . $where);
         if (!$find) return 0;
-        $find->bind_param('i', $institutionId);
+        if ($sourceFilter !== '') $find->bind_param('is', $institutionId, $sourceFilter);
+        else $find->bind_param('i', $institutionId);
         $find->execute();
         $rows = $find->get_result()->fetch_all(MYSQLI_ASSOC);
         $find->close();
@@ -1099,10 +1117,11 @@ class SmsService {
         $update = $conn->prepare(
             "UPDATE sms_queue SET status='blocked', processed_at=NOW(), safe_error_code='ADDON_ENTITLEMENT_UNAVAILABLE',
                 error_message='Gateway entitlement is inactive or unavailable outside the grace period.'
-             WHERE institution_id=? AND provider='smsgate' AND status IN ('pending','retry') AND messaging_mode IN ('sms','whatsapp')"
+             " . $where
         );
         if (!$update) return 0;
-        $update->bind_param('i', $institutionId);
+        if ($sourceFilter !== '') $update->bind_param('is', $institutionId, $sourceFilter);
+        else $update->bind_param('i', $institutionId);
         $update->execute();
         $blocked = $update->affected_rows;
         $update->close();
@@ -1246,7 +1265,8 @@ class SmsService {
             if (!$ok) continue;
             $updated++;
             self::recordDeliveryEvent($conn, $institution_id, (int)$row['id'], $status,
-                hash('sha256', $provider . '|' . $providerId . '|' . strtolower((string)($result['provider_state'] ?? $status))), $code);
+                hash('sha256', $provider . '|' . $providerId . '|' . strtolower((string)($result['provider_state'] ?? $status))), $code,
+                $result['safe_detail'] ?? null);
         }
         return ['checked' => $checked, 'updated' => $updated, 'errors' => $errors];
     }
@@ -1270,15 +1290,16 @@ class SmsService {
         return $ok;
     }
 
-    private static function recordDeliveryEvent(mysqli $conn, int $institutionId, int $queueId, string $eventType, string $eventId, ?string $safeCode = null): void {
+    private static function recordDeliveryEvent(mysqli $conn, int $institutionId, int $queueId, string $eventType, string $eventId, ?string $safeCode = null, ?string $safeDetail = null): void {
         $stmt = $conn->prepare(
             "INSERT IGNORE INTO sms_delivery_events
-             (institution_id, sms_queue_id, event_type, provider_event_id, safe_code, occurred_at)
-             VALUES (?, ?, ?, ?, NULLIF(?, ''), NOW())"
+             (institution_id, sms_queue_id, event_type, provider_event_id, safe_code, safe_detail, occurred_at)
+             VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), NOW())"
         );
         if (!$stmt) return;
         $safeCode = substr((string)$safeCode, 0, 64);
-        $stmt->bind_param('iisss', $institutionId, $queueId, $eventType, $eventId, $safeCode);
+        $safeDetail = mb_substr(trim((string)$safeDetail), 0, 255);
+        $stmt->bind_param('iissss', $institutionId, $queueId, $eventType, $eventId, $safeCode, $safeDetail);
         $stmt->execute();
         $stmt->close();
     }
@@ -1340,34 +1361,37 @@ class SmsService {
      * Cancel pending SMS messages (tenant-scoped)
      */
     public static function cancelPendingMessages(mysqli $conn, int $institution_id, ?int $queueId = null): array {
-        $ids = [];
+        $rows = [];
+        $eligible = "(status IN ('pending','retry') OR (status='blocked' AND safe_error_code='ADDON_ENTITLEMENT_UNAVAILABLE'))";
         if ($queueId !== null && $queueId > 0) {
-            $find = $conn->prepare("SELECT id FROM sms_queue WHERE id = ? AND institution_id = ? AND status IN ('pending','retry')");
+            $find = $conn->prepare("SELECT id,messaging_mode,segment_count,(DATE(created_at)=CURDATE()) AS reserved_today FROM sms_queue WHERE id = ? AND institution_id = ? AND {$eligible}");
             if ($find) {
                 $find->bind_param('ii', $queueId, $institution_id);
                 $find->execute();
-                $ids = array_map('intval', array_column($find->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+                $rows = $find->get_result()->fetch_all(MYSQLI_ASSOC);
                 $find->close();
             }
-            $stmt = $conn->prepare("UPDATE sms_queue SET status = 'canceled', canceled_at = NOW(), safe_error_code = 'CANCELED_BY_ADMIN', error_message = NULL WHERE id = ? AND institution_id = ? AND status IN ('pending','retry')");
+            $stmt = $conn->prepare("UPDATE sms_queue SET status = 'canceled', canceled_at = NOW(), safe_error_code = 'CANCELED_BY_ADMIN', error_message = NULL WHERE id = ? AND institution_id = ? AND {$eligible}");
             if (!$stmt) return ['success' => false, 'message' => 'Failed to prepare cancel statement'];
             $stmt->bind_param("ii", $queueId, $institution_id);
         } else {
-            $find = $conn->prepare("SELECT id FROM sms_queue WHERE institution_id = ? AND status IN ('pending','retry')");
+            $find = $conn->prepare("SELECT id,messaging_mode,segment_count,(DATE(created_at)=CURDATE()) AS reserved_today FROM sms_queue WHERE institution_id = ? AND {$eligible}");
             if ($find) {
                 $find->bind_param('i', $institution_id);
                 $find->execute();
-                $ids = array_map('intval', array_column($find->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+                $rows = $find->get_result()->fetch_all(MYSQLI_ASSOC);
                 $find->close();
             }
-            $stmt = $conn->prepare("UPDATE sms_queue SET status = 'canceled', canceled_at = NOW(), safe_error_code = 'CANCELED_BY_ADMIN', error_message = NULL WHERE institution_id = ? AND status IN ('pending','retry')");
+            $stmt = $conn->prepare("UPDATE sms_queue SET status = 'canceled', canceled_at = NOW(), safe_error_code = 'CANCELED_BY_ADMIN', error_message = NULL WHERE institution_id = ? AND {$eligible}");
             if (!$stmt) return ['success' => false, 'message' => 'Failed to prepare cancel statement'];
             $stmt->bind_param("i", $institution_id);
         }
         $stmt->execute();
         $canceled = $stmt->affected_rows;
         $stmt->close();
-        foreach ($ids as $id) {
+        if ($canceled === count($rows)) self::releaseCanceledReservations($conn, $institution_id, $rows);
+        foreach ($rows as $row) {
+            $id = (int)$row['id'];
             self::recordDeliveryEvent($conn, $institution_id, $id, 'canceled', 'admin-cancel-' . $id, 'CANCELED_BY_ADMIN');
         }
         return [
@@ -1392,9 +1416,11 @@ class SmsService {
         $types = 'is' . str_repeat('s', count($businessIds));
         $params = array_merge([$institutionId, $businessType], $businessIds);
         $find = $conn->prepare(
-            "SELECT id FROM sms_queue
+            "SELECT id,messaging_mode,segment_count,(DATE(created_at)=CURDATE()) AS reserved_today FROM sms_queue
              WHERE institution_id=? AND business_type=? AND business_id IN ({$placeholders})
-               AND status IN ('pending','retry')"
+               AND (status IN ('pending','retry')
+                    OR (status='blocked' AND safe_error_code='ADDON_ENTITLEMENT_UNAVAILABLE')
+                    OR (status='processing' AND delivery_started_at IS NULL))"
         );
         if (!$find) return ['success' => false, 'canceled' => 0];
         $find->bind_param($types, ...$params);
@@ -1402,15 +1428,19 @@ class SmsService {
             $find->close();
             return ['success' => false, 'canceled' => 0];
         }
-        $ids = array_map('intval', array_column($find->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+        $rows = $find->get_result()->fetch_all(MYSQLI_ASSOC);
         $find->close();
-        if (!$ids) return ['success' => true, 'canceled' => 0];
+        if (!$rows) return ['success' => true, 'canceled' => 0];
 
+        $ids = array_map('intval', array_column($rows, 'id'));
         $idList = implode(',', $ids);
         $safeReason = preg_match('/^[A-Z0-9_]{1,64}$/', $safeReason) ? $safeReason : 'BUSINESS_EVENT_REMOVED';
         $update = $conn->prepare(
             "UPDATE sms_queue SET status='canceled', canceled_at=NOW(), safe_error_code=?, error_message=NULL
-             WHERE institution_id=? AND id IN ({$idList}) AND status IN ('pending','retry')"
+             WHERE institution_id=? AND id IN ({$idList})
+               AND (status IN ('pending','retry')
+                    OR (status='blocked' AND safe_error_code='ADDON_ENTITLEMENT_UNAVAILABLE')
+                    OR (status='processing' AND delivery_started_at IS NULL))"
         );
         if (!$update) return ['success' => false, 'canceled' => 0];
         $update->bind_param('si', $safeReason, $institutionId);
@@ -1418,10 +1448,18 @@ class SmsService {
         $count = $update->affected_rows;
         $update->close();
         if (!$ok || $count !== count($ids)) return ['success' => false, 'canceled' => 0];
+        self::releaseCanceledReservations($conn, $institutionId, $rows);
         foreach ($ids as $id) {
             self::recordDeliveryEvent($conn, $institutionId, $id, 'canceled', 'business-cancel-' . $id, $safeReason);
         }
         return ['success' => true, 'canceled' => $count];
+    }
+
+    private static function releaseCanceledReservations(mysqli $conn, int $institutionId, array $rows): void {
+        foreach ($rows as $row) {
+            if (empty($row['reserved_today'])) continue;
+            MessagingQueueService::releaseDailyQuota($conn, $institutionId, (string)($row['messaging_mode'] ?? ''), max(1, (int)($row['segment_count'] ?? 1)));
+        }
     }
 
     public static function applyRetention(mysqli $conn, int $institution_id, int $retentionDays = 365): int {

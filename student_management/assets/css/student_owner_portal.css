@@ -988,6 +988,10 @@
     background: #fafcff;
 }
 
+.admission-intake-action-column:has(.admission-intake-actions-menu.show) {
+    z-index: 4;
+}
+
 .admission-intake-row-actions {
     display: flex;
     align-items: center;

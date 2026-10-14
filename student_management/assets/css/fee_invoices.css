@@ -443,6 +443,12 @@
     color: #1e293b;
 }
 
+.table-responsive-invoices tbody tr.invoice-empty-row td {
+    height: 220px;
+    vertical-align: middle;
+    border-bottom: 0 !important;
+}
+
 .table-responsive-invoices .table tbody tr:hover {
     background-color: #f8fafc;
 }
@@ -1802,6 +1808,7 @@
     .table-responsive-invoices tbody tr.invoice-empty-row td {
         display: block !important;
         width: 100% !important;
+        height: auto !important;
         text-align: center !important;
         border: none !important;
         padding: 0 !important;

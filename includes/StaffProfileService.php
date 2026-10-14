@@ -163,7 +163,7 @@ class StaffProfileService {
      */
     public static function updateProfile(mysqli $conn, int $user_id, int $institution_id, array $data, string $admin_email): array {
         $name     = trim($data['name'] ?? '');
-        $username = trim($data['username'] ?? '');
+        $username = strtolower(trim((string)($data['username'] ?? '')));
         $phone    = trim($data['phone'] ?? '');
         $bio      = trim($data['bio'] ?? '');
 
@@ -171,30 +171,45 @@ class StaffProfileService {
             return ['success' => false, 'message' => 'Full name cannot be empty.'];
         }
 
-        // Check username uniqueness if provided
-        if (!empty($username)) {
-            $ucheck = $conn->prepare("SELECT id FROM users WHERE username = ? AND id != ? AND institution_id = ?");
-            $ucheck->bind_param("sii", $username, $user_id, $institution_id);
-            $ucheck->execute();
-            $ucheck->store_result();
-            if ($ucheck->num_rows > 0) {
-                $ucheck->close();
-                return ['success' => false, 'message' => 'That username is already taken by another staff member.'];
-            }
-            $ucheck->close();
+        if (!preg_match('/^[a-z0-9._-]{3,50}$/', $username)) {
+            return ['success' => false, 'message' => 'Username must be 3-50 characters and use only letters, numbers, dots, underscores, or hyphens.'];
         }
 
+        // Keep the lookup tenant-scoped. The global database unique key remains the
+        // final authority for cross-tenant collisions and concurrent updates.
+        $ucheck = $conn->prepare("SELECT id FROM users WHERE username = ? AND id != ? AND institution_id = ?");
+        if (!$ucheck) {
+            return ['success' => false, 'message' => 'Failed to validate the username.'];
+        }
+        $ucheck->bind_param("sii", $username, $user_id, $institution_id);
+        $ucheck->execute();
+        $ucheck->store_result();
+        if ($ucheck->num_rows > 0) {
+            $ucheck->close();
+            return ['success' => false, 'message' => 'That username is already taken.'];
+        }
+        $ucheck->close();
+
         $stmt = $conn->prepare("UPDATE users SET name=?, username=?, phone=?, bio=? WHERE id=? AND institution_id=?");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Failed to update profile information.'];
+        }
         $stmt->bind_param("ssssii", $name, $username, $phone, $bio, $user_id, $institution_id);
         $success = $stmt->execute();
+        $errorCode = $stmt->errno;
         $stmt->close();
 
         if ($success) {
             $_SESSION['name'] = $name;
+            $_SESSION['username'] = $username;
             if (function_exists('logAdminAction')) {
                 logAdminAction($conn, $institution_id, $admin_email, "STAFF_PROFILE_UPDATE", "Updated their own profile information.");
             }
             return ['success' => true, 'message' => 'Profile information updated successfully!'];
+        }
+
+        if ($errorCode === 1062) {
+            return ['success' => false, 'message' => 'That username is already taken.'];
         }
 
         return ['success' => false, 'message' => 'Failed to update profile information.'];

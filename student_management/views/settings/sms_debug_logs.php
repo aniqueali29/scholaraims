@@ -73,7 +73,8 @@ $total_count = (int)($total_count ?? 0);
                             $rawMsg  = (string)($msg['message'] ?? '');
                             $msgTxt  = htmlspecialchars(mb_strimwidth($rawMsg, 0, 45, '...'), ENT_QUOTES, 'UTF-8');
                             $fullMsg = htmlspecialchars($rawMsg, ENT_QUOTES, 'UTF-8');
-                            $err     = htmlspecialchars((string)($msg['error_message'] ?? ''), ENT_QUOTES, 'UTF-8');
+                            $errRaw  = trim((string)($msg['error_message'] ?? '')) ?: trim((string)($msg['safe_error_code'] ?? ''));
+                            $err     = htmlspecialchars($errRaw, ENT_QUOTES, 'UTF-8');
                             $created = $msg['created_at']   ? date('d M Y, H:i', strtotime($msg['created_at']))   : '—';
                             $proc    = $msg['processed_at'] ? date('d M Y, H:i', strtotime($msg['processed_at'])) : '—';
                             $mid     = (int)$msg['id'];
@@ -88,10 +89,10 @@ $total_count = (int)($total_count ?? 0);
                                 <div class="ec-meta"><?= $phone ?><?php if ($src): ?> &middot; <?= $src ?><?php endif; ?></div>
                             </td>
                             <td class="ec-col-subject" data-label="Subject / Value">
-                                <button type="button" class="sms-msg-preview ec-detail-preview ec-subject-preview" data-full-message="<?= $fullMsg ?>" title="View full message">
+                                <button type="button" class="sms-msg-preview" data-full-message="<?= $fullMsg ?>" title="View full message">
                                     <?= $msgTxt ?>
                                 </button>
-                                <?php if ($status === 'failed' && $err): ?>
+                                <?php if (in_array($status, ['failed', 'retry', 'dead_letter', 'uncertain', 'blocked'], true) && $err): ?>
                                     <div class="sms-error-hint" title="<?= $err ?>">
                                         <i class="fas fa-circle-exclamation me-1"></i><?= $err ?>
                                     </div>

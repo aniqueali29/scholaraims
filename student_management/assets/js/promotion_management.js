@@ -31,6 +31,8 @@
         targetClass: document.getElementById('targetClass'),
         targetSection: document.getElementById('targetSection'),
         targetSectionHelp: document.getElementById('targetSectionHelp'),
+        completionDate: document.getElementById('completionDate'),
+        completionRemarks: document.getElementById('completionRemarks'),
         // Source inputs
         sourceSession: document.getElementById('sourceSession'),
         sourceStatus: document.getElementById('sourceStatus'),
@@ -352,6 +354,9 @@
         if (count === 0) {
             isValid = false;
             warningText = 'Please select at least one student from the table below.';
+        } else if (currentAction === 'graduate' && (!elements.completionDate || !elements.completionDate.value)) {
+            isValid = false;
+            warningText = 'Please enter the official completion date.';
         } else if (currentAction !== 'graduate') {
             if (!elements.targetSession || !elements.targetSession.value) {
                 isValid = false;
@@ -623,6 +628,8 @@
         formData.append('target_class', elements.targetClass ? elements.targetClass.value.trim() : '');
         formData.append('target_section', elements.targetSection ? elements.targetSection.value.trim() : '');
         formData.append('target_session', elements.targetSession ? elements.targetSession.value : '');
+        formData.append('completion_date', elements.completionDate ? elements.completionDate.value : '');
+        formData.append('completion_remarks', elements.completionRemarks ? elements.completionRemarks.value.trim() : '');
 
         Array.from(selectedStudentIds).forEach(id => {
             formData.append('student_ids[]', id);

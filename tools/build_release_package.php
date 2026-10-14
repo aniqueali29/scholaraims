@@ -77,6 +77,7 @@ $excludedPatterns = [
     '^storage\/registration_uploads',
     '^storage\/locks',
     '^storage\/exports(?:\/|$)',
+    '^storage\/student_deletion_archives(?:\/|$)',
     '^storage/backups/(?!\\.htaccess$|\\.gitkeep$)',
     '^storage\/backups\/.*\.slbackup$',
     '^storage\/backups\/.*\.zip$',
@@ -96,7 +97,7 @@ $excludedPatterns = [
     '^tests',
     '^node_modules',
     '^\.env\.e2e',
-    '^tools\/(?!cli_only\.php$|run_database_migrations\.php$|run_email_queue_worker\.php$|reconcile_uncertain_email\.php$|install_email_queue_scheduler\.ps1$|run_sms_queue_worker\.php$|install_sms_queue_scheduler\.ps1$|install_queue_workers\.sh$)',
+    '^tools\/(?!cli_only\.php$|run_database_migrations\.php$|run_email_queue_worker\.php$|reconcile_uncertain_email\.php$|install_email_queue_scheduler\.ps1$|run_sms_queue_worker\.php$|run_provisional_expiry_worker\.php$|install_sms_queue_scheduler\.ps1$|install_queue_workers\.sh$)',
 ];
 
 $files = new RecursiveIteratorIterator(

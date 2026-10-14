@@ -6,7 +6,7 @@ require_once __DIR__ . '/../includes/PreviewService.php';
 
 $passed = 0;
 $failed = 0;
-$ids = ['institutions' => [], 'sessions' => [], 'departments' => [], 'technologies' => [], 'students' => [], 'admissions' => []];
+$ids = ['institutions' => [], 'sessions' => [], 'departments' => [], 'technologies' => [], 'academic_classes' => [], 'students' => [], 'admissions' => []];
 
 function comparisonAssert(bool $condition, string $message): void {
     global $passed, $failed;
@@ -63,15 +63,25 @@ try {
     }
     $stmt->close();
 
-    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, department_id, roll_no, name, class_name, status) VALUES (?, ?, ?, ?, ?, ?, 'DEV_TEST Class', 'active')");
+    $stmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, 'DEV_TEST Class', 1, 1, 1)");
+    foreach (['MAIN', 'FOREIGN'] as $key) {
+        $institutionId = $ids['institutions'][$key];
+        $stmt->bind_param('i', $institutionId);
+        if (!$stmt->execute()) throw new RuntimeException($stmt->error);
+        $ids['academic_classes'][$key] = (int)$stmt->insert_id;
+    }
+    $stmt->close();
+
+    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, department_id, roll_no, name, class_name, academic_class_id, status) VALUES (?, ?, ?, ?, ?, ?, 'DEV_TEST Class', ?, 'active')");
     $createStudent = static function (string $key, string $tenant = 'MAIN') use ($studentStmt, &$ids, $suffix): int {
         $institutionId = $ids['institutions'][$tenant];
         $sessionId = $ids['sessions'][$tenant === 'MAIN' ? 'CURRENT' : 'FOREIGN_CURRENT'];
         $technologyId = $ids['technologies'][$tenant === 'MAIN' ? 'A' : 'FOREIGN'];
         $departmentId = $ids['departments'][$tenant];
+        $academicClassId = $ids['academic_classes'][$tenant];
         $roll = "DEV_TEST_{$key}_{$suffix}";
         $name = "DEV_TEST {$key} {$suffix}";
-        $studentStmt->bind_param('iiiiss', $institutionId, $sessionId, $technologyId, $departmentId, $roll, $name);
+        $studentStmt->bind_param('iiiissi', $institutionId, $sessionId, $technologyId, $departmentId, $roll, $name, $academicClassId);
         if (!$studentStmt->execute()) throw new RuntimeException($studentStmt->error);
         return $ids['students'][$key] = (int)$studentStmt->insert_id;
     };
@@ -444,7 +454,7 @@ try {
     $failed++;
     fwrite(STDERR, '[FAIL] Unexpected exception: ' . $e->getMessage() . PHP_EOL);
 } finally {
-    foreach (['admissions' => 'student_admissions', 'students' => 'students', 'technologies' => 'technologies', 'departments' => 'departments', 'sessions' => 'academic_sessions', 'institutions' => 'institutions'] as $key => $table) {
+    foreach (['admissions' => 'student_admissions', 'students' => 'students', 'academic_classes' => 'academic_classes', 'technologies' => 'technologies', 'departments' => 'departments', 'sessions' => 'academic_sessions', 'institutions' => 'institutions'] as $key => $table) {
         $values = array_values($ids[$key]);
         if ($values) $conn->query("DELETE FROM {$table} WHERE id IN (" . implode(',', array_map('intval', $values)) . ')');
     }

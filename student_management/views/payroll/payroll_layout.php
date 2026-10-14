@@ -195,7 +195,7 @@
                                     <tr>
                                         <td class="px-3 fw-bold text-dark">
                                              <?= htmlspecialchars($run['payroll_month'] . ' ' . $run['payroll_year']) ?>
-                                            <div class="small text-muted fw-normal">Run Date: <?= date('d M, Y', strtotime($run['run_date'])) ?></div>
+                                            <div class="small text-muted fw-normal">Run Date: <?= htmlspecialchars(formatDisplayDate($run['run_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></div>
                                         </td>
                                         <td class="px-3 fw-bold"><?= (int)$run['total_staff_count'] ?></td>
                                         <td class="px-3 fw-bold text-primary"><?= INST_CURRENCY_SYMBOL ?> <?= number_format($run['total_gross_amount'], 2) ?></td>

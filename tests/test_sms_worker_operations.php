@@ -16,6 +16,8 @@ $footer = file_get_contents($root . '/student_management/views/layout/app_footer
 $monitor = file_get_contents($root . '/student_management/assets/js/sms_debug.js');
 $messenger = file_get_contents($root . '/student_management/assets/js/app_messenger.js');
 $smsSettingsView = file_get_contents($root . '/student_management/views/settings/institution_profile/tab_sms.php');
+$smsMonitorKpi = file_get_contents($root . '/student_management/views/settings/sms_debug_kpi.php');
+$smsMonitorLogs = file_get_contents($root . '/student_management/views/settings/sms_debug_logs.php');
 $package = file_get_contents($root . '/tools/build_release_package.php');
 $smsService = file_get_contents($root . '/includes/SmsService.php');
 $mailService = file_get_contents($root . '/includes/Mail/MailService.php');
@@ -67,6 +69,15 @@ sms_worker_assert(
     'live messaging diagnostics are rate limited per tenant and operator'
 );
 sms_worker_assert($smsSettingsView !== false && str_contains($smsSettingsView, "'Worker', \$workerStatus"), 'GUI settings display real scheduler heartbeat health');
+sms_worker_assert($smsMonitorKpi !== false && str_contains($smsMonitorKpi, 'No healthy worker heartbeat'), 'SMS Monitor reports a stopped scheduler instead of claiming the dispatcher is processing');
+sms_worker_assert($smsMonitorLogs !== false && str_contains($smsMonitorLogs, "\$msg['safe_error_code']"), 'SMS Monitor exposes safe provider failure codes');
+sms_worker_assert(
+    $smsService !== false
+        && str_contains($smsService, "!empty(\$msg['provider_message_id']) && !empty(\$msg['accepted_at'])")
+        && str_contains($smsService, "'-retry-' . max(1, (int)(\$msg['attempts'] ?? 1))")
+        && str_contains($smsService, 'provider_message_id = ?'),
+    'manual retry after a final provider outcome uses a fresh SMS Gate dispatch ID'
+);
 sms_worker_assert(
     $package !== false
         && str_contains($package, 'run_sms_queue_worker')

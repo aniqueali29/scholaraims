@@ -82,7 +82,7 @@
                                 <?php if ($is_overdue): ?>
                                     <div class="timeline-end is-overdue">
                                         <i class="fas fa-hourglass-end opacity-75"></i>
-                                        <span>Due: <?php echo date('M d, Y', $due_time); ?></span>
+                                        <span>Due: <?php echo htmlspecialchars(formatDisplayDate($due_time), ENT_QUOTES, 'UTF-8'); ?></span>
                                     </div>
                                 <?php elseif ($is_due_today): ?>
                                     <div class="timeline-end is-today">
@@ -92,12 +92,12 @@
                                 <?php elseif ($is_soon): ?>
                                     <div class="timeline-end is-soon">
                                         <i class="fas fa-hourglass-half opacity-75"></i>
-                                        <span>Due: <?php echo date('M d, Y', $due_time); ?></span>
+                                        <span>Due: <?php echo htmlspecialchars(formatDisplayDate($due_time), ENT_QUOTES, 'UTF-8'); ?></span>
                                     </div>
                                 <?php else: ?>
                                     <div class="timeline-end is-normal">
                                         <i class="far fa-calendar-check opacity-75"></i>
-                                        <span>Due: <?php echo date('M d, Y', $due_time); ?></span>
+                                        <span>Due: <?php echo htmlspecialchars(formatDisplayDate($due_time), ENT_QUOTES, 'UTF-8'); ?></span>
                                     </div>
                                 <?php endif; ?>
                             </div>

@@ -470,9 +470,16 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                     <option value="None" <?= (($formData['concession_type'] ?? 'None') === 'None' ? 'selected' : '') ?>>None (Full Fee)</option>
                                     <option value="Half" <?= (($formData['concession_type'] ?? '') === 'Half' ? 'selected' : '') ?>>Half Freeship (50% off tuition)</option>
                                     <option value="Quarter" <?= (($formData['concession_type'] ?? '') === 'Quarter' ? 'selected' : '') ?>>Quarter Freeship (25% off tuition)</option>
-                                    <option value="Full" <?= (($formData['concession_type'] ?? '') === 'Full' ? 'selected' : '') ?>>Full Freeship (100% tuition waiver)</option>
+                                    <option value="Full" <?= (($formData['concession_type'] ?? '') === 'Full' ? 'selected' : '') ?>>Full Concession (75% tuition waiver)</option>
                                 </select>
                                 <div class="form-text small ps-2">Scholarship status from FoxPro/institutional records.</div>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small text-muted fw-bold mb-1" for="create_admission_remarks">
+                                    <i class="fas fa-note-sticky me-1 text-primary"></i>Remarks
+                                </label>
+                                <textarea class="form-control rounded-3" name="admission_remarks" id="create_admission_remarks" rows="3" maxlength="2000" placeholder="Fee promise, special policy, approval, or other admission notes"><?= htmlspecialchars($formData['admission_remarks'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                                <div class="form-text small ps-2">Saved with this admission record and shown in the student's admission history.</div>
                             </div>
                             <div class="col-12" id="techCapacityOverrideSection" style="display: none;">
                                 <div class="p-3 border border-warning rounded-4 bg-warning bg-opacity-10">
@@ -506,7 +513,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                             </div>
                                             <div>
                                                 <label class="form-label small text-dark fw-bold mb-0" style="font-size: 0.925rem;">Assigned Fee Packages</label>
-                                                <div class="text-muted" style="font-size: 0.775rem;">Use admission package plus one tuition package. Apply scholarship/concession from the concession field above.</div>
+                                                <div class="text-muted" style="font-size: 0.775rem;">Package values come from Fee Management. Only the amount due now is invoiced; future installments or promise balances are stored and issued gradually.</div>
                                             </div>
                                         </div>
                                         <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5" id="btnAddFeePlanRow">

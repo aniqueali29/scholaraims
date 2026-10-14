@@ -493,7 +493,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                 <div class="form-group-wrap">
                     <div class="form-label-row">
                         <label for="activation_token" class="mb-0">Activation Secret / PIN</label>
-                        <span class="text-muted" style="font-size:0.7rem;">(Optional / If provided)</span>
+                        <span class="form-required-badge">Required after issue/reset</span>
                     </div>
                     <div class="input-group-custom">
                         <i class="fas fa-shield-halved input-group-icon"></i>
@@ -502,7 +502,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                                id="activation_token"
                                class="form-control-custom code-input"
                                placeholder="e.g. ACT-XXXXXX"
-                               autocomplete="off"
+                               autocomplete="one-time-code"
                                spellcheck="false">
                     </div>
                 </div>

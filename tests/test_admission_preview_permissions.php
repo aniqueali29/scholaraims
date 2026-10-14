@@ -15,6 +15,7 @@ $preview = file_get_contents(__DIR__ . '/../student_management/preview.php');
 $intake = file_get_contents(__DIR__ . '/../student_management/admission_form_vouchers.php');
 $intakeStyles = file_get_contents(__DIR__ . '/../student_management/assets/css/student_owner_portal.css');
 $intakeScript = file_get_contents(__DIR__ . '/../student_management/assets/js/admission_form_vouchers.js');
+$provisionalController = file_get_contents(__DIR__ . '/../student_management/provisional_admission.php');
 $studentTable = file_get_contents(__DIR__ . '/../student_management/views/students/student_table.php');
 $provisionalLayout = file_get_contents(__DIR__ . '/../student_management/views/admissions/provisional_admission_layout.php');
 $provisionalScript = file_get_contents(__DIR__ . '/../student_management/assets/js/provisional_admission.js');
@@ -37,6 +38,12 @@ admission_preview_assert(
 admission_preview_assert(
     $intake !== false && str_contains($intake, "'source' => 'admission_form_vouchers'"),
     'Admission Intake export uses the permission-aligned preview source'
+);
+admission_preview_assert(
+    $provisionalController !== false
+    && str_contains($provisionalController, "checkPermission('admission_lifecycle')")
+    && !str_contains($provisionalController, "in_array(\$role, ['teacher', 'staff', 'hod', 'coordinator', 'student'], true)"),
+    'Provisional admission accepts any account granted the admission lifecycle permission'
 );
 admission_preview_assert(
     $intake !== false
@@ -97,7 +104,7 @@ admission_preview_assert(
     && str_contains($intake, '> View Challans')
     && str_contains($intake, '> Continue Admission')
     && str_contains($intake, '> View Admission')
-    && str_contains($intake, 'Print Original Form'),
+    && str_contains($intake, 'Print Current Voucher'),
     'Admission Intake preserves voucher width with one primary action and a compact secondary menu'
 );
 admission_preview_assert(

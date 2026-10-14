@@ -118,7 +118,7 @@ try {
     $testPlanName = "DEV_TEST_DEDUP_PLAN_{$suffix}";
 
     // 2. Insert a single test fee plan
-    $pStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, short_code, plan_type, total_amount, is_active) VALUES (?, ?, 'HF', 'custom', 50000.00, 1)");
+    $pStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, short_code, plan_type, total_amount, is_active) VALUES (?, ?, 'HF', 'scholarship', 50000.00, 1)");
     $pStmt->bind_param("is", $testInstId, $testPlanName);
     $pStmt->execute();
     $testPlanId = (int)$pStmt->insert_id;
@@ -131,17 +131,18 @@ try {
     $policy1Id = (int)$c1Stmt->insert_id;
     $c1Stmt->close();
 
-    // 4. Verify that DB-layer UNIQUE KEY uk_fee_concession_policy_plan rejects duplicate policy assignment
+    // 4. Multiple named policies may belong to the same package; policy identity
+    // remains independent while the package itself stays deduplicated.
     $c2Stmt = $conn->prepare("INSERT INTO fee_concession_policies (institution_id, fee_plan_id, name, discount_type, discount_value, reason, is_active) VALUES (?, ?, 'DEV_TEST Duplicate Policy', 'percent', 25.00, 'Conflict rule', 1)");
     $c2Stmt->bind_param("ii", $testInstId, $testPlanId);
-    $insertFailed = false;
+    $insertedSecondPolicy = false;
     try {
-        $insertFailed = !$c2Stmt->execute();
+        $insertedSecondPolicy = $c2Stmt->execute();
     } catch (mysqli_sql_exception $e) {
-        $insertFailed = true;
+        $insertedSecondPolicy = false;
     }
     $c2Stmt->close();
-    test_assert($insertFailed, "Database schema strictly enforces UNIQUE KEY (institution_id, fee_plan_id) on fee_concession_policies");
+    test_assert($insertedSecondPolicy, "Database permits multiple independently named concession policies on one package");
 
     // 5. Query through StudentService and assert 1:1 plan guarantee
     $service = new StudentService($conn, $testInstId);
@@ -154,6 +155,8 @@ try {
     $matchedPlans = array_values(array_filter($filterOptions['fee_plans'], fn($p) => (int)$p['id'] === $testPlanId));
 
     test_assert(count($matchedPlans) === 1, "Fee plan appears EXACTLY ONCE in dropdown options");
+    test_assert(($matchedPlans[0]['plan_type'] ?? '') === 'scholarship', "Active scholarship package remains eligible in the student catalogue");
+    test_assert(count($matchedPlans[0]['discount_policies'] ?? []) === 2, "Both selectable policies are attached to the single package option");
     test_assert(!isset($matchedPlans[0]['concession_id']), "Student fee plan dropdown does not expose archived concession metadata");
     test_assert($matchedPlans[0]['short_code'] === 'HF', "Short code on plan resolved correctly to 'HF'");
     test_assert(str_starts_with($matchedPlans[0]['formatted_label'], '[HF] - '), "Formatted label starts with '[HF] - '");

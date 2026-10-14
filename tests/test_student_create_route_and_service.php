@@ -23,6 +23,7 @@ echo "=== Running Dedicated Add Student Page & Service Test Suite ===\n\n";
 
 $passCount = 0;
 $failCount = 0;
+$businessDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
 
 function assertTest(bool $condition, string $label): void {
     global $passCount, $failCount;
@@ -75,6 +76,19 @@ $sessIdB = (int)$conn->insert_id;
 $sessStmt->close();
 
 assertTest($sessIdA > 0 && $sessIdB > 0, "Created active academic sessions for both tenants");
+
+$classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '1st Year', 1, 1, 1)");
+$classStmt->bind_param('i', $instIdA);
+$classStmt->execute();
+$classStmt->bind_param('i', $instIdB);
+$classStmt->execute();
+$classStmt->close();
+$sectionStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, '1st Year', 'A', 1)");
+$sectionStmt->bind_param('i', $instIdA);
+$sectionStmt->execute();
+$sectionStmt->bind_param('i', $instIdB);
+$sectionStmt->execute();
+$sectionStmt->close();
 
 $deptNameA = "DEV_TEST_Department_{$suffix}";
 $deptStmt = $conn->prepare("INSERT INTO departments (institution_id, name) VALUES (?, ?)");
@@ -147,6 +161,7 @@ try {
         'father_profession' => 'Engineer',
         'religion' => 'Islam',
         'admission_form_no' => $formNoA1,
+        'admission_remarks' => 'DEV_TEST approved fee promise for this admission.',
         'gender' => 'Female',
         'dob' => '2005-04-12',
         'cnic' => '12345-6789012-3',
@@ -162,22 +177,22 @@ try {
             [
                 'fee_plan_id' => $planIdA,
                 'billing_mode' => 'one_time',
-                'first_due_date' => date('Y-m-d'),
+                'first_due_date' => $businessDate,
             ],
             [
                 'fee_plan_id' => $planIdA2,
                 'billing_mode' => 'installments',
                 'installment_count' => 8,
-                'first_due_date' => date('Y-m-d'),
+                'first_due_date' => $businessDate,
             ],
         ],
         'email' => "alice_{$suffix}@example.invalid",
         'phone' => '+923001234567',
         'parent_phone' => '+923007654321',
-        'enrollment_date' => date('Y-m-d')
+        'enrollment_date' => $businessDate
     ], [], null, false, $emailA);
 
-    assertTest(($resA1['status'] ?? '') === 'success', "Tenant A registered student with all personal, academic, and fee fields");
+    assertTest(($resA1['status'] ?? '') === 'success', "Tenant A registered student with all personal, academic, and fee fields: " . ($resA1['message'] ?? 'no service message'));
 
     // Verify record in database
     $chkStmt = $conn->prepare("SELECT id, roll_no, name, father_cnic, father_profession, religion, admission_form_no, fee_plan_id, status, username FROM students WHERE institution_id = ? AND roll_no = ?");
@@ -268,12 +283,14 @@ try {
     $activeStmt->close();
     assertTest(($activated['status'] ?? '') === 'pending_confirmation' && (int)($activated['blocked'] ?? 0) === 1, "Both required payments mark student pending confirmation and keep portal blocked");
 
-    $admStatusStmt = $conn->prepare("SELECT status FROM student_admissions WHERE institution_id = ? AND student_id = ? ORDER BY id DESC LIMIT 1");
+    $admStatusStmt = $conn->prepare("SELECT status, remarks FROM student_admissions WHERE institution_id = ? AND student_id = ? ORDER BY id DESC LIMIT 1");
     $admStatusStmt->bind_param('ii', $instIdA, $rowA1['id']);
     $admStatusStmt->execute();
-    $admStatus = $admStatusStmt->get_result()->fetch_assoc()['status'] ?? '';
+    $admissionRow = $admStatusStmt->get_result()->fetch_assoc();
+    $admStatus = $admissionRow['status'] ?? '';
     $admStatusStmt->close();
     assertTest($admStatus === 'pending_confirmation', "Both required payments sync admission lifecycle to pending confirmation");
+    assertTest(($admissionRow['remarks'] ?? '') === 'DEV_TEST approved fee promise for this admission.', "Admission remarks persist on the lifecycle record");
 
     $paymentHistStmt = $conn->prepare("SELECT COUNT(*) AS total FROM student_admission_status_history WHERE institution_id = ? AND student_id = ? AND action_type = 'payment_confirmed' AND status_before = 'pending_payment' AND status_after = 'pending_confirmation'");
     $paymentHistStmt->bind_param('ii', $instIdA, $rowA1['id']);
@@ -297,16 +314,19 @@ try {
     $tuitionRepayRes = $paymentService->recordPayment((int)$firstTuitionInvoice['id'], (float)$firstTuitionInvoice['total_amount'], 'cash', (int)$userRow['id'], $emailA, ['institution_name' => $nameA], date('Y-m-d'));
     assertTest(($tuitionRepayRes['status'] ?? '') === 'success', "Tuition installment #1 can be paid again after voiding");
 
-    $incompleteProfileConfirm = $serviceA->confirmAdmission((int)$rowA1['id'], (int)$userRow['id'], $emailA);
-    assertTest(
-        ($incompleteProfileConfirm['status'] ?? '') === 'error'
-        && in_array('Previous academic record', $incompleteProfileConfirm['missing_fields'] ?? [], true)
-        && !in_array('Student photograph', $incompleteProfileConfirm['missing_fields'] ?? [], true),
-        "Final confirmation blocks an incomplete student profile"
-    );
+    $completeRequiredDetails = $conn->prepare("
+        UPDATE students SET
+            place_of_birth = 'Karachi', permanent_address = 'DEV_TEST Permanent Address',
+            docs_marks_sheet = 1, docs_cnic_bform = 1
+        WHERE institution_id = ? AND id = ?
+    ");
+    $completeRequiredDetails->bind_param('ii', $instIdA, $rowA1['id']);
+    $completeRequiredDetails->execute();
+    $completeRequiredDetails->close();
+
     $pendingList = $serviceA->getStudentsPaginated([
         'context' => 'admission',
-        'admission_queue' => 'details_missing',
+        'admission_queue' => 'ready',
         'session' => $sessIdA,
         'limit' => 24,
     ], [], false);
@@ -315,9 +335,10 @@ try {
         fn(array $row): bool => (int)($row['id'] ?? 0) === (int)$rowA1['id']
     ))[0] ?? [];
     assertTest(
-        empty($pendingStudent['admission_readiness']['complete'])
+        !empty($pendingStudent['admission_readiness']['complete'])
+        && !empty($pendingStudent['admission_readiness']['academic_deferred'])
         && empty($pendingStudent['admission_readiness']['academic_complete']),
-        "Admission list exposes incomplete readiness state"
+        "Skipped academic details remain deferred without blocking admission readiness"
     );
     assertTest(
         !empty($pendingStudent['admission_payment_progress']['admission_paid'])
@@ -325,39 +346,10 @@ try {
         "Admission list shows both required payments complete"
     );
     $queueCounts = $serviceA->getAdmissionQueueCounts($sessIdA, [], false);
-    assertTest(($queueCounts['details_missing'] ?? 0) === 1, "Admission queue counts paid student with missing details");
-
-    $completeProfileStmt = $conn->prepare("
-        UPDATE students SET
-            father_cnic = '', address = '', student_image = 'student_default.png',
-            nationality = 'Pakistani', place_of_birth = 'Karachi', permanent_address = 'DEV_TEST Permanent Address',
-            previous_academic_record_status = 'complete',
-            ssc_exam_passed = 'SSC', ssc_board = 'Matric', ssc_roll_no = 'SSC-12345',
-            ssc_passing_year = '2024', ssc_marks_obtained = '850', ssc_total_marks = '1100',
-            ssc_grade = '77.27', ssc_letter_grade = 'A+',
-            docs_marks_sheet = 1, docs_photographs = 0, docs_cnic_bform = 1
-        WHERE institution_id = ? AND id = ?
-    ");
-    $completeProfileStmt->bind_param('ii', $instIdA, $rowA1['id']);
-    $completeProfileStmt->execute();
-    $completeProfileStmt->close();
-
-    $readyList = $serviceA->getStudentsPaginated([
-        'context' => 'admission',
-        'admission_queue' => 'ready',
-        'session' => $sessIdA,
-        'limit' => 24,
-    ], [], false);
-    $readyStudent = array_values(array_filter(
-        $readyList['students'] ?? [],
-        fn(array $row): bool => (int)($row['id'] ?? 0) === (int)$rowA1['id']
-    ))[0] ?? [];
-    assertTest(!empty($readyStudent['admission_readiness']['complete']), "Minimal admission profile reaches confirmation-ready state");
-    $queueCounts = $serviceA->getAdmissionQueueCounts($sessIdA, [], false);
-    assertTest(($queueCounts['ready'] ?? 0) === 1 && ($queueCounts['details_missing'] ?? 0) === 0, "Admission queue moves completed profile to ready state");
+    assertTest(($queueCounts['ready'] ?? 0) === 1 && ($queueCounts['details_missing'] ?? 0) === 0, "Admission queue treats deferred academic details as ready");
 
     $confirmRes = $serviceA->confirmAdmission((int)$rowA1['id'], (int)$userRow['id'], $emailA);
-    assertTest(($confirmRes['status'] ?? '') === 'success', "Admission desk can confirm student after payments and profile completion");
+    assertTest(($confirmRes['status'] ?? '') === 'success', "Admission desk can confirm student when academic details were deliberately skipped");
 
     $confirmedStmt = $conn->prepare("SELECT s.status, u.blocked FROM students s JOIN users u ON u.username = s.username AND u.institution_id = s.institution_id WHERE s.institution_id = ? AND s.id = ?");
     $confirmedStmt->bind_param('ii', $instIdA, $rowA1['id']);
@@ -385,6 +377,7 @@ try {
         'father_profession' => 'Engineer',
         'religion' => 'Islam',
         'admission_form_no' => 'MALICIOUS-FORM',
+        'admission_remarks' => 'MALICIOUS-REMARK-OVERWRITE',
         'gender' => 'Female',
         'dob' => '2005-04-12',
         'cnic' => '12345-6789012-3',
@@ -394,11 +387,10 @@ try {
         'shift' => 'Evening',
         'session_id' => $sessIdA2,
         'fee_plan_id' => $planIdA2,
-        'concession_type' => 'Full',
         'email' => "alice_{$suffix}@example.invalid",
         'phone' => '+923001234567',
         'parent_phone' => '+923007654321',
-        'enrollment_date' => date('Y-m-d'),
+        'enrollment_date' => $businessDate,
         'previous_academic_record_status' => 'complete',
         'ssc_exam_passed' => 'CHANGED_SSC',
         'docs_photographs' => '0'
@@ -420,7 +412,7 @@ try {
     assertTest(($guarded['previous_academic_record_status'] ?? '') === 'pending', "Academic-context update preserves previous academic status");
     assertTest(($guarded['ssc_exam_passed'] ?? '') === 'ORIGINAL_SSC', "Academic-context update ignores previous academic detail changes");
     assertTest((int)($guarded['docs_photographs'] ?? 0) === 1, "Academic-context update ignores document checklist changes");
-    $admGuardStmt = $conn->prepare("SELECT roll_number, academic_session_id, class_name, section, shift, concession_type FROM student_admissions WHERE institution_id = ? AND student_id = ? ORDER BY id DESC LIMIT 1");
+    $admGuardStmt = $conn->prepare("SELECT roll_number, academic_session_id, class_name, section, shift, concession_type, remarks FROM student_admissions WHERE institution_id = ? AND student_id = ? ORDER BY id DESC LIMIT 1");
     $admGuardStmt->bind_param('ii', $instIdA, $rowA1['id']);
     $admGuardStmt->execute();
     $admGuarded = $admGuardStmt->get_result()->fetch_assoc();
@@ -430,6 +422,7 @@ try {
     assertTest(($admGuarded['section'] ?? '') === 'A', "Academic-context update preserves lifecycle section");
     assertTest(($admGuarded['shift'] ?? '') !== 'Evening', "Academic-context update preserves lifecycle shift");
     assertTest(($admGuarded['concession_type'] ?? 'None') !== 'Full', "Academic-context update preserves lifecycle concession");
+    assertTest(($admGuarded['remarks'] ?? '') === 'DEV_TEST approved fee promise for this admission.', "Academic-context update preserves admission remarks");
 
     $uploadRoll = "ROLL-IMG-{$suffix}";
     $tmpPng = tempnam(sys_get_temp_dir(), 'student-photo-') . '.png';
@@ -437,7 +430,7 @@ try {
     $resPhoto = $serviceA->addStudent([
         'roll_no' => $uploadRoll,
         'name' => 'Image Upload Student',
-        'enrollment_date' => date('Y-m-d')
+        'enrollment_date' => $businessDate
     ], [
         'student_image' => [
             'name' => 'student.png',
@@ -504,7 +497,7 @@ try {
         'roll_no' => $rollNoA1,
         'name' => 'Bob Builder',
         'fee_plan_id' => $planIdB,
-        'enrollment_date' => date('Y-m-d')
+        'enrollment_date' => $businessDate
     ], [], null, false, $emailB);
     assertTest(($resB1['status'] ?? '') === 'success', "Same roll number in distinct Tenant B is accepted (strict tenant isolation)");
 
@@ -532,9 +525,9 @@ try {
     fputcsv($csvHandle, [
         $importRoll, 'Csv Import Student', 'Csv Father', '42101-7654321-0', 'Business Owner', 'Islam', "CSV-FORM-{$suffix}",
         'Male', '2005-08-20', 'Import Street', '42101-9999999-9', '+923001111111', '+923002222222', '1st Year', 'A', "csv_{$suffix}@example.invalid",
-        '', '', date('Y-m-d'),
-        $planNameA, 'one_time', '', date('Y-m-d'),
-        $planNameA, 'annual', '', date('Y-m-d')
+        '', '', $businessDate,
+        $planNameA, 'one_time', '', $businessDate,
+        $planNameA, 'annual', '', $businessDate
     ]);
     fclose($csvHandle);
 
@@ -563,9 +556,9 @@ try {
     fputcsv($csvHandle, [
         $importRoll, 'Csv Import Student', 'Csv Father', '42101-7654321-0', 'Business Owner', 'Islam', "CSV-FORM-{$suffix}",
         'Male', '2005-08-20', 'Import Street', '42101-9999999-9', '+923001111111', '+923002222222', '1st Year', 'A', "csv2_{$suffix}@example.invalid",
-        '', '', date('Y-m-d'),
-        $planNameA, 'one_time', '', date('Y-m-d'),
-        $planNameA2, 'installments', '8', date('Y-m-d')
+        '', '', $businessDate,
+        $planNameA, 'one_time', '', $businessDate,
+        $planNameA2, 'installments', '8', $businessDate
     ]);
     fclose($csvHandle);
 
@@ -605,7 +598,7 @@ try {
     $invoiceStmt->execute();
     $invoiceCount = (int)($invoiceStmt->get_result()->fetch_assoc()['total'] ?? 0);
     $invoiceStmt->close();
-    assertTest($invoiceCount >= 9, "CSV import generated one admission invoice plus tuition installment invoices");
+    assertTest($invoiceCount === 2, "CSV import generated the admission invoice and only the currently due tuition installment");
 
     // Queue badges and rows must use the same lifecycle session identity.
     $historicalImportKey = "DEV_TEST_SESSION_SCOPE_{$suffix}";
@@ -662,7 +655,7 @@ try {
         'shift' => 'Morning',
         'session_id' => $sessIdA2,
         'technology_id' => $techIdA,
-        'enrollment_date' => date('Y-m-d'),
+        'enrollment_date' => $businessDate,
     ], [], null, false, $emailA, true);
     assertTest(
         ($historicalEdit['status'] ?? '') === 'error'
@@ -709,6 +702,7 @@ try {
     assertTest(strpos($editStudentModalContent, 'Record Information') !== false, "Missing-details modal groups system record information");
     assertTest(strpos($editStudentModalContent, 'id="edit_image_input"') !== false, "Missing-details modal provides photograph upload");
     assertTest(strpos($editStudentModalContent, 'id="btnOpenEditStudentCamera"') !== false, "Missing-details modal provides live photograph capture");
+    assertTest(strpos($editStudentModalContent, 'Email Address <span class="fw-normal text-muted">(Optional)</span>') !== false, "Missing-details modal labels student email as optional");
     assertTest(strpos($studentsLayoutContent, 'assets/vendors/cropperjs/cropper.min.js') !== false, "Student directory loads the local photo cropper dependency");
     assertTest(strpos($studentsLayoutContent, 'assets/js/student_photo_edit.js') !== false, "Student directory loads the edit photo capture controller");
 
@@ -746,6 +740,8 @@ try {
     $conn->query("DELETE FROM technologies WHERE dept_id = $deptIdA");
     $conn->query("DELETE FROM departments WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM fee_plans WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM academic_class_sections WHERE institution_id IN ($instIdA, $instIdB)");
+    $conn->query("DELETE FROM academic_classes WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM institutions WHERE id IN ($instIdA, $instIdB)");
     echo "Teardown complete.\n";

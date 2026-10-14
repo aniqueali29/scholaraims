@@ -704,5 +704,4 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 </script>
 <?php
-require_once('views/layout/footer.php');
 ob_end_flush();

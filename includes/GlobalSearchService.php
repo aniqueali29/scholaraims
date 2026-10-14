@@ -165,6 +165,7 @@ class GlobalSearchService {
     public static function getModules(): array {
         return [
             ['key' => 'students', 'title' => 'Student Management', 'url' => 'students.php', 'icon' => 'ti ti-users', 'tags' => 'admissions registration students list profiles', 'permissions' => ['students']],
+            ['key' => 'students', 'title' => 'Alumni Directory', 'url' => 'alumni.php', 'icon' => 'ti ti-certificate', 'tags' => 'alumni graduates graduation completed passed out direct entry readmission', 'permissions' => ['students']],
             ['key' => 'attendance', 'title' => 'Attendance Dashboard', 'url' => 'attendance.php', 'icon' => 'ti ti-calendar-time', 'tags' => 'mark attendance daily logs history reports records', 'permissions' => ['attendance']],
             ['key' => 'performance', 'title' => 'Performance Analytics', 'url' => 'performance.php', 'icon' => 'ti ti-chart-bar', 'tags' => 'reports grades metrics marks result exam', 'permissions' => ['performance']],
             ['key' => 'finance', 'title' => 'Fee Management', 'url' => 'fees.php', 'icon' => 'ti ti-cash', 'tags' => 'structures payments accounting finance bank scroll', 'permissions' => ['fee_management', 'finance']],

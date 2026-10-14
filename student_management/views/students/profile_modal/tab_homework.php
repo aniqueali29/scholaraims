@@ -14,7 +14,7 @@
                     <div class="p-2 bg-white border rounded hover-bg-light">
                         <div class="d-flex justify-content-between">
                             <span class="fw-bold text-dark small text-truncate"><?= htmlspecialchars($hw['title']); ?></span>
-                            <span class="badge bg-light text-dark border"><?= date('M d', strtotime($hw['due_date'])); ?></span>
+                            <span class="badge bg-light text-dark border"><?= htmlspecialchars(formatDisplayDate($hw['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></span>
                         </div>
                         <small class="text-secondary d-block text-truncate student-homework-subject"><?= htmlspecialchars($hw['subject_name'] ?? 'General'); ?></small>
                     </div>

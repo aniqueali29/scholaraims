@@ -62,7 +62,7 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end class-action-dropdown shadow-sm">
                                 <li><button type="button" class="dropdown-item js-btn-manage-sections" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-users"></i>Manage Student Sections</button></li>
-                                <li><button type="button" class="dropdown-item js-btn-add-section" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-plus"></i>Add Section</button></li>
+                                <li><button type="button" class="dropdown-item js-btn-add-section" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>" data-academic-year="<?php echo (int)($yearNo ?? 0); ?>"><i class="fas fa-plus"></i>Add Section</button></li>
                                 <li><button type="button" class="dropdown-item js-btn-rename-class" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-pencil-alt"></i>Rename Class</button></li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li><button type="button" class="dropdown-item text-danger js-btn-remove-class" data-class-name="<?php echo htmlspecialchars($c, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-trash-alt"></i>Remove Class</button></li>

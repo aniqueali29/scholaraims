@@ -8,15 +8,15 @@
  *   2. Admission Lifecycle (`student_admissions`)
  *   3. Admission Form Voucher (`admission_form_vouchers`)
  *   4. Fee Package Assignments (`student_fee_plan_assignments`)
- *   5. 1st Year Admission & Tuition Invoice (`fee_invoices`, `fee_invoice_items`)
- *   6. Payment Receipts with Voucher Number (`fee_payments`)
- *   7. Outstanding Package Balance Invoice (`fee_invoices`, `fee_invoice_items`)
- *   8. Concessions & Waivers (`concession_type`, `discount_amount`, `discount_reason`)
- *   9. Student Portal Authentication Account (`users`)
+ *   5. One 1st Year Fee Package Invoice (`fee_invoices`, `fee_invoice_items`)
+ *   6. FoxPro Payment Receipts with Voucher Number (`fee_payments`)
+ *   7. Concessions & Waivers (`concession_type`, `discount_amount`, `discount_reason`)
+ *   8. Student Portal Authentication Account (`users`)
  *
  * Usage:
  *   Dry-Run:   php tools/import_foxpro_2026_delta_students.php --dry-run
  *   Execution: php tools/import_foxpro_2026_delta_students.php --execute
+ *   Self-test: php tools/import_foxpro_2026_delta_students.php --self-test
  */
 
 require_once __DIR__ . '/cli_only.php';
@@ -28,6 +28,35 @@ $instId = 1;
 $sessionId = 3; // 2026-2027 Academic Session
 $isExecute = in_array('--execute', $argv, true);
 $dbfPath = 'C:\\Users\\hp\\Desktop\\jinnah\\addmition.dbf';
+
+/**
+ * A FoxPro receipt is a payment, not proof of an installment schedule.
+ */
+function buildDeltaFeeInvoice(float $payable, float $sourcePayment): array
+{
+    $payable = round(max(0.0, $payable), 2);
+    $paid = round(max(0.0, $sourcePayment), 2);
+    $total = max($payable, $paid);
+    $status = $paid <= 0.0 ? 'unpaid' : ($paid + 0.01 >= $total ? 'paid' : 'partial');
+
+    return [
+        'total' => $total,
+        'paid' => $paid,
+        'balance' => round(max(0.0, $total - $paid), 2),
+        'status' => $status,
+    ];
+}
+
+if (in_array('--self-test', $argv, true)) {
+    $partial = buildDeltaFeeInvoice(60000.00, 56000.00);
+    $paid = buildDeltaFeeInvoice(40000.00, 40000.00);
+    $unpaid = buildDeltaFeeInvoice(60000.00, 0.00);
+    assert($partial === ['total' => 60000.0, 'paid' => 56000.0, 'balance' => 4000.0, 'status' => 'partial']);
+    assert($paid['status'] === 'paid' && $paid['balance'] === 0.0);
+    assert($unpaid['status'] === 'unpaid' && $unpaid['balance'] === 60000.0);
+    echo "PASS: FoxPro receipts remain payments against one fee invoice.\n";
+    exit(0);
+}
 
 echo "====================================================================================================\n";
 echo "    ScholarAIMS — Precision 2026-2027 Delta Student & Finance Importer                              \n";
@@ -184,7 +213,8 @@ while (!feof($fp) && $totalRead < $header['record_count']) {
             }
         }
 
-        // Package and balance logic
+        // Package liability. A FoxPro receipt is applied to one invoice; it does
+        // not create an inferred installment or a second balance invoice.
         // Gross regular 1st year package: Rs. 60,000 (Admission Rs. 20,000 + Tuition Rs. 40,000)
         // With Half concession: 50% tuition waiver (Rs. 20,000 waiver). Net package = Rs. 40,000.
         // With Full concession: 100% tuition waiver (Rs. 40,000 waiver). Net package = Rs. 20,000.
@@ -193,22 +223,24 @@ while (!feof($fp) && $totalRead < $header['record_count']) {
             $waiver = 20000.00;
             $netPackage = 40000.00;
             $tuitionPlanId = 4; // Plan 4: Half Freeship
-            $inv1Total = $amt1 > 0 ? $amt1 : 22500.00;
             $inv1Discount = $waiver;
             $inv1DiscountReason = 'Half Freeship concession';
-            $inv1Paid = $isPaid ? $inv1Total : 0.00;
-            $inv2Total = max(0.00, $netPackage - $inv1Total);
+        } elseif ($concessionType === 'Full') {
+            $grossPackage = 60000.00;
+            $waiver = 40000.00;
+            $netPackage = 20000.00;
+            $tuitionPlanId = 3; // Plan 3: Full Freeship
+            $inv1Discount = $waiver;
+            $inv1DiscountReason = 'Full Freeship concession';
         } else {
             $grossPackage = 60000.00;
             $waiver = 0.00;
             $netPackage = 60000.00;
             $tuitionPlanId = 2; // Plan 2: Regular Annual Tuition
-            $inv1Total = $amt1 > 0 ? $amt1 : 25000.00;
             $inv1Discount = 0.00;
             $inv1DiscountReason = null;
-            $inv1Paid = $isPaid ? $inv1Total : 0.00;
-            $inv2Total = max(0.00, $netPackage - $inv1Total);
         }
+        $invoice = buildDeltaFeeInvoice($netPackage, $isPaid ? $amt1 : 0.00);
 
         $candidates[] = [
             'rec_idx'         => $totalRead,
@@ -229,18 +261,20 @@ while (!feof($fp) && $totalRead < $header['record_count']) {
             'technology_name' => $getV('tech'),
             'admission_date'  => $admDate,
             'concession_type' => $concessionType,
+            'remarks'         => mb_substr(mb_convert_encoding(str_replace("\0", '', trim($getV('rem'))), 'UTF-8', 'Windows-1252'), 0, 2000),
             'gross_package'   => $grossPackage,
             'concession_waiver'=> $waiver,
             'net_package'     => $netPackage,
             'tuition_plan_id' => $tuitionPlanId,
-            'inv1_amount'     => $inv1Total,
+            'inv1_amount'     => $invoice['total'],
             'inv1_discount'   => $inv1Discount,
             'inv1_discount_reason' => $inv1DiscountReason,
-            'inv1_paid'       => $inv1Paid,
+            'inv1_paid'       => $invoice['paid'],
             'inv1_is_paid'    => $isPaid,
+            'inv1_status'     => $invoice['status'],
             'inv1_vno'        => $vno1,
             'inv1_date'       => $payDate,
-            'inv2_balance'    => $inv2Total,
+            'outstanding'     => $invoice['balance'],
         ];
     }
 }
@@ -264,7 +298,7 @@ foreach ($candidates as $idx => $c) {
         $c['concession_type'],
         $c['inv1_amount'],
         $c['inv1_paid'],
-        $c['inv2_balance'],
+        $c['outstanding'],
         $c['inv1_vno'] ? "V-{$c['inv1_vno']}" : "Unpaid"
     );
 }
@@ -294,12 +328,12 @@ try {
             institution_id, session_id, technology_id, roll_no, old_roll_no, admission_form_no,
             name, father_name, father_cnic, cnic, phone, parent_phone, address, dob, religion,
             class_name, academic_class_id, department_id, section, admission_type, shift, status,
-            student_image, enrollment_date, fee_plan_id, username, plain_password, created_at, updated_at
+            student_image, enrollment_date, fee_plan_id, username, created_at, updated_at
         ) VALUES (
             ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?, ?, ?, ?, ?,
             '1st Year', 2, 2, 'A', 'regular', 'Morning', 'active',
-            'placeholder.png', ?, ?, ?, ?, NOW(), NOW()
+            'placeholder.png', ?, ?, ?, NOW(), NOW()
         )
     ");
     if (!$stmtStudent) throw new RuntimeException("Prepare stmtStudent failed: " . $conn->error);
@@ -426,11 +460,11 @@ try {
 
         // 1. Insert Student Record
         $stmtStudent->bind_param(
-            "iiisssssssssssssiss",
+            "iiisssssssssssssis",
             $instId, $sessionId, $c['technology_id'], $c['roll_no'], $c['old_roll_no'], $c['form_no'],
             $c['name'], $c['father_name'], $c['father_cnic'], $c['cnic'], $c['phone'], $c['parent_phone'],
             $c['address'], $c['dob'], $c['religion'], $c['admission_date'], $c['tuition_plan_id'],
-            $username, $tempPassword
+            $username
         );
         if (!$stmtStudent->execute()) {
             throw new RuntimeException("Student insert failed for {$c['roll_no']}: " . $stmtStudent->error);
@@ -439,7 +473,10 @@ try {
 
         // 2. Insert Student Admission Lifecycle
         $legKey = "ADM_{$c['rec_idx']}_{$c['old_roll_no']}";
-        $remarks = "Legacy FoxPro SNO: {$c['sno']}";
+        $remarks = trim((string)($c['remarks'] ?? ''));
+        if ($remarks === '') {
+            $remarks = "Imported from FoxPro record {$c['rec_idx']}.";
+        }
         $stmtAdm->bind_param(
             "iissiississ",
             $instId, $studentId, $c['roll_no'], $c['form_no'], $sessionId,
@@ -473,12 +510,10 @@ try {
             throw new RuntimeException("Form voucher insert failed for {$c['roll_no']}: " . $stmtFormVoucher->error);
         }
 
-        // 4. Assign Fee Packages (Admission Plan 1 = one_time, Tuition Plan = installments)
+        // 4. Assign Fee Packages. No installment schedule is inferred from a receipt.
         $modeOneTime = 'one_time';
-        $modeInst = 'installments';
         $plan1 = 1;
         $planTuition = $c['tuition_plan_id'];
-        $instCount2 = 2;
         $key1 = "{$instId}_{$studentId}_{$plan1}";
         $keyTuition = "{$instId}_{$studentId}_{$planTuition}";
         $nullCount = null;
@@ -486,21 +521,22 @@ try {
         $stmtPlanAssign->bind_param("iiiisis", $instId, $sessionId, $studentId, $plan1, $modeOneTime, $nullCount, $key1);
         $stmtPlanAssign->execute();
 
-        $stmtPlanAssign->bind_param("iiiisis", $instId, $sessionId, $studentId, $planTuition, $modeInst, $instCount2, $keyTuition);
+        $stmtPlanAssign->bind_param("iiiisis", $instId, $sessionId, $studentId, $planTuition, $modeOneTime, $nullCount, $keyTuition);
         $stmtPlanAssign->execute();
 
-        // 5. First Invoice (1st Year - Admission & Tuition)
-        $inv1Title = '1st Year - Admission & Tuition';
-        $inv1InstNo = 1;
-        $inv1InstCount = 2;
-        $inv1Status = $c['inv1_is_paid'] ? 'paid' : 'unpaid';
-        $inv1Consumer = $c['roll_no'] . '_1';
+        // 5. One package invoice; imported FoxPro receipts are payments against it.
+        $inv1Title = '1st Year - Fee Package';
+        $inv1InstNo = null;
+        $inv1InstCount = null;
+        $inv1Status = $c['inv1_status'];
+        $inv1Consumer = $c['roll_no'];
         $inv1Token = bin2hex(random_bytes(32));
+        $inv1DueDate = $c['outstanding'] > 0 ? '2026-11-15' : $c['inv1_date'];
 
         $stmtInv->bind_param(
             "iiiiiissddsdsss",
             $instId, $sessionId, $studentId, $planTuition, $inv1InstNo,
-            $inv1InstCount, $inv1Title, $c['inv1_date'], $c['inv1_amount'], $c['inv1_discount'],
+            $inv1InstCount, $inv1Title, $inv1DueDate, $c['inv1_amount'], $c['inv1_discount'],
             $c['inv1_discount_reason'], $c['inv1_paid'], $inv1Status, $inv1Consumer, $inv1Token
         );
         if (!$stmtInv->execute()) {
@@ -509,7 +545,7 @@ try {
         $inv1Id = (int)$conn->insert_id;
 
         // Invoice 1 Line Item
-        $itemHead = 'TUT-Y1-INS1';
+        $itemHead = 'FEE-Y1-PACKAGE';
         $stmtItem->bind_param(
             "iissddd",
             $instId, $inv1Id, $itemHead, $inv1Title,
@@ -531,37 +567,7 @@ try {
             }
         }
 
-        // 7. Second Invoice (Outstanding Package Balance / Remaining Installments)
-        if ($c['inv2_balance'] > 0) {
-            $inv2Title = '1st Year - Outstanding Package Balance';
-            $inv2InstNo = 2;
-            $inv2InstCount = 2;
-            $inv2Status = 'unpaid';
-            $inv2Consumer = $c['roll_no'] . '_2';
-            $inv2Token = bin2hex(random_bytes(32));
-            $zero = 0.00;
-            $nullReason = null;
-            $balDueDate = '2026-11-15';
-
-            $stmtInv->bind_param(
-                "iiiiiissddsdsss",
-                $instId, $sessionId, $studentId, $planTuition, $inv2InstNo,
-                $inv2InstCount, $inv2Title, $balDueDate, $c['inv2_balance'], $zero,
-                $nullReason, $zero, $inv2Status, $inv2Consumer, $inv2Token
-            );
-            $stmtInv->execute();
-            $inv2Id = (int)$conn->insert_id;
-
-            $itemHead2 = 'TUT-Y1-BAL';
-            $stmtItem->bind_param(
-                "iissddd",
-                $instId, $inv2Id, $itemHead2, $inv2Title,
-                $c['inv2_balance'], $zero, $zero
-            );
-            $stmtItem->execute();
-        }
-
-        // 8. Create Student Portal User Account
+        // 7. Create Student Portal User Account
         $stmtUser->bind_param(
             "isssissssii",
             $instId, $c['name'], $username, $hashedPassword,
@@ -578,8 +584,9 @@ try {
         echo "       Username:   {$username} | Password: {$tempPassword}\n";
         echo "       Form No:    {$c['form_no']} (Voucher: Paid Rs. 1,000)\n";
         echo "       Concession: {$c['concession_type']}" . ($c['inv1_discount'] > 0 ? " (Waiver: Rs. " . number_format($c['inv1_discount'], 2) . ")" : "") . "\n";
-        echo "       1st Inv:    Rs. " . number_format($c['inv1_amount'], 2) . " (" . ($c['inv1_is_paid'] ? "PAID V-{$c['inv1_vno']}" : "UNPAID") . ")\n";
-        echo "       Balance:    Rs. " . number_format($c['inv2_balance'], 2) . " (Installment 2)\n";
+        echo "       Invoice:    Rs. " . number_format($c['inv1_amount'], 2) . " ({$c['inv1_status']})\n";
+        echo "       Payment:    Rs. " . number_format($c['inv1_paid'], 2) . ($c['inv1_vno'] ? " (V-{$c['inv1_vno']})" : '') . "\n";
+        echo "       Outstanding: Rs. " . number_format($c['outstanding'], 2) . "\n";
         echo "--------------------------------------------------------------------------------\n";
     }
 

@@ -9,6 +9,8 @@ $failed  = (int)($counts['failed']  ?? 0);
 $accepted = (int)($counts['accepted'] ?? 0);
 $acceptedStale = !empty($queue_health['accepted_stale']);
 $deliveryAttention = !empty($queue_health['delivery_attention']);
+$workerActive = !empty($queue_health['worker_active']);
+$autoSend = !empty($settings['auto_send_sms']);
 $total   = (int)($total_count ?? ($pending + $sent + $failed));
 $batch   = (int)($settings['sms_batch_size'] ?? 50);
 ?>
@@ -62,14 +64,21 @@ $batch   = (int)($settings['sms_batch_size'] ?? 50);
 <!-- Real-time Processing Info Strip -->
 <div class="sms-info-strip">
     <div class="d-flex align-items-center gap-2">
-        <span class="sms-pulse-dot"></span>
-        <span>
-            Queue Dispatcher: Processing in batches of <strong><?= $batch ?></strong> messages per execution cycle.
-        </span>
+        <?php if (!$autoSend): ?>
+            <i class="fas fa-pause-circle text-warning"></i>
+            <span>Queue Dispatcher: Auto-send is paused.</span>
+        <?php elseif (!$workerActive): ?>
+            <i class="fas fa-triangle-exclamation text-danger"></i>
+            <span class="text-danger fw-semibold">Queue Dispatcher: No healthy worker heartbeat. Check the server scheduler.</span>
+        <?php else: ?>
+            <span class="sms-pulse-dot"></span>
+            <span>Queue Dispatcher: Healthy; processing up to <strong><?= $batch ?></strong> messages per cycle.</span>
+        <?php endif; ?>
     </div>
     <?php if ($pending > 0): ?>
         <div class="fw-semibold text-warning">
-            <i class="fas fa-spinner fa-spin me-1"></i> <?= number_format($pending) ?> message(s) awaiting carrier dispatch
+            <i class="fas fa-spinner fa-spin me-1"></i>
+            <?= number_format($pending) ?> message(s) <?= $workerActive && $autoSend ? 'awaiting carrier dispatch' : 'waiting for the queue worker' ?>
         </div>
     <?php elseif ($accepted > 0): ?>
         <div class="fw-semibold <?= $acceptedStale ? 'text-danger' : 'text-info' ?>">

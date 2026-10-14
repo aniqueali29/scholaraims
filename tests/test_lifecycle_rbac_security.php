@@ -1,4 +1,5 @@
 <?php
+date_default_timezone_set('Asia/Karachi');
 /**
  * Automated RBAC & Security Attack Test Suite for Admission Lifecycle
  * TARGET: `scholaraims_lifecycle_test` ONLY
@@ -222,7 +223,10 @@ $_REQUEST = array_merge($_GET, $_POST);
 $_SERVER['REQUEST_METHOD'] = $input['method'] ?? 'POST';
 $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
 $_SERVER['HTTP_USER_AGENT'] = 'PHPUnit-RBAC-Test';
-$_SERVER['PHP_SELF'] = '/student_management/student_lifecycle_ajax.php';
+// The isolated test database intentionally has no customer license. Mark the
+// harness as the public license-status entrypoint so the controller's own auth,
+// RBAC, CSRF, and tenant checks can be exercised without a license redirect.
+$_SERVER['PHP_SELF'] = '/student_management/license_status.php';
 
 register_shutdown_function(function() {
     $code = http_response_code();
@@ -271,7 +275,7 @@ assertSecurity("19. AJAX controller blocks unauthenticated access", $r19['http_c
 
 // Test 20: Student role blocked with HTTP 403
 $r20 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'student', 'perms_refresh_time' => time()],
+    ['user_id' => 1, 'institution_id' => $inst1, 'role' => 'student', 'perms_refresh_time' => time()],
     [],
     ['action' => 'get_admission_details', 'student_id' => $studentIdA],
     'GET'
@@ -280,7 +284,7 @@ assertSecurity("20. AJAX controller blocks student role entirely", $r20['http_co
 
 // Test 21: User without 'students' permission blocked with HTTP 403
 $r21 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'teacher', 'permissions' => ['attendance'], 'perms_refresh_time' => time()],
+    ['user_id' => 2, 'institution_id' => $inst1, 'role' => 'teacher', 'permissions' => ['attendance'], 'perms_refresh_time' => time()],
     [],
     ['action' => 'get_admission_details', 'student_id' => $studentIdA],
     'GET'
@@ -290,7 +294,7 @@ assertSecurity("21. AJAX controller blocks user without 'students' permission", 
 // Test 22: Forged or missing CSRF token on POST blocked with HTTP 403
 $validToken = bin2hex(random_bytes(32));
 $r22 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'admin', 'permissions' => ['students'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
+    ['user_id' => 1, 'institution_id' => $inst1, 'role' => 'admin', 'permissions' => ['students'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
     ['action' => 'freeze_admission', 'csrf_token' => 'forged_token_val', 'admission_id' => $admissionIdA],
     [],
     'POST'
@@ -299,7 +303,7 @@ assertSecurity("22. Forged CSRF token on POST blocked with 403", $r22['http_code
 
 // Test 23: Valid CSRF token passes verification and reaches controller action
 $r23 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'super_admin', 'permissions' => ['all'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
+    ['user_id' => 1, 'institution_id' => $inst1, 'role' => 'super_admin', 'permissions' => ['all'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
     ['action' => 'freeze_admission', 'csrf_token' => $validToken, 'admission_id' => $admissionIdA, 'reason' => 'Ajax test freeze'],
     [],
     'POST'
@@ -311,7 +315,7 @@ $lifecycleSvc->resumeAdmission($admissionIdA, ['reason' => 'Ajax test unfreeze']
 
 // Test 24: Finance RBAC guard: Teacher without finance permission blocked from issuing refund
 $r24 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'teacher', 'permissions' => ['students'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
+    ['user_id' => 2, 'institution_id' => $inst1, 'role' => 'teacher', 'permissions' => ['students'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
     ['action' => 'issue_refund', 'csrf_token' => $validToken, 'admission_id' => $admissionIdA, 'amount' => 50],
     [],
     'POST'
@@ -320,7 +324,7 @@ assertSecurity("24. Teacher without finance permission cannot issue refund", $r2
 
 // Test 25: Finance RBAC guard: Accountant role permitted to issue refund
 $r25 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'accountant', 'permissions' => ['students'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
+    ['user_id' => 3, 'institution_id' => $inst1, 'role' => 'accountant', 'permissions' => ['students'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
     ['action' => 'issue_refund', 'csrf_token' => $validToken, 'admission_id' => $admissionIdA, 'amount' => 50, 'reason' => 'Accountant refund test'],
     [],
     'POST'
@@ -329,7 +333,7 @@ assertSecurity("25. Accountant role can issue refunds", $r25['http_code'] === 20
 
 // Test 26: Finance RBAC guard: Staff with ONLY 'issue_refund' permission (NO 'students' permission) can issue refund
 $r26 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'staff', 'permissions' => ['issue_refund'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
+    ['user_id' => 4, 'institution_id' => $inst1, 'role' => 'staff', 'permissions' => ['issue_refund'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
     ['action' => 'issue_refund', 'csrf_token' => $validToken, 'admission_id' => $admissionIdA, 'amount' => 50, 'reason' => 'Staff with perm refund test'],
     [],
     'POST'
@@ -338,7 +342,7 @@ assertSecurity("26. Staff with ONLY 'issue_refund' permission (no 'students' per
 
 // Test 27: Granular RBAC boundary: Staff with ONLY 'issue_refund' cannot perform lifecycle actions (e.g. cancel)
 $r27 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'staff', 'permissions' => ['issue_refund'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
+    ['user_id' => 4, 'institution_id' => $inst1, 'role' => 'staff', 'permissions' => ['issue_refund'], 'perms_refresh_time' => time(), 'csrf_token' => $validToken],
     ['action' => 'cancel', 'csrf_token' => $validToken, 'admission_id' => $admissionIdA, 'reason' => 'Unauthorized cancellation attempt'],
     [],
     'POST'
@@ -347,7 +351,7 @@ assertSecurity("27. Staff with ONLY 'issue_refund' permission cannot perform lif
 
 // Test 28: Staff with ONLY 'issue_refund' permission CAN read admission details to verify refund eligibility
 $r28 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'staff', 'permissions' => ['issue_refund'], 'perms_refresh_time' => time()],
+    ['user_id' => 4, 'institution_id' => $inst1, 'role' => 'staff', 'permissions' => ['issue_refund'], 'perms_refresh_time' => time()],
     [],
     ['action' => 'get_admission_details', 'student_id' => $studentIdA, 'admission_id' => $admissionIdA],
     'GET'
@@ -356,7 +360,7 @@ assertSecurity("28. Staff with ONLY 'issue_refund' permission can fetch admissio
 
 // Test 29: User without refund or lifecycle permission CANNOT fetch admission details
 $r29 = dispatchLifecycleAjax(
-    ['user_id' => 99999, 'institution_id' => $inst1, 'role' => 'teacher', 'permissions' => [], 'perms_refresh_time' => time()],
+    ['user_id' => 2, 'institution_id' => $inst1, 'role' => 'teacher', 'permissions' => [], 'perms_refresh_time' => time()],
     [],
     ['action' => 'get_admission_details', 'student_id' => $studentIdA],
     'GET'

@@ -22,7 +22,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : ($instituti
     <div class="student">
         <div><strong><?= $e($statement['student_name']) ?></strong><br>Roll No: <?= $e($statement['roll_no'] ?: 'N/A') ?></div>
         <div>Class: <?= $e($statement['class_name'] ?: 'N/A') ?><br>Session: <?= $e($statement['session_name'] ?: 'N/A') ?></div>
-        <div>Printed: <?= $e(date('d M Y, h:i A')) ?></div>
+        <div>Printed: <?= $e(formatDisplayDateTime('now')) ?></div>
     </div>
     <table>
         <thead><tr><th>Voucher / Ref</th><th>Title</th><th>Due date</th><th class="num">Original</th><th class="num">Paid</th><th class="num">Open</th></tr></thead>
@@ -30,8 +30,8 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : ($instituti
         <?php foreach ($statement['invoices'] as $invoice): ?>
             <tr class="<?= !empty($invoice['is_new_settlement']) ? 'new' : '' ?>">
                 <td><?= $e($invoice['consumer_number'] ?: ('#' . $invoice['invoice_id'])) ?><?php if (!empty($invoice['is_new_settlement'])): ?><br><span class="badge">NEW SETTLEMENT</span><?php endif; ?></td>
-                <td><?= $e($invoice['title']) ?></td>
-                <td><?= $e(!empty($invoice['due_date']) ? date('d M Y', strtotime($invoice['due_date'])) : 'N/A') ?></td>
+                <td><?= $e(formatDisplayPeriodText($invoice['title'] ?? '')) ?></td>
+                <td><?= $e(formatDisplayDate($invoice['due_date'] ?? null, 'N/A')) ?></td>
                 <td class="num"><?= $e($currency) ?> <?= number_format((float)$invoice['total_amount'], 2) ?></td>
                 <td class="num"><?= $e($currency) ?> <?= number_format((float)$invoice['paid_amount'], 2) ?></td>
                 <td class="num"><?= $e($currency) ?> <?= number_format((float)$invoice['open_amount'], 2) ?></td>

@@ -30,25 +30,25 @@ $currentSessionId = historicalSessionId($conn, $institutionId, '2026-2027');
 historicalParityAssert($previousSessionId > 0 && $currentSessionId > 0, 'Reviewed academic sessions are available');
 
 $expected = [
-    'Artificial Intelligence|Morning' => [0, 26],
+    'Artificial Intelligence|Morning' => [0, 33],
     'Artificial Intelligence|Evening' => [0, 0],
-    'Bio Medical|Morning' => [0, 1],
+    'Bio Medical|Morning' => [0, 0],
     'Bio Medical|Evening' => [0, 0],
-    'C.I.T|Morning' => [64, 31],
+    'C.I.T|Morning' => [63, 37],
     'C.I.T|Evening' => [0, 0],
-    'Chemical|Morning' => [16, 5],
+    'Chemical|Morning' => [16, 7],
     'Chemical|Evening' => [0, 0],
-    'Civil|Morning' => [47, 19],
+    'Civil|Morning' => [47, 25],
     'Civil|Evening' => [4, 0],
-    'Electrical|Morning' => [120, 63],
+    'Electrical|Morning' => [120, 77],
     'Electrical|Evening' => [5, 0],
-    'Electronics|Morning' => [43, 25],
+    'Electronics|Morning' => [43, 27],
     'Electronics|Evening' => [2, 0],
-    'Mechanical|Morning' => [152, 64],
+    'Mechanical|Morning' => [152, 71],
     'Mechanical|Evening' => [13, 1],
-    'R.A.C.T|Morning' => [76, 28],
+    'R.A.C.T|Morning' => [76, 31],
     'R.A.C.T|Evening' => [6, 0],
-    'Software|Morning' => [161, 46],
+    'Software|Morning' => [161, 58],
     'Software|Evening' => [4, 0],
     'Telecom|Morning' => [0, 0],
     'Telecom|Evening' => [0, 0],
@@ -75,8 +75,8 @@ historicalParityAssert(count($actual) === 22, 'Production service returns all 22
 foreach ($expected as $key => $counts) {
     historicalParityAssert(($actual[$key] ?? null) === $counts, "{$key} matches the reviewed FoxPro values");
 }
-historicalParityAssert($report['totals']['previous_count'] === 713, 'Previous intake total matches the approved FoxPro total of 713');
-historicalParityAssert($report['totals']['current_count'] === 309, 'Current intake total matches the approved FoxPro snapshot total of 309');
+historicalParityAssert($report['totals']['previous_count'] === 712, 'Previous intake total matches the deduplicated reviewed total of 712');
+historicalParityAssert($report['totals']['current_count'] === 367, 'Current intake total matches the reviewed 2026-2027 total of 367');
 historicalParityAssert($report['metadata']['comparison_cutoff'] === '2026-06-30', 'Previous intake uses its completed session cutoff');
 $today = (new DateTimeImmutable('today', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
 historicalParityAssert($report['metadata']['current_cutoff'] === $today, 'Current intake reports today as the actual snapshot cutoff');
@@ -89,7 +89,7 @@ $csvDetails = array_values(array_filter($csv['rows'], static fn(array $row): boo
 $pdfDetails = array_values(array_filter($pdf['rows'], static fn(array $row): bool => $row['row_type'] === 'Detail'));
 $csvTotal = array_values(array_filter($csv['rows'], static fn(array $row): bool => $row['row_type'] === 'Overall total'));
 historicalParityAssert($csvDetails === $pdfDetails && count($csvDetails) === 22, 'CSV and printable previews preserve the exact service matrix');
-historicalParityAssert(count($csvTotal) === 1 && $csvTotal[0]['previous_count'] === 713 && $csvTotal[0]['current_count'] === 309, 'Export overall total matches the screen service result');
+historicalParityAssert(count($csvTotal) === 1 && $csvTotal[0]['previous_count'] === 712 && $csvTotal[0]['current_count'] === 367, 'Export overall total matches the screen service result');
 historicalParityAssert($csv['metrics'] === $report['totals'] && $pdf['metrics'] === $report['totals'], 'Screen, CSV, and printable metrics reconcile without recalculation');
 
 echo "\nHistorical admissions comparison parity: {$passed} passed, {$failed} failed.\n";

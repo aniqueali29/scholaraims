@@ -28,7 +28,7 @@ require_once __DIR__ . '/../layout/page_header.php';
         <span class="sa-page-meta-item">Class: <b class="text-dark"><?php echo htmlspecialchars($hw['class_name'] ?: 'All Classes'); ?></b><?php if (!empty($hw['section'])): ?> (Section <b class="text-dark"><?php echo htmlspecialchars($hw['section']); ?></b>)<?php endif; ?></span>
         <span class="sa-page-meta-item">Subject: <b class="text-dark"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></b></span>
         <span class="sa-page-meta-item">Marks: <b class="text-dark"><?php echo $hw['total_marks'] ?? '100'; ?></b></span>
-        <span class="sa-page-meta-item">Due Date: <b class="text-dark"><?php echo !empty($hw['due_date']) ? date('M d, Y', strtotime($hw['due_date'])) : 'No Due Date'; ?></b></span>
+        <span class="sa-page-meta-item">Due Date: <b class="text-dark"><?php echo htmlspecialchars(formatDisplayDate($hw['due_date'] ?? null, 'No Due Date'), ENT_QUOTES, 'UTF-8'); ?></b></span>
     <?php
     $reviewHeaderMeta = ob_get_clean();
     renderPageHeader([

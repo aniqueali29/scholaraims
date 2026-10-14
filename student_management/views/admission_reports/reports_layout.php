@@ -351,7 +351,7 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                             <td>
                                 <span class="badge rounded-pill <?php echo $reservationBadge; ?>"><?php echo $reservationLabel; ?></span>
                                 <?php if (!empty($alert['seat_reserved_until'])): ?>
-                                    <div class="small text-muted mt-1"><?php echo $e(date('d M Y h:i A', strtotime((string)$alert['seat_reserved_until']))); ?></div>
+                                    <div class="small text-muted mt-1"><?php echo $e(formatDisplayDateTime($alert['seat_reserved_until'] ?? null)); ?></div>
                                 <?php endif; ?>
                             </td>
                             <td class="text-end">
@@ -596,12 +596,12 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
                                         <div class="small text-success"><?php echo $e($currency); ?> <?php echo $fmtMoney($lead['paid_amount'] ?? 0); ?> paid</div>
                                     </td>
                                     <td class="text-end text-muted small">
-                                        <div>Issue: <?php echo $e(date('d M Y', strtotime((string)$lead['issue_date']))); ?></div>
+                                        <div>Issue: <?php echo $e(formatDisplayDate($lead['issue_date'] ?? null)); ?></div>
                                         <?php if (!empty($lead['due_date'])): ?>
-                                            <div>Due: <?php echo $e(date('d M Y', strtotime((string)$lead['due_date']))); ?></div>
+                                            <div>Due: <?php echo $e(formatDisplayDate($lead['due_date'] ?? null)); ?></div>
                                         <?php endif; ?>
                                         <?php if (!empty($lead['paid_at'])): ?>
-                                            <div>Paid: <?php echo $e(date('d M Y h:i A', strtotime((string)$lead['paid_at']))); ?></div>
+                                            <div>Paid: <?php echo $e(formatDisplayDateTime($lead['paid_at'] ?? null)); ?></div>
                                         <?php endif; ?>
                                     </td>
                                     <td class="text-end">

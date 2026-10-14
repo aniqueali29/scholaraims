@@ -172,7 +172,7 @@ return function(mysqli $conn): bool {
 
         $constraint = 'fk_' . substr($table, 0, 28) . '_academic_class';
         if (!$constraintExists($conn, $table, $constraint)
-            && !$conn->query("ALTER TABLE `{$table}` ADD CONSTRAINT `{$constraint}` FOREIGN KEY (institution_id, academic_class_id) REFERENCES academic_classes (institution_id, id) ON DELETE RESTRICT ON UPDATE CASCADE")) {
+            && !$conn->query("ALTER TABLE `{$table}` ADD CONSTRAINT `{$constraint}` FOREIGN KEY (institution_id, academic_class_id) REFERENCES academic_classes (institution_id, id) ON DELETE RESTRICT ON UPDATE RESTRICT")) {
             throw new RuntimeException("m166 could not constrain {$table} class identity: " . $conn->error);
         }
 

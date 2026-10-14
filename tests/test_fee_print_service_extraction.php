@@ -209,6 +209,11 @@ $allPattern = '{YEAR_2}/{STUDENT_ID}/{CONSUMER_NUMBER}/{SEQ_PAD6}';
 $allSerial = FeePrintService::formatChallanSerial($sampleRow, $allPattern);
 print_test_assert($allSerial === '26/456/CONS789/000042', "Pattern replaces YEAR_2, STUDENT_ID, CONSUMER_NUMBER, SEQ_PAD6 (got: $allSerial)");
 
+$existingVoucherRow = $sampleRow;
+$existingVoucherRow['challan_sequence_no'] = null;
+$existingSerial = FeePrintService::formatChallanSerial($existingVoucherRow, 'jpi-{SEQ}');
+print_test_assert($existingSerial === 'CONS789', "Configured future sequence does not rewrite an existing voucher number (got: $existingSerial)");
+
 // Fallback when challan_sequence_no is missing: uses invoice_id
 $rowNoSeq = ['invoice_id' => 77, 'issue_date' => '2026-05-01'];
 $fallbackSeq = FeePrintService::formatChallanSerial($rowNoSeq, 'SEQ:{SEQ}');

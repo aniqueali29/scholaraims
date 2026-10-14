@@ -29,7 +29,7 @@ $workflowQuery = static function (array $overrides = []) use ($workflowFilters):
 };
 $formatWorkflowDate = static function (?string $value): string {
     $timestamp = $value ? strtotime($value) : false;
-    return $timestamp ? date('d M Y, h:i A', $timestamp) : 'Not recorded';
+    return $timestamp ? formatDisplayDateTime($value, 'Not recorded') : 'Not recorded';
 };
 $holdLabels = ['active' => 'Active hold', 'expiring' => 'Expiring soon', 'expired' => 'Expired hold', 'none' => 'No hold'];
 $nextActions = [

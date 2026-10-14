@@ -335,7 +335,10 @@ try {
     $existingToken = StaffPasswordTokenService::issue($conn, $institutionId, $userId, StaffPasswordTokenService::PURPOSE_SETUP);
     admission_mail_assert($existingToken !== null, 'Could not create the existing secure setup token.');
     $firstRetry = $emailCenter->retryMatchingFailedLog($failedLogId);
-    admission_mail_assert(($firstRetry['delivery']['status'] ?? '') === 'skipped', 'Fresh secure retry did not report disabled delivery accurately.');
+    admission_mail_assert(
+        ($firstRetry['delivery']['status'] ?? '') === 'skipped',
+        'Fresh secure retry did not report disabled delivery accurately: ' . json_encode($firstRetry, JSON_UNESCAPED_SLASHES)
+    );
     admission_mail_assert(StaffPasswordTokenService::findValid($conn, $existingToken['token']) !== null, 'Failed secure retry invalidated the existing setup token.');
     $secureIntentKey = 'secure_intent_admission_confirmed';
     $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM email_queue WHERE institution_id = ? AND recipient = ? AND template_key = ?');

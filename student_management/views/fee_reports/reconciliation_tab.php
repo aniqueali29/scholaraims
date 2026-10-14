@@ -199,7 +199,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
                                 </td>
                                 <td data-label="Statement Date">
                                     <span class="font-size-13 fw-semibold text-dark">
-                                        <?= !empty($r['statement_date']) ? date('M d, Y', strtotime($r['statement_date'])) : '—' ?>
+                                        <?= htmlspecialchars(formatDisplayDate($r['statement_date'] ?? null), ENT_QUOTES, 'UTF-8') ?>
                                     </span>
                                 </td>
                                 <td data-label="Challan / Consumer #">
@@ -263,7 +263,7 @@ $isReconciled = (abs($recon['difference_amount']) < 0.01 && $recon['total_rows']
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-end pe-3 text-muted font-size-12" data-label="Recorded At">
-                                    <?= !empty($r['row_created_at']) ? date('M d, Y H:i', strtotime($r['row_created_at'])) : '—' ?>
+                                    <?= htmlspecialchars(formatDisplayDateTime($r['row_created_at'] ?? null), ENT_QUOTES, 'UTF-8') ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

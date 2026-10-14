@@ -277,7 +277,7 @@ try {
 
     $provisionalAdmissionContent = file_get_contents(__DIR__ . '/../student_management/provisional_admission.php');
     endpoint_guard_assert($provisionalAdmissionContent !== false && str_contains($provisionalAdmissionContent, "checkPermission('admission_lifecycle')"), 'Provisional admission route lacks the admission lifecycle permission gate.');
-    endpoint_guard_assert(str_contains($provisionalAdmissionContent, "['teacher', 'staff', 'hod', 'coordinator', 'student']"), 'Provisional admission route does not explicitly reject academic/restricted roles.');
+    endpoint_guard_assert(!str_contains($provisionalAdmissionContent, "in_array(\$role, ['teacher', 'staff', 'hod', 'coordinator', 'student'], true)"), 'Provisional admission route overrides explicitly granted lifecycle permissions with a base-role blacklist.');
     endpoint_guard_assert(str_contains($provisionalAdmissionContent, "hash_equals((string)(\$_SESSION['csrf_token'] ?? ''), \$token)"), 'Provisional admission state changes do not enforce CSRF.');
     endpoint_guard_assert(strpos($provisionalAdmissionContent, "if (\$_SERVER['REQUEST_METHOD'] === 'POST')") < strpos($provisionalAdmissionContent, "\$action = (string)(\$_POST['action'] ?? 'create_provisional')"), 'Provisional admission action dispatch is not behind the POST/CSRF guard.');
 

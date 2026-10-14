@@ -476,14 +476,15 @@ class ExamPolicyService {
             }
             $sql = "
                 SELECT i.student_id, COUNT(*) AS charge_count,
-                       COALESCE(SUM(GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount)), 0) AS outstanding,
-                       COALESCE(SUM(CASE WHEN i.due_date < CURDATE() AND GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) > 0.005 THEN 1 ELSE 0 END), 0) AS overdue_count,
-                       COALESCE(SUM(CASE WHEN GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) <= 0.005 THEN 1 ELSE 0 END), 0) AS paid_count
+                       COALESCE(SUM(CASE WHEN i.status = 'exempted' THEN 0 ELSE GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) END), 0) AS outstanding,
+                       COALESCE(SUM(CASE WHEN i.status <> 'exempted' AND i.due_date < CURDATE() AND GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) > 0.005 THEN 1 ELSE 0 END), 0) AS overdue_count,
+                       COALESCE(SUM(CASE WHEN i.status = 'exempted' OR GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) <= 0.005 THEN 1 ELSE 0 END), 0) AS paid_count
                 FROM fee_invoice_items fii
                 JOIN fee_invoices i ON i.id = fii.invoice_id AND i.institution_id = fii.institution_id
                 JOIN fee_plan_items fpi ON fpi.id = fii.fee_plan_item_id
                 JOIN fee_plans fp ON fp.id = fpi.plan_id AND fp.institution_id = i.institution_id
                 WHERE " . implode(' AND ', $where) . "
+                  AND i.status <> 'cancelled'
                 GROUP BY i.student_id";
         } else {
             $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $feeHeadLabel) . '%';
@@ -518,14 +519,17 @@ class ExamPolicyService {
                        COALESCE(SUM(CASE WHEN charges.balance <= 0.005 THEN 1 ELSE 0 END), 0) AS paid_count
                 FROM (
                     SELECT i.student_id, i.due_date,
-                           GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) AS balance
+                           CASE WHEN i.status = 'exempted' THEN 0 ELSE GREATEST(0, fii.amount - fii.discount_amount - fii.paid_amount) END AS balance
                     FROM fee_invoice_items fii
                     JOIN fee_invoices i ON i.id = fii.invoice_id AND i.institution_id = fii.institution_id
                     WHERE " . implode(' AND ', $itemWhere) . "
+                      AND i.status <> 'cancelled'
                     UNION ALL
-                    SELECT i.student_id, i.due_date, GREATEST(0, i.total_amount - i.paid_amount) AS balance
+                    SELECT i.student_id, i.due_date,
+                           CASE WHEN i.status = 'exempted' THEN 0 ELSE GREATEST(0, i.total_amount - i.paid_amount) END AS balance
                     FROM fee_invoices i
                     WHERE " . implode(' AND ', $legacyWhere) . "
+                      AND i.status <> 'cancelled'
                 ) charges
                 GROUP BY charges.student_id";
         }

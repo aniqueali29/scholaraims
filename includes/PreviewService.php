@@ -129,7 +129,8 @@ class PreviewService {
         $invoiceRowCount = 0;
         $formRowCount = 0;
         $studentIds = [];
-        foreach ($invoices as $inv) {
+        foreach ($invoices as $invoiceIndex => $inv) {
+            $invoices[$invoiceIndex]['title'] = formatDisplayPeriodText($inv['title'] ?? '');
             $totalAmount += floatval($inv['total_amount'] ?? 0);
             $totalPaid += floatval($inv['paid_amount'] ?? 0);
             $totalBalance += floatval($inv['balance_amount'] ?? 0);

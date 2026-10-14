@@ -14,6 +14,7 @@ if (!defined('CSP_NONCE') && !defined('MYSQLI_STORE_RESULT')) {
 }
 
 require_once __DIR__ . '/security.php';
+require_once __DIR__ . '/date_helpers.php';
 
 class FinanceOverviewService {
     private mysqli $conn;
@@ -631,7 +632,7 @@ class FinanceOverviewService {
             'start_date' => $startDate,
             'end_date'   => $endDate,
             'session_id' => $sessionId,
-            'label'      => date('M d, Y', strtotime($startDate)) . ' – ' . date('M d, Y', strtotime($endDate)),
+            'label'      => formatDisplayDate($startDate) . ' – ' . formatDisplayDate($endDate),
         ];
 
         $feeData = [
@@ -809,7 +810,7 @@ class FinanceOverviewService {
 
         for ($i = $monthCount - 1; $i >= 0; $i--) {
             $date = strtotime("-$i months");
-            $mLabel = date('M Y', $date);
+            $mLabel = formatDisplayMonth(date('Y-m-d', $date));
             $mKey = date('Y-m', $date);
             $months[] = $mLabel;
             $monthKeys[$mKey] = count($months) - 1;

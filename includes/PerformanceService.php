@@ -50,6 +50,7 @@ class PerformanceService {
                        sa.status AS admission_status,
                        sa.admission_date AS admission_enrollment_date,
                        sa.concession_type AS admission_concession_type,
+                       sa.remarks AS admission_remarks,
                        t.name AS technology_name,
                        t.dept_id AS technology_department_id,
                        d.name AS department_name,

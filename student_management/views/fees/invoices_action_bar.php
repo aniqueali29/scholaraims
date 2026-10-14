@@ -14,6 +14,11 @@ if (!defined('CSP_NONCE')) exit;
     <button class="action-btn print" data-fee-action="bulk-print">
         <i class="fas fa-print"></i> <span>Bulk Print</span>
     </button>
+    <?php if (!empty($can_adjust_invoices)): ?>
+    <button class="action-btn" data-fee-action="open-bulk-voucher-reissue">
+        <i class="fas fa-calendar-plus"></i> <span>Extend Vouchers</span>
+    </button>
+    <?php endif; ?>
     <?php if (!empty($can_collect_payments)): ?>
     <select class="form-select form-select-sm rounded-pill w-auto" id="bulkPaymentMethod" aria-label="Bulk payment method">
         <?php foreach (($paymentMethods ?? []) as $methodKey => $methodMeta): ?>

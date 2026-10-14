@@ -129,6 +129,13 @@ try {
     penalty_assert(!empty($inv1), 'Fee invoice record not found in fee_invoices table.');
     penalty_assert((float)$inv1['total_amount'] === 2500.00, 'Invoice total_amount mismatch.');
     penalty_assert($inv1['status'] === 'unpaid', 'Invoice status is not unpaid.');
+    $inv1Id = (int)$inv1['id'];
+    $itemStmt = $conn->prepare("SELECT amount, category_type FROM fee_invoice_items WHERE institution_id = ? AND invoice_id = ? LIMIT 1");
+    $itemStmt->bind_param('ii', $institutionId, $inv1Id);
+    $itemStmt->execute();
+    $inv1Item = $itemStmt->get_result()->fetch_assoc();
+    $itemStmt->close();
+    penalty_assert($inv1Item && (float)$inv1Item['amount'] === 2500.00, 'Centralized invoice line item was not created for the library penalty.');
 
     $stmt = $conn->prepare("SELECT fee_invoice_id FROM library_transactions WHERE id = ? AND institution_id = ?");
     $stmt->bind_param('ii', $tx1Id, $institutionId);

@@ -859,6 +859,31 @@ CREATE TABLE `fee_invoices` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Preserves every superseded bank-facing voucher identity while the financial invoice remains unchanged.
+CREATE TABLE `fee_voucher_reissues` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `invoice_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `old_consumer_number` varchar(50) DEFAULT NULL,
+  `new_consumer_number` varchar(50) NOT NULL,
+  `old_token` varchar(64) DEFAULT NULL,
+  `new_token` varchar(64) NOT NULL,
+  `old_due_date` date NOT NULL,
+  `new_due_date` date NOT NULL,
+  `reason` varchar(500) NOT NULL,
+  `reissued_by_user_id` int(11) DEFAULT NULL,
+  `reissued_by_email` varchar(255) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_fee_voucher_reissue_new_ref` (`institution_id`,`new_consumer_number`),
+  UNIQUE KEY `uq_fee_voucher_reissue_new_token` (`new_token`),
+  KEY `idx_fee_voucher_reissue_invoice` (`institution_id`,`invoice_id`,`created_at`),
+  KEY `idx_fee_voucher_reissue_student` (`institution_id`,`student_id`),
+  KEY `idx_fee_voucher_reissue_old_ref` (`institution_id`,`old_consumer_number`),
+  KEY `idx_fee_voucher_reissue_old_token` (`old_token`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- FoxPro installment snapshots are audit-only and do not alter live invoice/payment totals.
 CREATE TABLE `fee_legacy_year_balances` (
   `id` bigint(20) unsigned NOT NULL,
@@ -1109,7 +1134,7 @@ CREATE TABLE `global_attendance_settings` (
   `sms_batch_size` int(11) DEFAULT 10,
   `sms_batch_delay` int(11) DEFAULT 1500,
   `sms_require_consent` tinyint(1) NOT NULL DEFAULT 1,
-  `sms_daily_segment_limit` int(10) UNSIGNED NOT NULL DEFAULT 500,
+  `sms_daily_segment_limit` int(10) UNSIGNED NOT NULL DEFAULT 10000,
   `sms_max_segments_per_message` smallint(5) UNSIGNED NOT NULL DEFAULT 6,
   `sms_default_country_calling_code` varchar(5) NOT NULL DEFAULT '92',
   `sms_timezone` varchar(64) NOT NULL DEFAULT 'Asia/Karachi',
@@ -1125,6 +1150,15 @@ CREATE TABLE `global_attendance_settings` (
   `admission_collect_shift_transfer_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `provisional_admission_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `provisional_seat_hold_hours` int(10) unsigned NOT NULL DEFAULT 72,
+  `admission_form_voucher_due_date` date DEFAULT NULL,
+  `admission_package_due_date` date DEFAULT NULL,
+  `tuition_first_due_date` date DEFAULT NULL,
+  `shift_transfer_due_date` date DEFAULT NULL,
+  `technology_transfer_due_date` date DEFAULT NULL,
+  `one_off_invoice_due_date` date DEFAULT NULL,
+  `bulk_invoice_due_date` date DEFAULT NULL,
+  `small_payment_due_days` smallint(5) unsigned NOT NULL DEFAULT 4,
+  `invoice_due_days` smallint(5) unsigned NOT NULL DEFAULT 10,
   `billing_cycle_start_month` tinyint(3) unsigned NOT NULL DEFAULT 7,
   `billing_final_settlement_month` tinyint(3) unsigned NOT NULL DEFAULT 4,
   `billing_default_due_days` smallint(5) unsigned NOT NULL DEFAULT 15,
@@ -2099,6 +2133,7 @@ CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
   `amount` decimal(12,2) NOT NULL DEFAULT 1000.00,
   `paid_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `payment_method` varchar(50) DEFAULT NULL,
+  `payment_notes` varchar(500) DEFAULT NULL,
   `status` enum('unpaid','paid','cancelled') NOT NULL DEFAULT 'unpaid',
   `workflow_status` enum('form_issued','form_paid','waitlisted','provisional','converted','expired','cancelled') NOT NULL DEFAULT 'form_issued',
   `issue_date` date NOT NULL,
@@ -2126,6 +2161,28 @@ CREATE TABLE IF NOT EXISTS `admission_form_vouchers` (
   KEY `idx_afv_legacy_form_no` (`institution_id`,`legacy_form_no`),
   KEY `idx_afv_is_historical` (`institution_id`,`is_historical`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+CREATE TABLE `admission_form_voucher_reissues` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `voucher_id` int(10) unsigned NOT NULL,
+  `old_voucher_no` varchar(50) NOT NULL,
+  `new_voucher_no` varchar(50) NOT NULL,
+  `old_token` varchar(64) NOT NULL,
+  `new_token` varchar(64) NOT NULL,
+  `old_due_date` date NOT NULL,
+  `new_due_date` date NOT NULL,
+  `reason` varchar(500) NOT NULL,
+  `reissued_by_user_id` int(11) DEFAULT NULL,
+  `reissued_by_email` varchar(255) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_afv_reissue_new_no` (`institution_id`,`new_voucher_no`),
+  UNIQUE KEY `uq_afv_reissue_new_token` (`new_token`),
+  KEY `idx_afv_reissue_voucher` (`institution_id`,`voucher_id`,`created_at`),
+  KEY `idx_afv_reissue_old_no` (`institution_id`,`old_voucher_no`),
+  KEY `idx_afv_reissue_old_token` (`old_token`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -2894,7 +2951,6 @@ CREATE TABLE `students` (
   `status` enum('active','pending_payment','pending_confirmation','inactive','suspended','graduated') DEFAULT 'active',
   `suspension_reason` text DEFAULT NULL,
   `username` varchar(50) DEFAULT NULL,
-  `plain_password` varchar(255) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `parent_phone` varchar(20) DEFAULT NULL,
@@ -3152,10 +3208,9 @@ CREATE TABLE `timetables` (
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   CONSTRAINT `chk_timetables_session` CHECK (`session_id` > 0),
   CONSTRAINT `chk_timetables_technology` CHECK (`technology_id` IS NULL OR `technology_id` > 0),
-  CONSTRAINT `chk_timetables_staff` CHECK (`staff_id` IS NULL OR `staff_id` > 0),
   CONSTRAINT `chk_timetables_day` CHECK (`day_of_week` IN ('Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday')),
   CONSTRAINT `chk_timetables_time_range` CHECK (`end_time` > `start_time`),
-  CONSTRAINT `chk_timetables_break_shape` CHECK (`is_break` IN (0,1) AND ((`is_break` = 1 AND `subject_id` IS NULL AND `staff_id` IS NULL) OR (`is_break` = 0 AND `subject_id` IS NOT NULL)))
+  CONSTRAINT `chk_timetables_break_shape` CHECK (`is_break` IN (0,1) AND ((`is_break` = 1 AND `subject_id` IS NULL) OR (`is_break` = 0 AND `subject_id` IS NOT NULL)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -4972,6 +5027,11 @@ ALTER TABLE `fee_invoices`
   ADD CONSTRAINT `fee_invoices_ibfk_1` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fee_invoices_ibfk_2` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
 
+ALTER TABLE `fee_voucher_reissues`
+  ADD CONSTRAINT `fk_fee_voucher_reissue_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_fee_voucher_reissue_invoice` FOREIGN KEY (`invoice_id`) REFERENCES `fee_invoices` (`id`) ON DELETE RESTRICT,
+  ADD CONSTRAINT `fk_fee_voucher_reissue_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE RESTRICT;
+
 ALTER TABLE `fee_legacy_year_balances`
   ADD CONSTRAINT `fk_legacy_year_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
   ADD CONSTRAINT `fk_legacy_year_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE;
@@ -5154,6 +5214,10 @@ ALTER TABLE `admission_form_vouchers`
   ADD CONSTRAINT `fk_afv_technology` FOREIGN KEY (`technology_id`) REFERENCES `technologies` (`id`) ON DELETE SET NULL,
   ADD CONSTRAINT `fk_afv_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE SET NULL;
 
+ALTER TABLE `admission_form_voucher_reissues`
+  ADD CONSTRAINT `fk_afv_reissue_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_afv_reissue_voucher` FOREIGN KEY (`voucher_id`) REFERENCES `admission_form_vouchers` (`id`) ON DELETE RESTRICT;
+
 --
 -- Constraints for table `student_location_options`
 --
@@ -5242,7 +5306,7 @@ CREATE TABLE IF NOT EXISTS `student_admissions` (
   INDEX `idx_prev_adm` (`previous_admission_id`),
   CONSTRAINT `fk_sa_inst_student` FOREIGN KEY (`institution_id`, `student_id`) REFERENCES `students` (`institution_id`, `id`) ON DELETE RESTRICT,
   CONSTRAINT `fk_sa_session` FOREIGN KEY (`academic_session_id`) REFERENCES `academic_sessions` (`id`),
-  CONSTRAINT `fk_sa_academic_class` FOREIGN KEY (`institution_id`, `academic_class_id`) REFERENCES `academic_classes` (`institution_id`, `id`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_sa_academic_class` FOREIGN KEY (`institution_id`, `academic_class_id`) REFERENCES `academic_classes` (`institution_id`, `id`) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 ALTER TABLE `student_fee_plan_assignments`

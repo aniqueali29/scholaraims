@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/SecurityHelper.php';
+require_once __DIR__ . '/AddonLicenseService.php';
 
 /**
  * Central policy and persistence boundary for SMS and WhatsApp outbox entries.
@@ -148,7 +149,7 @@ class MessagingQueueService {
         }
 
         $segments = (int)$segmentInfo['segments'];
-        $dailyLimit = max(1, min(1000000, (int)($settings['sms_daily_segment_limit'] ?? 500)));
+        $dailyLimit = max(1, min(1000000, (int)($settings['sms_daily_segment_limit'] ?? 10000)));
         if (!self::reserveDailyQuota($conn, $institutionId, $mode, $segments, $dailyLimit)) {
             return self::failure('DAILY_QUOTA_EXCEEDED', 'The daily messaging segment limit has been reached.');
         }
@@ -531,6 +532,11 @@ class MessagingQueueService {
         $stmt->execute();
         $settings = $stmt->get_result()->fetch_assoc() ?: null;
         $stmt->close();
+        if ($settings !== null
+            && in_array((string)($settings['messaging_service'] ?? ''), ['smsgate_cloud', 'smsgate_local'], true)
+            && !AddonLicenseService::hasValidSmsProEntitlement($conn, $institutionId)) {
+            $settings['messaging_service'] = 'twilio';
+        }
         self::$settingsCache[$institutionId] = $settings;
         return $settings;
     }
@@ -572,7 +578,8 @@ class MessagingQueueService {
         return $ok;
     }
 
-    private static function releaseDailyQuota(mysqli $conn, int $institutionId, string $channel, int $segments): void {
+    public static function releaseDailyQuota(mysqli $conn, int $institutionId, string $channel, int $segments): void {
+        if ($institutionId <= 0 || !in_array($channel, ['sms', 'whatsapp'], true) || $segments <= 0) return;
         $stmt = $conn->prepare(
             "UPDATE messaging_daily_usage SET segments_used = GREATEST(0, segments_used - ?)
              WHERE institution_id = ? AND usage_date = CURDATE() AND channel = ?"

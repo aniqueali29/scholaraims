@@ -47,7 +47,7 @@
                              <tr>
                                 <td class="fw-bold text-dark">
                                     <div class="text-truncate homework-title"><?php echo htmlspecialchars($hw['title']); ?></div>
-                                    <div class="text-muted small fw-normal homework-due">Due: <?php echo date('M d', $due_time); ?></div>
+                                    <div class="text-muted small fw-normal homework-due">Due: <?php echo htmlspecialchars(formatDisplayDate($due_time), ENT_QUOTES, 'UTF-8'); ?></div>
                                 </td>
                                 <td>
                                     <div class="text-dark fw-bold homework-subject"><?php echo htmlspecialchars($hw['subject_name'] ?? 'General'); ?></div>

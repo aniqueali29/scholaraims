@@ -80,7 +80,9 @@
                                         <span class="preview-status-pill status-<?= htmlspecialchars($stClass, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars(strtoupper($st), ENT_QUOTES, 'UTF-8') ?></span>
                                     </td>
                                 <?php elseif ($type === 'date'): ?>
-                                    <td><?= !empty($val) ? htmlspecialchars(date('M d, Y', strtotime($val)), ENT_QUOTES, 'UTF-8') : 'N/A' ?></td>
+                                    <td><?= htmlspecialchars(formatDisplayDate($val, 'N/A'), ENT_QUOTES, 'UTF-8') ?></td>
+                                <?php elseif ($type === 'datetime'): ?>
+                                    <td><?= htmlspecialchars(formatDisplayDateTime($val, 'N/A'), ENT_QUOTES, 'UTF-8') ?></td>
                                 <?php else: ?>
                                     <td><?= htmlspecialchars((string)$val, ENT_QUOTES, 'UTF-8') ?></td>
                                 <?php endif; ?>

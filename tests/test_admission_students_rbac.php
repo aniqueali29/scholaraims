@@ -18,9 +18,9 @@ $checks = [
     'Credential capability uses dedicated permission' => str_contains($controller, "checkPermission('student_credentials')"),
     'Performance capability uses dedicated permission' => str_contains($controller, "checkPermission('performance')"),
     'ID card export requires module and dedicated permission' => str_contains($controller, "isModuleEnabled('id_cards', " . '$institution' . ") && checkPermission('id_card_builder')"),
-    'Physical deletion is administrator-only' => str_contains($controller, '$can_delete_students = $is_student_admin'),
-    'Single delete is guarded server-side' => (bool)preg_match('/\$can_delete_students\s*\?\s*\$studentService->deleteStudent/', $controller),
-    'Bulk delete is guarded server-side' => (bool)preg_match('/\$can_delete_students\s*\?\s*\$studentService->bulkDelete/', $controller),
+    'Permanent deletion uses a dedicated permission' => str_contains($controller, "checkPermission('student_permanent_delete')"),
+    'Legacy single deletion is retired' => str_contains($controller, 'Direct deletion is disabled') && !str_contains($controller, '$studentService->deleteStudent('),
+    'Legacy bulk deletion is retired' => str_contains($controller, 'Bulk deletion is disabled') && !str_contains($controller, '$studentService->bulkDelete('),
     'Bulk status update is guarded server-side' => (bool)preg_match('/\$can_change_student_status\s*\?\s*\$studentService->bulkStatusUpdate/', $controller),
     'Credential export is guarded server-side' => (bool)preg_match('/\$can_manage_student_credentials\s*\?\s*\$studentService->bulkResetExport/', $controller),
     'Password reset is guarded server-side' => (bool)preg_match('/\$can_manage_student_credentials\s*\?\s*\$studentService->changePassword/', $controller),
@@ -28,10 +28,13 @@ $checks = [
     'Performance save is guarded server-side' => (bool)preg_match('/\$can_manage_student_performance\s*\?\s*\$studentService->saveBulkPerformanceConfigurable/', $controller),
     'Password menu is capability-gated' => str_contains($table, 'if (!empty($can_manage_student_credentials))'),
     'Suspend menu is capability-gated' => str_contains($table, 'if (!empty($can_change_student_status))'),
+    'Permanent removal menu is capability-gated' => str_contains($table, 'if (!empty($can_permanently_delete_students))')
+        && str_contains($table, 'js-btn-permanent-delete'),
     'ID card menu is capability-gated' => str_contains($table, 'if (!empty($can_export_student_id_card))')
         && str_contains($table, 'js-btn-export-id-card'),
     'Sensitive modals are capability-gated' => str_contains($modals, 'if (!empty($can_manage_student_credentials))')
-        && str_contains($modals, 'if (!empty($can_change_student_status))'),
+        && str_contains($modals, 'if (!empty($can_change_student_status))')
+        && str_contains($modals, 'if (!empty($can_permanently_delete_students))'),
     'Bulk controls are capability-gated' => str_contains($toolbar, 'if (!empty($can_change_student_status)')
         && str_contains($toolbar, 'if (!empty($can_delete_students))'),
 ];

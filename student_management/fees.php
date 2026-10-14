@@ -42,6 +42,7 @@ $businessDate = (new DateTimeImmutable('now', $inst_tz))->format('Y-m-d');
 
 // Global Attendance / Finance Settings
 $sms_settings = $feeService->getFinanceSettings();
+$due_date_defaults = $feeService->getDueDateDefaults($inst_tz);
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 if (isset($_GET['tab']) && $_GET['tab'] === 'settings') {
@@ -136,7 +137,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         'void_payment' => ['fee_payment_reverse'],
         'find_invoice_by_ref' => ['fee_invoice_view', 'fee_invoices'],
         'collect_admission_form_voucher' => ['fee_payment_collect', 'admission_collect_fees'],
-        'create_admission_form_voucher' => ['fee_invoice_issue', 'issue_admission_form_voucher'],
         'search_students' => ['fee_invoice_view', 'fee_invoices'],
         'get_student_ledger' => ['fee_invoice_view', 'fee_invoices'],
         'get_bulk_student_count' => ['fee_invoice_issue'],
@@ -159,6 +159,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         'resend_invoice_sms' => ['fee_invoice_notify'],
         'apply_discount' => ['fee_invoice_discount'],
         'split_invoice' => ['fee_invoice_adjust'],
+        'reissue_invoice_voucher' => ['fee_invoice_adjust'],
+        'bulk_reissue_invoice_vouchers' => ['fee_invoice_adjust'],
         'reschedule_package_invoices' => ['fee_invoice_adjust'],
         'update_future_fee_arrangement' => ['fee_invoice_adjust'],
         'get_fee_arrangement_history' => ['fee_invoice_adjust'],
@@ -194,6 +196,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         echo json_encode(['status' => 'error', 'message' => 'Final settlement requires both invoice issue and schedule-adjustment permission.']);
         exit;
     }
+    $notifyRequested = !empty($_POST['notify_email']) || !empty($_POST['notify_phone']);
+    if ($notifyRequested
+        && in_array($action, ['issue_scheduled_billing_run', 'issue_package_balance_run', 'bulk_generate'], true)
+        && !checkPermission('fee_invoice_notify')) {
+        header('Content-Type: application/json');
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'You do not have permission to send invoice notifications.']);
+        exit;
+    }
 
 
     // Rate Limiting on search & lookup
@@ -206,7 +217,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     }
 
-    $bulkMutationActions = ['issue_scheduled_billing_run', 'assign_promise_dates', 'issue_package_balance_run', 'bulk_generate', 'bulk_delete_invoices', 'bulk_mark_paid'];
+    $bulkMutationActions = ['issue_scheduled_billing_run', 'assign_promise_dates', 'issue_package_balance_run', 'bulk_generate', 'bulk_delete_invoices', 'bulk_mark_paid', 'bulk_reissue_invoice_vouchers'];
     if (in_array($action, $bulkMutationActions, true)) {
         $bulkIdentifier = hash('sha256', $institution_id . '|' . $userId . '|' . ($_SERVER['REMOTE_ADDR'] ?? ''));
         $limitCheck = $rateLimiter->check($bulkIdentifier, 'fees_' . $action, 10, 60);
@@ -358,7 +369,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $assignmentId,
                     trim((string)($_POST['package_amount_mode'] ?? 'scheduled')),
                     floatval($_POST['package_fixed_amount'] ?? 0),
-                    trim((string)($_POST['due_date'] ?? $businessDate)),
+                    trim((string)($_POST['due_date'] ?? $due_date_defaults['tuition_first_due_date'])),
                     $userId,
                     $userEmail,
                     $institution,
@@ -376,7 +387,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 intval($_POST['student_id'] ?? 0),
                 trim($_POST['title'] ?? ''),
                 floatval($_POST['amount'] ?? 0),
-                $_POST['due_date'] ?? $businessDate,
+                $_POST['due_date'] ?? $due_date_defaults['one_off_invoice_due_date'],
                 $feePlanId,
                 $userId,
                 $userEmail,
@@ -401,7 +412,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $_POST['method'] ?? 'cash',
                 $userId,
                 $userEmail,
-                $institution
+                $institution,
+                null,
+                $_POST['payment_notes'] ?? null
             );
             break;
 
@@ -438,10 +451,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
         case 'collect_admission_form_voucher':
             $response = $admissionFormVoucherService->collectByRef(trim($_POST['ref'] ?? ''), $userEmail, (string)($_POST['method'] ?? 'cash'));
-            break;
-
-        case 'create_admission_form_voucher':
-            $response = $admissionFormVoucherService->create($_POST, $userEmail);
             break;
 
         case 'search_students':
@@ -483,7 +492,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $tech_id = !empty($dt_parts[1]) ? intval($dt_parts[1]) : null;
             $structureId = !empty($_POST['structure_id']) ? (int)$_POST['structure_id'] : null;
             $targetClass = trim((string)($_POST['target_class'] ?? 'All'));
-            $dueDate = trim((string)($_POST['due_date'] ?? ''));
+            $dueDate = trim((string)($_POST['due_date'] ?? $due_date_defaults['bulk_invoice_due_date']));
             if ($action === 'preview_bulk_one_off_run') {
                 $response = $feeService->getBulkOneOffRunPreview($structureId, $targetClass, $dept_id, $tech_id, $dueDate);
                 break;
@@ -495,7 +504,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $tech_id,
                 $dueDate,
                 trim((string)($_POST['preview_key'] ?? '')),
-                (string)($institution['institution_name'] ?? $institution['name'] ?? 'Institution')
+                (string)($institution['institution_name'] ?? $institution['name'] ?? 'Institution'),
+                isset($_POST['selected_student_ids']) && is_array($_POST['selected_student_ids']) ? $_POST['selected_student_ids'] : []
             );
             if (($csv['status'] ?? '') !== 'success') {
                 $response = $csv;
@@ -526,7 +536,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     $runType,
                     $studentId,
                     trim((string)($_POST['preview_key'] ?? '')),
-                    (string)($institution['institution_name'] ?? $institution['name'] ?? 'Institution')
+                    (string)($institution['institution_name'] ?? $institution['name'] ?? 'Institution'),
+                    isset($_POST['selected_assignment_ids']) && is_array($_POST['selected_assignment_ids']) ? $_POST['selected_assignment_ids'] : []
                 );
                 if (($csv['status'] ?? '') !== 'success') {
                     $response = $csv;
@@ -552,7 +563,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                     !empty($_POST['notify_phone']),
                     trim((string)($_POST['preview_key'] ?? '')),
                     $runType,
-                    $studentId
+                    $studentId,
+                    isset($_POST['selected_assignment_ids']) && is_array($_POST['selected_assignment_ids']) ? $_POST['selected_assignment_ids'] : []
                 )
                 : $feeService->getScheduledBillingRunPreview($billingMonth, $targetClass, $dept_id, $tech_id, $runType, $studentId);
             break;
@@ -611,7 +623,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $targetClass = trim((string)($_POST['target_class'] ?? 'All'));
             $dueDate = trim((string)($_POST['due_date'] ?? ''));
             $response = $action === 'issue_package_balance_run'
-                ? $feeService->issuePackageBalanceRun($amountMode, $fixedAmount, $targetClass, $dept_id, $tech_id, $dueDate, $userId, $userEmail, $institution, $sms_settings, trim((string)($_POST['preview_key'] ?? '')))
+                ? $feeService->issuePackageBalanceRun($amountMode, $fixedAmount, $targetClass, $dept_id, $tech_id, $dueDate, $userId, $userEmail, $institution, $sms_settings, trim((string)($_POST['preview_key'] ?? '')), !empty($_POST['notify_email']), !empty($_POST['notify_phone']))
                 : $feeService->getPackageBalanceRunPreview($amountMode, $fixedAmount, $targetClass, $dept_id, $tech_id, $dueDate);
             break;
 
@@ -637,7 +649,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $userEmail,
                 $institution,
                 $sms_settings,
-                trim((string)($_POST['preview_key'] ?? ''))
+                trim((string)($_POST['preview_key'] ?? '')),
+                !empty($_POST['notify_email']),
+                !empty($_POST['notify_phone']),
+                isset($_POST['selected_student_ids']) && is_array($_POST['selected_student_ids']) ? $_POST['selected_student_ids'] : []
             );
             break;
 
@@ -689,6 +704,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $_POST['invoice_ids'] ?? [],
                 $_POST['due_dates'] ?? [],
                 trim($_POST['reason'] ?? ''),
+                $userEmail
+            );
+            break;
+
+        case 'reissue_invoice_voucher':
+            $response = $feeService->reissueInvoiceVoucher(
+                intval($_POST['invoice_id'] ?? 0),
+                trim($_POST['due_date'] ?? ''),
+                trim($_POST['reason'] ?? ''),
+                $userId,
+                $userEmail
+            );
+            break;
+
+        case 'bulk_reissue_invoice_vouchers':
+            $response = $feeService->bulkReissueInvoiceVouchers(
+                $_POST['ids'] ?? [],
+                trim($_POST['due_date'] ?? ''),
+                trim($_POST['reason'] ?? ''),
+                $userId,
                 $userEmail
             );
             break;

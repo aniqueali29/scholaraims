@@ -532,7 +532,7 @@ class InstitutionService {
         $sms_batch_size  = max(1, min(100, (int)($data['sms_batch_size'] ?? 10)));
         $sms_batch_delay = max(100, min(30000, (int)($data['sms_batch_delay'] ?? 1500)));
         $sms_require_consent = isset($data['sms_require_consent']) ? 1 : 0;
-        $sms_daily_segment_limit = max(1, min(1000000, (int)($data['sms_daily_segment_limit'] ?? 500)));
+        $sms_daily_segment_limit = max(1, min(1000000, (int)($data['sms_daily_segment_limit'] ?? 10000)));
         $sms_max_segments = max(1, min(20, (int)($data['sms_max_segments_per_message'] ?? 6)));
         $sms_country_code = preg_replace('/\D/', '', (string)($data['sms_default_country_calling_code'] ?? '92')) ?? '';
         if ($sms_country_code === '' || strlen($sms_country_code) > 4 || str_starts_with($sms_country_code, '0')) {

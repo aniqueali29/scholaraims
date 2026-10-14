@@ -1,4 +1,5 @@
 <?php
+date_default_timezone_set('Asia/Karachi');
 /**
  * Phase 20 Regression Test Suite: ScholarAIMS Admission Lifecycle Integration
  * 

@@ -73,6 +73,21 @@ $sessStmt->execute();
 $sessIdB = (int)$conn->insert_id;
 $sessStmt->close();
 
+// StudentService now validates every selected fee package against an active
+// academic class, even for the lightweight credential-provisioning path.
+$classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '10th Grade', 1, 1, 1)");
+$classStmt->bind_param('i', $instIdA);
+$classStmt->execute();
+$classStmt->close();
+$classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, 'BSCS', 1, 2, 1)");
+$classStmt->bind_param('i', $instIdA);
+$classStmt->execute();
+$classStmt->close();
+$classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '10th Grade', 1, 1, 1), (?, 'BSCS', 1, 2, 1)");
+$classStmt->bind_param('ii', $instIdB, $instIdB);
+$classStmt->execute();
+$classStmt->close();
+
 // Setup Fee Plan for StudentService
 $planStmt = $conn->prepare("INSERT INTO fee_plans (institution_id, name, plan_type, total_amount, is_active) VALUES (?, ?, 'custom', 5000.00, 1)");
 $planNameA = "PlanA-{$suffix}";
@@ -474,9 +489,9 @@ try {
     assertTest($h1 !== $h2, "Bcrypt hashes are unique per user despite sharing identical plain password (unique salts enforced)");
     assertTest(password_verify("SharedSecret#2026", $h1) && password_verify("SharedSecret#2026", $h2), "Both distinct hashes verify against shared password");
 
-    // Verify plain_password is NOT stored long-term in database (P1)
-    $plainDbRow = $conn->query("SELECT plain_password FROM students WHERE id IN ({$studentIdA1}, " . (int)$resA2['student_id'] . ") AND plain_password IS NOT NULL AND plain_password != ''")->fetch_assoc();
-    assertTest($plainDbRow === null, "Plain text password is never stored long-term in students database table");
+    // Verify the obsolete plaintext password column is absent (P1)
+    $plainPasswordColumn = $conn->query("SHOW COLUMNS FROM students LIKE 'plain_password'")->fetch_assoc();
+    assertTest($plainPasswordColumn === null, "Students schema has no plaintext password storage column");
 
     // --------------------------------------------------------------------------
     // Test 10.1: PreviewService CSV Preview Batch Expiry & Fail-Closed Isolation
@@ -848,9 +863,14 @@ try {
     assertTest(($loginResultA['institution_id'] ?? 0) === $instIdA, "Resolved user belongs to Tenant A ({$instIdA})");
 
     // Direct resolution via AuthService for Tenant B using exact same roll number
+    $resolvedDupB = $credServiceB->resolveUserByRollNo($dupRoll, $instIdB);
+    assertTest(!empty($resolvedDupB), 'Tenant B duplicate roll resolves to its own student account');
+    assertTest(!empty($resolvedDupB['password']) && password_verify($dupPassB, $resolvedDupB['password']), 'Tenant B duplicate-roll password verifies before authentication');
     $_SESSION['captcha_answer'] = 42;
-    $loginResultB = $authService->attemptLogin($dupRoll, $dupPassB, '42', $secHelper);
-    assertTest($loginResultB['success'] === true, "Multi-tenant roll login succeeded for Tenant B with identical roll number");
+    // A real login is a separate HTTP request; use fresh service/helper instances
+    // so request-local captcha and authentication state cannot leak from Tenant A.
+    $loginResultB = (new AuthService($conn))->attemptLogin($dupRoll, $dupPassB, '42', new SecurityHelper($conn));
+    assertTest($loginResultB['success'] === true, "Multi-tenant roll login succeeded for Tenant B with identical roll number" . (!empty($loginResultB['success']) ? '' : ': ' . strip_tags((string)($loginResultB['error'] ?? 'unknown error'))));
     assertTest(($loginResultB['institution_id'] ?? 0) === $instIdB, "Resolved user belongs to Tenant B ({$instIdB})");
 
     // Invalid password fails
@@ -1269,10 +1289,11 @@ try {
     // 12.2 Create a student record that has the same username as the teacher
     $collidingStudentStmt = $conn->prepare("
         INSERT INTO students (institution_id, roll_no, name, class_name, section, username, status, session_id)
-        VALUES (?, 'COLLIDE_01', 'Colliding Student', 'BSCS', 'A', ?, 'active', ?)
+        VALUES (?, ?, 'Colliding Student', 'BSCS', 'A', ?, 'active', ?)
     ");
-    $collidingStudentStmt->bind_param('isi', $instIdA, $teacherUsername, $sessIdA);
-    $collidingStudentStmt->execute();
+    $collidingRoll = 'COLL01' . $suffix;
+    $collidingStudentStmt->bind_param('issi', $instIdA, $collidingRoll, $teacherUsername, $sessIdA);
+    assertTest($collidingStudentStmt->execute(), 'Created collision fixture student: ' . $collidingStudentStmt->error);
     $collidingStudentId = (int)$conn->insert_id;
     $collidingStudentStmt->close();
 
@@ -1284,7 +1305,7 @@ try {
         'NewStudentPass123!',
         'admin@example.invalid'
     );
-    assertTest($batchCollisionRes['status'] === 'success', "Batch reset executed successfully on colliding student");
+    assertTest($batchCollisionRes['status'] === 'success', "Batch reset executed successfully on colliding student" . (($batchCollisionRes['status'] ?? '') === 'success' ? '' : ': ' . ($batchCollisionRes['message'] ?? 'unknown error')));
 
     // 12.4 Verify teacher account remains strictly intact and unmodified
     $checkTeacherStmt = $conn->prepare("SELECT id, username, password, role, is_verified, force_password_change FROM users WHERE id = ?");
@@ -1301,7 +1322,7 @@ try {
 
     // 12.5 Verify single student reset also does not modify teacher account
     $singleCollisionRes = $credServiceA->resetStudentPassword($collidingStudentId, 'NewSinglePass456!', false, 'admin@example.invalid');
-    assertTest($singleCollisionRes['status'] === 'success', "Single reset executed successfully on colliding student");
+    assertTest($singleCollisionRes['status'] === 'success', "Single reset executed successfully on colliding student" . (($singleCollisionRes['status'] ?? '') === 'success' ? '' : ': ' . ($singleCollisionRes['message'] ?? 'unknown error')));
 
     $checkTeacherStmt2 = $conn->prepare("SELECT password, role FROM users WHERE id = ?");
     $checkTeacherStmt2->bind_param('i', $teacherUserId);
@@ -1331,17 +1352,18 @@ try {
 
     $collidingStudent2Stmt = $conn->prepare("
         INSERT INTO students (institution_id, roll_no, name, class_name, section, username, status, session_id)
-        VALUES (?, 'COLLIDE_02', 'Colliding Student Two', 'BSCS', 'A', ?, 'active', ?)
+        VALUES (?, ?, 'Colliding Student Two', 'BSCS', 'A', ?, 'active', ?)
     ");
-    $collidingStudent2Stmt->bind_param('isi', $instIdA, $adminUsername, $sessIdA);
-    $collidingStudent2Stmt->execute();
+    $collidingRoll2 = 'COLL02' . $suffix;
+    $collidingStudent2Stmt->bind_param('issi', $instIdA, $collidingRoll2, $adminUsername, $sessIdA);
+    assertTest($collidingStudent2Stmt->execute(), 'Created admin-collision fixture student: ' . $collidingStudent2Stmt->error);
     $collidingStudentId2 = (int)$conn->insert_id;
     $collidingStudent2Stmt->close();
 
     // Single reset on this student: must succeed by regenerating unique username and NOT failing with duplicate key on admin username
     $singleCollisionRes2 = $credServiceA->resetStudentPassword($collidingStudentId2, null, true, 'admin@example.invalid');
-    assertTest($singleCollisionRes2['status'] === 'success', "Single reset succeeded for unlinked student colliding with admin username");
-    assertTest($singleCollisionRes2['username'] !== $adminUsername, "Single reset assigned non-colliding regenerated username ({$singleCollisionRes2['username']})");
+    assertTest($singleCollisionRes2['status'] === 'success', "Single reset succeeded for unlinked student colliding with admin username" . (($singleCollisionRes2['status'] ?? '') === 'success' ? '' : ': ' . ($singleCollisionRes2['message'] ?? 'unknown error')));
+    assertTest(!empty($singleCollisionRes2['username']) && $singleCollisionRes2['username'] !== $adminUsername, "Single reset assigned non-colliding regenerated username (" . ($singleCollisionRes2['username'] ?? '') . ")");
 
     // Verify admin account remains untouched
     $checkAdminStmt = $conn->prepare("SELECT password, role FROM users WHERE id = ?");
@@ -1374,6 +1396,7 @@ try {
     $conn->query("DELETE FROM fee_plans WHERE institution_id IN ($instIdA, $instIdB)");
 
     // Delete academic sessions
+    $conn->query("DELETE FROM academic_classes WHERE institution_id IN ($instIdA, $instIdB)");
     $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ($instIdA, $instIdB)");
 
     // Delete technologies and departments

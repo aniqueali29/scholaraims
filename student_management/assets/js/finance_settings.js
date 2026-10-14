@@ -110,6 +110,7 @@
 
     bindAjaxForm('voucherBankForm', 'finance_settings.php');
     bindAjaxForm('challanPrintForm', 'finance_settings.php');
+    bindAjaxForm('dueDateDefaultsForm', 'finance_settings.php');
     bindAjaxForm('payrollPolicyForm', 'finance_settings.php');
     bindAjaxForm('taxPolicyForm', 'finance_settings.php');
 

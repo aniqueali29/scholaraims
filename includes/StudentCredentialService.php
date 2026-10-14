@@ -297,17 +297,22 @@ class StudentCredentialService {
         }
 
         // Uniqueness retry check in users table
+        $excludeUserId = (int)($studentData['exclude_user_id'] ?? 0);
         $attempt = 0;
         $maxAttempts = 15;
         do {
             $attempt++;
             $candidate = ($attempt === 1) ? $base : ($base . $attempt);
 
-            $stmt = $this->conn->prepare("SELECT id FROM users WHERE username = ? LIMIT 1");
+            $stmt = $this->conn->prepare("SELECT id FROM users WHERE username = ?" . ($excludeUserId > 0 ? " AND id != ?" : "") . " LIMIT 1");
             if (!$stmt) {
                 return $base . random_int(100, 999);
             }
-            $stmt->bind_param("s", $candidate);
+            if ($excludeUserId > 0) {
+                $stmt->bind_param("si", $candidate, $excludeUserId);
+            } else {
+                $stmt->bind_param("s", $candidate);
+            }
             $stmt->execute();
             $taken = $stmt->get_result()->num_rows > 0;
             $stmt->close();

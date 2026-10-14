@@ -15,8 +15,8 @@ $total_collected = (float)($total_collected ?? 0.0);
 $currSymbol = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 $currCode = defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR';
 
-$startDateDisplay = !empty($start_date) ? date('M d, Y', strtotime($start_date)) : date('M 01, Y');
-$endDateDisplay = !empty($end_date) ? date('M d, Y', strtotime($end_date)) : date('M t, Y');
+$startDateDisplay = formatDisplayDate($start_date ?? date('Y-m-01'));
+$endDateDisplay = formatDisplayDate($end_date ?? date('Y-m-t'));
 
 // Calculate KPI summary figures
 $receiptCount = count($payments);
@@ -177,7 +177,7 @@ ob_start();
             <td class="ps-3 ps-md-4 report-cell-date" data-label="Date">
                 <span class="report-field-label">Date &amp; Time</span>
                 <div class="report-field-value report-date-wrap">
-                    <span class="small text-muted text-nowrap report-date-day"><?= date('M d, Y', strtotime($p['payment_date'])) ?></span>
+                    <span class="small text-muted text-nowrap report-date-day"><?= htmlspecialchars(formatDisplayDate($p['payment_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                     <?php if (!empty($p['recorded_at'])): ?>
                         <span class="small text-muted report-date-time" title="System recorded at <?= htmlspecialchars($p['recorded_at'], ENT_QUOTES, 'UTF-8') ?>"><?= date('h:i A', strtotime($p['recorded_at'])) ?></span>
                     <?php else: ?>
@@ -187,7 +187,7 @@ ob_start();
             </td>
             <td class="text-muted report-cell-receipt" data-label="Receipt #">
                 <span class="report-field-label">Receipt</span>
-                <span class="report-field-value report-receipt-badge">#<?= htmlspecialchars($p['receipt_id']) ?></span>
+                <a class="report-field-value report-receipt-badge text-decoration-none" href="<?= htmlspecialchars(getAppBaseUrl() . 'print-fee-payment-receipt?payment_id=' . (int)$p['receipt_id'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" title="Print payment receipt">#<?= htmlspecialchars($p['receipt_id']) ?> <i class="fas fa-print ms-1"></i></a>
             </td>
             <td class="report-cell-student" data-label="Student">
                 <div class="text-dark fw-bold text-truncate report-student-name" title="<?= htmlspecialchars($p['student_name']) ?>"><?= htmlspecialchars($p['student_name']) ?></div>
@@ -213,6 +213,12 @@ ob_start();
                 <div class="report-invoice-pill">
                     <i class="fas fa-file-invoice text-primary report-invoice-icon me-1"></i>
                     <span class="text-truncate d-inline-block report-invoice-title" title="<?= htmlspecialchars($p['invoice_title']) ?>"><?= htmlspecialchars($p['invoice_title']) ?></span>
+                </div>
+                <div class="small mt-1">
+                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle"><?= htmlspecialchars($p['payment_source'] ?? 'Other invoice', ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php if (!empty($p['payment_notes'])): ?>
+                        <span class="text-muted d-block mt-1" title="<?= htmlspecialchars($p['payment_notes'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($p['payment_notes'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <?php endif; ?>
                 </div>
             </td>
             <td class="report-cell-method" data-label="Method">

@@ -1,6 +1,27 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const path = require('path');
 const { AuthHelper, getTestCredentials } = require('../helpers/auth.helper');
+const classesScript = path.resolve(__dirname, '../../student_management/assets/js/classes.js');
+
+test('add section preloads the required class academic year', async ({ page }) => {
+  await page.setContent(`
+    <button class="js-btn-add-section" data-class-name="1st Year" data-academic-year="1">Add Section</button>
+    <div id="addClassModal">
+      <input id="newClassSetupInput">
+      <input id="newClassYearInput" required>
+      <input id="newSectionSetupInput">
+      <div id="newClassSetupLockedNote" class="d-none"></div>
+    </div>
+  `);
+  await page.addScriptTag({ path: classesScript });
+  await page.locator('.js-btn-add-section').click();
+
+  const yearInput = page.locator('#newClassYearInput');
+  await expect(yearInput).toHaveValue('1');
+  await expect(yearInput).toHaveAttribute('required', '');
+  await expect(yearInput).toHaveAttribute('readonly', '');
+});
 
 test.describe('Student section management', () => {
   const credentials = getTestCredentials();
@@ -60,4 +81,5 @@ test.describe('Student section management', () => {
     expect(mobileBox.x + mobileBox.width).toBeLessThanOrEqual(390);
     expect(mobileBox.y + mobileBox.height).toBeLessThanOrEqual(844);
   });
+
 });

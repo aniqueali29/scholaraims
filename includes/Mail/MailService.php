@@ -402,6 +402,7 @@ class MailService
             'auth_verify',
             'session_delete_otp',
             'backup_restore_otp',
+            'student_permanent_delete_otp',
             'admission_approved',
             'admission_confirmed',
             'staff_credentials',
@@ -622,42 +623,48 @@ class MailService
             return $delivery;
         }
         $deliveryStatus = (string)($delivery['status'] ?? '');
-        if (MailConfig::mode() === 'queue' && $deliveryStatus === 'queued') {
-            self::triggerQueueWorker();
+        if ($deliveryStatus !== 'queued') {
             return $delivery;
         }
-        if (MailConfig::mode() !== 'sync') {
-            return $delivery;
-        }
-
         $messageId = (string)$delivery['message_id'];
-        $conn = self::db();
-        if (!$conn) {
-            return self::deliveryResult('failed', false, 'Database connection is unavailable.', $messageId, false, $delivery['channel'] ?? null);
-        }
-        if ($deliveryStatus === 'queued') {
+        try {
+            if (MailConfig::mode() === 'queue') {
+                self::triggerQueueWorker();
+                return $delivery;
+            }
+            if (MailConfig::mode() !== 'sync') {
+                return $delivery;
+            }
+
+            $conn = self::db();
+            if (!$conn) {
+                return self::deliveryResult('failed', false, 'Database connection is unavailable.', $messageId, false, $delivery['channel'] ?? null);
+            }
             MailQueue::processPending($conn, 1, $institutionId, $messageId, true);
+            $stmt = $conn->prepare(
+                'SELECT status, channel, provider_message_id, last_error FROM email_queue WHERE institution_id = ? AND message_id = ? LIMIT 1'
+            );
+            if (!$stmt) {
+                return self::deliveryResult('failed', false, 'Staged delivery state could not be loaded.', $messageId, false, $delivery['channel'] ?? null);
+            }
+            $stmt->bind_param('is', $institutionId, $messageId);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc() ?: [];
+            $stmt->close();
+            $status = (string)($row['status'] ?? 'failed');
+            return self::deliveryResult(
+                $status,
+                in_array($status, ['queued', 'provider_accepted', 'sent', 'delivered'], true),
+                $row['last_error'] ?? null,
+                $messageId,
+                true,
+                $row['channel'] ?? ($delivery['channel'] ?? null),
+                $row['provider_message_id'] ?? null
+            );
+        } catch (Throwable $e) {
+            error_log('Staged email dispatch failed after business commit for message ' . $messageId . '; durable queue state retained.');
+            return $delivery;
         }
-        $stmt = $conn->prepare(
-            'SELECT status, channel, provider_message_id, last_error FROM email_queue WHERE institution_id = ? AND message_id = ? LIMIT 1'
-        );
-        if (!$stmt) {
-            return self::deliveryResult('failed', false, 'Staged delivery state could not be loaded.', $messageId, false, $delivery['channel'] ?? null);
-        }
-        $stmt->bind_param('is', $institutionId, $messageId);
-        $stmt->execute();
-        $row = $stmt->get_result()->fetch_assoc() ?: [];
-        $stmt->close();
-        $status = (string)($row['status'] ?? 'failed');
-        return self::deliveryResult(
-            $status,
-            in_array($status, ['queued', 'provider_accepted', 'sent', 'delivered'], true),
-            $row['last_error'] ?? null,
-            $messageId,
-            true,
-            $row['channel'] ?? ($delivery['channel'] ?? null),
-            $row['provider_message_id'] ?? null
-        );
     }
 
     private static function triggerQueueWorker(): void
@@ -847,6 +854,11 @@ class MailService
     public static function sendProvisionalReserved(int $institutionId, string $email, array $data, array $context = []): array
     {
         return self::sendTemplateResult($institutionId, $email, 'provisional_reserved', $data, 'ADMISSIONS', 'high', $context);
+    }
+
+    public static function sendFeeExemptionApprovalRequest(int $institutionId, string $email, array $data, array $context = []): array
+    {
+        return self::sendTemplateResult($institutionId, $email, 'fee_exemption_approval_request', $data, 'FINANCE', 'high', $context);
     }
 
     public static function sendAdmissionConfirmed(int $institutionId, string $email, array $data): array

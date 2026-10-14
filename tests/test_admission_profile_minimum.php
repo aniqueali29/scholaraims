@@ -56,6 +56,19 @@ $readiness = $service->getAdmissionProfileReadiness($minimumProfile);
 $assert(!empty($readiness['complete']), 'Minimal profile is ready for final admission confirmation');
 $assert(($readiness['missing_fields'] ?? []) === [], 'Optional enrichment fields do not appear as missing');
 
+$deferredProfile = $minimumProfile;
+$deferredProfile['previous_academic_record_status'] = 'pending';
+foreach (['ssc_exam_passed', 'ssc_board', 'ssc_roll_no', 'ssc_passing_year', 'ssc_marks_obtained', 'ssc_total_marks', 'ssc_grade', 'ssc_letter_grade'] as $field) {
+    $deferredProfile[$field] = '';
+}
+$deferredReadiness = $service->getAdmissionProfileReadiness($deferredProfile);
+$assert(
+    !empty($deferredReadiness['complete'])
+        && !empty($deferredReadiness['academic_deferred'])
+        && empty($deferredReadiness['academic_complete']),
+    'Skipped academic details are deferred and do not block confirmation'
+);
+
 $minimumProfile['cnic'] = '';
 $missingIdentity = $service->getAdmissionProfileReadiness($minimumProfile);
 $assert(

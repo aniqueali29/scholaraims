@@ -38,19 +38,19 @@ if (strpos($studentsJs, "e.target.closest('.js-btn-lifecycle')") === false
     || substr_count($editModal, '!empty($can_access_admission_form)') < 2
     || strpos($editModal, '$admissionEditDisabled') === false
     || strpos($editModal, '$admissionEditReadOnly') === false
-    || strpos($controller, '$can_access_admission_form);') === false
+    || strpos($controller, '$can_access_admission_form, $can_edit_student_financial_contract);') === false
     || strpos($studentService, 'bool $canEditAdmissionForm = true') === false
     || strpos($studentService, 'if (!$canEditAdmissionForm)') === false
     || strpos($printUniform, "checkPermission('admission_lifecycle')") === false
     || strpos($feesController, '$can_manage_admissions = checkPermission(\'admission_lifecycle\')') === false
-    || strpos($feesInvoicesTable, '$renderAdmissionVoucherRow = function(array $row) use ($can_manage_admissions)') === false
+    || strpos($feesInvoicesTable, '$renderAdmissionVoucherRow = function(array $row) use ($can_manage_admissions, $can_collect_payments)') === false
     || strpos($feesInvoicesTable, '$status === \'paid\' && !$isLinked && $can_manage_admissions') === false
     || strpos($admissionFormVouchers, '$can_manage_admissions = checkPermission(\'admission_lifecycle\')') === false
     || strpos($admissionFormVouchers, '$status === \'paid\' && empty($row[\'student_id\']) && $can_manage_admissions') === false
     || strpos($admissionReports, '$canManageAdmissions = checkPermission(\'admission_lifecycle\')') === false
     || strpos($admissionReportsLayout, '$lead[\'funnel_status\'] === \'pending_admission\' && !empty($lead[\'voucher_no\']) && !empty($canManageAdmissions)') === false
     || strpos($lifecycleAjax, "case 'preview_transfer_technology_roll'") === false
-    || strpos($lifecycleAjax, '$admService->previewTechnologyTransferRoll($admissionId, $newTechId)') === false
+    || strpos($lifecycleAjax, '$lifecycleService->previewTechnologyTransferRoll($admissionId, $newTechId)') === false
     || strpos($lifecycleModal, 'function previewTechnologyTransferRoll') === false
     || strpos($lifecycleModal, "formData.append('action', 'preview_transfer_technology_roll')") === false
     || strpos($lifecycleModal, "e.target.name !== 'new_technology_id'") === false

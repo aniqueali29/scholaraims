@@ -186,6 +186,13 @@ if (!in_array($doc_type, ['pdf', 'csv'], true)) {
 
 // 4. Resolve Filter Parameters
 $params = array_merge($_GET, $_POST);
+if ($source === 'invoices' && array_key_exists('export_record_type', $params)) {
+    // Keep export-only controls in their own namespace.  Reusing the invoice
+    // page's f_type field allowed preview choices to leak into the main list
+    // URL when a browser reused the named preview window.
+    $params['f_type'] = (string)$params['export_record_type'];
+    unset($params['export_record_type']);
+}
 if (in_array($source, ['students_directory', 'alumni_directory'], true)) {
     $params['limit'] = 'all';
     $params['page'] = 1;

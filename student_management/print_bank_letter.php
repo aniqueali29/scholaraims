@@ -172,7 +172,7 @@ $totalInWords = $payrollService->numberToWords((float)$letter['total_amount']);
             <strong>Ref No:</strong> <?= htmlspecialchars($letter['letter_no']) ?>
         </div>
         <div>
-            <strong>Date:</strong> <?= date('F d, Y', strtotime($letter['letter_date'])) ?>
+            <strong>Date:</strong> <?= htmlspecialchars(formatDisplayDate($letter['letter_date'] ?? null), ENT_QUOTES, 'UTF-8') ?>
         </div>
     </div>
 
@@ -197,7 +197,7 @@ $totalInWords = $payrollService->numberToWords((float)$letter['total_amount']);
         <p>
             Please find enclosed our Cheque No. <strong><?= !empty($letter['cheque_no']) ? htmlspecialchars($letter['cheque_no']) : '___________________' ?></strong>
             <?php if (!empty($letter['cheque_date'])): ?>
-                dated <strong><?= date('d-M-Y', strtotime($letter['cheque_date'])) ?></strong>
+                dated <strong><?= htmlspecialchars(formatDisplayDate($letter['cheque_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></strong>
             <?php endif; ?>
             amounting to <strong><?= $currency ?> <?= number_format((float)$letter['total_amount'], 2) ?></strong>
             (<em><?= htmlspecialchars($totalInWords) ?></em>) drawn on our institution account

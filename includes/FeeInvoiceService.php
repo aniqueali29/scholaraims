@@ -37,6 +37,7 @@ class FeeInvoiceService {
     private DateTimeZone $instTz;
     private FeeCatalogService $catalogService;
     private FeeConcessionService $concessionService;
+    private string $challanSerialPattern = '';
 
     public function __construct(
         mysqli $conn,
@@ -58,10 +59,12 @@ class FeeInvoiceService {
      * Get next dedicated challan sequence number based on institution scope
      */
     public function getNextChallanSequenceNo(?int $sessionId = null): ?int {
-        $stmt = $this->conn->prepare("SELECT challan_sequence_scope FROM institutions WHERE id = ?");
+        $stmt = $this->conn->prepare("SELECT challan_sequence_scope, challan_serial_pattern FROM institutions WHERE id = ?");
         $stmt->bind_param("i", $this->institutionId);
         $stmt->execute();
-        $scope = $stmt->get_result()->fetch_assoc()['challan_sequence_scope'] ?? 'invoice';
+        $settings = $stmt->get_result()->fetch_assoc() ?: [];
+        $scope = $settings['challan_sequence_scope'] ?? 'invoice';
+        $this->challanSerialPattern = trim((string)($settings['challan_serial_pattern'] ?? ''));
         $stmt->close();
 
         if ($scope === 'invoice') {
@@ -113,11 +116,15 @@ class FeeInvoiceService {
             $base = 'STD' . $studentId;
         }
 
-        $stmt = $this->conn->prepare("SELECT consumer_number FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND session_id <=> ? FOR UPDATE");
+        $stmt = $this->conn->prepare("SELECT consumer_number FROM fee_invoices WHERE institution_id = ? AND student_id = ? AND session_id <=> ?
+            UNION ALL
+            SELECT old_consumer_number AS consumer_number FROM fee_voucher_reissues WHERE institution_id = ? AND student_id = ?
+            UNION ALL
+            SELECT new_consumer_number AS consumer_number FROM fee_voucher_reissues WHERE institution_id = ? AND student_id = ?");
         if (!$stmt) {
             return $base . '_' . time();
         }
-        $stmt->bind_param("iii", $this->institutionId, $studentId, $sessionId);
+        $stmt->bind_param("iiiiiii", $this->institutionId, $studentId, $sessionId, $this->institutionId, $studentId, $this->institutionId, $studentId);
         $stmt->execute();
         $res = $stmt->get_result();
         $max = 0;
@@ -130,6 +137,21 @@ class FeeInvoiceService {
         $stmt->close();
 
         return $base . '_' . ($max + 1);
+    }
+
+    private function nextConsumerNumber(int $studentId, string $rollNo, ?int $sessionId, ?int $sequence): string {
+        $rollVoucherNo = $this->nextRollVoucherNo($studentId, $rollNo, $sessionId);
+        $pattern = $this->challanSerialPattern;
+        if ($sequence === null || $pattern === '' || !preg_match('/\{SEQ(?:_PAD[46])?\}/', $pattern) || str_contains($pattern, '{INVOICE_ID}')) {
+            return $rollVoucherNo;
+        }
+
+        $now = new DateTimeImmutable('now', $this->instTz);
+        return str_replace(
+            ['{YEAR_4}', '{YEAR_2}', '{MONTH}', '{STUDENT_ID}', '{CONSUMER_NUMBER}', '{SEQ}', '{SEQ_PAD4}', '{SEQ_PAD6}'],
+            [$now->format('Y'), $now->format('y'), $now->format('m'), (string)$studentId, $rollVoucherNo, (string)$sequence, str_pad((string)$sequence, 4, '0', STR_PAD_LEFT), str_pad((string)$sequence, 6, '0', STR_PAD_LEFT)],
+            $pattern
+        );
     }
 
     private function resolvePlanDiscount(?int $feePlanId, float $grossAmount): array {
@@ -327,7 +349,7 @@ class FeeInvoiceService {
                     $rate = match($conc) {
                         'Quarter' => 0.25,
                         'Half'    => 0.50,
-                        'Full'    => 1.0,
+                        'Full'    => 0.75,
                         default   => 0.0
                     };
                     if ($rate > 0) {
@@ -493,8 +515,8 @@ class FeeInvoiceService {
             $this->conn->begin_transaction();
         }
         try {
-            $consumer_number = $this->nextRollVoucherNo($studentId, $studentRollNo, $invoiceSessionId);
             $challan_seq = $this->getNextChallanSequenceNo($invoiceSessionId);
+            $consumer_number = $this->nextConsumerNumber($studentId, $studentRollNo, $invoiceSessionId, $challan_seq);
             $invoiceStatus = $fullyWaived ? 'exempted' : 'unpaid';
             $stmt = $this->conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, fee_assignment_id, billing_period_key, charge_scope, installment_no, installment_count, academic_year_no, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token, email_sent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, 0)");
             $stmt->bind_param("iiiiissiiissddsssis", $this->institutionId, $invoiceSessionId, $studentId, $feePlanId, $assignmentId, $billingPeriodKey, $chargeScope, $installmentNo, $installmentCount, $academicYearNo, $title, $dueDate, $amount, $discountAmount, $discountReason, $invoiceStatus, $consumer_number, $challan_seq, $token);
@@ -660,7 +682,10 @@ class FeeInvoiceService {
         }
 
         if (empty($dueDate)) {
-            $dueDate = (new DateTime('now', $this->instTz))->modify('+10 days')->format('Y-m-d');
+            $defaults = (new FeeSettingsService($this->conn, $this->institutionId))->getDueDateDefaults($this->instTz);
+            $dueDate = stripos($title, 'technology') !== false
+                ? $defaults['technology_transfer_due_date']
+                : $defaults['shift_transfer_due_date'];
         }
         if (!$this->isValidNewDueDate($dueDate)) {
             return ['status' => 'error', 'message' => 'Transfer invoice due date must be today or a future date.'];
@@ -673,8 +698,8 @@ class FeeInvoiceService {
         }
 
         try {
-            $consumer_number = $this->nextRollVoucherNo($studentId, $studentRollNo, $targetSessionId);
             $challan_seq = $this->getNextChallanSequenceNo($targetSessionId);
+            $consumer_number = $this->nextConsumerNumber($studentId, $studentRollNo, $targetSessionId, $challan_seq);
 
             $stmt = $this->conn->prepare("
                 INSERT INTO fee_invoices (
@@ -831,6 +856,23 @@ class FeeInvoiceService {
                  return ['status' => 'error', 'message' => 'Voucher #' . $inv['id'] . ' is already fully paid'];
             }
             return ['status' => 'success', 'invoice' => $inv];
+        }
+
+        $oldRef = $this->conn->prepare("SELECT fi.consumer_number
+            FROM fee_voucher_reissues r
+            JOIN fee_invoices fi ON fi.id = r.invoice_id AND fi.institution_id = r.institution_id
+            WHERE r.institution_id = ? AND r.old_consumer_number = ?
+            ORDER BY r.id DESC LIMIT 1");
+        $oldRef->bind_param('is', $this->institutionId, $ref);
+        $oldRef->execute();
+        $replacement = $oldRef->get_result()->fetch_assoc();
+        $oldRef->close();
+        if ($replacement) {
+            return [
+                'status' => 'error',
+                'message' => 'This voucher was superseded. Use the current voucher ' . (string)$replacement['consumer_number'] . '.',
+                'replacement_consumer_number' => (string)$replacement['consumer_number'],
+            ];
         }
         return ['status' => 'error', 'message' => 'Voucher not found. Please check the ID and try again.'];
     }
@@ -996,12 +1038,19 @@ class FeeInvoiceService {
         if ($q_inv !== '') {
             $q_inv_escaped = str_replace(['%', '_'], ['\\%', '\\_'], $q_inv);
             $search_val = "%" . $q_inv_escaped . "%";
-            $where_clauses[] = "(i.consumer_number LIKE ? OR s.name LIKE ? OR CAST(i.id AS CHAR) LIKE ? OR s.roll_no LIKE ?)";
+            $where_clauses[] = "(i.consumer_number LIKE ? OR s.name LIKE ? OR CAST(i.id AS CHAR) LIKE ? OR s.roll_no LIKE ? OR EXISTS (
+                SELECT 1 FROM admission_form_vouchers afv_search
+                WHERE afv_search.institution_id = i.institution_id
+                  AND afv_search.student_id = i.student_id
+                  AND afv_search.session_id <=> i.session_id
+                  AND afv_search.voucher_no LIKE ?
+            ))";
             $params[] = $search_val;
             $params[] = $search_val;
             $params[] = $search_val;
             $params[] = $search_val;
-            $types .= "ssss";
+            $params[] = $search_val;
+            $types .= "sssss";
         }
 
         if ($f_tech) {
@@ -1203,6 +1252,19 @@ class FeeInvoiceService {
         if (!empty($studentIds)) {
             $studentPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
             $query = "SELECT i.*, s.name as student_name, s.class_name, s.roll_no, s.section,
+                         CASE
+                             WHEN NULLIF(TRIM(i.consumer_number), '') IS NULL OR BINARY TRIM(i.consumer_number) = BINARY TRIM(s.roll_no)
+                             THEN COALESCE((
+                                 SELECT NULLIF(TRIM(afv.voucher_no), '')
+                                 FROM admission_form_vouchers afv
+                                 WHERE afv.institution_id = i.institution_id
+                                   AND afv.student_id = i.student_id
+                                   AND afv.session_id <=> i.session_id
+                                 ORDER BY afv.id DESC
+                                 LIMIT 1
+                             ), i.consumer_number)
+                             ELSE i.consumer_number
+                         END AS voucher_number,
                          COALESCE(NULLIF(st_sess.session_name, ''), st_sess.name) AS student_session_name,
                          t.name as tech_name, d.name as dept_name,
                          EXISTS (
@@ -1490,11 +1552,45 @@ class FeeInvoiceService {
                 }
             }
 
-            $groupStatus = $totalAmount <= 0 && $terminalStatuses
-                ? (isset($terminalStatuses['exempted']) ? 'exempted' : 'cancelled')
+            // The parent row is an account summary, not merely a sum of issued
+            // vouchers.  Incremental billing deliberately leaves part of the
+            // active package contract unbilled; omitting that amount made a
+            // paid first challan look like a fully-paid package.  Keep exact
+            // child totals for the expandable ledger, while presenting the
+            // active contract plus genuine standalone charges on the parent.
+            $useAccountContract = $contractSummary !== null
+                && in_array($f_type, ['all', 'student_invoices'], true)
+                && !in_array($f_status, ['cancelled', 'exempted'], true);
+            if ($useAccountContract) {
+                $contractTotal = round((float)$contractSummary['package_total'], 2);
+                $contractPaid = round((float)$contractSummary['package_paid'], 2);
+                $totalAmount = round($contractTotal + (float)$ledgerSections['standalone']['total_amount'], 2);
+                $paidAmount = round($contractPaid + (float)$ledgerSections['standalone']['paid_amount'], 2);
+                $ledgerSections['package']['gross_amount'] = round((float)$contractSummary['package_gross'], 2);
+                $ledgerSections['package']['discount_amount'] = round((float)$contractSummary['package_discount'], 2);
+                $ledgerSections['package']['discount_label'] = $contractDiscount
+                    ? implode(' + ', array_keys($contractDiscount['labels']))
+                    : '';
+                $ledgerSections['package']['total_amount'] = $contractTotal;
+                $ledgerSections['package']['paid_amount'] = $contractPaid;
+                $ledgerSections['package']['balance'] = round(max(0, $contractTotal - $contractPaid), 2);
+
+                $contractDue = $contractSummary['next_due_date'] ?? null;
+                if ($contractDue !== null && ($nextDue === null || strtotime($contractDue) < strtotime($nextDue))) {
+                    $nextDue = $contractDue;
+                }
+            }
+
+            $fullyDiscountedContract = $useAccountContract
+                && (float)($contractSummary['package_gross'] ?? 0) > 0.009
+                && (float)($contractSummary['package_total'] ?? 0) <= 0.009;
+            $groupStatus = $fullyDiscountedContract
+                ? 'exempted'
+                : ($totalAmount <= 0 && $terminalStatuses
+                    ? (isset($terminalStatuses['exempted']) ? 'exempted' : 'cancelled')
                 : ($hasOverdue
                     ? 'overdue'
-                    : ($paidAmount <= 0 ? 'unpaid' : ($paidAmount + 0.009 >= $totalAmount ? 'paid' : 'partial')));
+                    : ($paidAmount <= 0 ? 'unpaid' : ($paidAmount + 0.009 >= $totalAmount ? 'paid' : 'partial'))));
 
             $first = $representative;
             $groupedInvoices[] = [
@@ -1530,7 +1626,11 @@ class FeeInvoiceService {
                 'is_historical_installments' => $isHistoricalInstallments,
                 'consumer_number'      => $isInstallmentSchedule
                     ? ($rollInstallmentCount . ' installments')
-                    : ($isHistoricalInstallments ? ($historicalInstallmentPayments . ' payments') : (count($rows) . ' vouchers')),
+                    : ($isHistoricalInstallments
+                        ? ($historicalInstallmentPayments . ' payments')
+                        : (count($rows) === 1
+                            ? (string)($rows[0]['voucher_number'] ?? $rows[0]['consumer_number'] ?? '—')
+                            : (count($rows) . ' vouchers'))),
                 'student_id'           => $studentId,
                 'student_name'         => $first['student_name'] ?? '',
                 'class_name'           => $first['class_name'] ?? '',
@@ -1815,6 +1915,19 @@ class FeeInvoiceService {
         ];
     }
 
+    private function normalizeSelectedIds(array $ids): array {
+        if (count($ids) > 5000) return [];
+        $normalized = [];
+        foreach ($ids as $id) {
+            if ((is_int($id) || (is_string($id) && ctype_digit($id))) && (int)$id > 0) {
+                $normalized[(int)$id] = (int)$id;
+            }
+        }
+        $normalized = array_values($normalized);
+        sort($normalized);
+        return $normalized;
+    }
+
     public function buildBulkOneOffPreviewCsv(
         ?int $structureId,
         string $targetClass,
@@ -1822,12 +1935,23 @@ class FeeInvoiceService {
         ?int $techId,
         string $dueDate,
         string $expectedPreviewKey,
-        string $institutionName
+        string $institutionName,
+        ?array $selectedStudentIds = null
     ): array {
         $preview = $this->getBulkOneOffRunPreview($structureId, $targetClass, $deptId, $techId, $dueDate);
         if (($preview['status'] ?? '') !== 'success') return $preview;
         if ($expectedPreviewKey === '' || !hash_equals((string)$preview['preview_key'], $expectedPreviewKey)) {
             return ['status' => 'error', 'message' => 'The one-off fee candidates changed after preview. Preview again before exporting.'];
+        }
+
+        $previewRows = $preview['rows'] ?? [];
+        if ($selectedStudentIds !== null) {
+            $selection = $this->normalizeSelectedIds($selectedStudentIds);
+            $eligibleIds = array_map(static fn(array $row): int => (int)$row['student_id'], $previewRows);
+            if (!$selection) return ['status' => 'error', 'message' => 'Select at least one student.'];
+            if (array_diff($selection, $eligibleIds)) return ['status' => 'error', 'message' => 'One or more selected students are no longer eligible. Preview again.'];
+            $selectedLookup = array_fill_keys($selection, true);
+            $previewRows = array_values(array_filter($previewRows, static fn(array $row): bool => isset($selectedLookup[(int)$row['student_id']])));
         }
 
         $template = $preview['template'] ?? [];
@@ -1840,12 +1964,12 @@ class FeeInvoiceService {
             ['Fee head', trim((string)($template['fee_head_code'] ?? '') . ' ' . (string)($template['fee_head_title'] ?? ''))],
             ['Due date', $dueDate],
             ['Target class', $targetClass],
-            ['Ready students', (int)$preview['count']],
-            ['Projected total', number_format((float)$preview['total'], 2, '.', '')],
+            ['Ready students', count($previewRows)],
+            ['Projected total', number_format(array_sum(array_map(static fn(array $row): float => (float)$row['amount'], $previewRows)), 2, '.', '')],
             [],
             ['Status', 'Student', 'Roll No', 'Class', 'Section', 'Program', 'Fee Head Code', 'Fee Head', 'Invoice Title', 'Due Date', 'Amount'],
         ];
-        foreach (($preview['rows'] ?? []) as $row) {
+        foreach ($previewRows as $row) {
             $rows[] = [
                 'Ready',
                 (string)($row['student_name'] ?? ''),
@@ -1876,12 +2000,23 @@ class FeeInvoiceService {
         string $runType,
         ?int $studentId,
         string $expectedPreviewKey,
-        string $institutionName
+        string $institutionName,
+        ?array $selectedAssignmentIds = null
     ): array {
         $preview = $this->getScheduledBillingRunPreview($billingMonth, $targetClass, $deptId, $techId, $runType, $studentId);
         if (($preview['status'] ?? '') !== 'success') return $preview;
         if ($expectedPreviewKey === '' || !hash_equals((string)$preview['preview_key'], $expectedPreviewKey)) {
             return ['status' => 'error', 'message' => 'The scheduled billing candidates changed after preview. Preview again before exporting.'];
+        }
+
+        $previewRows = $preview['rows'] ?? [];
+        if ($selectedAssignmentIds !== null) {
+            $selection = $this->normalizeSelectedIds($selectedAssignmentIds);
+            $eligibleIds = array_map(static fn(array $row): int => (int)$row['assignment_id'], $previewRows);
+            if (!$selection) return ['status' => 'error', 'message' => 'Select at least one scheduled challan.'];
+            if (array_diff($selection, $eligibleIds)) return ['status' => 'error', 'message' => 'One or more selected arrangements are no longer eligible. Preview again.'];
+            $selectedLookup = array_fill_keys($selection, true);
+            $previewRows = array_values(array_filter($previewRows, static fn(array $row): bool => isset($selectedLookup[(int)$row['assignment_id']])));
         }
 
         $rows = [
@@ -1892,14 +2027,14 @@ class FeeInvoiceService {
             ['Run type', str_replace('_', ' ', $runType)],
             ['Billing month', (string)($preview['month'] ?? $billingMonth)],
             ['Target class', $targetClass],
-            ['Ready records', (int)($preview['unissued_count'] ?? 0)],
+            ['Ready records', count($previewRows)],
             ['Skipped records', (int)($preview['skipped_count'] ?? 0)],
-            ['New challans total', number_format((float)($preview['total'] ?? 0), 2, '.', '')],
+            ['New challans total', number_format(array_sum(array_map(static fn(array $row): float => (float)$row['balance_amount'], $previewRows)), 2, '.', '')],
             ['Account outstanding', number_format((float)($preview['account_outstanding_total'] ?? 0), 2, '.', '')],
             [],
             ['Status', 'Student', 'Roll No', 'Class', 'Section', 'Program', 'Package', 'Arrangement', 'Installment', 'Due Date', 'Existing Open', 'Unbilled', 'New Challan', 'Remaining After Charge', 'Account Outstanding'],
         ];
-        foreach (($preview['rows'] ?? []) as $row) {
+        foreach ($previewRows as $row) {
             $rows[] = [
                 'Ready',
                 (string)($row['student_name'] ?? ''),
@@ -2100,9 +2235,6 @@ class FeeInvoiceService {
             $nextNo = (int)$projection['installment_no'];
             $count = (int)$projection['installment_count'];
             $chargeAmount = (float)$projection['charge_amount'];
-            if ($amountMode === 'scheduled' && !empty($assignment['next_due_date'])) {
-                $dueDate = (string)$assignment['next_due_date'];
-            }
             $title = (string)$assignment['plan_name'] . ($count > 1 ? " (Installment {$nextNo}/{$count})" : '');
             $create = $this->createInvoice(
                 $studentId,
@@ -2289,7 +2421,9 @@ class FeeInvoiceService {
         string $userEmail,
         array $institution,
         ?array $smsSettings = null,
-        string $expectedPreviewKey = ''
+        string $expectedPreviewKey = '',
+        bool $notifyEmail = false,
+        bool $notifyPhone = false
     ): array {
         $preview = $this->getPackageBalanceRunPreview($amountMode, $fixedAmount, $targetClass, $deptId, $techId, $dueDate);
         if ($expectedPreviewKey === '' || !hash_equals((string)($preview['preview_key'] ?? ''), $expectedPreviewKey)) {
@@ -2335,12 +2469,16 @@ class FeeInvoiceService {
                 $tokens = array_column($tokenStmt->get_result()->fetch_all(MYSQLI_ASSOC), 'token');
                 $tokenStmt->close();
             }
+            $notification = $this->stageInvoiceNotifications($invoiceIds, $institution, $smsSettings, $notifyEmail, $notifyPhone, 'package_balance_challan');
             $count = count($invoiceIds);
             if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'PACKAGE_BALANCE_RUN_ISSUED', "Issued {$count} assigned-package invoices for Class: {$targetClass}")) {
                 throw new RuntimeException('Package billing audit event could not be recorded.');
             }
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the package billing run.');
-            return ['status' => 'success', 'message' => "Successfully issued {$count} package invoices.", 'count' => $count, 'tokens' => $tokens];
+            $notificationCounts = $this->dispatchStagedInvoiceEmails($notification);
+            $message = "Successfully issued {$count} package invoices.";
+            if ($notifyEmail || $notifyPhone) $message .= $this->formatInvoiceNotificationSummary($notificationCounts);
+            return ['status' => 'success', 'message' => $message, 'count' => $count, 'tokens' => $tokens, 'notifications' => $notificationCounts];
         } catch (Throwable $e) {
             $this->conn->rollback();
             error_log('Package balance run failed: ' . $e->getMessage());
@@ -2412,29 +2550,86 @@ class FeeInvoiceService {
                        a.contract_net_amount, a.next_installment_no, a.next_due_date,
                        a.arrangement_notes,
                        fp.name AS plan_name,
-                       COALESCE((SELECT SUM(i.total_amount) FROM fee_invoices i
-                           WHERE i.institution_id = a.institution_id AND i.fee_assignment_id = a.id
-                             AND i.status NOT IN ('cancelled','exempted')), 0)
-                       + COALESCE((SELECT SUM(fii.amount - fii.discount_amount)
-                           FROM fee_invoice_items fii
-                           JOIN fee_invoices legacy ON legacy.id = fii.invoice_id AND legacy.institution_id = fii.institution_id
-                           WHERE fii.institution_id = a.institution_id AND fii.fee_assignment_id = a.id
-                             AND legacy.fee_assignment_id IS NULL
-                             AND legacy.status NOT IN ('cancelled','exempted')), 0) AS billed_amount,
-                       COALESCE((SELECT SUM(i.paid_amount) FROM fee_invoices i
-                           WHERE i.institution_id = a.institution_id AND i.fee_assignment_id = a.id
-                             AND i.status NOT IN ('cancelled','exempted')), 0)
-                       + COALESCE((SELECT SUM(fii.paid_amount)
-                           FROM fee_invoice_items fii
-                           JOIN fee_invoices legacy ON legacy.id = fii.invoice_id AND legacy.institution_id = fii.institution_id
-                           WHERE fii.institution_id = a.institution_id AND fii.fee_assignment_id = a.id
-                             AND legacy.fee_assignment_id IS NULL
-                             AND legacy.status NOT IN ('cancelled','exempted')), 0) AS paid_amount,
+                       COALESCE(direct_totals.billed_amount, 0) + COALESCE(legacy_totals.billed_amount, 0) AS billed_amount,
+                       COALESCE(direct_totals.paid_amount, 0) + COALESCE(legacy_totals.paid_amount, 0) AS paid_amount,
+                       COALESCE(account_contract.contract_amount, 0) AS account_contract_amount,
+                       COALESCE(account_direct_paid.paid_amount, 0) + COALESCE(account_legacy_paid.paid_amount, 0) AS account_paid_amount,
                        s.name AS student_name, s.roll_no, s.class_name, s.section,
                        COALESCE(t.name, '') AS technology_name
                 FROM student_fee_plan_assignments a
                 JOIN students s ON s.id = a.student_id AND s.institution_id = a.institution_id
                 JOIN fee_plans fp ON fp.id = a.fee_plan_id AND fp.institution_id = a.institution_id
+                LEFT JOIN (
+                    SELECT institution_id, fee_assignment_id,
+                           SUM(total_amount) AS billed_amount,
+                           SUM(paid_amount) AS paid_amount
+                    FROM fee_invoices
+                    WHERE fee_assignment_id IS NOT NULL
+                      AND status NOT IN ('cancelled','exempted')
+                    GROUP BY institution_id, fee_assignment_id
+                ) direct_totals
+                  ON direct_totals.institution_id = a.institution_id
+                 AND direct_totals.fee_assignment_id = a.id
+                LEFT JOIN (
+                    SELECT fii.institution_id, fii.fee_assignment_id,
+                           SUM(fii.amount - fii.discount_amount) AS billed_amount,
+                           SUM(fii.paid_amount) AS paid_amount
+                    FROM fee_invoice_items fii
+                    JOIN fee_invoices legacy
+                      ON legacy.id = fii.invoice_id
+                     AND legacy.institution_id = fii.institution_id
+                    WHERE fii.fee_assignment_id IS NOT NULL
+                      AND legacy.fee_assignment_id IS NULL
+                      AND legacy.status NOT IN ('cancelled','exempted')
+                    GROUP BY fii.institution_id, fii.fee_assignment_id
+                ) legacy_totals
+                  ON legacy_totals.institution_id = a.institution_id
+                 AND legacy_totals.fee_assignment_id = a.id
+                LEFT JOIN (
+                    SELECT institution_id, session_id, student_id,
+                           SUM(contract_net_amount) AS contract_amount
+                    FROM student_fee_plan_assignments
+                    WHERE status = 'active'
+                      AND financial_purpose <> 'admission'
+                    GROUP BY institution_id, session_id, student_id
+                ) account_contract
+                  ON account_contract.institution_id = a.institution_id
+                 AND account_contract.session_id <=> a.session_id
+                 AND account_contract.student_id = a.student_id
+                LEFT JOIN (
+                    SELECT peer_assignment.institution_id, peer_assignment.session_id, peer_assignment.student_id,
+                           SUM(peer_invoice.paid_amount) AS paid_amount
+                    FROM student_fee_plan_assignments peer_assignment
+                    JOIN fee_invoices peer_invoice
+                      ON peer_invoice.institution_id = peer_assignment.institution_id
+                     AND peer_invoice.fee_assignment_id = peer_assignment.id
+                    WHERE peer_assignment.status = 'active'
+                      AND peer_assignment.financial_purpose <> 'admission'
+                      AND peer_invoice.status NOT IN ('cancelled','exempted')
+                    GROUP BY peer_assignment.institution_id, peer_assignment.session_id, peer_assignment.student_id
+                ) account_direct_paid
+                  ON account_direct_paid.institution_id = a.institution_id
+                 AND account_direct_paid.session_id <=> a.session_id
+                 AND account_direct_paid.student_id = a.student_id
+                LEFT JOIN (
+                    SELECT peer_assignment.institution_id, peer_assignment.session_id, peer_assignment.student_id,
+                           SUM(peer_item.paid_amount) AS paid_amount
+                    FROM student_fee_plan_assignments peer_assignment
+                    JOIN fee_invoice_items peer_item
+                      ON peer_item.institution_id = peer_assignment.institution_id
+                     AND peer_item.fee_assignment_id = peer_assignment.id
+                    JOIN fee_invoices peer_legacy
+                      ON peer_legacy.id = peer_item.invoice_id
+                     AND peer_legacy.institution_id = peer_item.institution_id
+                    WHERE peer_assignment.status = 'active'
+                      AND peer_assignment.financial_purpose <> 'admission'
+                      AND peer_legacy.fee_assignment_id IS NULL
+                      AND peer_legacy.status NOT IN ('cancelled','exempted')
+                    GROUP BY peer_assignment.institution_id, peer_assignment.session_id, peer_assignment.student_id
+                ) account_legacy_paid
+                  ON account_legacy_paid.institution_id = a.institution_id
+                 AND account_legacy_paid.session_id <=> a.session_id
+                 AND account_legacy_paid.student_id = a.student_id
                 LEFT JOIN technologies t
                   ON t.id = s.technology_id
                  AND EXISTS (
@@ -2546,7 +2741,10 @@ class FeeInvoiceService {
             $coveredStudentIds[(int)$row['student_id']] = true;
             $row['unbilled_amount'] = (float)$projection['unbilled_amount'];
             $row['existing_open_amount'] = $existingOpenAmount;
-            $row['account_outstanding_amount'] = round($row['existing_open_amount'] + $row['unbilled_amount'], 2);
+            $row['account_outstanding_amount'] = round(max(
+                0,
+                (float)$row['account_contract_amount'] - (float)$row['account_paid_amount']
+            ), 2);
             $row['remaining_after_charge'] = round(max(0, (float)$projection['unbilled_amount'] - $chargeAmount), 2);
             $row['total_amount'] = $row['balance_amount'];
             $row['schedule_due_date'] = $row['next_due_date'];
@@ -2650,7 +2848,8 @@ class FeeInvoiceService {
         bool $notifyPhone = false,
         string $expectedPreviewKey = '',
         string $runType = 'monthly_installments',
-        ?int $studentId = null
+        ?int $studentId = null,
+        ?array $selectedAssignmentIds = null
     ): array {
         $preview = $this->getScheduledBillingRunPreview($billingMonth, $targetClass, $deptId, $techId, $runType, $studentId);
         if (($preview['status'] ?? '') !== 'success') return $preview;
@@ -2659,6 +2858,14 @@ class FeeInvoiceService {
             return ['status' => 'error', 'message' => 'The scheduled billing candidates changed after preview. Preview the run again before issuing challans.'];
         }
         $scheduledRows = $preview['rows'] ?? [];
+        if ($selectedAssignmentIds !== null) {
+            $selection = $this->normalizeSelectedIds($selectedAssignmentIds);
+            $eligibleIds = array_map(static fn(array $row): int => (int)$row['assignment_id'], $scheduledRows);
+            if (!$selection) return ['status' => 'error', 'message' => 'Select at least one scheduled challan.'];
+            if (array_diff($selection, $eligibleIds)) return ['status' => 'error', 'message' => 'One or more selected arrangements are no longer eligible. Preview again.'];
+            $selectedLookup = array_fill_keys($selection, true);
+            $scheduledRows = array_values(array_filter($scheduledRows, static fn(array $row): bool => isset($selectedLookup[(int)$row['assignment_id']])));
+        }
         if (!$scheduledRows) {
             return ['status' => 'success', 'message' => 'All matching scheduled challans were already issued.', 'count' => 0, 'tokens' => []];
         }
@@ -2925,7 +3132,10 @@ class FeeInvoiceService {
         string $userEmail,
         array $institution,
         ?array $smsSettings,
-        string $expectedPreviewKey = ''
+        string $expectedPreviewKey = '',
+        bool $notifyEmail = false,
+        bool $notifyPhone = false,
+        ?array $selectedStudentIds = null
     ): array {
         // Assigned packages already create their complete, balance-preserving
         // schedule at admission. Rebilling those package totals in bulk is unsafe.
@@ -2962,7 +3172,15 @@ class FeeInvoiceService {
             if ($expectedPreviewKey === '' || !hash_equals((string)($preview['preview_key'] ?? ''), $expectedPreviewKey)) {
                 return ['status' => 'error', 'message' => 'The one-off fee candidates changed after preview. Preview the run again before issuing invoices.'];
             }
-            $expectedStudentIds = array_map(static fn(array $row): int => (int)$row['student_id'], $preview['rows'] ?? []);
+            $eligibleStudentIds = array_map(static fn(array $row): int => (int)$row['student_id'], $preview['rows'] ?? []);
+            if ($selectedStudentIds !== null) {
+                $selection = $this->normalizeSelectedIds($selectedStudentIds);
+                if (!$selection) return ['status' => 'error', 'message' => 'Select at least one student.'];
+                if (array_diff($selection, $eligibleStudentIds)) return ['status' => 'error', 'message' => 'One or more selected students are no longer eligible. Preview again.'];
+                $expectedStudentIds = $selection;
+            } else {
+                $expectedStudentIds = $eligibleStudentIds;
+            }
             sort($expectedStudentIds);
         } elseif ($billingMode === 'plan') {
             if (!$feePlanId || $feePlanId <= 0) return ['status' => 'error', 'message' => 'Please select a fee package'];
@@ -3116,17 +3334,25 @@ class FeeInvoiceService {
             $params[] = (int)$st['department_id'];
             $types .= 'i';
         }
+        if ($billingMode === 'fixed' && $selectedStudentIds !== null) {
+            $query .= ' AND s.id IN (' . implode(',', array_fill(0, count($expectedStudentIds), '?')) . ')';
+            foreach ($expectedStudentIds as $selectedStudentId) {
+                $params[] = $selectedStudentId;
+                $types .= 'i';
+            }
+        }
 
         $count = 0;
         $batch_size = 500;
         $current_batch = [];
+        $createdInvoiceIds = [];
 
         $now = new DateTime('now', $this->instTz);
         $year_prefix = $now->format('y');
         $month_prefix = $now->format('m');
         $sql_base = "INSERT IGNORE INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, academic_year_no, title, due_date, total_amount, discount_amount, discount_reason, status, paid_amount, consumer_number, challan_sequence_no, token) VALUES ";
 
-        $process_batch = function($batch) use ($sql_base) {
+        $process_batch = function($batch) use ($sql_base, &$createdInvoiceIds) {
             if (empty($batch)) return 0;
             $placeholders = implode(',', array_fill(0, count($batch), "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)"));
             $final_sql = $sql_base . $placeholders;
@@ -3191,6 +3417,7 @@ class FeeInvoiceService {
                     $createdInvoices = [];
                     while ($invRow = $fRes->fetch_assoc()) {
                         $createdInvoices[] = $invRow;
+                        $createdInvoiceIds[] = (int)$invRow['id'];
                     }
                     $fetchStmt->close();
 
@@ -3328,7 +3555,7 @@ class FeeInvoiceService {
                         $rate = match($conc) {
                             'Quarter' => 0.25,
                             'Half'    => 0.50,
-                            'Full'    => 1.0,
+                            'Full'    => 0.75,
                             default   => 0.0
                         };
                         $discountAmount = round(min($grossAmount * $rate, $grossAmount), 2);
@@ -3339,9 +3566,9 @@ class FeeInvoiceService {
                     $amount = round(max(0.0, $grossAmount - $discountAmount), 2);
                 }
 
-                $consumer_number = $this->nextRollVoucherNo((int)$row['id'], (string)($row['roll_no'] ?? ''), $row['session_id'] ?? $this->activeSessionId);
                 $token = bin2hex(random_bytes(16));
                 $challan_seq = $this->getNextChallanSequenceNo($row['session_id'] ?? $this->activeSessionId);
+                $consumer_number = $this->nextConsumerNumber((int)$row['id'], (string)($row['roll_no'] ?? ''), $row['session_id'] ?? $this->activeSessionId, $challan_seq);
 
                 $current_batch[] = [
                     'institution_id'      => $this->institutionId,
@@ -3381,9 +3608,13 @@ class FeeInvoiceService {
                 throw new RuntimeException('The one-off fee candidates changed during issuance. No invoices were created; preview the run again.');
             }
 
+            $notification = $this->stageInvoiceNotifications($createdInvoiceIds, $institution, $smsSettings, $notifyEmail, $notifyPhone, 'bulk_one_off_challan');
             if (!$this->conn->commit()) throw new RuntimeException('Unable to commit bulk invoice generation.');
+            $notificationCounts = $this->dispatchStagedInvoiceEmails($notification);
             logAdminAction($this->conn, $this->institutionId, $userEmail, "BULK_INVOICES_GENERATED", "Generated $count invoices for Class: $targetClass");
-            return ['status' => 'success', 'message' => "Successfully generated $count invoices.", 'count' => $count];
+            $message = "Successfully generated $count invoices.";
+            if ($notifyEmail || $notifyPhone) $message .= $this->formatInvoiceNotificationSummary($notificationCounts);
+            return ['status' => 'success', 'message' => $message, 'count' => $count, 'notifications' => $notificationCounts];
         } catch (Throwable $e) {
             $this->conn->rollback();
             error_log('Bulk invoice generation failed: ' . $e->getMessage());
@@ -3426,6 +3657,16 @@ class FeeInvoiceService {
             if ($hasPayments) {
                 $this->conn->rollback();
                 return ['status' => 'error', 'message' => 'Cannot delete an invoice with payment audit history.'];
+            }
+
+            $reissueChk = $this->conn->prepare("SELECT 1 FROM fee_voucher_reissues WHERE invoice_id = ? AND institution_id = ? LIMIT 1");
+            $reissueChk->bind_param('ii', $id, $this->institutionId);
+            $reissueChk->execute();
+            $hasReissueHistory = $reissueChk->get_result()->num_rows > 0;
+            $reissueChk->close();
+            if ($hasReissueHistory) {
+                $this->conn->rollback();
+                return ['status' => 'error', 'message' => 'A reissued voucher cannot be deleted because its audit history must be retained.'];
             }
 
             // Clean up itemized ledger rows if any (foreign key cascade safety)
@@ -3911,6 +4152,125 @@ class FeeInvoiceService {
         ]);
     }
 
+    private function stageInvoiceNotifications(array $invoiceIds, array $institution, ?array $smsSettings, bool $notifyEmail, bool $notifyPhone, string $idempotencyPrefix): array {
+        $notification = [
+            'counts' => ['email_accepted' => 0, 'email_skipped' => 0, 'phone_queued' => 0, 'phone_skipped' => 0, 'email_states' => []],
+            'email_deliveries' => [],
+        ];
+        if ((!$notifyEmail && !$notifyPhone) || !$invoiceIds) return $notification;
+
+        $invoiceIds = array_values(array_unique(array_filter(array_map('intval', $invoiceIds), static fn(int $id): bool => $id > 0)));
+        foreach (array_chunk($invoiceIds, 500) as $idChunk) {
+            $placeholders = implode(',', array_fill(0, count($idChunk), '?'));
+            $stmt = $this->conn->prepare("SELECT i.id, i.student_id, i.token, i.consumer_number, i.title, i.due_date, i.total_amount, i.paid_amount,
+                        s.name AS student_name, s.roll_no, s.class_name, s.section, s.parent_phone, s.phone,
+                        COALESCE(NULLIF(u.email, ''), NULLIF(s.email, '')) AS student_email
+                    FROM fee_invoices i
+                    JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+                    LEFT JOIN users u ON u.id = (
+                        SELECT u2.id FROM users u2
+                        WHERE u2.institution_id = i.institution_id AND u2.role = 'student' AND u2.username IN (s.username, s.roll_no)
+                        ORDER BY (u2.username = s.username) DESC, u2.id DESC LIMIT 1
+                    )
+                    WHERE i.institution_id = ? AND i.id IN ($placeholders) ORDER BY i.id");
+            if (!$stmt) throw new RuntimeException('Unable to prepare invoice notifications.');
+            $types = 'i' . str_repeat('i', count($idChunk));
+            $params = array_merge([$this->institutionId], $idChunk);
+            $stmt->bind_param($types, ...$params);
+            if (!$stmt->execute()) {
+                $error = $stmt->error;
+                $stmt->close();
+                throw new RuntimeException('Unable to load invoice notification recipients. ' . $error);
+            }
+            $invoices = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+
+            foreach ($invoices as $invoice) {
+                $invoiceId = (int)$invoice['id'];
+                $balance = round(max(0, (float)$invoice['total_amount'] - (float)$invoice['paid_amount']), 2);
+                if ($notifyEmail) {
+                    $recipient = trim((string)($invoice['student_email'] ?? ''));
+                    if (filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+                        $delivery = EmailService::sendFeeInvoice(
+                            $this->institutionId,
+                            $recipient,
+                            (string)$invoice['student_name'],
+                            (string)$invoice['title'],
+                            $balance,
+                            (string)$invoice['due_date'],
+                            $invoice['consumer_number'] ?: $invoiceId,
+                            $institution['institution_name'] ?? 'Your Institution',
+                            (string)($invoice['roll_no'] ?? 'N/A'),
+                            EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode((string)$invoice['token'])),
+                            [
+                                'business_type' => 'fee_invoice',
+                                'business_id' => (string)$invoiceId,
+                                'recipient_owner_type' => 'student',
+                                'recipient_owner_id' => (int)$invoice['student_id'],
+                                'idempotency_key' => $idempotencyPrefix . '_' . $invoiceId,
+                                'transactional_outbox' => true,
+                            ]
+                        );
+                        if (!empty($delivery['accepted'])) {
+                            $notification['counts']['email_accepted']++;
+                            $notification['email_deliveries'][] = $delivery;
+                        } else $notification['counts']['email_skipped']++;
+                    } else $notification['counts']['email_skipped']++;
+                }
+
+                if ($notifyPhone) {
+                    $phone = $this->normalizePhone((string)($invoice['parent_phone'] ?: ($invoice['phone'] ?? '')));
+                    if ($phone === '' || empty($smsSettings['enable_sms']) || (isset($smsSettings['enable_sms_fees']) && empty($smsSettings['enable_sms_fees']))) {
+                        $notification['counts']['phone_skipped']++;
+                        continue;
+                    }
+                    $template = trim((string)($smsSettings['sms_template_fees'] ?? '')) ?: 'Fee Alert: [Student Name], your invoice for [Month] of [Amount] is due on [Due Date].';
+                    $dueDate = (string)$invoice['due_date'];
+                    $class = trim((string)($invoice['class_name'] ?? '') . (!empty($invoice['section']) ? ' (' . $invoice['section'] . ')' : ''));
+                    $message = str_ireplace(
+                        ['[Student Name]', '[Student Class/Year]', '[Roll No]', '[Amount]', '[Month]', '[Date]', '[Due Date]', '[Invoice #]', '[Invoice No]'],
+                        [(string)$invoice['student_name'], $class, (string)($invoice['roll_no'] ?? ''), number_format($balance, 2), date('F Y', strtotime($dueDate)), date('d M Y', strtotime($dueDate)), date('d M Y', strtotime($dueDate)), '#' . $invoiceId, '#' . $invoiceId],
+                        $template
+                    );
+                    $queued = MessagingQueueService::enqueue($this->conn, $this->institutionId, (int)$invoice['student_id'], $phone, $message,
+                        ($smsSettings['messaging_mode'] ?? 'sms') === 'whatsapp' ? 'whatsapp' : 'sms', 'fee', [
+                            'event_key' => 'fees', 'business_type' => 'fee_invoice', 'business_id' => (string)$invoiceId,
+                            'template_key' => 'fees', 'idempotency_key' => $idempotencyPrefix . '_' . $invoiceId,
+                        ]);
+                    if (!empty($queued['success'])) $notification['counts']['phone_queued']++;
+                    else $notification['counts']['phone_skipped']++;
+                }
+            }
+        }
+        return $notification;
+    }
+
+    private function dispatchStagedInvoiceEmails(array $notification): array {
+        $counts = $notification['counts'] ?? [];
+        $deliveries = $notification['email_deliveries'] ?? [];
+        if (!$deliveries) return $counts;
+        $counts['email_accepted'] = 0;
+        foreach ($deliveries as $delivery) {
+            try {
+                $result = EmailService::dispatchStagedResult($this->institutionId, $delivery);
+            } catch (Throwable $e) {
+                error_log('Bulk invoice email dispatch failed after commit: ' . $e->getMessage());
+                $result = ['accepted' => false, 'status' => 'failed'];
+            }
+            $state = (string)($result['status'] ?? 'failed');
+            $counts['email_states'][$state] = ($counts['email_states'][$state] ?? 0) + 1;
+            if (!empty($result['accepted'])) $counts['email_accepted']++;
+            else $counts['email_skipped']++;
+        }
+        return $counts;
+    }
+
+    private function formatInvoiceNotificationSummary(array $counts): string {
+        $skipped = (int)($counts['email_skipped'] ?? 0) + (int)($counts['phone_skipped'] ?? 0);
+        return " Email notices accepted: " . (int)($counts['email_accepted'] ?? 0)
+            . "; phone notices queued: " . (int)($counts['phone_queued'] ?? 0) . "; skipped: {$skipped}.";
+    }
+
     public function normalizePhone(string $phone): string {
         if (empty($phone)) return '';
         $digits = preg_replace('/\D/', '', $phone);
@@ -4160,9 +4520,9 @@ class FeeInvoiceService {
             for ($i = 2; $i <= $parts; $i++) {
                 $p_title = $baseTitle . " (Inst $i/$parts)";
                 $p_due = $dueDates[$i - 1] ?? $inv['due_date'];
-                $p_consumer = $this->nextRollVoucherNo((int)$inv['student_id'], $studentRollNo, $inv['session_id'] ?? $this->activeSessionId);
                 $p_token = bin2hex(random_bytes(16));
                 $p_challan_seq = $this->getNextChallanSequenceNo($inv['session_id'] ?? $this->activeSessionId);
+                $p_consumer = $this->nextConsumerNumber((int)$inv['student_id'], $studentRollNo, $inv['session_id'] ?? $this->activeSessionId, $p_challan_seq);
 
                 $ins->bind_param(
                     "iiiiiiiissddssis",
@@ -4230,6 +4590,230 @@ class FeeInvoiceService {
             }
             error_log('Invoice split failed: ' . $e->getMessage());
             return ['status' => 'error', 'message' => 'Unable to split the invoice. No financial records were changed.'];
+        }
+    }
+
+    /**
+     * Reissue one untouched fee voucher while preserving the financial invoice and its history.
+     */
+    public function reissueInvoiceVoucher(int $invoiceId, string $newDueDate, string $reason, int $actorUserId, string $actorEmail): array {
+        $reason = trim($reason);
+        $actorEmail = trim($actorEmail);
+        if ($invoiceId <= 0 || !$this->isValidNewDueDate($newDueDate)) {
+            return ['status' => 'error', 'message' => 'Select a valid invoice and a due date of today or later.'];
+        }
+        if (strlen($reason) < 5 || strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Enter a clear reissue reason (5-500 characters).'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT i.*, s.roll_no,
+                       EXISTS (SELECT 1 FROM fee_payments fp WHERE fp.institution_id = i.institution_id AND fp.invoice_id = i.id) AS has_payment_history
+                FROM fee_invoices i
+                JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+                WHERE i.id = ? AND i.institution_id = ? FOR UPDATE");
+            $stmt->bind_param('ii', $invoiceId, $this->institutionId);
+            $stmt->execute();
+            $invoice = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$invoice) throw new DomainException('Invoice not found or access denied.');
+
+            InvoiceStatusPolicy::assertAllowed((string)$invoice['status'], 'reschedule');
+            if ((float)$invoice['paid_amount'] > 0.009 || !empty($invoice['has_payment_history'])) {
+                throw new DomainException('A voucher with payment history cannot be reissued.');
+            }
+            if (!empty($invoice['late_fee_applied'])) {
+                throw new DomainException('Remove or settle the late-fee adjustment before reissuing this voucher.');
+            }
+            $oldDueDate = (string)$invoice['due_date'];
+            if ($newDueDate <= $oldDueDate) {
+                throw new DomainException('The replacement due date must be later than the current due date.');
+            }
+
+            $sequence = $this->getNextChallanSequenceNo(isset($invoice['session_id']) ? (int)$invoice['session_id'] : null);
+            $newConsumerNumber = $this->nextConsumerNumber(
+                (int)$invoice['student_id'],
+                (string)$invoice['roll_no'],
+                isset($invoice['session_id']) ? (int)$invoice['session_id'] : null,
+                $sequence
+            );
+            $newToken = bin2hex(random_bytes(24));
+            $oldConsumerNumber = (string)($invoice['consumer_number'] ?? '');
+            $oldToken = (string)($invoice['token'] ?? '');
+            $actorId = $actorUserId > 0 ? $actorUserId : null;
+
+            $history = $this->conn->prepare("INSERT INTO fee_voucher_reissues
+                (institution_id, invoice_id, student_id, old_consumer_number, new_consumer_number, old_token, new_token, old_due_date, new_due_date, reason, reissued_by_user_id, reissued_by_email)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $history->bind_param('iiisssssssis', $this->institutionId, $invoiceId, $invoice['student_id'], $oldConsumerNumber, $newConsumerNumber, $oldToken, $newToken, $oldDueDate, $newDueDate, $reason, $actorId, $actorEmail);
+            if (!$history->execute() || $history->affected_rows !== 1) {
+                $error = $history->error;
+                $history->close();
+                throw new RuntimeException('Unable to preserve the previous voucher identity. ' . $error);
+            }
+            $reissueId = (int)$history->insert_id;
+            $history->close();
+
+            $update = $this->conn->prepare("UPDATE fee_invoices
+                SET due_date = ?, status = 'unpaid', consumer_number = ?, challan_sequence_no = ?, token = ?, issued_at = NOW(), issued_by = ?, email_sent = 0
+                WHERE id = ? AND institution_id = ?");
+            $update->bind_param('ssisiii', $newDueDate, $newConsumerNumber, $sequence, $newToken, $actorId, $invoiceId, $this->institutionId);
+            if (!$update->execute() || $update->affected_rows !== 1) {
+                $error = $update->error;
+                $update->close();
+                throw new RuntimeException('Unable to activate the replacement voucher. ' . $error);
+            }
+            $update->close();
+
+            $audited = (new AuditEventService($this->conn))->record([
+                'institution_id' => $this->institutionId,
+                'actor_user_id' => $actorId,
+                'actor_email' => $actorEmail,
+                'action_code' => 'FEE_VOUCHER_REISSUED',
+                'module' => 'fee',
+                'target_type' => 'invoice',
+                'target_id' => (string)$invoiceId,
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'critical',
+                'summary' => 'Reissued fee voucher with a later due date',
+                'metadata' => [
+                    'old_consumer_number' => $oldConsumerNumber,
+                    'new_consumer_number' => $newConsumerNumber,
+                    'old_due_date' => $oldDueDate,
+                    'new_due_date' => $newDueDate,
+                    'reason' => $reason,
+                ],
+                'idempotency_key' => 'fee_voucher_reissue:' . $reissueId,
+                'source_table' => 'fee_voucher_reissues',
+                'source_id' => $reissueId,
+            ]);
+            if (!$audited) throw new RuntimeException('Unable to record the voucher reissue audit event.');
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the voucher reissue.');
+
+            return [
+                'status' => 'success',
+                'message' => "Voucher {$newConsumerNumber} issued with due date {$newDueDate}. The previous voucher is now invalid.",
+                'invoice_id' => $invoiceId,
+                'consumer_number' => $newConsumerNumber,
+                'token' => $newToken,
+                'due_date' => $newDueDate,
+            ];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Voucher reissue failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to reissue the voucher. No financial records were changed.'];
+        }
+    }
+
+    public function bulkReissueInvoiceVouchers(array $ids, string $newDueDate, string $reason, int $actorUserId, string $actorEmail): array {
+        $invoiceIds = array_values(array_unique(array_map('intval', $ids)));
+        $reason = trim($reason);
+        if (!$invoiceIds || count($invoiceIds) !== count($ids) || min($invoiceIds) <= 0) {
+            return ['status' => 'error', 'message' => 'Select valid invoices to reissue.'];
+        }
+        if (count($invoiceIds) > self::BULK_ACTION_LIMIT) {
+            return ['status' => 'error', 'message' => 'Select no more than ' . self::BULK_ACTION_LIMIT . ' invoices at a time.'];
+        }
+        if (!$this->isValidNewDueDate($newDueDate)) {
+            return ['status' => 'error', 'message' => 'Select a replacement due date of today or later.'];
+        }
+        if (strlen($reason) < 5 || strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Enter a clear reissue reason (5-500 characters).'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $placeholders = implode(',', array_fill(0, count($invoiceIds), '?'));
+            $types = str_repeat('i', count($invoiceIds)) . 'i';
+            $params = array_merge($invoiceIds, [$this->institutionId]);
+            $stmt = $this->conn->prepare("SELECT i.*, s.roll_no,
+                       EXISTS (SELECT 1 FROM fee_payments fp WHERE fp.institution_id = i.institution_id AND fp.invoice_id = i.id) AS has_payment_history
+                FROM fee_invoices i
+                JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
+                WHERE i.id IN ($placeholders) AND i.institution_id = ?
+                ORDER BY i.id FOR UPDATE");
+            $stmt->bind_param($types, ...$params);
+            $stmt->execute();
+            $invoices = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+            $stmt->close();
+            if (count($invoices) !== count($invoiceIds)) {
+                throw new DomainException('One or more selected invoices are missing or outside your institution.');
+            }
+            foreach ($invoices as $invoice) {
+                InvoiceStatusPolicy::assertAllowed((string)$invoice['status'], 'reschedule');
+                if ((float)$invoice['paid_amount'] > 0.009 || !empty($invoice['has_payment_history'])) {
+                    throw new DomainException('Invoice #' . (int)$invoice['id'] . ' has payment history and cannot be reissued.');
+                }
+                if (!empty($invoice['late_fee_applied'])) {
+                    throw new DomainException('Invoice #' . (int)$invoice['id'] . ' has a late-fee adjustment and cannot be reissued.');
+                }
+                if ($newDueDate <= (string)$invoice['due_date']) {
+                    throw new DomainException('The replacement due date must be later than every selected invoice due date.');
+                }
+            }
+
+            $history = $this->conn->prepare("INSERT INTO fee_voucher_reissues
+                (institution_id, invoice_id, student_id, old_consumer_number, new_consumer_number, old_token, new_token, old_due_date, new_due_date, reason, reissued_by_user_id, reissued_by_email)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $update = $this->conn->prepare("UPDATE fee_invoices
+                SET due_date = ?, status = 'unpaid', consumer_number = ?, challan_sequence_no = ?, token = ?, issued_at = NOW(), issued_by = ?, email_sent = 0
+                WHERE id = ? AND institution_id = ?");
+            $actorId = $actorUserId > 0 ? $actorUserId : null;
+            $auditService = new AuditEventService($this->conn);
+            $tokens = [];
+            foreach ($invoices as $invoice) {
+                $invoiceId = (int)$invoice['id'];
+                $studentId = (int)$invoice['student_id'];
+                $sequence = $this->getNextChallanSequenceNo(isset($invoice['session_id']) ? (int)$invoice['session_id'] : null);
+                $newConsumerNumber = $this->nextConsumerNumber($studentId, (string)$invoice['roll_no'], isset($invoice['session_id']) ? (int)$invoice['session_id'] : null, $sequence);
+                $newToken = bin2hex(random_bytes(24));
+                $oldConsumerNumber = (string)($invoice['consumer_number'] ?? '');
+                $oldToken = (string)($invoice['token'] ?? '');
+                $oldDueDate = (string)$invoice['due_date'];
+
+                $history->bind_param('iiisssssssis', $this->institutionId, $invoiceId, $studentId, $oldConsumerNumber, $newConsumerNumber, $oldToken, $newToken, $oldDueDate, $newDueDate, $reason, $actorId, $actorEmail);
+                if (!$history->execute() || $history->affected_rows !== 1) throw new RuntimeException('Unable to preserve a previous voucher identity. ' . $history->error);
+                $reissueId = (int)$history->insert_id;
+
+                $update->bind_param('ssisiii', $newDueDate, $newConsumerNumber, $sequence, $newToken, $actorId, $invoiceId, $this->institutionId);
+                if (!$update->execute() || $update->affected_rows !== 1) throw new RuntimeException('Unable to activate a replacement voucher. ' . $update->error);
+
+                if (!$auditService->record([
+                    'institution_id' => $this->institutionId,
+                    'actor_user_id' => $actorId,
+                    'actor_email' => $actorEmail,
+                    'action_code' => 'FEE_VOUCHER_REISSUED',
+                    'module' => 'fee',
+                    'target_type' => 'invoice',
+                    'target_id' => (string)$invoiceId,
+                    'outcome' => 'success',
+                    'severity' => 'notice',
+                    'retention_class' => 'critical',
+                    'summary' => 'Reissued fee voucher in a bulk extension',
+                    'metadata' => ['old_consumer_number' => $oldConsumerNumber, 'new_consumer_number' => $newConsumerNumber, 'old_due_date' => $oldDueDate, 'new_due_date' => $newDueDate, 'reason' => $reason],
+                    'idempotency_key' => 'fee_voucher_reissue:' . $reissueId,
+                    'source_table' => 'fee_voucher_reissues',
+                    'source_id' => $reissueId,
+                ])) throw new RuntimeException('Unable to record a voucher reissue audit event.');
+                $tokens[] = $newToken;
+            }
+            $history->close();
+            $update->close();
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the bulk voucher reissue.');
+            logAdminAction($this->conn, $this->institutionId, $actorEmail, 'FEE_VOUCHER_REISSUED', 'Bulk-reissued ' . count($invoiceIds) . " vouchers through {$newDueDate}. Reason: {$reason}");
+            return ['status' => 'success', 'message' => count($invoiceIds) . ' replacement vouchers issued successfully.', 'count' => count($invoiceIds), 'tokens' => $tokens];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Bulk voucher reissue failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Bulk voucher reissue failed. No financial records were changed.'];
         }
     }
 

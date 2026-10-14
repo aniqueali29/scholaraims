@@ -22,6 +22,9 @@ $steps = [
 ];
 
 putenv('LIFECYCLE_TEST_DB=' . $targetDb);
+if ((string)getenv('APP_KEY') === '') {
+    putenv('APP_KEY=DEV_TEST_LIFECYCLE_AUDIT_KEY_0123456789ABCDEF');
+}
 
 $exitCode = 0;
 

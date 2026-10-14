@@ -352,7 +352,7 @@ try {
         $expectedBulkAmount = 650.00;
         fin_test_assert(abs((float)$bRow['total_amount'] - $expectedBulkAmount) < 0.01, "Bulk invoice total_amount mismatch.");
         fin_test_assert((int)$bRow['challan_sequence_no'] >= 4, "Bulk invoice did not receive dedicated challan sequence.");
-        fin_test_assert(strlen($bRow['consumer_number']) >= 10, "Bulk invoice consumer_number invalid.");
+        fin_test_assert(preg_match('/^\d{4}-\d{4}$/', (string)$bRow['consumer_number']) === 1, "Bulk invoice consumer_number does not match the configured {YEAR_4}-{SEQ_PAD4} pattern.");
         fin_test_assert(strlen($bRow['token']) === 32, "Bulk invoice token length invalid.");
 
         // Verify Phase 4: Bulk invoice item rows

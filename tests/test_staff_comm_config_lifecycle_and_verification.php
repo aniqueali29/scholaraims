@@ -280,6 +280,23 @@ try {
     scc_assert(password_verify($directPassword, $storedPassword), "Direct staff password was not stored as a valid hash");
     scc_assert(StaffPasswordTokenService::findValid($conn, $tokenRes3['token']) === null, "Direct password update did not invalidate outstanding reset links");
 
+    $setupToken = StaffPasswordTokenService::issue($conn, $tenantA, $staffA1, StaffPasswordTokenService::PURPOSE_SETUP);
+    scc_assert($setupToken !== null, "Failed to issue verification-bearing setup token");
+    $setupResult = StaffPasswordTokenService::consume($conn, $setupToken['token'], 'E2E_Setup_' . $suffix . '!');
+    scc_assert(($setupResult['success'] ?? false) === true, "Initial password setup failed");
+    $replayResult = StaffPasswordTokenService::consume($conn, $setupToken['token'], 'E2E_Replay_' . $suffix . '!');
+    scc_assert(($replayResult['success'] ?? true) === false, "Consumed setup token was accepted a second time");
+    $verificationStmt = $conn->prepare("SELECT is_verified FROM users WHERE id = ? AND institution_id = ?");
+    $verificationStmt->bind_param('ii', $staffA1, $tenantA);
+    $verificationStmt->execute();
+    scc_assert((int)($verificationStmt->get_result()->fetch_assoc()['is_verified'] ?? 0) === 1, "Initial password setup did not verify the staff email");
+    $verificationStmt->close();
+    $verificationEventStmt = $conn->prepare("SELECT COUNT(*) AS total FROM authentication_events WHERE institution_id = ? AND user_id = ? AND event_type = 'email_verification' AND outcome = 'success' AND reason_code = 'email_verified_via_staff_setup'");
+    $verificationEventStmt->bind_param('ii', $tenantA, $staffA1);
+    $verificationEventStmt->execute();
+    scc_assert((int)($verificationEventStmt->get_result()->fetch_assoc()['total'] ?? 0) === 1, "Staff setup verification event was not recorded");
+    $verificationEventStmt->close();
+
     $crossTenantReset = $staffService->resetPassword($tenantB, $staffA1, $emailB, $instDataA, 'E2E_Foreign_Pass!');
     scc_assert(($crossTenantReset['success'] ?? true) === false, "Foreign tenant changed a staff password");
 
@@ -316,6 +333,51 @@ try {
     scc_assert(abs(floatval($profileData['base_salary']) - 65000.00) < 0.01, "Profile base salary mismatch");
     scc_assert($profileData['dept_name'] === $dNameA, "Profile department name mismatch");
     scc_assert(!empty($profileData['avatar_url']), "Missing avatar fallback URL");
+
+    // Self-service username updates normalize the value and refresh the live session.
+    $_SESSION['username'] = 'stale_username';
+    $profileUsername = 'profile_' . strtolower($suffix);
+    $profileUpdate = StaffProfileService::updateProfile($conn, $staffA1, $tenantA, [
+        'name' => 'Professor Alan ' . $suffix,
+        'username' => strtoupper($profileUsername),
+        'phone' => '03001234567',
+        'bio' => 'Profile update verification'
+    ], $emailA);
+    scc_assert(($profileUpdate['success'] ?? false) === true, "Valid profile username update failed");
+    scc_assert(($_SESSION['username'] ?? '') === $profileUsername, "Profile update did not refresh the session username");
+
+    $usernameStmt = $conn->prepare("SELECT username FROM users WHERE id = ? AND institution_id = ?");
+    $usernameStmt->bind_param('ii', $staffA1, $tenantA);
+    $usernameStmt->execute();
+    scc_assert(($usernameStmt->get_result()->fetch_assoc()['username'] ?? '') === $profileUsername, "Profile username was not normalized before persistence");
+    $usernameStmt->close();
+
+    $invalidUsername = StaffProfileService::updateProfile($conn, $staffA1, $tenantA, [
+        'name' => 'Professor Alan ' . $suffix,
+        'username' => 'invalid username!',
+        'phone' => '03001234567',
+        'bio' => ''
+    ], $emailA);
+    scc_assert(($invalidUsername['success'] ?? true) === false, "Profile accepted an invalid username");
+
+    // A username held by another tenant must produce the same safe conflict message.
+    $collisionUsername = 'collision_' . strtolower($suffix);
+    $collisionEmail = 'collision_' . strtolower($suffix) . '@scholaraims.test';
+    $collisionPassword = password_hash('DEV_TEST_Profile_123!', PASSWORD_DEFAULT);
+    $collisionName = 'Cross Tenant Collision';
+    $collisionInsert = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified, blocked, staff_status) VALUES (?, ?, ?, ?, ?, 'teacher', 1, 0, 'active')");
+    $collisionInsert->bind_param('issss', $tenantB, $collisionName, $collisionEmail, $collisionUsername, $collisionPassword);
+    scc_assert($collisionInsert->execute(), "Failed to create cross-tenant username collision fixture");
+    $collisionInsert->close();
+
+    $duplicateUsername = StaffProfileService::updateProfile($conn, $staffA1, $tenantA, [
+        'name' => 'Professor Alan ' . $suffix,
+        'username' => $collisionUsername,
+        'phone' => '03001234567',
+        'bio' => ''
+    ], $emailA);
+    scc_assert(($duplicateUsername['success'] ?? true) === false, "Profile accepted a globally duplicated username");
+    scc_assert(str_contains(strtolower((string)($duplicateUsername['message'] ?? '')), 'already taken'), "Profile returned an unclear duplicate username error");
 
     // Cross-tenant profile read isolation
     $crossProfile = StaffProfileService::getProfileData($conn, $staffA1, $tenantB, $instDataA);

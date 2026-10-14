@@ -1440,6 +1440,22 @@ table td {
   font-size: 18px !important;
 }
 
+.sidebar-nav .sidebar-approval-icon {
+  position: relative;
+}
+
+.sidebar-nav .sidebar-approval-dot {
+  position: absolute;
+  top: -2px;
+  right: -1px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #ffffff;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.18);
+}
+
 .sidebar-nav #sidebarnav > .sidebar-item > .sidebar-link:hover .sidebar-icon,
 .sidebar-nav #sidebarnav .sidebar-item.has-submenu > .sidebar-link.has-arrow:hover .sidebar-icon {
   color: #0f172a;

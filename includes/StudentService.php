@@ -13,6 +13,7 @@ require_once(__DIR__ . '/AdmissionPaymentGateService.php');
 require_once(__DIR__ . '/StaffPasswordTokenService.php');
 require_once(__DIR__ . '/email_service.php');
 require_once(__DIR__ . '/AcademicClassService.php');
+require_once(__DIR__ . '/AdmissionPlacementValidationService.php');
 
 class StudentService {
     private mysqli $conn;
@@ -171,6 +172,46 @@ class StudentService {
         ];
     }
 
+    public function assertStudentAccess(int $studentId, array $allowedTechnologyIds = [], bool $restricted = false): array {
+        if ($studentId <= 0) {
+            return ['status' => 'error', 'message' => 'Student record not found or access denied.'];
+        }
+        $allowedTechnologyIds = array_values(array_unique(array_filter(
+            array_map('intval', $allowedTechnologyIds),
+            static fn(int $id): bool => $id > 0
+        )));
+        if ($restricted && !$allowedTechnologyIds) {
+            return ['status' => 'error', 'message' => 'Student record not found or access denied.'];
+        }
+
+        $sql = "SELECT s.id,
+                    COALESCE((SELECT sa.technology_id
+                        FROM student_admissions sa
+                        WHERE sa.institution_id = s.institution_id AND sa.student_id = s.id
+                          AND sa.status IN ('active','pending_confirmation','pending_payment')
+                        ORDER BY FIELD(sa.status, 'active','pending_confirmation','pending_payment'), sa.id DESC
+                        LIMIT 1), s.technology_id, 0) AS technology_id
+                FROM students s
+                WHERE s.id = ? AND s.institution_id = ?";
+        $types = 'ii';
+        $params = [$studentId, $this->institutionId];
+        if ($restricted) {
+            $sql .= ' HAVING technology_id IN (' . implode(',', array_fill(0, count($allowedTechnologyIds), '?')) . ')';
+            $types .= str_repeat('i', count($allowedTechnologyIds));
+            $params = array_merge($params, $allowedTechnologyIds);
+        }
+        $sql .= ' LIMIT 1';
+        $stmt = $this->conn->prepare($sql);
+        if (!$stmt) return ['status' => 'error', 'message' => 'Student record not found or access denied.'];
+        $stmt->bind_param($types, ...$params);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $student
+            ? ['status' => 'success', 'student' => $student]
+            : ['status' => 'error', 'message' => 'Student record not found or access denied.'];
+    }
+
     /**
      * Synchronize user account details
      */
@@ -270,6 +311,70 @@ class StudentService {
         return $digits;
     }
 
+    private function validateIdentityFields(array $fields, int $excludeStudentId = 0): array {
+        $errors = [];
+        $cnic = preg_replace('/[\s-]+/', '', trim((string)($fields['cnic'] ?? '')));
+        $fatherCnic = preg_replace('/[\s-]+/', '', trim((string)($fields['father_cnic'] ?? '')));
+        $dob = trim((string)($fields['dob'] ?? ''));
+        $fatherName = trim((string)($fields['father_name'] ?? ''));
+        $phone = self::normalizePhoneNumber((string)($fields['phone'] ?? ''));
+        $parentPhone = self::normalizePhoneNumber((string)($fields['parent_phone'] ?? ''));
+
+        if ($cnic !== '' && !preg_match('/^\d{13}$/', $cnic)) {
+            $errors['cnic'] = 'Student CNIC / B-Form must contain exactly 13 digits.';
+        }
+        if ($fatherCnic !== '' && !preg_match('/^\d{13}$/', $fatherCnic)) {
+            $errors['father_cnic'] = 'Father CNIC must contain exactly 13 digits.';
+        }
+        if ($fatherName !== '' && (mb_strlen($fatherName) > 255 || preg_match('/[\x00-\x1F\x7F]/u', $fatherName))) {
+            $errors['father_name'] = 'Father / guardian name contains invalid characters or is too long.';
+        }
+        foreach (['phone' => $phone, 'parent_phone' => $parentPhone] as $field => $value) {
+            $digits = preg_replace('/\D+/', '', $value);
+            if ($value !== '' && (strlen($digits) < 10 || strlen($digits) > 15)) {
+                $errors[$field] = $field === 'phone'
+                    ? 'Student phone must contain 10 to 15 digits.'
+                    : 'Parent / guardian phone must contain 10 to 15 digits.';
+            }
+        }
+        if ($dob !== '') {
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $dob, $this->instTz);
+            $today = new DateTimeImmutable('today', $this->instTz);
+            if (!$date || $date->format('Y-m-d') !== $dob || $date > $today || (int)$date->format('Y') < 1920 || $date > $today->modify('-2 years')) {
+                $errors['dob'] = 'Please provide a valid, realistic Date of Birth.';
+            }
+        }
+
+        if (!$errors && $cnic !== '') {
+            $duplicate = $this->conn->prepare("SELECT id FROM students
+                WHERE institution_id = ? AND id <> ?
+                  AND REPLACE(REPLACE(TRIM(cnic), '-', ''), ' ', '') = ?
+                LIMIT 1");
+            if (!$duplicate) {
+                return ['valid' => false, 'message' => 'Unable to validate student identity.', 'errors' => ['cnic' => 'Unable to validate CNIC / B-Form.']];
+            }
+            $duplicate->bind_param('iis', $this->institutionId, $excludeStudentId, $cnic);
+            $duplicate->execute();
+            $exists = (bool)$duplicate->get_result()->fetch_assoc();
+            $duplicate->close();
+            if ($exists) $errors['cnic'] = 'This CNIC / B-Form is already assigned to another student.';
+        }
+
+        return [
+            'valid' => !$errors,
+            'message' => $errors ? (string)reset($errors) : '',
+            'errors' => $errors,
+            'values' => [
+                'cnic' => $cnic === '' ? '' : substr($cnic, 0, 5) . '-' . substr($cnic, 5, 7) . '-' . substr($cnic, 12, 1),
+                'father_cnic' => $fatherCnic === '' ? '' : substr($fatherCnic, 0, 5) . '-' . substr($fatherCnic, 5, 7) . '-' . substr($fatherCnic, 12, 1),
+                'dob' => $dob === '' ? null : $dob,
+                'father_name' => $fatherName,
+                'phone' => $phone,
+                'parent_phone' => $parentPhone,
+            ],
+        ];
+    }
+
     public function addStudent(array $postData, array $fileData, ?int $userTechId, bool $isRestrictedRole, string $userEmail): array {
         $roll_no = trim($postData['roll_no'] ?? '');
         $old_roll_no = trim($postData['old_roll_no'] ?? '');
@@ -281,6 +386,7 @@ class StudentService {
         $father_profession = substr(trim($postData['father_profession'] ?? ''), 0, 100);
         $religion = substr(trim($postData['religion'] ?? ''), 0, 50);
         $admission_form_no = substr(trim($postData['admission_form_no'] ?? ''), 0, 50);
+        $admission_remarks = mb_substr(str_replace("\0", '', trim((string)($postData['admission_remarks'] ?? ''))), 0, 2000);
         $requirePlacement = !empty($postData['require_placement']);
         $student_email = trim((string)($postData['email'] ?? ''));
         $phone = self::normalizePhoneNumber((string)($postData['phone'] ?? ''));
@@ -302,13 +408,17 @@ class StudentService {
         $postedSessionId = !empty($postData['session_id']) ? (int)$postData['session_id'] : 0;
         if ($postedSessionId > 0 && $this->sessionBelongsToInstitution($postedSessionId)) {
             $studentSessionId = $postedSessionId;
+        } elseif ($requirePlacement && $postedSessionId > 0) {
+            return ['status' => 'error', 'message' => 'Selected academic session is not valid for this institution.', 'errors' => ['session_id' => 'Selected academic session is not valid for this institution.']];
         }
 
         $rawAssignments = $postData['fee_plan_assignments'] ?? null;
         $legacyPlanId = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
         $emailGeneratedInvoices = !empty($postData['email_generated_invoices']);
         $printGeneratedInvoices = !empty($postData['print_generated_invoices']);
-        $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
+        $enrollment_date = !empty($postData['enrollment_date'])
+            ? $postData['enrollment_date']
+            : (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d');
         $student_image = 'student_default.png';
         $uploadedStudentImage = null;
 
@@ -375,7 +485,7 @@ class StudentService {
         $sanitizedAssignments = $valPlans['assignments'];
 
         // Fee Package Guard: Validate required packages if institution has fee packages configured
-        $actStmt = $this->conn->prepare("SELECT plan_type, LOWER(name) AS lower_name FROM fee_plans WHERE institution_id = ? AND is_active = 1 AND plan_type <> 'scholarship'");
+        $actStmt = $this->conn->prepare("SELECT plan_type, LOWER(name) AS lower_name FROM fee_plans WHERE institution_id = ? AND is_active = 1");
         $hasInstPlans = false;
         $instHasAdmission = false;
         $instHasTuition = false;
@@ -390,7 +500,7 @@ class StudentService {
                 if ($pt === 'admission' || str_contains($pn, 'admission')) {
                     $instHasAdmission = true;
                 }
-                if ($pt === 'tuition' || str_contains($pn, 'tuition') || $pt === 'monthly' || $pt === 'regular') {
+                if (in_array($pt, ['tuition', 'monthly', 'regular', 'scholarship'], true) || str_contains($pn, 'tuition')) {
                     $instHasTuition = true;
                 }
             }
@@ -414,7 +524,7 @@ class StudentService {
                             return ['status' => 'error', 'message' => 'Admission fee package must use one-time billing.'];
                         }
                     }
-                    if ($assignedType === 'tuition' || str_contains($assignedName, 'tuition') || $assignedType === 'monthly' || $assignedType === 'regular') {
+                    if (in_array($assignedType, ['tuition', 'monthly', 'regular', 'scholarship'], true) || str_contains($assignedName, 'tuition')) {
                         $assignedHasTuition = true;
                         if (($assign['billing_mode'] ?? '') !== 'installments') {
                             return ['status' => 'error', 'message' => 'Tuition fee package must use installment billing for provisional admission.'];
@@ -434,23 +544,27 @@ class StudentService {
             }
         }
 
+        $validatedPlacement = null;
         // Admission Placement Validation (Required for admission form)
         if ($requirePlacement) {
-            if (empty($class_name)) {
-                return ['status' => 'error', 'message' => 'Please select a Class / Grade.'];
+            $placementResult = (new AdmissionPlacementValidationService($this->conn, $this->institutionId))->validate([
+                'session_id' => $studentSessionId,
+                'technology_id' => $technology_id,
+                'class_name' => $class_name,
+                'section' => $section,
+                'shift' => $shift,
+                'admission_type' => $admission_type,
+            ]);
+            if (empty($placementResult['valid'])) {
+                return ['status' => 'error', 'message' => $placementResult['message'], 'errors' => $placementResult['errors']];
             }
-            if (empty($section)) {
-                return ['status' => 'error', 'message' => 'Please select a Section.'];
-            }
-            if (empty($shift) || !in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
-                return ['status' => 'error', 'message' => 'Please select a valid Shift (Morning, Evening, or Weekend).'];
-            }
-            if (empty($technology_id) || $technology_id <= 0) {
-                return ['status' => 'error', 'message' => 'Please select a Technology / Program.'];
-            }
-            if (!$this->technologyBelongsToInstitution((int)$technology_id)) {
-                return ['status' => 'error', 'message' => 'Selected technology/program is not valid for this institution.'];
-            }
+            $validatedPlacement = $placementResult['placement'];
+            $studentSessionId = (int)$validatedPlacement['session_id'];
+            $technology_id = (int)$validatedPlacement['technology_id'];
+            $class_name = (string)$validatedPlacement['class_name'];
+            $section = (string)$validatedPlacement['section'];
+            $shift = (string)$validatedPlacement['shift'];
+            $admission_type = (string)$validatedPlacement['admission_type'];
         } elseif (!empty($technology_id) && !$this->technologyBelongsToInstitution((int)$technology_id)) {
             return ['status' => 'error', 'message' => 'Selected technology/program is not valid for this institution.'];
         }
@@ -460,26 +574,16 @@ class StudentService {
 
 
 
-        // Pakistani CNIC / B-Form validation
-        if ($cnic !== '' && !preg_match('/^\d{5}-?\d{7}-?\d{1}$/', $cnic)) {
-            return ['status' => 'error', 'message' => 'Student CNIC / B-Form must be in format 00000-0000000-0 (13 digits).'];
+        $identity = $this->validateIdentityFields(compact('cnic', 'father_cnic', 'dob', 'father_name', 'phone', 'parent_phone'));
+        if (empty($identity['valid'])) {
+            return ['status' => 'error', 'message' => $identity['message'], 'errors' => $identity['errors']];
         }
-        if ($father_cnic !== '' && !preg_match('/^\d{5}-?\d{7}-?\d{1}$/', $father_cnic)) {
-            return ['status' => 'error', 'message' => 'Father CNIC must be in format 00000-0000000-0 (13 digits).'];
-        }
-
-        // Date of Birth validation
-        if (!empty($dob)) {
-            $dObj = DateTime::createFromFormat('Y-m-d', $dob);
-            if (!$dObj || $dObj->format('Y-m-d') !== $dob) {
-                return ['status' => 'error', 'message' => 'Invalid Date of Birth format.'];
-            }
-            $dobYear = (int)$dObj->format('Y');
-            $currentYear = (int)date('Y');
-            if ($dob > date('Y-m-d') || $dobYear < 1920 || $dobYear > ($currentYear - 2)) {
-                return ['status' => 'error', 'message' => 'Please provide a valid, realistic Date of Birth.'];
-            }
-        }
+        $cnic = $identity['values']['cnic'];
+        $father_cnic = $identity['values']['father_cnic'];
+        $dob = $identity['values']['dob'];
+        $father_name = $identity['values']['father_name'];
+        $phone = $identity['values']['phone'];
+        $parent_phone = $identity['values']['parent_phone'];
 
         $isAdmissionFormSubmission = $this->hasAdmissionFormFieldInput($postData) || array_key_exists('previous_academic_record_status', $postData) || !empty($postData['require_placement']);
         if ($isAdmissionFormSubmission) {
@@ -521,6 +625,7 @@ class StudentService {
         } elseif (!in_array($gender, ['Male', 'Female', 'Other'], true)) {
             return ['status' => 'error', 'message' => 'Invalid gender selected.'];
         }
+
         if (!in_array($shift, ['Morning', 'Evening', 'Weekend'], true)) {
             $shift = 'Morning';
         }
@@ -556,18 +661,16 @@ class StudentService {
         try {
             // Program Seat Capacity & Quota Enforcement (Pessimistic concurrency lock)
             if (!empty($technology_id) && (int)$technology_id > 0) {
-                require_once(__DIR__ . '/ProgramCapacityService.php');
-                $capSvc = new ProgramCapacityService($this->conn, $this->institutionId, $studentSessionId);
                 $overrideQuota = !empty($postData['override_quota']);
                 $overrideReason = trim((string)($postData['override_quota_reason'] ?? ($postData['reason'] ?? '')));
-                $capSvc->assertAndLockSeat(
-                    (int)$technology_id,
-                    (int)$studentSessionId,
-                    null,
-                    $overrideQuota,
-                    $overrideReason,
-                    $userEmail
-                );
+                if ($validatedPlacement !== null) {
+                    (new AdmissionPlacementValidationService($this->conn, $this->institutionId))
+                        ->assertCapacity($validatedPlacement, $overrideQuota, $overrideReason, $userEmail);
+                } else {
+                    (new ProgramCapacityService($this->conn, $this->institutionId, $studentSessionId))->assertAndLockSeat(
+                        (int)$technology_id, (int)$studentSessionId, null, $overrideQuota, $overrideReason, $userEmail
+                    );
+                }
             }
 
             if (!empty($postData['roll_auto']) || (!isset($postData['roll_no']) && empty($roll_no))) {
@@ -712,7 +815,7 @@ class StudentService {
                 }
 
                 $admKey = 'direct:' . $student_id;
-                $admRemarks = 'Direct student registration';
+                $admRemarks = $admission_remarks !== '' ? $admission_remarks : 'Direct student registration';
                 $saStmt = $this->conn->prepare("
                     INSERT INTO student_admissions (
                         institution_id, student_id, roll_number, admission_form_no,
@@ -940,9 +1043,23 @@ class StudentService {
         return ['status' => 'success', 'message' => 'Student photo saved successfully.', 'filename' => $newImage];
     }
 
-    public function updateStudent(array $postData, array $fileData, ?int $userTechId, bool $isRestrictedRole, string $userEmail, bool $canEditAdmissionForm = true): array {
+    public function updateStudent(array $postData, array $fileData, array|int|null $userTechnologyScope, bool $isRestrictedRole, string $userEmail, bool $canEditAdmissionForm = true, bool $canEditFinancialContract = true): array {
         $student_id = intval($postData['student_id'] ?? 0);
         if ($student_id <= 0) return ['status' => 'error', 'message' => 'Invalid student record.'];
+        if (!$canEditFinancialContract && (array_key_exists('fee_plan_id', $postData) || array_key_exists('fee_plan_assignments', $postData))) {
+            return ['status' => 'error', 'message' => 'Fee-plan configuration permission is required to change a student financial contract.'];
+        }
+
+        $allowedTechnologyIds = is_array($userTechnologyScope)
+            ? $userTechnologyScope
+            : ($userTechnologyScope !== null ? [$userTechnologyScope] : []);
+        $allowedTechnologyIds = array_values(array_unique(array_filter(
+            array_map('intval', $allowedTechnologyIds),
+            static fn(int $id): bool => $id > 0
+        )));
+        if ($isRestrictedRole && !$allowedTechnologyIds) {
+            return ['status' => 'error', 'message' => 'Your account is not assigned to a permitted program.'];
+        }
 
         $roll_no = trim($postData['roll_no'] ?? '');
         $student_name = trim($postData['name'] ?? '');
@@ -951,6 +1068,7 @@ class StudentService {
         $father_profession = substr(trim($postData['father_profession'] ?? ''), 0, 100);
         $religion = substr(trim($postData['religion'] ?? ''), 0, 50);
         $admission_form_no = substr(trim($postData['admission_form_no'] ?? ''), 0, 50);
+        $admission_remarks = mb_substr(str_replace("\0", '', trim((string)($postData['admission_remarks'] ?? ''))), 0, 2000);
         $emailWasPosted = array_key_exists('email', $postData);
         $student_email = trim((string)($postData['email'] ?? ''));
         $phone = self::normalizePhoneNumber((string)($postData['phone'] ?? ''));
@@ -967,12 +1085,13 @@ class StudentService {
         $postedSessionId = !empty($postData['session_id']) ? (int)$postData['session_id'] : 0;
         if ($postedSessionId > 0 && $this->sessionBelongsToInstitution($postedSessionId)) {
             $studentSessionId = $postedSessionId;
+        } elseif ($postedSessionId > 0) {
+            return ['status' => 'error', 'message' => 'Selected academic session is not valid for this institution.', 'errors' => ['session_id' => 'Selected academic session is not valid for this institution.']];
         }
-        $enrollment_date = !empty($postData['enrollment_date']) ? $postData['enrollment_date'] : date('Y-m-d');
+        $enrollment_date = !empty($postData['enrollment_date'])
+            ? $postData['enrollment_date']
+            : (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d');
 
-        if ($isRestrictedRole && $userTechId > 0) {
-            $technology_id = $userTechId;
-        }
         if (empty($roll_no) || strlen($roll_no) > 20 || !preg_match('/^[a-zA-Z0-9\s\-]+$/', $roll_no)) {
             return ['status' => 'error', 'message' => 'Valid Roll Number required (alphanumeric, spaces, hyphens only).'];
         }
@@ -989,37 +1108,78 @@ class StudentService {
         }
 
         // Get current image & username
+        $identity = $this->validateIdentityFields(compact('cnic', 'father_cnic', 'dob', 'father_name', 'phone', 'parent_phone'), $student_id);
+        if (empty($identity['valid'])) {
+            return ['status' => 'error', 'message' => $identity['message'], 'errors' => $identity['errors']];
+        }
+        $cnic = $identity['values']['cnic'];
+        $father_cnic = $identity['values']['father_cnic'];
+        $dob = $identity['values']['dob'];
+        $father_name = $identity['values']['father_name'];
+        $phone = $identity['values']['phone'];
+        $parent_phone = $identity['values']['parent_phone'];
+
         $curr = $this->conn->prepare("SELECT student_image, username, roll_no, old_roll_no, session_id, class_name, section, shift, technology_id, fee_plan_id, admission_form_no, enrollment_date, admission_type, status, email FROM students WHERE id = ? AND institution_id = ?");
         $curr->bind_param("ii", $student_id, $this->institutionId);
         $curr->execute();
         $currData = $curr->get_result()->fetch_assoc();
         $curr->close();
         if (!$currData) return ['status' => 'error', 'message' => 'Student record not found.'];
+        if ($isRestrictedRole) {
+            $currentTechnologyId = (int)($currData['technology_id'] ?? 0);
+            if ($currentTechnologyId <= 0 || !in_array($currentTechnologyId, $allowedTechnologyIds, true)) {
+                return ['status' => 'error', 'message' => 'Student record not found or access denied.'];
+            }
+            if ($technology_id === null) {
+                $technology_id = $currentTechnologyId;
+            } elseif (!in_array($technology_id, $allowedTechnologyIds, true)) {
+                return ['status' => 'error', 'message' => 'Selected technology/program is outside your permitted scope.'];
+            }
+        }
         if (!$emailWasPosted) {
             $student_email = trim((string)($currData['email'] ?? ''));
         }
 
         $postedAdmissionId = (int)($postData['admission_id'] ?? 0);
-        if ($postedAdmissionId > 0) {
-            require_once __DIR__ . '/LifecycleFeature.php';
-            if (LifecycleFeature::isAvailable($this->conn)) {
-                $currentAdmissionStmt = $this->conn->prepare("
-                    SELECT id
-                    FROM student_admissions
-                    WHERE institution_id = ? AND student_id = ?
-                      AND status IN ('active', 'pending_payment', 'pending_confirmation')
-                    ORDER BY id DESC
-                    LIMIT 1
-                ");
-                $currentAdmissionStmt->bind_param('ii', $this->institutionId, $student_id);
-                $currentAdmissionStmt->execute();
-                $currentAdmissionId = (int)($currentAdmissionStmt->get_result()->fetch_assoc()['id'] ?? 0);
+        require_once __DIR__ . '/LifecycleFeature.php';
+        $currentAdmission = null;
+        if (LifecycleFeature::isAvailable($this->conn)) {
+            $currentAdmissionStmt = $this->conn->prepare("
+                SELECT id, concession_type, status, academic_session_id, technology_id,
+                       class_name, section, shift, roll_number
+                FROM student_admissions
+                WHERE institution_id = ? AND student_id = ?
+                  AND status IN ('active', 'pending_payment', 'pending_confirmation')
+                ORDER BY id DESC
+                LIMIT 1
+            ");
+            if (!$currentAdmissionStmt) {
+                return ['status' => 'error', 'message' => 'Unable to verify the current admission record.'];
+            }
+            $currentAdmissionStmt->bind_param('ii', $this->institutionId, $student_id);
+            if (!$currentAdmissionStmt->execute()) {
                 $currentAdmissionStmt->close();
+                return ['status' => 'error', 'message' => 'Unable to verify the current admission record.'];
+            }
+            $currentAdmission = $currentAdmissionStmt->get_result()->fetch_assoc() ?: null;
+            $currentAdmissionStmt->close();
+            if ($postedAdmissionId > 0) {
+                $currentAdmissionId = (int)($currentAdmission['id'] ?? 0);
                 if ($currentAdmissionId === 0 || $postedAdmissionId !== $currentAdmissionId) {
                     return ['status' => 'error', 'message' => 'Historical admission records are read-only. Open the current session to edit this student.'];
                 }
             }
+            if (array_key_exists('concession_type', $postData)) {
+                $postedConcession = trim((string)$postData['concession_type']);
+                $storedConcession = trim((string)($currentAdmission['concession_type'] ?? 'None')) ?: 'None';
+                if ($postedConcession === 'Re - Adm') $postedConcession = 'Re-Adm';
+                if ($postedConcession !== $storedConcession) {
+                    return ['status' => 'error', 'message' => 'Approved concessions cannot be changed from Edit Student. Use the concession request and approval workflow.'];
+                }
+                unset($postData['concession_type']);
+            }
         }
+        $targetAdmissionId = (int)($currentAdmission['id'] ?? 0);
         $isProvisional = empty($currData['username'])
             && in_array((string)($currData['status'] ?? ''), ['pending_payment', 'pending_confirmation'], true);
         $regeneratePlacementRoll = $isProvisional
@@ -1062,6 +1222,51 @@ class StudentService {
             }
         }
 
+        $placementChanged = $studentSessionId !== (int)($currData['session_id'] ?? 0)
+            || $technology_id !== (!empty($currData['technology_id']) ? (int)$currData['technology_id'] : null)
+            || $class_name !== (string)($currData['class_name'] ?? '')
+            || $section !== (string)($currData['section'] ?? '')
+            || $shift !== (string)($currData['shift'] ?? '');
+        if (($currentAdmission['status'] ?? '') === 'active') {
+            $activePlacementChanged = $studentSessionId !== (int)($currentAdmission['academic_session_id'] ?? 0)
+                || $technology_id !== (!empty($currentAdmission['technology_id']) ? (int)$currentAdmission['technology_id'] : null)
+                || $class_name !== (string)($currentAdmission['class_name'] ?? '')
+                || $section !== (string)($currentAdmission['section'] ?? '')
+                || $shift !== (string)($currentAdmission['shift'] ?? '')
+                || $roll_no !== (string)($currentAdmission['roll_number'] ?? '');
+            if ($activePlacementChanged) {
+                return [
+                    'status' => 'error',
+                    'message' => 'Active admission placement and roll number cannot be changed from Edit Student. Use Admission Lifecycle for transfer, promotion, readmission, or roll correction.',
+                    'errors' => ['placement' => 'Use the controlled Admission Lifecycle workflow for this change.'],
+                ];
+            }
+        }
+        $validatedPlacement = null;
+        if ($canEditAdmissionForm && $placementChanged) {
+            $currentAdmissionType = (string)($currData['admission_type'] ?? 'regular');
+            $validationAdmissionType = in_array($currentAdmissionType, AdmissionPlacementValidationService::ADMISSION_TYPES, true)
+                ? $currentAdmissionType
+                : 'regular';
+            $placementResult = (new AdmissionPlacementValidationService($this->conn, $this->institutionId))->validate([
+                'session_id' => $studentSessionId,
+                'technology_id' => $technology_id,
+                'class_name' => $class_name,
+                'section' => $section,
+                'shift' => $shift,
+                'admission_type' => $validationAdmissionType,
+            ]);
+            if (empty($placementResult['valid'])) {
+                return ['status' => 'error', 'message' => $placementResult['message'], 'errors' => $placementResult['errors']];
+            }
+            $validatedPlacement = $placementResult['placement'];
+            $studentSessionId = (int)$validatedPlacement['session_id'];
+            $technology_id = (int)$validatedPlacement['technology_id'];
+            $class_name = (string)$validatedPlacement['class_name'];
+            $section = (string)$validatedPlacement['section'];
+            $shift = (string)$validatedPlacement['shift'];
+        }
+
         $classService = new AcademicClassService($this->conn, $this->institutionId);
         $classResolution = $classService->resolveForWrite($class_name);
         if (!$classResolution['valid']) {
@@ -1095,7 +1300,7 @@ class StudentService {
             return ['status' => 'error', 'message' => $valPlans['message']];
         }
         $sanitizedAssignments = $valPlans['assignments'];
-        $fee_plan_id = ($canEditAdmissionForm && !$isProvisional) ? $feePlanService->pickPrimaryPlanId($sanitizedAssignments) : $fee_plan_id;
+        $fee_plan_id = ($canEditAdmissionForm && $canEditFinancialContract && !$isProvisional) ? $feePlanService->pickPrimaryPlanId($sanitizedAssignments) : $fee_plan_id;
 
         // Check duplicate roll after context-sensitive preservation.
         $chk = $this->conn->prepare("SELECT id, student_image, username FROM students WHERE roll_no = ? AND institution_id = ? AND id != ?");
@@ -1169,6 +1374,25 @@ class StudentService {
 
         $this->conn->begin_transaction();
         try {
+            if ($validatedPlacement !== null) {
+                (new AdmissionPlacementValidationService($this->conn, $this->institutionId))->assertCapacity(
+                    $validatedPlacement,
+                    !empty($postData['override_quota']),
+                    trim((string)($postData['override_quota_reason'] ?? ($postData['reason'] ?? ''))),
+                    $userEmail,
+                    $student_id
+                );
+            }
+            if ($targetAdmissionId > 0) {
+                $admissionLock = $this->conn->prepare("SELECT id FROM student_admissions WHERE id = ? AND institution_id = ? AND student_id = ? AND status IN ('active', 'pending_payment', 'pending_confirmation') FOR UPDATE");
+                if (!$admissionLock) throw new RuntimeException('Unable to prepare the current admission lock.');
+                $admissionLock->bind_param('iii', $targetAdmissionId, $this->institutionId, $student_id);
+                if (!$admissionLock->execute() || !$admissionLock->get_result()->fetch_assoc()) {
+                    $admissionLock->close();
+                    throw new DomainException('The current admission changed before the student update could be saved. Reload and try again.');
+                }
+                $admissionLock->close();
+            }
             $previousRoll = (string)($currData['roll_no'] ?? '');
             $old_roll_no = (string)($currData['old_roll_no'] ?? '');
             if ($regeneratePlacementRoll) {
@@ -1233,8 +1457,9 @@ class StudentService {
                     $student_id,
                     $sanitizedAssignments,
                     $userEmail,
-                    $this->activeSessionId,
-                    true // hasActiveTransaction = true
+                    $studentSessionId,
+                    true, // hasActiveTransaction = true
+                    $targetAdmissionId
                 );
                 if (($syncRes['status'] ?? '') !== 'success') {
                     throw new Exception($syncRes['message'] ?? 'Failed to update student fee package assignments.');
@@ -1242,7 +1467,7 @@ class StudentService {
             }
 
             require_once(__DIR__ . '/LifecycleFeature.php');
-            if (LifecycleFeature::isAvailable($this->conn)) {
+            if (LifecycleFeature::isAvailable($this->conn) && $targetAdmissionId > 0) {
                 $currentClassResolution = (new AcademicClassService($this->conn, $this->institutionId))->resolveForWrite($class_name);
                 if (!$currentClassResolution['valid']) {
                     throw new DomainException($currentClassResolution['message']);
@@ -1250,24 +1475,36 @@ class StudentService {
                 $academicClassId = $currentClassResolution['academic_class_id'];
                 $updAdmForm = $this->conn->prepare("
                     UPDATE student_admissions
-                    SET admission_form_no = ?, roll_number = ?, academic_class_id = ?, class_name = ?, section = ?, shift = ?, department_id = ?, technology_id = ?, academic_session_id = ?, updated_at = NOW()
-                    WHERE student_id = ? AND institution_id = ?
+                    SET admission_form_no = ?, roll_number = ?, academic_class_id = ?, class_name = ?, section = ?, shift = ?, department_id = ?, technology_id = ?, academic_session_id = ?, remarks = IF(?, ?, remarks), updated_at = NOW()
+                    WHERE id = ? AND institution_id = ? AND student_id = ?
                       AND status IN ('active', 'pending_payment', 'pending_confirmation')
-                    ORDER BY id DESC LIMIT 1
                 ");
-                if ($updAdmForm) {
-                    $updAdmForm->bind_param("ssisssiiiii", $admission_form_no, $roll_no, $academicClassId, $class_name, $section, $shift, $department_id, $technology_id, $studentSessionId, $student_id, $this->institutionId);
-                    $updAdmForm->execute();
+                if (!$updAdmForm) throw new RuntimeException('Unable to prepare the admission update.');
+                $canUpdateAdmissionRemarks = $canEditAdmissionForm ? 1 : 0;
+                $updAdmForm->bind_param("ssisssiiiisiii", $admission_form_no, $roll_no, $academicClassId, $class_name, $section, $shift, $department_id, $technology_id, $studentSessionId, $canUpdateAdmissionRemarks, $admission_remarks, $targetAdmissionId, $this->institutionId, $student_id);
+                if (!$updAdmForm->execute()) {
+                    $error = $updAdmForm->error;
                     $updAdmForm->close();
+                    throw new RuntimeException('Unable to update the current admission. ' . $error);
                 }
+                if ($updAdmForm->affected_rows !== 1) {
+                    $unchanged = $this->conn->prepare("SELECT id FROM student_admissions WHERE id = ? AND institution_id = ? AND student_id = ? AND status IN ('active', 'pending_payment', 'pending_confirmation') LIMIT 1");
+                    if (!$unchanged) {
+                        $updAdmForm->close();
+                        throw new RuntimeException('Unable to verify the unchanged admission update.');
+                    }
+                    $unchanged->bind_param('iii', $targetAdmissionId, $this->institutionId, $student_id);
+                    if (!$unchanged->execute() || !$unchanged->get_result()->fetch_assoc()) {
+                        $unchanged->close();
+                        $updAdmForm->close();
+                        throw new RuntimeException('The current admission was not updated.');
+                    }
+                    $unchanged->close();
+                }
+                $updAdmForm->close();
 
                 if ($regeneratePlacementRoll && $previousRoll !== $roll_no) {
-                    $admissionStmt = $this->conn->prepare("SELECT id FROM student_admissions WHERE student_id = ? AND institution_id = ? AND status = 'pending_confirmation' ORDER BY id DESC LIMIT 1");
-                    $admissionStmt->bind_param('ii', $student_id, $this->institutionId);
-                    $admissionStmt->execute();
-                    $admissionId = (int)($admissionStmt->get_result()->fetch_assoc()['id'] ?? 0);
-                    $admissionStmt->close();
-                    if ($admissionId <= 0) {
+                    if (($currentAdmission['status'] ?? '') !== 'pending_confirmation') {
                         throw new DomainException('Unable to locate the pending admission for roll assignment.');
                     }
                     $today = (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
@@ -1279,35 +1516,11 @@ class StudentService {
                             'Roll regenerated after admission placement update',
                             'Session, technology, class, section, or shift changed before final confirmation', NULL)
                     ");
-                    $rollHistory->bind_param('iiisss', $this->institutionId, $student_id, $admissionId, $previousRoll, $roll_no, $today);
+                    $rollHistory->bind_param('iiisss', $this->institutionId, $student_id, $targetAdmissionId, $previousRoll, $roll_no, $today);
                     if (!$rollHistory->execute()) {
                         throw new Exception('Unable to record the updated roll assignment.');
                     }
                     $rollHistory->close();
-                }
-            }
-
-            // Update concession_type on active admission if lifecycle schema is present
-            if (LifecycleFeature::isAvailable($this->conn) && isset($postData['concession_type'])) {
-                $validConcessions = ['None', 'Half', 'Quarter', 'Full', 'Exempted'];
-                $updConcession = trim((string)$postData['concession_type']);
-                if ($updConcession === 'Re - Adm') {
-                    $updConcession = 'Re-Adm';
-                }
-                if (!in_array($updConcession, $validConcessions, true)) {
-                    $updConcession = 'None';
-                }
-                $updAdmConc = $this->conn->prepare("
-                    UPDATE student_admissions
-                    SET concession_type = ?, updated_at = NOW()
-                    WHERE student_id = ? AND institution_id = ?
-                      AND status IN ('active', 'pending_payment', 'pending_confirmation')
-                    ORDER BY id DESC LIMIT 1
-                ");
-                if ($updAdmConc) {
-                    $updAdmConc->bind_param("sii", $updConcession, $student_id, $this->institutionId);
-                    $updAdmConc->execute();
-                    $updAdmConc->close();
                 }
             }
 
@@ -1681,9 +1894,131 @@ class StudentService {
     /**
      * Retrieve active fee plan assignments for a student
      */
-    public function getStudentFeePlanAssignments(int $studentId): array {
+    public function getStudentFeePlanAssignments(int $studentId, array $allowedTechnologyIds = [], bool $restricted = false): array {
+        $access = $this->assertStudentAccess($studentId, $allowedTechnologyIds, $restricted);
+        if (($access['status'] ?? '') !== 'success') return $access;
         $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
         return $feePlanService->getStudentAssignments($studentId);
+    }
+
+    /**
+     * Return the current contract together with only the fee packages that are
+     * eligible for the student's authoritative admission context.
+     */
+    public function getStudentFeePlanEditorData(int $studentId, array $allowedTechnologyIds = [], bool $restricted = false): array {
+        $access = $this->assertStudentAccess($studentId, $allowedTechnologyIds, $restricted);
+        if (($access['status'] ?? '') !== 'success') return $access;
+
+        $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
+        $assignments = $feePlanService->getStudentAssignments($studentId);
+
+        $preferredSessionId = max(0, (int)($this->activeSessionId ?? 0));
+        $contextStmt = $this->conn->prepare("SELECT sa.id AS admission_id, sa.academic_session_id AS session_id,
+                    sa.department_id, sa.technology_id, sa.class_name,
+                    COALESCE(ac.academic_year_no, (
+                        SELECT ac2.academic_year_no
+                        FROM academic_classes ac2
+                        WHERE ac2.institution_id = sa.institution_id
+                          AND ac2.class_name = sa.class_name
+                          AND ac2.is_active = 1
+                        ORDER BY ac2.id DESC LIMIT 1
+                    )) AS academic_year_no
+                FROM student_admissions sa
+                LEFT JOIN academic_classes ac
+                  ON ac.id = sa.academic_class_id
+                 AND ac.institution_id = sa.institution_id
+                WHERE sa.institution_id = ? AND sa.student_id = ?
+                  AND sa.status IN ('active','pending_confirmation','pending_payment')
+                ORDER BY (sa.academic_session_id = ?) DESC,
+                         FIELD(sa.status, 'active','pending_confirmation','pending_payment'), sa.id DESC
+                LIMIT 1");
+        if (!$contextStmt) {
+            return ['status' => 'error', 'message' => 'Unable to load the student fee-package catalogue.'];
+        }
+        $contextStmt->bind_param('iii', $this->institutionId, $studentId, $preferredSessionId);
+        $contextStmt->execute();
+        $context = $contextStmt->get_result()->fetch_assoc();
+        $contextStmt->close();
+        if (!$context) {
+            return ['status' => 'error', 'message' => 'No active admission context was found for this student.'];
+        }
+
+        $sessionId = (int)$context['session_id'];
+        $departmentId = (int)$context['department_id'];
+        $technologyId = (int)($context['technology_id'] ?? 0);
+        $className = trim((string)$context['class_name']);
+        try {
+            $plans = $feePlanService->getEligiblePlansForAdmissionContext(
+                $sessionId,
+                $departmentId,
+                $technologyId,
+                $className,
+                (int)($context['academic_year_no'] ?? 0)
+            );
+        } catch (Throwable $e) {
+            error_log('Unable to load Edit Student package catalogue: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to load the student fee-package catalogue.'];
+        }
+
+        $catalogueById = [];
+        foreach ($plans as $plan) {
+            $plan['current_only'] = false;
+            $catalogueById[(int)$plan['id']] = $plan;
+        }
+
+        // Preserve an existing contract in the editor even if its plan was
+        // later archived or its configuration scope changed. It cannot be
+        // selected for a new row.
+        $assignedPlanIds = array_values(array_unique(array_filter(array_map(
+            static fn(array $row): int => (int)($row['fee_plan_id'] ?? 0),
+            $assignments
+        ))));
+        $missingPlanIds = array_values(array_filter($assignedPlanIds, static fn(int $id): bool => !isset($catalogueById[$id])));
+        if ($missingPlanIds) {
+            $placeholders = implode(',', array_fill(0, count($missingPlanIds), '?'));
+            $types = str_repeat('i', count($missingPlanIds)) . 'i';
+            $params = array_merge($missingPlanIds, [$this->institutionId]);
+            $existingStmt = $this->conn->prepare("SELECT id, name, short_code, plan_type, total_amount,
+                    applies_to_class, department_id, technology_id, session_id, 0 AS tuition_amount
+                FROM fee_plans WHERE id IN ({$placeholders}) AND institution_id = ?");
+            if ($existingStmt) {
+                $existingStmt->bind_param($types, ...$params);
+                $existingStmt->execute();
+                foreach ($existingStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $plan) {
+                    $plan['current_only'] = true;
+                    $catalogueById[(int)$plan['id']] = $plan;
+                }
+                $existingStmt->close();
+            }
+        }
+
+        $catalogue = array_values($catalogueById);
+        foreach ($catalogue as &$plan) {
+            if (empty($plan['formatted_label'])) {
+                $shortCode = self::derivePlanShortCode($plan);
+                $plan['short_code'] = $shortCode;
+                $cleanName = preg_replace('/\s*\(' . preg_quote($shortCode, '/') . '\)\s*/i', ' ', (string)$plan['name']);
+                $cleanName = trim((string)preg_replace('/\s+/', ' ', (string)$cleanName));
+                $plan['clean_name'] = $cleanName ?: (string)$plan['name'];
+                $plan['formatted_label'] = '[' . $shortCode . '] - ' . $plan['clean_name'] . ' (' . ucfirst((string)$plan['plan_type']) . ')';
+            }
+            $plan['discount_policies'] ??= [];
+        }
+        unset($plan);
+
+        usort($catalogue, static fn(array $left, array $right): int => strcasecmp((string)$left['formatted_label'], (string)$right['formatted_label']));
+        return [
+            'status' => 'success',
+            'assignments' => $assignments,
+            'plans' => $catalogue,
+            'context' => [
+                'admission_id' => (int)$context['admission_id'],
+                'session_id' => $sessionId,
+                'department_id' => $departmentId,
+                'technology_id' => $technologyId,
+                'class_name' => $className,
+            ],
+        ];
     }
 
     /**
@@ -2103,9 +2438,11 @@ class StudentService {
             }
         }
 
-        if (($student['previous_academic_record_status'] ?? '') !== 'complete') {
+        $academicStatus = strtolower(trim((string)($student['previous_academic_record_status'] ?? '')));
+        $academicDeferred = $academicStatus === 'pending';
+        if (!$academicDeferred && $academicStatus !== 'complete') {
             $missingByGroup['academic'][] = 'Previous academic record';
-        } else {
+        } elseif ($academicStatus === 'complete') {
             foreach ($requirements['academic'] as $field => $label) {
                 if (trim((string)($student[$field] ?? '')) === '') {
                     $missingByGroup['academic'][] = $label;
@@ -2123,7 +2460,8 @@ class StudentService {
             'complete' => !array_filter($missingByGroup),
             'personal_complete' => !$missingByGroup['personal'],
             'placement_complete' => !$missingByGroup['placement'],
-            'academic_complete' => !$missingByGroup['academic'],
+            'academic_complete' => $academicStatus === 'complete' && !$missingByGroup['academic'],
+            'academic_deferred' => $academicDeferred,
             'documents_complete' => !$missingByGroup['documents'],
             'missing_fields' => array_merge(...array_values($missingByGroup)),
         ];
@@ -2173,18 +2511,18 @@ class StudentService {
 
     private function admissionProfileCompleteSql(string $alias = 'students'): string {
         $requirements = $this->admissionProfileRequirements();
-        $textFields = array_merge(
-            array_keys($requirements['personal']),
-            array_keys($requirements['placement']),
-            array_keys($requirements['academic'])
-        );
+        $textFields = array_merge(array_keys($requirements['personal']), array_keys($requirements['placement']));
         $checks = array_map(static function(string $field) use ($alias): string {
             if ($field === 'student_image') {
                 return "LOWER(COALESCE(TRIM({$alias}.student_image), '')) NOT IN ('', 'student_default.png', 'placeholder.png', 'user-placeholder.png')";
             }
             return "COALESCE(TRIM({$alias}.{$field}), '') <> ''";
         }, $textFields);
-        $checks[] = "{$alias}.previous_academic_record_status = 'complete'";
+        $academicChecks = array_map(
+            static fn(string $field): string => "COALESCE(TRIM({$alias}.{$field}), '') <> ''",
+            array_keys($requirements['academic'])
+        );
+        $checks[] = "({$alias}.previous_academic_record_status = 'pending' OR ({$alias}.previous_academic_record_status = 'complete' AND " . implode(' AND ', $academicChecks) . '))';
         foreach (array_keys($requirements['documents']) as $field) {
             $checks[] = "{$alias}.{$field} = 1";
         }
@@ -2555,7 +2893,7 @@ class StudentService {
         }
 
         $feePlanMap = [];
-        $planStmt = $this->conn->prepare("SELECT id, name, short_code, plan_type, total_amount FROM fee_plans WHERE institution_id = ? AND is_active = 1 AND plan_type <> 'scholarship'");
+        $planStmt = $this->conn->prepare("SELECT id, name, short_code, plan_type, total_amount FROM fee_plans WHERE institution_id = ? AND is_active = 1");
         if ($planStmt) {
             $planStmt->bind_param('i', $this->institutionId);
             $planStmt->execute();
@@ -2666,7 +3004,10 @@ class StudentService {
 
             $addr = ($col_map['address'] != -1 && isset($data[$col_map['address']])) ? trim($data[$col_map['address']]) : null;
             $nic = ($col_map['cnic'] != -1 && isset($data[$col_map['cnic']])) ? trim($data[$col_map['cnic']]) : null;
-            $en_date = $parseDate($cell($data, $col_map['enrollment'], 30), date('Y-m-d'));
+            $en_date = $parseDate(
+                $cell($data, $col_map['enrollment'], 30),
+                (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d')
+            );
 
             if (empty($roll) || empty($name)) {
                 $errors++;
@@ -2678,6 +3019,25 @@ class StudentService {
                 if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: duplicate Roll No {$roll}.";
                 continue;
             }
+            $identity = $this->validateIdentityFields([
+                'cnic' => $nic,
+                'father_cnic' => $father_cnic,
+                'dob' => $date_of_birth,
+                'father_name' => $father,
+                'phone' => $raw_phone,
+                'parent_phone' => $raw_parent_phone,
+            ]);
+            if (empty($identity['valid'])) {
+                $errors++;
+                if (count($details) < $detailLimit) $details[] = "Row {$rowNumber} skipped: " . $identity['message'];
+                continue;
+            }
+            $nic = $identity['values']['cnic'];
+            $father_cnic = $identity['values']['father_cnic'];
+            $date_of_birth = $identity['values']['dob'];
+            $father = $identity['values']['father_name'];
+            $phone_val = $identity['values']['phone'];
+            $parent_phone_val = $identity['values']['parent_phone'];
             $classResolution = $classService->resolveForWrite($cls);
             if (!$classResolution['valid']) {
                 $errors++;
@@ -2693,8 +3053,6 @@ class StudentService {
             }
             $sec = $sectionResolution['section'];
 
-            $phone_val = preg_replace('/[^0-9\+\-\s]/', '', $raw_phone);
-            $parent_phone_val = preg_replace('/[^0-9\+\-\s]/', '', $raw_parent_phone);
             $assignments = [];
             foreach ($feePlanColumns as $slot => $idx) {
                 $planValue = $cell($data, $idx, 255);
@@ -2711,7 +3069,9 @@ class StudentService {
                 $assignments[] = [
                     'fee_plan_id' => (int)$plan['id'],
                     'billing_mode' => $mode,
-                    'installment_count' => $mode === 'installments' ? (int)($cell($data, $installmentColumns[$slot] ?? -1, 4) ?: 8) : null,
+                    'installment_count' => $mode === 'installments'
+                        ? (($rawCount = $cell($data, $installmentColumns[$slot] ?? -1, 4)) !== '' ? (int)$rawCount : null)
+                        : null,
                     'first_due_date' => $parseDate($cell($data, $firstDueDateColumns[$slot] ?? -1, 30), $en_date),
                 ];
             }
@@ -3252,6 +3612,12 @@ class StudentService {
             $types = 'i';
         }
 
+        // Restricted academic users without an explicit program assignment have
+        // no student scope. Keep list access consistent with update/read guards.
+        if ($isRestrictedRole && empty($userTechIds)) {
+            $where .= " AND 1 = 0";
+        }
+
         if (!$sessionScopedLifecycle && $querySessionId !== null && $querySessionId != -1) {
             $where .= " AND students.session_id = ?";
             $params[] = $querySessionId;
@@ -3406,6 +3772,7 @@ class StudentService {
                              sa_scope.admission_type AS admission_type_name,
                              sa_scope.shift AS admission_shift,
                              sa_scope.concession_type AS concession_type,
+                             sa_scope.remarks AS admission_remarks,
                              sa_scope.provisional_reference,
                              sa_scope.seat_reserved_at,
                              sa_scope.seat_reserved_until,
@@ -3422,6 +3789,7 @@ class StudentService {
                              sa.admission_type AS admission_type_name,
                              sa.shift AS admission_shift,
                              sa.concession_type AS concession_type,
+                             sa.remarks AS admission_remarks,
                              sa.provisional_reference,
                              sa.seat_reserved_at,
                              sa.seat_reserved_until,
@@ -3582,7 +3950,7 @@ class StudentService {
      */
     public function getFilterOptions(array $userTechIds, bool $isRestrictedRole): array {
         static $staticCache = [];
-        $cacheKey = "fo_v4_" . $this->institutionId . "_" . $this->activeSessionId . "_" . ($isRestrictedRole ? '1' : '0') . "_" . implode(',', $userTechIds);
+        $cacheKey = "fo_v5_" . $this->institutionId . "_" . $this->activeSessionId . "_" . ($isRestrictedRole ? '1' : '0') . "_" . implode(',', $userTechIds);
 
         if (isset($staticCache[$cacheKey])) {
             return $staticCache[$cacheKey];
@@ -3781,11 +4149,21 @@ class StudentService {
         $all_fee_plans = [];
         $p_stmt = $this->conn->prepare("
             SELECT fp.id, fp.name, fp.short_code, fp.plan_type, fp.total_amount,
-                   fp.applies_to_class, fp.department_id, fp.technology_id, fp.session_id
+                   fp.applies_to_class, fp.department_id, fp.technology_id, fp.session_id,
+                   COALESCE((
+                       SELECT SUM(CASE
+                           WHEN fh.category_type = 'tuition_academic'
+                             OR LOWER(COALESCE(fpi.label, '')) LIKE '%tuition%'
+                           THEN fpi.amount ELSE 0 END)
+                       FROM fee_plan_items fpi
+                       LEFT JOIN fee_heads fh
+                         ON fh.id = fpi.fee_head_id
+                        AND fh.institution_id = fp.institution_id
+                       WHERE fpi.plan_id = fp.id
+                   ), 0) AS tuition_amount
             FROM fee_plans fp
             WHERE fp.institution_id = ?
               AND fp.is_active = 1
-              AND fp.plan_type <> 'scholarship'
             ORDER BY fp.name ASC
         ");
         if ($p_stmt) {
@@ -3809,9 +4187,31 @@ class StudentService {
                 $r['clean_name'] = $cleanName ?: $r['name'];
 
                 $r['formatted_label'] = '[' . $shortCode . '] - ' . $r['clean_name'] . ' (' . ucfirst($r['plan_type']) . ')';
+                $r['discount_policies'] = [];
                 $all_fee_plans[] = $r;
             }
             $p_stmt->close();
+
+            if ($all_fee_plans) {
+                $planIndexes = [];
+                foreach ($all_fee_plans as $index => $plan) $planIndexes[(int)$plan['id']] = $index;
+                $policyStmt = $this->conn->prepare("SELECT id, fee_plan_id, name, discount_type, discount_value,
+                        discount_scope, payment_condition, academic_year_no, session_id, reason
+                    FROM fee_concession_policies
+                    WHERE institution_id = ? AND is_active = 1
+                    ORDER BY fee_plan_id, discount_value, name");
+                if ($policyStmt) {
+                    $policyStmt->bind_param('i', $this->institutionId);
+                    $policyStmt->execute();
+                    foreach ($policyStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $policy) {
+                        $planId = (int)$policy['fee_plan_id'];
+                        if (isset($planIndexes[$planId])) {
+                            $all_fee_plans[$planIndexes[$planId]]['discount_policies'][] = $policy;
+                        }
+                    }
+                    $policyStmt->close();
+                }
+            }
 
             // Sort fee plans so short codes appear in an intuitive ERP order
             usort($all_fee_plans, function ($a, $b) {

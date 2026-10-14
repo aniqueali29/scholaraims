@@ -173,7 +173,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $targetSessionId,
             $email,
             $user_tech_ids,
-            $is_restricted_role
+            $is_restricted_role,
+            trim((string)($_POST['completion_date'] ?? '')) ?: null,
+            trim((string)($_POST['completion_remarks'] ?? ''))
         );
 
         echo json_encode($result);

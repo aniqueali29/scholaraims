@@ -61,6 +61,7 @@ $printDetailGroups = [
         'Program Group' => $dossierField('department_name'),
         'Technology / Program' => $dossierField('technology_name'),
         'Concession / Scholarship' => $printConcession,
+        'Remarks' => $dossierField('admission_remarks'),
     ],
     'Previous Academic Record' => [
         'Record Status' => (strtolower($dossierField('previous_academic_record_status', 'complete')) === 'pending' ? 'Pending (Documents Awaited)' : 'Complete'),
@@ -401,6 +402,11 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
             grid-column: 1 / -1;
         }
 
+        .record-item-remarks .record-value {
+            white-space: pre-line;
+            line-height: 1.2;
+        }
+
         .record-label {
             display: block;
             color: #333333;
@@ -582,6 +588,10 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
                 font-size: 0.8rem;
                 line-height: 1.3;
             }
+            .dossier-sheet.dossier-single-page .record-item-remarks .record-value {
+                font-size: 0.72rem;
+                line-height: 1.15;
+            }
             .dossier-sheet.dossier-single-page .record-card > .fw-bold {
                 font-size: 0.94rem !important;
             }
@@ -641,7 +651,7 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
     </div>
 
     <!-- Main Printable Dossier Sheet -->
-    <div class="dossier-sheet<?php echo !empty($concessionApproval) ? ' dossier-single-page' : ''; ?>" id="studentDossierSheet">
+    <div class="dossier-sheet dossier-single-page" id="studentDossierSheet">
 
         <!-- Institutional Header -->
         <div class="inst-header d-flex justify-content-between align-items-center" id="instHeaderContainer">
@@ -742,7 +752,8 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
                     <div class="fw-bold text-dark mb-2" style="font-size: 0.86rem;"><?php echo htmlspecialchars($groupTitle); ?></div>
                     <div class="record-grid">
                         <?php foreach ($items as $label => $value): ?>
-                            <div class="record-item">
+                            <?php $isRemarks = $label === 'Remarks'; ?>
+                            <div class="record-item<?php echo $isRemarks ? ' record-item-wide record-item-remarks' : ''; ?>">
                                 <span class="record-label"><?php echo htmlspecialchars($label); ?></span>
                                 <span class="record-value"><?php echo htmlspecialchars($value); ?></span>
                             </div>

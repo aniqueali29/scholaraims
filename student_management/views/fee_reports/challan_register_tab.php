@@ -36,8 +36,8 @@ $technologies = $challanData['available_technologies'] ?? [];
 $currencySymbol = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 $currencyCode = defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR';
 
-$startDateDisplay = !empty($challanFilters['start_date']) ? date('M d, Y', strtotime($challanFilters['start_date'])) : date('M 01, Y');
-$endDateDisplay = !empty($challanFilters['end_date']) ? date('M d, Y', strtotime($challanFilters['end_date'])) : date('M t, Y');
+$startDateDisplay = formatDisplayDate($challanFilters['start_date'] ?? date('Y-m-01'));
+$endDateDisplay = formatDisplayDate($challanFilters['end_date'] ?? date('Y-m-t'));
 
 // -------------------------------------------------------------
 // 1. Filter Panel (Modern 2-Row Layout)
@@ -212,10 +212,10 @@ ob_start();
                         <small class="text-muted"><?= htmlspecialchars($row['roll_no'] . ' | ' . ($row['class_name'] ?? '') . ' | ' . ($row['shift'] ?? ''), ENT_QUOTES, 'UTF-8') ?></small>
                     </td>
                     <td data-order="<?= htmlspecialchars($row['issue_date'], ENT_QUOTES, 'UTF-8') ?>">
-                        <span class="small text-muted text-nowrap"><?= htmlspecialchars(date('M d, Y', strtotime($row['issue_date'])), ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="small text-muted text-nowrap"><?= htmlspecialchars(formatDisplayDate($row['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                     </td>
                     <td>
-                        <span class="small text-muted text-nowrap"><?= htmlspecialchars(date('M d, Y', strtotime($row['due_date'])), ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="small text-muted text-nowrap"><?= htmlspecialchars(formatDisplayDate($row['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                     </td>
                     <td>
                         <div class="fw-semibold text-dark text-truncate" style="max-width: 150px;" title="<?= htmlspecialchars($row['title'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($row['title'], ENT_QUOTES, 'UTF-8') ?></div>

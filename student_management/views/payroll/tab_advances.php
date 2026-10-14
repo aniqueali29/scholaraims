@@ -144,7 +144,7 @@ foreach ($expense_advances as $ea) {
                                         <div class="small text-muted">Code: <?= htmlspecialchars($acc['employee_code']) ?></div>
                                     </td>
                                     <td class="px-3 text-muted"><?= htmlspecialchars($acc['department_name']) ?></td>
-                                    <td class="px-3"><?= date('d M, Y', strtotime($acc['issued_date'])) ?></td>
+                                    <td class="px-3"><?= htmlspecialchars(formatDisplayDate($acc['issued_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="px-3 text-end fw-bold"><?= $currency ?> <?= number_format($acc['principal_amount'], 2) ?></td>
                                     <td class="px-3 text-end text-primary fw-bold"><?= $currency ?> <?= number_format($acc['monthly_installment'], 2) ?></td>
                                     <td class="px-3 text-end text-success fw-bold"><?= $currency ?> <?= number_format($acc['recovered_amount'], 2) ?></td>
@@ -191,7 +191,7 @@ foreach ($expense_advances as $ea) {
                                 $bal = max(0.0, (float)$ea['amount'] - (float)$ea['settled_amount']);
                             ?>
                                 <tr>
-                                    <td class="px-3"><?= date('d M, Y', strtotime($ea['advance_date'])) ?></td>
+                                    <td class="px-3"><?= htmlspecialchars(formatDisplayDate($ea['advance_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td class="px-3">
                                         <div class="fw-bold"><?= htmlspecialchars($ea['staff_name']) ?></div>
                                         <div class="small text-muted"><?= htmlspecialchars($ea['department_name']) ?></div>

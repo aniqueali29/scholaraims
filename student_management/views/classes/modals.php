@@ -193,9 +193,9 @@ if (!defined('SCHOLARAIMS_ROOT')) {
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label-sm">ACADEMIC YEAR NO</label>
-                        <input type="number" name="academic_year_no" id="newClassYearInput" class="form-control-clean" min="1" max="20" placeholder="e.g. 1">
-                        <div class="small text-muted mt-2">Optional. Used by yearly fee packages and promotions; leave blank for non-year based classes.</div>
+                        <label class="form-label-sm">ACADEMIC YEAR NO <span class="text-danger">*</span></label>
+                        <input type="number" name="academic_year_no" id="newClassYearInput" class="form-control-clean" min="1" max="20" placeholder="e.g. 1" required>
+                        <div class="small text-muted mt-2">Required for yearly fee packages, payment discounts, and promotions.</div>
                     </div>
 
                     <div class="mb-2">

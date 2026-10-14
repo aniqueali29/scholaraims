@@ -26,6 +26,7 @@ $institutionIds = [];
 $sessionIds = [];
 $departmentIds = [];
 $technologyIds = [];
+$academicClassIds = [];
 $studentIds = [];
 $admissionIds = [];
 $voucherIds = [];
@@ -72,8 +73,14 @@ try {
     $roll = "DEV_TEST_RPT_{$suffix}";
     $studentName = "DEV_TEST Report Student {$suffix}";
     $className = 'DEV_TEST 1st Year';
-    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, department_id, roll_no, name, class_name, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'active')");
-    $stmt->bind_param('iiiisss', $institutionIds['MAIN'], $sessionIds['MAIN_A'], $technologyIds[0], $departmentIds[0], $roll, $studentName, $className);
+    $stmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, 1, 1, 1)");
+    $stmt->bind_param('is', $institutionIds['MAIN'], $className);
+    admissionReportAssert($stmt->execute(), 'Created report academic class');
+    $academicClassIds[] = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, department_id, roll_no, name, class_name, academic_class_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')");
+    $stmt->bind_param('iiiisssi', $institutionIds['MAIN'], $sessionIds['MAIN_A'], $technologyIds[0], $departmentIds[0], $roll, $studentName, $className, $academicClassIds[0]);
     admissionReportAssert($stmt->execute(), 'Created report student');
     $studentIds[] = (int)$stmt->insert_id;
     $stmt->close();
@@ -85,7 +92,7 @@ try {
     admissionReportAssert($admissionStmt->execute(), 'Created confirmed admission in the wrong session');
     $admissionIds[] = (int)$admissionStmt->insert_id;
 
-    $voucherStmt = $conn->prepare("INSERT INTO admission_form_vouchers (institution_id, session_id, technology_id, student_id, voucher_no, token, candidate_name, amount, paid_amount, status, workflow_status, issue_date, due_date, paid_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $voucherStmt = $conn->prepare("INSERT INTO admission_form_vouchers (institution_id, session_id, technology_id, student_id, voucher_no, token, candidate_name, amount, paid_amount, status, workflow_status, issue_date, due_date, paid_at, fee_verified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $insertVoucher = static function (
         int $institutionId,
         int $sessionId,
@@ -100,11 +107,12 @@ try {
         $token = hash('sha256', $voucherNo);
         $candidate = "DEV_TEST {$label} Candidate {$suffix}";
         $paidAmount = $status === 'paid' ? $amount : 0.0;
+        $feeVerified = $status === 'paid' ? 1 : 0;
         $workflow = $status === 'paid' ? 'form_paid' : ($status === 'cancelled' ? 'cancelled' : 'form_issued');
         $issueDate = '2026-09-10';
         $dueDate = '2026-09-20';
         $voucherStmt->bind_param(
-            'iiiisssddsssss',
+            'iiiisssddsssssi',
             $institutionId,
             $sessionId,
             $technologyId,
@@ -118,7 +126,8 @@ try {
             $workflow,
             $issueDate,
             $dueDate,
-            $paidAt
+            $paidAt,
+            $feeVerified
         );
         if (!$voucherStmt->execute()) {
             throw new RuntimeException('Voucher fixture failed: ' . $voucherStmt->error);
@@ -208,6 +217,9 @@ try {
     }
     if ($studentIds) {
         $conn->query('DELETE FROM students WHERE id IN (' . implode(',', array_map('intval', $studentIds)) . ')');
+    }
+    if ($academicClassIds) {
+        $conn->query('DELETE FROM academic_classes WHERE id IN (' . implode(',', array_map('intval', $academicClassIds)) . ')');
     }
     if ($technologyIds) {
         $conn->query('DELETE FROM technologies WHERE id IN (' . implode(',', array_map('intval', $technologyIds)) . ')');

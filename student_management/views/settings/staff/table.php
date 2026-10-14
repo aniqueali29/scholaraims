@@ -74,6 +74,7 @@ if (!function_exists('getStaffSortIcon')) {
                     <?php foreach ($staff_members as $staff):
                         $rawDesig = trim((string)($staff['designation'] ?? ''));
                         $rawEmp   = trim((string)($staff['employment_type'] ?? ''));
+                        $isProtectedAdminRow = in_array(strtolower(trim((string)($staff['role'] ?? ''))), ['super_admin', 'admin', 'owner'], true);
                         $desigText = !empty($rawDesig) ? $rawDesig : (!empty($staff['role']) ? ucfirst(str_replace('_', ' ', $staff['role'])) : 'Faculty Member');
                         $empText   = !empty($rawEmp) ? ucfirst(str_replace('_', '-', $rawEmp)) : 'Full-time';
                     ?>
@@ -197,6 +198,9 @@ if (!function_exists('getStaffSortIcon')) {
                                 </div>
                             </td>
                             <td class="text-end pe-4">
+                                <?php if ($isProtectedAdminRow): ?>
+                                    <span class="badge bg-light text-secondary border" title="Administrator accounts are visible to super admins but remain protected from staff lifecycle actions."><i class="ti ti-lock me-1"></i>Protected</span>
+                                <?php else: ?>
                                 <div class="dropdown">
                                     <button class="btn btn-light btn-sm rounded-circle shadow-none action-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-auto-close="outside" aria-expanded="false" style="width:24px;height:24px;min-width:24px;min-height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;">
                                         <i class="fas fa-ellipsis-v" style="font-size:11px;"></i>
@@ -258,6 +262,7 @@ if (!function_exists('getStaffSortIcon')) {
                                         <?php endif; ?>
                                     </ul>
                                 </div>
+                                <?php endif; ?>
                             </td>
                         </tr>
                     <?php endforeach; ?>

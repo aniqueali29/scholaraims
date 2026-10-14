@@ -329,7 +329,7 @@
         }
     }
 
-    function openClassSectionModal(className) {
+    function openClassSectionModal(className, academicYearNo = 0) {
         const classInput = document.getElementById('newClassSetupInput');
         const sectionInput = document.getElementById('newSectionSetupInput');
         const yearInput = document.getElementById('newClassYearInput');
@@ -340,7 +340,10 @@
             classInput.readOnly = !!className;
         }
         if (sectionInput) sectionInput.value = '';
-        if (!className && yearInput) yearInput.value = '';
+        if (yearInput) {
+            yearInput.value = academicYearNo > 0 ? String(academicYearNo) : '';
+            yearInput.readOnly = !!className && academicYearNo > 0;
+        }
         if (lockedNote) lockedNote.classList.toggle('d-none', !className);
 
         const modalEl = document.getElementById('addClassModal');
@@ -514,6 +517,7 @@
                 }
                 if (sectionInput) sectionInput.value = '';
                 if (yearInput) yearInput.value = '';
+                if (yearInput) yearInput.readOnly = false;
                 if (lockedNote) lockedNote.classList.add('d-none');
             }
         });
@@ -539,7 +543,7 @@
 
             const addSectionBtn = e.target.closest('.js-btn-add-section[data-class-name]');
             if (addSectionBtn) {
-                openClassSectionModal(addSectionBtn.dataset.className || '');
+                openClassSectionModal(addSectionBtn.dataset.className || '', Number(addSectionBtn.dataset.academicYear || 0));
                 return;
             }
 

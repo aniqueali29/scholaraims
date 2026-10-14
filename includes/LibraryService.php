@@ -7,12 +7,42 @@
 if (!defined('SCHOLARAIMS_ROOT')) {
     define('SCHOLARAIMS_ROOT', dirname(__DIR__));
 }
+require_once __DIR__ . '/FeeInvoiceService.php';
 
 class LibraryService {
     private mysqli $conn;
 
     public function __construct(mysqli $conn) {
         $this->conn = $conn;
+    }
+
+    private static function createStudentChargeInvoice(
+        mysqli $conn,
+        int $institutionId,
+        ?int $sessionId,
+        int $studentId,
+        string $title,
+        float $amount,
+        string $dueDate,
+        string $adminEmail
+    ): int {
+        $invoiceService = new FeeInvoiceService($conn, $institutionId, $sessionId);
+        $result = $invoiceService->createInvoice(
+            $studentId,
+            $title,
+            $amount,
+            $dueDate,
+            null,
+            0,
+            $adminEmail,
+            [],
+            null,
+            true
+        );
+        if (($result['status'] ?? '') !== 'success' || empty($result['invoice_id'])) {
+            throw new RuntimeException($result['message'] ?? 'Could not create student charge invoice.');
+        }
+        return (int)$result['invoice_id'];
     }
 
     /**
@@ -391,22 +421,10 @@ class LibraryService {
             $invoiceCreated = false;
             $studentId = (int)($tx['student_id'] ?? 0);
             if ($tx['borrower_type'] === 'student' && $studentId > 0 && $fine_amount > 0) {
-                $sessionId = (int)($tx['session_id'] ?? 0);
-                $feePlanId = null;
+                $sessionId = !empty($tx['session_id']) ? (int)$tx['session_id'] : null;
                 $dueDate = date('Y-m-d');
                 $title = substr('Library Overdue Fine #' . $tx_id . ' - ' . ($tx['book_title'] ?? 'Book'), 0, 255);
-                $consumerNumber = date('ym') . str_pad((string)$studentId, 6, '0', STR_PAD_LEFT) . bin2hex(random_bytes(3));
-                $token = bin2hex(random_bytes(32));
-
-                $inv = $conn->prepare("
-                    INSERT INTO fee_invoices
-                        (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, token, email_sent)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, 0)
-                ");
-                $inv->bind_param("iiiissdss", $inst_id, $sessionId, $studentId, $feePlanId, $title, $dueDate, $fine_amount, $consumerNumber, $token);
-                $inv->execute();
-                $invoiceId = (int)$conn->insert_id;
-                $inv->close();
+                $invoiceId = self::createStudentChargeInvoice($conn, $inst_id, $sessionId, $studentId, $title, $fine_amount, $dueDate, $admin_email);
                 $invoiceCreated = true;
 
                 $updTxInv = $conn->prepare("UPDATE library_transactions SET fee_invoice_id = ? WHERE id = ? AND institution_id = ?");
@@ -544,22 +562,10 @@ class LibraryService {
             // Auto-generate fee invoice for student overdue fine upon renewal
             $studentId = (int)($tx['student_id'] ?? 0);
             if ($isOverdue && $tx['borrower_type'] === 'student' && $studentId > 0 && $fineToBill > 0) {
-                $sessionId = (int)($tx['session_id'] ?? 0);
-                $feePlanId = null;
+                $sessionId = !empty($tx['session_id']) ? (int)$tx['session_id'] : null;
                 $invDueDate = date('Y-m-d');
                 $title = substr('Library Overdue Fine (Renewal) #' . $tx_id . ' - ' . ($tx['book_title'] ?? 'Book'), 0, 255);
-                $consumerNumber = date('ym') . str_pad((string)$studentId, 6, '0', STR_PAD_LEFT) . bin2hex(random_bytes(3));
-                $token = bin2hex(random_bytes(32));
-
-                $inv = $conn->prepare("
-                    INSERT INTO fee_invoices
-                        (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, token, email_sent)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, 0)
-                ");
-                $inv->bind_param("iiiissdss", $inst_id, $sessionId, $studentId, $feePlanId, $title, $invDueDate, $fineToBill, $consumerNumber, $token);
-                $inv->execute();
-                $invoiceId = (int)$conn->insert_id;
-                $inv->close();
+                $invoiceId = self::createStudentChargeInvoice($conn, $inst_id, $sessionId, $studentId, $title, $fineToBill, $invDueDate, $admin_email);
                 $invoiceCreated = true;
 
                 if (function_exists('logAdminAction')) {
@@ -670,22 +676,10 @@ class LibraryService {
             $invoiceCreated = false;
             $studentId = (int)($tx['student_id'] ?? 0);
             if ($tx['borrower_type'] === 'student' && $studentId > 0 && $penalty > 0) {
-                $sessionId = (int)($tx['session_id'] ?? 0);
-                $feePlanId = null;
+                $sessionId = !empty($tx['session_id']) ? (int)$tx['session_id'] : null;
                 $dueDate = date('Y-m-d');
                 $title = substr('Library Lost Book Penalty #' . $tx_id . ' - ' . ($tx['book_title'] ?? 'Book'), 0, 255);
-                $consumerNumber = date('ym') . str_pad((string)$studentId, 6, '0', STR_PAD_LEFT) . bin2hex(random_bytes(3));
-                $token = bin2hex(random_bytes(32));
-
-                $inv = $conn->prepare("
-                    INSERT INTO fee_invoices
-                        (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, status, paid_amount, consumer_number, token, email_sent)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, 'unpaid', 0, ?, ?, 0)
-                ");
-                $inv->bind_param("iiiissdss", $inst_id, $sessionId, $studentId, $feePlanId, $title, $dueDate, $penalty, $consumerNumber, $token);
-                $inv->execute();
-                $invoiceId = (int)$conn->insert_id;
-                $inv->close();
+                $invoiceId = self::createStudentChargeInvoice($conn, $inst_id, $sessionId, $studentId, $title, $penalty, $dueDate, $admin_email);
                 $invoiceCreated = true;
 
                 $updTxInv = $conn->prepare("UPDATE library_transactions SET fee_invoice_id = ? WHERE id = ? AND institution_id = ?");

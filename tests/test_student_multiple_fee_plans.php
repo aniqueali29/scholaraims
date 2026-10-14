@@ -25,6 +25,7 @@ echo "=== Running Multiple Fee Package Assignment & Installments Test Suite ===\
 
 $passCount = 0;
 $failCount = 0;
+$businessDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
 
 function assertCondition(bool $condition, string $label): void {
     global $passCount, $failCount;
@@ -166,7 +167,7 @@ try {
                 'installment_count' => 8
             ]
         ],
-        'enrollment_date' => date('Y-m-d')
+        'enrollment_date' => $businessDate
     ], [], null, false, $emailA);
 
     assertCondition(($resCross['status'] ?? '') === 'error', "Cross-tenant fee package assignment rejected with error");
@@ -310,6 +311,8 @@ try {
     assertCondition(($foreignStudentPreview['status'] ?? '') === 'success' && ($foreignStudentPreview['count'] ?? -1) === 0, "Student action preview fails closed when the student is outside the tenant");
     $missingPreviewKey = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, '');
     assertCondition(($missingPreviewKey['status'] ?? '') === 'error', "Scheduled issuance fails closed without the exact preview fingerprint");
+    $emptyScheduledSelection = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($preview['preview_key'] ?? ''), 'monthly_installments', null, []);
+    assertCondition(($emptyScheduledSelection['status'] ?? '') === 'error', 'Scheduled issuance requires at least one explicitly selected arrangement');
 
     $concurrentConn = new mysqli($servername, $username, $password, $dbname);
     $concurrentConn->set_charset('utf8mb4');
@@ -357,7 +360,8 @@ try {
     $afterAuditFailureInvoices = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId} AND fee_plan_id = {$planIdA_Tuition}")->fetch_row()[0];
     assertCondition($afterAuditFailureInvoices === 1 && (int)($afterAuditFailure['next_installment_no'] ?? 0) === 2, 'Audit failure rolls back both the challan and schedule pointer');
 
-    $run = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($preview['preview_key'] ?? ''));
+    $selectedScheduledAssignmentId = (int)($preview['rows'][0]['assignment_id'] ?? 0);
+    $run = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($preview['preview_key'] ?? ''), 'monthly_installments', null, [$selectedScheduledAssignmentId]);
     assertCondition(($run['status'] ?? '') === 'success' && ($run['count'] ?? 0) === 1, "Scheduled run issues exactly one next installment");
     $staleRun = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($preview['preview_key'] ?? ''));
     assertCondition(($staleRun['status'] ?? '') === 'error', "Scheduled issuance rejects a fingerprint after the candidate state changes");
@@ -449,7 +453,7 @@ try {
         'roll_no' => $rollLegacy,
         'name' => 'Legacy Student',
         'fee_plan_id' => $planIdA_Admission, // Legacy single parameter
-        'enrollment_date' => date('Y-m-d')
+        'enrollment_date' => $businessDate
     ], [], null, false, $emailA);
 
     assertCondition(($resLegacy['status'] ?? '') === 'success', "Legacy single fee_plan_id registration succeeds");
@@ -482,7 +486,7 @@ try {
                 'fee_plan_id' => $planIdA_Tuition,
                 'billing_mode' => 'installments',
                 'installment_count' => 99, // Invalid: exceeds 14
-                'first_due_date' => date('Y-m-d')
+                'first_due_date' => $businessDate
             ]
         ]
     ], [], null, false, $emailA);
@@ -550,7 +554,7 @@ try {
     $resDup = $serviceA->addStudent([
         'roll_no' => $rollDup,
         'name' => 'Duplicate Plan Student',
-        'enrollment_date' => date('Y-m-d'),
+        'enrollment_date' => $businessDate,
         'fee_plan_assignments' => [
             [
                 'fee_plan_id' => $planIdA_Tuition,
@@ -601,7 +605,7 @@ try {
     $resScholarConflict = $serviceA->addStudent([
         'roll_no' => $rollScholarConflict,
         'name' => 'Scholarship Conflict Student',
-        'enrollment_date' => date('Y-m-d'),
+        'enrollment_date' => $businessDate,
         'fee_plan_assignments' => [
             ['fee_plan_id' => $planIdA_Tuition, 'billing_mode' => 'installments', 'installment_count' => 8],
             ['fee_plan_id' => $planIdA_Scholarship, 'billing_mode' => 'installments', 'installment_count' => 8]
@@ -701,9 +705,13 @@ try {
     assertCondition(($studentSettlementIssue['run_type'] ?? '') === 'final_settlement' && preg_match('/^[a-f0-9]{32}$/', (string)($studentSettlementIssue['billing_run_key'] ?? '')) === 1, 'Final settlement returns a validated print-run reference');
     $settlementInvoice = $conn->query("SELECT total_amount FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId} AND fee_assignment_id = {$tuitionAssignmentId} AND billing_period_key = 'settlement:{$finalBillingMonth}'")->fetch_assoc();
     assertCondition(abs((float)($settlementInvoice['total_amount'] ?? 0) - 18000.00) < 0.01, 'Final settlement invoice contains only Rs. 18,000 unbilled—not the Rs. 6,000 already invoiced');
-    $settledLedger = (new FeePaymentService($conn, $instIdA))->getStudentLedger($studentId);
+    $settledLedger = (new FeePaymentService($conn, $instIdA, $sessIdA))->getStudentLedger($studentId);
     $settledArrangement = array_values(array_filter($settledLedger['package_arrangements'] ?? [], fn($row) => (int)$row['assignment_id'] === $tuitionAssignmentId))[0] ?? [];
-    assertCondition(abs((float)($settledArrangement['issued_total'] ?? 0) - 24000.00) < 0.01 && abs((float)($settledArrangement['unbilled_balance'] ?? -1)) < 0.01, 'Ledger reconciles the full contract as issued with zero unbilled balance after settlement');
+    assertCondition(
+        abs((float)($settledArrangement['issued_total'] ?? 0) - 24000.00) < 0.01
+            && abs((float)($settledArrangement['unbilled_balance'] ?? -1)) < 0.01,
+        'Ledger reconciles the full contract as issued with zero unbilled balance after settlement'
+    );
 
     // =========================================================================
     // TEST 13: Promised Balance Eligibility and Required Note
@@ -727,7 +735,7 @@ try {
         'name' => 'Promise Balance Student',
         'class_name' => '1st Year',
         'section' => 'A',
-        'enrollment_date' => date('Y-m-d'),
+        'enrollment_date' => $businessDate,
         'fee_plan_assignments' => [[
             'fee_plan_id' => $planIdA_Tuition,
             'billing_mode' => 'deferred',

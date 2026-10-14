@@ -97,7 +97,7 @@ foreach ($bank_letters as $bl) {
                                 <div class="small text-muted"><?= htmlspecialchars(($bl['payroll_month'] ?? '') . ' ' . ($bl['payroll_year'] ?? '')) ?></div>
                             </td>
                             <td class="px-3">
-                                <?= date('d M, Y', strtotime($bl['letter_date'])) ?>
+                                <?= htmlspecialchars(formatDisplayDate($bl['letter_date'] ?? null), ENT_QUOTES, 'UTF-8') ?>
                             </td>
                             <td class="px-3">
                                 <div class="fw-bold"><?= htmlspecialchars($bl['bank_name']) ?></div>

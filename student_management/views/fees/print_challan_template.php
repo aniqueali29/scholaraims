@@ -49,8 +49,8 @@ $copyCount = max(1, count($copies));
                 <div class="row-kv"><b><?php echo htmlspecialchars((string)$bank_name, ENT_QUOTES, 'UTF-8'); ?></b></div>
             </div>
             <div class="row-kv"><span class="key">Session:</span> <span class="val"><b><?php echo htmlspecialchars((string)$activeSessionLabel, ENT_QUOTES, 'UTF-8'); ?></b></span></div>
-            <div class="row-kv"><span class="key">Issued Date:</span> <span class="val"><b><?php echo date('d-m-Y', strtotime($data['issue_date'])); ?></b></span></div>
-            <div class="row-kv"><span class="key">Due Date:</span> <span class="val"><b><?php echo date('d-m-Y', strtotime($data['due_date'])); ?></b></span></div>
+            <div class="row-kv"><span class="key">Issued Date:</span> <span class="val"><b><?php echo htmlspecialchars(formatDisplayDate($data['issue_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
+            <div class="row-kv"><span class="key">Due Date:</span> <span class="val"><b><?php echo htmlspecialchars(formatDisplayDate($data['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv row-payment"><span class="key">Payment:</span> <span class="val"><b>Cash at Bank</b></span></div>
             <div class="row-kv row-student-name"><span class="key">Name:</span> <span class="val"><b><?php echo htmlspecialchars((string)($data['student_name'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
             <div class="row-kv"><span class="key">ID/Roll:</span> <span class="val"><b><?php echo htmlspecialchars((string)($data['roll_no'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></b></span></div>
@@ -85,7 +85,7 @@ $copyCount = max(1, count($copies));
                 <?php else: ?>
                     <tr>
                         <td class="desc-cell fee-title-cell">
-                            <?php echo htmlspecialchars((string)$data['title'], ENT_QUOTES, 'UTF-8'); ?>
+                            <?php echo htmlspecialchars(formatDisplayPeriodText($data['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
                         </td>
                         <td class="text-center-cell fee-amount-cell">
                             <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format((float)$data['total_amount']); ?>/=
@@ -112,6 +112,12 @@ $copyCount = max(1, count($copies));
         <?php if (!empty($data['challan_instructions'])): ?>
             <div class="challan-note">
                 <b>NOTE:</b> <?php echo nl2br(htmlspecialchars((string)$data['challan_instructions'], ENT_QUOTES, 'UTF-8')); ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($isPaidInvoice && !empty($data['payment_notes'])): ?>
+            <div class="challan-note">
+                <b>PAYMENT REMARKS:</b> <?php echo nl2br(htmlspecialchars((string)$data['payment_notes'], ENT_QUOTES, 'UTF-8')); ?>
             </div>
         <?php endif; ?>
 

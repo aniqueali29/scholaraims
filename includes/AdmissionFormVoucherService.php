@@ -14,6 +14,8 @@ require_once __DIR__ . '/PaymentMethodService.php';
 require_once __DIR__ . '/DaybookService.php';
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/AdmissionPaymentGateService.php';
+require_once __DIR__ . '/FeeSettingsService.php';
+require_once __DIR__ . '/FeeInvoiceService.php';
 
 class AdmissionFormVoucherService {
     private mysqli $conn;
@@ -207,6 +209,12 @@ class AdmissionFormVoucherService {
                         fe.status AS exemption_status,
                         fe.authority_reference AS exemption_request_number,
                         fe.requested_concession_type AS concession_request_type,
+                        EXISTS (
+                            SELECT 1
+                            FROM admission_form_voucher_reissues avr
+                            WHERE avr.institution_id = v.institution_id
+                              AND avr.voucher_id = v.id
+                        ) AS has_reissue_history,
                         (SELECT GROUP_CONCAT(u.name ORDER BY u.name SEPARATOR ', ')
                          FROM fee_exemption_assignees fea
                          INNER JOIN users u ON u.id = fea.approver_user_id AND u.institution_id = fea.institution_id
@@ -317,44 +325,81 @@ class AdmissionFormVoucherService {
 
     private function getConfirmedFeeSummaries(array $studentIds): array {
         $studentIds = array_values(array_unique(array_map('intval', $studentIds)));
+        if (!$studentIds) {
+            return [];
+        }
         $placeholders = implode(',', array_fill(0, count($studentIds), '?'));
         $summaries = [];
 
-        $contractStmt = $this->conn->prepare("SELECT a.student_id, a.session_id,
-                   SUM(a.contract_net_amount) AS academic_total,
-                   SUM(
-                       COALESCE((SELECT SUM(fi.paid_amount) FROM fee_invoices fi
-                           WHERE fi.institution_id = a.institution_id
-                             AND fi.fee_assignment_id = a.id
-                             AND fi.status NOT IN ('cancelled','exempted')), 0)
-                       + COALESCE((SELECT SUM(fii.paid_amount) FROM fee_invoice_items fii
-                           JOIN fee_invoices legacy
-                             ON legacy.id = fii.invoice_id AND legacy.institution_id = fii.institution_id
-                           WHERE fii.institution_id = a.institution_id
-                             AND fii.fee_assignment_id = a.id
-                             AND legacy.fee_assignment_id IS NULL
-                             AND legacy.status NOT IN ('cancelled','exempted')), 0)
-                   ) AS paid_total
+        $contractStmt = $this->conn->prepare("SELECT a.id, a.student_id, a.session_id, a.contract_net_amount
             FROM student_fee_plan_assignments a
             WHERE a.institution_id = ?
               AND a.student_id IN ({$placeholders})
               AND a.status = 'active'
-              AND a.contract_net_amount IS NOT NULL
-            GROUP BY a.student_id, a.session_id");
+              AND a.contract_net_amount IS NOT NULL");
         if ($contractStmt) {
             $params = array_merge([$this->institutionId], $studentIds);
             $contractStmt->bind_param('i' . str_repeat('i', count($studentIds)), ...$params);
             $contractStmt->execute();
-            foreach ($contractStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $summary) {
-                $total = (float)$summary['academic_total'];
-                $paid = (float)$summary['paid_total'];
-                $summaries[(int)$summary['student_id'] . ':' . (int)$summary['session_id']] = [
-                    'academic_total' => $total,
-                    'paid_total' => $paid,
-                    'outstanding_total' => max(0.0, $total - $paid),
-                ];
-            }
+            $assignments = $contractStmt->get_result()->fetch_all(MYSQLI_ASSOC);
             $contractStmt->close();
+
+            $assignmentKeys = [];
+            foreach ($assignments as $assignment) {
+                $assignmentId = (int)$assignment['id'];
+                $key = (int)$assignment['student_id'] . ':' . (int)$assignment['session_id'];
+                $assignmentKeys[$assignmentId] = $key;
+                if (!isset($summaries[$key])) {
+                    $summaries[$key] = ['academic_total' => 0.0, 'paid_total' => 0.0, 'outstanding_total' => 0.0];
+                }
+                $summaries[$key]['academic_total'] += (float)$assignment['contract_net_amount'];
+            }
+
+            if ($assignmentKeys) {
+                $assignmentIds = array_keys($assignmentKeys);
+                $assignmentPlaceholders = implode(',', array_fill(0, count($assignmentIds), '?'));
+                $paymentStmt = $this->conn->prepare("SELECT payment_rows.fee_assignment_id, SUM(payment_rows.paid_amount) AS paid_total
+                    FROM (
+                        SELECT fi.fee_assignment_id, fi.paid_amount
+                        FROM fee_invoices fi
+                        WHERE fi.institution_id = ?
+                          AND fi.fee_assignment_id IN ({$assignmentPlaceholders})
+                          AND fi.status NOT IN ('cancelled','exempted')
+                        UNION ALL
+                        SELECT fii.fee_assignment_id, fii.paid_amount
+                        FROM fee_invoice_items fii
+                        JOIN fee_invoices legacy
+                          ON legacy.id = fii.invoice_id AND legacy.institution_id = fii.institution_id
+                        WHERE fii.institution_id = ?
+                          AND fii.fee_assignment_id IN ({$assignmentPlaceholders})
+                          AND legacy.fee_assignment_id IS NULL
+                          AND legacy.status NOT IN ('cancelled','exempted')
+                    ) payment_rows
+                    GROUP BY payment_rows.fee_assignment_id");
+                if ($paymentStmt) {
+                    $paymentParams = array_merge([$this->institutionId], $assignmentIds, [$this->institutionId], $assignmentIds);
+                    $paymentTypes = 'i' . str_repeat('i', count($assignmentIds)) . 'i' . str_repeat('i', count($assignmentIds));
+                    $paymentStmt->bind_param($paymentTypes, ...$paymentParams);
+                    if ($paymentStmt->execute()) {
+                        foreach ($paymentStmt->get_result()->fetch_all(MYSQLI_ASSOC) as $payment) {
+                            $key = $assignmentKeys[(int)$payment['fee_assignment_id']] ?? null;
+                            if ($key !== null) {
+                                $summaries[$key]['paid_total'] += (float)$payment['paid_total'];
+                            }
+                        }
+                    } else {
+                        $summaries = [];
+                    }
+                    $paymentStmt->close();
+                } else {
+                    $summaries = [];
+                }
+            }
+
+            foreach ($summaries as &$summary) {
+                $summary['outstanding_total'] = max(0.0, $summary['academic_total'] - $summary['paid_total']);
+            }
+            unset($summary);
         }
 
         $stmt = $this->conn->prepare("
@@ -443,6 +488,31 @@ class AdmissionFormVoucherService {
         return $fee > 0 ? $fee : 1000.00;
     }
 
+    private function allocateVoucherNo(?int $sessionId, string $issueDate, int $recordId): string {
+        $sequence = (new FeeInvoiceService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz))
+            ->getNextChallanSequenceNo($sessionId);
+        $stmt = $this->conn->prepare('SELECT challan_serial_pattern FROM institutions WHERE id = ?');
+        if (!$stmt) {
+            throw new RuntimeException('Unable to load the configured voucher-number pattern.');
+        }
+        $stmt->bind_param('i', $this->institutionId);
+        $stmt->execute();
+        $pattern = trim((string)($stmt->get_result()->fetch_assoc()['challan_serial_pattern'] ?? ''));
+        $stmt->close();
+        if ($pattern === '') {
+            return 'AF-' . str_pad((string)$recordId, 5, '0', STR_PAD_LEFT);
+        }
+        $voucherNo = FeePrintService::formatChallanSerial([
+            'id' => $recordId,
+            'issue_date' => $issueDate,
+            'challan_sequence_no' => $sequence,
+        ], $pattern);
+        if ($voucherNo === '' || str_contains($voucherNo, '{')) {
+            throw new RuntimeException('The configured voucher-number pattern could not be resolved.');
+        }
+        return $voucherNo;
+    }
+
     public function create(array $data, string $createdBy): array {
         $candidateName = substr(trim((string)($data['candidate_name'] ?? '')), 0, 150);
         if ($candidateName === '') {
@@ -452,8 +522,8 @@ class AdmissionFormVoucherService {
         $fatherName = substr(trim((string)($data['father_name'] ?? '')), 0, 150);
         $phone = substr(trim((string)($data['phone'] ?? '')), 0, 40);
         $email = strtolower(substr(trim((string)($data['email'] ?? '')), 0, 255));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            return ['status' => 'error', 'message' => 'A valid candidate email is required.'];
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return ['status' => 'error', 'message' => 'Enter a valid candidate email or leave it blank.'];
         }
         $notes = substr(trim((string)($data['notes'] ?? '')), 0, 255);
         $amount = round($this->getDefaultFormFee(), 2);
@@ -482,7 +552,9 @@ class AdmissionFormVoucherService {
         }
 
         $issueDate = $this->safeDate($data['issue_date'] ?? '', (new DateTime('now', $this->instTz))->format('Y-m-d'));
-        $dueDate = $this->safeDate($data['due_date'] ?? '', $issueDate);
+        $dueDateDefault = (new FeeSettingsService($this->conn, $this->institutionId))
+            ->getDueDateDefaults($this->instTz)['admission_form_voucher_due_date'];
+        $dueDate = $dueDateDefault;
         $token = bin2hex(random_bytes(24));
 
         $this->conn->begin_transaction();
@@ -515,7 +587,7 @@ class AdmissionFormVoucherService {
             $id = (int)$stmt->insert_id;
             $stmt->close();
 
-            $voucherNo = 'AF-' . str_pad((string)$id, 5, '0', STR_PAD_LEFT);
+            $voucherNo = $this->allocateVoucherNo($sessionId, $issueDate, $id);
             $upd = $this->conn->prepare("UPDATE admission_form_vouchers SET voucher_no = ? WHERE id = ? AND institution_id = ?");
             if (!$upd) {
                 throw new RuntimeException($this->conn->error);
@@ -536,7 +608,7 @@ class AdmissionFormVoucherService {
         }
     }
 
-    public function markPaid(int $id, string $userEmail, string $method = 'cash'): array {
+    public function markPaid(int $id, string $userEmail, string $method = 'cash', ?string $paymentNotes = null): array {
         if ($id <= 0) {
             return ['status' => 'error', 'message' => 'Invalid voucher.'];
         }
@@ -544,18 +616,23 @@ class AdmissionFormVoucherService {
         if (!PaymentMethodService::isAllowed($method)) {
             return ['status' => 'error', 'message' => 'Invalid payment method selected.'];
         }
+        $paymentNotes = trim((string)$paymentNotes);
+        if (mb_strlen($paymentNotes) > 500) {
+            return ['status' => 'error', 'message' => 'Payment remarks cannot exceed 500 characters.'];
+        }
+        $paymentNotes = $paymentNotes !== '' ? $paymentNotes : null;
 
         $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No candidate email address.'];
         $accounting = ['success' => false, 'message' => 'Accounting voucher posting failed.'];
         try {
             $this->conn->begin_transaction();
             $stmt = $this->conn->prepare("UPDATE admission_form_vouchers
-                SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, fee_verified = 1, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
+                SET status = 'paid', workflow_status = 'form_paid', paid_amount = amount, payment_method = ?, payment_notes = ?, fee_verified = 1, paid_at = NOW(), updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
             if (!$stmt) {
                 throw new RuntimeException('Unable to update voucher.');
             }
-            $stmt->bind_param("sii", $method, $id, $this->institutionId);
+            $stmt->bind_param("ssii", $method, $paymentNotes, $id, $this->institutionId);
             $stmt->execute();
             $ok = $stmt->affected_rows > 0;
             $stmt->close();
@@ -565,7 +642,8 @@ class AdmissionFormVoucherService {
             }
 
             $methodLabel = PaymentMethodService::label($method);
-            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid via {$methodLabel}.");
+            $auditRemark = $paymentNotes !== null ? ' Remarks: ' . $paymentNotes : '';
+            logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_COLLECT', "Marked admission form voucher ID {$id} as paid via {$methodLabel}.{$auditRemark}");
             try {
                 $accounting = (new DaybookService($this->conn, $this->institutionId))->postAdmissionFormCollectionVoucher($id, null, false);
             } catch (Throwable $e) {
@@ -630,10 +708,17 @@ class AdmissionFormVoucherService {
             'delivered' => ' Receipt email delivered.',
             'queued' => ' Receipt email queued.',
             'simulated' => ' Receipt email simulated; no message was delivered.',
-            'skipped' => ' Receipt email skipped because email delivery is disabled.',
             'failed' => ' Receipt email could not be delivered.',
         ];
-        $message .= $deliveryLabels[$emailDelivery['status'] ?? 'failed'] ?? $deliveryLabels['failed'];
+        $deliveryStatus = (string)($emailDelivery['status'] ?? 'failed');
+        if ($deliveryStatus === 'skipped') {
+            $deliveryReason = strtolower((string)($emailDelivery['message'] ?? ''));
+            $message .= str_contains($deliveryReason, 'no candidate email')
+                ? ' Receipt email skipped because no valid candidate email is recorded.'
+                : ' Receipt email skipped because Finance email delivery is disabled.';
+        } else {
+            $message .= $deliveryLabels[$deliveryStatus] ?? $deliveryLabels['failed'];
+        }
 
         return [
             'status' => 'success',
@@ -641,6 +726,84 @@ class AdmissionFormVoucherService {
             'accounting' => $accounting,
             'email_delivery' => $emailDelivery,
         ];
+    }
+
+    public function reissue(int $id, string $newDueDate, string $reason, string $userEmail, int $actorUserId = 0): array {
+        $reason = trim($reason);
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', trim($newDueDate), $this->instTz);
+        $today = (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
+        if ($id <= 0 || $date === false || $date->format('Y-m-d') !== $newDueDate || $newDueDate < $today) {
+            return ['status' => 'error', 'message' => 'Select a valid replacement due date of today or later.'];
+        }
+        if (strlen($reason) < 5 || strlen($reason) > 500) {
+            return ['status' => 'error', 'message' => 'Enter a clear reissue reason (5-500 characters).'];
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("SELECT id, session_id, voucher_no, token, due_date, amount, paid_amount, status, candidate_name
+                FROM admission_form_vouchers WHERE id = ? AND institution_id = ? FOR UPDATE");
+            $stmt->bind_param('ii', $id, $this->institutionId);
+            $stmt->execute();
+            $voucher = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$voucher) throw new DomainException('Admission form voucher not found or access denied.');
+            if ((string)$voucher['status'] !== 'unpaid' || (float)$voucher['paid_amount'] > 0.009) {
+                throw new DomainException('Only an unpaid admission form voucher without payment history can be reissued.');
+            }
+            if ($newDueDate <= (string)$voucher['due_date']) {
+                throw new DomainException('The replacement due date must be later than the current due date.');
+            }
+
+            $newVoucherNo = $this->allocateVoucherNo(isset($voucher['session_id']) ? (int)$voucher['session_id'] : null, $today, $id);
+            $newToken = bin2hex(random_bytes(24));
+            $actorId = $actorUserId > 0 ? $actorUserId : null;
+            $oldVoucherNo = (string)$voucher['voucher_no'];
+            $oldToken = (string)$voucher['token'];
+            $oldDueDate = (string)$voucher['due_date'];
+
+            $history = $this->conn->prepare("INSERT INTO admission_form_voucher_reissues
+                (institution_id, voucher_id, old_voucher_no, new_voucher_no, old_token, new_token, old_due_date, new_due_date, reason, reissued_by_user_id, reissued_by_email)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $history->bind_param('iisssssssis', $this->institutionId, $id, $oldVoucherNo, $newVoucherNo, $oldToken, $newToken, $oldDueDate, $newDueDate, $reason, $actorId, $userEmail);
+            if (!$history->execute() || $history->affected_rows !== 1) {
+                $error = $history->error;
+                $history->close();
+                throw new RuntimeException('Unable to preserve the previous admission voucher. ' . $error);
+            }
+            $history->close();
+
+            $update = $this->conn->prepare("UPDATE admission_form_vouchers
+                SET voucher_no = ?, token = ?, issue_date = ?, due_date = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND institution_id = ?");
+            $update->bind_param('ssssii', $newVoucherNo, $newToken, $today, $newDueDate, $id, $this->institutionId);
+            if (!$update->execute() || $update->affected_rows !== 1) {
+                $error = $update->error;
+                $update->close();
+                throw new RuntimeException('Unable to activate the replacement admission voucher. ' . $error);
+            }
+            $update->close();
+
+            if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'ADMISSION_FORM_VOUCHER_REISSUED', "Reissued {$oldVoucherNo} as {$newVoucherNo}; due date {$oldDueDate} -> {$newDueDate}. Reason: {$reason}")) {
+                throw new RuntimeException('Unable to record the admission voucher reissue audit event.');
+            }
+            if (!$this->conn->commit()) throw new RuntimeException('Unable to commit the admission voucher reissue.');
+            return [
+                'status' => 'success',
+                'message' => "Admission form voucher {$newVoucherNo} issued. The previous voucher is now invalid.",
+                'id' => $id,
+                'voucher_no' => $newVoucherNo,
+                'token' => $newToken,
+                'due_date' => $newDueDate,
+            ];
+        } catch (DomainException $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Admission form voucher reissue failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'Unable to reissue the admission form voucher. No records were changed.'];
+        }
     }
 
     public function cancel(int $id, string $userEmail): array {
@@ -673,7 +836,8 @@ class AdmissionFormVoucherService {
         }
 
         $stmt = $this->conn->prepare("
-            SELECT voucher_no, candidate_name
+            SELECT voucher_no, candidate_name,
+                   EXISTS (SELECT 1 FROM admission_form_voucher_reissues r WHERE r.voucher_id = admission_form_vouchers.id AND r.institution_id = admission_form_vouchers.institution_id) AS has_reissue_history
             FROM admission_form_vouchers
             WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)
             LIMIT 1
@@ -687,6 +851,9 @@ class AdmissionFormVoucherService {
         $stmt->close();
         if (!$row) {
             return ['status' => 'error', 'message' => 'Only unused unpaid vouchers can be deleted.'];
+        }
+        if (!empty($row['has_reissue_history'])) {
+            return ['status' => 'error', 'message' => 'A reissued admission voucher cannot be deleted because its audit history must be retained.'];
         }
 
         $del = $this->conn->prepare("DELETE FROM admission_form_vouchers WHERE id = ? AND institution_id = ? AND status = 'unpaid' AND (student_id IS NULL OR student_id = 0)");
@@ -747,7 +914,7 @@ class AdmissionFormVoucherService {
         try {
             $upd = $this->conn->prepare("
                 UPDATE admission_form_vouchers
-                SET status = 'unpaid', workflow_status = 'form_issued', paid_amount = 0.00, payment_method = NULL, fee_verified = 0, paid_at = NULL, waitlisted_at = NULL, updated_at = CURRENT_TIMESTAMP
+                SET status = 'unpaid', workflow_status = 'form_issued', paid_amount = 0.00, payment_method = NULL, payment_notes = NULL, fee_verified = 0, paid_at = NULL, waitlisted_at = NULL, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ? AND institution_id = ? AND status = 'paid' AND (student_id IS NULL OR student_id = 0)
             ");
             if (!$upd) {
@@ -820,13 +987,29 @@ class AdmissionFormVoucherService {
         $stmt->close();
 
         if (!$row) {
+            $old = $this->conn->prepare("SELECT v.voucher_no
+                FROM admission_form_voucher_reissues r
+                JOIN admission_form_vouchers v ON v.id = r.voucher_id AND v.institution_id = r.institution_id
+                WHERE r.institution_id = ? AND r.old_voucher_no = ?
+                ORDER BY r.id DESC LIMIT 1");
+            $old->bind_param('is', $this->institutionId, $ref);
+            $old->execute();
+            $replacement = $old->get_result()->fetch_assoc();
+            $old->close();
+            if ($replacement) {
+                return [
+                    'status' => 'error',
+                    'message' => 'This admission form voucher was superseded. Use ' . (string)$replacement['voucher_no'] . '.',
+                    'replacement_voucher_no' => (string)$replacement['voucher_no'],
+                ];
+            }
             return ['status' => 'error', 'message' => 'Admission Form Voucher not found.'];
         }
 
         return ['status' => 'success', 'voucher' => $row];
     }
 
-    public function collectByRef(string $ref, string $userEmail, string $method = 'cash'): array {
+    public function collectByRef(string $ref, string $userEmail, string $method = 'cash', ?string $paymentNotes = null): array {
         $found = $this->findByRef($ref);
         if (($found['status'] ?? '') !== 'success') {
             return $found;
@@ -841,7 +1024,7 @@ class AdmissionFormVoucherService {
             return ['status' => 'error', 'message' => 'Admission Form Voucher is cancelled.'];
         }
 
-        return $this->markPaid((int)$voucher['id'], $userEmail, $method);
+        return $this->markPaid((int)$voucher['id'], $userEmail, $method, $paymentNotes);
     }
 
     public function checkVoucherNo(string $voucherNo): array {
@@ -953,12 +1136,33 @@ class AdmissionFormVoucherService {
         ];
     }
 
+    public function getSupersededVoucherByToken(string $token): ?array {
+        $token = trim($token);
+        if ($token === '' || strlen($token) < 32 || strlen($token) > 64 || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
+            return null;
+        }
+        $stmt = $this->conn->prepare("SELECT old_voucher_no, new_voucher_no, new_due_date
+            FROM admission_form_voucher_reissues
+            WHERE institution_id = ? AND old_token = ?
+            ORDER BY id DESC LIMIT 1");
+        if (!$stmt) return null;
+        $stmt->bind_param('is', $this->institutionId, $token);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ?: null;
+    }
+
     public static function resolvePublicInstitution(mysqli $conn, string $token): ?array {
-        $stmt = $conn->prepare("SELECT inst.* FROM admission_form_vouchers v JOIN institutions inst ON inst.id = v.institution_id WHERE v.token = ? LIMIT 1");
+        $stmt = $conn->prepare("SELECT inst.*
+            FROM institutions inst
+            WHERE EXISTS (SELECT 1 FROM admission_form_vouchers v WHERE v.institution_id = inst.id AND v.token = ?)
+               OR EXISTS (SELECT 1 FROM admission_form_voucher_reissues r WHERE r.institution_id = inst.id AND r.old_token = ?)
+            LIMIT 1");
         if (!$stmt) {
             return null;
         }
-        $stmt->bind_param("s", $token);
+        $stmt->bind_param("ss", $token, $token);
         $stmt->execute();
         $row = $stmt->get_result()->fetch_assoc();
         $stmt->close();

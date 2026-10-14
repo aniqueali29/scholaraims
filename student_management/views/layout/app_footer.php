@@ -18,7 +18,7 @@
   </script>
   <script src="assets/js/app_router.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/app_router.js') ? filemtime(__DIR__ . '/../../assets/js/app_router.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script src="assets/js/admission_form_vouchers.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
-  <script src="assets/js/provisional_admission.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/provisional_admission.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/provisional_admission.js') ? filemtime(__DIR__ . '/../../assets/js/provisional_admission.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <!-- Local Driver.js & Interactive Finance Guided Tour -->
   <script src="assets/vendors/driverjs/driver.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script src="assets/js/finance_tour.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>

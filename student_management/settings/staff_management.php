@@ -43,7 +43,8 @@ $filters = [
 $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
 $limit = 20;
 
-$overview = $staffService->getStaffOverview($institution_id, $filters, $page, $limit);
+$includeAdministrators = (($_SESSION['role'] ?? '') === 'super_admin');
+$overview = $staffService->getStaffOverview($institution_id, $filters, $page, $limit, $includeAdministrators);
 
 $staff_members       = $overview['staff_members'];
 $totalRecords        = $overview['total_records'];

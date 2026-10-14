@@ -599,6 +599,8 @@
             actions.push({ id: 'change_roll', label: 'Change Roll No', icon: 'fa-edit' });
             actions.push({ id: 'complete', label: 'Complete Admission', icon: 'fa-graduation-cap' });
             actions.push({ id: 'refund', label: 'Issue Refund', icon: 'fa-hand-holding-usd' });
+        } else if (status === 'pending_confirmation') {
+            actions.push({ id: 'change_roll', label: 'Change Roll No', icon: 'fa-edit' });
         } else if (status === 'frozen') {
             actions.push({ id: 'resume', label: 'Resume Admission', icon: 'fa-play' });
             actions.push({ id: 'cancel', label: 'Cancel Admission', icon: 'fa-times-circle' });
@@ -833,6 +835,7 @@
             const techFee = lifecycleData?.transfer_fees?.technology_transfer_fee !== undefined
                 ? parseFloat(lifecycleData.transfer_fees.technology_transfer_fee)
                 : 0.00;
+            const technologyDueDate = lifecycleData?.due_date_defaults?.technology_transfer_due_date || today;
 
             const feeHtml = `
                 <div class="col-md-6">
@@ -861,6 +864,11 @@
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">Effective Date *</label>
                     <input type="date" name="effective_date" class="form-control" value="${today}" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Voucher Due Date *</label>
+                    <input type="date" name="due_date" class="form-control" value="${escapeLifecycleHtml(technologyDueDate)}" required>
+                    <div class="form-text">Default from Finance Settings; editable for this voucher.</div>
                 </div>
                 <div class="col-12">
                     <label class="form-label fw-semibold">Reason</label>
@@ -923,6 +931,7 @@
             const shiftFee = lifecycleData?.transfer_fees?.shift_transfer_fee !== undefined
                 ? parseFloat(lifecycleData.transfer_fees.shift_transfer_fee)
                 : 3000.00;
+            const shiftDueDate = lifecycleData?.due_date_defaults?.shift_transfer_due_date || today;
 
             const feeHtml = `
                 <div class="col-md-6">
@@ -951,6 +960,11 @@
                 <div class="col-md-6">
                     <label class="form-label fw-semibold">Effective Date *</label>
                     <input type="date" name="effective_date" class="form-control" value="${today}" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label fw-semibold">Voucher Due Date *</label>
+                    <input type="date" name="due_date" class="form-control" value="${escapeLifecycleHtml(shiftDueDate)}" required>
+                    <div class="form-text">Default from Finance Settings; editable for this voucher.</div>
                 </div>
                 <div class="col-12">
                     <label class="form-label fw-semibold">Reason</label>

@@ -207,7 +207,7 @@ $items = $sheetData['items'] ?? ($sheetData['schedule_items'] ?? []);
             <div class="text-muted small">Cycle: <strong><?= htmlspecialchars($run['payroll_month'] . ' ' . $run['payroll_year']) ?></strong> | Status: <?= strtoupper($run['status']) ?> | FoxPro Parity: <code><?= htmlspecialchars($legacyFrx) ?></code></div>
         </div>
         <div class="text-end text-muted small">
-            <div>Printed: <?= date('d-M-Y H:i') ?></div>
+            <div>Printed: <?= htmlspecialchars(formatDisplayDateTime('now'), ENT_QUOTES, 'UTF-8') ?></div>
             <div>Staff Count: <strong><?= count($items) ?></strong></div>
             <div>Currency: <strong><?= $currency ?></strong></div>
         </div>

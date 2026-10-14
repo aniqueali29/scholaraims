@@ -54,7 +54,7 @@ class StaffService {
     /**
      * Get staff list, metrics, departments tree, roles, and pagination data
      */
-    public function getStaffOverview(int $institutionId, array $filters = [], int $page = 1, int $limit = 20): array {
+    public function getStaffOverview(int $institutionId, array $filters = [], int $page = 1, int $limit = 20, bool $includeAdministrators = false): array {
         $page = max(1, $page);
         $offset = ($page - 1) * $limit;
 
@@ -84,7 +84,10 @@ class StaffService {
         $canAddMore = ($currentStaffCount < $staffLimit);
 
         // Build filtered query
-        $whereClauses = ["u.institution_id = ?", "u.role NOT IN ('super_admin', 'admin', 'owner', 'student')"];
+        $visibleRolesClause = $includeAdministrators
+            ? "u.role NOT IN ('super_admin', 'owner', 'student')"
+            : "u.role NOT IN ('super_admin', 'admin', 'owner', 'student')";
+        $whereClauses = ["u.institution_id = ?", $visibleRolesClause];
         $params = [$institutionId];
         $types = "i";
 
@@ -174,7 +177,7 @@ class StaffService {
 
         // Dynamic Roles
         $dynamicRoles = $this->getDynamicRoles($institutionId);
-        $filterCounts = $this->getStaffFilterCounts($institutionId, $filters);
+        $filterCounts = $this->getStaffFilterCounts($institutionId, $filters, $includeAdministrators);
 
         return [
             'staff_members'       => $staffMembers,
@@ -206,8 +209,11 @@ class StaffService {
         ];
     }
 
-    private function buildStaffFilterWhere(int $institutionId, array $filters, string $exclude = ''): array {
-        $whereClauses = ["u.institution_id = ?", "u.role NOT IN ('super_admin', 'admin', 'owner', 'student')"];
+    private function buildStaffFilterWhere(int $institutionId, array $filters, string $exclude = '', bool $includeAdministrators = false): array {
+        $visibleRolesClause = $includeAdministrators
+            ? "u.role NOT IN ('super_admin', 'owner', 'student')"
+            : "u.role NOT IN ('super_admin', 'admin', 'owner', 'student')";
+        $whereClauses = ["u.institution_id = ?", $visibleRolesClause];
         $params = [$institutionId];
         $types = "i";
 
@@ -272,8 +278,8 @@ class StaffService {
         return [implode(" AND ", $whereClauses), $types, $params];
     }
 
-    private function countStaffForFilters(int $institutionId, array $filters, string $exclude = ''): int {
-        [$whereSql, $types, $params] = $this->buildStaffFilterWhere($institutionId, $filters, $exclude);
+    private function countStaffForFilters(int $institutionId, array $filters, string $exclude = '', bool $includeAdministrators = false): int {
+        [$whereSql, $types, $params] = $this->buildStaffFilterWhere($institutionId, $filters, $exclude, $includeAdministrators);
         $stmt = $this->conn->prepare("SELECT COUNT(DISTINCT u.id) AS c FROM users u WHERE $whereSql");
         if (!$stmt) return 0;
 
@@ -284,8 +290,8 @@ class StaffService {
         return $count;
     }
 
-    private function getGroupedStaffCounts(int $institutionId, array $filters, string $exclude, string $select, string $groupBy, string $join = ''): array {
-        [$whereSql, $types, $params] = $this->buildStaffFilterWhere($institutionId, $filters, $exclude);
+    private function getGroupedStaffCounts(int $institutionId, array $filters, string $exclude, string $select, string $groupBy, string $join = '', bool $includeAdministrators = false): array {
+        [$whereSql, $types, $params] = $this->buildStaffFilterWhere($institutionId, $filters, $exclude, $includeAdministrators);
         $stmt = $this->conn->prepare("SELECT $select AS k, COUNT(DISTINCT u.id) AS c FROM users u $join WHERE $whereSql GROUP BY $groupBy");
         if (!$stmt) return [];
 
@@ -303,41 +309,44 @@ class StaffService {
         return $counts;
     }
 
-    private function getStaffFilterCounts(int $institutionId, array $filters): array {
+    private function getStaffFilterCounts(int $institutionId, array $filters, bool $includeAdministrators = false): array {
         // Search narrows rows only; it must not reshape the independent filter controls.
         unset($filters['search']);
 
         $statusCounts = [
-            'all' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'all']), ''),
-            'active' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'active']), ''),
-            'inactive' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'inactive']), ''),
-            'left' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'left']), ''),
+            'all' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'all']), '', $includeAdministrators),
+            'active' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'active']), '', $includeAdministrators),
+            'inactive' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'inactive']), '', $includeAdministrators),
+            'left' => $this->countStaffForFilters($institutionId, array_merge($filters, ['status' => 'left']), '', $includeAdministrators),
         ];
 
-        $roleCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'role', 'u.role', 'u.role');
-        $deptCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'dept', 'u.department_id', 'u.department_id');
+        $roleCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'role', 'u.role', 'u.role', '', $includeAdministrators);
+        $deptCounts = $this->getGroupedStaffCounts($institutionId, $filters, 'dept', 'u.department_id', 'u.department_id', '', $includeAdministrators);
         $techCounts = $this->getGroupedStaffCounts(
             $institutionId,
             $filters,
             'dept',
             "CONCAT(u.department_id, '_', ut_count.technology_id)",
             "u.department_id, ut_count.technology_id",
-            "INNER JOIN user_technologies ut_count ON ut_count.user_id = u.id"
+            "INNER JOIN user_technologies ut_count ON ut_count.user_id = u.id",
+            $includeAdministrators
         );
         $designationCounts = $this->getGroupedStaffCounts(
             $institutionId,
             $filters,
             'designation',
             "LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' '))",
-            "LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' '))"
+            "LOWER(REPLACE(REPLACE(TRIM(u.designation), '   ', ' '), '  ', ' '))",
+            '',
+            $includeAdministrators
         );
 
         return [
             'status' => $statusCounts,
-            'role' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'role')] + $roleCounts,
-            'dept' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'dept')] + $deptCounts,
+            'role' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'role', $includeAdministrators)] + $roleCounts,
+            'dept' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'dept', $includeAdministrators)] + $deptCounts,
             'tech' => $techCounts,
-            'designation' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'designation')] + $designationCounts,
+            'designation' => ['all' => $this->countStaffForFilters($institutionId, $filters, 'designation', $includeAdministrators)] + $designationCounts,
         ];
     }
 

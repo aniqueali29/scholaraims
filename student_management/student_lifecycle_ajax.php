@@ -135,6 +135,7 @@ try {
                 'sessions' => $lookups['sessions'],
                 'departments' => $lookups['departments'],
                 'transfer_fees' => $feeSettingsService->getLifecycleTransferFees(),
+                'due_date_defaults' => $feeSettingsService->getDueDateDefaults(),
                 'pending_shift_transfer' => $pendingShiftTransfer,
                 'pending_technology_transfer' => $pendingTechnologyTransfer
             ]);
@@ -150,7 +151,7 @@ try {
 
             $admissionId = (int)($_POST['admission_id'] ?? 0);
             $newTechId = (int)($_POST['new_technology_id'] ?? 0);
-            echo json_encode($admService->previewTechnologyTransferRoll($admissionId, $newTechId));
+            echo json_encode($lifecycleService->previewTechnologyTransferRoll($admissionId, $newTechId));
             exit;
         }
 
@@ -325,6 +326,7 @@ try {
                 'effective_date' => $_POST['effective_date'] ?? date('Y-m-d'),
                 'reason' => $_POST['reason'] ?? 'Technology Transfer',
                 'remarks' => $_POST['remarks'] ?? '',
+                'due_date' => $_POST['due_date'] ?? '',
                 'user_email' => $_SESSION['email'] ?? ''
             ], $userId);
             echo json_encode($res);
@@ -345,6 +347,7 @@ try {
                 'effective_date' => $_POST['effective_date'] ?? date('Y-m-d'),
                 'reason' => $_POST['reason'] ?? 'Shift Transfer',
                 'remarks' => $_POST['remarks'] ?? '',
+                'due_date' => $_POST['due_date'] ?? '',
                 'user_email' => $_SESSION['email'] ?? ''
             ], $userId);
             echo json_encode($res);

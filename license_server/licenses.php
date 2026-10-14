@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     } else {
         $id = (int)($_POST['id'] ?? 0);
-        $allowed_actions = ['block', 'active', 'unflag', 'reset', 'reissue', 'delete'];
+        $allowed_actions = ['block', 'active', 'unflag', 'reset', 'reissue', 'correct_email', 'delete'];
 
         if ($id > 0 && in_array($_POST['action'], $allowed_actions, true)) {
             switch ($_POST['action']) {
@@ -165,6 +165,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                                 : 'Could not reissue the activation secret: ' . $safeError);
                         $message_type = 'error';
                         error_log('[Scholar Aims License Server] License reset failed: ' . $safeError);
+                        $stmt = null;
+                    }
+                    break;
+                case 'correct_email':
+                    $newEmail = strtolower(trim((string)($_POST['customer_email'] ?? '')));
+                    if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) {
+                        $message = 'Enter a valid corrected customer email.';
+                        $message_type = 'error';
+                        break;
+                    }
+                    try {
+                        $l_conn->begin_transaction();
+                        $stmt = $l_conn->prepare('SELECT license_key, email FROM licenses WHERE id = ? FOR UPDATE');
+                        $stmt->bind_param('i', $id);
+                        $stmt->execute();
+                        $license = $stmt->get_result()->fetch_assoc();
+                        $stmt->close();
+                        if (!$license) {
+                            throw new RuntimeException('License record was not found.');
+                        }
+
+                        $newRawToken = 'ACT-' . strtoupper(bin2hex(random_bytes(6)));
+                        $newHashedToken = password_hash($newRawToken, PASSWORD_DEFAULT);
+                        $stmt = $l_conn->prepare("UPDATE licenses SET email = ?, domain = NULL, instance_id = NULL, ip_address = NULL, activation_date = NULL, last_check = NULL, institution_name = NULL, is_flagged = 0, collision_count = 0, activation_token = ? WHERE id = ?");
+                        $stmt->bind_param('ssi', $newEmail, $newHashedToken, $id);
+                        $stmt->execute();
+                        $stmt->close();
+
+                        $stmt = $l_conn->prepare("UPDATE license_email_outbox SET status = 'canceled', payload_ciphertext = '[redacted]', last_error = 'Superseded by corrected license email.' WHERE license_type = 'portal' AND license_id = ? AND status IN ('pending', 'failed')");
+                        $stmt->bind_param('i', $id);
+                        $stmt->execute();
+                        $stmt->close();
+
+                        $safeKey = htmlspecialchars((string)$license['license_key'], ENT_QUOTES, 'UTF-8');
+                        $safeSecret = htmlspecialchars($newRawToken, ENT_QUOTES, 'UTF-8');
+                        LicenseMailService::stage(
+                            $l_conn,
+                            'license_reissued',
+                            'portal',
+                            $id,
+                            $newEmail,
+                            'Your ' . APP_NAME . ' corrected activation credentials',
+                            '<p>Hello,</p><p>The registered email for your Scholar Aims license was corrected.</p>'
+                                . "<p><strong>License Key:</strong> {$safeKey}<br>"
+                                . "<strong>New Activation Secret:</strong> {$safeSecret}</p>"
+                                . '<p>The previous activation secret is no longer valid.</p>',
+                            'license-email-corrected:' . $id . ':' . hash('sha256', $newHashedToken)
+                        );
+                        $l_conn->commit();
+                        log_admin_activity($l_conn, 'license_email_corrected', 'License id ' . $id . '; recipient changed from ' . license_mail_mask_recipient((string)$license['email']) . ' to ' . license_mail_mask_recipient($newEmail));
+                        $message = 'Customer email corrected. The assignment was reset and fresh activation credentials were queued to the new address.';
+                        $stmt = null;
+                    } catch (Throwable $e) {
+                        $l_conn->rollback();
+                        $safeError = license_mail_safe_error($e->getMessage());
+                        log_admin_activity($l_conn, 'license_email_correction_failed', 'License id ' . $id . '; safe error: ' . $safeError);
+                        $message = 'Could not correct the customer email: ' . $safeError;
+                        $message_type = 'error';
+                        error_log('[Scholar Aims License Server] License email correction failed: ' . $safeError);
                         $stmt = null;
                     }
                     break;
@@ -362,6 +421,7 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                                             <?php if (!empty($row['domain'])): ?>
                                                 <button data-id="<?php echo (int)$row['id']; ?>" data-action="reset" class="action-btn js-btn-license-action" title="Reset assignment"><i class="fas fa-rotate-left"></i></button>
                                             <?php endif; ?>
+                                            <button data-id="<?php echo (int)$row['id']; ?>" data-email="<?php echo htmlspecialchars($row['email'], ENT_QUOTES, 'UTF-8'); ?>" class="action-btn js-btn-license-email" title="Correct customer email"><i class="fas fa-pen-to-square"></i></button>
                                             <button data-id="<?php echo (int)$row['id']; ?>" data-action="reissue" class="action-btn js-btn-license-action" title="Reissue activation secret"><i class="fas fa-envelope"></i></button>
                                             <button data-id="<?php echo (int)$row['id']; ?>" data-action="delete" class="action-btn danger js-btn-license-action" title="Delete"><i class="fas fa-trash"></i></button>
                                         </div>
@@ -386,6 +446,31 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
                 <?php endif; ?>
             </div>
         </main>
+    </div>
+
+    <div class="modal fade" id="correctEmailModal" tabindex="-1" aria-labelledby="correctEmailModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-3 border-0">
+                <form method="POST">
+                    <div class="modal-header border-0 pb-0">
+                        <h5 class="modal-title fw-bold" id="correctEmailModalLabel">Correct Customer Email</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body py-4">
+                        <input type="hidden" name="action" value="correct_email">
+                        <input type="hidden" name="id" id="correctEmailLicenseId">
+                        <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
+                        <label class="form-label fw-bold small" for="correctEmailAddress">Correct customer email</label>
+                        <input type="email" name="customer_email" id="correctEmailAddress" class="form-control rounded-3" required autocomplete="email">
+                        <div class="form-text">This resets the current assignment, invalidates the old PIN, and sends fresh activation credentials to the corrected address.</div>
+                    </div>
+                    <div class="modal-footer border-0 pt-0">
+                        <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">Correct &amp; Reissue</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     </div>
 
     <!-- Generate License Modal -->
@@ -468,6 +553,13 @@ $qs = 'filter=' . urlencode($filter) . '&search=' . urlencode($search);
         }
 
         document.addEventListener('click', function(e) {
+            const emailBtn = e.target.closest('.js-btn-license-email[data-id][data-email]');
+            if (emailBtn) {
+                document.getElementById('correctEmailLicenseId').value = emailBtn.dataset.id;
+                document.getElementById('correctEmailAddress').value = emailBtn.dataset.email;
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('correctEmailModal')).show();
+                return;
+            }
             const btn = e.target.closest('.js-btn-license-action[data-id][data-action]');
             if (btn) {
                 const id = btn.dataset.id;

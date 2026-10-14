@@ -227,7 +227,7 @@ ob_start();
                 <tr class="other-fee-register-row">
                     <td class="ps-3 py-2.5">
                         <div class="fw-semibold text-dark font-size-13">#<?= (int)$row['invoice_id'] ?></div>
-                        <span class="text-muted font-size-11"><?= htmlspecialchars(date('M d, Y', strtotime($row['issue_date'])), ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="text-muted font-size-11"><?= htmlspecialchars(formatDisplayDate($row['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                     </td>
                     <td class="py-2.5">
                         <div class="fw-semibold text-dark font-size-13"><?= htmlspecialchars($row['student_name'], ENT_QUOTES, 'UTF-8') ?></div>

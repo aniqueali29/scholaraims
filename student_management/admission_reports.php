@@ -126,7 +126,7 @@ $statusBadge = static fn(string $stage): string => AdmissionReportsService::stat
 
 $formatReportDate = static function(string $date): string {
     $ts = strtotime($date);
-    return $ts ? date('d M Y', $ts) : $date;
+    return $ts ? formatDisplayDate($date, $date) : $date;
 };
 $dateRangeLabel = '';
 if ($reportView === 'funnel') {

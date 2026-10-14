@@ -220,7 +220,7 @@ ob_start();
             <!-- Due Date -->
             <td data-label="Due Date">
                 <span class="small text-nowrap fw-semibold <?= $isOverdue ? 'text-danger' : 'text-muted' ?>">
-                    <?= date('M d, Y', strtotime($d['due_date'])) ?>
+                    <?= htmlspecialchars(formatDisplayDate($d['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?>
                 </span>
             </td>
 

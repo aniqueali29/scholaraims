@@ -39,31 +39,78 @@ class AdmissionPaymentGateService {
         $stmt = $this->conn->prepare("
             SELECT
                 a.student_id,
+                a.id AS assignment_id,
                 a.fee_plan_id,
+                a.financial_purpose,
                 a.billing_mode,
+                a.contract_gross_amount,
+                a.contract_discount_amount,
+                a.contract_net_amount,
                 fp.name AS plan_name,
                 fp.plan_type,
-                fi.id AS invoice_id,
-                fi.installment_no,
-                fi.installment_count,
-                fi.status AS invoice_status,
-                fi.total_amount,
-                fi.paid_amount,
-                fi.due_date,
-                fi.token,
-                fi.consumer_number
+                allocated.id AS invoice_id,
+                allocated.assignment_id AS fee_assignment_id,
+                allocated.installment_no,
+                allocated.installment_count,
+                allocated.invoice_status,
+                allocated.total_amount,
+                allocated.paid_amount,
+                allocated.due_date,
+                allocated.token,
+                allocated.consumer_number
             FROM student_fee_plan_assignments a
+            JOIN students current_student
+              ON current_student.id = a.student_id
+             AND current_student.institution_id = a.institution_id
+             AND current_student.session_id = a.session_id
+            JOIN student_admissions current_admission
+              ON current_admission.id = a.admission_id
+             AND current_admission.institution_id = a.institution_id
+             AND current_admission.student_id = a.student_id
+             AND current_admission.academic_session_id = a.session_id
+             AND current_admission.status NOT IN ('cancelled','rejected')
             JOIN fee_plans fp
               ON fp.id = a.fee_plan_id
              AND fp.institution_id = a.institution_id
-            LEFT JOIN fee_invoices fi
-              ON fi.student_id = a.student_id
-             AND fi.fee_plan_id = a.fee_plan_id
-             AND fi.institution_id = a.institution_id
+            LEFT JOIN (
+                SELECT fi.id, fi.institution_id, fi.student_id,
+                       fi.fee_assignment_id AS assignment_id,
+                       fi.installment_no, fi.installment_count,
+                       fi.status AS invoice_status, fi.total_amount, fi.paid_amount,
+                       fi.due_date, fi.token, fi.consumer_number
+                FROM fee_invoices fi
+                WHERE fi.fee_assignment_id IS NOT NULL
+
+                UNION ALL
+
+                SELECT legacy.id, legacy.institution_id, legacy.student_id,
+                       fii.fee_assignment_id AS assignment_id,
+                       1 AS installment_no, NULL AS installment_count,
+                       CASE
+                           WHEN legacy.status = 'exempted' THEN 'exempted'
+                           WHEN SUM(fii.paid_amount) + 0.009 >= SUM(fii.amount - fii.discount_amount) THEN 'paid'
+                           WHEN SUM(fii.paid_amount) > 0 THEN 'partial'
+                           ELSE legacy.status
+                       END AS invoice_status,
+                       SUM(fii.amount - fii.discount_amount) AS total_amount,
+                       SUM(fii.paid_amount) AS paid_amount,
+                       legacy.due_date, legacy.token, legacy.consumer_number
+                FROM fee_invoice_items fii
+                JOIN fee_invoices legacy
+                  ON legacy.id = fii.invoice_id AND legacy.institution_id = fii.institution_id
+                WHERE legacy.fee_assignment_id IS NULL
+                  AND fii.fee_assignment_id IS NOT NULL
+                GROUP BY legacy.id, legacy.institution_id, legacy.student_id,
+                         fii.fee_assignment_id, legacy.status, legacy.due_date,
+                         legacy.token, legacy.consumer_number
+            ) allocated
+              ON allocated.institution_id = a.institution_id
+             AND allocated.student_id = a.student_id
+             AND allocated.assignment_id = a.id
             WHERE a.institution_id = ?
               AND a.student_id IN ({$placeholders})
               AND a.status = 'active'
-            ORDER BY a.student_id ASC, a.id ASC, fi.installment_no ASC, fi.id ASC
+            ORDER BY a.student_id ASC, a.id ASC, allocated.installment_no ASC, allocated.id ASC
         ");
         if (!$stmt) {
             throw new RuntimeException('Unable to verify required admission payments: ' . $this->conn->error);
@@ -90,15 +137,14 @@ class AdmissionPaymentGateService {
         $admissionPlans = [];
         $tuitionPlans = [];
         foreach ($rows as $row) {
-            $planId = (int)$row['fee_plan_id'];
-            $planType = strtolower(trim((string)$row['plan_type']));
-            $planName = strtolower(trim((string)$row['plan_name']));
+            $assignmentId = (int)$row['assignment_id'];
+            $financialPurpose = strtolower(trim((string)$row['financial_purpose']));
 
-            if ($planType === 'admission' || str_contains($planName, 'admission')) {
-                $admissionPlans[$planId][] = $row;
+            if ($financialPurpose === 'admission') {
+                $admissionPlans[$assignmentId][] = $row;
             }
-            if (in_array($planType, ['tuition', 'regular', 'monthly'], true) || str_contains($planName, 'tuition')) {
-                $tuitionPlans[$planId][] = $row;
+            if ($financialPurpose === 'tuition') {
+                $tuitionPlans[$assignmentId][] = $row;
             }
         }
 
@@ -125,11 +171,17 @@ class AdmissionPaymentGateService {
                 $planRows,
                 static fn(array $row): bool => !empty($row['invoice_id'])
             ));
-            if ($billingMode === 'installments') {
+            if (in_array($billingMode, ['installments', 'deferred'], true)) {
                 $requiredInvoices = array_values(array_filter(
                     $requiredInvoices,
                     static fn(array $row): bool => (int)$row['installment_no'] === 1
                 ));
+            } elseif ($requiredInvoices) {
+                usort($requiredInvoices, static function (array $left, array $right): int {
+                    return [(string)($left['due_date'] ?? ''), (int)$left['invoice_id']]
+                        <=> [(string)($right['due_date'] ?? ''), (int)$right['invoice_id']];
+                });
+                $requiredInvoices = [reset($requiredInvoices)];
             }
             if (empty($requiredInvoices)) {
                 $tuitionFirstPaid = false;
@@ -171,7 +223,7 @@ class AdmissionPaymentGateService {
         }
         $requiredNow = [];
         foreach (array_merge($admissionInvoices, $tuitionFirstInvoices) as $row) {
-            $requiredNow[(int)$row['invoice_id']] = $row;
+            $requiredNow[(int)$row['assignment_id'] . ':' . (int)$row['invoice_id']] = $row;
         }
         $sum = static function(array $invoices, string $field): float {
             return round(array_sum(array_map(static fn(array $invoice): float => (float)($invoice[$field] ?? 0), $invoices)), 2);
@@ -179,7 +231,43 @@ class AdmissionPaymentGateService {
         $outstanding = static function(array $invoices): float {
             return round(array_sum(array_map(static fn(array $invoice): float => max(0, (float)($invoice['total_amount'] ?? 0) - (float)($invoice['paid_amount'] ?? 0)), $invoices)), 2);
         };
-        $allInvoices = array_values($admissionInvoices + $tuitionInvoices);
+        $allInvoiceMap = [];
+        foreach (array_merge($admissionInvoices, array_values($tuitionInvoices)) as $invoice) {
+            $allInvoiceMap[(int)$invoice['assignment_id'] . ':' . (int)$invoice['invoice_id']] = $invoice;
+        }
+        $allInvoices = array_values($allInvoiceMap);
+
+        $contractSummary = static function(array $assignments, array $fallbackInvoices) use ($sum): array {
+            $total = 0.0;
+            $discount = 0.0;
+            foreach ($assignments as $assignmentRows) {
+                $first = $assignmentRows[0] ?? [];
+                $net = (float)($first['contract_net_amount'] ?? 0);
+                $gross = (float)($first['contract_gross_amount'] ?? 0);
+                if ($net > 0 || $gross > 0) {
+                    $total += $net;
+                    $discount += (float)($first['contract_discount_amount'] ?? 0);
+                    continue;
+                }
+
+                $assignmentInvoices = [];
+                foreach ($assignmentRows as $row) {
+                    if (!empty($row['invoice_id'])) {
+                        $assignmentInvoices[(int)$row['invoice_id']] = $row;
+                    }
+                }
+                $total += $sum(array_values($assignmentInvoices), 'total_amount');
+            }
+
+            if (!$assignments) {
+                $total = $sum($fallbackInvoices, 'total_amount');
+            }
+            return ['total' => round($total, 2), 'discount' => round($discount, 2)];
+        };
+        $admissionContract = $contractSummary($admissionPlans, $admissionInvoices);
+        $tuitionContract = $contractSummary($tuitionPlans, array_values($tuitionInvoices));
+        $contractTotal = round($admissionContract['total'] + $tuitionContract['total'], 2);
+        $contractPaid = $sum($allInvoices, 'paid_amount');
         $nextInvoice = null;
         foreach (array_merge($admissionInvoices, $tuitionFirstInvoices) as $invoice) {
             if (!in_array(strtolower((string)$invoice['invoice_status']), ['paid', 'exempted'], true)) {
@@ -189,6 +277,9 @@ class AdmissionPaymentGateService {
         }
         $challanTokens = [];
         foreach (array_merge($admissionInvoices, $tuitionFirstInvoices) as $row) {
+            if (in_array(strtolower((string)($row['invoice_status'] ?? '')), ['cancelled', 'exempted'], true)) {
+                continue;
+            }
             $token = trim((string)($row['token'] ?? ''));
             if ($token !== '') {
                 $challanTokens[$token] = true;
@@ -203,11 +294,11 @@ class AdmissionPaymentGateService {
             'admission_invoices' => $admissionInvoices,
             'tuition_first_invoices' => $tuitionFirstInvoices,
             'fee_summary' => [
-                'admission_total' => $sum($admissionInvoices, 'total_amount'),
-                'tuition_total' => $sum(array_values($tuitionInvoices), 'total_amount'),
-                'total_payable' => $sum($allInvoices, 'total_amount'),
-                'total_paid' => $sum($allInvoices, 'paid_amount'),
-                'total_outstanding' => $outstanding($allInvoices),
+                'admission_total' => $admissionContract['total'],
+                'tuition_total' => $tuitionContract['total'],
+                'total_payable' => $contractTotal,
+                'total_paid' => $contractPaid,
+                'total_outstanding' => round(max(0, $contractTotal - $contractPaid), 2),
                 'due_now' => $outstanding(array_values($requiredNow)),
             ],
             'next_invoice' => $nextInvoice,
@@ -262,6 +353,19 @@ class AdmissionPaymentGateService {
             ? 'Required admission and tuition payments received. Awaiting final admission confirmation.'
             : 'Required admission payment was reversed or is incomplete.';
 
+        $studentSessionId = (int)($student['session_id'] ?? 0);
+        $admLookup = $this->conn->prepare("SELECT id FROM student_admissions WHERE student_id = ? AND institution_id = ? AND academic_session_id = ? AND status = ? ORDER BY id DESC LIMIT 1 FOR UPDATE");
+        if (!$admLookup) {
+            throw new RuntimeException('Unable to lock the admission lifecycle record: ' . $this->conn->error);
+        }
+        $admLookup->bind_param('iiis', $studentId, $this->institutionId, $studentSessionId, $from);
+        $admLookup->execute();
+        $admissionId = (int)($admLookup->get_result()->fetch_assoc()['id'] ?? 0);
+        $admLookup->close();
+        if ($admissionId <= 0) {
+            throw new DomainException('The matching admission lifecycle record was not found; no status was changed.');
+        }
+
         $officialRoll = (string)($student['roll_no'] ?? '');
         $officialOldRoll = (string)($student['old_roll_no'] ?? '');
         $assignedOfficialRoll = false;
@@ -291,7 +395,7 @@ class AdmissionPaymentGateService {
         $changed = $upd->affected_rows === 1;
         $upd->close();
         if (!$changed) {
-            return;
+            throw new RuntimeException('The student admission status changed concurrently; no lifecycle transition was completed.');
         }
 
         if (!empty($student['username'])) {
@@ -304,15 +408,6 @@ class AdmissionPaymentGateService {
             }
         }
 
-        $admLookup = $this->conn->prepare("SELECT id FROM student_admissions WHERE student_id = ? AND institution_id = ? AND status = ? ORDER BY id DESC LIMIT 1 FOR UPDATE");
-        if (!$admLookup) {
-            throw new RuntimeException('Unable to load admission lifecycle status: ' . $this->conn->error);
-        }
-        $admLookup->bind_param('iis', $studentId, $this->institutionId, $from);
-        $admLookup->execute();
-        $admissionId = (int)($admLookup->get_result()->fetch_assoc()['id'] ?? 0);
-        $admLookup->close();
-
         if ($admissionId > 0) {
             $reservationUpdate = $to === 'pending_confirmation' ? ', seat_reserved_until = NULL' : '';
             $adm = $this->conn->prepare("UPDATE student_admissions SET status = ?, roll_number = ?, updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP{$reservationUpdate} WHERE id = ? AND institution_id = ? AND status = ?");
@@ -320,7 +415,11 @@ class AdmissionPaymentGateService {
                 throw new RuntimeException('Unable to update admission lifecycle status: ' . $this->conn->error);
             }
             $adm->bind_param('ssiiis', $to, $officialRoll, $userId, $admissionId, $this->institutionId, $from);
-            $adm->execute();
+            if (!$adm->execute() || $adm->affected_rows !== 1) {
+                $error = $adm->error;
+                $adm->close();
+                throw new RuntimeException('The admission lifecycle status could not be updated. ' . $error);
+            }
             $adm->close();
 
             if ($assignedOfficialRoll) {

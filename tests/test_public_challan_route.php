@@ -53,9 +53,20 @@ $sessStmt->close();
 // Update active session on institution
 $conn->query("UPDATE institutions SET active_session_id = {$sessId} WHERE id = {$instId}");
 
-$studStmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, class_name, section, session_id, status) VALUES (?, 'PUB_ROLL_101', 'Public Test Student', 'Class-10', 'A', ?, 'active')");
-$studStmt->bind_param('ii', $instId, $sessId);
-$studStmt->execute();
+$classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, 'Class-10', 1, 1, 1)");
+$classStmt->bind_param('i', $instId);
+if (!$classStmt->execute()) {
+    throw new RuntimeException('Public challan fixture class insert failed: ' . $classStmt->error);
+}
+$classId = (int)$conn->insert_id;
+$classStmt->close();
+
+$studStmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, class_name, academic_class_id, section, session_id, status) VALUES (?, ?, 'Public Test Student', 'Class-10', ?, 'A', ?, 'active')");
+$testRollNo = "PUB_ROLL_{$suffix}";
+$studStmt->bind_param('isii', $instId, $testRollNo, $classId, $sessId);
+if (!$studStmt->execute()) {
+    throw new RuntimeException('Public challan fixture student insert failed: ' . $studStmt->error);
+}
 $studentId = (int)$conn->insert_id;
 $studStmt->close();
 
@@ -65,7 +76,9 @@ $invStmt = $conn->prepare("
     VALUES (?, ?, ?, ?, 'Monthly Tuition Fee', 3500.00, 0.00, DATE_ADD(CURDATE(), INTERVAL 10 DAY))
 ");
 $invStmt->bind_param('iiis', $instId, $sessId, $studentId, $validToken);
-$invStmt->execute();
+if (!$invStmt->execute()) {
+    throw new RuntimeException('Public challan fixture invoice insert failed: ' . $invStmt->error);
+}
 $invoiceId = (int)$conn->insert_id;
 $invStmt->close();
 
@@ -95,11 +108,11 @@ try {
         echo "  [INFO] Local webserver returned HTTP 0; running isolated CLI execution drill.\n";
         $cmd = "C:\\xampp\\php\\php.exe -d display_errors=1 -r \"\$_SERVER['REQUEST_METHOD'] = 'GET'; \$_GET['token'] = '{$validToken}'; require 'student_management/print_challan.php';\"";
         $output = shell_exec($cmd) ?? '';
-        assertPublicTest(str_contains($output, 'Public Test Student') || str_contains($output, 'PUB_ROLL_101'), "Single challan CLI execution rendered student details");
+        assertPublicTest(str_contains($output, 'Public Test Student') || str_contains($output, $testRollNo), "Single challan CLI execution rendered student details");
         assertPublicTest(!str_contains($output, 'Fatal error') && !str_contains($output, 'Call to undefined method'), "Single challan CLI execution has zero fatal/undefined method errors");
     } else {
         assertPublicTest($httpCode === 200, "GET /print-challan?token=... returned HTTP 200 (actual: {$httpCode})");
-        assertPublicTest(str_contains((string)$responseBody, 'PUB_ROLL_101') || str_contains((string)$responseBody, 'Public Test Student'), "Rendered HTML contains student name and roll number");
+        assertPublicTest(str_contains((string)$responseBody, $testRollNo) || str_contains((string)$responseBody, 'Public Test Student'), "Rendered HTML contains student name and roll number");
         assertPublicTest(!str_contains((string)$responseBody, 'Fatal error') && !str_contains((string)$responseBody, 'Call to undefined method'), "Rendered HTML has zero fatal/undefined method errors");
     }
 
@@ -117,11 +130,11 @@ try {
     if ($bulkHttpCode === 0) {
         $cmdBulk = "C:\\xampp\\php\\php.exe -d display_errors=1 -r \"\$_SERVER['REQUEST_METHOD'] = 'GET'; \$_GET['tokens'] = '{$validToken}'; require 'student_management/print_bulk_challans.php';\"";
         $bulkOutput = shell_exec($cmdBulk) ?? '';
-        assertPublicTest(str_contains($bulkOutput, 'PUB_ROLL_101') || str_contains($bulkOutput, 'Public Test Student'), "Bulk challan CLI execution rendered student details");
+        assertPublicTest(str_contains($bulkOutput, $testRollNo) || str_contains($bulkOutput, 'Public Test Student'), "Bulk challan CLI execution rendered student details");
         assertPublicTest(!str_contains($bulkOutput, 'Fatal error') && !str_contains($bulkOutput, 'Call to undefined method'), "Bulk challan CLI execution has zero fatal/undefined method errors");
     } else {
         assertPublicTest($bulkHttpCode === 200, "GET /print-bulk-challans?tokens=... returned HTTP 200 (actual: {$bulkHttpCode})");
-        assertPublicTest(str_contains((string)$bulkResponseBody, 'PUB_ROLL_101') || str_contains((string)$bulkResponseBody, 'Public Test Student'), "Rendered bulk HTML contains student details");
+        assertPublicTest(str_contains((string)$bulkResponseBody, $testRollNo) || str_contains((string)$bulkResponseBody, 'Public Test Student'), "Rendered bulk HTML contains student details");
         assertPublicTest(!str_contains((string)$bulkResponseBody, 'Fatal error') && !str_contains((string)$bulkResponseBody, 'Call to undefined method'), "Rendered bulk HTML has zero fatal/undefined method errors");
     }
 
@@ -155,7 +168,7 @@ try {
         "require 'student_management/print_challan.php';\"";
 
     $postOutput = shell_exec($postCmd) ?? '';
-    assertPublicTest(str_contains($postOutput, 'PUB_ROLL_101') || str_contains($postOutput, 'Public Test Student'), "Student portal POST challan execution rendered student details");
+    assertPublicTest(str_contains($postOutput, $testRollNo) || str_contains($postOutput, 'Public Test Student'), "Student portal POST challan execution rendered student details");
     assertPublicTest(!str_contains($postOutput, 'Fatal error') && !str_contains($postOutput, 'Access Denied'), "Student portal POST challan execution has zero access denied or fatal errors");
 
 } finally {
@@ -165,6 +178,7 @@ try {
     $conn->query("DELETE FROM fee_invoices WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM users WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM students WHERE institution_id = {$instId}");
+    $conn->query("DELETE FROM academic_classes WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM academic_sessions WHERE institution_id = {$instId}");
     $conn->query("DELETE FROM institutions WHERE id = {$instId}");
     echo "Teardown complete.\n";

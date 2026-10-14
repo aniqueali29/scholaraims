@@ -70,6 +70,9 @@ assertLicenseMail(str_contains($migration, 'uniq_license_provider_event'), 'Lice
 $licenseController = file_get_contents($licenseRoot . '/licenses.php');
 assertLicenseMail(str_contains($licenseController, 'begin_transaction()') && str_contains($licenseController, 'LicenseMailService::stage'), 'License creation does not stage mail transactionally.');
 assertLicenseMail(!str_contains($licenseController, 'Activation Secret: " . htmlspecialchars($raw_activation_token)'), 'Generated activation secret is exposed in the admin flash message.');
+assertLicenseMail(str_contains($licenseController, "case 'correct_email':"), 'License Manager lacks a controlled customer-email correction action.');
+assertLicenseMail(str_contains($licenseController, "status = 'canceled'") && str_contains($licenseController, "payload_ciphertext = '[redacted]'"), 'Email correction does not cancel and redact superseded pending credentials.');
+assertLicenseMail(str_contains($licenseController, 'license-email-corrected:'), 'Email correction does not issue fresh activation credentials idempotently.');
 $transportSource = file_get_contents($licenseRoot . '/mailer.php');
 assertLicenseMail(str_contains($transportSource, "\$httpCode === 429 ? 'failed' : (\$httpCode >= 500 ? 'uncertain'"), 'Ambiguous provider 5xx responses are retried blindly.');
 

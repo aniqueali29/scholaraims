@@ -201,6 +201,10 @@ Required boundaries:
 - **Root cause:** Missing policy fields and centralized dispatch rules.
 - **Required fix:** Add `scheduled_at`/`next_attempt_at`, bounded priority, tenant
   timezone quiet hours, and per-tenant/provider quotas.
+- **Capacity verification (2026-10-12):** Attendance check-in, check-out, finance,
+  announcements, and all other SMS sources share one tenant quota. The safe default
+  is 10,000 segments/day (still administrator-configurable), replacing the legacy
+  500-segment default that could not cover normal attendance volume.
 
 #### SMS-009 - Worker query lacks the required composite index (`P2`, `RESOLVED`)
 

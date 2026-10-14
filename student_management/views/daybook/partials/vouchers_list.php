@@ -54,7 +54,7 @@ $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
                                     <span class="fw-bold text-dark font-monospace"><?= htmlspecialchars($v['voucher_no'], ENT_QUOTES, 'UTF-8') ?></span>
                                 </td>
                                 <td>
-                                    <span class="small text-muted"><?= htmlspecialchars(date('d M Y', strtotime($v['voucher_date'])), ENT_QUOTES, 'UTF-8') ?></span>
+                                    <span class="small text-muted"><?= htmlspecialchars(formatDisplayDate($v['voucher_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                                 </td>
                                 <td>
                                     <?php

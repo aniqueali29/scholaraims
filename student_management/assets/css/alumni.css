@@ -1,0 +1,252 @@
+.alumni-page {
+    padding: 1.25rem;
+    color: #172033;
+}
+
+.alumni-layout-toggle .btn {
+    min-width: 42px;
+    border-radius: 999px;
+    font-weight: 700;
+}
+
+.alumni-layout-toggle .btn + .btn { margin-left: 4px; }
+
+.alumni-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1rem;
+}
+
+.alumni-kpi-card {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    min-width: 0;
+    padding: 1rem 1.1rem;
+    background: #fff;
+    border: 1px solid #eaecf0;
+    border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+}
+
+.alumni-kpi-card.needs-review { border-color: #fde68a; }
+.alumni-kpi-card > div { min-width: 0; }
+.alumni-kpi-card span:not(.alumni-kpi-icon) { display: block; color: #667085; font-size: 0.76rem; font-weight: 600; }
+.alumni-kpi-card strong { display: block; margin-top: 0.15rem; color: #101828; font-size: 1.45rem; line-height: 1.1; }
+
+.alumni-kpi-icon {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    border-radius: 12px;
+    font-size: 1rem;
+}
+
+.alumni-kpi-icon.is-blue { background: #eff8ff; color: #175cd3; }
+.alumni-kpi-icon.is-violet { background: #f4f3ff; color: #5925dc; }
+.alumni-kpi-icon.is-green { background: #ecfdf3; color: #027a48; }
+.alumni-kpi-icon.is-amber { background: #fffaeb; color: #b54708; }
+
+.alumni-filter-bar {
+    position: sticky;
+    top: 80px;
+    z-index: 98;
+    padding: 14px 16px;
+    margin-bottom: 1.25rem;
+    background: #fff;
+    border: 1px solid #eaecf0;
+    border-radius: 16px;
+    box-shadow: 0 4px 8px rgba(16, 24, 40, 0.04);
+}
+
+.alumni-filter-primary {
+    display: grid;
+    grid-template-columns: minmax(240px, 1.7fr) repeat(4, minmax(125px, 1fr));
+    gap: 8px;
+}
+
+.alumni-filter-secondary {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding-top: 8px;
+}
+
+.alumni-filter-bar select,
+.alumni-search-box input {
+    width: 100%;
+    height: 40px;
+    min-width: 0;
+    padding: 7px 10px;
+    color: #475569;
+    font-size: 0.82rem;
+    font-weight: 500;
+    background: #fff;
+    border: 1px solid #dbe3ef;
+    border-radius: 10px;
+    outline: 0;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.alumni-filter-secondary select { max-width: 180px; }
+.alumni-filter-bar select:focus,
+.alumni-search-box input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+
+.alumni-search-box { position: relative; min-width: 0; }
+.alumni-search-box i { position: absolute; top: 50%; left: 12px; color: #98a2b3; transform: translateY(-50%); pointer-events: none; }
+.alumni-search-box input { padding-left: 34px; }
+.alumni-filter-actions { display: flex; gap: 8px; }
+.alumni-filter-actions .btn { height: 40px; padding-inline: 1rem; border-radius: 10px; font-size: 0.82rem; font-weight: 700; white-space: nowrap; }
+
+.alumni-directory-heading {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.85rem;
+    padding-inline: 0.15rem;
+}
+
+.alumni-directory-heading h2 { margin: 0; color: #101828; font-size: 1.1rem; font-weight: 700; }
+.alumni-directory-heading p,
+.alumni-result-range { margin: 0.15rem 0 0; color: #667085; font-size: 0.8rem; }
+
+.alumni-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.alumni-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+        "person person"
+        "program academic"
+        "completion contact"
+        "status action";
+    gap: 0.9rem 1rem;
+    min-width: 0;
+    height: 100%;
+    padding: 1.1rem;
+    background: #fff;
+    border: 1px solid #eaecf0;
+    border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
+    transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+
+.alumni-card:hover { border-color: #d0d5dd; box-shadow: 0 10px 18px rgba(16, 24, 40, 0.08); transform: translateY(-2px); }
+.alumni-person { grid-area: person; display: flex; align-items: center; gap: 0.75rem; min-width: 0; padding-bottom: 0.85rem; border-bottom: 1px solid #f2f4f7; }
+.alumni-person img { width: 54px; height: 54px; flex: 0 0 54px; object-fit: cover; background: #f2f4f7; border: 1px solid #eaecf0; border-radius: 12px; }
+.alumni-person-copy { min-width: 0; }
+.alumni-person h3 { margin: 0 0 0.2rem; overflow: hidden; color: #101828; font-size: 1rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.alumni-person-copy > span { display: block; color: #667085; font-size: 0.78rem; font-weight: 600; }
+
+.alumni-program { grid-area: program; }
+.alumni-academic { grid-area: academic; }
+.alumni-completion { grid-area: completion; }
+.alumni-contact { grid-area: contact; }
+.alumni-status { grid-area: status; }
+.alumni-card-action { grid-area: action; display: flex; align-items: end; justify-content: flex-end; }
+
+.alumni-program,
+.alumni-academic,
+.alumni-completion,
+.alumni-contact,
+.alumni-status { min-width: 0; }
+.alumni-program strong,
+.alumni-completion strong { display: block; overflow: hidden; color: #344054; font-size: 0.82rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.alumni-program > span,
+.alumni-completion > span,
+.alumni-muted { display: block; margin-top: 0.2rem; overflow: hidden; color: #667085; font-size: 0.73rem; line-height: 1.35; text-overflow: ellipsis; }
+
+.alumni-contact { display: flex; flex-direction: column; justify-content: center; gap: 0.3rem; }
+.alumni-contact span { display: flex; align-items: center; gap: 0.4rem; min-width: 0; overflow: hidden; color: #667085; font-size: 0.73rem; text-overflow: ellipsis; white-space: nowrap; }
+.alumni-contact i { width: 12px; flex: 0 0 12px; color: #98a2b3; text-align: center; }
+
+.alumni-route,
+.alumni-badge,
+.alumni-quality {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    padding: 0.22rem 0.5rem;
+    border: 1px solid #c7d7fe;
+    border-radius: 6px;
+    color: #3538cd;
+    background: #eef4ff;
+    font-size: 0.67rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.alumni-badge { color: #027a48; background: #ecfdf3; border-color: #a6f4c5; }
+.alumni-badge.active { color: #175cd3; background: #eff8ff; border-color: #b2ddff; }
+.alumni-quality { color: #b54708; background: #fffaeb; border-color: #fedf89; }
+.alumni-quality.verified { color: #027a48; background: #ecfdf3; border-color: #a6f4c5; }
+.alumni-status { display: flex; flex-wrap: wrap; align-items: end; gap: 0.35rem; }
+.alumni-card-action .btn { font-size: 0.75rem; font-weight: 700; }
+
+.alumni-list-header { display: none; }
+.alumni-results-wrap.is-list-view { overflow-x: auto; background: #fff; border: 1px solid #dbe3ef; border-radius: 14px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04); }
+.alumni-results-wrap.is-list-view .alumni-list-header,
+.alumni-grid.is-list-view .alumni-card { display: grid; grid-template-columns: minmax(210px, 1.2fr) minmax(150px, 0.9fr) minmax(210px, 1.25fr) minmax(135px, 0.75fr) minmax(180px, 1fr) minmax(155px, 0.9fr) 94px; align-items: center; column-gap: 14px; min-width: 1220px; }
+.alumni-results-wrap.is-list-view .alumni-list-header { padding: 12px 16px; color: #667085; background: #f8fafc; border-bottom: 1px solid #dbe3ef; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.alumni-grid.is-list-view { display: block; min-width: 1220px; }
+.alumni-grid.is-list-view .alumni-card { grid-template-areas: "person program academic completion contact status action"; min-height: 76px; padding: 10px 16px; border: 0; border-bottom: 1px solid #e8edf4; border-radius: 0; box-shadow: none; }
+.alumni-grid.is-list-view .alumni-card:last-child { border-bottom: 0; }
+.alumni-grid.is-list-view .alumni-card:hover { background: #f8fbff; box-shadow: none; transform: none; }
+.alumni-grid.is-list-view .alumni-person { padding: 0; border: 0; }
+.alumni-grid.is-list-view .alumni-person img { width: 46px; height: 46px; flex-basis: 46px; }
+.alumni-grid.is-list-view .alumni-academic .alumni-muted { white-space: nowrap; }
+.alumni-grid.is-list-view .alumni-status { align-items: center; }
+.alumni-grid.is-list-view .alumni-card-action { align-items: center; }
+
+.alumni-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 320px; padding: 3rem; color: #667085; text-align: center; background: #fff; border: 1px solid #eaecf0; border-radius: 16px; }
+.alumni-empty strong { margin: 0.8rem 0 0.25rem; color: #344054; font-size: 1rem; }
+.alumni-empty-icon { display: grid; place-items: center; width: 58px; height: 58px; color: #4f46e5; background: #eef2ff; border-radius: 16px; font-size: 1.35rem; }
+
+.alumni-pagination { display: flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 1.25rem 0 0.25rem; }
+.alumni-pagination a { display: grid; place-items: center; width: 36px; height: 36px; color: #475467; background: #fff; border: 1px solid #e2e8f0; border-radius: 9px; font-size: 0.8rem; font-weight: 700; text-decoration: none; }
+.alumni-pagination a:hover { color: #2563eb; border-color: #bfdbfe; background: #eff6ff; }
+.alumni-pagination a.active { color: #fff; background: #2563eb; border-color: #2563eb; }
+.alumni-page-gap { color: #98a2b3; }
+
+@media (max-width: 1250px) {
+    .alumni-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .alumni-filter-primary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .alumni-search-box { grid-column: span 2; }
+}
+
+@media (max-width: 900px) {
+    .alumni-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .alumni-filter-bar { position: static; }
+    .alumni-filter-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .alumni-filter-secondary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .alumni-filter-secondary select { max-width: none; }
+    .alumni-filter-actions { justify-content: end; }
+}
+
+@media (max-width: 700px) {
+    .alumni-page { padding: 0.75rem; }
+    .alumni-grid { grid-template-columns: 1fr; }
+    .alumni-filter-primary,
+    .alumni-filter-secondary { grid-template-columns: 1fr; }
+    .alumni-search-box { grid-column: auto; }
+    .alumni-filter-actions { justify-content: stretch; }
+    .alumni-filter-actions .btn { flex: 1; }
+    .alumni-directory-heading { align-items: start; }
+    .alumni-result-range { text-align: right; }
+}
+
+@media (max-width: 430px) {
+    .alumni-kpis { grid-template-columns: 1fr; }
+    .alumni-card { grid-template-columns: 1fr; grid-template-areas: "person" "program" "academic" "completion" "contact" "status" "action"; }
+    .alumni-card-action { justify-content: stretch; }
+    .alumni-card-action .btn { width: 100%; }
+}

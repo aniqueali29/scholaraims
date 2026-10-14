@@ -17,7 +17,7 @@ try {
          VALUES (UUID(),SHA2(UUID(),256),?,'+923991119999',?,?,?,?)"
     );
     foreach ([
-        ['Pending lifecycle test', 'pending', 0, date('Y-m-d H:i:s')],
+        ['Blocked lifecycle test', 'blocked', 0, date('Y-m-d H:i:s')],
         ['Failed lifecycle test', 'failed', 3, date('Y-m-d H:i:s')],
         ['Old delivered lifecycle test', 'delivered', 1, date('Y-m-d H:i:s', strtotime('-400 days'))],
     ] as [$message, $status, $attempts, $createdAt]) {
@@ -27,11 +27,17 @@ try {
     }
     $insert->close();
 
+    $conn->query("UPDATE sms_queue SET safe_error_code='ADDON_ENTITLEMENT_UNAVAILABLE', messaging_mode='sms', segment_count=1 WHERE id={$ids[0]}");
+    $conn->query("INSERT INTO messaging_daily_usage (institution_id,usage_date,channel,segments_used) VALUES ({$institutionId},CURDATE(),'sms',1) ON DUPLICATE KEY UPDATE segments_used=segments_used+1");
+    $usageBeforeCancel = (int)$conn->query("SELECT segments_used FROM messaging_daily_usage WHERE institution_id={$institutionId} AND usage_date=CURDATE() AND channel='sms'")->fetch_row()[0];
+
     $cancel = SmsService::cancelPendingMessages($conn, $institutionId, $ids[0]);
-    sms_lifecycle_assert($cancel['canceled'] === 1, 'pending message can be canceled');
+    sms_lifecycle_assert($cancel['canceled'] === 1, 'entitlement-blocked message can be canceled');
     $row = $conn->query("SELECT status,canceled_at,safe_error_code FROM sms_queue WHERE id={$ids[0]}")->fetch_assoc();
     sms_lifecycle_assert($row['status'] === 'canceled' && !empty($row['canceled_at']), 'cancellation uses a terminal canceled state');
     sms_lifecycle_assert($row['safe_error_code'] === 'CANCELED_BY_ADMIN', 'cancellation stores a safe reason code');
+    $usageAfterCancel = (int)$conn->query("SELECT segments_used FROM messaging_daily_usage WHERE institution_id={$institutionId} AND usage_date=CURDATE() AND channel='sms'")->fetch_row()[0];
+    sms_lifecycle_assert($usageAfterCancel === $usageBeforeCancel - 1, 'cancellation releases the reserved daily segment');
     $events = (int)$conn->query("SELECT COUNT(*) FROM sms_delivery_events WHERE sms_queue_id={$ids[0]} AND event_type='canceled'")->fetch_row()[0];
     sms_lifecycle_assert($events === 1, 'cancellation appends delivery evidence');
     sms_lifecycle_assert(SmsService::retryFailedMessages($conn, $institutionId, $ids[0])['retried'] === 0, 'canceled message cannot be retried');

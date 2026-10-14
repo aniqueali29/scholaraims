@@ -311,7 +311,7 @@ $exportUrl = 'payroll.php?' . $exportQuery;
                             <td class="px-3 fw-bold text-dark">
                                 <?= htmlspecialchars($r['payroll_month'] . ' ' . $r['payroll_year']) ?>
                                 <div class="small text-muted fw-normal">
-                                    Run Date: <?= !empty($r['run_date']) ? date('d M, Y', strtotime($r['run_date'])) : '—' ?>
+                                    Run Date: <?= htmlspecialchars(formatDisplayDate($r['run_date'] ?? null), ENT_QUOTES, 'UTF-8') ?>
                                 </div>
                             </td>
                             <td class="px-3 text-center fw-semibold">

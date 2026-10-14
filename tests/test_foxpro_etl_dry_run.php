@@ -736,6 +736,22 @@ try {
     assertEtl(is_null(FoxProFeeMapper::normalizeAmount('')), "Normalizes empty amount to null");
     assertEtl(is_null(FoxProFeeMapper::normalizeAmount('INVALID_AMT')), "Rejects non-numeric amount returning null");
 
+    // D. Stable invoice identity: distinct vouchers must never collapse into one invoice.
+    $identityA = FoxProFeeMapper::buildInvoiceIdentity('Tuition Fee', 'October', 'V-100', 'R-100', 'source-hash', 7);
+    $identityB = FoxProFeeMapper::buildInvoiceIdentity('Tuition Fee', 'October', 'V-101', 'R-101', 'source-hash', 8);
+    assertEtl($identityA['title'] !== $identityB['title'], "Different legacy vouchers produce different invoice titles");
+    assertEtl($identityA['consumer_number'] !== $identityB['consumer_number'], "Different legacy vouchers keep separate consumer numbers");
+    assertEtl($identityA['transaction_ref'] !== $identityB['transaction_ref'], "Different legacy receipts keep separate payment references");
+
+    $fallbackA = FoxProFeeMapper::buildInvoiceIdentity('Legacy Fee', null, null, null, 'source-hash', 9);
+    $fallbackB = FoxProFeeMapper::buildInvoiceIdentity('Legacy Fee', null, null, null, 'source-hash', 9);
+    assertEtl($fallbackA === $fallbackB, "Missing legacy references receive deterministic fallback identities");
+    assertEtl(strlen($fallbackA['title']) <= 255, "Generated legacy invoice title fits the database column");
+    assertEtl(strlen($fallbackA['consumer_number']) <= 50 && strlen($fallbackA['transaction_ref']) <= 50, "Generated legacy references fit database columns");
+    $longIdentity = FoxProFeeMapper::buildInvoiceIdentity(str_repeat('Long Fee Head ', 30), null, str_repeat('V', 80), str_repeat('R', 80), 'source-hash', 10);
+    assertEtl(strlen($longIdentity['title']) <= 255, "Long legacy invoice title is safely truncated");
+    assertEtl(strlen($longIdentity['consumer_number']) <= 50 && strlen($longIdentity['transaction_ref']) <= 50, "Long legacy references are safely compacted");
+
     // --------------------------------------------------------------------------
     // TEST 14: Comprehensive Fee & Challan DBF Dry-Run Inspection (Chunk F)
     // --------------------------------------------------------------------------

@@ -10,7 +10,7 @@ $money = static fn($value): string => number_format((float)($value ?? 0), 0);
 $text = static fn($value): string => htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
 $period = trim((string)($pay['payroll_month'] ?? '') . ' ' . (string)($pay['payroll_year'] ?? ''));
 if ($period === '') {
-    $period = date('F Y', strtotime((string)($pay['run_date'] ?? $pay['created_at'] ?? 'now')));
+    $period = formatDisplayMonth($pay['run_date'] ?? $pay['created_at'] ?? 'now');
 }
 $status = strtoupper((string)($pay['run_status'] ?? $pay['status'] ?? 'DRAFT'));
 $gross = (float)($pay['total_gross'] ?? 0);

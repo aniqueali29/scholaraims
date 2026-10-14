@@ -8,7 +8,7 @@ $currency = htmlspecialchars($metrics['currency'] ?? 'Rs.');
 $billed      = floatval($summary['billed'] ?? 0);
 $collected   = floatval($summary['collected'] ?? 0);
 $outstanding = floatval($summary['outstanding'] ?? 0);
-$month_label = htmlspecialchars($summary['month_label'] ?? date('F Y'));
+$month_label = htmlspecialchars($summary['month_label'] ?? formatDisplayMonth('now'));
 ?>
 <div class="db-card finance-collection-card d-flex flex-column h-100" style="margin-bottom:0;" id="finance-collection-summary">
     <div class="db-card-header">

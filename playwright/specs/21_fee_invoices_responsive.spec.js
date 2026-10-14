@@ -229,12 +229,19 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
       await expect(exportModal).toBeVisible();
       await expect(exportModal).toHaveClass(/show/);
       await page.locator(`#invoiceExportForm input[name="doc_type"][value="${format}"]`).check();
+      await page.locator('#invoiceExportRecordType').selectOption('student_invoices');
+      const invoiceUrlBeforeExport = page.url();
       const requestPromise = page.context().waitForEvent('request', { predicate: request => request.url().includes('/preview') && request.method() === 'POST' });
       await page.locator('#invoiceExportForm button[type="submit"]').click();
       const request = await requestPromise;
       const body = request.postData() || '';
       expect(body).toContain(`doc_type=${format}`);
+      expect(body).toContain('export_record_type=student_invoices');
       expect(decodeURIComponent(body.replace(/\+/g, ' '))).toContain(`q_inv=${prefix}`);
+      await expect.poll(() => page.url()).toBe(invoiceUrlBeforeExport);
+      expect(new URL(page.url()).searchParams.has('doc_type')).toBe(false);
+      expect(new URL(page.url()).searchParams.has('export_record_type')).toBe(false);
+      expect(new URL(page.url()).searchParams.has('fee_head_id')).toBe(false);
     }
   });
 
@@ -253,6 +260,9 @@ test.describe('Phase 3.1 — Fee Invoices responsive UI', () => {
     await row.locator('[data-fee-action="open-payment-modal"]').tap();
     const payModal = page.locator('#payModal');
     await expect(payModal).toBeVisible();
+    await expect(payModal.locator('#paymentNotes')).toBeVisible();
+    await expect(payModal.locator('#paymentNotes')).toHaveAttribute('maxlength', '500');
+    await expect(payModal.locator('label[for="paymentNotes"]')).toContainText('OPTIONAL');
     await closeModal(page, 'payModal');
 
     await row.locator('.invoice-btn-more').click();

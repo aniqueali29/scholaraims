@@ -61,6 +61,10 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
                 <i class="ti ti-sliders"></i>
                 <span>Pattern Builder & Presets</span>
             </button>
+            <button class="nav-link" id="program-codes-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#program-codes-pane" data-target="#program-codes-pane" role="tab">
+                <i class="ti ti-code"></i>
+                <span>Technology Codes</span>
+            </button>
             <button class="nav-link" id="sequences-tab" data-bs-toggle="pill" data-toggle="pill" data-bs-target="#sequences-pane" data-target="#sequences-pane" role="tab">
                 <i class="ti ti-sort-ascending-numbers"></i>
                 <span>Sequence Counters & Reset</span>
@@ -131,7 +135,7 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
                                     <input type="hidden" id="resetScope" name="reset_scope" value="tech_shift_session">
                                     <div class="rn-scope-locked">
                                         <i class="ti ti-lock"></i>
-                                        <span>Program + Shift + Session</span>
+                                        <span>Technology + Shift + Admission Type + Session</span>
                                     </div>
                                 </div>
 
@@ -264,7 +268,51 @@ foreach (['morning', 'evening', 'weekend'] as $shiftKey) {
             </div>
         </div>
 
-        <!-- Tab 2: Active Counters & Reset Scopes -->
+        <!-- Tab 2: Technology short codes -->
+        <div class="tab-pane fade" id="program-codes-pane" role="tabpanel">
+            <div class="rn-card">
+                <div class="rn-card-header">
+                    <div>
+                        <h5 class="rn-card-title">
+                            <i class="ti ti-code text-primary rn-header-icon"></i>
+                            <span>Technology Short Codes</span>
+                        </h5>
+                        <small class="text-muted">Set the code used by <code>{TECH_CODE}</code>, such as <code>MEC</code> for Mechanical.</small>
+                        <small class="text-muted d-block mt-1">Changes apply to newly assigned roll numbers. Existing official roll numbers remain unchanged and must use Admission Lifecycle &gt; Change Roll No.</small>
+                    </div>
+                    <button type="button" class="btn btn-outline-primary rounded-pill btn-sm px-3" id="btnSaveTechnologyCodes">
+                        <i class="ti ti-device-floppy me-1"></i>
+                        <span>Save Codes</span>
+                    </button>
+                </div>
+
+                <div class="rn-card-body">
+                    <?php if (empty($technologies)): ?>
+                        <div class="text-muted small py-2">No technologies are available yet.</div>
+                    <?php else: ?>
+                        <div class="rn-code-grid">
+                            <?php foreach ($technologies as $t): ?>
+                                <div class="rn-code-row">
+                                    <div class="min-w-0">
+                                        <div class="fw-bold text-truncate"><?= htmlspecialchars($t['name'], ENT_QUOTES, 'UTF-8'); ?></div>
+                                        <small class="text-muted text-truncate d-block"><?= htmlspecialchars($t['dept_name'] ?? 'Program Group', ENT_QUOTES, 'UTF-8'); ?></small>
+                                    </div>
+                                    <input type="text"
+                                           class="rn-input-control rn-tech-code-input"
+                                           value="<?= htmlspecialchars($t['code'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
+                                           maxlength="20"
+                                           placeholder="GEN"
+                                           aria-label="<?= htmlspecialchars($t['name'] . ' short code', ENT_QUOTES, 'UTF-8'); ?>"
+                                           data-tech-id="<?= (int)$t['id']; ?>">
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab 3: Active Counters & Reset Scopes -->
         <div class="tab-pane fade" id="sequences-pane" role="tabpanel">
             <div class="rn-card">
                 <div class="rn-card-header">

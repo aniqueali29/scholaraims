@@ -50,7 +50,7 @@ $classLine = trim((string)($student['admission_class'] ?? $student['class_name']
 if (!empty($student['admission_section'])) {
     $classLine .= ' (' . $student['admission_section'] . ')';
 }
-$orderDate = !empty($student['order_date']) ? date('d M Y', strtotime((string)$student['order_date'])) : date('d M Y');
+$orderDate = formatDisplayDate($student['order_date'] ?? 'now');
 ?>
 <!doctype html>
 <html lang="en">

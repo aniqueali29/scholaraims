@@ -8,6 +8,7 @@
 require_once(__DIR__ . '/app_context.php');
 require_once(__DIR__ . '/StudentNotificationService.php');
 require_once(__DIR__ . '/MessagingQueueService.php');
+require_once(__DIR__ . '/SmsService.php');
 require_once(__DIR__ . '/Mail/MailService.php');
 require_once(__DIR__ . '/AcademicClassService.php');
 
@@ -454,17 +455,9 @@ class AnnouncementService {
             $cancelJob->bind_param('ii', $institution_id, $id);
             $cancelJob->execute();
             $cancelJob->close();
-            $cancel = $conn->prepare(
-                "UPDATE sms_queue
-                 SET status='canceled', canceled_at=NOW(), safe_error_code='ANNOUNCEMENT_DELETED', error_message=NULL
-                 WHERE institution_id=? AND business_type='announcement' AND business_id=?
-                   AND (status IN ('pending','retry') OR (status='processing' AND delivery_started_at IS NULL))"
-            );
-            if (!$cancel) throw new RuntimeException('Unable to prepare announcement queue cancellation.');
             $businessId = (string)$id;
-            $cancel->bind_param('is', $institution_id, $businessId);
-            if (!$cancel->execute()) throw new RuntimeException('Unable to cancel pending announcement messages.');
-            $cancel->close();
+            $smsCancellation = SmsService::cancelPendingBusinessMessages($conn, $institution_id, 'announcement', [$businessId], 'ANNOUNCEMENT_DELETED');
+            if (empty($smsCancellation['success'])) throw new RuntimeException('Unable to cancel pending announcement messages.');
 
             $cancelEmail = $conn->prepare(
                 "UPDATE email_queue

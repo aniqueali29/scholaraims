@@ -36,7 +36,7 @@ $cashiers = $dailyData['available_cashiers'] ?? [];
 $breakdowns = $dailyData['cashier_breakdown'] ?? [];
 $technologies = $dailyData['available_technologies'] ?? [];
 $yearBreakdowns = $dailyData['year_breakdown'] ?? [];
-$targetDateDisplay = !empty($dailyData['target_date']) ? date('M d, Y', strtotime($dailyData['target_date'])) : date('M d, Y');
+$targetDateDisplay = formatDisplayDate($dailyData['target_date'] ?? 'now');
 
 $currSymbol = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 $currCode = defined('INST_CURRENCY_CODE') ? INST_CURRENCY_CODE : 'PKR';
@@ -267,7 +267,7 @@ ob_start();
                     </td>
                     <td data-label="Captured At">
                         <div class="fw-semibold text-dark font-size-13">
-                            <?= date('M d, Y', strtotime($r['payment_date'])) ?>
+                            <?= htmlspecialchars(formatDisplayDate($r['payment_date'] ?? null), ENT_QUOTES, 'UTF-8') ?>
                         </div>
                         <?php if (!empty($r['recorded_at'])): ?>
                             <span class="font-size-11 text-muted">

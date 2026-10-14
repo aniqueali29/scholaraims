@@ -872,6 +872,12 @@ try {
     );
     assertQueuePolicy(
         $mailServiceSource !== false
+        && str_contains($mailServiceSource, 'Staged email dispatch failed after business commit for message ')
+        && str_contains($mailServiceSource, 'durable queue state retained.'),
+        'A post-commit dispatch exception must preserve the accepted durable outbox result.'
+    );
+    assertQueuePolicy(
+        $mailServiceSource !== false
         && str_contains($mailServiceSource, 'schtasks /Run /TN "ScholarAIMS Email Queue Worker"')
         && !str_contains($mailServiceSource, 'start /B ""'),
         'Windows queue wake-up must use the durable scheduled task instead of a competing background daemon.'

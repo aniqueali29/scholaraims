@@ -49,7 +49,7 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                                 <div class="col-md-6"><label class="form-label-pro">Place of Birth <span class="text-danger">*</span></label><input type="text" class="form-control-pro" name="place_of_birth" id="edit_place_of_birth" placeholder="City / town"></div>
                                 <?php endif; ?>
                                 <div class="col-md-6">
-                                    <label class="form-label-pro" for="edit_email">Email Address</label>
+                                    <label class="form-label-pro" for="edit_email">Email Address <span class="fw-normal text-muted">(Optional)</span></label>
                                     <input type="email" class="form-control-pro" name="email" id="edit_email" aria-describedby="edit_email_availability">
                                     <div id="edit_email_availability" class="form-text small" role="status" aria-live="polite"></div>
                                 </div>
@@ -79,6 +79,7 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                         <div class="col-md-6"><label class="form-label-pro">Parent / Guardian Phone <span class="text-danger">*</span></label><input type="tel" class="form-control-pro phone-input" name="parent_phone" id="edit_parent_phone"></div>
 
                         <div class="col-12"><div class="admission-details-section-title"><i class="fas fa-graduation-cap text-primary"></i><div><strong>Academic Placement &amp; Enrollment</strong><span>Complete placement in order; the roll number is generated last</span></div></div></div>
+                        <div class="col-12 d-none" id="editPlacementLifecycleNotice"><div class="alert alert-info py-2 px-3 mb-0"><i class="fas fa-lock me-2"></i>Active placement is lifecycle-controlled. Use Admission Lifecycle for transfer, promotion, readmission, or roll correction.</div></div>
                         <?php if (!empty($can_access_admission_form)): ?><div class="col-md-6 col-lg-3"><label class="form-label-pro">Admission / Form No <span class="text-danger">*</span></label><input type="text" class="form-control-pro" name="admission_form_no" id="edit_admission_form_no" placeholder="Paid Form Voucher No"><div class="form-text small">Must match the paid Form Voucher.</div></div><?php endif; ?>
                         <div class="col-md-6 col-lg-3"><label class="form-label-pro">Academic Session <span class="text-danger">*</span></label><select class="form-select rounded-3" name="session_id" id="edit_session_id" <?php echo $admissionEditDisabled; ?>><?php foreach ($sessions as $s): ?><option value="<?php echo (int)$s['id']; ?>"><?php echo htmlspecialchars($s['name'], ENT_QUOTES, 'UTF-8'); ?><?php echo !empty($s['is_active']) ? ' (Active)' : ''; ?></option><?php endforeach; ?></select></div>
                         <div class="col-md-6 col-lg-3<?php if ($is_restricted_role) echo ' restricted-hidden'; ?>"><label class="form-label-pro">Program Group</label><select class="form-select rounded-3" name="department_id" id="edit_department_id" <?php if ($is_restricted_role || empty($can_access_admission_form)) echo 'disabled'; ?>><option value="">-- Select Dept --</option><?php foreach ($all_departments as $dept): ?><option value="<?php echo $dept['id']; ?>"><?php echo htmlspecialchars($dept['name']); ?></option><?php endforeach; ?></select></div>
@@ -219,6 +220,16 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                             <label class="form-label-pro">Last Updated</label>
                             <input type="text" class="form-control-pro" id="edit_updated_at" readonly disabled>
                         </div>
+                        <?php if (!empty($can_access_admission_form)): ?>
+                        <div class="col-12 mb-3">
+                            <label class="form-label small text-dark fw-bold mb-1" for="edit_admission_remarks">
+                                <i class="fas fa-note-sticky me-1 text-primary"></i>Remarks
+                            </label>
+                            <textarea class="form-control rounded-3" name="admission_remarks" id="edit_admission_remarks" rows="3" maxlength="2000" placeholder="Fee promise, special policy, approval, or other admission notes"></textarea>
+                            <div class="form-text small">Saved with the current admission record; existing invoices and payments are not changed.</div>
+                        </div>
+                        <?php endif; ?>
+                        <?php if (!empty($can_view_student_finance)): ?>
                         <div class="col-12" id="editStudentFeePlansSection">
                             <div class="fee-plans-builder-card mb-3">
                                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom border-light-subtle">
@@ -228,29 +239,28 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                                         </div>
                                         <div>
                                             <label class="form-label small text-dark fw-bold mb-0" style="font-size: 0.925rem;">Assigned Fee Packages</label>
-                                            <div class="text-muted" style="font-size: 0.775rem;">Use admission package plus one tuition package. Apply scholarship/concession from the concession field above.</div>
+                                            <div class="text-muted" style="font-size: 0.775rem;">Package values come from Fee Management. Changes here affect only future billing; issued invoices and payments remain unchanged.</div>
                                         </div>
                                     </div>
+                                    <?php if (!empty($can_edit_student_financial_contract)): ?>
                                     <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1.5 shadow-xs d-inline-flex align-items-center gap-1.5" id="btnEditAddFeePlanRow">
                                         <span>Add Package</span>
                                     </button>
+                                    <?php else: ?>
+                                    <span class="badge text-bg-light border text-secondary">Read only</span>
+                                    <?php endif; ?>
                                 </div>
 
                                 <div class="row g-2 align-items-end mb-3">
                                     <div class="col-md-5">
-                                        <label class="form-label small text-dark fw-bold mb-1" for="edit_concession_type">
+                                        <label class="form-label small text-dark fw-bold mb-1" for="edit_concession_type_display">
                                             <i class="fas fa-tag me-1 text-warning"></i>Concession / Scholarship Policy
                                         </label>
-                                        <select class="form-select rounded-3" name="concession_type" id="edit_concession_type">
-                                            <option value="None">None (Full Fee)</option>
-                                            <option value="Half">Half Freeship (50% off tuition)</option>
-                                            <option value="Quarter">Quarter Freeship (25% off tuition)</option>
-                                            <option value="Full">Full Freeship (100% tuition waiver)</option>
-                                        </select>
+                                        <input type="text" class="form-control rounded-3" id="edit_concession_type_display" value="None" readonly>
                                     </div>
                                     <div class="col-md-7">
                                         <div class="small text-muted rounded-3 border bg-white px-3 py-2">
-                                            This policy belongs to the assigned package setup and helps explain why tuition differs from the regular package.
+                                            Approved concessions are read-only here. Submit or approve changes through the concession workflow so the contract, waiver, and audit trail stay synchronized.
                                         </div>
                                     </div>
                                 </div>
@@ -274,9 +284,40 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
                                     </div>
                                     <div id="editFeePlansSummaryRows"></div>
                                 </div>
-                                <input type="hidden" name="fee_plan_id" id="edit_fee_plan_id">
+                                <?php if (!empty($can_collect_student_fees)): ?>
+                                <section id="editStudentFeeLedger" class="d-none mt-3 rounded-3 border bg-white p-3" aria-live="polite">
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                        <div>
+                                            <div class="fw-bold text-dark"><i class="fas fa-receipt text-primary me-2"></i>Recorded Financial Ledger</div>
+                                            <div class="small text-muted">Saved invoices and captured payments. These figures are not recalculated from the package form.</div>
+                                        </div>
+                                        <span id="editFeeLedgerStatus" class="badge rounded-pill bg-light text-dark border">No invoices</span>
+                                    </div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-12 col-md-4"><div class="rounded-3 border bg-light p-2"><div class="small text-muted">Net invoiced</div><strong id="editFeeLedgerBilled">Rs. 0</strong></div></div>
+                                        <div class="col-12 col-md-4"><div class="rounded-3 border bg-light p-2"><div class="small text-muted">Paid</div><strong id="editFeeLedgerPaid" class="text-success">Rs. 0</strong></div></div>
+                                        <div class="col-12 col-md-4"><div class="rounded-3 border bg-light p-2"><div class="small text-muted">Balance</div><strong id="editFeeLedgerBalance" class="text-danger">Rs. 0</strong></div></div>
+                                    </div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-12 col-md-6"><div class="rounded-3 border p-2"><div class="small text-muted">Package balance</div><strong id="editFeeLedgerPackageBalance">Rs. 0</strong></div></div>
+                                        <div class="col-12 col-md-6"><div class="rounded-3 border p-2"><div class="small text-muted">Other charges balance</div><strong id="editFeeLedgerOtherBalance">Rs. 0</strong></div></div>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm align-middle mb-0">
+                                            <thead><tr><th>Invoice</th><th>Due</th><th class="text-end">Net</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th>Status</th></tr></thead>
+                                            <tbody id="editFeeLedgerInvoiceRows"></tbody>
+                                        </table>
+                                    </div>
+                                    <details id="editFeeLedgerPayments" class="mt-3 d-none">
+                                        <summary class="small fw-semibold text-primary">Captured payment receipts (<span id="editFeeLedgerPaymentCount">0</span>)</summary>
+                                        <div id="editFeeLedgerPaymentRows" class="small mt-2"></div>
+                                    </details>
+                                </section>
+                                <?php endif; ?>
+                                <input type="hidden" name="fee_plan_id" id="edit_fee_plan_id" <?php echo empty($can_edit_student_financial_contract) ? 'disabled' : ''; ?>>
                             </div>
                         </div>
+                        <?php endif; ?>
 
                     </div>
                 </form>
@@ -363,5 +404,6 @@ $admissionEditReadOnly = empty($can_access_admission_form) ? 'readonly' : '';
 </div>
 <script nonce="<?php echo CSP_NONCE; ?>">
     window.INST_CURRENCY_SYMBOL = <?php echo json_encode(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'); ?>;
-    window.allFeePlansData = <?php echo json_encode($all_fee_plans ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+    window.editStudentEligibleFeePlans = [];
+    window.canEditStudentFinancialContract = <?php echo !empty($can_edit_student_financial_contract) ? 'true' : 'false'; ?>;
 </script>

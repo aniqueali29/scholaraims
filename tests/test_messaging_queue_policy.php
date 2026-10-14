@@ -10,6 +10,7 @@ function mqp_assert(bool $condition, string $message): void {
 
 $institutionId = 1;
 $createdQueueIds = [];
+$reservedQueueIds = [];
 $settings = null;
 
 try {
@@ -36,6 +37,7 @@ try {
     mqp_assert($first['phone'] === '+923001234567', 'recipient is stored in normalized E.164 form');
     $firstId = (int)$conn->query("SELECT id FROM sms_queue WHERE message_uuid = '" . $conn->real_escape_string($first['message_uuid']) . "'")->fetch_assoc()['id'];
     $createdQueueIds[] = $firstId;
+    $reservedQueueIds[] = $firstId;
 
     $duplicate = MessagingQueueService::enqueue(
         $conn, $institutionId, null, '+923001234567', 'DEV_TEST messaging policy', 'sms', 'custom',
@@ -69,6 +71,7 @@ try {
     foreach ([$quietNormal, $quietUrgent] as $queuedPolicy) {
         $id = (int)$conn->query("SELECT id FROM sms_queue WHERE message_uuid='" . $conn->real_escape_string($queuedPolicy['message_uuid']) . "'")->fetch_assoc()['id'];
         $createdQueueIds[] = $id;
+        $reservedQueueIds[] = $id;
     }
     $normalPolicyRow = $conn->query("SELECT priority,scheduled_at FROM sms_queue WHERE message_uuid='" . $conn->real_escape_string($quietNormal['message_uuid']) . "'")->fetch_assoc();
     $urgentPolicyRow = $conn->query("SELECT priority,scheduled_at FROM sms_queue WHERE message_uuid='" . $conn->real_escape_string($quietUrgent['message_uuid']) . "'")->fetch_assoc();
@@ -170,6 +173,15 @@ try {
     }
 } finally {
     if (isset($ownerToken) && is_string($ownerToken)) SmsService::releaseWorker($conn, $ownerToken);
+    if (!empty($reservedQueueIds)) {
+        $reservedIds = implode(',', array_map('intval', $reservedQueueIds));
+        $reservedRows = $conn->query("SELECT messaging_mode,segment_count,(DATE(created_at)=CURDATE()) AS reserved_today FROM sms_queue WHERE id IN ({$reservedIds})");
+        if ($reservedRows) {
+            while ($reservedRow = $reservedRows->fetch_assoc()) {
+                if (!empty($reservedRow['reserved_today'])) MessagingQueueService::releaseDailyQuota($conn, $institutionId, (string)$reservedRow['messaging_mode'], max(1, (int)$reservedRow['segment_count']));
+            }
+        }
+    }
     if (!empty($createdQueueIds)) {
         $ids = implode(',', array_map('intval', $createdQueueIds));
         $conn->query("DELETE FROM sms_queue WHERE id IN ({$ids})");

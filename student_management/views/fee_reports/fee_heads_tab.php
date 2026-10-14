@@ -120,7 +120,7 @@ include __DIR__ . '/components/report_filter_shell.php';
             <?php endif; ?>
         </div>
         <div class="text-secondary mb-1">
-            <strong>Billing Basis:</strong> Summarizes invoices created between <strong><?= htmlspecialchars(date('M d, Y', strtotime($start_date)), ENT_QUOTES, 'UTF-8') ?></strong> and <strong><?= htmlspecialchars(date('M d, Y', strtotime($end_date)), ENT_QUOTES, 'UTF-8') ?></strong>. Paid amounts reflect lifetime captured payments received to date against these period invoices.
+            <strong>Billing Basis:</strong> Summarizes invoices created between <strong><?= htmlspecialchars(formatDisplayDate($start_date ?? null), ENT_QUOTES, 'UTF-8') ?></strong> and <strong><?= htmlspecialchars(formatDisplayDate($end_date ?? null), ENT_QUOTES, 'UTF-8') ?></strong>. Paid amounts reflect lifetime captured payments received to date against these period invoices.
         </div>
         <div class="text-muted font-size-12">
             <?php if ($isItemizedVal): ?>
@@ -241,7 +241,7 @@ ob_start();
                     $empty_icon = 'fas fa-layer-group';
                     $empty_icon_color = 'icon-warning';
                     $empty_title = 'No Fee Head Records Found';
-                    $empty_desc = 'No invoices or fee categories were generated in the selected period (' . htmlspecialchars(date('M d, Y', strtotime($start_date)), ENT_QUOTES, 'UTF-8') . ' &ndash; ' . htmlspecialchars(date('M d, Y', strtotime($end_date)), ENT_QUOTES, 'UTF-8') . '). Select a different reporting period to analyze fee heads.';
+                    $empty_desc = 'No invoices or fee categories were generated in the selected period (' . htmlspecialchars(formatDisplayDate($start_date ?? null), ENT_QUOTES, 'UTF-8') . ' &ndash; ' . htmlspecialchars(formatDisplayDate($end_date ?? null), ENT_QUOTES, 'UTF-8') . '). Select a different reporting period to analyze fee heads.';
                     $empty_actions_html = '<button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-1.5 fw-semibold" data-empty-filter="this_year"><i class="fas fa-calendar-alt me-1"></i> View Full Year</button>';
                     include __DIR__ . '/components/report_empty_state.php';
                     ?>

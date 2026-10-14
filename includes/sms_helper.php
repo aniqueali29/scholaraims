@@ -412,11 +412,22 @@ function querySmsGateMessageStatus(string $endpoint, string $username, string $p
         return ['success' => false, 'error_code' => 'SMSGATE_RESPONSE_INVALID', 'retryable' => true];
     }
     $mapped = mapMessagingProviderState('smsgate', (string)$payload['state']);
+    $safeDetail = '';
+    if ($mapped['status'] === 'failed') {
+        $details = [];
+        if (isset($payload['reason']) && is_scalar($payload['reason'])) $details[] = (string)$payload['reason'];
+        foreach ((array)($payload['recipients'] ?? []) as $recipient) {
+            if (is_array($recipient) && isset($recipient['error']) && is_scalar($recipient['error'])) $details[] = (string)$recipient['error'];
+        }
+        $details = array_values(array_unique(array_filter(array_map(static fn(string $detail): string => trim((string)preg_replace('/[\x00-\x1F\x7F]+/', ' ', $detail)), $details))));
+        $safeDetail = mb_substr(implode('; ', $details), 0, 255);
+    }
     return [
         'success' => $mapped['status'] !== 'unknown',
         'status' => $mapped['status'],
         'provider_state' => strtolower((string)$payload['state']),
         'safe_code' => $mapped['status'] === 'failed' ? 'SMSGATE_FAILED' : null,
+        'safe_detail' => $safeDetail !== '' ? $safeDetail : null,
         'retryable' => false,
     ];
 }

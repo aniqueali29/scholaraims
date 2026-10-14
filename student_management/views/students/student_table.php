@@ -150,7 +150,7 @@
                                 <?php if (($student['status'] ?? '') === 'pending_payment' && $reservationUntil !== ''): ?>
                                 <span class="<?php echo $reservationExpired ? 'text-danger' : 'text-muted'; ?>">
                                     <i class="fas <?php echo $reservationExpired ? 'fa-triangle-exclamation' : 'fa-hourglass-half'; ?> me-1"></i>
-                                    <?php echo $reservationExpired ? (($admissionFeePaid || $tuitionFirstPaid) ? 'Hold expired: manual review' : 'Hold expired') : 'Held until ' . htmlspecialchars(date('d M, h:i A', strtotime($reservationUntil)), ENT_QUOTES, 'UTF-8'); ?>
+                                    <?php echo $reservationExpired ? (($admissionFeePaid || $tuitionFirstPaid) ? 'Hold expired: manual review' : 'Hold expired') : 'Held until ' . htmlspecialchars(formatDisplayDateTime($reservationUntil), ENT_QUOTES, 'UTF-8'); ?>
                                 </span>
                                 <?php endif; ?>
                             </div>
@@ -163,9 +163,13 @@
                                 <span class="<?php echo $detailsReady ? 'text-success' : 'text-warning'; ?>">
                                     <i class="fas <?php echo $detailsReady ? 'fa-check-circle' : 'fa-exclamation-circle'; ?> me-1"></i>Details
                                 </span>
+                                <?php if (!empty($admissionReadiness['academic_deferred'])): ?>
+                                <span class="text-warning" title="Academic details were skipped and can be completed later"><i class="fas fa-clock me-1"></i>Academic deferred</span>
+                                <?php else: ?>
                                 <span class="<?php echo !empty($admissionReadiness['academic_complete']) ? 'text-success' : 'text-warning'; ?>">
                                     <i class="fas <?php echo !empty($admissionReadiness['academic_complete']) ? 'fa-check-circle' : 'fa-exclamation-circle'; ?> me-1"></i>Academic
                                 </span>
+                                <?php endif; ?>
                                 <span class="<?php echo !empty($admissionReadiness['documents_complete']) ? 'text-success' : 'text-warning'; ?>">
                                     <i class="fas <?php echo !empty($admissionReadiness['documents_complete']) ? 'fa-check-circle' : 'fa-exclamation-circle'; ?> me-1"></i>Documents
                                 </span>
@@ -200,6 +204,11 @@
                                          ? 'invoices?' . http_build_query(['view_id' => $nextInvoiceId, 'open_payment' => $nextInvoiceId])
                                          : '';
                                      $requiredChallansPaid = $admissionFeePaid && $tuitionFirstPaid;
+                                     $challanPaidAmount = (float)($paymentProgress['fee_summary']['total_paid'] ?? 0);
+                                     $challanOutstanding = (float)($paymentProgress['fee_summary']['total_outstanding'] ?? 0);
+                                     $challanPaymentComplete = $requiredChallansPaid || ($challanPaidAmount > 0 && $challanOutstanding <= 0.009);
+                                     $challanPaymentLabel = $challanPaymentComplete ? 'Paid' : ($challanPaidAmount > 0 ? 'Partial' : 'Unpaid');
+                                     $challanPaymentClass = $challanPaymentComplete ? 'text-bg-success' : ($challanPaidAmount > 0 ? 'text-bg-warning' : 'text-bg-danger');
                                      $bulkChallanUrl = $challanTokens
                                          ? 'print-bulk-challans?' . http_build_query(['tokens' => implode(',', $challanTokens)])
                                          : '';
@@ -233,8 +242,8 @@
                                          <li>
                                              <a href="<?php echo htmlspecialchars($bulkChallanUrl, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener" class="dropdown-item d-flex align-items-center justify-content-between gap-3">
                                                  <span><i class="fas fa-print me-2 text-secondary"></i>View / Print Challans</span>
-                                                 <span class="badge rounded-pill <?php echo $requiredChallansPaid ? 'text-bg-success' : 'text-bg-warning'; ?>">
-                                                     <?php echo $requiredChallansPaid ? 'Paid' : 'Unpaid'; ?>
+                                                 <span class="badge rounded-pill <?php echo $challanPaymentClass; ?>">
+                                                     <?php echo $challanPaymentLabel; ?>
                                                  </span>
                                              </a>
                                          </li>
@@ -265,6 +274,7 @@
                                      data-cnic="<?php echo htmlspecialchars($student['cnic'] ?? ''); ?>"
                                      data-religion="<?php echo htmlspecialchars($student['religion'] ?? ''); ?>"
                                      data-admission_form_no="<?php echo htmlspecialchars($student['admission_form_no'] ?? ''); ?>"
+                                     data-admission_remarks="<?php echo htmlspecialchars($student['admission_remarks'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
                                      data-session_id="<?php echo htmlspecialchars($student['session_id'] ?? ''); ?>"
                                      data-enrollment_date="<?php echo htmlspecialchars($student['enrollment_date'] ?? ''); ?>"
                                      data-email="<?php echo htmlspecialchars($student['email'] ?? ''); ?>"
@@ -358,6 +368,16 @@
                                          <li>
                                              <button type="button" class="dropdown-item text-danger js-btn-suspend" data-student-id="<?php echo $student['id']; ?>" data-student-status="<?php echo htmlspecialchars($student['status'] ?? 'active'); ?>" data-reason="<?php echo htmlspecialchars($student['suspension_reason'] ?? ''); ?>">
                                                  <i class="fas fa-ban me-2"></i>Suspend
+                                             </button>
+                                         </li>
+                                         <?php endif; ?>
+                                         <?php if (!empty($can_permanently_delete_students)): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item text-danger js-btn-permanent-delete"
+                                                 data-student-id="<?php echo (int)$student['id']; ?>"
+                                                 data-student-name="<?php echo htmlspecialchars($student['name'], ENT_QUOTES, 'UTF-8'); ?>"
+                                                 data-roll-no="<?php echo htmlspecialchars($student['roll_no'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                 <i class="fas fa-user-times me-2"></i>Permanently Remove
                                              </button>
                                          </li>
                                          <?php endif; ?>

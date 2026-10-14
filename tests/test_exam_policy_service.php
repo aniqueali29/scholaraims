@@ -44,7 +44,7 @@ try {
     $serviceA = new ExamPolicyService($conn, $tenantA);
     $serviceB = new ExamPolicyService($conn, $tenantB);
 
-    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, gender, class_name, status) VALUES (?, ?, ?, 'Other', 'Grade 10', 'active')");
+    $studentStmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, gender, status) VALUES (?, ?, ?, 'Other', 'active')");
     $rollA = "EXAM-A-{$suffix}";
     $studentNameA = "Exam Student A {$suffix}";
     $studentStmt->bind_param('iss', $tenantA, $rollA, $studentNameA);
@@ -57,6 +57,13 @@ try {
     $studentStmt->execute();
     $studentB = (int)$conn->insert_id;
     $studentStmt->close();
+
+    $fixtureCheck = $conn->prepare('SELECT id FROM students WHERE id = ? AND institution_id = ?');
+    $fixtureCheck->bind_param('ii', $studentA, $tenantA);
+    $fixtureCheck->execute();
+    $studentAFixtureExists = (bool)$fixtureCheck->get_result()->fetch_assoc();
+    $fixtureCheck->close();
+    exam_policy_assert($studentA > 0 && $studentB > 0 && $studentAFixtureExists, 'Created tenant-scoped exam-policy student fixtures');
 
     $savedA = $serviceA->savePolicy([
         'name' => 'DEV_TEST SBTE-style policy',
@@ -164,7 +171,10 @@ try {
     $boardItem->close();
 
     $eligA = $serviceA->checkAdmitCardEligibility($studentA);
-    exam_policy_assert(($eligA['success'] ?? false) === true, 'Checked Tenant A admit-card eligibility');
+    exam_policy_assert(
+        ($eligA['success'] ?? false) === true,
+        'Checked Tenant A admit-card eligibility' . (!empty($eligA['message']) ? ': ' . $eligA['message'] : '')
+    );
     exam_policy_assert(($eligA['eligible'] ?? true) === false, 'Tenant A is blocked by unpaid configured board fee');
     exam_policy_assert(count($eligA['blocked_reasons']) === 1 && str_contains($eligA['blocked_reasons'][0], 'Board clearance fee'), 'Tenant A block reason names the configured fee head');
 
@@ -177,6 +187,18 @@ try {
     $conn->query("UPDATE fee_invoice_items SET paid_amount = amount - discount_amount WHERE id = {$boardItemId} AND institution_id = {$tenantA}");
     $eligACleared = $serviceA->checkAdmitCardEligibility($studentA);
     exam_policy_assert(($eligACleared['eligible'] ?? false) === true, 'Tenant A becomes eligible after configured fee clearance');
+
+    $conn->query("UPDATE fee_invoices SET paid_amount = 0, status = 'exempted' WHERE id = {$boardInvoiceA} AND institution_id = {$tenantA}");
+    $conn->query("UPDATE fee_invoice_items SET paid_amount = 0 WHERE id = {$boardItemId} AND institution_id = {$tenantA}");
+    $eligAExempted = $serviceA->checkAdmitCardEligibility($studentA);
+    exam_policy_assert(($eligAExempted['eligible'] ?? false) === true, 'Exempted issued charges satisfy admit-card clearance without pretending money was paid');
+
+    $conn->query("UPDATE fee_invoices SET status = 'cancelled' WHERE id = {$boardInvoiceA} AND institution_id = {$tenantA}");
+    $eligACancelled = $serviceA->checkAdmitCardEligibility($studentA);
+    exam_policy_assert(($eligACancelled['eligible'] ?? true) === false, 'Cancelled charges do not satisfy a required admit-card fee rule');
+
+    $conn->query("UPDATE fee_invoices SET paid_amount = total_amount, status = 'paid' WHERE id = {$boardInvoiceA} AND institution_id = {$tenantA}");
+    $conn->query("UPDATE fee_invoice_items SET paid_amount = amount - discount_amount WHERE id = {$boardItemId} AND institution_id = {$tenantA}");
 
     $eligibleReport = $serviceA->getAdmitCardClearanceReport(null, ['clearance_status' => 'eligible', 'search' => $rollA]);
     exam_policy_assert($eligibleReport['total_students'] === 1 && $eligibleReport['eligible_count'] === 1, 'Clearance report status and roll-number filters return the cleared student');
@@ -206,6 +228,7 @@ try {
 
     $tmpCsv = __DIR__ . '/tmp_exam_clearance_' . bin2hex(random_bytes(4)) . '.php';
     $runner = "<?php\n"
+        . "\$_SERVER['PHP_SELF'] = '/install/test';\n"
         . "require_once " . var_export(__DIR__ . '/../connection/db_config.php', true) . ";\n"
         . "require_once " . var_export(__DIR__ . '/../includes/ExamPolicyService.php', true) . ";\n"
         . "(new ExamPolicyService(\$conn, {$tenantA}))->exportAdmitCardClearanceCsv(null, ['policy_id' => {$policyA}]);\n";

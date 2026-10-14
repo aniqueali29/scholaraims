@@ -75,6 +75,7 @@ final class RolePermissionCatalog {
         'audit_system_events'    => 'Audit - Platform & System Events',
         'sms_monitoring'         => 'SMS Monitoring Console',
         'student_credentials'    => 'Student Credentials & Passwords',
+        'student_permanent_delete' => 'Permanently Remove Students (OTP Protected)',
         'promotion_management'   => 'Promotion Management',
         'roll_number_settings'   => 'Roll Number Settings',
         'exam_results'           => 'Exam & Sessional Marks',
@@ -133,7 +134,7 @@ final class RolePermissionCatalog {
             'audit_admin_activity', 'audit_staff_activity', 'audit_student_activity',
             'audit_login_history', 'audit_authentication', 'audit_sensitive', 'audit_sensitive_data',
             'audit_export', 'audit_dpa_export', 'audit_dpa_redact',
-            'audit_system_events', 'student_credentials',
+            'audit_system_events', 'student_credentials', 'student_permanent_delete',
         ],
         'Dashboards' => [
             'dashboard_executive', 'dashboard_faculty', 'dashboard_finance', 'dashboard_admissions',

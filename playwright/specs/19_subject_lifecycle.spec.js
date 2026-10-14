@@ -12,6 +12,12 @@ async function selectFirstValue(select) {
   return value;
 }
 
+async function availableValues(select) {
+  return select.locator('option:not([value=""]):not([disabled])').evaluateAll(options =>
+    options.map(option => option.value).filter(Boolean)
+  );
+}
+
 async function postSubjectForm(page, fields) {
   return page.evaluate(async formFields => {
     const csrfElement = document.querySelector('input[name="csrf_token"], meta[name="csrf-token"]');
@@ -242,20 +248,20 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
   test('19.02: CSV import reports row errors and export neutralizes formulas', async ({ page }) => {
     const suffix = Date.now().toString(36).toUpperCase();
     const subjectName = `${subjectPrefix}CSV_${suffix}`;
-    const formulaClass = `=E2E_TEST_CLASS_${suffix}`;
-    const subjectCode = `CSV-${suffix}`.slice(0, 20);
+    const subjectCode = `=CSV-${suffix}`.slice(0, 20);
     const addForm = page.locator('.js-add-subject-form');
+    const className = await selectFirstValue(addForm.locator('[name="class_name"]'));
     const technologyId = await selectFirstValue(addForm.locator('[name="technology_id"]'));
     const teacherSelect = addForm.locator('[name="teacher_id"]');
     const teacherId = await selectFirstValue(teacherSelect);
     const teacherName = (await teacherSelect.locator(`option[value="${teacherId}"]`).textContent())?.trim() || '';
     const header = 'Subject,Code,Class,Section,Program,Program ID,Type,Credit Hours,Weekly Periods,Teacher,Teacher ID,Status';
     const rows = [
-      [subjectName, subjectCode, formulaClass, '', '', technologyId, 'both', 2, 3, '', teacherId, 'Active'],
-      [subjectName, subjectCode, formulaClass, '', '', technologyId, 'both', 2, 3, '', teacherId, 'Active'],
-      [`${subjectPrefix}BadProgram_${suffix}`, '', formulaClass, '', '', 2147483647, 'theory', 1, 1, '', '', 'Active'],
-      [`${subjectPrefix}BadTeacher_${suffix}`, '', formulaClass, '', '', technologyId, 'theory', 1, 1, '', 2147483647, 'Active'],
-      ['', '', formulaClass, '', '', technologyId, 'theory', 1, 1, '', '', 'Active'],
+      [subjectName, subjectCode, className, '', '', technologyId, 'both', 2, 3, '', teacherId, 'Active'],
+      [subjectName, subjectCode, className, '', '', technologyId, 'both', 2, 3, '', teacherId, 'Active'],
+      [`${subjectPrefix}BadProgram_${suffix}`, '', className, '', '', 2147483647, 'theory', 1, 1, '', '', 'Active'],
+      [`${subjectPrefix}BadTeacher_${suffix}`, '', className, '', '', technologyId, 'theory', 1, 1, '', 2147483647, 'Active'],
+      ['', '', className, '', '', technologyId, 'theory', 1, 1, '', '', 'Active'],
     ];
     const csv = `\uFEFF${header}\n${rows.map(row => row.join(',')).join('\n')}\n`;
 
@@ -300,18 +306,20 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     expect(exported.subarray(0, 3).equals(Buffer.from([0xEF, 0xBB, 0xBF]))).toBe(true);
     const exportedText = exported.toString('utf8');
     expect(exportedText).toContain('Subject,Code,Class,Section,Program,"Program Code",Type,"Credit Hours","Weekly Periods","Teacher Email"');
-    expect(exportedText).toContain(`'=E2E_TEST_CLASS_${suffix}`);
+    expect(exportedText).toContain(`'${subjectCode}`);
   });
 
   test('19.03: manager filters isolate class, section, program, status, and teacher assignment', async ({ page }) => {
     const suffix = Date.now().toString(36).toUpperCase();
     const firstName = `${subjectPrefix}Filter_A_${suffix}`;
     const secondName = `${subjectPrefix}Filter_B_${suffix}`;
-    const firstClass = `E2E_CLASS_A_${suffix}`;
-    const secondClass = `E2E_CLASS_B_${suffix}`;
-    const firstSection = `E2E_SEC_A_${suffix}`;
-    const secondSection = `E2E_SEC_B_${suffix}`;
     const addForm = page.locator('.js-add-subject-form');
+    const classValues = await availableValues(addForm.locator('[name="class_name"]'));
+    expect(classValues.length, 'At least two active classes are required for filter isolation').toBeGreaterThanOrEqual(2);
+    const [firstClass, secondClass] = classValues;
+    const sectionValues = await availableValues(addForm.locator('[name="section"]'));
+    const firstSection = sectionValues[0] || '';
+    const secondSection = sectionValues[1] || '';
     const technologyId = await selectFirstValue(addForm.locator('[name="technology_id"]'));
     const teacherId = await selectFirstValue(addForm.locator('[name="teacher_id"]'));
 
@@ -347,10 +355,12 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     await expect(card(firstName)).toBeVisible();
     await expect(card(secondName)).toHaveCount(0);
 
-    await loadSubjects(page, `${subjectPrefix}Filter_`);
-    await selectSubjectFilter(page, '#sectionFilter', secondSection);
-    await expect(card(firstName)).toHaveCount(0);
-    await expect(card(secondName)).toBeVisible();
+    if (secondSection) {
+      await loadSubjects(page, `${subjectPrefix}Filter_`);
+      await selectSubjectFilter(page, '#sectionFilter', secondSection);
+      await expect(card(firstName)).toHaveCount(0);
+      await expect(card(secondName)).toBeVisible();
+    }
 
     await loadSubjects(page, `${subjectPrefix}Filter_`);
     await selectSubjectFilter(page, '#techFilter', technologyId);
@@ -384,8 +394,8 @@ test.describe('Phase 2.2 — Subject lifecycle', () => {
     const suffix = Date.now().toString(36).toUpperCase();
     const assignedName = `${subjectPrefix}TeacherOwn_${suffix}`;
     const hiddenName = `${subjectPrefix}TeacherHidden_${suffix}`;
-    const className = `E2E_TEACHER_${suffix}`;
     const addForm = page.locator('.js-add-subject-form');
+    const className = await selectFirstValue(addForm.locator('[name="class_name"]'));
     const technologyId = credentials.teacher.technologyId;
     expect(technologyId, 'Dedicated E2E teacher must have a configured program').toMatch(/^\d+$/);
     await addForm.locator('[name="technology_id"]').selectOption(technologyId, { force: true });

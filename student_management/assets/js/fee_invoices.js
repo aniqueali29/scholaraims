@@ -25,6 +25,34 @@ function escapeHtml(value) {
         .replace(/'/g, '&#039;');
 }
 
+function formatDisplayDate(value, fallback = '—') {
+    const raw = String(value ?? '').trim();
+    if (!raw || raw.startsWith('0000-00-00')) return fallback;
+    const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const date = match
+        ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+        : new Date(raw);
+    if (Number.isNaN(date.getTime())) return fallback;
+    const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(date);
+    return `${String(date.getDate()).padStart(2, '0')}-${month}-${date.getFullYear()}`;
+}
+
+function formatDisplayMonth(value, fallback = '—') {
+    const raw = String(value ?? '').trim();
+    if (!raw) return fallback;
+    const match = raw.match(/^(\d{4})-(\d{2})/);
+    if (!match) return fallback;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, 1);
+    const month = new Intl.DateTimeFormat('en-US', { month: 'short' }).format(date);
+    return `${month}-${date.getFullYear()}`;
+}
+
+function formatDisplayPeriodText(value) {
+    return String(value ?? '').replace(/(^|\D)(\d{4})-(0[1-9]|1[0-2])(?!-\d)/g, (match, prefix, year, month) => (
+        `${prefix}${formatDisplayMonth(`${year}-${month}`, `${year}-${month}`)}`
+    ));
+}
+
     function isCsrfError(data) {
         return data && data.status === 'error' && /security token/i.test(data.message || '');
     }
@@ -80,7 +108,6 @@ window.FinanceModule = window.FinanceModule || {};
     fm.bulkModal = fm.bulkModal || null;
     fm.scheduledBillingModal = fm.scheduledBillingModal || null;
     fm.createInvModal = fm.createInvModal || null;
-    fm.createAdmissionVoucherModal = fm.createAdmissionVoucherModal || null;
     fm.vRefModal = fm.vRefModal || null;
 
     function getModal(id) {
@@ -181,9 +208,10 @@ window.FinanceModule = window.FinanceModule || {};
             e.stopPropagation();
         }
         const form = e.target;
-        const btn = form.querySelector('button[type="submit"]');
+        const btn = document.getElementById('bulkStandaloneBtn');
         if (!btn) return;
-        const fd = new FormData(form);
+        const fd = bulkOneOffFormData('bulk_generate');
+        if (!fd) return;
         if (fd.get('billing_mode') !== 'fixed') {
             return false;
         }
@@ -198,7 +226,7 @@ window.FinanceModule = window.FinanceModule || {};
 
         safeConfirm(
             'Issue Bulk One-off Fees',
-            `Issue ${templateTitle} to up to ${count.toLocaleString()} matching students with due date ${dueDate}? Duplicate invoices will be skipped.`,
+            `Issue ${templateTitle} to ${count.toLocaleString()} selected student(s) with due date ${dueDate}? Duplicate invoices will be skipped.`,
             () => {
                 const originalText = btn.innerHTML;
                 btn.disabled = true;
@@ -252,6 +280,12 @@ window.FinanceModule = window.FinanceModule || {};
             countBadge.textContent = '0';
             countBadge.dataset.count = '0';
         }
+        const eligible = document.getElementById('bulkEligibleCount');
+        if (eligible) eligible.textContent = '';
+        document.getElementById('bulkOneOffStudentPreview')?.classList.add('d-none');
+        document.getElementById('bulkOneOffStudentRows')?.replaceChildren();
+        const selectAll = document.getElementById('selectAllBulkOneOff');
+        if (selectAll) { selectAll.checked = false; selectAll.indeterminate = false; }
         const issueButton = document.getElementById('bulkStandaloneBtn');
         const exportButton = document.getElementById('exportBulkOneOffBtn');
         if (issueButton) issueButton.disabled = true;
@@ -265,7 +299,64 @@ window.FinanceModule = window.FinanceModule || {};
         const fd = new FormData(form);
         fd.set('action', action);
         fd.set('csrf_token', window.currentCsrfToken);
+        document.querySelectorAll('.bulk-one-off-student-check:checked').forEach(input => {
+            fd.append('selected_student_ids[]', input.value);
+        });
         return fd;
+    }
+
+    function updateBulkOneOffSelectionState() {
+        const checks = Array.from(document.querySelectorAll('.bulk-one-off-student-check'));
+        const selected = checks.filter(input => input.checked);
+        const countBadge = document.getElementById('bulkStudentCount');
+        if (countBadge) {
+            countBadge.textContent = selected.length.toLocaleString();
+            countBadge.dataset.count = String(selected.length);
+        }
+        const eligible = document.getElementById('bulkEligibleCount');
+        if (eligible) eligible.textContent = `${checks.length.toLocaleString()} eligible`;
+        const total = selected.reduce((sum, input) => sum + Number(input.dataset.amount || 0), 0);
+        const totalEl = document.getElementById('bulkProjectedTotal');
+        if (totalEl) totalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        const selectAll = document.getElementById('selectAllBulkOneOff');
+        if (selectAll) {
+            selectAll.checked = checks.length > 0 && selected.length === checks.length;
+            selectAll.indeterminate = selected.length > 0 && selected.length < checks.length;
+        }
+        const enabled = selected.length > 0;
+        const issueButton = document.getElementById('bulkStandaloneBtn');
+        const exportButton = document.getElementById('exportBulkOneOffBtn');
+        if (issueButton) issueButton.disabled = !enabled;
+        if (exportButton) exportButton.disabled = !enabled;
+    }
+
+    function renderBulkOneOffStudents(rows) {
+        const tbody = document.getElementById('bulkOneOffStudentRows');
+        const preview = document.getElementById('bulkOneOffStudentPreview');
+        if (!tbody || !preview) return;
+        tbody.replaceChildren();
+        rows.forEach(row => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td><input type="checkbox" class="form-check-input bulk-one-off-student-check" value="${Number(row.student_id || 0)}" data-amount="${Number(row.amount || 0)}" checked aria-label="Select ${escapeHtml(row.student_name || 'student')}"></td>`
+                + `<td><div class="fw-bold">${escapeHtml(row.student_name)}</div><div class="small text-muted">${escapeHtml(row.roll_no || 'No roll number')}</div></td>`
+                + `<td>${escapeHtml(row.class_name || '')}${row.section ? ` <span class="small text-muted">(${escapeHtml(row.section)})</span>` : ''}</td>`
+                + `<td>${escapeHtml(row.technology_name || row.department_name || '')}</td>`
+                + `<td class="text-end fw-bold">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.amount || 0).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>`
+                + `<td class="text-primary fw-bold">${escapeHtml(row.status_label || 'Ready')}</td>`;
+            tbody.appendChild(tr);
+        });
+        preview.classList.toggle('d-none', rows.length === 0);
+        tbody.querySelectorAll('.bulk-one-off-student-check').forEach(input => {
+            input.addEventListener('change', updateBulkOneOffSelectionState);
+        });
+        const selectAll = document.getElementById('selectAllBulkOneOff');
+        if (selectAll) {
+            selectAll.onchange = () => {
+                tbody.querySelectorAll('.bulk-one-off-student-check').forEach(input => { input.checked = selectAll.checked; });
+                updateBulkOneOffSelectionState();
+            };
+        }
+        updateBulkOneOffSelectionState();
     }
 
     window.previewBulkOneOffRun = function(button) {
@@ -297,16 +388,7 @@ window.FinanceModule = window.FinanceModule || {};
                 const count = Number(d.count || 0);
                 const previewKey = document.getElementById('bulkOneOffPreviewKey');
                 if (previewKey) previewKey.value = String(d.preview_key || '');
-                if (countBadge) {
-                    countBadge.innerText = count.toLocaleString();
-                    countBadge.dataset.count = String(count);
-                }
-                if (issueButton) issueButton.disabled = count < 1;
-                if (exportButton) exportButton.disabled = count < 1;
-                const total = Number(d.total || 0);
-                window.updateBulkOneOffSummary(count);
-                const totalEl = document.getElementById('bulkProjectedTotal');
-                if (totalEl) totalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+                renderBulkOneOffStudents(Array.isArray(d.rows) ? d.rows : []);
                 const msg = document.getElementById('bulkMsg');
                 if (msg) msg.textContent = count > 0 ? 'Preview is ready for audit, export, or issuance.' : 'No eligible students remain for this fee and due date.';
             } else {
@@ -414,6 +496,8 @@ window.FinanceModule = window.FinanceModule || {};
         document.getElementById('scheduledBillingPreview')?.classList.add('d-none');
         const rows = document.getElementById('scheduledBillingRows');
         if (rows) rows.replaceChildren();
+        const selectAll = document.getElementById('selectAllScheduledBilling');
+        if (selectAll) { selectAll.checked = false; selectAll.indeterminate = false; }
         const issueBtn = document.getElementById('issueScheduledBillingBtn');
         if (issueBtn) issueBtn.disabled = true;
         const exportBtn = document.getElementById('exportScheduledBillingBtn');
@@ -523,7 +607,7 @@ window.FinanceModule = window.FinanceModule || {};
                             + `<td><div class="fw-bold">${escapeHtml(row.student_name || '')}</div><div class="small text-muted">${escapeHtml(row.roll_no || 'No roll number')}</div></td>`
                             + `<td>${escapeHtml(row.plan_name || 'Fee package')}</td>`
                             + `<td class="text-end fw-bold">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.unbilled_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`
-                            + `<td>${hasExisting ? escapeHtml(row.promise_due_date || row.next_due_date || '') : '<span class="text-muted">Not set</span>'}</td>`;
+                            + `<td>${hasExisting ? escapeHtml(formatDisplayDate(row.promise_due_date || row.next_due_date || '', 'Not set')) : '<span class="text-muted">Not set</span>'}</td>`;
                         tbody.appendChild(tr);
                     });
                     if (!rows.length) {
@@ -585,7 +669,37 @@ window.FinanceModule = window.FinanceModule || {};
         const fd = new FormData(form);
         fd.set('action', action);
         fd.set('csrf_token', window.currentCsrfToken);
+        document.querySelectorAll('.scheduled-billing-check:checked').forEach(input => {
+            fd.append('selected_assignment_ids[]', input.value);
+        });
         return fd;
+    }
+
+    function updateScheduledBillingSelectionState() {
+        const checks = Array.from(document.querySelectorAll('.scheduled-billing-check'));
+        const selected = checks.filter(input => input.checked);
+        const countEl = document.getElementById('scheduledBillingCount');
+        const countLabelEl = document.getElementById('scheduledBillingCountLabel');
+        const unissuedEl = document.getElementById('scheduledBillingUnissued');
+        const totalEl = document.getElementById('scheduledBillingTotal');
+        const accountTotalEl = document.getElementById('scheduledBillingAccountTotal');
+        if (countLabelEl) countLabelEl.textContent = 'Selected records';
+        if (countEl) countEl.textContent = selected.length.toLocaleString();
+        if (unissuedEl) unissuedEl.textContent = selected.length.toLocaleString();
+        const total = selected.reduce((sum, input) => sum + Number(input.dataset.amount || 0), 0);
+        const accountTotal = selected.reduce((sum, input) => sum + Number(input.dataset.accountOutstanding || 0), 0);
+        if (totalEl) totalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        if (accountTotalEl) accountTotalEl.textContent = `${window.INST_CURRENCY_SYMBOL} ${accountTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+        const selectAll = document.getElementById('selectAllScheduledBilling');
+        if (selectAll) {
+            selectAll.checked = checks.length > 0 && selected.length === checks.length;
+            selectAll.indeterminate = selected.length > 0 && selected.length < checks.length;
+        }
+        const enabled = selected.length > 0;
+        const issueBtn = document.getElementById('issueScheduledBillingBtn');
+        const exportBtn = document.getElementById('exportScheduledBillingBtn');
+        if (issueBtn) issueBtn.disabled = !enabled;
+        if (exportBtn) exportBtn.disabled = !enabled;
     }
 
     function setScheduledBillingMessage(message, type) {
@@ -604,8 +718,7 @@ window.FinanceModule = window.FinanceModule || {};
         if (previewKey) previewKey.value = String(data.preview_key || '');
         if (data.run_type === 'final_settlement' && /^\d{4}-\d{2}$/.test(String(data.month || ''))) {
             const [year, month] = String(data.month).split('-').map(Number);
-            const period = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
-                .format(new Date(year, month - 1, 1));
+            const period = formatDisplayMonth(`${year}-${String(month).padStart(2, '0')}`);
             const settlementText = document.getElementById('scheduledSettlementMonthText');
             if (settlementText) settlementText.textContent = `${period} — from Finance Settings`;
         }
@@ -635,57 +748,39 @@ window.FinanceModule = window.FinanceModule || {};
         if (tbody) {
             tbody.replaceChildren();
             const rows = Array.isArray(data.rows) ? data.rows : [];
-            let renderedCount = 0;
-            const appendRows = () => {
-                const end = Math.min(renderedCount + 250, rows.length);
-                rows.slice(renderedCount, end).forEach(row => {
+            rows.forEach(row => {
                     const tr = document.createElement('tr');
                     const status = row.issued_at ? 'Already issued' : 'Ready';
                     const statusClass = row.issued_at ? 'text-muted' : 'text-primary fw-bold';
-                    tr.innerHTML = `<td><div class="fw-bold">${escapeHtml(row.student_name)}</div><div class="small text-muted">${escapeHtml(row.roll_no || 'No roll number')}</div></td>`
+                    tr.innerHTML = `<td><input type="checkbox" class="form-check-input scheduled-billing-check" value="${Number(row.assignment_id || 0)}" data-amount="${Number(row.balance_amount || 0)}" data-account-outstanding="${Number(row.account_outstanding_amount || 0)}" checked aria-label="Select ${escapeHtml(row.student_name || 'student')}"></td>`
+                        + `<td><div class="fw-bold">${escapeHtml(row.student_name)}</div><div class="small text-muted">${escapeHtml(row.roll_no || 'No roll number')}</div></td>`
                         + `<td>${escapeHtml(row.arrangement_label)} <span class="small text-muted">${escapeHtml(row.installment_no || '')}/${escapeHtml(row.installment_count || '')}</span></td>`
-                        + `<td>${escapeHtml(row.due_date)}</td>`
+                        + `<td>${escapeHtml(formatDisplayDate(row.due_date))}</td>`
                         + `<td class="text-end">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.existing_open_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`
                         + `<td class="text-end">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.unbilled_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`
                         + `<td class="text-end fw-bold">${escapeHtml(window.INST_CURRENCY_SYMBOL)} ${Number(row.balance_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>`
                         + `<td class="${statusClass}">${status}</td>`;
                     tbody.appendChild(tr);
                 });
-                renderedCount = end;
-
-                if (renderedCount < rows.length) {
-                    const tr = document.createElement('tr');
-                    const td = document.createElement('td');
-                    const button = document.createElement('button');
-                    td.colSpan = 7;
-                    td.className = 'text-center py-2';
-                    button.type = 'button';
-                    button.className = 'btn btn-sm btn-outline-primary';
-                    button.textContent = `Load More (${Math.min(250, rows.length - renderedCount).toLocaleString()})`;
-                    button.addEventListener('click', () => {
-                        tr.remove();
-                        appendRows();
-                    }, { once: true });
-                    td.appendChild(button);
-                    tr.appendChild(td);
-                    tbody.appendChild(tr);
-                }
-            };
-            appendRows();
+            tbody.querySelectorAll('.scheduled-billing-check').forEach(input => input.addEventListener('change', updateScheduledBillingSelectionState));
+            const selectAll = document.getElementById('selectAllScheduledBilling');
+            if (selectAll) {
+                selectAll.onchange = () => {
+                    tbody.querySelectorAll('.scheduled-billing-check').forEach(input => { input.checked = selectAll.checked; });
+                    updateScheduledBillingSelectionState();
+                };
+            }
             if (rows.length === 0) {
                 const tr = document.createElement('tr');
                 const td = document.createElement('td');
-                td.colSpan = 7;
+                td.colSpan = 8;
                 td.className = 'text-center text-muted py-4';
                 td.textContent = 'No eligible unbilled charge exists for this run. Existing invoices are not duplicated.';
                 tr.appendChild(td);
                 tbody.appendChild(tr);
             }
+            updateScheduledBillingSelectionState();
         }
-        const issueBtn = document.getElementById('issueScheduledBillingBtn');
-        if (issueBtn) issueBtn.disabled = unissued <= 0;
-        const exportBtn = document.getElementById('exportScheduledBillingBtn');
-        if (exportBtn) exportBtn.disabled = unissued <= 0;
         const skipped = Number(data.skipped_count || 0);
         if (data.run_type === 'final_settlement' && existingOpenCount > 0) {
             setScheduledBillingMessage(
@@ -842,47 +937,6 @@ window.FinanceModule = window.FinanceModule || {};
         if (modal) { fm.createInvModal = modal; modal.show(); }
     };
 
-    window.showAdmissionVoucherModal = function() {
-        var modal = getModal('createAdmissionVoucherModal');
-        if (modal) { fm.createAdmissionVoucherModal = modal; modal.show(); }
-    };
-
-    window.submitAdmissionVoucher = function(e) {
-        if (e) {
-            e.preventDefault();
-            e.stopPropagation();
-        }
-        const form = e.target;
-        const btn = form.querySelector('button[type="submit"]');
-        if (!btn) return;
-        const originalText = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Creating...';
-
-        const fd = new FormData(form);
-        fd.set('csrf_token', window.currentCsrfToken);
-        fetch(window.ACTION_HUB, { method: 'POST', body: fd })
-        .then(parseFeeResponse)
-        .then(d => {
-            if (d.status === 'success') {
-                if (fm.createAdmissionVoucherModal) fm.createAdmissionVoucherModal.hide();
-                form.reset();
-                if (typeof showToast === 'function') showToast(d.message || 'Admission form voucher created.', 'success');
-                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
-            } else {
-                btn.disabled = false;
-                btn.innerHTML = originalText;
-                if (typeof showToast === 'function') showToast(d.message || 'Unable to create admission form voucher.', 'danger');
-            }
-        })
-        .catch(err => {
-            btn.disabled = false;
-            btn.innerHTML = originalText;
-            console.error(err);
-            if (typeof showToast === 'function') showToast('System Error: Failed to create admission form voucher.', 'danger');
-        });
-    };
-
     window.submitCreateInvoice = function(e) {
         if (e) {
             e.preventDefault();
@@ -957,6 +1011,8 @@ window.FinanceModule = window.FinanceModule || {};
             document.getElementById('voucherLookupMsg').innerText = '';
             const afvBox = document.getElementById('admissionVoucherCollectBox');
             if (afvBox) afvBox.classList.add('d-none');
+        const paymentNotes = document.getElementById('admissionVoucherPaymentNotes');
+        if (paymentNotes) paymentNotes.value = '';
             modal.show();
         }
     };
@@ -1005,6 +1061,7 @@ window.FinanceModule = window.FinanceModule || {};
         fd.append('action', 'collect_admission_form_voucher');
         fd.append('ref', ref);
         fd.append('method', document.getElementById('admissionVoucherMethod')?.value || 'cash');
+        fd.append('payment_notes', document.getElementById('admissionVoucherPaymentNotes')?.value || '');
         fd.append('csrf_token', window.currentCsrfToken);
 
         fetch(window.ACTION_HUB, { method: 'POST', body: fd })
@@ -1107,6 +1164,60 @@ window.FinanceModule = window.FinanceModule || {};
             selectAll.checked = (allChecks.length > 0 && checkboxes.length === allChecks.length);
             selectAll.indeterminate = (checkboxes.length > 0 && checkboxes.length < allChecks.length);
         }
+    };
+
+    window.openBulkVoucherReissue = function() {
+        const checkboxes = Array.from(document.querySelectorAll('.invoice-check:checked'));
+        if (checkboxes.length === 0) return;
+        if (checkboxes.length > MAX_BULK_INVOICE_ACTIONS) return showToast(`Select no more than ${MAX_BULK_INVOICE_ACTIONS} invoices at a time.`, 'warning');
+
+        let minimum = new Date();
+        minimum.setHours(0, 0, 0, 0);
+        checkboxes.forEach(checkbox => {
+            if (!checkbox.dataset.dueDate) return;
+            const next = new Date(`${checkbox.dataset.dueDate}T00:00:00`);
+            next.setDate(next.getDate() + 1);
+            if (next > minimum) minimum = next;
+        });
+        const minDate = `${minimum.getFullYear()}-${String(minimum.getMonth() + 1).padStart(2, '0')}-${String(minimum.getDate()).padStart(2, '0')}`;
+        document.getElementById('bulkVoucherReissueCount').textContent = String(checkboxes.length);
+        document.getElementById('bulkVoucherReissueIds').innerHTML = checkboxes.map(checkbox => `<input type="hidden" name="ids[]" value="${Number(checkbox.value)}">`).join('');
+        const dueInput = document.getElementById('bulkVoucherReissueDueDate');
+        dueInput.min = minDate;
+        dueInput.value = minDate;
+        document.getElementById('bulkVoucherReissueReason').value = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('bulkVoucherReissueModal')).show();
+    };
+
+    window.submitBulkVoucherReissue = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const form = e.target;
+        if (!form.reportValidity()) return;
+        const button = form.querySelector('button[type="submit"]');
+        const originalText = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Issuing...';
+        }
+        const formData = new FormData(form);
+        formData.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: formData })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to reissue selected vouchers.');
+                bootstrap.Modal.getInstance(document.getElementById('bulkVoucherReissueModal'))?.hide();
+                if (typeof showToast === 'function') showToast(data.message, 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to reissue selected vouchers.', 'danger');
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = originalText;
+                }
+            });
     };
 
     window.deleteSelectedInvoices = function() {
@@ -1972,6 +2083,58 @@ window.FinanceModule = window.FinanceModule || {};
             });
     };
 
+    // --- Individual voucher reissue ---
+    window.openVoucherReissue = function(trigger) {
+        const currentDueDate = trigger.dataset.dueDate || '';
+        const minimum = new Date(`${currentDueDate || new Date().toISOString().slice(0, 10)}T00:00:00`);
+        minimum.setDate(minimum.getDate() + 1);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (minimum < today) minimum.setTime(today.getTime());
+        const minDate = `${minimum.getFullYear()}-${String(minimum.getMonth() + 1).padStart(2, '0')}-${String(minimum.getDate()).padStart(2, '0')}`;
+
+        document.getElementById('voucherReissueInvoiceId').value = trigger.dataset.id || '';
+        document.getElementById('voucherReissueSummary').textContent = `${trigger.dataset.student || 'Student'} · ${trigger.dataset.voucher || `Invoice #${trigger.dataset.id || ''}`}`;
+        const dueInput = document.getElementById('voucherReissueDueDate');
+        dueInput.min = minDate;
+        dueInput.value = minDate;
+        document.getElementById('voucherReissueReason').value = '';
+        const modalElement = document.getElementById('voucherReissueModal');
+        if (modalElement && modalElement.parentNode !== document.body) document.body.appendChild(modalElement);
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    };
+
+    window.submitVoucherReissue = function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const form = e.target;
+        if (!form.reportValidity()) return;
+        const button = form.querySelector('button[type="submit"]');
+        const originalText = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Issuing...';
+        }
+        const formData = new FormData(form);
+        formData.set('csrf_token', window.currentCsrfToken);
+        fetch(window.ACTION_HUB, { method: 'POST', body: formData })
+            .then(parseFeeResponse)
+            .then(data => {
+                if (data.new_csrf) window.updateCsrfState(data.new_csrf);
+                if (data.status !== 'success') throw new Error(data.message || 'Unable to reissue the voucher.');
+                bootstrap.Modal.getInstance(document.getElementById('voucherReissueModal'))?.hide();
+                if (typeof showToast === 'function') showToast(data.message, 'success');
+                if (typeof loadModule === 'function') loadModule(window.MODULE_SELF);
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message || 'Unable to reissue the voucher.', 'danger');
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = originalText;
+                }
+            });
+    };
+
     // --- Package due-date rescheduling ---
     window.openPackageReschedule = function(trigger) {
         let schedule = [];
@@ -2143,7 +2306,7 @@ window.FinanceModule = window.FinanceModule || {};
                         const terms = row.billing_mode === 'installments'
                             ? `${row.installment_count || 0} payments · ${window.INST_CURRENCY_SYMBOL} ${Number(row.recurring_amount || 0).toLocaleString()} every ${Number(row.interval_months || 1)} month(s)`
                             : (modeLabels[row.billing_mode] || row.billing_mode || 'Not configured');
-                        const nextDate = row.next_due_date || row.promise_due_date || 'Not scheduled';
+                        const nextDate = formatDisplayDate(row.next_due_date || row.promise_due_date || '', 'Not scheduled');
                         const note = row.arrangement_notes ? `<div class="small text-muted mt-1">${escapeHtml(row.arrangement_notes)}</div>` : '';
                         const tr = document.createElement('tr');
                         tr.innerHTML = `<td><div class="fw-bold">${escapeHtml(row.plan_name || 'Fee package')}</div><div class="small text-muted">${escapeHtml(terms)}</div>${note}</td>`
@@ -2164,9 +2327,8 @@ window.FinanceModule = window.FinanceModule || {};
                 if (!d.history || d.history.length === 0) { body.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted small">No history found.</td></tr>'; }
                 else {
                     d.history.forEach(row => {
-                        const rawDate = row.created_at ? new Date(row.created_at) : null;
-                        const date = (rawDate && !isNaN(rawDate) && rawDate.getFullYear() > 0) ? rawDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A';
-                        const safeTitle = escapeHtml(row.title || '');
+                        const date = formatDisplayDate(row.created_at, 'N/A');
+                        const safeTitle = escapeHtml(formatDisplayPeriodText(row.title || ''));
                         const statusStyles = {
                             paid: ['bg-success', 'text-success', 'Paid'],
                             partial: ['bg-warning', 'text-warning', 'Partial'],
@@ -2187,18 +2349,20 @@ window.FinanceModule = window.FinanceModule || {};
                 payBody.innerHTML = '';
                 if (d.payments && d.payments.length > 0) {
                     d.payments.forEach(pay => {
-                        const rawPayDate = pay.payment_date ? new Date(pay.payment_date) : null;
-                        const payDate = (rawPayDate && !isNaN(rawPayDate) && rawPayDate.getFullYear() > 0) ? rawPayDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A';
-                        const safePayTitle = escapeHtml(pay.invoice_title || '');
+                        const payDate = formatDisplayDate(pay.payment_date, 'N/A');
+                        const safePayTitle = escapeHtml(formatDisplayPeriodText(pay.invoice_title || ''));
                         const safeMethod = escapeHtml(pay.payment_method || '');
+                        const safeSource = escapeHtml(pay.payment_source || 'Other invoice');
+                        const safeNotes = escapeHtml(pay.notes || 'No remarks');
                         const tr = document.createElement('tr');
                         const voidButton = window.CAN_REVERSE_FEE_PAYMENTS
                             ? `<button type="button" class="btn btn-link text-danger p-0 text-decoration-none small" data-fee-action="void-payment" data-id="${pay.id}" data-amount="${parseFloat(pay.amount)}" title="Void Payment"><i class="fas fa-undo-alt"></i></button>`
                             : '';
-                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
+                        const receiptUrl = `${window.FEE_PAYMENT_RECEIPT_URL || 'print-fee-payment-receipt'}?payment_id=${encodeURIComponent(pay.id)}`;
+                        tr.innerHTML = `<td class="py-3 ps-3 text-muted ledger-date-cell">${payDate}</td><td class="py-3 fw-bold text-dark">${safePayTitle} <span class="text-muted">#${pay.invoice_id}</span><div><a href="${receiptUrl}" target="_blank" rel="noopener" class="small fw-normal"><i class="fas fa-print me-1"></i>Receipt #${pay.id}</a></div></td><td><span class="badge bg-primary bg-opacity-10 text-primary border border-primary-subtle">${safeSource}</span><div class="small text-muted mt-1">${safeNotes}</div></td><td><span class="badge bg-light text-dark border">${safeMethod.toUpperCase()}</span></td><td class="py-3 text-end fw-bold text-success pe-3"><div class="d-flex align-items-center justify-content-end gap-3"><span>${window.INST_CURRENCY_SYMBOL} ${parseFloat(pay.amount).toLocaleString()}</span>${voidButton}</div></td>`;
                         payBody.appendChild(tr);
                     });
-                } else { payBody.innerHTML = '<tr><td colspan="4" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
+                } else { payBody.innerHTML = '<tr><td colspan="5" class="text-center py-5 text-muted small">No payment records found.</td></tr>'; }
             } else { if (typeof showToast === 'function') showToast(d.message, 'danger'); }
         })
         .catch(err => {
@@ -2338,7 +2502,7 @@ window.FinanceModule = window.FinanceModule || {};
             <div class="doc-heading">
                 <div class="doc-kicker">Official financial record</div>
                 <h1 class="doc-title">Account Statement</h1>
-                <p class="doc-subtitle">Issued ${new Date().toLocaleDateString('en-US', { dateStyle: 'long' })}</p>
+                <p class="doc-subtitle">Issued ${formatDisplayDate(new Date())}</p>
             </div>
         </div>
 
@@ -2378,7 +2542,7 @@ window.FinanceModule = window.FinanceModule || {};
 
         <div class="footer-note">
             <span>This computer-generated statement is valid without a physical signature.</span>
-            <span><strong>ScholarAIMS Finance</strong><br>Generated ${new Date().toLocaleString()}</span>
+            <span><strong>ScholarAIMS Finance</strong><br>Generated ${formatDisplayDate(new Date())}</span>
         </div>
     </div>
     <script nonce="${cspNonce}">
@@ -2589,7 +2753,6 @@ window.FinanceModule = window.FinanceModule || {};
             case 'close-promise-manager': return window.closePromiseDateManager();
             case 'assign-promise-dates': return window.assignPromiseDates(trigger);
             case 'show-create-invoice-modal': return window.showCreateInvoiceModal();
-            case 'show-admission-voucher-modal': return window.showAdmissionVoucherModal();
             case 'open-scanner-modal': return window.openScannerModal();
             case 'start-scanner-scan': return window.startScannerScan();
             case 'refresh-module': return window.searchInvoices(null, window.currentPage || 1);
@@ -2598,6 +2761,7 @@ window.FinanceModule = window.FinanceModule || {};
                 return window.openPaymentModal(JSON.parse(trigger.dataset.invoice || '{}'));
             case 'split-invoice':
                 return window.splitInvoice(Number(trigger.dataset.id), Number(trigger.dataset.total), trigger.dataset.dueDate);
+            case 'open-voucher-reissue': return window.openVoucherReissue(trigger);
             case 'open-package-reschedule': return window.openPackageReschedule(trigger);
             case 'open-future-arrangement': return window.openFutureArrangementEditor(trigger);
             case 'open-discount-modal': return window.openDiscountModal(trigger.dataset.id);
@@ -2610,6 +2774,7 @@ window.FinanceModule = window.FinanceModule || {};
             case 'delete-invoice': return window.deleteInvoice(Number(trigger.dataset.id));
             case 'page-search': return window.searchInvoices(null, Number(trigger.dataset.page || 1));
             case 'bulk-print': return window.bulkPrintSelected();
+            case 'open-bulk-voucher-reissue': return window.openBulkVoucherReissue();
             case 'bulk-mark-paid': return window.bulkMarkAsPaid();
             case 'bulk-delete': return window.deleteSelectedInvoices();
             case 'select-method': return window.selectMethod(trigger.dataset.method, trigger);
@@ -2631,9 +2796,10 @@ window.FinanceModule = window.FinanceModule || {};
             case 'submit-payment': return window.submitPayment(e);
             case 'find-invoice-by-ref': return window.findInvoiceByRef(e);
             case 'submit-bulk-gen': return window.submitBulkGen(e);
-            case 'submit-admission-voucher': return window.submitAdmissionVoucher(e);
             case 'submit-create-invoice': return window.submitCreateInvoice(e);
             case 'submit-split': return window.submitSplit(e);
+            case 'submit-voucher-reissue': return window.submitVoucherReissue(e);
+            case 'submit-bulk-voucher-reissue': return window.submitBulkVoucherReissue(e);
             case 'submit-package-reschedule': return window.submitPackageReschedule(e);
             case 'submit-future-arrangement': return window.submitFutureArrangement(e);
             case 'submit-discount': return window.submitDiscount(e);
@@ -2653,6 +2819,8 @@ window.FinanceModule = window.FinanceModule || {};
         if (el.id === 'bulkPromiseOverride') return syncPromiseOverrideSelection();
         if (el.classList.contains('invoice-export-column')) return updateInvoiceExportCount();
         if (el.classList.contains('invoice-check')) return window.updateToolbar();
+        if (el.id === 'selectAllBulkOneOff' || el.classList.contains('bulk-one-off-student-check')) return updateBulkOneOffSelectionState();
+        if (el.id === 'selectAllScheduledBilling' || el.classList.contains('scheduled-billing-check')) return updateScheduledBillingSelectionState();
         if (el.id === 'bulkBillingMode') return window.toggleBulkBilling(el);
         if (el.closest('#bulkForm')) {
             resetPackageBalancePreview();

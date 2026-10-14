@@ -8,9 +8,11 @@ ob_start();
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once('../includes/AttachmentService.php');
 require_once('../includes/StudentService.php');
+require_once('../includes/FeePaymentService.php');
 require_once('../includes/DepartmentService.php');
 require_once('../includes/ProvisionalAdmissionService.php');
 require_once('../includes/RollNumberService.php');
+require_once('../includes/StudentPermanentDeletionService.php');
 
 // Require Login
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
@@ -76,14 +78,19 @@ $students_context = $students_context === 'admission' ? 'admission' : 'academic'
 $can_manage_admissions = checkPermission('admission_lifecycle') || $is_student_admin;
 $can_manage_student_credentials = checkPermission('student_credentials') || $is_student_admin;
 $can_change_student_status = checkPermission('admission_lifecycle') || $is_student_admin;
-$can_delete_students = $is_student_admin;
+$can_delete_students = false; // Legacy direct/bulk deletion is retired; use the OTP-protected action.
+$can_permanently_delete_students = checkPermission('student_permanent_delete');
 $can_manage_student_performance = checkPermission('performance') || $is_student_admin;
 $can_export_student_id_card = isModuleEnabled('id_cards', $institution) && checkPermission('id_card_builder');
 $can_manage_lifecycle = $students_context === 'admission'
     && $can_manage_admissions;
 $can_access_admission_form = $students_context === 'admission' && $can_manage_admissions;
+$can_view_student_finance = checkPermission('finance')
+    || checkPermission('fee_invoices')
+    || in_array($user_role, ['admin', 'super_admin', 'accountant'], true);
+$can_edit_student_financial_contract = checkPermission('fee_plan_configure') || $is_student_admin;
 $can_collect_student_fees = $students_context === 'admission'
-    && (checkPermission('finance') || checkPermission('fee_invoices') || in_array($user_role, ['admin', 'super_admin', 'accountant'], true));
+    && $can_view_student_finance;
 
 if ($students_context === 'admission' && !$can_manage_admissions) {
     http_response_code(403);
@@ -96,6 +103,11 @@ if ($students_context === 'admission' && !$can_manage_admissions) {
     exit;
 }
 
+// Admission lifecycle permission is institution-wide within the tenant. A user's
+// base Staff/HOD role must not re-apply academic program scope in this context.
+$student_scope_restricted = $is_restricted_role
+    && !($students_context === 'admission' && $can_manage_admissions);
+
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 $user_tech_id = !empty($user_tech_ids) ? $user_tech_ids[0] : 0;
 
@@ -106,15 +118,18 @@ if (empty($_SESSION['csrf_token'])) {
 
 // Instantiate Service
 $studentService = new StudentService($conn, $institution_id, $active_session_id, $inst_tz);
-if ($students_context === 'admission') {
-    (new ProvisionalAdmissionService($conn, $institution_id, $active_session_id, $inst_tz))->expireStaleReservations($email, $user_id);
-}
+$permanentDeletionService = new StudentPermanentDeletionService($conn, $institution_id);
 
 // -------------------------------------------------------------
 // 1. AJAX FETCH ENDPOINTS (JSON responses)
 // -------------------------------------------------------------
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     header('Content-Type: application/json');
+    if (!isset($_POST['csrf_token']) || !hash_equals((string)$_SESSION['csrf_token'], (string)$_POST['csrf_token'])) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => 'Security token mismatch. Please reload the page.']);
+        exit;
+    }
     $fetch_action = $_POST['action_fetch'];
 
     if ($fetch_action === 'students_by_class') {
@@ -129,14 +144,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     }
 
     if ($fetch_action === 'student_fee_plans') {
+        if (!$can_view_student_finance) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Finance permission is required.']);
+            exit;
+        }
         $sid = intval($_POST['student_id'] ?? 0);
-        echo json_encode($studentService->getStudentFeePlanAssignments($sid));
+        echo json_encode($studentService->getStudentFeePlanEditorData($sid, $user_tech_ids, $student_scope_restricted));
+        exit;
+    }
+
+    if ($fetch_action === 'student_fee_ledger') {
+        if (!$can_collect_student_fees) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Finance permission is required.']);
+            exit;
+        }
+        $sid = intval($_POST['student_id'] ?? 0);
+        $access = $studentService->assertStudentAccess($sid, $user_tech_ids, $student_scope_restricted);
+        if (($access['status'] ?? '') !== 'success') {
+            http_response_code(404);
+            echo json_encode($access);
+            exit;
+        }
+        $paymentService = new FeePaymentService($conn, $institution_id, $active_session_id);
+        echo json_encode($paymentService->getStudentLedger($sid));
         exit;
     }
 
     if ($fetch_action === 'student_email_availability') {
         $sid = (int)($_POST['student_id'] ?? 0);
-        echo json_encode($studentService->checkPortalEmailAvailability((string)($_POST['email'] ?? ''), $sid));
+        $access = $studentService->assertStudentAccess($sid, $user_tech_ids, $student_scope_restricted);
+        if (($access['status'] ?? '') !== 'success') {
+            http_response_code(404);
+            echo json_encode($access);
+            exit;
+        }
+        $availability = $studentService->checkPortalEmailAvailability((string)($_POST['email'] ?? ''), $sid);
+        if (empty($availability['available'])) $availability['message'] = 'Email is unavailable.';
+        echo json_encode($availability);
         exit;
     }
 
@@ -159,6 +205,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
         echo json_encode(!empty($preview['success'])
             ? ['status' => 'success', 'roll_no' => $preview['roll_no']]
             : ['status' => 'error', 'message' => $preview['message'] ?? 'Unable to preview roll number.']);
+        exit;
+    }
+
+    if (in_array($fetch_action, ['student_delete_preview', 'student_delete_send_otp', 'student_delete_execute'], true)) {
+        if (!$can_permanently_delete_students) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Permanent student deletion permission is required.']);
+            exit;
+        }
+        $studentId = (int)($_POST['student_id'] ?? 0);
+        if ($fetch_action === 'student_delete_preview') {
+            echo json_encode($permanentDeletionService->preview($studentId));
+        } elseif ($fetch_action === 'student_delete_send_otp') {
+            echo json_encode($permanentDeletionService->sendOtp($studentId, $user_id, $email));
+        } else {
+            echo json_encode($permanentDeletionService->execute(
+                $studentId,
+                $user_id,
+                $email,
+                (string)($_POST['password'] ?? ''),
+                (string)($_POST['otp'] ?? ''),
+                (string)($_POST['typed_roll'] ?? ''),
+                (string)($_POST['reason'] ?? '')
+            ));
+        }
         exit;
     }
 
@@ -194,7 +265,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 $_FILES['student_image'] ?? [],
                 $email,
                 $user_tech_id,
-                $is_restricted_role
+                $student_scope_restricted
             );
             if (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
                 if (ob_get_length()) ob_clean();
@@ -205,14 +276,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'update_student') {
-            $res = $studentService->updateStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email, $can_access_admission_form);
+            $res = $studentService->updateStudent($_POST, $_FILES, $user_tech_ids, $student_scope_restricted, $email, $can_access_admission_form, $can_edit_student_financial_contract);
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'delete_student') {
-            $sid = (int)($_POST['student_id'] ?? 0);
-            $res = $can_delete_students
-                ? $studentService->deleteStudent($sid, $email)
-                : ['status' => 'error', 'message' => 'Administrator permission is required to delete students.'];
+            $res = ['status' => 'error', 'message' => 'Direct deletion is disabled. Use the OTP-protected Permanently Remove action.'];
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'bulk_status_update') {
@@ -244,10 +312,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'bulk_delete') {
-            $selected = $_POST['selected_students'] ?? [];
-            $res = $can_delete_students
-                ? $studentService->bulkDelete($selected, $email)
-                : ['status' => 'error', 'message' => 'Administrator permission is required to delete students.'];
+            $res = ['status' => 'error', 'message' => 'Bulk deletion is disabled. Permanently remove students individually with OTP verification.'];
             $message = $res['message'];
             $messageType = $res['status'];
         } elseif ($action === 'bulk_reset_export') {
@@ -271,8 +336,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             }
         } elseif ($action === 'import_csv') {
             if ($can_access_admission_form) {
-                $filterOpts = $studentService->getFilterOptions($user_tech_ids, $is_restricted_role);
-                $res = $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $is_restricted_role, $email, $filterOpts['technologies'], $filterOpts['departments']);
+                $filterOpts = $studentService->getFilterOptions($user_tech_ids, $student_scope_restricted);
+                $res = $studentService->importCsv($_FILES['csv_file'] ?? [], $user_tech_id, $student_scope_restricted, $email, $filterOpts['technologies'], $filterOpts['departments']);
             } else {
                 $res = ['status' => 'error', 'message' => 'Only Admissions users can import students.'];
             }
@@ -355,7 +420,7 @@ $filterData = $studentService->getStudentsPaginated([
     'context'    => $students_context,
     'page'       => $students_page,
     'limit'      => $students_limit
-], $user_tech_ids, $is_restricted_role);
+], $user_tech_ids, $student_scope_restricted);
 
 $students = $filterData['students'];
 $students_total = $filterData['total'];
@@ -392,18 +457,18 @@ $admission_queue_counts = $students_context === 'admission'
     ? $studentService->getAdmissionQueueCounts(
         $session_filter > 0 ? (int)$session_filter : null,
         $user_tech_ids,
-        $is_restricted_role,
+        $student_scope_restricted,
         $technology_filter !== '' ? (int)$technology_filter : null
     )
     : [];
 
-$filterOptions = $studentService->getFilterOptions($user_tech_ids, $is_restricted_role);
+$filterOptions = $studentService->getFilterOptions($user_tech_ids, $student_scope_restricted);
 $classes = $filterOptions['classes'];
 $sections = $filterOptions['sections'];
 $class_sections = $filterOptions['class_sections'];
 $all_technologies = $filterOptions['technologies'];
 $all_departments = $filterOptions['departments'];
-$all_fee_plans = $filterOptions['fee_plans'];
+$all_fee_plans = $can_view_student_finance ? $filterOptions['fee_plans'] : [];
 $sessions = $filterOptions['sessions'];
 $subjects = $filterOptions['subjects'];
 
@@ -412,4 +477,5 @@ $isOverLimit = false;
 // -------------------------------------------------------------
 // 4. RENDER PRESENTATION SHELL
 // -------------------------------------------------------------
+$is_restricted_role = $student_scope_restricted;
 require __DIR__ . '/views/students/students_layout.php';

@@ -66,7 +66,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="invoiceExportForm" method="POST" action="<?php echo htmlspecialchars(getAppBaseUrl() . 'preview', ENT_QUOTES, 'UTF-8'); ?>" target="scholaraims_invoice_preview" data-fee-submit="submit-invoice-export">
+            <form id="invoiceExportForm" method="POST" action="<?php echo htmlspecialchars(getAppBaseUrl() . 'preview', ENT_QUOTES, 'UTF-8'); ?>" target="_blank" data-fee-submit="submit-invoice-export">
                 <input type="hidden" name="source" value="invoices">
                 <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="q_inv" value="">
@@ -92,7 +92,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
 
                     <div class="export-record-filter mb-3">
                         <label class="export-section-title mb-2" for="invoiceExportRecordType">Records to export</label>
-                        <select class="form-select" id="invoiceExportRecordType" name="f_type">
+                        <select class="form-select" id="invoiceExportRecordType" name="export_record_type">
                             <option value="all" <?php echo ($f_type ?? 'all') === 'all' ? 'selected' : ''; ?>>Invoice rows and admission forms</option>
                             <option value="student_invoices" <?php echo ($f_type ?? 'all') === 'student_invoices' ? 'selected' : ''; ?>>Student invoice rows only</option>
                             <option value="admission_forms" <?php echo ($f_type ?? 'all') === 'admission_forms' ? 'selected' : ''; ?>>Admission form records only</option>
@@ -221,6 +221,11 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                                     <?php endforeach; ?>
                                 </div>
                         </div>
+                        <div class="payment-form-block">
+                            <label class="form-label fw-bold small text-secondary" for="paymentNotes">PAYMENT REMARKS <span class="text-muted fw-normal">(OPTIONAL)</span></label>
+                            <textarea class="form-control" id="paymentNotes" name="payment_notes" rows="2" maxlength="500" placeholder="Example: Received against deposit slip #1234"></textarea>
+                            <div class="form-text">Shown in payment history, reports, and the payment receipt.</div>
+                        </div>
                     </div>
                     <div class="payment-modal-footer">
                         <button type="submit" class="btn btn-primary w-100 rounded-pill fw-bold shadow-lg payment-submit-btn">
@@ -265,84 +270,13 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                             <option value="<?php echo htmlspecialchars($methodKey, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($methodMeta['label'], ENT_QUOTES, 'UTF-8'); ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <label class="form-label small fw-bold text-muted" for="admissionVoucherPaymentNotes">Payment Remarks <span class="fw-normal">(optional)</span></label>
+                    <textarea class="form-control mb-3" id="admissionVoucherPaymentNotes" rows="2" maxlength="500" placeholder="Example: Form fee received at counter"></textarea>
                     <button type="button" class="btn btn-success w-100 rounded-pill fw-bold" id="collectAdmissionVoucherBtn" data-fee-action="collect-admission-voucher">
                         <i class="fas fa-check-circle me-1"></i> Collect Form Fee
                     </button>
                     <div class="small text-muted text-center mt-2">This records payment on the Admission Form Voucher, not a student fee invoice.</div>
                 </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Create Admission Form Voucher Modal -->
-<div class="modal fade" id="createAdmissionVoucherModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 rounded-4 shadow-lg">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold"><i class="fas fa-file-signature me-2 text-primary"></i>Create Admission Voucher</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-            </div>
-            <div class="modal-body p-4">
-                <form id="createAdmissionVoucherForm" method="POST" data-ajax-self="true" data-fee-submit="submit-admission-voucher">
-                    <input type="hidden" name="action" value="create_admission_form_voucher">
-                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-                    <input type="hidden" name="issue_date" value="<?php echo htmlspecialchars($admission_voucher_today ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>">
-
-                    <div class="mb-3">
-                        <label class="form-label fw-bold">Candidate Name <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control rounded-pill px-4" name="candidate_name" maxlength="150" required>
-                    </div>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Father Name</label>
-                            <input type="text" class="form-control rounded-pill px-4" name="father_name" maxlength="150">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Phone</label>
-                            <input type="text" class="form-control rounded-pill px-4" name="phone" maxlength="40">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Session</label>
-                            <select class="form-select rounded-pill px-4" name="session_id">
-                                <?php foreach (($admission_voucher_options['sessions'] ?? []) as $session): ?>
-                                    <option value="<?php echo (int)$session['id']; ?>" <?php echo !empty($session['is_active']) ? 'selected' : ''; ?>>
-                                        <?php echo htmlspecialchars((string)$session['session_name'], ENT_QUOTES, 'UTF-8'); ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Technology <span class="text-danger">*</span></label>
-                            <select class="form-select rounded-pill px-4" name="technology_id" required>
-                                <option value="">Select technology/program</option>
-                                <?php foreach (($admission_voucher_options['technologies'] ?? []) as $technology): ?>
-                                    <option value="<?php echo (int)$technology['id']; ?>"><?php echo htmlspecialchars((string)$technology['name'], ENT_QUOTES, 'UTF-8'); ?></option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Amount</label>
-                            <div class="input-group">
-                                <span class="input-group-text bg-white"><?php echo htmlspecialchars(INST_CURRENCY_SYMBOL, ENT_QUOTES, 'UTF-8'); ?></span>
-                                <input type="number" step="0.01" min="1" max="100000" class="form-control" value="<?php echo htmlspecialchars(number_format((float)($admission_form_fee_default ?? 1000.00), 2, '.', ''), ENT_QUOTES, 'UTF-8'); ?>" readonly>
-                            </div>
-                            <div class="form-text small">Uses the configured admission form fee.</div>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label fw-bold">Due Date</label>
-                            <input type="date" class="form-control" name="due_date" value="<?php echo htmlspecialchars($admission_voucher_today ?? date('Y-m-d'), ENT_QUOTES, 'UTF-8'); ?>" required>
-                        </div>
-                        <div class="col-12">
-                            <label class="form-label fw-bold">Notes</label>
-                            <input type="text" class="form-control rounded-pill px-4" name="notes" maxlength="255" placeholder="Optional">
-                        </div>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary w-100 rounded-pill py-2 fw-bold mt-4">
-                        <i class="fas fa-save me-1"></i> Create Voucher
-                    </button>
-                </form>
             </div>
         </div>
     </div>
@@ -497,7 +431,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                     </div>
                     <div class="table-responsive border rounded-3">
                         <table class="table table-sm align-middle mb-0">
-                            <thead class="table-light"><tr><th>Student</th><th>Arrangement</th><th>Due date</th><th class="text-end">Existing open</th><th class="text-end">Unbilled</th><th class="text-end">New challan</th><th>Status</th></tr></thead>
+                            <thead class="table-light"><tr><th><input type="checkbox" class="form-check-input" id="selectAllScheduledBilling" aria-label="Select all scheduled challans"></th><th>Student</th><th>Arrangement</th><th>Due date</th><th class="text-end">Existing open</th><th class="text-end">Unbilled</th><th class="text-end">New challan</th><th>Status</th></tr></thead>
                             <tbody id="scheduledBillingRows"></tbody>
                         </table>
                     </div>
@@ -578,13 +512,46 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                     </div>
                     <div class="mb-3">
                         <label class="form-label">Due Date</label>
-                        <input type="date" class="form-control" name="due_date" required value="<?php echo date('Y-m-d', strtotime('+10 days')); ?>">
+                        <input type="date" class="form-control" name="due_date" required value="<?php echo htmlspecialchars($due_date_defaults['bulk_invoice_due_date'] ?? date('Y-m-d', strtotime('+10 days')), ENT_QUOTES, 'UTF-8'); ?>">
+                        <div class="form-text small"><?php echo (int)($due_period_defaults['invoice_due_days'] ?? 10); ?> days after issue, from Finance Settings &rsaquo; Due Dates &rsaquo; Invoice payments.</div>
+                    </div>
+
+                    <div class="border rounded-3 p-3 mb-3">
+                        <div class="fw-bold mb-2">Student notifications</div>
+                        <?php if (!empty($can_notify_invoices)): ?>
+                            <div class="d-flex flex-column flex-sm-row gap-3">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="notify_email" value="1" id="bulkNotifyEmail" <?php echo empty($is_email_enabled) ? 'disabled' : ''; ?>>
+                                    <label class="form-check-label" for="bulkNotifyEmail">Queue email challan</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="notify_phone" value="1" id="bulkNotifyPhone" <?php echo empty($is_sms_enabled) ? 'disabled' : ''; ?>>
+                                    <label class="form-check-label" for="bulkNotifyPhone">Queue SMS / WhatsApp notice</label>
+                                </div>
+                            </div>
+                            <div class="small text-muted mt-2">Only newly issued invoices are notified. Missing, disabled, or suppressed contacts are safely skipped and reported.</div>
+                            <?php if (empty($is_email_enabled) || empty($is_sms_enabled)): ?>
+                                <div class="small text-warning mt-1">
+                                    <?php echo empty($is_email_enabled) ? 'Finance email is disabled. ' : ''; ?>
+                                    <?php echo empty($is_sms_enabled) ? 'Fee SMS/WhatsApp notifications are disabled.' : ''; ?>
+                                </div>
+                            <?php endif; ?>
+                        <?php else: ?>
+                            <div class="small text-muted">You can issue invoices, but your role does not have permission to notify recipients.</div>
+                        <?php endif; ?>
                     </div>
 
                     <div class="row g-2 mb-4">
                         <div class="col-md-4"><div class="border rounded-3 p-3 h-100"><div class="small text-muted">Fee head</div><div class="fw-bold" id="bulkSelectedHead">Not selected</div></div></div>
-                        <div class="col-md-4"><div class="border rounded-3 p-3 h-100"><div class="small text-muted">Target students</div><div class="fw-bold fs-5" id="bulkStudentCount">0</div></div></div>
+                        <div class="col-md-4"><div class="border rounded-3 p-3 h-100"><div class="small text-muted">Selected students</div><div class="fw-bold fs-5" id="bulkStudentCount">0</div><div class="small text-muted" id="bulkEligibleCount"></div></div></div>
                         <div class="col-md-4"><div class="border rounded-3 p-3 h-100"><div class="small text-muted">Projected total</div><div class="fw-bold fs-5" id="bulkProjectedTotal"><?php echo INST_CURRENCY_SYMBOL; ?> 0.00</div></div></div>
+                    </div>
+
+                    <div id="bulkOneOffStudentPreview" class="table-responsive border rounded-3 d-none mb-3">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light"><tr><th><input type="checkbox" class="form-check-input" id="selectAllBulkOneOff" aria-label="Select all one-off fee students"></th><th>Student</th><th>Class</th><th>Program</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
+                            <tbody id="bulkOneOffStudentRows"></tbody>
+                        </table>
                     </div>
 
                     <div class="alert alert-warning py-2 small mb-0">The server will enforce the template's own class/program scope and skip duplicate invoices for the same student, title, and due date.</div>
@@ -658,7 +625,8 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                             <input type="number" step="0.01" min="0.01" name="package_fixed_amount" id="singlePackageFixedAmount" class="form-control" disabled>
                         </div>
                         <label class="form-label small fw-bold mt-3">Due Date</label>
-                        <input type="date" name="due_date" id="singlePackageDueDate" class="form-control" value="<?php echo date('Y-m-d', strtotime('+7 days')); ?>" disabled>
+                        <input type="date" name="due_date" id="singlePackageDueDate" class="form-control" value="<?php echo htmlspecialchars($due_date_defaults['one_off_invoice_due_date'] ?? date('Y-m-d', strtotime('+7 days')), ENT_QUOTES, 'UTF-8'); ?>" disabled>
+                        <div class="form-text small"><?php echo (int)($due_period_defaults['invoice_due_days'] ?? 10); ?> days after issue, from Finance Settings &rsaquo; Due Dates &rsaquo; Invoice payments.</div>
                     </div>
 
                     <div id="singleStandaloneSection">
@@ -696,7 +664,8 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                             </div>
                             <div class="col-sm-5">
                                 <label class="form-label small fw-bold">Due Date</label>
-                                <input type="date" name="due_date" class="form-control" value="<?php echo date('Y-m-d', strtotime('+7 days')); ?>">
+                                <input type="date" name="due_date" class="form-control" value="<?php echo htmlspecialchars($due_date_defaults['one_off_invoice_due_date'] ?? date('Y-m-d', strtotime('+7 days')), ENT_QUOTES, 'UTF-8'); ?>">
+                                <div class="form-text small"><?php echo (int)($due_period_defaults['invoice_due_days'] ?? 10); ?> days after issue, from Finance Settings &rsaquo; Due Dates &rsaquo; Invoice payments.</div>
                             </div>
                         </div>
                         <div class="row g-2 mb-2">
@@ -753,6 +722,70 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                     <button type="button" class="btn btn-light w-100 rounded-pill mt-2 text-muted" data-bs-dismiss="modal">Cancel</button>
                 </form>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Individual Voucher Reissue Modal -->
+<div class="modal fade" id="voucherReissueModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <div class="modal-header border-0 px-4 pt-4 pb-2">
+                <div>
+                    <h5 class="modal-title fw-bold"><i class="fas fa-calendar-plus text-primary me-2"></i>Reissue / Extend Voucher</h5>
+                    <p class="text-muted small mb-0" id="voucherReissueSummary"></p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" data-ajax-self="true" data-fee-submit="submit-voucher-reissue">
+                <div class="modal-body px-4">
+                    <input type="hidden" name="action" value="reissue_invoice_voucher">
+                    <input type="hidden" name="invoice_id" id="voucherReissueInvoiceId">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <div class="alert alert-warning small">
+                        This creates a new voucher number and print token. The old voucher becomes invalid; invoice amount and ledger stay unchanged.
+                    </div>
+                    <label class="form-label small fw-bold text-secondary" for="voucherReissueDueDate">New due date</label>
+                    <input type="date" class="form-control mb-3" id="voucherReissueDueDate" name="due_date" required>
+                    <label class="form-label small fw-bold text-secondary" for="voucherReissueReason">Reason</label>
+                    <textarea class="form-control" id="voucherReissueReason" name="reason" rows="2" minlength="5" maxlength="500" placeholder="Example: Bank declined expired voucher" required></textarea>
+                </div>
+                <div class="modal-footer border-0 px-4 pb-4 pt-0">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">Issue Replacement</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Bulk Voucher Reissue Modal -->
+<div class="modal fade" id="bulkVoucherReissueModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 rounded-4 shadow-lg">
+            <div class="modal-header border-0 px-4 pt-4 pb-2">
+                <div>
+                    <h5 class="modal-title fw-bold"><i class="fas fa-calendar-plus text-primary me-2"></i>Extend Selected Vouchers</h5>
+                    <p class="text-muted small mb-0"><span id="bulkVoucherReissueCount">0</span> selected invoices</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="POST" data-ajax-self="true" data-fee-submit="submit-bulk-voucher-reissue">
+                <div class="modal-body px-4">
+                    <input type="hidden" name="action" value="bulk_reissue_invoice_vouchers">
+                    <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+                    <div id="bulkVoucherReissueIds"></div>
+                    <div class="alert alert-warning small">Every selected invoice must be unpaid or overdue, untouched, and free of late-fee adjustments. The whole batch rolls back if one invoice is ineligible.</div>
+                    <label class="form-label small fw-bold text-secondary" for="bulkVoucherReissueDueDate">Common replacement due date</label>
+                    <input type="date" class="form-control mb-3" id="bulkVoucherReissueDueDate" name="due_date" required>
+                    <label class="form-label small fw-bold text-secondary" for="bulkVoucherReissueReason">Reason</label>
+                    <textarea class="form-control" id="bulkVoucherReissueReason" name="reason" rows="2" minlength="5" maxlength="500" placeholder="Example: Management-approved extension after bank rejection" required></textarea>
+                </div>
+                <div class="modal-footer border-0 px-4 pb-4 pt-0">
+                    <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold">Issue Replacements</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -1007,7 +1040,7 @@ $invoiceExportDefaultColumnCount = count($invoiceExportDefaultColumns);
                         <div class="table-responsive ledger-table-wrap"><table id="ledgerTable" class="table ledger-table align-middle"><thead><tr><th>Date</th><th>Invoice title</th><th class="text-end">Billed</th><th class="text-end">Discount</th><th class="text-end">Paid</th><th class="text-end">Balance</th><th class="text-center">Status</th></tr></thead><tbody id="ledgerTableBody"></tbody></table></div>
                     </div>
                     <div class="tab-pane fade" id="tab-payments" role="tabpanel" aria-labelledby="ledgerPaymentsTab" tabindex="0">
-                        <div class="table-responsive ledger-table-wrap"><table id="ledgerPaymentTable" class="table ledger-table align-middle"><thead><tr><th>Date</th><th>Invoice reference</th><th>Method</th><th class="text-end">Amount</th></tr></thead><tbody id="ledgerPaymentBody"></tbody></table></div>
+                        <div class="table-responsive ledger-table-wrap"><table id="ledgerPaymentTable" class="table ledger-table align-middle"><thead><tr><th>Date</th><th>Invoice reference</th><th>Source / Remarks</th><th>Method</th><th class="text-end">Amount</th></tr></thead><tbody id="ledgerPaymentBody"></tbody></table></div>
                     </div>
                 </div>
             </div>

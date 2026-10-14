@@ -126,7 +126,19 @@ final class AddonLicenseService {
         return preg_replace('/verify-license\\.php$/', 'verify-addon-license.php', LicenseHelper::getApiUrl()) ?: 'https://scholaraims.pro/api/verify-addon-license.php';
     }
 
-    private static function host(): string { return strtolower(trim(explode(':', $_SERVER['HTTP_HOST'] ?? 'localhost')[0])); }
+    private static function host(): string {
+        $host = trim((string)($_SERVER['HTTP_HOST'] ?? $_SERVER['SERVER_NAME'] ?? ''));
+        if ($host === '') {
+            EnvLoader::load(__DIR__ . '/../.env');
+            $appUrl = trim((string)(getenv('APP_URL') ?: ($_ENV['APP_URL'] ?? '')));
+            $host = (string)(parse_url($appUrl, PHP_URL_HOST) ?: '');
+        }
+        if ($host === '') {
+            require_once __DIR__ . '/license_helper.php';
+            $host = trim((string)(LicenseHelper::getLicenseData()['domain'] ?? ''));
+        }
+        return strtolower(trim(explode(':', $host ?: 'localhost')[0]));
+    }
     private static function appInstanceId(): string {
         EnvLoader::load(__DIR__ . '/../.env');
         require_once __DIR__ . '/license_helper.php';

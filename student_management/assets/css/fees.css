@@ -577,6 +577,12 @@
 .modal-backdrop {
     z-index: 99998 !important;
 }
+.smart-confirm-modal {
+    z-index: 100001 !important;
+}
+.smart-confirm-backdrop {
+    z-index: 100000 !important;
+}
 
 /* ==========================================================================
    11. Mobile & Responsive Overrides

@@ -1,4 +1,5 @@
 <?php
+date_default_timezone_set('Asia/Karachi');
 /**
  * Automated Lifecycle Integration Test Suite (Tests 1 to 14)
  * TARGET: `scholaraims_lifecycle_test` ONLY
@@ -23,6 +24,7 @@ require_once __DIR__ . '/../includes/AdmissionTransferService.php';
 require_once __DIR__ . '/../includes/AdmissionRefundService.php';
 require_once __DIR__ . '/../includes/AttendanceService.php';
 require_once __DIR__ . '/../includes/FeeInvoiceService.php';
+require_once __DIR__ . '/../includes/StudentCredentialService.php';
 
 echo "===============================================================================\n";
 echo "    ScholarAIMS — Admission Lifecycle Integration Test Suite (Phases 19 & 20) \n";
@@ -375,6 +377,19 @@ $roll0 = $t13['roll_no'];
 $roll1 = 'TEST13_RL1_' . substr(md5(uniqid()), 0, 4);
 $roll2 = 'TEST13_RL2_' . substr(md5(uniqid()), 0, 4);
 
+$oldUsername = 'test13_' . substr(md5(uniqid()), 0, 8);
+$passwordHash = password_hash('DEV_TEST_password', PASSWORD_DEFAULT);
+$studentName = "DEV_TEST {$roll0}";
+$accountStmt = $conn->prepare("INSERT INTO users (institution_id, name, username, password, role, is_verified) VALUES (?, ?, ?, ?, 'student', 1)");
+$accountStmt->bind_param('isss', $institutionId, $studentName, $oldUsername, $passwordHash);
+$accountStmt->execute();
+$accountUserId = (int)$accountStmt->insert_id;
+$accountStmt->close();
+$studentUsernameStmt = $conn->prepare("UPDATE students SET username = ? WHERE id = ? AND institution_id = ?");
+$studentUsernameStmt->bind_param('sii', $oldUsername, $t13['student_id'], $institutionId);
+$studentUsernameStmt->execute();
+$studentUsernameStmt->close();
+
 $c1 = $transferSvc->changeRollNumber($t13['admission_id'], $roll1, 'Registrar correction 1', 'roll correction', $userId);
 $c2 = $transferSvc->changeRollNumber($t13['admission_id'], $roll2, 'Registrar correction 2', 'roll correction', $userId);
 
@@ -387,8 +402,14 @@ $found0 = false; foreach ($search0 as $s) if ((int)$s['student_id'] === $t13['st
 $found1 = false; foreach ($search1 as $s) if ((int)$s['student_id'] === $t13['student_id']) $found1 = true;
 $found2 = false; foreach ($search2 as $s) if ((int)$s['student_id'] === $t13['student_id']) $found2 = true;
 
-$t13Pass = ($c1['success'] && $c2['success'] && $found0 && $found1 && $found2);
-recordTest("TEST 13: Historical Roll Number Searchability", $t13Pass, "Old roll 0 searchable: " . ($found0 ? 'YES' : 'NO') . ", Old roll 1 searchable: " . ($found1 ? 'YES' : 'NO') . ", Current roll 2 searchable: " . ($found2 ? 'YES' : 'NO'));
+$syncedAccount = $conn->query("SELECT s.username AS student_username, u.username AS account_username FROM students s JOIN users u ON u.id = {$accountUserId} AND u.institution_id = s.institution_id WHERE s.id = {$t13['student_id']} AND s.institution_id = {$institutionId}")->fetch_assoc();
+$usernameSynced = $syncedAccount
+    && $syncedAccount['student_username'] === ($c2['new_username'] ?? '')
+    && $syncedAccount['account_username'] === ($c2['new_username'] ?? '')
+    && ($c2['new_username'] ?? '') !== $oldUsername;
+
+$t13Pass = ($c1['success'] && $c2['success'] && $found0 && $found1 && $found2 && $usernameSynced);
+recordTest("TEST 13: Roll Searchability & Username Sync", $t13Pass, "Old rolls searchable: " . (($found0 && $found1) ? 'YES' : 'NO') . ", Current roll searchable: " . ($found2 ? 'YES' : 'NO') . ", Username synchronized: " . ($usernameSynced ? 'YES' : 'NO'));
 
 // -------------------------------------------------------------
 // TEST 14: Transaction Failure Midway / Clean Rollback

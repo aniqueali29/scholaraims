@@ -120,6 +120,8 @@ $targetPublicMethods = [
     'normalizePhone',
     'applyDiscount',
     'splitInvoice',
+    'reissueInvoiceVoucher',
+    'bulkReissueInvoiceVouchers',
     'reschedulePackageInvoices',
     'syncOverdueStatuses',
     'scanLateFees',
@@ -142,7 +144,7 @@ $declaredMethodNames = array_map(
     fn(ReflectionMethod $method): string => $method->getName(),
     array_filter($invRef->getMethods(), fn(ReflectionMethod $method): bool => $method->getDeclaringClass()->getName() === 'FeeInvoiceService')
 );
-$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'resolvePlanDiscount', 'isValidNewDueDate', 'splitMoney', 'splitMoneyByWeights', 'calculateBulkPlanAmount', 'projectAssignmentCharge', 'resolveFinalSettlementBillingMonth', 'renderAuditCsv', 'notificationWindowKey', 'recordNotificationAudit'], $targetPublicMethods);
+$expectedMethodNames = array_merge(['__construct', 'nextRollVoucherNo', 'nextConsumerNumber', 'resolvePlanDiscount', 'isValidNewDueDate', 'splitMoney', 'splitMoneyByWeights', 'calculateBulkPlanAmount', 'projectAssignmentCharge', 'resolveFinalSettlementBillingMonth', 'normalizeSelectedIds', 'renderAuditCsv', 'notificationWindowKey', 'recordNotificationAudit', 'stageInvoiceNotifications', 'dispatchStagedInvoiceEmails', 'formatInvoiceNotificationSummary'], $targetPublicMethods);
 sort($declaredMethodNames);
 sort($expectedMethodNames);
 invoice_test_assert($declaredMethodNames === $expectedMethodNames, 'FeeInvoiceService declares exactly the constructor, approved domain methods, and private helpers');
@@ -151,7 +153,7 @@ $publicInstanceMethods = array_filter(
     $invRef->getMethods(ReflectionMethod::IS_PUBLIC),
     fn(ReflectionMethod $method): bool => $method->getName() !== '__construct' && !$method->isStatic()
 );
-invoice_test_assert(count($publicInstanceMethods) === 32, 'FeeInvoiceService has exactly 32 public instance domain methods');
+invoice_test_assert(count($publicInstanceMethods) === 34, 'FeeInvoiceService has exactly 34 public instance domain methods');
 invoice_test_assert($invRef->getMethod('getStudentPortalInvoices')->isStatic(), 'getStudentPortalInvoices is the only public static domain method');
 
 // Private helper on FeeInvoiceService
@@ -183,7 +185,7 @@ echo "\n--- 2. FeeService Invariants & Signature Parity ---\n";
 
 // FeeService public method count includes the complete invoice façade.
 $feePublicMethods = $feeRef->getMethods(ReflectionMethod::IS_PUBLIC);
-invoice_test_assert(count($feePublicMethods) === 99, "FeeService has exactly 99 public methods (actual: " . count($feePublicMethods) . ")");
+invoice_test_assert(count($feePublicMethods) === 104, "FeeService has exactly 104 public methods (actual: " . count($feePublicMethods) . ")");
 
 // FeeService private method count must be exactly 3
 $feePrivateMethods = $feeRef->getMethods(ReflectionMethod::IS_PRIVATE);
@@ -195,7 +197,7 @@ invoice_test_assert($privateNames === $expectedPrivates, "FeeService retains exa
 
 // FeeService total methods include the three retained private helpers.
 $feeTotalMethods = $feeRef->getMethods();
-invoice_test_assert(count($feeTotalMethods) === 102, "FeeService has exactly 102 total methods (actual: " . count($feeTotalMethods) . ")");
+invoice_test_assert(count($feeTotalMethods) === 107, "FeeService has exactly 107 total methods (actual: " . count($feeTotalMethods) . ")");
 
 // FeeService property check
 invoice_test_assert($feeRef->hasProperty('invoiceService'), "FeeService defines property invoiceService");
@@ -726,13 +728,33 @@ try {
     $stmt->close();
     $synced = $feeServiceA->syncOverdueStatuses();
     invoice_test_assert($synced >= 1, 'syncOverdueStatuses classifies expired untouched invoices');
-    $stmt = $conn->prepare('SELECT status, total_amount, paid_amount FROM fee_invoices WHERE id = ? AND institution_id = ?');
+    $stmt = $conn->prepare('SELECT status, total_amount, paid_amount, due_date, consumer_number, token FROM fee_invoices WHERE id = ? AND institution_id = ?');
     $stmt->bind_param('ii', $standaloneId, $tenantA);
     $stmt->execute();
     $syncedInvoice = $stmt->get_result()->fetch_assoc();
     $stmt->close();
     invoice_test_assert(($syncedInvoice['status'] ?? '') === 'overdue', 'expired untouched invoice persists as overdue');
     invoice_test_assert(abs((float)$syncedInvoice['total_amount'] - 375.00) < 0.01 && abs((float)$syncedInvoice['paid_amount']) < 0.01, 'overdue synchronization does not change invoice money');
+
+    $replacementDueDate = date('Y-m-d', strtotime('+25 days'));
+    $reissueResult = $feeServiceA->reissueInvoiceVoucher($standaloneId, $replacementDueDate, 'DEV_TEST bank declined expired voucher', $adminUserId, $adminEmail);
+    invoice_test_assert(($reissueResult['status'] ?? '') === 'success', 'reissueInvoiceVoucher creates a replacement through FeeService');
+    $stmt = $conn->prepare('SELECT status, total_amount, paid_amount, due_date, consumer_number, token FROM fee_invoices WHERE id = ? AND institution_id = ?');
+    $stmt->bind_param('ii', $standaloneId, $tenantA);
+    $stmt->execute();
+    $reissuedInvoice = $stmt->get_result()->fetch_assoc();
+    $stmt->close();
+    invoice_test_assert(($reissuedInvoice['status'] ?? '') === 'unpaid' && ($reissuedInvoice['due_date'] ?? '') === $replacementDueDate, 'replacement voucher activates the later due date');
+    invoice_test_assert(abs((float)$reissuedInvoice['total_amount'] - 375.00) < 0.01 && abs((float)$reissuedInvoice['paid_amount']) < 0.01, 'voucher reissue preserves invoice money');
+    invoice_test_assert(($reissuedInvoice['consumer_number'] ?? '') !== ($syncedInvoice['consumer_number'] ?? '') && ($reissuedInvoice['token'] ?? '') !== ($syncedInvoice['token'] ?? ''), 'voucher reissue rotates the bank reference and print token');
+    $oldVoucherLookup = $invoiceServiceA->findInvoiceByRef((string)$syncedInvoice['consumer_number']);
+    invoice_test_assert(($oldVoucherLookup['status'] ?? '') === 'error' && ($oldVoucherLookup['replacement_consumer_number'] ?? '') === ($reissuedInvoice['consumer_number'] ?? ''), 'superseded voucher reference points staff to the replacement');
+    $oldTokenCount = (int)($conn->query("SELECT COUNT(*) AS c FROM fee_invoices WHERE token = '" . $conn->real_escape_string((string)$syncedInvoice['token']) . "'")->fetch_assoc()['c'] ?? 0);
+    invoice_test_assert($oldTokenCount === 0, 'superseded print token is no longer active');
+    $historyCount = (int)($conn->query("SELECT COUNT(*) AS c FROM fee_voucher_reissues WHERE invoice_id = {$standaloneId} AND institution_id = {$tenantA}")->fetch_assoc()['c'] ?? 0);
+    invoice_test_assert($historyCount === 1, 'voucher reissue preserves one immutable history row');
+    $tenantReissue = $invoiceServiceB->reissueInvoiceVoucher($standaloneId, date('Y-m-d', strtotime('+30 days')), 'DEV_TEST cross tenant reissue', $adminUserId, $adminEmail);
+    invoice_test_assert(($tenantReissue['status'] ?? '') === 'error', 'voucher reissue fails closed across tenants');
 
     $statusSyncRes = $invoiceServiceA->createInvoice($studentA1, 'DEV_TEST Status Reconciliation', 500.00, $standaloneDueDate, null, $adminUserId, $adminEmail, $instData, null, false);
     invoice_test_assert(($statusSyncRes['status'] ?? '') === 'success', 'status-reconciliation fixture is created');
@@ -791,6 +813,16 @@ try {
         && !str_contains($invoiceServiceSource, "OR MAX(contract_status.contract_next_due) < CURDATE() THEN 'overdue'")
         && !str_contains($invoiceServiceSource, '$hasOverdue = $hasOverdue || ($nextDue !== null'),
         'Unbilled contract schedule dates do not masquerade as issued overdue invoices');
+    $invoiceModalSource = file_get_contents(__DIR__ . '/../student_management/views/fees/invoices_modals.php');
+    $previewControllerSource = file_get_contents(__DIR__ . '/../student_management/preview.php');
+    invoice_test_assert($invoiceModalSource !== false
+        && str_contains($invoiceModalSource, 'id="invoiceExportForm"')
+        && str_contains($invoiceModalSource, 'target="_blank"')
+        && str_contains($invoiceModalSource, 'name="export_record_type"')
+        && !str_contains($invoiceModalSource, 'id="invoiceExportRecordType" name="f_type"')
+        && $previewControllerSource !== false
+        && str_contains($previewControllerSource, "\$params['f_type'] = (string)\$params['export_record_type'];"),
+        'Invoice export controls are namespaced and cannot mutate the main invoice-list URL or record filter');
 
     $cancelledHistoryRes = $invoiceServiceA->createInvoice($partialStudentId, 'DEV_TEST Cancelled History', 100.00, $dueDate, null, $adminUserId, $adminEmail, $instData, null, false);
     invoice_test_assert(($cancelledHistoryRes['status'] ?? '') === 'success', 'Cancelled-history fixture is created');
@@ -821,17 +853,21 @@ try {
     $contractStudentId = (int)$stmt->insert_id;
     $studentIds[] = $contractStudentId;
     $stmt->close();
+    $currentContractPlanId = 0;
+    $currentContractAssignmentId = 0;
     foreach ([[$sessionA, 'Current Contract', 1000.00], [$otherSessionId, 'Other Contract', 9000.00]] as [$contractSession, $contractPlanName, $contractNet]) {
         $fullPlanName = "{$prefix}{$contractPlanName}";
         $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, plan_type, total_amount, is_active) VALUES (?, ?, ?, 'tuition', ?, 1)");
         $stmt->bind_param('iisd', $tenantA, $contractSession, $fullPlanName, $contractNet);
         $stmt->execute();
         $contractPlanId = (int)$stmt->insert_id;
+        if ($contractSession === $sessionA) $currentContractPlanId = $contractPlanId;
         $planIds[] = $contractPlanId;
         $stmt->close();
         $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, student_id, fee_plan_id, billing_mode, status, contract_gross_amount, contract_discount_amount, contract_net_amount) VALUES (?, ?, ?, ?, 'annual', 'active', ?, 0.00, ?)");
         $stmt->bind_param('iiiidd', $tenantA, $contractSession, $contractStudentId, $contractPlanId, $contractNet, $contractNet);
         $stmt->execute();
+        if ($contractSession === $sessionA) $currentContractAssignmentId = (int)$stmt->insert_id;
         $stmt->close();
     }
     $contractToken = bin2hex(random_bytes(16));
@@ -841,10 +877,29 @@ try {
     $contractInvoiceId = (int)$stmt->insert_id;
     $invoiceIds[] = $contractInvoiceId;
     $stmt->close();
+    $paidContractToken = bin2hex(random_bytes(16));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, title, due_date, total_amount, paid_amount, status, token) VALUES (?, ?, ?, ?, 'Legacy Package Payment', ?, 250.00, 250.00, 'paid', ?)");
+    $stmt->bind_param('iiiiss', $tenantA, $sessionA, $contractStudentId, $currentContractPlanId, $dueDate, $paidContractToken);
+    $stmt->execute();
+    $paidContractInvoiceId = (int)$stmt->insert_id;
+    $invoiceIds[] = $paidContractInvoiceId;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO fee_invoice_items (institution_id, invoice_id, fee_assignment_id, fee_head_code, fee_head_title, category_type, amount, paid_amount, sort_order) VALUES (?, ?, ?, 'TUITION-LEGACY', 'Legacy package allocation', 'tuition_academic', 250.00, 250.00, 1)");
+    $stmt->bind_param('iii', $tenantA, $paidContractInvoiceId, $currentContractAssignmentId);
+    $stmt->execute();
+    $stmt->close();
     $sessionOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'all', 'f_sess' => $sessionA], 1, 10);
     $sessionGroup = $sessionOverview['invoices'][0] ?? [];
-    invoice_test_assert(abs((float)($sessionGroup['ledger_sections']['package']['total_amount'] ?? 0)) < 0.01, 'Parent package total contains only returned package invoice children');
-    invoice_test_assert(abs((float)($sessionGroup['total_amount'] ?? 0) - 100.00) < 0.01, 'Parent total exactly aggregates its returned invoice children');
+    invoice_test_assert(abs((float)($sessionGroup['ledger_sections']['package']['total_amount'] ?? 0) - 1000.00) < 0.01
+        && abs((float)($sessionGroup['ledger_sections']['package']['gross_amount'] ?? 0) - 1000.00) < 0.01
+        && abs((float)($sessionGroup['ledger_sections']['package']['paid_amount'] ?? 0) - 250.00) < 0.01
+        && abs((float)($sessionGroup['ledger_sections']['package']['balance'] ?? 0) - 750.00) < 0.01,
+        'Expandable package header displays contract gross, paid allocation, and remaining balance');
+    invoice_test_assert(abs((float)($sessionGroup['total_amount'] ?? 0) - 1100.00) < 0.01, 'Parent total includes the active package contract and returned standalone charges');
+    invoice_test_assert(abs((float)($sessionGroup['paid_amount'] ?? 0) - 250.00) < 0.01
+        && abs((float)($sessionGroup['balance_amount'] ?? 0) - 850.00) < 0.01
+        && ($sessionGroup['status'] ?? '') === 'partial',
+        'A paid first challan remains partial while the active package contract has an unbilled balance');
     invoice_test_assert(abs((float)($sessionGroup['account_contract_summary']['total_amount'] ?? 0) - 1000.00) < 0.01, 'Selected-session contract summary is exposed separately from filtered invoice totals');
 
     $cancelledExactGroup = $cancelledHistoryOverview['invoices'][0] ?? [];
@@ -872,7 +927,11 @@ try {
     $legacyPackageChild = current(array_filter($studentA1Group['invoice_children'] ?? [], fn(array $row): bool => (int)($row['id'] ?? 0) === (int)($legacyPackageRes['invoice_id'] ?? 0)));
     invoice_test_assert(($legacyPackageChild['ledger_section'] ?? '') === 'package', 'Historical package titles remain in the package ledger even without fee_plan_id');
     $sectionTotal = (float)$studentA1Group['ledger_sections']['package']['total_amount'] + (float)$studentA1Group['ledger_sections']['standalone']['total_amount'];
-    invoice_test_assert(abs($sectionTotal - (float)$studentA1Group['total_amount']) < 0.01, 'Package and standalone section totals reconcile exactly to the student total');
+    $studentA1Contract = $studentA1Group['account_contract_summary'] ?? null;
+    $expectedStudentA1Total = $studentA1Contract
+        ? (float)$studentA1Contract['total_amount'] + (float)$studentA1Group['ledger_sections']['standalone']['total_amount']
+        : $sectionTotal;
+    invoice_test_assert(abs($expectedStudentA1Total - (float)$studentA1Group['total_amount']) < 0.01, 'Parent total reconciles the active package contract with standalone charges');
 
     $overviewFaçade = $feeServiceA->getInvoicesOverview(['f_status' => 'all'], 1, 10);
     invoice_test_assert(count($overviewFaçade['invoices']) === count($overview['invoices']), "FeeService façade getInvoicesOverview parity");
@@ -940,7 +999,10 @@ try {
     invoice_test_assert(($bulkCsv['status'] ?? '') === 'success' && str_contains((string)($bulkCsv['content'] ?? ''), $rollA3), 'One-off preview CSV contains the reviewed student and roll number');
     $staleBulk = $invoiceServiceA->bulkGenerateInvoices('fixed', null, $bulkStructureId, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], $dueDate, $adminUserId, $adminEmail, $instData, null, str_repeat('0', 64));
     invoice_test_assert(($staleBulk['status'] ?? '') === 'error', 'One-off issuance rejects a stale preview fingerprint');
-    $bulkRes = $invoiceServiceA->bulkGenerateInvoices('fixed', null, $bulkStructureId, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], $dueDate, $adminUserId, $adminEmail, $instData, null, (string)($bulkPreview['preview_key'] ?? ''));
+    $emptyBulkSelection = $invoiceServiceA->bulkGenerateInvoices('fixed', null, $bulkStructureId, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], $dueDate, $adminUserId, $adminEmail, $instData, null, (string)($bulkPreview['preview_key'] ?? ''), false, false, []);
+    invoice_test_assert(($emptyBulkSelection['status'] ?? '') === 'error', 'One-off issuance requires at least one explicitly selected student');
+    $selectedBulkStudentId = (int)($bulkPreview['rows'][0]['student_id'] ?? 0);
+    $bulkRes = $invoiceServiceA->bulkGenerateInvoices('fixed', null, $bulkStructureId, 0.0, 'Bulk Year', $deptIds[1], $techIds[1], $dueDate, $adminUserId, $adminEmail, $instData, null, (string)($bulkPreview['preview_key'] ?? ''), false, false, [$selectedBulkStudentId]);
     invoice_test_assert(($bulkRes['status'] ?? '') === 'success' && (int)($bulkRes['count'] ?? 0) === 1, 'bulkGenerateInvoices creates exactly one scoped standalone charge: ' . (string)($bulkRes['message'] ?? 'no message'));
     $postIssueBulkCount = $invoiceServiceA->getBulkStudentCount('Bulk Year', $deptIds[1], $techIds[1], $bulkStructureId, $dueDate);
     invoice_test_assert($postIssueBulkCount === 0, 'One-off bulk preview count excludes duplicate student/title/due-date invoices');
@@ -1010,18 +1072,55 @@ try {
     $foreignTokenBatch = $invoiceServiceA->bulkGetTokens([$inv1Id, $foreignInvoiceId]);
     invoice_test_assert(($foreignTokenBatch['status'] ?? '') === 'error' && empty($foreignTokenBatch['tokens']), 'bulkGetTokens rejects the entire batch when one invoice belongs to another tenant');
 
+    $bulkReissueOne = $invoiceServiceA->createInvoice($studentA1, 'DEV_TEST Bulk Reissue One', 700.00, date('Y-m-d', strtotime('+8 days')), null, $adminUserId, $adminEmail, $instData);
+    $bulkReissueTwo = $invoiceServiceA->createInvoice($studentA1, 'DEV_TEST Bulk Reissue Two', 800.00, date('Y-m-d', strtotime('+9 days')), null, $adminUserId, $adminEmail, $instData);
+    $bulkReissueIds = [(int)($bulkReissueOne['invoice_id'] ?? 0), (int)($bulkReissueTwo['invoice_id'] ?? 0)];
+    $invoiceIds = array_merge($invoiceIds, $bulkReissueIds);
+    invoice_test_assert(min($bulkReissueIds) > 0, 'Created two invoices for atomic bulk voucher reissue');
+    $beforeBulkReissue = [];
+    foreach ($bulkReissueIds as $bulkReissueId) {
+        $beforeBulkReissue[$bulkReissueId] = $conn->query("SELECT consumer_number, token, due_date, total_amount, paid_amount FROM fee_invoices WHERE id = {$bulkReissueId}")->fetch_assoc();
+    }
+    $rejectedMixedReissue = $feeServiceA->bulkReissueInvoiceVouchers([$bulkReissueIds[0], $foreignInvoiceId], date('Y-m-d', strtotime('+30 days')), 'DEV_TEST mixed tenant batch', $adminUserId, $adminEmail);
+    $unchangedAfterReject = $conn->query("SELECT consumer_number FROM fee_invoices WHERE id = {$bulkReissueIds[0]}")->fetch_assoc();
+    invoice_test_assert(($rejectedMixedReissue['status'] ?? '') === 'error' && ($unchangedAfterReject['consumer_number'] ?? '') === ($beforeBulkReissue[$bulkReissueIds[0]]['consumer_number'] ?? ''), 'Bulk voucher reissue rejects a cross-tenant batch with zero mutation');
+    $bulkReplacementDate = date('Y-m-d', strtotime('+30 days'));
+    $bulkReissueResult = $feeServiceA->bulkReissueInvoiceVouchers($bulkReissueIds, $bulkReplacementDate, 'DEV_TEST approved batch extension', $adminUserId, $adminEmail);
+    invoice_test_assert(($bulkReissueResult['status'] ?? '') === 'success' && (int)($bulkReissueResult['count'] ?? 0) === 2 && count($bulkReissueResult['tokens'] ?? []) === 2, 'Bulk voucher reissue atomically creates both replacements');
+    $bulkReissueValid = true;
+    foreach ($bulkReissueIds as $bulkReissueId) {
+        $after = $conn->query("SELECT consumer_number, token, due_date, total_amount, paid_amount FROM fee_invoices WHERE id = {$bulkReissueId}")->fetch_assoc();
+        $before = $beforeBulkReissue[$bulkReissueId];
+        $bulkReissueValid = $bulkReissueValid
+            && ($after['consumer_number'] ?? '') !== ($before['consumer_number'] ?? '')
+            && ($after['token'] ?? '') !== ($before['token'] ?? '')
+            && ($after['due_date'] ?? '') === $bulkReplacementDate
+            && (float)$after['total_amount'] === (float)$before['total_amount']
+            && (float)$after['paid_amount'] === (float)$before['paid_amount'];
+    }
+    invoice_test_assert($bulkReissueValid, 'Bulk voucher reissue rotates identities while preserving every invoice balance');
+    $bulkHistoryCount = (int)($conn->query("SELECT COUNT(*) AS c FROM fee_voucher_reissues WHERE invoice_id IN (" . implode(',', $bulkReissueIds) . ")")->fetch_assoc()['c'] ?? 0);
+    invoice_test_assert($bulkHistoryCount === 2, 'Bulk voucher reissue preserves one history row per selected invoice');
+
     $oversizedBatch = range(1, 201);
     $oversizedStateBefore = (int)$conn->query("SELECT COUNT(*) AS total FROM fee_invoices WHERE institution_id = {$tenantA}")->fetch_assoc()['total'];
     $oversizedDelete = $invoiceServiceA->bulkDeleteInvoices($oversizedBatch, $adminUserId, $adminEmail);
     $oversizedPaid = $invoiceServiceA->bulkMarkPaid($oversizedBatch, $adminUserId, $adminEmail, $instData);
     $oversizedTokens = $invoiceServiceA->bulkGetTokens($oversizedBatch);
+    $oversizedReissue = $invoiceServiceA->bulkReissueInvoiceVouchers($oversizedBatch, date('Y-m-d', strtotime('+40 days')), 'DEV_TEST oversized batch', $adminUserId, $adminEmail);
     $oversizedStateAfter = (int)$conn->query("SELECT COUNT(*) AS total FROM fee_invoices WHERE institution_id = {$tenantA}")->fetch_assoc()['total'];
     invoice_test_assert(($oversizedDelete['status'] ?? '') === 'error' && str_contains((string)($oversizedDelete['message'] ?? ''), '200'), 'bulkDeleteInvoices rejects maximum-plus-one before SQL mutation');
     invoice_test_assert(($oversizedPaid['status'] ?? '') === 'error' && str_contains((string)($oversizedPaid['message'] ?? ''), '200'), 'bulkMarkPaid rejects maximum-plus-one before SQL mutation');
     invoice_test_assert(($oversizedTokens['status'] ?? '') === 'error' && str_contains((string)($oversizedTokens['message'] ?? ''), '200'), 'bulkGetTokens rejects maximum-plus-one before placeholder allocation');
+    invoice_test_assert(($oversizedReissue['status'] ?? '') === 'error' && str_contains((string)($oversizedReissue['message'] ?? ''), '200'), 'bulkReissueInvoiceVouchers rejects maximum-plus-one before SQL mutation');
     invoice_test_assert($oversizedStateAfter === $oversizedStateBefore, 'Oversized bulk requests cause zero invoice mutation');
     $invoiceUiSource = file_get_contents(__DIR__ . '/../student_management/assets/js/fee_invoices.js');
     invoice_test_assert($invoiceUiSource !== false && str_contains($invoiceUiSource, 'MAX_BULK_INVOICE_ACTIONS = 200'), 'Invoice UI mirrors the documented 200-record bulk action ceiling');
+    $searchEnhancerSource = file_get_contents(__DIR__ . '/../student_management/assets/js/search-box-enhancer.js');
+    invoice_test_assert($searchEnhancerSource !== false
+        && str_contains($searchEnhancerSource, "typeof window.searchInvoices === 'function'")
+        && str_contains($searchEnhancerSource, 'window.searchInvoices(null, 1);'),
+        'Invoice search clear resets the server-side filter and URL on page one');
 
     invoice_test_assert(($invoiceServiceB->resendInvoiceEmail($inv1Id, $instData, $adminUserId, $adminEmail)['status'] ?? '') === 'error', 'resendInvoiceEmail fails closed across tenants');
     invoice_test_assert(($invoiceServiceB->resendInvoiceSMS($inv1Id, $instData, null, $adminUserId, $adminEmail)['status'] ?? '') === 'error', 'resendInvoiceSMS fails closed across tenants');
@@ -1498,6 +1597,7 @@ PHP;
     // Delete invoices and invoice items
     if (!empty($invoiceIds)) {
         $inList = implode(',', array_map('intval', $invoiceIds));
+        $conn->query("DELETE FROM fee_voucher_reissues WHERE invoice_id IN ($inList)");
         $conn->query("DELETE FROM fee_invoice_items WHERE invoice_id IN ($inList)");
         $conn->query("DELETE FROM fee_payments WHERE invoice_id IN ($inList)");
         $conn->query("DELETE FROM fee_invoices WHERE id IN ($inList)");
@@ -1506,6 +1606,9 @@ PHP;
     // Remove any generated child invoices that were not added to $invoiceIds.
     if (!empty($institutionIds)) {
         $instList = implode(',', array_map('intval', $institutionIds));
+        $conn->query("DELETE FROM admission_form_voucher_reissues WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM admission_form_vouchers WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM fee_voucher_reissues WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM fee_invoice_items WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM fee_payments WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM fee_invoices WHERE institution_id IN ($instList)");
@@ -1533,13 +1636,17 @@ PHP;
         $conn->query("DELETE FROM academic_class_sections WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM academic_classes WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM fee_challan_sequences WHERE institution_id IN ($instList)");
+        $conn->query("DELETE FROM audit_events WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM admin_audit_logs WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM global_attendance_settings WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM users WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM technologies WHERE dept_id IN (SELECT id FROM departments WHERE institution_id IN ($instList))");
         $conn->query("DELETE FROM departments WHERE institution_id IN ($instList)");
+        $conn->query("UPDATE institutions SET active_session_id = NULL WHERE id IN ($instList)");
         $conn->query("DELETE FROM academic_sessions WHERE institution_id IN ($instList)");
         $conn->query("DELETE FROM institutions WHERE id IN ($instList)");
+        $remainingFixtures = (int)($conn->query("SELECT COUNT(*) AS c FROM institutions WHERE id IN ($instList)")->fetch_assoc()['c'] ?? -1);
+        invoice_test_assert($remainingFixtures === 0, 'Fixture institutions are fully removed');
     }
 
     echo "  Cleaned up all test fixtures for prefix: {$prefix}\n";

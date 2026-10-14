@@ -17,7 +17,7 @@ class MailQueue
         'user_password_reset', 'staff_password_change', 'staff_password_token',
         'email_verification', 'secure_auth_verification', 'secure_staff_setup',
         'secure_staff_reset', 'secure_admission_approval', 'secure_admission_confirmation',
-        'announcement',
+        'announcement', 'fee_exemption_approval', 'fee_exemption_decision',
     ];
 
     public static function supportsBusinessType(string $businessType): bool
@@ -744,6 +744,38 @@ class MailQueue
             $stmt->close();
             return $valid ? ['valid' => true] : ['valid' => false, 'reason' => 'Announcement was removed before email delivery.'];
         }
+        if ($businessType === 'fee_exemption_approval' && ctype_digit($businessId) && $ownerType === 'user') {
+            $exemptionId = (int)$businessId;
+            $stmt = $conn->prepare("SELECT 1
+                FROM fee_exemptions fe
+                INNER JOIN fee_exemption_assignees fea
+                    ON fea.exemption_id = fe.id AND fea.institution_id = fe.institution_id
+                WHERE fe.id = ? AND fe.institution_id = ? AND fe.status = 'pending'
+                  AND fea.approver_user_id = ? AND fea.assignment_status = 'pending'
+                LIMIT 1");
+            if (!$stmt) return ['valid' => false, 'reason' => 'Concession approval state could not be verified.'];
+            $stmt->bind_param('iii', $exemptionId, $institutionId, $ownerId);
+            $stmt->execute();
+            $valid = $stmt->get_result()->num_rows === 1;
+            $stmt->close();
+            return $valid ? ['valid' => true] : ['valid' => false, 'reason' => 'Concession approval assignment changed before delivery.'];
+        }
+        if ($businessType === 'fee_exemption_decision'
+            && preg_match('/^(\d+):(approved|rejected)$/', $businessId, $matches)
+            && $ownerType === 'student') {
+            $exemptionId = (int)$matches[1];
+            $decision = $matches[2];
+            $stmt = $conn->prepare(
+                "SELECT 1 FROM fee_exemptions
+                 WHERE id = ? AND institution_id = ? AND student_id = ? AND status = ? LIMIT 1"
+            );
+            if (!$stmt) return ['valid' => false, 'reason' => 'Concession decision could not be verified.'];
+            $stmt->bind_param('iiis', $exemptionId, $institutionId, $ownerId, $decision);
+            $stmt->execute();
+            $valid = $stmt->get_result()->num_rows === 1;
+            $stmt->close();
+            return $valid ? ['valid' => true] : ['valid' => false, 'reason' => 'Concession decision changed before delivery.'];
+        }
         if (in_array($businessType, ['fee_invoice', 'fee_invoice_bundle', 'payment_confirmation'], true)) {
             $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', $businessId)), static fn(int $id): bool => $id > 0)));
             if (!$ids) return ['valid' => false, 'reason' => 'Invoice reference is missing or invalid.'];
@@ -936,6 +968,7 @@ class MailQueue
             'snapshot', 'admission_form_voucher', 'student_admission',
             'user_password_reset', 'staff_password_change', 'staff_password_token',
             'email_verification', 'registration_submission',
+            'fee_exemption_approval', 'fee_exemption_decision',
         ], true);
     }
 

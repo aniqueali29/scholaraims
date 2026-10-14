@@ -8,6 +8,16 @@
     margin: 0 auto;
 }
 
+.finance-tabbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.finance-tabbar .nav-item {
+    flex: 1 0 auto;
+}
+
 .finance-settings-card {
     background: #ffffff;
     border: 1px solid #f1f5f9;

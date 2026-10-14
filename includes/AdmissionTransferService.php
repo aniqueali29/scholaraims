@@ -11,6 +11,7 @@ require_once __DIR__ . '/FeeCatalogService.php';
 require_once __DIR__ . '/url_helpers.php';
 require_once __DIR__ . '/AcademicClassService.php';
 require_once __DIR__ . '/ProgramCapacityService.php';
+require_once __DIR__ . '/StudentCredentialService.php';
 
 class AdmissionTransferService {
     private mysqli $conn;
@@ -821,7 +822,8 @@ class AdmissionTransferService {
                     $feeToCharge,
                     $userId,
                     $userEmail,
-                    true
+                    true,
+                    !empty($data['due_date']) ? (string)$data['due_date'] : null
                 );
                 if (($invRes['status'] ?? '') !== 'success') {
                     throw new Exception("Failed to create transfer fee voucher: " . ($invRes['message'] ?? 'Unknown error'));
@@ -1041,7 +1043,8 @@ class AdmissionTransferService {
                     $feeToCharge,
                     $userId,
                     $userEmail,
-                    true
+                    true,
+                    !empty($data['due_date']) ? (string)$data['due_date'] : null
                 );
                 if (($invRes['status'] ?? '') !== 'success') {
                     throw new Exception("Failed to create transfer fee voucher: " . ($invRes['message'] ?? 'Unknown error'));
@@ -1392,6 +1395,56 @@ class AdmissionTransferService {
 
         $this->conn->begin_transaction();
         try {
+            $studentStmt = $this->conn->prepare("
+                SELECT s.name, s.username, s.roll_no, s.session_id, s.technology_id, s.class_name, s.section,
+                       u.id AS account_user_id, u.username AS account_username
+                FROM students s
+                LEFT JOIN users u
+                  ON u.institution_id = s.institution_id
+                 AND u.role = 'student'
+                 AND (u.username = s.username OR ((s.username IS NULL OR s.username = '') AND u.username = s.roll_no))
+                WHERE s.id = ? AND s.institution_id = ?
+                LIMIT 1
+                FOR UPDATE
+            ");
+            if (!$studentStmt) {
+                throw new Exception('Failed to prepare the student account lookup.');
+            }
+            $studentStmt->bind_param('ii', $studentId, $this->institutionId);
+            $studentStmt->execute();
+            $student = $studentStmt->get_result()->fetch_assoc();
+            $studentStmt->close();
+            if (!$student) {
+                throw new Exception('Student record not found for the roll-number change.');
+            }
+
+            $oldUsername = trim((string)($student['account_username'] ?? $student['username'] ?? ''));
+            $newUsername = $oldUsername;
+            $accountUserId = (int)($student['account_user_id'] ?? 0);
+            if ($accountUserId > 0) {
+                $credentialService = new StudentCredentialService($this->conn, $this->institutionId);
+                $newUsername = $credentialService->generateUsername($newRoll, (string)$student['name'], null, [
+                    'exclude_user_id' => $accountUserId,
+                    'session_id' => (int)$adm['academic_session_id'],
+                    'technology_id' => (int)($adm['technology_id'] ?? $student['technology_id'] ?? 0),
+                    'class_name' => (string)($adm['class_name'] ?? $student['class_name'] ?? ''),
+                    'section' => (string)($adm['section'] ?? $student['section'] ?? ''),
+                ]);
+                if ($newUsername !== $oldUsername) {
+                    $updUser = $this->conn->prepare("UPDATE users SET username = ? WHERE id = ? AND institution_id = ? AND role = 'student'");
+                    if (!$updUser) {
+                        throw new Exception('Failed to prepare the student username update.');
+                    }
+                    $updUser->bind_param('sii', $newUsername, $accountUserId, $this->institutionId);
+                    if (!$updUser->execute() || $updUser->affected_rows !== 1) {
+                        $error = $updUser->error;
+                        $updUser->close();
+                        throw new Exception('Failed to update the student username' . ($error !== '' ? ': ' . $error : '.'));
+                    }
+                    $updUser->close();
+                }
+            }
+
             // Update admission
             $updAdm = $this->conn->prepare("UPDATE student_admissions SET roll_number = ?, updated_by_user_id = ? WHERE id = ? AND institution_id = ?");
             $updAdm->bind_param("siii", $newRoll, $userId, $admissionId, $this->institutionId);
@@ -1401,8 +1454,8 @@ class AdmissionTransferService {
             $updAdm->close();
 
             // Update student
-            $updStu = $this->conn->prepare("UPDATE students SET roll_no = ? WHERE id = ? AND institution_id = ?");
-            $updStu->bind_param("sii", $newRoll, $studentId, $this->institutionId);
+            $updStu = $this->conn->prepare("UPDATE students SET roll_no = ?, username = ? WHERE id = ? AND institution_id = ?");
+            $updStu->bind_param("ssii", $newRoll, $newUsername, $studentId, $this->institutionId);
             if (!$updStu->execute()) {
                 throw new Exception("Failed to update student roll number: " . $updStu->error);
             }
@@ -1462,7 +1515,10 @@ class AdmissionTransferService {
                 'severity' => 'notice',
                 'summary' => 'Admission roll number changed.',
                 'details' => "Changed the roll number for admission {$admissionId}.",
-                'changes' => ['roll_number' => ['before' => $oldRoll, 'after' => $newRoll]],
+                'changes' => [
+                    'roll_number' => ['before' => $oldRoll, 'after' => $newRoll],
+                    'username' => ['before' => $oldUsername, 'after' => $newUsername],
+                ],
                 'metadata' => ['student_id' => $studentId, 'change_type' => $changeType, 'reason' => $reason],
                 'idempotency_key' => "admission-roll-history:{$rollHistoryId}",
             ]);
@@ -1474,7 +1530,11 @@ class AdmissionTransferService {
                 'student_id' => $studentId,
                 'old_roll' => $oldRoll,
                 'new_roll' => $newRoll,
-                'message' => 'Roll number updated and archived in roll history.'
+                'old_username' => $oldUsername,
+                'new_username' => $newUsername,
+                'message' => $accountUserId > 0
+                    ? 'Roll number and student username updated and archived in roll history.'
+                    : 'Roll number updated and archived in roll history.'
             ];
         } catch (Exception $e) {
             $this->conn->rollback();

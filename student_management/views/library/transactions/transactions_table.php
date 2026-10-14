@@ -67,11 +67,11 @@
                                 </span>
                             </td>
                             <td>
-                                <span class="small fw-semibold text-muted text-nowrap"><?= !empty($t['issue_date']) ? date('M d, Y', strtotime($t['issue_date'])) : '—' ?></span>
+                                <span class="small fw-semibold text-muted text-nowrap"><?= htmlspecialchars(formatDisplayDate($t['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                             </td>
                             <td>
                                 <span class="small fw-bold text-nowrap <?= $isOverdue ? 'text-danger' : 'text-dark' ?>">
-                                    <?= !empty($t['due_date']) ? date('M d, Y', strtotime($t['due_date'])) : '—' ?>
+                                    <?= htmlspecialchars(formatDisplayDate($t['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?>
                                 </span>
                             </td>
                             <td>

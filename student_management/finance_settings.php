@@ -117,6 +117,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $response = $feeService->saveChallanPrintSettings($_POST);
                 break;
 
+            case 'save_due_date_defaults':
+                $response = $feeService->saveDueDateDefaults($_POST);
+                break;
+
             // --- Legacy All-In-One Settings (Safe Hydration) ---
             case 'save_settings':
             case 'save_finance_settings':
@@ -233,6 +237,7 @@ $tab_aliases = [
     'challan'         => 'challan_print',
     'print'           => 'challan_print',
     'late_fee'        => 'challan_print',
+    'due_dates'       => 'due_date_defaults',
     'salary'          => 'salary_policy',
     'deduction'       => 'salary_policy',
     'attendance'      => 'salary_policy',
@@ -243,7 +248,7 @@ $tab_aliases = [
 ];
 
 $active_tab = $tab_aliases[$raw_tab] ?? $raw_tab;
-$allowed_tabs = ['voucher_bank', 'challan_print', 'salary_policy', 'tax_statutory', 'eobi_policy', 'data_import'];
+$allowed_tabs = ['voucher_bank', 'challan_print', 'due_date_defaults', 'salary_policy', 'tax_statutory', 'eobi_policy', 'data_import'];
 if (!in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'voucher_bank';
 }
@@ -254,6 +259,8 @@ if ($freshInst) {
 }
 
 $sms_settings     = $feeService->getFinanceSettings();
+$due_date_defaults = $feeService->getDueDateDefaults($inst_tz);
+$due_period_defaults = $feeService->getDuePeriodDefaults();
 $payroll_settings = $payrollService->getPayrollSettings($institution_id);
 $eobi_slabs       = $payrollService->getEobiSlabs($institution_id, false);
 $tax_slabs        = $payrollService->getIncomeTaxSlabs($institution_id, false);

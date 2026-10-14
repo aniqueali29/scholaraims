@@ -9,6 +9,7 @@ require_once __DIR__ . '/AdmissionPaymentGateService.php';
 require_once __DIR__ . '/FeeExemptionService.php';
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/audit_helpers.php';
+require_once __DIR__ . '/AdmissionPlacementValidationService.php';
 
 class ProvisionalAdmissionService {
     private mysqli $conn;
@@ -45,7 +46,7 @@ class ProvisionalAdmissionService {
             return ['status' => 'error', 'message' => 'New admissions support only Regular or Direct 2nd Year. Use the student lifecycle workflow for transfers and readmissions.'];
         }
         if (!in_array($concessionType, ['None', 'Half', 'Quarter', 'Full', 'Exempted'], true)) {
-            $concessionType = 'None';
+            return ['status' => 'error', 'message' => 'Select a valid concession policy.'];
         }
         if ($concessionType !== 'None' && mb_strlen($exemptionReason) < 5) {
             return ['status' => 'error', 'message' => 'Concession requests require a reason of at least 5 characters.'];
@@ -65,6 +66,16 @@ class ProvisionalAdmissionService {
 
         $feePlanService = new StudentFeePlanService($this->conn, $this->institutionId, $this->activeSessionId, $this->instTz);
         $assignments = $feePlanService->normalizeAssignments($data['fee_plan_assignments'] ?? null, null);
+        if ($concessionType !== 'None') {
+            foreach ($assignments as $assignment) {
+                if ((int)($assignment['discount_policy_id'] ?? 0) > 0) {
+                    return [
+                        'status' => 'error',
+                        'message' => 'Choose either an approval-based concession or a payment discount, not both.',
+                    ];
+                }
+            }
+        }
         $this->conn->begin_transaction();
         try {
             $voucher = $this->lockPaidVoucher($voucherRef);
@@ -80,13 +91,33 @@ class ProvisionalAdmissionService {
             $reservedUntil = $reservedAt->modify("+{$holdHours} hours");
             $provisionalDueDate = $reservedUntil->format('Y-m-d');
             foreach ($assignments as &$assignment) {
-                $assignment['first_due_date'] = $provisionalDueDate;
-                $assignment['start_date'] = $provisionalDueDate;
+                if (empty($assignment['first_due_date'])) {
+                    $assignment['first_due_date'] = $provisionalDueDate;
+                }
+                if (empty($assignment['start_date'])) {
+                    $assignment['start_date'] = $assignment['first_due_date'];
+                }
             }
             unset($assignment);
 
-            [$departmentId, $technologyName] = $this->resolveTechnology($technologyId);
-            $academicClassId = $this->validatePlacement($className, $section, $admissionType);
+            $placementResult = (new AdmissionPlacementValidationService($this->conn, $this->institutionId))->validate([
+                'session_id' => $sessionId,
+                'technology_id' => $technologyId,
+                'class_name' => $className,
+                'section' => $section,
+                'shift' => $shift,
+                'admission_type' => $admissionType,
+            ]);
+            if (empty($placementResult['valid'])) {
+                throw new DomainException((string)$placementResult['message']);
+            }
+            $placement = $placementResult['placement'];
+            $departmentId = (int)$placement['department_id'];
+            $technologyName = (string)$placement['technology_name'];
+            $className = (string)$placement['class_name'];
+            $section = (string)$placement['section'];
+            $shift = (string)$placement['shift'];
+            $academicClassId = (int)$placement['academic_class_id'];
 
             $validated = $feePlanService->validateAssignments(
                 $assignments,
@@ -124,11 +155,8 @@ class ProvisionalAdmissionService {
                 throw new DomainException('This seat must first be offered to waitlisted candidate ' . (string)$nextWaitlisted['voucher_no'] . '.');
             }
 
-            $capacity = new ProgramCapacityService($this->conn, $this->institutionId, $sessionId);
-            $capacity->assertAndLockSeat(
-                $technologyId,
-                $sessionId,
-                null,
+            (new AdmissionPlacementValidationService($this->conn, $this->institutionId))->assertCapacity(
+                $placement,
                 !empty($data['override_quota']),
                 (string)($data['override_quota_reason'] ?? ''),
                 $userEmail
@@ -212,8 +240,7 @@ class ProvisionalAdmissionService {
             }
             $voucherId = (int)$voucher['id'];
             $link->bind_param('iiii', $studentId, $technologyId, $voucherId, $this->institutionId);
-            $link->execute();
-            if ($link->affected_rows !== 1) {
+            if (!$link->execute() || $link->affected_rows !== 1) {
                 $link->close();
                 throw new DomainException('This form voucher was already converted by another request.');
             }
@@ -252,13 +279,15 @@ class ProvisionalAdmissionService {
             }
             $history->close();
 
-            logAdminAction(
+            if (!logAdminAction(
                 $this->conn,
                 $this->institutionId,
                 $userEmail,
                 'PROVISIONAL_ADMISSION_CREATE',
                 "Created {$provisionalReference} from {$voucher['voucher_no']}; technology {$originalTechnologyId} -> {$technologyId}; seat reserved until {$reservedUntil->format('Y-m-d H:i:s')}"
-            );
+            )) {
+                throw new RuntimeException('Unable to record the provisional admission audit event.');
+            }
 
             $requiredPayment = (new AdmissionPaymentGateService($this->conn, $this->institutionId, $this->instTz))->getEligibility($studentId);
             $requiredChallanTokens = $requiredPayment['challan_tokens'] ?? [];
@@ -289,18 +318,36 @@ class ProvisionalAdmissionService {
                     throw new RuntimeException('Reservation email could not be staged for delivery.');
                 }
             }
-            $this->conn->commit();
-            $delivery = EmailService::dispatchStagedResult($this->institutionId, $delivery);
+            if (!$this->conn->commit()) {
+                throw new RuntimeException('Unable to commit the provisional admission.');
+            }
+            try {
+                $delivery = EmailService::dispatchStagedResult($this->institutionId, $delivery);
+                if ($concessionRequest) {
+                    foreach (($concessionRequest['approval_email_deliveries'] ?? []) as $index => $approvalDelivery) {
+                        $concessionRequest['approval_email_deliveries'][$index] = EmailService::dispatchStagedResult($this->institutionId, $approvalDelivery);
+                    }
+                }
+            } catch (Throwable $dispatchError) {
+                error_log('Post-commit provisional admission dispatch failed; committed admission and durable outbox state retained.');
+            }
 
             $deliveryLabels = [
                 'provider_accepted' => ' Reservation email accepted by the email provider.',
                 'delivered' => ' Reservation email delivered.',
                 'queued' => ' Reservation email queued.',
                 'simulated' => ' Reservation email simulated; no message was delivered.',
-                'skipped' => ' Reservation email skipped because email delivery is disabled.',
                 'failed' => ' Reservation email could not be delivered.',
             ];
-            $deliveryNotice = $deliveryLabels[$delivery['status'] ?? 'failed'] ?? $deliveryLabels['failed'];
+            $deliveryStatus = (string)($delivery['status'] ?? 'failed');
+            if ($deliveryStatus === 'skipped') {
+                $deliveryReason = strtolower((string)($delivery['message'] ?? ''));
+                $deliveryNotice = str_contains($deliveryReason, 'no candidate email')
+                    ? ' Reservation email skipped because no valid candidate email is recorded.'
+                    : ' Reservation email skipped because Admissions email delivery is disabled.';
+            } else {
+                $deliveryNotice = $deliveryLabels[$deliveryStatus] ?? $deliveryLabels['failed'];
+            }
             if ($concessionRequest) {
                 $deliveryNotice = ' Payment email held until the concession is decided.';
             }
@@ -367,14 +414,18 @@ class ProvisionalAdmissionService {
             }
             $stmt->close();
 
-            logAdminAction(
+            if (!logAdminAction(
                 $this->conn,
                 $this->institutionId,
                 $userEmail,
                 'PROVISIONAL_ADMISSION_WAITLIST',
                 "Waitlisted paid form {$voucher['voucher_no']} for technology {$voucher['technology_id']} and session {$voucher['session_id']}"
-            );
-            $this->conn->commit();
+            )) {
+                throw new RuntimeException('Unable to record the admission waitlist audit event.');
+            }
+            if (!$this->conn->commit()) {
+                throw new RuntimeException('Unable to commit the admission waitlist update.');
+            }
             return ['status' => 'success', 'message' => 'Candidate added to the waitlist. No seat has been reserved.'];
         } catch (DomainException $e) {
             $this->conn->rollback();
@@ -454,7 +505,11 @@ class ProvisionalAdmissionService {
                       AND status IN ('unpaid', 'overdue') AND paid_amount = 0
                 ");
                 $cancelInvoices->bind_param('ii', $this->institutionId, $studentId);
-                $cancelInvoices->execute();
+                if (!$cancelInvoices->execute()) {
+                    $error = $cancelInvoices->error;
+                    $cancelInvoices->close();
+                    throw new RuntimeException('Unable to cancel expired provisional invoices. ' . $error);
+                }
                 $cancelInvoices->close();
 
                 $expireAssignments = $this->conn->prepare("
@@ -463,25 +518,34 @@ class ProvisionalAdmissionService {
                     WHERE institution_id = ? AND student_id = ? AND status = 'active'
                 ");
                 $expireAssignments->bind_param('ii', $this->institutionId, $studentId);
-                $expireAssignments->execute();
+                if (!$expireAssignments->execute()) {
+                    $error = $expireAssignments->error;
+                    $expireAssignments->close();
+                    throw new RuntimeException('Unable to expire provisional fee assignments. ' . $error);
+                }
                 $expireAssignments->close();
 
                 $admission = $this->conn->prepare("UPDATE student_admissions SET status = 'expired', updated_by_user_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
                 $admission->bind_param('iii', $userId, $admissionId, $this->institutionId);
-                $admission->execute();
-                if ($admission->affected_rows !== 1) {
+                if (!$admission->execute() || $admission->affected_rows !== 1) {
                     throw new RuntimeException('Expired reservation changed during processing.');
                 }
                 $admission->close();
 
                 $student = $this->conn->prepare("UPDATE students SET status = 'inactive' WHERE id = ? AND institution_id = ? AND status = 'pending_payment'");
                 $student->bind_param('ii', $studentId, $this->institutionId);
-                $student->execute();
+                if (!$student->execute() || $student->affected_rows !== 1) {
+                    $student->close();
+                    throw new RuntimeException('Unable to expire the provisional student record.');
+                }
                 $student->close();
 
                 $voucher = $this->conn->prepare("UPDATE admission_form_vouchers SET workflow_status = 'expired', updated_at = CURRENT_TIMESTAMP WHERE institution_id = ? AND student_id = ? AND workflow_status = 'provisional'");
                 $voucher->bind_param('ii', $this->institutionId, $studentId);
-                $voucher->execute();
+                if (!$voucher->execute() || $voucher->affected_rows !== 1) {
+                    $voucher->close();
+                    throw new RuntimeException('Unable to expire the provisional form voucher.');
+                }
                 $voucher->close();
 
                 $today = (new DateTimeImmutable('now', $this->instTz))->format('Y-m-d');
@@ -492,14 +556,22 @@ class ProvisionalAdmissionService {
                         changed_by_user_id
                     ) VALUES (?, ?, ?, 'reservation_expired', 'pending_payment', 'expired', ?,
                         'Provisional seat hold expired without required payment',
-                        'Seat released automatically during admission workflow access', ?)
+                        'Seat released after the provisional hold deadline', ?)
                 ");
                 $history->bind_param('iiisi', $this->institutionId, $studentId, $admissionId, $today, $userId);
-                $history->execute();
+                if (!$history->execute() || $history->affected_rows !== 1) {
+                    $error = $history->error;
+                    $history->close();
+                    throw new RuntimeException('Unable to record provisional reservation expiry. ' . $error);
+                }
                 $history->close();
 
-                logAdminAction($this->conn, $this->institutionId, $userEmail, 'PROVISIONAL_ADMISSION_EXPIRED', "Expired unpaid provisional admission for student ID {$studentId}");
-                $this->conn->commit();
+                if (!logAdminAction($this->conn, $this->institutionId, $userEmail, 'PROVISIONAL_ADMISSION_EXPIRED', "Expired unpaid provisional admission for student ID {$studentId}")) {
+                    throw new RuntimeException('Unable to record the provisional expiry audit event.');
+                }
+                if (!$this->conn->commit()) {
+                    throw new RuntimeException('Unable to commit provisional reservation expiry.');
+                }
                 $expired[] = $studentId;
             } catch (Throwable $e) {
                 $this->conn->rollback();
@@ -616,6 +688,9 @@ class ProvisionalAdmissionService {
         foreach ($assignments as $assignment) {
             $type = strtolower((string)($assignment['plan_type'] ?? ''));
             $name = strtolower((string)($assignment['plan_name'] ?? ''));
+            if ($type === 'scholarship') {
+                return 'Select a tuition fee package. Scholarships and freeships must use the Concession field.';
+            }
             if ($type === 'admission' || str_contains($name, 'admission')) {
                 $hasAdmission = true;
                 if (($assignment['billing_mode'] ?? '') !== 'one_time') {
@@ -624,13 +699,13 @@ class ProvisionalAdmissionService {
             }
             if (in_array($type, ['tuition', 'monthly', 'regular'], true) || str_contains($name, 'tuition')) {
                 $hasTuition = true;
-                if (($assignment['billing_mode'] ?? '') !== 'installments') {
-                    return 'Tuition fee package must use installment billing.';
+                if (!in_array(($assignment['billing_mode'] ?? ''), ['one_time', 'installments', 'deferred'], true)) {
+                    return 'Tuition fee package must use one-time, installment, or deferred billing.';
                 }
             }
         }
         if (!$hasAdmission || !$hasTuition) {
-            return 'Select one admission fee package and one tuition installment package.';
+            return 'Select one admission fee package and one tuition package.';
         }
         return null;
     }

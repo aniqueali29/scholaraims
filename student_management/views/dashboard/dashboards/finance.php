@@ -391,7 +391,7 @@ $financeMode        = $financeMode ?? 'executive';
                                                 <?= htmlspecialchars($v['description'] ?: $v['voucher_no']) ?>
                                             </div>
                                             <div class="fd-stream-date">
-                                                <?= htmlspecialchars($v['voucher_no']) ?> &bull; <?= htmlspecialchars(date('M d', strtotime($v['voucher_date'] ?? 'now'))) ?>
+                                                <?= htmlspecialchars($v['voucher_no']) ?> &bull; <?= htmlspecialchars(formatDisplayDate($v['voucher_date'] ?? 'now')) ?>
                                             </div>
                                         </div>
                                     </div>

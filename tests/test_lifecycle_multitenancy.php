@@ -1,4 +1,5 @@
 <?php
+date_default_timezone_set('Asia/Karachi');
 /**
  * Automated Multi-Tenancy Isolation Test Suite for Admission Lifecycle
  * TARGET: `scholaraims_lifecycle_test` ONLY

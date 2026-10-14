@@ -748,7 +748,7 @@ class StudentFeePlanService {
                 $rate = match($concession) {
                     'Quarter' => 0.25,
                     'Half' => 0.50,
-                    'Full' => 1.0,
+                    'Full' => 0.75,
                     default => 0.0,
                 };
                 $discount = round(min($gross * $rate, $gross), 2);
@@ -877,6 +877,9 @@ class StudentFeePlanService {
                 $contractNet = $pricing['net'];
                 $discountPolicyId = $pricing['discount_policy_id'];
                 $discountPolicySnapshot = $pricing['discount_policy_snapshot'];
+                $scheduleFactor = $contractGross > 0 ? $contractNet / $contractGross : 1.0;
+                if ($firstInstallmentAmount !== null) $firstInstallmentAmount = round((float)$firstInstallmentAmount * $scheduleFactor, 2);
+                if ($recurringAmount !== null) $recurringAmount = round((float)$recurringAmount * $scheduleFactor, 2);
                 $scheduleAmounts = $contractNet <= 0.009
                     ? [0.0]
                     : (in_array($mode, ['installments', 'deferred'], true)
@@ -942,7 +945,7 @@ class StudentFeePlanService {
                     $rate = match($concessionType) {
                         'Quarter' => 0.25,
                         'Half'    => 0.50,
-                        'Full'    => 1.0,
+                        'Full'    => 0.75,
                         default   => 0.0
                     };
                     $invoiceDiscountAmount = round($grossPlanAmount * $rate, 2);
@@ -1816,7 +1819,8 @@ class StudentFeePlanService {
                     $firstInstallmentAmount = in_array($mode, ['installments', 'deferred'], true) ? ($a['first_installment_amount'] ?? null) : null;
                     $recurringAmount = $mode === 'installments' ? ($a['recurring_amount'] ?? null) : null;
                     $intervalMonths = $mode === 'installments' ? (int)($a['interval_months'] ?? 1) : 1;
-                    $firstDue = $a['first_due_date'] ?? date('Y-m-d');
+                    $firstDue = $a['first_due_date']
+                        ?? (new DateTimeImmutable('today', $this->instTz))->format('Y-m-d');
                     $promiseDueDate = $mode === 'deferred' ? ($a['promise_due_date'] ?? null) : null;
                     $arrangementNotes = $a['arrangement_notes'] ?? null;
                     $pricing = $this->resolveContractPricing($studentId, $a, $academicYearNo);
@@ -1825,6 +1829,9 @@ class StudentFeePlanService {
                     $contractNet = $pricing['net'];
                     $discountPolicyId = $pricing['discount_policy_id'];
                     $discountPolicySnapshot = $pricing['discount_policy_snapshot'];
+                    $scheduleFactor = $contractGross > 0 ? $contractNet / $contractGross : 1.0;
+                    if ($firstInstallmentAmount !== null) $firstInstallmentAmount = round((float)$firstInstallmentAmount * $scheduleFactor, 2);
+                    if ($recurringAmount !== null) $recurringAmount = round((float)$recurringAmount * $scheduleFactor, 2);
                     if ($mode === 'installments') {
                         $scheduleAmounts = $contractNet <= 0.009
                             ? [0.0]
@@ -1952,7 +1959,11 @@ class StudentFeePlanService {
             throw new InvalidArgumentException('Invalid installment schedule total or count.');
         }
         $first = round($firstAmount ?? $recurringAmount ?? ($total / $parts), 2);
-        $recurring = round($recurringAmount ?? $first, 2);
+        $recurring = $recurringAmount !== null
+            ? round($recurringAmount, 2)
+            : ($firstAmount !== null
+                ? round(($total - $first) / ($parts - 1), 2)
+                : $first);
         if ($first <= 0 || $recurring <= 0) {
             throw new InvalidArgumentException('Installment amounts must be greater than zero.');
         }

@@ -48,6 +48,7 @@ $detailGroups = [
         'Program Group' => $field('department_name'),
         'Technology / Program' => $field('technology_name'),
         'Concession / Scholarship' => $field('concession_type', 'None'),
+        'Remarks' => $field('admission_remarks'),
     ],
     'Previous Academic Record' => [
         'Record Status' => (($student['previous_academic_record_status'] ?? '') === 'pending' ? 'Pending (Documents Awaited)' : 'Complete'),

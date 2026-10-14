@@ -36,12 +36,18 @@
         if (!input) return;
 
         const email = input.value.trim();
-        if (email !== '' && !input.validity.valid) {
+        if (editEmailCheckController) {
+            editEmailCheckController.abort();
+            editEmailCheckController = null;
+        }
+        if (email === '') {
+            setEditEmailAvailability('unknown', 'Email is optional. No account setup email will be sent.');
+            return;
+        }
+        if (!input.validity.valid) {
             setEditEmailAvailability('unavailable', 'Enter a valid email address.');
             return;
         }
-
-        if (editEmailCheckController) editEmailCheckController.abort();
         editEmailCheckController = new AbortController();
         setEditEmailAvailability('checking', 'Checking email availability...');
 
@@ -49,6 +55,7 @@
         body.append('action_fetch', 'student_email_availability');
         body.append('student_id', studentId);
         body.append('email', email);
+        body.append('csrf_token', window.currentCsrfToken || '');
         const context = document.getElementById('studentsContext')?.value === 'admission' ? '?context=admission' : '';
 
         fetch('students.php' + context, {
@@ -651,7 +658,7 @@
         const changed = Object.keys(placement).some(key => placement[key] !== (original[key] || ''));
         if (!changed) {
             rollInput.value = form.dataset.originalRoll || '';
-            setEditRollHint('Current official roll number. Change placement to generate an updated preview.');
+            setEditRollHint('Current official roll number. Placement changes generate a new number; code-only corrections use Admission Lifecycle > Change Roll No.');
             return;
         }
         if (Object.values(placement).some(value => !value)) {
@@ -662,6 +669,7 @@
 
         const fd = new FormData();
         fd.append('action_fetch', 'preview_roll_number');
+        fd.append('csrf_token', window.currentCsrfToken || '');
         Object.entries(placement).forEach(([key, value]) => fd.append(key, value));
         fd.append('admission_type', form.dataset.admissionType || 'regular');
         setEditRollHint('Generating roll number from the updated placement...');
@@ -741,6 +749,7 @@
         document.getElementById('edit_cnic').value = data.cnic;
         document.getElementById('edit_religion').value = data.religion || '';
         if (document.getElementById('edit_admission_form_no')) document.getElementById('edit_admission_form_no').value = data.admission_form_no || '';
+        if (document.getElementById('edit_admission_remarks')) document.getElementById('edit_admission_remarks').value = data.admission_remarks || '';
         if (document.getElementById('edit_session_id')) document.getElementById('edit_session_id').value = data.session_id || '';
         document.getElementById('edit_class_name').value = data.class;
         populateEditSectionOptions(data.class || '', data.section || '');
@@ -757,13 +766,38 @@
                 section: data.section || '',
                 shift: data.shift || 'Morning',
             });
+
+            const placementLocked = !isProvisional && String(data.status || 'active').toLowerCase() === 'active';
+            editForm.querySelectorAll('[data-placement-shadow="1"]').forEach(function (input) { input.remove(); });
+            ['edit_session_id', 'edit_department_id', 'edit_technology_id', 'edit_class_name', 'edit_section', 'edit_shift'].forEach(function (id) {
+                const control = document.getElementById(id);
+                if (!control) return;
+                if (control.dataset.baseDisabled === undefined) control.dataset.baseDisabled = control.disabled ? '1' : '0';
+                if (control.dataset.baseReadonly === undefined) control.dataset.baseReadonly = control.readOnly ? '1' : '0';
+                if (control.tagName === 'SELECT') {
+                    control.disabled = placementLocked || control.dataset.baseDisabled === '1';
+                    if (placementLocked && control.name && !editForm.querySelector('input[type="hidden"][name="' + control.name + '"]:not([data-placement-shadow])')) {
+                        const shadow = document.createElement('input');
+                        shadow.type = 'hidden';
+                        shadow.name = control.name;
+                        shadow.value = control.value;
+                        shadow.dataset.placementShadow = '1';
+                        editForm.appendChild(shadow);
+                    }
+                } else {
+                    control.readOnly = placementLocked || control.dataset.baseReadonly === '1';
+                }
+            });
+            const lifecycleNotice = document.getElementById('editPlacementLifecycleNotice');
+            if (lifecycleNotice) lifecycleNotice.classList.toggle('d-none', !placementLocked);
         }
         setEditRollHint(isProvisional
-            ? 'Current official roll number. Change placement to generate an updated preview.'
+            ? 'Current official roll number. Placement changes generate a new number; code-only corrections use Admission Lifecycle > Change Roll No.'
             : 'Roll number changes are managed by the admission lifecycle.');
         if (document.getElementById('edit_enrollment_date')) document.getElementById('edit_enrollment_date').value = data.enrollment_date || '';
-        document.getElementById('edit_fee_plan_id').value = data.plan;
-        if (document.getElementById('edit_concession_type')) document.getElementById('edit_concession_type').value = data.concession || 'None';
+        const feePlanInput = document.getElementById('edit_fee_plan_id');
+        if (feePlanInput) feePlanInput.value = data.plan;
+        if (document.getElementById('edit_concession_type_display')) document.getElementById('edit_concession_type_display').value = data.concession || 'None';
         [
             'ssc_exam_passed',
             'ssc_board',
@@ -842,12 +876,38 @@
         const hiddenPrimary = document.getElementById('edit_fee_plan_id');
         const payableSummary = document.getElementById('editFeePlansPayableSummary');
         const summaryRowsEl = document.getElementById('editFeePlansSummaryRows');
-        const concessionSelect = document.getElementById('edit_concession_type');
+        const ledgerEl = document.getElementById('editStudentFeeLedger');
+        const editForm = document.getElementById('editStudentForm');
+        const submitButton = document.getElementById('editStudentSubmitButton');
+        const addPackageButton = document.getElementById('btnEditAddFeePlanRow');
         const currencySymbol = window.INST_CURRENCY_SYMBOL || 'Rs.';
         if (!container) return;
 
         container.innerHTML = '';
         if (emptyNotice) emptyNotice.style.display = 'none';
+        if (editForm) {
+            editForm.dataset.feePlansStudentId = String(studentId);
+            editForm.dataset.feePlansState = 'loading';
+        }
+        if (hiddenPrimary) hiddenPrimary.disabled = true;
+        if (submitButton) submitButton.disabled = true;
+        if (addPackageButton) addPackageButton.disabled = true;
+
+        function setFeePlanLoadState(state, message = '') {
+            if (!editForm || editForm.dataset.feePlansStudentId !== String(studentId)) return false;
+            editForm.dataset.feePlansState = state;
+            const editable = window.canEditStudentFinancialContract === true && state === 'loaded';
+            if (hiddenPrimary) hiddenPrimary.disabled = !editable;
+            if (addPackageButton) addPackageButton.disabled = !editable;
+            if (submitButton) submitButton.disabled = state === 'loading';
+            if (state === 'failed' && emptyNotice) {
+                emptyNotice.innerHTML = `<i class="fas fa-triangle-exclamation fa-2x text-warning mb-2 d-block"></i>
+                    <div class="fw-semibold text-dark mb-1">Financial contract could not be loaded</div>
+                    <div class="small text-muted">${escapeHtml(message || 'You may save profile details, but fee-package fields will not be submitted or changed.')}</div>`;
+                emptyNotice.style.display = 'block';
+            }
+            return true;
+        }
 
         function formatMoney(amount) {
             return currencySymbol + ' ' + Number(amount || 0).toLocaleString(undefined, {
@@ -860,6 +920,55 @@
             return sign + ' ' + formatMoney(amount);
         }
 
+        function renderRecordedLedger(data) {
+            if (!ledgerEl || data?.status !== 'success') return;
+            const summary = data.summary || {};
+            const history = Array.isArray(data.history) ? data.history : [];
+            const payments = Array.isArray(data.payments) ? data.payments : [];
+            const billed = Number(summary.total_billed || 0);
+            const paid = Number(summary.total_paid || 0);
+            const balance = Number(summary.balance || 0);
+            const sections = summary.ledger_sections || {};
+            const status = balance <= 0 && billed > 0 ? 'Paid' : (paid > 0 ? 'Partial' : (billed > 0 ? 'Unpaid' : 'No invoices'));
+            const statusClass = status === 'Paid' ? 'bg-success' : (status === 'Partial' ? 'bg-warning text-dark' : (status === 'Unpaid' ? 'bg-danger' : 'bg-light text-dark border'));
+
+            document.getElementById('editFeeLedgerBilled').textContent = formatMoney(billed);
+            document.getElementById('editFeeLedgerPaid').textContent = formatMoney(paid);
+            document.getElementById('editFeeLedgerBalance').textContent = formatMoney(balance);
+            document.getElementById('editFeeLedgerPackageBalance').textContent = formatMoney(sections.package?.balance || 0);
+            document.getElementById('editFeeLedgerOtherBalance').textContent = formatMoney(sections.standalone?.balance || 0);
+            const statusEl = document.getElementById('editFeeLedgerStatus');
+            statusEl.textContent = status;
+            statusEl.className = 'badge rounded-pill ' + statusClass;
+
+            const invoiceRows = document.getElementById('editFeeLedgerInvoiceRows');
+            invoiceRows.innerHTML = history.length ? history.map(invoice => {
+                const invoiceStatus = String(invoice.status || 'unpaid').toLowerCase();
+                const badgeClass = invoiceStatus === 'paid' ? 'bg-success' : (invoiceStatus === 'partial' ? 'bg-warning text-dark' : (invoiceStatus === 'exempted' ? 'bg-info text-dark' : 'bg-danger'));
+                return `<tr>
+                    <td><strong>${escapeHtml(invoice.title || ('Invoice #' + invoice.id))}</strong><div class="small text-muted">#${Number(invoice.id || 0)} · ${invoice.ledger_section === 'package' ? 'Fee Package' : 'Other Charge'}</div></td>
+                    <td class="text-nowrap">${escapeHtml(invoice.due_date || '—')}</td>
+                    <td class="text-end text-nowrap">${formatMoney(invoice.total_amount)}</td>
+                    <td class="text-end text-nowrap text-success">${formatMoney(invoice.paid_amount)}</td>
+                    <td class="text-end text-nowrap fw-semibold">${formatMoney(invoice.balance_amount)}</td>
+                    <td><span class="badge ${badgeClass}">${escapeHtml(invoiceStatus.toUpperCase())}</span></td>
+                </tr>`;
+            }).join('') : '<tr><td colspan="6" class="text-center text-muted py-3">No recorded invoices.</td></tr>';
+
+            const paymentDetails = document.getElementById('editFeeLedgerPayments');
+            const paymentRows = document.getElementById('editFeeLedgerPaymentRows');
+            document.getElementById('editFeeLedgerPaymentCount').textContent = String(payments.length);
+            paymentDetails.classList.toggle('d-none', payments.length === 0);
+            paymentRows.innerHTML = payments.map(payment => {
+                const reference = payment.transaction_ref || payment.reference_no || 'No reference';
+                return `<div class="d-flex flex-wrap justify-content-between gap-2 border-top py-2">
+                    <span><strong>${escapeHtml(payment.invoice_title || 'Fee payment')}</strong><br><span class="text-muted">${escapeHtml(payment.payment_date || '')} · ${escapeHtml(reference)}</span></span>
+                    <strong class="text-success">${formatMoney(payment.amount)}</strong>
+                </div>`;
+            }).join('');
+            ledgerEl.classList.remove('d-none');
+        }
+
         function updateEmptyState() {
             const rows = container.querySelectorAll('.edit-fee-plan-row');
             if (emptyNotice) emptyNotice.style.display = rows.length === 0 ? 'block' : 'none';
@@ -868,8 +977,6 @@
         function updatePayableSummary() {
             if (!payableSummary) return;
             const rows = container.querySelectorAll('.edit-fee-plan-row');
-            const concessionRate = getConcessionRate(concessionSelect?.value);
-            const selectedPlans = [];
             let grossPayable = 0;
             let concessionTotal = 0;
             let netPayable = 0;
@@ -885,69 +992,60 @@
                 const amount = selectedOpt?.value ? Number(selectedOpt.dataset.amount || 0) : 0;
                 if (!amount) return;
 
-                const planType = (selectedOpt?.dataset?.type || '').toLowerCase();
-                const planText = (selectedOpt?.text || '').toLowerCase();
-                selectedPlans.push({ amount, mode, planType, planText });
-                const isAdmission = planType.includes('admission') || planText.includes('admission');
-                const discountable = !isAdmission && (mode !== 'one_time' || planType.includes('tuition') || planText.includes('tuition'));
-                const concessionAmount = discountable ? amount * concessionRate : 0;
-                const netAmount = Math.max(0, amount - concessionAmount);
+                const policyType = (selectedOpt?.dataset?.discountType || '').toLowerCase();
+                const policyValue = Number(selectedOpt?.dataset?.discountValue || 0);
+                const usesStoredContract = row.dataset.originalPlanId === String(planSelect?.value || '')
+                    && row.dataset.contractGross !== '';
+                const concessionAmount = usesStoredContract
+                    ? Number(row.dataset.contractDiscount || 0)
+                    : (policyValue > 0
+                        ? (policyType === 'percent' ? amount * Math.min(policyValue, 100) / 100 : Math.min(policyValue, amount))
+                        : 0);
+                const netAmount = usesStoredContract
+                    ? Number(row.dataset.contractNet || Math.max(0, amount - concessionAmount))
+                    : Math.max(0, amount - concessionAmount);
+                const grossAmount = usesStoredContract ? Number(row.dataset.contractGross || amount) : amount;
                 const planLabel = (selectedOpt?.text || 'Fee package').replace(/\s+/g, ' ').trim();
                 let firstInvoiceAmount = netAmount;
                 let installmentText = 'None';
 
-                grossPayable += amount;
+                grossPayable += grossAmount;
                 concessionTotal += concessionAmount;
                 netPayable += netAmount;
                 if (mode === 'installments') {
                     const countInput = row.querySelector('.installment-count-input');
                     const count = Math.min(14, Math.max(2, Number(countInput?.value || 8)));
+                    const configuredFirst = Number(row.querySelector('.first-installment-amount-input')?.value || 0);
+                    const configuredRecurring = Number(row.querySelector('.recurring-amount-input')?.value || 0);
                     maxInstallments = Math.max(maxInstallments, count);
-                    const monthlyAmount = netAmount / count;
+                    const monthlyAmount = configuredRecurring > 0 ? configuredRecurring : (netAmount / count);
                     installmentMonthlyTotal += monthlyAmount;
-                    firstInvoiceAmount = monthlyAmount;
-                    firstInvoiceTotal += monthlyAmount;
-                    installmentText = formatSignedMoney('=', monthlyAmount) + ' x ' + count;
+                    firstInvoiceAmount = Math.min(netAmount, configuredFirst > 0 ? configuredFirst : monthlyAmount);
+                    firstInvoiceTotal += firstInvoiceAmount;
+                    installmentText = configuredRecurring > 0
+                        ? formatSignedMoney('=', monthlyAmount) + ' recurring; final auto-adjusts'
+                        : formatSignedMoney('=', monthlyAmount) + ' x ' + count;
+                } else if (mode === 'deferred') {
+                    const configuredFirst = Number(row.querySelector('.first-installment-amount-input')?.value || 0);
+                    firstInvoiceAmount = Math.min(netAmount, Math.max(0, configuredFirst));
+                    firstInvoiceTotal += firstInvoiceAmount;
+                    installmentText = formatSignedMoney('=', Math.max(0, netAmount - firstInvoiceAmount)) + ' promised balance';
                 } else {
                     firstInvoiceTotal += netAmount;
                 }
                 summaryRows.push({
                     label: planLabel,
-                    gross: amount,
+                    gross: grossAmount,
                     concession: concessionAmount,
                     net: netAmount,
                     firstInvoice: firstInvoiceAmount,
                     installments: installmentText,
-                    discountable
+                    mode,
+                    count: mode === 'installments' ? Math.min(14, Math.max(2, Number(row.querySelector('.installment-count-input')?.value || 8))) : null,
+                    configuredFirst: Number(row.querySelector('.first-installment-amount-input')?.value || 0),
+                    configuredRecurring: Number(row.querySelector('.recurring-amount-input')?.value || 0)
                 });
             });
-
-            const legacyTarget = getLegacyConcessionTarget(selectedPlans, concessionSelect?.value);
-            if (legacyTarget) {
-                grossPayable = legacyTarget.gross;
-                concessionTotal = legacyTarget.concession;
-                netPayable = legacyTarget.net;
-                const adjustmentRow = [...summaryRows].reverse().find(row => row.discountable) || summaryRows[summaryRows.length - 1];
-                if (adjustmentRow) {
-                    const otherConcession = summaryRows.reduce((sum, row) => row === adjustmentRow ? sum : sum + row.concession, 0);
-                    adjustmentRow.concession = Math.max(0, legacyTarget.concession - otherConcession);
-                    adjustmentRow.net = Math.max(0, adjustmentRow.gross - adjustmentRow.concession);
-                    if (adjustmentRow.installments !== 'None') {
-                        const parts = adjustmentRow.installments.split(' x ');
-                        const count = Math.max(2, Number(parts[1] || 8));
-                        adjustmentRow.firstInvoice = adjustmentRow.net / count;
-                        adjustmentRow.installments = formatSignedMoney('=', adjustmentRow.firstInvoice) + ' x ' + count;
-                    } else {
-                        adjustmentRow.firstInvoice = adjustmentRow.net;
-                    }
-                }
-                if (installmentMonthlyTotal <= 0) {
-                    firstInvoiceTotal = legacyTarget.net;
-                } else {
-                    firstInvoiceTotal = summaryRows.reduce((sum, row) => sum + row.firstInvoice, 0);
-                    installmentMonthlyTotal = summaryRows.reduce((sum, row) => row.installments !== 'None' ? sum + row.firstInvoice : sum, 0);
-                }
-            }
 
             const hasAmount = grossPayable > 0;
             payableSummary.classList.toggle('d-none', !hasAmount);
@@ -962,9 +1060,10 @@
                         <strong>${row.installments}</strong>
                     </div>
                 `).join('');
-                const totalInstallments = installmentMonthlyTotal > 0
-                    ? formatSignedMoney('=', installmentMonthlyTotal) + ' x ' + maxInstallments
-                    : 'None';
+                const arrangedRows = summaryRows.filter(row => row.installments !== 'None');
+                const totalInstallments = arrangedRows.length === 0
+                    ? 'None'
+                    : (arrangedRows.length === 1 ? arrangedRows[0].installments : 'Mixed schedules');
                 summaryRowsEl.innerHTML = rowHtml + `
                     <div class="fee-plan-summary-row fee-plan-summary-total">
                         <span>Total</span>
@@ -976,33 +1075,6 @@
                     </div>
                 `;
             }
-        }
-
-        function getConcessionRate(type) {
-            if (type === 'Half') return 0.5;
-            if (type === 'Quarter') return 0.25;
-            if (type === 'Full') return 1;
-            return 0;
-        }
-
-        function getLegacyConcessionTarget(plans, type) {
-            const hasAdmission = plans.some(plan => plan.planType.includes('admission') || plan.planText.includes('admission'));
-            const hasTuition = plans.some(plan => plan.planType.includes('tuition') || plan.planText.includes('tuition'));
-            const rawGross = plans.reduce((sum, plan) => sum + plan.amount, 0);
-            if (!hasAdmission || !hasTuition || rawGross < 59000 || rawGross > 61000) return null;
-
-            const targets = { Quarter: 50000, Half: 40000, Full: 30000 };
-            const gross = 60000;
-            const net = targets[type] || gross;
-            return {
-                gross,
-                net,
-                concession: Math.max(0, gross - net)
-            };
-        }
-
-        if (concessionSelect) {
-            concessionSelect.onchange = updatePayableSummary;
         }
 
         function syncPrimary() {
@@ -1030,11 +1102,25 @@
                 const selPlan = row.querySelector('.fee-plan-select');
                 const selMode = row.querySelector('.billing-mode-select');
                 const inpCount = row.querySelector('.installment-count-input');
-                const inpDate = row.querySelector('.first-due-input');
+                const inpDate = row.querySelector('.schedule-due-input');
+                const immutableFirstDue = row.querySelector('.immutable-first-due-input');
+                const inpFirstAmount = row.querySelector('.first-installment-amount-input');
+                const inpRecurring = row.querySelector('.recurring-amount-input');
+                const inpInterval = row.querySelector('.interval-months-input');
+                const inpNotes = row.querySelector('.arrangement-notes-input');
+                const inpPromiseDate = row.querySelector('.promise-due-input');
+                const discountPolicyInput = row.querySelector('.discount-policy-input');
                 if (selPlan) selPlan.name = `fee_plan_assignments[${idx}][fee_plan_id]`;
                 if (selMode) selMode.name = `fee_plan_assignments[${idx}][billing_mode]`;
                 if (inpCount) inpCount.name = `fee_plan_assignments[${idx}][installment_count]`;
-                if (inpDate) inpDate.name = `fee_plan_assignments[${idx}][first_due_date]`;
+                if (inpDate) inpDate.name = `fee_plan_assignments[${idx}][${inpDate.dataset.dueField || 'first_due_date'}]`;
+                if (immutableFirstDue) immutableFirstDue.name = `fee_plan_assignments[${idx}][first_due_date]`;
+                if (inpFirstAmount) inpFirstAmount.name = `fee_plan_assignments[${idx}][first_installment_amount]`;
+                if (inpRecurring) inpRecurring.name = `fee_plan_assignments[${idx}][recurring_amount]`;
+                if (inpInterval) inpInterval.name = `fee_plan_assignments[${idx}][interval_months]`;
+                if (inpNotes) inpNotes.name = `fee_plan_assignments[${idx}][arrangement_notes]`;
+                if (inpPromiseDate) inpPromiseDate.name = `fee_plan_assignments[${idx}][promise_due_date]`;
+                if (discountPolicyInput) discountPolicyInput.name = `fee_plan_assignments[${idx}][discount_policy_id]`;
             });
         }
 
@@ -1050,24 +1136,52 @@
             const index = container.querySelectorAll('.edit-fee-plan-row').length;
             const planId = planData?.fee_plan_id || '';
             const billingMode = planData?.billing_mode || 'annual';
-            const installmentCount = planData?.installment_count || 8;
+            const installmentCount = planData?.installment_count ?? '';
+            const firstInstallmentAmount = planData?.first_installment_amount || '';
+            const recurringAmount = planData?.recurring_amount || '';
+            const intervalMonths = planData?.interval_months || 1;
+            const promiseDueDate = planData?.promise_due_date || '';
+            const arrangementNotes = planData?.arrangement_notes || '';
             const firstDueDate = planData?.first_due_date || planData?.start_date || new Date().toISOString().split('T')[0];
+            const hasIssuedSchedule = !!planData?.next_due_date;
+            const scheduleDueDate = hasIssuedSchedule ? planData.next_due_date : firstDueDate;
+            const scheduleDueField = hasIssuedSchedule ? 'next_due_date' : 'first_due_date';
+            const scheduleDueLabel = hasIssuedSchedule ? 'Next Due Date' : 'First Due Date';
+            const discountPolicyId = Number(planData?.discount_policy_id || 0);
+            let discountPolicySnapshot = {};
+            try {
+                discountPolicySnapshot = typeof planData?.discount_policy_snapshot === 'string'
+                    ? JSON.parse(planData.discount_policy_snapshot || '{}')
+                    : (planData?.discount_policy_snapshot || {});
+            } catch (_) {
+                discountPolicySnapshot = {};
+            }
+            const discountPolicyLabel = discountPolicyId > 0
+                ? (discountPolicySnapshot.name || `Policy #${discountPolicyId}`)
+                : '';
 
             let optionsHtml = '<option value="">-- Select Package --</option>';
-            const plans = window.allFeePlansData || [];
+            const plans = window.editStudentEligibleFeePlans || [];
             plans.forEach(plan => {
+                if (plan.current_only && Number(planId) !== Number(plan.id)) return;
                 const isSel = (planId && Number(planId) === Number(plan.id)) ? ' selected' : '';
                 const label = plan.formatted_label || (plan.name + ' (' + (plan.plan_type || '') + ')');
                 const safeId = escapeHtml(String(plan.id ?? ''));
                 const safeType = escapeHtml(String(plan.plan_type ?? ''));
                 const safeAmount = Number(plan.total_amount) || 0;
                 const safeShortCode = escapeHtml(String(plan.short_code ?? ''));
+                const safeDiscountType = escapeHtml(String(plan.concession_discount_type ?? ''));
+                const safeDiscountValue = Number(plan.concession_discount_value) || 0;
                 const safeLabel = escapeHtml(String(label ?? ''));
-                optionsHtml += `<option value="${safeId}" data-type="${safeType}" data-amount="${safeAmount}" data-short-code="${safeShortCode}"${isSel}>${safeLabel}</option>`;
+                optionsHtml += `<option value="${safeId}" data-type="${safeType}" data-amount="${safeAmount}" data-short-code="${safeShortCode}" data-discount-type="${safeDiscountType}" data-discount-value="${safeDiscountValue}"${isSel}>${safeLabel}</option>`;
             });
 
             const row = document.createElement('div');
             row.className = 'edit-fee-plan-row fee-plan-row';
+            row.dataset.originalPlanId = String(planId || '');
+            row.dataset.contractGross = planData?.contract_gross_amount == null ? '' : String(planData.contract_gross_amount);
+            row.dataset.contractDiscount = planData?.contract_discount_amount == null ? '' : String(planData.contract_discount_amount);
+            row.dataset.contractNet = planData?.contract_net_amount == null ? '' : String(planData.contract_net_amount);
             row.innerHTML = `
                 <div class="fee-plan-row-inner">
                     <div class="fee-plan-col-plan">
@@ -1078,6 +1192,8 @@
                         <select name="fee_plan_assignments[${index}][fee_plan_id]" class="form-select fee-plan-control fee-plan-select" required>
                             ${optionsHtml}
                         </select>
+                        ${discountPolicyId > 0 ? `<input type="hidden" name="fee_plan_assignments[${index}][discount_policy_id]" class="fee-plan-control discount-policy-input" value="${discountPolicyId}">
+                            <div class="small text-success mt-1"><i class="fas fa-percent me-1"></i>${escapeHtml(String(discountPolicyLabel))} (preserved)</div>` : ''}
                     </div>
                     <div class="fee-plan-col-mode">
                         <div class="fee-plan-label">
@@ -1087,6 +1203,7 @@
                             <option value="one_time"${billingMode === 'one_time' ? ' selected' : ''}>One-time</option>
                             <option value="annual"${billingMode === 'annual' ? ' selected' : ''}>Annual</option>
                             <option value="installments"${billingMode === 'installments' ? ' selected' : ''}>Installments</option>
+                            <option value="deferred"${billingMode === 'deferred' ? ' selected' : ''}>Promise / Deferred</option>
                         </select>
                     </div>
                     <div class="fee-plan-col-installments installment-count-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
@@ -1095,11 +1212,32 @@
                         </div>
                         <input type="number" name="fee_plan_assignments[${index}][installment_count]" class="form-control fee-plan-control text-center installment-count-input" value="${installmentCount}" min="2" max="14">
                     </div>
+                    <div class="fee-plan-col-installments first-amount-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>First Amount</span></div>
+                        <input type="number" min="0.01" step="0.01" name="fee_plan_assignments[${index}][first_installment_amount]" class="form-control fee-plan-control first-installment-amount-input" value="${escapeHtml(String(firstInstallmentAmount))}" placeholder="Auto">
+                    </div>
+                    <div class="fee-plan-col-installments recurring-amount-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>Monthly Amount</span></div>
+                        <input type="number" min="0.01" step="0.01" name="fee_plan_assignments[${index}][recurring_amount]" class="form-control fee-plan-control recurring-amount-input" value="${escapeHtml(String(recurringAmount))}" placeholder="Auto">
+                    </div>
+                    <div class="fee-plan-col-installments interval-wrapper" style="display: ${billingMode === 'installments' ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>Every (months)</span></div>
+                        <input type="number" min="1" max="12" name="fee_plan_assignments[${index}][interval_months]" class="form-control fee-plan-control text-center interval-months-input" value="${intervalMonths}">
+                    </div>
                     <div class="fee-plan-col-due first-due-wrapper">
                         <div class="fee-plan-label">
-                            <span>First Due Date</span>
+                            <span>${scheduleDueLabel}</span>
                         </div>
-                        <input type="date" name="fee_plan_assignments[${index}][first_due_date]" class="form-control fee-plan-control first-due-input" value="${firstDueDate}">
+                        ${hasIssuedSchedule ? `<input type="hidden" name="fee_plan_assignments[${index}][first_due_date]" class="immutable-first-due-input" value="${escapeHtml(String(firstDueDate))}">` : ''}
+                        <input type="date" name="fee_plan_assignments[${index}][${scheduleDueField}]" data-due-field="${scheduleDueField}" class="form-control fee-plan-control schedule-due-input" value="${escapeHtml(String(scheduleDueDate))}">
+                    </div>
+                    <div class="fee-plan-col-due promise-due-wrapper" style="display: ${billingMode === 'deferred' ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>Promise Due Date</span></div>
+                        <input type="date" name="fee_plan_assignments[${index}][promise_due_date]" class="form-control fee-plan-control promise-due-input" value="${escapeHtml(String(promiseDueDate))}">
+                    </div>
+                    <div class="fee-plan-col-plan arrangement-notes-wrapper" style="display: ${['installments', 'deferred'].includes(billingMode) ? 'block' : 'none'};">
+                        <div class="fee-plan-label"><span>Arrangement Notes</span></div>
+                        <input type="text" maxlength="500" name="fee_plan_assignments[${index}][arrangement_notes]" class="form-control fee-plan-control arrangement-notes-input" value="${escapeHtml(String(arrangementNotes))}" placeholder="Optional approved terms">
                     </div>
                     <div class="fee-plan-col-action">
                         <button type="button" class="btn fee-plan-btn-remove btn-remove-plan" title="Remove package">
@@ -1110,9 +1248,26 @@
                 </div>
             `;
 
+            if (window.canEditStudentFinancialContract !== true) {
+                row.querySelectorAll('.fee-plan-control').forEach(control => { control.disabled = true; });
+                row.querySelector('.btn-remove-plan')?.remove();
+            }
+
             const planSelect = row.querySelector('.fee-plan-select');
             const modeSelect = row.querySelector('.billing-mode-select');
             const countWrapper = row.querySelector('.installment-count-wrapper');
+            const installmentOnlyWrappers = row.querySelectorAll('.installment-count-wrapper, .recurring-amount-wrapper, .interval-wrapper');
+            const firstAmountWrapper = row.querySelector('.first-amount-wrapper');
+            const promiseDueWrapper = row.querySelector('.promise-due-wrapper');
+            const notesWrapper = row.querySelector('.arrangement-notes-wrapper');
+
+            function updateArrangementVisibility() {
+                const isInstallments = modeSelect.value === 'installments';
+                installmentOnlyWrappers.forEach(wrapper => { wrapper.style.display = isInstallments ? 'block' : 'none'; });
+                firstAmountWrapper.style.display = (isInstallments || modeSelect.value === 'deferred') ? 'block' : 'none';
+                promiseDueWrapper.style.display = modeSelect.value === 'deferred' ? 'block' : 'none';
+                notesWrapper.style.display = (isInstallments || modeSelect.value === 'deferred') ? 'block' : 'none';
+            }
 
             function updateRowMeta() {
                 const selectedOpt = planSelect.options[planSelect.selectedIndex];
@@ -1136,7 +1291,7 @@
             }
 
             modeSelect.addEventListener('change', function() {
-                countWrapper.style.display = this.value === 'installments' ? 'block' : 'none';
+                updateArrangementVisibility();
                 syncPrimary();
                 updatePayableSummary();
             });
@@ -1147,11 +1302,10 @@
                 const pText = (selectedOpt?.text || '').toLowerCase();
                 if (pType.includes('admission') || pText.includes('admission')) {
                     modeSelect.value = 'one_time';
-                    countWrapper.style.display = 'none';
                 } else if (pText.includes('tuition') || pText.includes('scholarship') || pType.includes('regular') || pType.includes('scholarship')) {
                     modeSelect.value = 'installments';
-                    countWrapper.style.display = 'block';
                 }
+                updateArrangementVisibility();
                 updateRowMeta();
                 syncPrimary();
                 updatePayableSummary();
@@ -1161,16 +1315,20 @@
             countInput.addEventListener('input', updatePayableSummary);
             countInput.addEventListener('change', updatePayableSummary);
 
-            const dueInput = row.querySelector('.first-due-input');
+            const dueInput = row.querySelector('.schedule-due-input');
             dueInput.addEventListener('change', updatePayableSummary);
-
-            row.querySelector('.btn-remove-plan').addEventListener('click', function() {
-                row.remove();
-                reindexRows();
-                updateEmptyState();
-                syncPrimary();
-                updatePayableSummary();
+            row.querySelectorAll('.first-installment-amount-input, .recurring-amount-input, .interval-months-input').forEach(input => {
+                input.addEventListener('input', updatePayableSummary);
+                input.addEventListener('change', updatePayableSummary);
             });
+
+            row.querySelector('.btn-remove-plan')?.addEventListener('click', function() {
+                    row.remove();
+                    reindexRows();
+                    updateEmptyState();
+                    syncPrimary();
+                    updatePayableSummary();
+                });
 
             container.appendChild(row);
             updateRowMeta();
@@ -1192,26 +1350,49 @@
             body: formData,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
-        .then(res => res.json())
-        .then(assignments => {
-            container.innerHTML = '';
-            if (Array.isArray(assignments) && assignments.length > 0) {
-                assignments.forEach(a => window.addEditFeePlanRow(a));
-            } else if (defaultPlanId) {
-                window.addEditFeePlanRow({ fee_plan_id: defaultPlanId });
-            } else {
-                updateEmptyState();
-                updatePayableSummary();
-            }
+        .then(res => {
+            if (!res.ok) throw new Error(`Unable to load the financial contract (HTTP ${res.status}).`);
+            return res.json();
         })
-        .catch(() => {
-            if (defaultPlanId) {
-                window.addEditFeePlanRow({ fee_plan_id: defaultPlanId });
+        .then(payload => {
+            if (!editForm || editForm.dataset.feePlansStudentId !== String(studentId)) return;
+            if (!payload || payload.status !== 'success' || !Array.isArray(payload.assignments) || !Array.isArray(payload.plans)) {
+                throw new Error(payload?.message || 'The financial contract response was invalid.');
+            }
+            const assignments = payload.assignments;
+            window.editStudentEligibleFeePlans = payload.plans;
+            container.innerHTML = '';
+            if (assignments.length > 0) {
+                assignments.forEach(a => window.addEditFeePlanRow(a));
             } else {
+                if (defaultPlanId) throw new Error('The authoritative fee-package assignment is missing.');
                 updateEmptyState();
                 updatePayableSummary();
             }
+            setFeePlanLoadState('loaded');
+        })
+        .catch(error => {
+            if (!editForm || editForm.dataset.feePlansStudentId !== String(studentId)) return;
+            container.innerHTML = '';
+            if (hiddenPrimary) hiddenPrimary.value = '';
+            setFeePlanLoadState('failed', error?.message || 'You may save profile details, but fee-package fields will not be submitted or changed.');
         });
+
+        if (ledgerEl) {
+            ledgerEl.classList.add('d-none');
+            const ledgerData = new FormData();
+            ledgerData.append('action_fetch', 'student_fee_ledger');
+            ledgerData.append('student_id', studentId);
+            if (window.currentCsrfToken) ledgerData.append('csrf_token', window.currentCsrfToken);
+            fetch('students.php', {
+                method: 'POST',
+                body: ledgerData,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
+            .then(res => res.json())
+            .then(renderRecordedLedger)
+            .catch(() => {});
+        }
     };
 
     // Bind Edit Modal Add Package button and form validation
@@ -1241,6 +1422,10 @@
             editForm.addEventListener('submit', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
+                if (editForm.dataset.feePlansState === 'loading') {
+                    if (typeof showToast === 'function') showToast('Wait for the financial contract to finish loading.', 'warning');
+                    return;
+                }
                 let hasValidationError = false;
                 if (emailInput && (emailInput.dataset.availability === 'unavailable' || !emailInput.validity.valid)) {
                     hasValidationError = true;
@@ -2722,6 +2907,140 @@
         if (typeof showToast === 'function') showToast('Confirmation dialog unavailable. Please reload the page.', 'error');
     };
 
+    window.studentsPermanentDeleteState = window.studentsPermanentDeleteState || { studentId: 0, ready: false, otpSent: false };
+    const permanentDeleteState = window.studentsPermanentDeleteState;
+
+    function permanentDeleteRequest(action, values) {
+        const body = new FormData();
+        body.append('action_fetch', action);
+        body.append('csrf_token', window.currentCsrfToken || document.querySelector('input[name="csrf_token"]')?.value || '');
+        Object.entries(values || {}).forEach(([key, value]) => body.append(key, value == null ? '' : String(value)));
+        const context = document.getElementById('studentsContext')?.value === 'admission' ? '?context=admission' : '';
+        return fetch('students.php' + context, {
+            method: 'POST',
+            body,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        }).then(async response => {
+            const data = await response.json().catch(() => ({ status: 'error', message: 'Invalid server response.' }));
+            if (!response.ok && !data.message) data.message = 'Request failed.';
+            return data;
+        });
+    }
+
+    function renderPermanentDeletePreview(data) {
+        const loading = document.getElementById('permanentDeleteLoading');
+        const content = document.getElementById('permanentDeleteContent');
+        const blocked = document.getElementById('permanentDeleteBlocked');
+        const confirm = document.getElementById('permanentDeleteConfirm');
+        if (loading) loading.classList.add('d-none');
+        if (content) content.classList.remove('d-none');
+        if (!data || data.status !== 'success') {
+            if (blocked) {
+                blocked.textContent = data?.message || 'Unable to inspect this student.';
+                blocked.classList.remove('d-none');
+            }
+            permanentDeleteState.ready = false;
+            if (confirm) confirm.disabled = true;
+            return;
+        }
+
+        const student = data.student || {};
+        const target = document.getElementById('permanentDeleteTarget');
+        if (target) target.textContent = `${student.name || 'Student'} (${student.roll_no || '-'})`;
+        const hint = document.getElementById('permanentDeleteOtpHint');
+        if (hint) hint.textContent = data.otp_email ? `Code will be sent to ${data.otp_email}.` : 'Registered license email is unavailable.';
+
+        const counts = Object.entries(data.dependencies || {}).filter(([, count]) => Number(count) > 0);
+        const summary = document.getElementById('permanentDeleteDependencySummary');
+        if (summary) summary.textContent = counts.length
+            ? 'Records that will be removed or anonymized: ' + counts.map(([table, count]) => `${table} (${count})`).join(', ')
+            : 'No dependent records found.';
+
+        permanentDeleteState.ready = Boolean(data.ready_to_delete);
+        permanentDeleteState.otpSent = false;
+        if (blocked) {
+            blocked.textContent = data.blocked_reason || '';
+            blocked.classList.toggle('d-none', permanentDeleteState.ready || !data.blocked_reason);
+        }
+        if (confirm) confirm.disabled = true;
+    }
+
+    function loadPermanentDeletePreview(studentId) {
+        return permanentDeleteRequest('student_delete_preview', { student_id: studentId })
+            .then(data => renderPermanentDeletePreview(data))
+            .catch(() => renderPermanentDeletePreview({ status: 'error', message: 'Unable to inspect this student.' }));
+    }
+
+    window.openPermanentDeleteModal = function(button) {
+        const modalElement = document.getElementById('permanentDeleteModal');
+        if (!modalElement) return;
+        Object.assign(permanentDeleteState, { studentId: Number.parseInt(button.dataset.studentId || '0', 10), ready: false, otpSent: false });
+        document.getElementById('permanentDeleteStudentId').value = String(permanentDeleteState.studentId);
+        ['permanentDeleteReason', 'permanentDeletePassword', 'permanentDeleteTypedRoll', 'permanentDeleteOtp'].forEach(id => {
+            const field = document.getElementById(id);
+            if (field) field.value = '';
+        });
+        const loading = document.getElementById('permanentDeleteLoading');
+        const content = document.getElementById('permanentDeleteContent');
+        const blocked = document.getElementById('permanentDeleteBlocked');
+        if (loading) loading.classList.remove('d-none');
+        if (content) content.classList.add('d-none');
+        if (blocked) blocked.classList.add('d-none');
+        bootstrap.Modal.getOrCreateInstance(modalElement).show();
+        loadPermanentDeletePreview(permanentDeleteState.studentId);
+    };
+
+    function sendPermanentDeleteOtp() {
+        if (!permanentDeleteState.ready) {
+            if (typeof showToast === 'function') showToast('This student is not ready for permanent removal.', 'warning');
+            return;
+        }
+        const button = document.getElementById('permanentDeleteSendOtp');
+        if (button) button.disabled = true;
+        permanentDeleteRequest('student_delete_send_otp', {
+            student_id: permanentDeleteState.studentId
+        }).then(data => {
+            if (typeof showToast === 'function') showToast(data.message || 'Request completed.', data.status === 'success' ? 'success' : 'error');
+            permanentDeleteState.otpSent = data.status === 'success';
+            const confirm = document.getElementById('permanentDeleteConfirm');
+            if (confirm) confirm.disabled = !permanentDeleteState.otpSent;
+        }).catch(() => {
+            if (typeof showToast === 'function') showToast('Unable to send the verification code.', 'error');
+        }).finally(() => {
+            if (button) button.disabled = false;
+        });
+    }
+
+    function executePermanentDelete() {
+        const button = document.getElementById('permanentDeleteConfirm');
+        if (!permanentDeleteState.ready || !permanentDeleteState.otpSent) return;
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Removing…';
+        }
+        permanentDeleteRequest('student_delete_execute', {
+            student_id: permanentDeleteState.studentId,
+            password: document.getElementById('permanentDeletePassword')?.value || '',
+            otp: document.getElementById('permanentDeleteOtp')?.value || '',
+            typed_roll: document.getElementById('permanentDeleteTypedRoll')?.value || '',
+            reason: document.getElementById('permanentDeleteReason')?.value || ''
+        }).then(data => {
+            if (typeof showToast === 'function') showToast(data.message || 'Request completed.', data.status === 'success' ? 'success' : 'error');
+            if (data.status === 'success') {
+                const modal = document.getElementById('permanentDeleteModal');
+                if (modal) bootstrap.Modal.getInstance(modal)?.hide();
+                window.filterStudents?.();
+            } else if (button) {
+                button.disabled = false;
+            }
+        }).catch(() => {
+            if (typeof showToast === 'function') showToast('Unable to permanently remove this student.', 'error');
+            if (button) button.disabled = false;
+        }).finally(() => {
+            if (button) button.innerHTML = '<i class="fas fa-trash-alt me-1"></i>Permanently Remove Student';
+        });
+    }
+
     // Global event delegation is bound once because this file can be re-executed by SPA navigation.
     if (!window.studentsGlobalHandlersBound) {
         window.studentsGlobalHandlersBound = true;
@@ -2818,6 +3137,22 @@
         const suspendBtn = e.target.closest('.js-btn-suspend');
         if (suspendBtn) {
             window.openSuspendModal(suspendBtn.dataset.studentId, suspendBtn.dataset.studentStatus, suspendBtn.dataset.reason);
+            return;
+        }
+
+        const permanentDeleteBtn = e.target.closest('.js-btn-permanent-delete');
+        if (permanentDeleteBtn) {
+            window.openPermanentDeleteModal(permanentDeleteBtn);
+            return;
+        }
+
+        if (e.target.closest('#permanentDeleteSendOtp')) {
+            sendPermanentDeleteOtp();
+            return;
+        }
+
+        if (e.target.closest('#permanentDeleteConfirm')) {
+            executePermanentDelete();
             return;
         }
 
@@ -2964,4 +3299,3 @@
     }
 
 })();
-

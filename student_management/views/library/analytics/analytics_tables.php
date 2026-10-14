@@ -45,7 +45,7 @@ $recent_tx = $analytics['recent_transactions'] ?? [];
                                 <div class="text-muted small lib-borrower-subtext">
                                     <span class="fw-semibold text-dark"><?= htmlspecialchars($ob['borrower_name'] ?: 'Unknown') ?></span>
                                     <span class="badge bg-light text-dark border ms-1 lib-type-pill"><?= ucfirst(htmlspecialchars($ob['borrower_type'])) ?></span>
-                                    <span class="text-danger fw-bold ms-1 lib-due-mob">• Due <?= date('M d, y', strtotime($ob['due_date'])) ?></span>
+                                    <span class="text-danger fw-bold ms-1 lib-due-mob">• Due <?= htmlspecialchars(formatDisplayDate($ob['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                                 </div>
                             </td>
                             <td class="lib-cell-borrower" data-label="Borrower">
@@ -56,7 +56,7 @@ $recent_tx = $analytics['recent_transactions'] ?? [];
                                 <span class="badge bg-light text-dark border lib-type-badge"><?= ucfirst(htmlspecialchars($ob['borrower_type'])) ?></span>
                             </td>
                             <td class="lib-cell-due" data-label="Due Date">
-                                <span class="small text-danger fw-bold"><?= date('M d, Y', strtotime($ob['due_date'])) ?></span>
+                                <span class="small text-danger fw-bold"><?= htmlspecialchars(formatDisplayDate($ob['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                             </td>
                             <td class="lib-cell-days" data-label="Days Overdue">
                                 <span class="badge bg-danger-subtle text-danger fw-bold lib-days-badge"><?= $daysLate ?> Days Late</span>
@@ -118,9 +118,9 @@ $recent_tx = $analytics['recent_transactions'] ?? [];
                                     <span class="badge bg-light text-dark border ms-1 lib-type-pill"><?= ucfirst(htmlspecialchars($tx['borrower_type'])) ?></span>
                                 </div>
                                 <div class="lib-mob-dates-strip">
-                                    <div class="lib-date-col"><span class="lib-d-lbl">Issue:</span> <span class="lib-d-val"><?= date('M d', strtotime($tx['issue_date'])) ?></span></div>
-                                    <div class="lib-date-col"><span class="lib-d-lbl">Due:</span> <span class="lib-d-val fw-bold text-dark"><?= date('M d', strtotime($tx['due_date'])) ?></span></div>
-                                    <div class="lib-date-col"><span class="lib-d-lbl">Return:</span> <span class="lib-d-val"><?= !empty($tx['return_date']) ? date('M d', strtotime($tx['return_date'])) : '<span class="text-muted">—</span>' ?></span></div>
+                                    <div class="lib-date-col"><span class="lib-d-lbl">Issue:</span> <span class="lib-d-val"><?= htmlspecialchars(formatDisplayDate($tx['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span></div>
+                                    <div class="lib-date-col"><span class="lib-d-lbl">Due:</span> <span class="lib-d-val fw-bold text-dark"><?= htmlspecialchars(formatDisplayDate($tx['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span></div>
+                                    <div class="lib-date-col"><span class="lib-d-lbl">Return:</span> <span class="lib-d-val"><?= !empty($tx['return_date']) ? htmlspecialchars(formatDisplayDate($tx['return_date']), ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></span></div>
                                 </div>
                             </td>
                             <td class="lib-cell-borrower" data-label="Borrower">
@@ -130,13 +130,13 @@ $recent_tx = $analytics['recent_transactions'] ?? [];
                                 <span class="badge bg-light text-dark border lib-type-badge"><?= ucfirst(htmlspecialchars($tx['borrower_type'])) ?></span>
                             </td>
                             <td class="lib-cell-issue" data-label="Issue Date">
-                                <span class="small"><?= date('M d, Y', strtotime($tx['issue_date'])) ?></span>
+                                <span class="small"><?= htmlspecialchars(formatDisplayDate($tx['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                             </td>
                             <td class="lib-cell-due" data-label="Due Date">
-                                <span class="small text-dark fw-semibold"><?= date('M d, Y', strtotime($tx['due_date'])) ?></span>
+                                <span class="small text-dark fw-semibold"><?= htmlspecialchars(formatDisplayDate($tx['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></span>
                             </td>
                             <td class="lib-cell-return" data-label="Return Date">
-                                <span class="small"><?= !empty($tx['return_date']) ? date('M d, Y', strtotime($tx['return_date'])) : '<span class="text-muted">—</span>' ?></span>
+                                <span class="small"><?= !empty($tx['return_date']) ? htmlspecialchars(formatDisplayDate($tx['return_date']), ENT_QUOTES, 'UTF-8') : '<span class="text-muted">—</span>' ?></span>
                             </td>
                             <td class="text-end pe-4 lib-cell-status" data-label="Status">
                                 <span class="badge-tx <?= $statusClass ?>"><?= ucfirst(htmlspecialchars($tx['status'])) ?></span>

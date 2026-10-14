@@ -9,6 +9,7 @@ defined('APP_SECURE') or define('APP_SECURE', true);
 require_once __DIR__ . '/audit_helpers.php';
 require_once __DIR__ . '/LifecycleFeature.php';
 require_once __DIR__ . '/AcademicClassService.php';
+require_once __DIR__ . '/AdmissionLifecycleService.php';
 
 class PromotionService {
     private mysqli $conn;
@@ -537,7 +538,9 @@ class PromotionService {
         ?int $targetSessionId,
         string $userEmail,
         ?array $userTechIds = [],
-        bool $isRestrictedRole = false
+        bool $isRestrictedRole = false,
+        ?string $completionDate = null,
+        string $completionRemarks = ''
     ): array {
         // Fail-closed: restricted role with no assigned programs cannot apply promotion
         if ($isRestrictedRole && empty($userTechIds)) {
@@ -632,6 +635,27 @@ class PromotionService {
                 }
                 $uStmt->close();
             }
+        }
+
+        if ($actionType === 'graduate') {
+            if (!$promotedBy) {
+                return ['status' => 'error', 'message' => 'The authenticated staff account could not be resolved for the graduation audit.'];
+            }
+            $result = (new AdmissionLifecycleService($this->conn, $this->institutionId, $this->activeSessionId, $this->timezone))
+                ->completeStudents($cleanIds, [
+                    'completion_date' => $completionDate,
+                    'remarks' => $completionRemarks,
+                ], $promotedBy, $userTechIds ?? [], $isRestrictedRole);
+            if (!empty($result['success']) && (int)($result['count'] ?? 0) > 0) {
+                logAdminAction($this->conn, $this->institutionId, $userEmail, 'STUDENT_BULK_PROMOTE',
+                    'Processed graduate for ' . (int)$result['count'] . ' student(s) (Marked as Alumni)');
+            }
+            return [
+                'status' => !empty($result['success']) ? 'success' : 'error',
+                'message' => $result['message'] ?? 'Graduation could not be completed.',
+                'count' => (int)($result['count'] ?? 0),
+                'no_op_count' => (int)($result['no_op_count'] ?? 0),
+            ];
         }
 
         $this->conn->begin_transaction();

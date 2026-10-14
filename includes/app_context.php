@@ -8,6 +8,7 @@ require_once __DIR__ . '/SecurityHelper.php';
 require_once __DIR__ . '/ModuleService.php';
 require_once __DIR__ . '/url_helpers.php';
 require_once __DIR__ . '/RolePermissionCatalog.php';
+require_once __DIR__ . '/date_helpers.php';
 
 // Direct Browser Route Guard:
 // If a module inside student_management/ is accessed directly via browser GET,
@@ -484,9 +485,11 @@ function checkPermission($module) {
         'institution_profile', 'email_administration', 'audit_logs', 'audit_admin_activity', 'audit_staff_activity', 'audit_student_activity', 'audit_login_history', 'audit_authentication', 'audit_system_events', 'audit_sensitive', 'audit_sensitive_data', 'audit_export', 'audit_dpa_export', 'audit_dpa_redact', 'edit_past_attendance', 'module_management',
         'attendance_records', 'attendance_scanning', 'attendance_scan_records',
         'fee_management', 'expense_management', 'fee_reports', 'accounting_daybook', 'finance_settings', 'finance_help', 'approve_fee_exemption',
+        'fee_invoice_view', 'fee_invoice_issue', 'fee_payment_collect', 'fee_payment_reverse', 'fee_invoice_discount',
+        'fee_invoice_adjust', 'fee_invoice_delete', 'fee_plan_configure', 'fee_invoice_notify', 'fee_invoice_export',
         'library_analytics', 'library_books', 'library_transactions', 'library_audit', 'staff_library',
         'communication_logs', 'roll_number_settings', 'exam_results',
-        'student_credentials', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
+        'student_credentials', 'student_permanent_delete', 'admission_lifecycle', 'view_lifecycle_history', 'freeze_admission',
         'admission_intake', 'issue_admission_form_voucher', 'delete_admission_form_voucher', 'admission_collect_fees', 'admission_reports', 'admission_locations',
         'resume_admission', 'cancel_admission', 'dropout_student', 'readmit_student',
         'transfer_student', 'issue_refund', 'reinstate_admission', 'override_seat_capacity',

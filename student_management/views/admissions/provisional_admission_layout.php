@@ -13,7 +13,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
 <?php if ($isModal): ?>
 <link rel="stylesheet" href="assets/css/students.css?v=<?= htmlspecialchars($studentsCssVersion, ENT_QUOTES, 'UTF-8') ?>">
 <?php endif; ?>
-<div class="<?= $isModal ? '' : 'sa-module-page finance-container' ?>" data-provisional-admission data-result-status="<?= htmlspecialchars($resultStatus, ENT_QUOTES, 'UTF-8') ?>" data-class-sections="<?= htmlspecialchars(json_encode($classSections), ENT_QUOTES, 'UTF-8') ?>" data-capacity-url="<?= htmlspecialchars('provisional_admission.php?action=capacity&ajax=1&voucher_ref=' . rawurlencode((string)($voucher['voucher_no'] ?? '')), ENT_QUOTES, 'UTF-8') ?>" data-session-id="<?= (int)($voucher['session_id'] ?? 0) ?>" data-currency-symbol="<?= htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8') ?>">
+<div class="<?= $isModal ? '' : 'sa-module-page finance-container' ?>" data-provisional-admission data-result-status="<?= htmlspecialchars($resultStatus, ENT_QUOTES, 'UTF-8') ?>" data-class-sections="<?= htmlspecialchars(json_encode($classSections), ENT_QUOTES, 'UTF-8') ?>" data-capacity-url="<?= htmlspecialchars('provisional_admission.php?action=capacity&ajax=1&voucher_ref=' . rawurlencode((string)($voucher['voucher_no'] ?? '')), ENT_QUOTES, 'UTF-8') ?>" data-roll-preview-url="<?= htmlspecialchars('provisional_admission.php?action=roll_preview&ajax=1&voucher_ref=' . rawurlencode((string)($voucher['voucher_no'] ?? '')), ENT_QUOTES, 'UTF-8') ?>" data-plans-url="<?= htmlspecialchars('provisional_admission.php?action=eligible_plans&ajax=1&voucher_ref=' . rawurlencode((string)($voucher['voucher_no'] ?? '')), ENT_QUOTES, 'UTF-8') ?>" data-session-id="<?= (int)($voucher['session_id'] ?? 0) ?>" data-currency-symbol="<?= htmlspecialchars(defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.', ENT_QUOTES, 'UTF-8') ?>">
     <?php if (!$isModal): ?>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
         <div>
@@ -91,7 +91,15 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
             </div>
         </section>
 
-        <?php if (($voucher['status'] ?? '') !== 'paid' || !empty($voucher['student_id'])): ?>
+        <?php if (!empty($voucher['student_id'])): ?>
+            <?php $existingAdmissionUrl = 'students.php?' . http_build_query(['context' => 'admission', 'status' => 'all', 'search_roll' => (string)($voucher['linked_roll_no'] ?? '')]); ?>
+            <div class="alert alert-info border-0 shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span>This form is already linked to an admission for <strong><?= htmlspecialchars((string)($voucher['linked_student_name'] ?? $voucher['candidate_name']), ENT_QUOTES, 'UTF-8') ?></strong>.</span>
+                <a class="btn btn-sm btn-outline-primary rounded-pill" href="<?= htmlspecialchars($existingAdmissionUrl, ENT_QUOTES, 'UTF-8') ?>" data-module="<?= htmlspecialchars($existingAdmissionUrl, ENT_QUOTES, 'UTF-8') ?>">
+                    <i class="fas fa-arrow-up-right-from-square me-1"></i> Open Admission
+                </a>
+            </div>
+        <?php elseif (($voucher['status'] ?? '') !== 'paid'): ?>
             <div class="alert alert-warning border-0 shadow-sm">This form is not available for a new provisional admission.</div>
         <?php else: ?>
             <?php if (!empty($capacity['is_full'])): ?>
@@ -164,13 +172,22 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                             <input type="date" class="form-control" name="enrollment_date" id="provisionalEnrollmentDate" value="<?= htmlspecialchars($today, ENT_QUOTES, 'UTF-8') ?>" required>
                         </div>
                         <div class="col-12">
+                            <div class="rounded-3 border bg-light px-3 py-3 d-flex flex-wrap align-items-center justify-content-between gap-2" aria-live="polite">
+                                <div>
+                                    <div class="small fw-bold text-muted text-uppercase">Expected Roll Number</div>
+                                    <div class="small text-muted">Assigned only after the admission process is completed. Until then, it remains available in the roll-number pool.</div>
+                                </div>
+                                <div class="fs-5 fw-bold font-monospace text-primary" id="provisionalRollPreview">Select class and section</div>
+                            </div>
+                        </div>
+                        <div class="col-12">
                             <div class="fee-plans-builder-card provisional-fee-plans-builder">
                                 <div class="provisional-fee-header">
                                     <div class="provisional-fee-heading">
                                         <div class="fee-plans-header-icon"><i class="fas fa-file-invoice-dollar"></i></div>
                                         <div>
                                             <div class="small text-dark fw-bold">Assigned Fee Packages</div>
-                                            <div class="provisional-fee-heading-copy">Admission is billed once; tuition can be paid at once or divided into installments.</div>
+                                            <div class="provisional-fee-heading-copy">Package values come from Fee Management. Admission and the amount due now are invoiced; future tuition charges are issued gradually.</div>
                                         </div>
                                     </div>
                                     <div class="provisional-fee-concession">
@@ -193,7 +210,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                         <div class="form-text">ScholarAIMS generates the request number automatically. The selected concession is applied only after authorized approval.</div>
                                     </div>
                                     <div class="provisional-approval-approvers" id="provisionalApproverContainer">
-                                        <label class="fee-plan-label provisional-field-label" for="provisionalApproverSearch"><span>Send approval to <span class="text-danger">*</span></span></label>
+                                        <label class="fee-plan-label provisional-field-label" for="provisionalApproverSearch"><span>Assign approval to <span class="text-danger">*</span></span></label>
                                         <?php if (empty($eligibleApprovers)): ?>
                                             <div class="alert alert-warning py-2 px-3 small border-0 mb-0">
                                                 <i class="fas fa-triangle-exclamation me-1"></i> No other active staff members with Concession Approval permission were found. An administrator must grant 'Approve Fee Concessions' to an authorized staff account before submitting this request.
@@ -204,7 +221,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                                     <i class="fas fa-search" aria-hidden="true"></i>
                                                     <input type="text" id="provisionalApproverSearch" placeholder="Search eligible approvers by name or designation..." autocomplete="off" aria-label="Search eligible approvers">
                                                 </div>
-                                                <div class="provisional-approvers-list" role="group" aria-label="Send approval to eligible approvers">
+                                                <div class="provisional-approvers-list" role="group" aria-label="Assign eligible approvers">
                                                     <?php foreach ($eligibleApprovers as $approver): ?>
                                                         <div class="form-check approver-item" data-approver-name="<?= htmlspecialchars(strtolower((string)$approver['name'] . ' ' . (string)($approver['designation'] ?? '') . ' ' . (string)($approver['role'] ?? '')), ENT_QUOTES, 'UTF-8') ?>">
                                                             <input class="form-check-input js-approver-checkbox" type="checkbox" name="approver_user_ids[]" value="<?= (int)$approver['id'] ?>" id="approver_<?= (int)$approver['id'] ?>">
@@ -220,7 +237,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                                     <span>First decision wins atomically</span>
                                                 </div>
                                             </div>
-                                            <div class="form-text">Select one or more authorized approvers. Any one assigned approver may finalize the request.</div>
+                                            <div class="form-text">Selected staff receive the request in My Approvals. An email notification is also sent when they have a deliverable address.</div>
                                         <?php endif; ?>
                                     </div>
                                 </div>
@@ -232,7 +249,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <select class="form-select fee-plan-control provisional-fee-plan-select" name="admission_plan_id" id="provisionalAdmissionPlan" required>
                                                 <option value="">Select admission package</option>
                                                 <?php foreach ($admissionPlans as $plan): ?>
-                                                    <option value="<?= (int)$plan['id'] ?>" data-type="<?= htmlspecialchars((string)$plan['plan_type'], ENT_QUOTES, 'UTF-8') ?>" data-amount="<?= htmlspecialchars((string)$plan['total_amount'], ENT_QUOTES, 'UTF-8') ?>" data-session-id="<?= (int)($plan['session_id'] ?? 0) ?>" data-department-id="<?= (int)($plan['department_id'] ?? 0) ?>" data-technology-id="<?= (int)($plan['technology_id'] ?? 0) ?>" data-class-name="<?= htmlspecialchars((string)($plan['applies_to_class'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$plan['formatted_label'], ENT_QUOTES, 'UTF-8') ?></option>
+                                                    <option value="<?= (int)$plan['id'] ?>" data-type="<?= htmlspecialchars((string)$plan['plan_type'], ENT_QUOTES, 'UTF-8') ?>" data-amount="<?= htmlspecialchars((string)$plan['total_amount'], ENT_QUOTES, 'UTF-8') ?>" data-tuition-amount="<?= htmlspecialchars((string)($plan['tuition_amount'] ?? 0), ENT_QUOTES, 'UTF-8') ?>" data-discount-policies="<?= htmlspecialchars(json_encode($plan['discount_policies'] ?? []), ENT_QUOTES, 'UTF-8') ?>" data-session-id="<?= (int)($plan['session_id'] ?? 0) ?>" data-department-id="<?= (int)($plan['department_id'] ?? 0) ?>" data-technology-id="<?= (int)($plan['technology_id'] ?? 0) ?>" data-class-name="<?= htmlspecialchars((string)($plan['applies_to_class'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$plan['formatted_label'], ENT_QUOTES, 'UTF-8') ?></option>
                                                 <?php endforeach; ?>
                                             </select>
                                         </div>
@@ -242,7 +259,7 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                         </div>
                                         <div class="fee-plan-col-due">
                                             <div class="fee-plan-label">Due Date</div>
-                                            <input type="date" class="form-control fee-plan-control" value="<?= htmlspecialchars($provisionalDueDate, ENT_QUOTES, 'UTF-8') ?>" readonly aria-label="Admission due date">
+                                            <input type="date" class="form-control fee-plan-control" name="admission_due_date" value="<?= htmlspecialchars($admissionPackageDueDate, ENT_QUOTES, 'UTF-8') ?>" required aria-label="Admission package due date">
                                         </div>
                                     </div>
                                 </div>
@@ -254,8 +271,14 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <select class="form-select fee-plan-control provisional-fee-plan-select" name="tuition_plan_id" id="provisionalTuitionPlan" required>
                                                 <option value="">Select tuition package</option>
                                                 <?php foreach ($tuitionPlans as $plan): ?>
-                                                    <option value="<?= (int)$plan['id'] ?>" data-type="<?= htmlspecialchars((string)$plan['plan_type'], ENT_QUOTES, 'UTF-8') ?>" data-amount="<?= htmlspecialchars((string)$plan['total_amount'], ENT_QUOTES, 'UTF-8') ?>" data-session-id="<?= (int)($plan['session_id'] ?? 0) ?>" data-department-id="<?= (int)($plan['department_id'] ?? 0) ?>" data-technology-id="<?= (int)($plan['technology_id'] ?? 0) ?>" data-class-name="<?= htmlspecialchars((string)($plan['applies_to_class'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$plan['formatted_label'], ENT_QUOTES, 'UTF-8') ?></option>
+                                                    <option value="<?= (int)$plan['id'] ?>" data-type="<?= htmlspecialchars((string)$plan['plan_type'], ENT_QUOTES, 'UTF-8') ?>" data-amount="<?= htmlspecialchars((string)$plan['total_amount'], ENT_QUOTES, 'UTF-8') ?>" data-tuition-amount="<?= htmlspecialchars((string)($plan['tuition_amount'] ?? 0), ENT_QUOTES, 'UTF-8') ?>" data-discount-policies="<?= htmlspecialchars(json_encode($plan['discount_policies'] ?? []), ENT_QUOTES, 'UTF-8') ?>" data-session-id="<?= (int)($plan['session_id'] ?? 0) ?>" data-department-id="<?= (int)($plan['department_id'] ?? 0) ?>" data-technology-id="<?= (int)($plan['technology_id'] ?? 0) ?>" data-class-name="<?= htmlspecialchars((string)($plan['applies_to_class'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string)$plan['formatted_label'], ENT_QUOTES, 'UTF-8') ?></option>
                                                 <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                        <div class="fee-plan-col-plan">
+                                            <div class="fee-plan-label">Payment Discount</div>
+                                            <select class="form-select fee-plan-control" name="tuition_discount_policy_id" id="provisionalTuitionDiscountPolicy">
+                                                <option value="">No payment discount</option>
                                             </select>
                                         </div>
                                         <div class="fee-plan-col-mode">
@@ -263,15 +286,36 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                             <select class="form-select fee-plan-control" name="tuition_billing_mode" id="provisionalTuitionBillingMode">
                                                 <option value="installments">Installments</option>
                                                 <option value="one_time">Pay at Once</option>
+                                                <option value="deferred">Promise / Deferred Balance</option>
                                             </select>
                                         </div>
                                         <div class="fee-plan-col-installments">
                                             <div class="fee-plan-label">Installments</div>
                                             <input type="number" class="form-control fee-plan-control text-center" name="installment_count" id="provisionalInstallments" min="2" max="14" value="8" required>
                                         </div>
+                                        <div class="fee-plan-col-installments" data-installment-field>
+                                            <div class="fee-plan-label">First Amount</div>
+                                            <input type="number" class="form-control fee-plan-control" name="first_installment_amount" id="provisionalFirstAmount" min="0.01" step="0.01" placeholder="Auto split">
+                                        </div>
+                                        <div class="fee-plan-col-installments" data-monthly-field>
+                                            <div class="fee-plan-label">Monthly Amount</div>
+                                            <input type="number" class="form-control fee-plan-control" name="recurring_amount" id="provisionalRecurringAmount" min="0.01" step="0.01" placeholder="Auto split">
+                                        </div>
+                                        <div class="fee-plan-col-installments" data-monthly-field>
+                                            <div class="fee-plan-label">Every (months)</div>
+                                            <input type="number" class="form-control fee-plan-control text-center" name="interval_months" id="provisionalIntervalMonths" min="1" max="12" value="1">
+                                        </div>
                                         <div class="fee-plan-col-due">
                                             <div class="fee-plan-label">First Due Date</div>
-                                            <input type="date" class="form-control fee-plan-control" name="first_due_date" id="provisionalDueDate" value="<?= htmlspecialchars($provisionalDueDate, ENT_QUOTES, 'UTF-8') ?>" readonly required>
+                                            <input type="date" class="form-control fee-plan-control" name="first_due_date" id="provisionalDueDate" value="<?= htmlspecialchars($tuitionFirstDueDate, ENT_QUOTES, 'UTF-8') ?>" required>
+                                        </div>
+                                        <div class="fee-plan-col-due d-none" data-promise-field>
+                                            <div class="fee-plan-label">Promise Due Date</div>
+                                            <input type="date" class="form-control fee-plan-control" name="promise_due_date" id="provisionalPromiseDueDate" min="<?= htmlspecialchars($provisionalDueDate, ENT_QUOTES, 'UTF-8') ?>">
+                                        </div>
+                                        <div class="fee-plan-col-plan d-none" data-arrangement-notes>
+                                            <div class="fee-plan-label">Approved Terms / Notes</div>
+                                            <input type="text" class="form-control fee-plan-control" name="arrangement_notes" id="provisionalArrangementNotes" maxlength="500" placeholder="Optional management-approved terms">
                                         </div>
                                     </div>
                                 </div>
@@ -282,13 +326,13 @@ $studentsCssVersion = getAssetVersion() . '_' . (file_exists($studentsCssFile) ?
                                     </div>
                                     <div id="provisionalFeePlansSummaryRows"></div>
                                 </div>
-                                <div class="form-text mt-2">Both initial challans use the seat-hold deadline date. Exact hold deadline: <?= htmlspecialchars($provisionalDeadlineLabel, ENT_QUOTES, 'UTF-8') ?>.</div>
+                                <div class="form-text mt-2">These are billing due dates from Finance Settings and can be changed for this admission. The seat reservation expires separately: <?= htmlspecialchars($provisionalDeadlineLabel, ENT_QUOTES, 'UTF-8') ?>.</div>
                             </div>
                         </div>
                     </div>
 
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 border-top mt-4 pt-4">
-                        <div class="small text-muted">The official roll number and student login will be created only after payment, details, and final confirmation.</div>
+                        <div class="small text-muted">The displayed roll number is a preview. The official roll number and student login are created only after payment, details, and final confirmation.</div>
                         <button type="submit" class="btn btn-primary rounded-pill px-4">
                             <i class="fas fa-file-invoice-dollar me-1"></i> Reserve Seat &amp; Generate Fee Challans
                         </button>

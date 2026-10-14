@@ -252,24 +252,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
     } else {
-        $techId = (int)($_POST['technology_id'] ?? 0);
-        $className = trim((string)($_POST['class_name'] ?? ''));
-        $section = trim((string)($_POST['section'] ?? ''));
-        $shift = trim((string)($_POST['shift'] ?? ''));
-
-        if (empty($techId) || empty($className) || empty($section) || empty($shift)) {
-            $placementMsg = 'All placement fields are required: Technology, Class, Section, and Shift must be selected.';
-            if ($isAjax) {
-                header('Content-Type: application/json');
-                echo json_encode(['status' => 'error', 'message' => $placementMsg]);
-                exit;
-            }
-            $message = $placementMsg;
-            $messageType = 'error';
-            $formData = $_POST;
-        } else {
-            $_POST['require_placement'] = 1;
-            $res = $studentService->addStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email);
+        $_POST['require_placement'] = 1;
+        $res = $studentService->addStudent($_POST, $_FILES, $user_tech_id, $is_restricted_role, $email);
 
         if ($isAjax) {
             if (($res['status'] ?? '') === 'success' && !empty($res['credentials'])) {
@@ -308,7 +292,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             exit;
         } else {
             $formData = $_POST;
-        }
         }
     }
 }

@@ -24,6 +24,8 @@ $techId = 0;
 $testConfigId = 0;
 $institutionId2 = 0;
 $testConfigId2 = 0;
+$actorUserIds = [];
+$academicClassId = 0;
 $createdStudentIds = [];
 $createdSubmissionIds = [];
 $createdUsernames = [];
@@ -62,7 +64,23 @@ try {
     $techId = (int)$conn->insert_id;
     $techStmt->close();
 
-    $rollService = new RollNumberService($conn, $institutionId);
+    $classStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '1st Year', 1, 1, 1)");
+    $classStmt->bind_param('i', $institutionId);
+    $classStmt->execute();
+    $academicClassId = (int)$classStmt->insert_id;
+    $classStmt->close();
+
+    $actorName = 'DEV_TEST Roll Admin ' . $suffix;
+    $actorEmail = 'dev_test_roll_admin_' . strtolower($suffix) . '@example.invalid';
+    $actorUsername = 'DEV_TEST_ROLL_ADMIN_' . $suffix;
+    $actorPassword = password_hash('DEV_TEST_ONLY', PASSWORD_DEFAULT);
+    $actorStmt = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified) VALUES (?, ?, ?, ?, ?, 'admin', 1)");
+    $actorStmt->bind_param('issss', $institutionId, $actorName, $actorEmail, $actorUsername, $actorPassword);
+    $actorStmt->execute();
+    $actorUserIds[] = (int)$actorStmt->insert_id;
+    $actorStmt->close();
+
+    $rollService = new RollNumberService($conn, $institutionId, $actorUserIds[0]);
     $seedConfig = $rollService->saveConfiguration([
         'name'                  => 'DEV_TEST Technical Pattern',
         'format_template'       => '{YEAR_2}-{PROGRAM_CODE}-{TECH_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ}',
@@ -135,7 +153,7 @@ try {
         'shift'          => 'Morning',
         'admission_type' => 'regular'
     ], null, false);
-    test_assert(($reusePreview['roll_no'] ?? '') === $gen1['roll_no'], "Deleted roll number is reused before assigning a new sequence: " . ($reusePreview['roll_no'] ?? ''));
+    test_assert(($reusePreview['sequence'] ?? 0) === $seq1 + 2, "Deleted roll number is not reused; sequence remains monotonic: " . ($reusePreview['roll_no'] ?? ''));
 
     // 5. Test Direct 2nd Year Lateral Entry (Must have separate sequence counter and 'D' type)
     $directGen = $rollService->processDirect2ndYearAdmission([
@@ -224,6 +242,7 @@ try {
         'session_id'     => $sessionId,
         'department_id'  => $deptId,
         'technology_id'  => $techId,
+        'academic_class_id' => $academicClassId,
         'class_name'     => '1st Year',
         'section'        => 'B',
         'admission_type' => 'regular',
@@ -280,6 +299,7 @@ try {
         'session_id'     => $sessionId,
         'department_id'  => $deptId,
         'technology_id'  => $techId,
+        'academic_class_id' => $academicClassId,
         'class_name'     => '1st Year',
         'section'        => 'C',
         'admission_type' => 'regular',
@@ -296,7 +316,16 @@ try {
     $institutionId2 = (int)$conn->insert_id;
     $instStmt2->close();
 
-    $rollService2 = new RollNumberService($conn, $institutionId2);
+    $actorName2 = 'DEV_TEST Roll Admin B ' . $suffix;
+    $actorEmail2 = 'dev_test_roll_admin_b_' . strtolower($suffix) . '@example.invalid';
+    $actorUsername2 = 'DEV_TEST_ROLL_ADMIN_B_' . $suffix;
+    $actorStmt2 = $conn->prepare("INSERT INTO users (institution_id, name, email, username, password, role, is_verified) VALUES (?, ?, ?, ?, ?, 'admin', 1)");
+    $actorStmt2->bind_param('issss', $institutionId2, $actorName2, $actorEmail2, $actorUsername2, $actorPassword);
+    $actorStmt2->execute();
+    $actorUserIds[] = (int)$actorStmt2->insert_id;
+    $actorStmt2->close();
+
+    $rollService2 = new RollNumberService($conn, $institutionId2, $actorUserIds[1]);
     $config2 = $rollService2->saveConfiguration([
         'name'                  => 'DEV_TEST Second Institute Pattern',
         'format_template'       => 'B-{YEAR_2}-{PROGRAM_CODE}-{SHIFT_CODE}-{TYPE_CODE}-{SEQ_PAD2}',
@@ -355,8 +384,14 @@ try {
         $conn->query("DELETE FROM roll_number_sequences WHERE config_id = $testConfigId2");
         $conn->query("DELETE FROM roll_number_configurations WHERE id = $testConfigId2");
     }
+    if (!empty($actorUserIds)) {
+        $conn->query("DELETE FROM users WHERE id IN (" . implode(',', array_map('intval', $actorUserIds)) . ")");
+    }
     if ($techId > 0) {
         $conn->query("DELETE FROM technologies WHERE id = $techId");
+    }
+    if ($academicClassId > 0) {
+        $conn->query("DELETE FROM academic_classes WHERE id = $academicClassId");
     }
     if ($deptId > 0) {
         $conn->query("DELETE FROM departments WHERE id = $deptId");

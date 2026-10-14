@@ -110,7 +110,7 @@
                     <td style="font-weight: 500;"><?= htmlspecialchars((string)$ob['borrower_name']) ?></td>
                     <td style="text-transform: capitalize;"><?= htmlspecialchars((string)$ob['borrower_type']) ?></td>
                     <td><?= htmlspecialchars((string)$ob['title']) ?></td>
-                    <td><?= date('M j, Y', strtotime($ob['due_date'])) ?></td>
+                    <td><?= htmlspecialchars(formatDisplayDate($ob['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                     <td><span class="badge badge-danger"><?= $days ?> Days Late</span></td>
                 </tr>
                 <?php endforeach; ?>
@@ -138,8 +138,8 @@
                     <td style="font-weight: 500;"><?= htmlspecialchars((string)$al['borrower_name']) ?></td>
                     <td style="text-transform: capitalize;"><?= htmlspecialchars((string)$al['borrower_type']) ?></td>
                     <td><?= htmlspecialchars((string)$al['title']) ?></td>
-                    <td><?= date('M j, Y', strtotime($al['issue_date'])) ?></td>
-                    <td><?= date('M j, Y', strtotime($al['due_date'])) ?></td>
+                    <td><?= htmlspecialchars(formatDisplayDate($al['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
+                    <td><?= htmlspecialchars(formatDisplayDate($al['due_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                 </tr>
                 <?php endforeach; ?>
             </tbody>
@@ -165,8 +165,8 @@
                 <tr>
                     <td style="font-weight: 500;"><?= htmlspecialchars((string)$tx['borrower_name']) ?></td>
                     <td><?= htmlspecialchars((string)$tx['title']) ?></td>
-                    <td><?= date('M j, Y', strtotime($tx['issue_date'])) ?></td>
-                    <td><?= $tx['return_date'] ? date('M j, Y', strtotime($tx['return_date'])) : '-' ?></td>
+                    <td><?= htmlspecialchars(formatDisplayDate($tx['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
+                    <td><?= htmlspecialchars(formatDisplayDate($tx['return_date'] ?? null, '-'), ENT_QUOTES, 'UTF-8') ?></td>
                     <td style="text-transform: capitalize;">
                         <?php 
                             if ($tx['status'] === 'issued') echo '<span class="badge badge-warning">Issued</span>';

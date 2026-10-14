@@ -567,10 +567,25 @@ class BackupService {
         $totalFormatted = BackupHelper::formatBytes($quotaTotal);
         $availableFormatted = BackupHelper::formatBytes(max(0, $quotaTotal - $quotaUsed));
 
-        $lastBackupTime = !empty($settings['last_backup_at']) ? date('d M Y, h:i A', strtotime($settings['last_backup_at'])) : 'Never';
-        $lastBackupTimestamp = !empty($settings['last_backup_at']) ? strtotime($settings['last_backup_at']) : 0;
-        $isRecentSuccess = ($lastBackupTimestamp > 0 && (time() - $lastBackupTimestamp) < (14 * 86400));
-        $isProtected = (!empty($settings['enabled']) && ($settings['last_backup_status'] === 'success') && $isRecentSuccess);
+        $dailyResult = $conn->query("SELECT status, created_at, drive_file_id, error_message FROM backup_jobs WHERE type = 'daily' ORDER BY id DESC LIMIT 1");
+        $lastDailyJob = $dailyResult ? $dailyResult->fetch_assoc() : null;
+        $lastBackupTimestamp = !empty($lastDailyJob['created_at']) ? strtotime($lastDailyJob['created_at']) : 0;
+        $lastBackupTime = $lastBackupTimestamp > 0 ? date('d M Y, h:i A', $lastBackupTimestamp) : 'Never';
+        $isRecentSuccess = (($lastDailyJob['status'] ?? '') === 'completed'
+            && $lastBackupTimestamp > 0
+            && (time() - $lastBackupTimestamp) < (36 * 3600));
+        $cloudRequired = !empty($settings['gdrive_connected']);
+        $cloudHealthy = !$cloudRequired || !empty($lastDailyJob['drive_file_id']);
+        $isProtected = (!empty($settings['enabled']) && $isRecentSuccess && $cloudHealthy);
+        $protectionMessage = $isProtected
+            ? 'Latest scheduled backup is current and all configured destinations succeeded.'
+            : (empty($settings['enabled'])
+                ? 'Automatic backups are disabled.'
+                : (($lastDailyJob['status'] ?? '') === 'failed'
+                    ? 'The latest scheduled backup failed. Review the audit log and retry.'
+                    : (!$isRecentSuccess
+                        ? 'No successful scheduled backup was completed within the last 36 hours.'
+                        : 'The local backup completed, but its configured cloud mirror did not.')));
 
         return [
             'settings' => $settings,
@@ -595,6 +610,7 @@ class BackupService {
             'lastBackupTimestamp' => $lastBackupTimestamp,
             'isRecentSuccess' => $isRecentSuccess,
             'isProtected' => $isProtected,
+            'protectionMessage' => $protectionMessage,
             'gdriveRedirectUri' => self::getGoogleDriveRedirectUri(),
             'gdriveConnectUrl' => self::getGoogleDriveConnectUrl()
         ];

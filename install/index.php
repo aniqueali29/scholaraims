@@ -7,6 +7,16 @@
 error_reporting(E_ALL);
 $is_dev = (getenv('APP_ENV') === 'development' || (isset($_SERVER['SERVER_NAME']) && ($_SERVER['SERVER_NAME'] === 'localhost' || strpos($_SERVER['SERVER_NAME'], '127.0.0.1') !== false)));
 ini_set('display_errors', $is_dev ? 1 : 0);
+if (function_exists('mysqli_report')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+if (empty($_SESSION['installer_csrf_token'])) {
+    $_SESSION['installer_csrf_token'] = bin2hex(random_bytes(32));
+}
+$installerCsrfToken = (string)$_SESSION['installer_csrf_token'];
 
 $lock_file = __DIR__ . '/install.lock';
 if (file_exists($lock_file)) {
@@ -42,6 +52,64 @@ function sanitize_env_input($val, $fieldName) {
         throw new Exception("Invalid input for {$fieldName}: Line breaks and control characters are not allowed.");
     }
     return trim($val);
+}
+
+function verify_installer_csrf(): void {
+    $expected = (string)($_SESSION['installer_csrf_token'] ?? '');
+    $provided = (string)($_POST['csrf_token'] ?? '');
+    if ($expected === '' || $provided === '' || !hash_equals($expected, $provided)) {
+        throw new Exception('Installer security token expired. Reload the page and try again.');
+    }
+}
+
+function installer_ini_bytes(string $value): int {
+    $value = trim($value);
+    if ($value === '') return 0;
+    $unit = strtolower(substr($value, -1));
+    $number = (float)$value;
+    if ($unit === 'g') return (int)($number * 1024 * 1024 * 1024);
+    if ($unit === 'm') return (int)($number * 1024 * 1024);
+    if ($unit === 'k') return (int)($number * 1024);
+    return (int)$number;
+}
+
+function installer_upload_limit(): int {
+    $limits = array_filter([
+        installer_ini_bytes((string)ini_get('upload_max_filesize')),
+        installer_ini_bytes((string)ini_get('post_max_size')),
+    ], static fn(int $bytes): bool => $bytes > 0);
+    return $limits === [] ? PHP_INT_MAX : min($limits);
+}
+
+function validate_installer_db_host(string $host): string {
+    $host = trim($host) ?: 'localhost';
+    if (!preg_match('/^(?:localhost|[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)(?::([0-9]{1,5}))?$/i', $host, $match)) {
+        throw new Exception('Invalid database host. Use a hostname or IPv4 address, optionally followed by a port.');
+    }
+    if (isset($match[1]) && ((int)$match[1] < 1 || (int)$match[1] > 65535)) {
+        throw new Exception('Invalid database port.');
+    }
+    return $host;
+}
+
+function probe_installer_database_privileges(mysqli $conn): void {
+    $suffix = bin2hex(random_bytes(4));
+    $table = "sa_install_probe_{$suffix}";
+    $trigger = "sa_install_probe_trigger_{$suffix}";
+    try {
+        if (!$conn->query("CREATE TABLE `{$table}` (id INT PRIMARY KEY, value_text VARCHAR(20)) ENGINE=InnoDB")) {
+            throw new Exception('Database user cannot create tables in this database.');
+        }
+        if (!$conn->query("ALTER TABLE `{$table}` ADD INDEX idx_value_text (value_text)")) {
+            throw new Exception('Database user cannot alter tables in this database.');
+        }
+        if (!$conn->query("CREATE TRIGGER `{$trigger}` BEFORE INSERT ON `{$table}` FOR EACH ROW SET NEW.value_text = TRIM(NEW.value_text)")) {
+            throw new Exception('Database user cannot create triggers in this database.');
+        }
+    } finally {
+        $conn->query("DROP TRIGGER IF EXISTS `{$trigger}`");
+        $conn->query("DROP TABLE IF EXISTS `{$table}`");
+    }
 }
 
 function build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key, $registration_institution_id = 0, $app_url = '') {
@@ -90,6 +158,22 @@ function import_installer_schema(mysqli $conn): void {
     if ($conn->errno) {
         throw new Exception("Schema Import Failed: " . $conn->error);
     }
+}
+
+function install_clear_verified_empty_database(mysqli $conn): void {
+    $objects = $conn->query('SHOW FULL TABLES');
+    if (!$objects) return;
+    $tables = [];
+    $views = [];
+    while ($row = $objects->fetch_row()) {
+        $name = str_replace('`', '``', (string)$row[0]);
+        if (strtoupper((string)($row[1] ?? '')) === 'VIEW') $views[] = "`{$name}`";
+        else $tables[] = "`{$name}`";
+    }
+    $conn->query('SET FOREIGN_KEY_CHECKS=0');
+    if ($views) $conn->query('DROP VIEW IF EXISTS ' . implode(', ', $views));
+    if ($tables) $conn->query('DROP TABLE IF EXISTS ' . implode(', ', $tables));
+    $conn->query('SET FOREIGN_KEY_CHECKS=1');
 }
 
 function install_set_runtime_key(string $app_key): void {
@@ -158,9 +242,24 @@ $system_checks = [
         'pass' => extension_loaded('openssl'),
         'req' => 'Required'
     ],
+    'zip' => [
+        'name' => 'ZIP',
+        'pass' => class_exists('ZipArchive'),
+        'req' => 'Required'
+    ],
+    'zlib' => [
+        'name' => 'zlib',
+        'pass' => extension_loaded('zlib'),
+        'req' => 'Required'
+    ],
+    'upload_limit' => [
+        'name' => 'Restore Upload Limit',
+        'pass' => installer_upload_limit() >= (64 * 1024 * 1024),
+        'req' => '>= 64 MB'
+    ],
     'storage' => [
         'name' => 'Storage',
-        'pass' => is_writable(__DIR__ . '/..') || is_writable(__DIR__ . '/../storage'),
+        'pass' => is_writable(__DIR__ . '/..') && is_writable(__DIR__ . '/../storage') && is_writable(__DIR__ . '/../config'),
         'req' => 'Writable'
     ]
 ];
@@ -169,7 +268,14 @@ $system_checks = [
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'test_db') {
     header('Content-Type: application/json; charset=utf-8');
     try {
-        $db_host = sanitize_env_input($_POST['db_host'] ?? '', 'Database Host') ?: 'localhost';
+        verify_installer_csrf();
+        $lastTest = (float)($_SESSION['installer_last_db_test'] ?? 0);
+        if ($lastTest > 0 && microtime(true) - $lastTest < 2.0) {
+            http_response_code(429);
+            throw new Exception('Please wait two seconds before testing again.');
+        }
+        $_SESSION['installer_last_db_test'] = microtime(true);
+        $db_host = validate_installer_db_host(sanitize_env_input($_POST['db_host'] ?? '', 'Database Host'));
         $db_user = sanitize_env_input($_POST['db_user'] ?? '', 'Database User');
         $db_pass = sanitize_env_input($_POST['db_pass'] ?? '', 'Database Password');
         $db_name = sanitize_env_input($_POST['db_name'] ?? '', 'Database Name');
@@ -184,11 +290,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
 
         $conn = @new mysqli($db_host, $db_user, $db_pass);
         if ($conn->connect_error) {
-            echo json_encode(['success' => false, 'message' => 'Connection failed: ' . $conn->connect_error]);
+            echo json_encode(['success' => false, 'message' => 'Connection failed. Verify the database host, user, password, and assigned privileges.']);
             exit;
         }
 
         $db_msg = "MySQL connection successful!";
+        $dbReady = true;
         if (!empty($db_name)) {
             if (!preg_match('/^[a-zA-Z0-9_]+$/', $db_name)) {
                 echo json_encode(['success' => false, 'message' => 'Invalid DB Name. Use alphanumeric characters only.']);
@@ -197,13 +304,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             $escaped_db_name = $conn->real_escape_string($db_name);
             $check_res = $conn->query("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = '{$escaped_db_name}'");
             if ($check_res && $check_res->num_rows > 0) {
-                $db_msg = "Connected! Database `{$db_name}` is ready.";
+                if (!$conn->select_db($db_name)) {
+                    throw new Exception("Connected, but database `{$db_name}` is not accessible to this user.");
+                }
+                $tables = $conn->query('SHOW TABLES');
+                if (!$tables) {
+                    throw new Exception("Connected, but database `{$db_name}` could not be inspected.");
+                }
+                $db_msg = $tables->num_rows === 0
+                    ? "Connected! Empty database `{$db_name}` is ready."
+                    : "Connected, but database `{$db_name}` is not empty.";
+                $dbReady = $tables->num_rows === 0;
+                if ($dbReady) probe_installer_database_privileges($conn);
             } else {
-                $db_msg = "Connected! Database `{$db_name}` will be created automatically.";
+                $db_msg = "Connected. Create empty database `{$db_name}` in your hosting panel, or grant this user CREATE DATABASE permission.";
+                $dbReady = false;
             }
         }
         $conn->close();
-        echo json_encode(['success' => true, 'message' => $db_msg]);
+        echo json_encode(['success' => $dbReady, 'message' => $db_msg]);
         exit;
     } catch (Throwable $e) {
         echo json_encode(['success' => false, 'message' => $e->getMessage()]);
@@ -219,7 +338,8 @@ $workerSetup = null;
 $errorStep = 1;
 
 function restore_from_uploaded_backup(): string {
-    $db_host = sanitize_env_input($_POST['restore_db_host'] ?? '', 'Database Host') ?: 'localhost';
+    verify_installer_csrf();
+    $db_host = validate_installer_db_host(sanitize_env_input($_POST['restore_db_host'] ?? '', 'Database Host'));
     $db_user = sanitize_env_input($_POST['restore_db_user'] ?? '', 'Database User');
     $db_pass = sanitize_env_input($_POST['restore_db_pass'] ?? '', 'Database Password');
     $db_name = sanitize_env_input($_POST['restore_db_name'] ?? '', 'Database Name');
@@ -229,7 +349,7 @@ function restore_from_uploaded_backup(): string {
         throw new Exception("Invalid database name. Only letters, digits, and underscores are allowed.");
     }
     if (empty($_POST['restore_confirm'])) {
-        throw new Exception("Please confirm that this is a new database name reserved for restore.");
+        throw new Exception("Please confirm that the target database is empty and reserved for restore.");
     }
     if (($_FILES['restore_archive']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
         throw new Exception("Please upload a valid .slbackup archive.");
@@ -266,30 +386,33 @@ function restore_from_uploaded_backup(): string {
         throw new Exception("Database Connection Failed: " . $admin->connect_error);
     }
     $escaped_db_name = str_replace('`', '``', $db_name);
-    $existsStmt = $admin->prepare("SELECT SCHEMA_NAME FROM INFORMATION_SCHEMA.SCHEMATA WHERE SCHEMA_NAME = ? LIMIT 1");
-    if (!$existsStmt) {
-        throw new Exception("Could not verify restore database name: " . $admin->error);
-    }
-    $existsStmt->bind_param('s', $db_name);
-    $existsStmt->execute();
-    $existsRes = $existsStmt->get_result();
-    $databaseExists = $existsRes && $existsRes->num_rows > 0;
-    $existsStmt->close();
-    if ($databaseExists) {
-        throw new Exception("Target database already exists. Enter a new database name for installer restore.");
-    }
-    if (!$admin->query("CREATE DATABASE `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")) {
-        throw new Exception("Could not create restore database: " . $admin->error);
-    }
-    $admin->select_db($db_name);
+    $databaseCreatedByInstaller = false;
+    $databaseWasVerifiedEmpty = false;
     $storedArchivePath = null;
     $temp_env = null;
 
     try {
-        $tables = $admin->query("SHOW TABLES");
-        if ($tables && $tables->num_rows > 0) {
-            throw new Exception("Target database is not empty. Use a fresh database for installer restore.");
+        // Shared hosts normally require an empty database to be created in their
+        // control panel and do not grant CREATE DATABASE to application users.
+        if (!$admin->select_db($db_name)) {
+            if (!$admin->query("CREATE DATABASE `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")) {
+                throw new Exception("Could not select or create restore database: " . $admin->error);
+            }
+            $databaseCreatedByInstaller = true;
+            if (!$admin->select_db($db_name)) {
+                throw new Exception("Could not select the newly created restore database: " . $admin->error);
+            }
         }
+
+        $tables = $admin->query("SHOW TABLES");
+        if (!$tables) {
+            throw new Exception("Could not verify that the target database is empty: " . $admin->error);
+        }
+        if ($tables->num_rows > 0) {
+            throw new Exception("Target database is not empty. Use an empty database for installer restore.");
+        }
+        $databaseWasVerifiedEmpty = true;
+        probe_installer_database_privileges($admin);
 
         install_set_runtime_key($app_key);
         putenv("DB_HOST=$db_host");
@@ -345,7 +468,11 @@ function restore_from_uploaded_backup(): string {
         if ($temp_env && file_exists($temp_env)) {
             @unlink($temp_env);
         }
-        $admin->query("DROP DATABASE IF EXISTS `$escaped_db_name`");
+        if ($databaseCreatedByInstaller) {
+            $admin->query("DROP DATABASE IF EXISTS `$escaped_db_name`");
+        } elseif ($databaseWasVerifiedEmpty) {
+            install_clear_verified_empty_database($admin);
+        }
         throw $e;
     }
 }
@@ -362,8 +489,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install_restore'])) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
     $temp_env = null;
+    $freshDatabaseCreatedByInstaller = false;
+    $freshDatabaseWasVerifiedEmpty = false;
+    $freshDatabaseName = '';
+    $freshDatabaseConnection = null;
+    $freshTransactionStarted = false;
+    $licenseActivated = false;
+    $licenseCachePath = __DIR__ . '/../config/license.key';
+    $previousLicenseCache = is_file($licenseCachePath) ? file_get_contents($licenseCachePath) : null;
+    $pendingKeyPath = __DIR__ . '/../config/install.pending.key';
+    $tempLock = null;
+    $envPath = __DIR__ . '/../.env';
+    $previousEnv = is_file($envPath) ? file_get_contents($envPath) : null;
+    $envFinalized = false;
     try {
-        $db_host = sanitize_env_input($_POST['db_host'] ?? '', 'Database Host') ?: 'localhost';
+        verify_installer_csrf();
+        $db_host = validate_installer_db_host(sanitize_env_input($_POST['db_host'] ?? '', 'Database Host'));
         $db_user = sanitize_env_input($_POST['db_user'] ?? '', 'Database User');
         $db_pass = sanitize_env_input($_POST['db_pass'] ?? '', 'Database Password');
         $db_name = sanitize_env_input($_POST['db_name'] ?? '', 'Database Name');
@@ -424,16 +565,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception("Invalid registered license email address.");
         }
 
+        // Migrations may need the installation key for deterministic hashing.
+        $pendingKey = is_file($pendingKeyPath) ? trim((string)file_get_contents($pendingKeyPath)) : '';
+        $app_key = read_install_env_value('APP_KEY') ?: (preg_match('/^SA_[a-f0-9]{32}$/', $pendingKey) ? $pendingKey : 'SA_' . bin2hex(random_bytes(16)));
+        if (!is_dir(dirname($pendingKeyPath)) && !mkdir(dirname($pendingKeyPath), 0755, true) && !is_dir(dirname($pendingKeyPath))) {
+            throw new Exception('Could not create installer key directory.');
+        }
+        if (file_put_contents($pendingKeyPath, $app_key . PHP_EOL, LOCK_EX) === false) {
+            throw new Exception('Could not stage the installation key.');
+        }
+        @chmod($pendingKeyPath, 0600);
+        install_set_runtime_key($app_key);
+
         // 3. Test Database connection BEFORE writing .env
         $conn = @new mysqli($db_host, $db_user, $db_pass);
         if ($conn->connect_error) {
             $errorStep = 1;
             throw new Exception("Database Connection Failed: " . $conn->connect_error);
         }
+        $freshDatabaseConnection = $conn;
+        $freshDatabaseName = $db_name;
 
         $escaped_db_name = str_replace('`', '``', $db_name);
-        $conn->query("CREATE DATABASE IF NOT EXISTS `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci");
-        $conn->select_db($db_name);
+        if (!$conn->select_db($db_name)) {
+            if (!$conn->query("CREATE DATABASE `$escaped_db_name` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")) {
+                throw new Exception("Could not select or create installation database: " . $conn->error);
+            }
+            $freshDatabaseCreatedByInstaller = true;
+            if (!$conn->select_db($db_name)) {
+                throw new Exception("Could not select the newly created installation database: " . $conn->error);
+            }
+        }
+        $existingTables = $conn->query('SHOW TABLES');
+        if (!$existingTables) {
+            throw new Exception("Could not verify that the installation database is empty: " . $conn->error);
+        }
+        if ($existingTables->num_rows > 0) {
+            throw new Exception('Installation database is not empty. Use an empty database reserved for ScholarAIMS.');
+        }
+        $freshDatabaseWasVerifiedEmpty = true;
+        probe_installer_database_privileges($conn);
 
         // 4. Import Schema
         import_installer_schema($conn);
@@ -442,51 +613,88 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
             throw new Exception('Schema migrations failed during installation. No portal data was created.');
         }
 
-        // 5. License Activation
-        $app_key = read_install_env_value('APP_KEY') ?: 'SA_' . bin2hex(random_bytes(16));
-        install_set_runtime_key($app_key);
-        LicenseHelper::activate($license_key, $license_email, $activation_token);
-
-        // 6. Create Institution & Admin Account
+        // 5. Stage institution, admin, and configuration locally before remote activation.
+        $conn->begin_transaction();
+        $freshTransactionStarted = true;
         $hashed_pass = password_hash($admin_pass, PASSWORD_DEFAULT);
         $inst_code = 'SA-' . strtoupper(substr(md5((string)time()), 0, 6));
         $logo_path = 'student_management/assets/img/scholaraims_logo.png'; 
         
         $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, institution_code, approval_status, plan_type, logo_path) VALUES (?, ?, ?, 'approved', 'unlimited', ?)");
         $stmt->bind_param("ssss", $inst_name, $admin_email, $inst_code, $logo_path);
-        $stmt->execute();
+        if (!$stmt->execute()) throw new Exception('Institution creation failed: ' . $stmt->error);
         $inst_id = $conn->insert_id;
         $stmt->close();
         
         $username = 'admin_' . substr(md5((string)time()), 0, 5);
         $stmt = $conn->prepare("INSERT INTO users (name, email, username, password, role, institution_id, is_verified) VALUES ('Administrator', ?, ?, ?, 'super_admin', ?, 1)");
         $stmt->bind_param("sssi", $admin_email, $username, $hashed_pass, $inst_id);
-        $stmt->execute();
+        if (!$stmt->execute()) throw new Exception('Administrator creation failed: ' . $stmt->error);
         $stmt->close();
 
-        // 7. Atomically write finalized .env file
+        // 6. Stage the finalized .env file before binding the license.
         $env_content = build_install_env_content($db_host, $db_name, $db_user, $db_pass, $session_name, $app_key, $inst_id, $app_url);
         $temp_env = __DIR__ . '/../.env.tmp.' . bin2hex(random_bytes(8));
         if (file_put_contents($temp_env, $env_content) === false) {
             throw new Exception("Failed to write temporary configuration file.");
         }
-        if (!rename($temp_env, __DIR__ . '/../.env')) {
+        $tempLock = $lock_file . '.tmp.' . bin2hex(random_bytes(8));
+        if (file_put_contents($tempLock, date('c'), LOCK_EX) === false) {
+            throw new Exception('Failed to stage installer lock file.');
+        }
+        // 7. License activation is the last external mutation.
+        LicenseHelper::activate($license_key, $license_email, $activation_token);
+        $licenseActivated = true;
+        $conn->commit();
+        $freshTransactionStarted = false;
+
+        if (!rename($temp_env, $envPath)) {
             @unlink($temp_env);
             throw new Exception("Failed to finalize .env configuration file.");
         }
+        $temp_env = null;
+        $envFinalized = true;
 
         // 8. Provision autonomous queue workers where the host permits it.
         $workerSetup = install_provision_queue_workers();
 
         // 9. Create Lock File
-        file_put_contents($lock_file, date('c'));
+        if (!rename($tempLock, $lock_file)) {
+            throw new Exception('Failed to finalize installer lock file.');
+        }
+        $tempLock = null;
+        @unlink($pendingKeyPath);
 
         $message = "Success! Portal has been installed successfully.";
         $messageType = 'success';
         
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
+        if ($freshTransactionStarted && $freshDatabaseConnection instanceof mysqli) {
+            $freshDatabaseConnection->rollback();
+        }
         if (!empty($temp_env) && file_exists($temp_env)) {
             @unlink($temp_env);
+        }
+        if (!empty($tempLock) && file_exists($tempLock)) {
+            @unlink($tempLock);
+        }
+        if ($envFinalized) {
+            if (is_string($previousEnv)) file_put_contents($envPath, $previousEnv, LOCK_EX);
+            else @unlink($envPath);
+        }
+        if ($freshDatabaseConnection instanceof mysqli && $freshDatabaseName !== '') {
+            if ($freshDatabaseCreatedByInstaller) {
+                $escapedFailedDb = str_replace('`', '``', $freshDatabaseName);
+                $freshDatabaseConnection->query("DROP DATABASE IF EXISTS `$escapedFailedDb`");
+            } elseif ($freshDatabaseWasVerifiedEmpty) {
+                install_clear_verified_empty_database($freshDatabaseConnection);
+            }
+        }
+        if ($licenseActivated) {
+            if (is_string($previousLicenseCache)) file_put_contents($licenseCachePath, $previousLicenseCache, LOCK_EX);
+            else @unlink($licenseCachePath);
+        } else {
+            @unlink($pendingKeyPath);
         }
         $message = $e->getMessage();
         $messageType = 'error';
@@ -499,12 +707,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>ScholarAims &bull; Setup Wizard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="../student_management/assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="../student_management/assets/vendors/font-awesome-6/css/all.min.css">
     <style>
+        @font-face {
+            font-family: 'Manrope';
+            src: url('../student_management/assets/fonts/Manrope/Manrope-Regular.woff2') format('woff2');
+            font-weight: 400;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Manrope';
+            src: url('../student_management/assets/fonts/Manrope/Manrope-Bold.woff2') format('woff2');
+            font-weight: 700 800;
+            font-style: normal;
+            font-display: swap;
+        }
         :root {
             --brand-primary: #1e3a8a;
             --brand-accent: #2563eb;
@@ -531,7 +750,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                 radial-gradient(at 90% 90%, rgba(30, 58, 138, 0.05) 0px, transparent 50%),
                 radial-gradient(#e2e8f0 1px, transparent 1px);
             background-size: 100% 100%, 100% 100%, 20px 20px;
-            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+            font-family: 'Manrope', system-ui, -apple-system, sans-serif;
             color: var(--text-body);
             display: flex;
             align-items: center;
@@ -1091,6 +1310,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                 <form method="POST" id="freshForm">
                     <input type="hidden" name="session_name" value="Scholaraims_session">
                     <input type="hidden" name="install" value="1">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($installerCsrfToken) ?>">
 
                     <!-- STEP 1: Database -->
                     <div class="step-panel active" id="stepPanel1">
@@ -1252,6 +1472,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                 <form method="POST" enctype="multipart/form-data" id="restoreForm" style="display: none;">
                     <input type="hidden" name="restore_session_name" value="Scholaraims_session">
                     <input type="hidden" name="install_restore" value="1">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($installerCsrfToken) ?>">
 
                     <div class="panel-heading">
                         <div>
@@ -1272,11 +1493,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                         </div>
                         <div class="col-12 col-sm-6">
                             <div class="field-group">
-                                <label class="field-label">Fresh DB Name</label>
+                                <label class="field-label">Empty DB Name</label>
                                 <div class="input-box">
                                     <i class="fas fa-database input-icon"></i>
                                     <input type="text" name="restore_db_name" id="restore_db_name" class="field-input" placeholder="restored_portal_db" required>
                                 </div>
+                                <div class="text-muted mt-1" style="font-size: 0.68rem;">Shared hosting: create this empty database and assign its user in your hosting panel first.</div>
                             </div>
                         </div>
                         <div class="col-12 col-sm-6">
@@ -1313,7 +1535,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['install'])) {
                             <div class="form-check" style="font-size: 0.74rem;">
                                 <input class="form-check-input" type="checkbox" name="restore_confirm" id="restoreConfirm" value="1" required>
                                 <label class="form-check-label text-muted" for="restoreConfirm">
-                                    I confirm this is a new database name reserved for restore.
+                                    I confirm this database is empty and reserved for restore.
                                 </label>
                             </div>
                         </div>
@@ -1642,6 +1864,7 @@ async function testDbConnection() {
     try {
         const formData = new FormData();
         formData.append('action', 'test_db');
+        formData.append('csrf_token', <?= json_encode($installerCsrfToken) ?>);
         formData.append('db_host', host);
         formData.append('db_name', name);
         formData.append('db_user', user);

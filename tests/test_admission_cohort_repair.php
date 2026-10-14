@@ -41,7 +41,7 @@ cohortAssert(($sessions[1]['end_date'] ?? null) === '2027-06-30', '2026 session 
 
 $expected = [
     '2025-2026' => [
-        'C.I.T|Morning' => 64,
+        'C.I.T|Morning' => 63,
         'Chemical|Morning' => 16,
         'Civil|Evening' => 4,
         'Civil|Morning' => 47,
@@ -57,16 +57,16 @@ $expected = [
         'Software|Morning' => 161,
     ],
     '2026-2027' => [
-        'Artificial Intelligence|Morning' => 26,
-        'C.I.T|Morning' => 31,
-        'Chemical|Morning' => 5,
-        'Civil|Morning' => 19,
-        'Electrical|Morning' => 63,
-        'Electronics|Morning' => 25,
+        'Artificial Intelligence|Morning' => 33,
+        'C.I.T|Morning' => 37,
+        'Chemical|Morning' => 7,
+        'Civil|Morning' => 25,
+        'Electrical|Morning' => 77,
+        'Electronics|Morning' => 27,
         'Mechanical|Evening' => 1,
-        'Mechanical|Morning' => 64,
-        'R.A.C.T|Morning' => 28,
-        'Software|Morning' => 46,
+        'Mechanical|Morning' => 71,
+        'R.A.C.T|Morning' => 31,
+        'Software|Morning' => 58,
     ],
 ];
 
@@ -93,7 +93,7 @@ foreach ($sessions as $session) {
     ksort($actual);
     ksort($expected[$name]);
     cohortAssert($actual === $expected[$name], "{$name} technology/shift matrix matches the reviewed FoxPro baseline");
-    cohortAssert(array_sum($actual) === ($name === '2025-2026' ? 713 : 308), "{$name} cohort total is exact");
+    cohortAssert(array_sum($actual) === ($name === '2025-2026' ? 712 : 367), "{$name} cohort total is exact");
 }
 
 $aiRows = cohortRows(

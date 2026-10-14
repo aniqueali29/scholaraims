@@ -102,7 +102,7 @@ if (!defined('CSP_NONCE')) exit;
                             <option value="None">None (Full Fee)</option>
                             <option value="Half">Half Freeship (50% off)</option>
                             <option value="Quarter">Quarter Freeship (25% off)</option>
-                            <option value="Full">Full Freeship (100% waiver)</option>
+                            <option value="Full">Full Concession (75% tuition waiver)</option>
                         </select>
                     </div>
                 </div>

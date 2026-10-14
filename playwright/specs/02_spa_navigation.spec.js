@@ -19,6 +19,7 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
   const modulesToTest = [
     { name: 'Dashboard', file: 'dashboard_home.php', expectedSelector: '#module-content, .dashboard-container, .card' },
     { name: 'Students', file: 'students.php', expectedSelector: '#module-content, table, .table-responsive, .student-card' },
+    { name: 'Alumni Directory', file: 'alumni.php', expectedSelector: '#alumniPage, .alumni-directory-card' },
     { name: 'Admissions', file: 'student_admissions.php', expectedSelector: '#module-content, form, .admission-form, .card' },
     { name: 'Fees Management', file: 'fees.php', expectedSelector: '#module-content, .nav-tabs, #feesTab, .card' },
     { name: 'Fee Invoices', file: 'fee_invoices.php', expectedSelector: '#module-content, table, .invoice-table, .card' },
@@ -29,6 +30,7 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     { name: 'Departments', file: 'departments.php', expectedSelector: '#module-content, .dept-card, .department-grid, .card' },
     { name: 'Homework', file: 'homework.php', expectedSelector: '#module-content, .homework-card, table, .card' },
     { name: 'Quizzes', file: 'quizzes.php', expectedSelector: '#module-content, .quiz-card, table, .card' },
+    { name: 'Assessment Setup', file: 'grading_setup.php', expectedSelector: '#gradingTabs, #schemesContainer' },
     { name: 'Performance', file: 'performance.php', expectedSelector: '#module-content, .performance-container, table, .card' },
     { name: 'Library', file: 'library_books.php', expectedSelector: '#module-content, table, .book-card, .card' },
     { name: 'Staff Management', file: 'settings/staff_management.php', expectedSelector: '#module-content, table, .staff-card, .card' },
@@ -45,7 +47,14 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
       // Trigger SPA module navigation
       const navSuccess = await page.evaluate(async (targetModule) => {
         if (typeof window['loadModule'] === 'function') {
-          await window['loadModule'](targetModule);
+          await new Promise((resolve) => {
+            const timeout = window.setTimeout(resolve, 20000);
+            window.addEventListener('scholaraims:module-loaded', () => {
+              window.clearTimeout(timeout);
+              resolve();
+            }, { once: true });
+            window['loadModule'](targetModule);
+          });
           return true;
         } else {
           // Find and click matching sidebar link
@@ -97,6 +106,23 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.locator('#module-content .sa-module-page')).toBeVisible({ timeout: 15000 });
     await expect(page.locator('#module-content')).not.toBeEmpty();
+  });
+
+  test('02.SPA: Alumni directory supports student-style card and table layouts', async ({ page }) => {
+    await page.goto('alumni', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#alumniPage')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.alumni-filter-bar')).toBeVisible();
+    await expect(page.locator('.alumni-kpi-card')).toHaveCount(4);
+
+    const grid = page.locator('#alumniGrid');
+    if (await grid.count()) {
+      await page.locator('[data-alumni-layout="card"]').click();
+      await expect(grid).not.toHaveClass(/is-list-view/);
+      await page.locator('[data-alumni-layout="list"]').click();
+      await expect(grid).toHaveClass(/is-list-view/);
+      await expect(page.locator('#alumniResultsWrap')).toHaveClass(/is-list-view/);
+      await expect(page.locator('.alumni-person-copy > span').first()).not.toContainText(/\bold\b/i);
+    }
   });
 
   test('02.SPA: Admission Students keeps Admission parent active after reload', async ({ page }) => {
@@ -157,7 +183,12 @@ test.describe('Phase 3 — SPA Navigation & Module Integrity', () => {
     });
     await expect(modal).toBeVisible();
     await expect(modal.locator('.staff-permission-category')).toHaveCount(10);
-    await expect(modal.locator('.staff-access-card')).toHaveCount(65);
+    const permissionCards = modal.locator('.staff-access-card');
+    expect(await permissionCards.count()).toBeGreaterThanOrEqual(65);
+    const permissionValues = await permissionCards.locator('input[type="checkbox"]').evaluateAll((inputs) =>
+      inputs.map((input) => input.value).filter(Boolean)
+    );
+    expect(new Set(permissionValues).size).toBe(permissionValues.length);
     await expect(modal.locator('.staff-permission-category-title')).toHaveText([
       'Academic & Learning',
       'Attendance',

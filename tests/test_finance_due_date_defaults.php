@@ -1,0 +1,74 @@
+<?php
+define('SUPPRESS_ERROR_HANDLER', true);
+$_SERVER['PHP_SELF'] = '/install/test_finance_due_date_defaults.php';
+require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/FeeService.php';
+
+$failures = 0;
+function dueDateAssert(bool $condition, string $message): void {
+    global $failures;
+    echo ($condition ? '[PASS] ' : '[FAIL] ') . $message . PHP_EOL;
+    if (!$condition) $failures++;
+}
+
+$suffix = strtoupper(bin2hex(random_bytes(4)));
+$institutionId = 0;
+try {
+    $name = "DEV_TEST_DueDates_{$suffix}";
+    $email = strtolower($name) . '@example.invalid';
+    $stmt = $conn->prepare("INSERT INTO institutions (institution_name, email, approval_status) VALUES (?, ?, 'approved')");
+    $stmt->bind_param('ss', $name, $email);
+    $stmt->execute();
+    $institutionId = (int)$stmt->insert_id;
+    $stmt->close();
+
+    $conn->query("INSERT INTO global_attendance_settings (institution_id) VALUES ({$institutionId})");
+    $service = new FeeService($conn, $institutionId, null, new DateTimeZone('Asia/Karachi'));
+    $timezone = new DateTimeZone('Asia/Karachi');
+    $base = new DateTimeImmutable('today', $timezone);
+    $values = [
+        'small_payment_due_days' => 4,
+        'invoice_due_days' => 9,
+        'scheduled_installment_due_days' => 17,
+    ];
+
+    $saved = $service->saveDueDateDefaults($values);
+    dueDateAssert(($saved['status'] ?? '') === 'success', 'due-date defaults save through the service layer: ' . json_encode($saved));
+    $actualPeriods = $service->getDuePeriodDefaults();
+    foreach ($values as $key => $value) {
+        dueDateAssert(($actualPeriods[$key] ?? null) === $value, "{$key} is tenant-scoped and persisted");
+    }
+
+    $actual = $service->getDueDateDefaults($timezone);
+    $smallDate = $base->modify('+4 days')->format('Y-m-d');
+    $invoiceDate = $base->modify('+9 days')->format('Y-m-d');
+    foreach (['admission_form_voucher_due_date', 'shift_transfer_due_date', 'technology_transfer_due_date'] as $key) {
+        dueDateAssert(($actual[$key] ?? null) === $smallDate, "{$key} uses the small-payment period");
+    }
+    foreach (['admission_package_due_date', 'tuition_first_due_date', 'one_off_invoice_due_date', 'bulk_invoice_due_date'] as $key) {
+        dueDateAssert(($actual[$key] ?? null) === $invoiceDate, "{$key} uses the invoice-payment period");
+    }
+
+    $invalid = $values;
+    $invalid['invoice_due_days'] = 366;
+    dueDateAssert(($service->saveDueDateDefaults($invalid)['status'] ?? '') === 'error', 'due periods longer than 365 days are rejected');
+    $invalid = $values;
+    $invalid['scheduled_installment_due_days'] = 61;
+    dueDateAssert(($service->saveDueDateDefaults($invalid)['status'] ?? '') === 'error', 'scheduled installment due periods longer than 60 days are rejected');
+
+    $challanView = file_get_contents(__DIR__ . '/../student_management/views/finance_settings/partials/tab_challan_print.php');
+    $dueDateView = file_get_contents(__DIR__ . '/../student_management/views/finance_settings/partials/tab_due_date_defaults.php');
+    dueDateAssert(!str_contains($challanView, 'name="billing_default_due_days"'), 'Challan & Print no longer duplicates the installment due-period control');
+    dueDateAssert(str_contains($dueDateView, 'name="scheduled_installment_due_days"'), 'Due Dates owns the scheduled installment due-period control');
+
+    $financeJs = file_get_contents(__DIR__ . '/../student_management/assets/js/finance_settings.js');
+    dueDateAssert(str_contains($financeJs, "bindAjaxForm('dueDateDefaultsForm'"), 'Finance Settings binds the due-date form to its AJAX save endpoint');
+} finally {
+    if ($institutionId > 0) {
+        $conn->query("DELETE FROM audit_events WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM global_attendance_settings WHERE institution_id = {$institutionId}");
+        $conn->query("DELETE FROM institutions WHERE id = {$institutionId}");
+    }
+}
+
+exit($failures === 0 ? 0 : 1);

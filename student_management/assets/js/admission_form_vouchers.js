@@ -43,6 +43,15 @@
   }
 
   function submitVoucherAction(form) {
+    var submitButton = form.querySelector('button[type="submit"]');
+    if (submitButton && submitButton.disabled) return;
+    var submitButtonHtml = submitButton ? submitButton.innerHTML : '';
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.setAttribute('aria-busy', 'true');
+      submitButton.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span><span>Processing...</span>';
+    }
+
     var data = new FormData(form);
     data.set('response_format', 'json');
 
@@ -60,6 +69,10 @@
         if (typeof window.showToast === 'function') {
           window.showToast((result && result.message) || (ok ? 'Voucher updated.' : 'Unable to update voucher.'), ok ? 'success' : 'danger');
         }
+        if (ok && window.bootstrap) {
+          var modal = form.closest('.modal');
+          if (modal) window.bootstrap.Modal.getInstance(modal)?.hide();
+        }
         if (ok && typeof window.loadModule === 'function') {
           window.loadModule(currentVoucherModule(), null, false);
         }
@@ -67,6 +80,13 @@
       .catch(function () {
         if (typeof window.showToast === 'function') {
           window.showToast('Unable to update voucher. Please try again.', 'danger');
+        }
+      })
+      .finally(function () {
+        if (submitButton) {
+          submitButton.disabled = false;
+          submitButton.removeAttribute('aria-busy');
+          submitButton.innerHTML = submitButtonHtml;
         }
       });
   }
@@ -89,6 +109,13 @@
     }
 
     var result = body.querySelector('[data-provisional-admission]');
+    if (result && result.dataset.resultStatus === 'error') {
+      var error = result.querySelector('.alert-danger');
+      if (error && typeof window.showToast === 'function') {
+        window.showToast(error.textContent.trim(), 'danger');
+        error.remove();
+      }
+    }
     if (result && result.dataset.resultStatus === 'success') {
       provisionalModal().dataset.shouldRefresh = '1';
       var message = result.querySelector('.alert-success');
@@ -122,6 +149,15 @@
 
   document.addEventListener('submit', function (event) {
     var form = event.target;
+    if (!form || form.id !== 'issueFormVoucherForm') return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!form.reportValidity()) return;
+    submitVoucherAction(form);
+  }, true);
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target;
     if (!form || !form.classList || !form.classList.contains('js-voucher-confirm')) return;
     if (form.dataset.confirmed === '1') {
       delete form.dataset.confirmed;
@@ -142,6 +178,15 @@
     } else if (typeof window.showToast === 'function') {
       window.showToast('Confirmation dialog is unavailable. Please refresh and try again.', 'danger');
     }
+  }, true);
+
+  document.addEventListener('submit', function (event) {
+    var form = event.target;
+    if (!form || !form.classList || !form.classList.contains('js-voucher-reissue')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!form.reportValidity()) return;
+    submitVoucherAction(form);
   }, true);
 
   document.addEventListener('submit', function (event) {
@@ -180,6 +225,28 @@
   }, true);
 
   document.addEventListener('click', function (event) {
+    var reissueButton = event.target.closest('.js-open-voucher-reissue');
+    if (reissueButton) {
+      event.preventDefault();
+      var modalElement = document.getElementById('admissionVoucherReissueModal');
+      if (!modalElement || !window.bootstrap) return;
+      var currentDue = reissueButton.dataset.dueDate || new Date().toISOString().slice(0, 10);
+      var minimum = new Date(currentDue + 'T00:00:00');
+      minimum.setDate(minimum.getDate() + 1);
+      var today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (minimum < today) minimum.setTime(today.getTime());
+      var minDate = minimum.getFullYear() + '-' + String(minimum.getMonth() + 1).padStart(2, '0') + '-' + String(minimum.getDate()).padStart(2, '0');
+      document.getElementById('admissionVoucherReissueId').value = reissueButton.dataset.id || '';
+      document.getElementById('admissionVoucherReissueSummary').textContent = (reissueButton.dataset.candidate || 'Candidate') + ' · ' + (reissueButton.dataset.voucherNo || '');
+      var dueInput = document.getElementById('admissionVoucherReissueDueDate');
+      dueInput.min = minDate;
+      dueInput.value = minDate;
+      document.getElementById('admissionVoucherReissueReason').value = '';
+      window.bootstrap.Modal.getOrCreateInstance(modalElement).show();
+      return;
+    }
+
     var provisionalButton = event.target.closest('.js-open-provisional-modal');
     if (provisionalButton) {
       event.preventDefault();

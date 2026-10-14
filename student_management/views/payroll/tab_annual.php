@@ -666,7 +666,7 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                                             </tr>
                                             <tr>
                                                 <td class="text-muted py-1">Date of Issue:</td>
-                                                <td class="fw-semibold text-dark py-1"><?= date('d F, Y', strtotime($staff_tax_certificate['issue_date'])) ?></td>
+                                                <td class="fw-semibold text-dark py-1"><?= htmlspecialchars(formatDisplayDate($staff_tax_certificate['issue_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                                             </tr>
                                             <tr>
                                                 <td class="text-muted py-1">Months Disbursed:</td>
@@ -732,7 +732,7 @@ $exportCertUrl = 'payroll.php?' . http_build_query([
                                         <?php foreach ($certMonthly as $row): ?>
                                             <tr>
                                                 <td class="px-3 fw-bold text-dark"><?= htmlspecialchars($row['payroll_month']) ?></td>
-                                                <td class="px-2 text-muted"><?= !empty($row['run_date']) ? date('d M, Y', strtotime($row['run_date'])) : '—' ?></td>
+                                                <td class="px-2 text-muted"><?= htmlspecialchars(formatDisplayDate($row['run_date'] ?? null), ENT_QUOTES, 'UTF-8') ?></td>
                                                 <td class="px-3 text-end text-dark"><?= number_format($row['gross_salary'], 2) ?></td>
                                                 <td class="px-3 text-end text-muted"><?= number_format($row['basic_salary'], 2) ?></td>
                                                 <td class="px-3 text-end text-muted"><?= number_format($row['total_allowances'], 2) ?></td>

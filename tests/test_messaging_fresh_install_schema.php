@@ -49,6 +49,8 @@ try {
         $found = $fresh->query("SHOW COLUMNS FROM global_attendance_settings LIKE '{$column}'");
         messaging_schema_assert($found && $found->num_rows === 1, "fresh settings contain {$column}");
     }
+    $dailyLimit = $fresh->query("SHOW COLUMNS FROM global_attendance_settings LIKE 'sms_daily_segment_limit'")->fetch_assoc();
+    messaging_schema_assert((int)($dailyLimit['Default'] ?? 0) === 10000, 'fresh settings support attendance and finance SMS volume by default');
     $indexes = array_column($fresh->query('SHOW INDEX FROM sms_queue')->fetch_all(MYSQLI_ASSOC), 'Key_name');
     foreach (['uq_sms_queue_message_uuid', 'uq_sms_queue_idempotency', 'idx_sms_queue_claim_due', 'idx_sms_queue_priority_due', 'idx_sms_queue_recipient_user'] as $index) {
         messaging_schema_assert(in_array($index, $indexes, true), "fresh queue contains {$index}");

@@ -42,6 +42,12 @@ $service = new AdmissionFormVoucherService($conn, $institution_id, (int)($instit
 $challanData = $service->getPrintableByToken($token);
 
 if (!$challanData) {
+    $superseded = $service->getSupersededVoucherByToken($token);
+    if ($superseded) {
+        http_response_code(410);
+        $replacementNo = htmlspecialchars((string)$superseded['new_voucher_no'], ENT_QUOTES, 'UTF-8');
+        die("This voucher has been replaced by {$replacementNo}. Return to Admission Intake and print the current voucher.");
+    }
     http_response_code(404);
     die('Voucher not found or access denied.');
 }

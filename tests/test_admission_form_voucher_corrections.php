@@ -20,14 +20,38 @@ $sessionId = (int)($conn->query("SELECT active_session_id FROM institutions WHER
 $techId = (int)($conn->query("SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = {$institutionId} ORDER BY t.id LIMIT 1")->fetch_assoc()['id'] ?? 0);
 afv_assert($sessionId > 0, 'Active session exists');
 afv_assert($techId > 0, 'Technology exists');
+$voucherPageSource = file_get_contents(__DIR__ . '/../student_management/admission_form_vouchers.php');
+$voucherJsSource = file_get_contents(__DIR__ . '/../student_management/assets/js/admission_form_vouchers.js');
+afv_assert($voucherPageSource !== false && str_contains($voucherPageSource, 'id="issueFormVoucherForm" method="post" action="admission_form_vouchers.php" data-ajax-self')
+    && $voucherJsSource !== false && str_contains($voucherJsSource, "form.id !== 'issueFormVoucherForm'")
+    && str_contains($voucherJsSource, "data.set('response_format', 'json')"),
+    'Issue form voucher uses its dedicated JSON submission instead of a full module redirect');
+afv_assert(str_contains($voucherPageSource, 'Candidate Email <span class="fw-normal">(Optional)</span>')
+    && !str_contains($voucherPageSource, 'name="email" class="form-control rounded-pill" required'),
+    'Candidate email is optional in the admission form voucher modal');
+afv_assert(str_contains($voucherPageSource, 'title="Refresh Admission Intake"')
+    && str_contains($voucherPageSource, 'data-module="<?php echo htmlspecialchars($refreshUrl')
+    && !str_contains($voucherPageSource, '<i class="fas fa-cash-register me-1"></i> Collect Fees'),
+    'Admission Intake header uses an SPA refresh action instead of a duplicate Collect Fees link');
+afv_assert(str_contains($voucherPageSource, 'name="action" value="cancel_voucher"')
+    && str_contains($voucherPageSource, '$hasReissueHistory && $can_cancel_form_voucher')
+    && str_contains($voucherPageSource, "\$status === 'cancelled'")
+    && str_contains($voucherPageSource, '>No actions</span>'),
+    'Reissued unpaid vouchers expose cancellation, then no empty action menu');
 
 $tz = new DateTimeZone('Asia/Karachi');
 $service = new AdmissionFormVoucherService($conn, $institutionId, $sessionId, $tz);
+$listStartedAt = microtime(true);
+$initialRows = $service->list([], 1, 25);
+$listElapsed = microtime(true) - $listStartedAt;
+afv_assert(is_array($initialRows), 'Admission Intake list loads successfully');
+afv_assert($listElapsed < 5.0, sprintf('Admission Intake list avoids the former correlated-query delay (%.3fs)', $listElapsed));
 $prefix = 'DEV_TEST_AFV_CORR_' . bin2hex(random_bytes(4));
 $email = strtolower($prefix) . '@example.invalid';
 $createdIds = [];
 $createdUserId = 0;
 $previousSmtpEnabled = $_ENV['SMTP_ENABLED'] ?? null;
+$sequenceSnapshot = $conn->query("SELECT scope_key, next_seq FROM fee_challan_sequences WHERE institution_id = {$institutionId}")->fetch_all(MYSQLI_ASSOC);
 
 try {
     $_ENV['SMTP_ENABLED'] = 'false';
@@ -45,17 +69,41 @@ try {
             'email' => 'dev_test_correction_' . strtolower($prefix) . '@example.invalid',
             'technology_id' => $techId,
             'session_id' => $sessionId,
+            'due_date' => '2000-01-01',
         ], $email);
         afv_assert(($res['status'] ?? '') === 'success', "Created voucher {$name}");
         $createdIds[] = (int)$res['id'];
         return $res;
     };
 
+    $optionalEmailVoucher = $service->create([
+        'candidate_name' => $prefix . '_OPTIONAL_EMAIL',
+        'father_name' => 'Correction Test',
+        'phone' => '03000000000',
+        'email' => '',
+        'technology_id' => $techId,
+        'session_id' => $sessionId,
+    ], $email);
+    afv_assert(($optionalEmailVoucher['status'] ?? '') === 'success', 'Voucher can be issued without a candidate email');
+    $createdIds[] = (int)$optionalEmailVoucher['id'];
+    $storedOptionalEmail = (string)($conn->query('SELECT email FROM admission_form_vouchers WHERE id = ' . (int)$optionalEmailVoucher['id'])->fetch_assoc()['email'] ?? '');
+    afv_assert($storedOptionalEmail === '', 'Blank candidate email is persisted without fabrication');
+    $invalidEmailVoucher = $service->create([
+        'candidate_name' => $prefix . '_INVALID_EMAIL',
+        'email' => 'not-an-email',
+        'technology_id' => $techId,
+        'session_id' => $sessionId,
+    ], $email);
+    afv_assert(($invalidEmailVoucher['status'] ?? '') === 'error', 'Malformed candidate email is still rejected when provided');
+
     $deleteVoucher = $makeVoucher('DELETE');
     afv_assert(
-        ($deleteVoucher['voucher_no'] ?? '') === 'AF-' . str_pad((string)$deleteVoucher['id'], 5, '0', STR_PAD_LEFT),
-        'New admission form voucher uses the short AF-number format'
+        preg_match('/^V-\d+$/', (string)($deleteVoucher['voucher_no'] ?? '')) === 1,
+        'New admission form voucher uses the centralized V-number sequence'
     );
+    $validityRow = $conn->query("SELECT issue_date, due_date FROM admission_form_vouchers WHERE id = " . (int)$deleteVoucher['id'])->fetch_assoc();
+    $expectedDueDate = (new FeeSettingsService($conn, $institutionId))->getDueDateDefaults($tz)['admission_form_voucher_due_date'];
+    afv_assert($validityRow['due_date'] === $expectedDueDate, 'Backend enforces the centralized small-payment due period');
     $deleteRes = $service->deleteUnpaid((int)$deleteVoucher['id'], $email);
     afv_assert(($deleteRes['status'] ?? '') === 'success', 'Unused unpaid voucher can be deleted');
     $gone = (int)($conn->query("SELECT COUNT(*) AS c FROM admission_form_vouchers WHERE id = " . (int)$deleteVoucher['id'])->fetch_assoc()['c'] ?? 1);
@@ -63,7 +111,7 @@ try {
 
     $literalWildcardVoucher = $makeVoucher('LITERAL%_WILDCARD');
     $literalWildcardRows = $service->list([
-        'q' => '%_',
+        'q' => $prefix . '_LITERAL%_',
         'session_id' => $sessionId,
     ], 1, 20);
     afv_assert(
@@ -77,11 +125,35 @@ try {
     afv_assert(($cancelRes['status'] ?? '') === 'success', 'Unused unpaid voucher can be cancelled');
     afv_assert($service->getPrintableByToken((string)$cancelVoucher['token']) === null, 'Cancelled voucher token cannot render a payable challan');
 
+    $reissueVoucher = $makeVoucher('REISSUE');
+    $beforeReissue = $conn->query("SELECT voucher_no, token, due_date, amount, paid_amount FROM admission_form_vouchers WHERE id = " . (int)$reissueVoucher['id'])->fetch_assoc();
+    $replacementDueDate = date('Y-m-d', strtotime((string)$beforeReissue['due_date'] . ' +10 days'));
+    $reissueResult = $service->reissue((int)$reissueVoucher['id'], $replacementDueDate, 'DEV_TEST bank declined expired voucher', $email, $createdUserId);
+    afv_assert(($reissueResult['status'] ?? '') === 'success', 'Unpaid admission form voucher can be reissued');
+    $afterReissue = $conn->query("SELECT voucher_no, token, due_date, amount, paid_amount FROM admission_form_vouchers WHERE id = " . (int)$reissueVoucher['id'])->fetch_assoc();
+    afv_assert(preg_match('/^V-\d+$/', (string)($afterReissue['voucher_no'] ?? '')) === 1
+        && ($afterReissue['voucher_no'] ?? '') !== ($beforeReissue['voucher_no'] ?? ''),
+        'Admission voucher reissue uses the next centralized replacement number');
+    afv_assert(($afterReissue['token'] ?? '') !== ($beforeReissue['token'] ?? '') && ($afterReissue['due_date'] ?? '') === $replacementDueDate, 'Admission voucher reissue rotates its token and extends its due date');
+    afv_assert((float)$afterReissue['amount'] === (float)$beforeReissue['amount'] && (float)$afterReissue['paid_amount'] === (float)$beforeReissue['paid_amount'], 'Admission voucher reissue preserves all money');
+    afv_assert($service->getPrintableByToken((string)$beforeReissue['token']) === null, 'Superseded admission voucher token cannot print');
+    $supersededVoucher = $service->getSupersededVoucherByToken((string)$beforeReissue['token']);
+    afv_assert(($supersededVoucher['new_voucher_no'] ?? '') === ($afterReissue['voucher_no'] ?? ''), 'Superseded token identifies the current voucher without becoming printable');
+    afv_assert($service->getPrintableByToken((string)$afterReissue['token']) !== null, 'Replacement admission voucher token is printable');
+    $oldReference = $service->findByRef((string)$beforeReissue['voucher_no']);
+    afv_assert(($oldReference['status'] ?? '') === 'error' && ($oldReference['replacement_voucher_no'] ?? '') === ($afterReissue['voucher_no'] ?? ''), 'Old admission voucher reference identifies its replacement');
+    afv_assert(($service->deleteUnpaid((int)$reissueVoucher['id'], $email)['status'] ?? '') === 'error', 'Reissued admission voucher cannot be deleted');
+    $foreignService = new AdmissionFormVoucherService($conn, $institutionId + 99999, $sessionId, $tz);
+    afv_assert(($foreignService->reissue((int)$reissueVoucher['id'], date('Y-m-d', strtotime($replacementDueDate . ' +1 day')), 'DEV_TEST cross tenant reissue', $email, $createdUserId)['status'] ?? '') === 'error', 'Admission voucher reissue fails closed across tenants');
+
     $revertVoucher = $makeVoucher('REVERT');
-    $paidResult = $service->markPaid((int)$revertVoucher['id'], $email, 'voucher');
+    $paymentRemark = 'Admission counter receipt #42';
+    $paidResult = $service->markPaid((int)$revertVoucher['id'], $email, 'voucher', $paymentRemark);
     afv_assert(($paidResult['status'] ?? '') === 'success', 'Voucher can be marked paid for revert test');
-    $paidMethod = (string)($conn->query("SELECT payment_method FROM admission_form_vouchers WHERE id = " . (int)$revertVoucher['id'])->fetch_assoc()['payment_method'] ?? '');
+    $paidRow = $conn->query("SELECT payment_method, payment_notes FROM admission_form_vouchers WHERE id = " . (int)$revertVoucher['id'])->fetch_assoc();
+    $paidMethod = (string)($paidRow['payment_method'] ?? '');
     afv_assert($paidMethod === 'voucher', 'Voucher payment method is stored');
+    afv_assert(($paidRow['payment_notes'] ?? '') === $paymentRemark, 'Voucher payment remarks are stored separately from issue notes');
     $accountingVoucher = $conn->query("SELECT id, status FROM accounting_vouchers WHERE institution_id = {$institutionId} AND source_module = 'admission_form_voucher' AND source_id = " . (int)$revertVoucher['id'])->fetch_assoc();
     afv_assert(!empty($accountingVoucher) && ($accountingVoucher['status'] ?? '') === 'posted', 'Form collection posts a source-linked accounting voucher');
     $accountingVoucherId = (int)$accountingVoucher['id'];
@@ -93,8 +165,8 @@ try {
     afv_assert(($service->revertPaid((int)$revertVoucher['id'], 'WRONG', 'Mistaken collection', $email)['status'] ?? '') === 'error', 'Revert requires matching voucher number');
     $revertRes = $service->revertPaid((int)$revertVoucher['id'], (string)$revertVoucher['voucher_no'], 'Mistaken collection', $email);
     afv_assert(($revertRes['status'] ?? '') === 'success', 'Paid voucher can be reverted when unused and confirmed');
-    $row = $conn->query("SELECT status, paid_amount, payment_method, paid_at FROM admission_form_vouchers WHERE id = " . (int)$revertVoucher['id'])->fetch_assoc();
-    afv_assert(($row['status'] ?? '') === 'unpaid' && (float)$row['paid_amount'] === 0.0 && empty($row['payment_method']) && empty($row['paid_at']), 'Revert clears payment state');
+    $row = $conn->query("SELECT status, paid_amount, payment_method, payment_notes, paid_at FROM admission_form_vouchers WHERE id = " . (int)$revertVoucher['id'])->fetch_assoc();
+    afv_assert(($row['status'] ?? '') === 'unpaid' && (float)$row['paid_amount'] === 0.0 && empty($row['payment_method']) && empty($row['payment_notes']) && empty($row['paid_at']), 'Revert clears payment state');
     $accountingStatus = (string)($conn->query("SELECT status FROM accounting_vouchers WHERE id = {$accountingVoucherId} AND institution_id = {$institutionId}")->fetch_assoc()['status'] ?? '');
     afv_assert($accountingStatus === 'void', 'Reverting a paid form voids its accounting voucher');
 
@@ -127,6 +199,7 @@ try {
             $conn->query("DELETE FROM accounting_ledger_entries WHERE institution_id = {$institutionId} AND voucher_id IN ({$accountingIdList})");
             $conn->query("DELETE FROM accounting_vouchers WHERE institution_id = {$institutionId} AND id IN ({$accountingIdList})");
         }
+        $conn->query("DELETE FROM admission_form_voucher_reissues WHERE institution_id = {$institutionId} AND voucher_id IN ({$idList})");
         $conn->query("DELETE FROM admission_form_vouchers WHERE institution_id = {$institutionId} AND id IN (" . implode(',', $ids) . ")");
     }
     $safePrefix = $conn->real_escape_string('%' . $prefix . '%');
@@ -138,6 +211,15 @@ try {
     if ($createdUserId > 0) {
         $conn->query("DELETE FROM users WHERE institution_id = {$institutionId} AND id = {$createdUserId}");
     }
+    $conn->query("DELETE FROM fee_challan_sequences WHERE institution_id = {$institutionId}");
+    $restoreSequence = $conn->prepare('INSERT INTO fee_challan_sequences (institution_id, scope_key, next_seq) VALUES (?, ?, ?)');
+    foreach ($sequenceSnapshot as $sequenceRow) {
+        $scopeKey = (string)$sequenceRow['scope_key'];
+        $nextSeq = (int)$sequenceRow['next_seq'];
+        $restoreSequence->bind_param('isi', $institutionId, $scopeKey, $nextSeq);
+        $restoreSequence->execute();
+    }
+    $restoreSequence->close();
 }
 
 echo "All admission form voucher correction checks passed.\n";

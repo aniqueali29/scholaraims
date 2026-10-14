@@ -17,6 +17,7 @@ function lifecycle_capacity_assert(bool $condition, string $message): void {
 }
 
 $institutionId = 1;
+$businessDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Karachi')))->format('Y-m-d');
 $prefix = 'DEV_TEST_LCAP_' . strtoupper(substr(bin2hex(random_bytes(5)), 0, 8));
 $studentIds = [];
 $technologyId = 0;
@@ -138,7 +139,7 @@ try {
     $service = new AdmissionLifecycleService($conn, $institutionId, $sessionId);
 
     $invalidResume = $service->resumeAdmission($frozen['admission_id'], [
-        'resume_date' => date('Y-m-d'),
+        'resume_date' => $businessDate,
         'section' => 'DEV_INVALID_SECTION',
     ], $userId);
     lifecycle_capacity_assert(
@@ -160,19 +161,19 @@ try {
     );
 
     $resumeResult = $service->resumeAdmission($frozen['admission_id'], [
-        'resume_date' => date('Y-m-d'),
+        'resume_date' => $businessDate,
         'reason' => 'DEV_TEST capacity check',
     ], $userId);
     lifecycle_capacity_assert(!$resumeResult['success'], 'Resume is blocked when another student fills the program');
 
     $reinstateResult = $service->administrativeReinstate($cancelled['admission_id'], [
-        'effective_date' => date('Y-m-d'),
+        'effective_date' => $businessDate,
         'justification' => 'DEV_TEST capacity enforcement verification',
     ], $userId, 'super_admin');
     lifecycle_capacity_assert(!$reinstateResult['success'], 'Administrative reinstatement is blocked at full capacity');
 
     $rejoinResult = $service->rejoinAdmission($dropped['admission_id'], [
-        'effective_date' => date('Y-m-d'),
+        'effective_date' => $businessDate,
         'reason' => 'DEV_TEST capacity enforcement verification',
     ], $userId);
     lifecycle_capacity_assert(!$rejoinResult['success'], 'Rejoin is blocked at full capacity');
@@ -184,7 +185,7 @@ try {
         'class_name' => $className,
         'section' => $sectionName,
         'roll_number' => $readmit['roll'] . '_RA',
-        'effective_date' => date('Y-m-d'),
+        'effective_date' => $businessDate,
         'reason' => 'DEV_TEST capacity enforcement verification',
     ], $userId);
     lifecycle_capacity_assert(!$readmitResult['success'], 'Readmission is blocked at full capacity');
@@ -249,13 +250,13 @@ try {
     lifecycle_capacity_assert($admissionStatus($frozen['admission_id']) === 'frozen', 'Rejected resume dates leave lifecycle state unchanged');
 
     $resumeSuccess = $service->resumeAdmission($frozen['admission_id'], [
-        'resume_date' => date('Y-m-d'),
+        'resume_date' => $businessDate,
         'reason' => 'DEV_TEST status synchronization',
     ], $userId);
     lifecycle_capacity_assert($resumeSuccess['success'] && $studentStatus($frozen['student_id']) === 'active', 'Resume synchronizes the student to active');
 
     $invalidFreezeWindow = $service->freezeAdmission($frozen['admission_id'], [
-        'effective_date' => date('Y-m-d'),
+        'effective_date' => $businessDate,
         'expected_resume_date' => date('Y-m-d', strtotime('-1 day')),
         'reason' => 'DEV_TEST invalid expected resume chronology',
     ], $userId);
@@ -263,25 +264,25 @@ try {
     lifecycle_capacity_assert($studentStatus($frozen['student_id']) === 'active', 'Rejected freeze window leaves lifecycle state unchanged');
 
     $freezeSuccess = $service->freezeAdmission($frozen['admission_id'], [
-        'effective_date' => date('Y-m-d'),
+        'effective_date' => $businessDate,
         'reason' => 'DEV_TEST status synchronization',
     ], $userId);
     lifecycle_capacity_assert($freezeSuccess['success'] && $studentStatus($frozen['student_id']) === 'suspended', 'Freeze synchronizes the student to suspended');
 
     $secondResume = $service->resumeAdmission($frozen['admission_id'], [
-        'resume_date' => date('Y-m-d'),
+        'resume_date' => $businessDate,
         'reason' => 'DEV_TEST status synchronization',
     ], $userId);
     lifecycle_capacity_assert($secondResume['success'] && $studentStatus($frozen['student_id']) === 'active', 'Second resume restores the student to active');
 
     $dropoutSuccess = $service->dropoutAdmission($frozen['admission_id'], [
-        'effective_date' => date('Y-m-d'),
+        'effective_date' => $businessDate,
         'reason' => 'DEV_TEST status synchronization',
     ], $userId);
     lifecycle_capacity_assert($dropoutSuccess['success'] && $studentStatus($frozen['student_id']) === 'inactive', 'Dropout synchronizes the student to inactive');
 
     $rejoinSuccess = $service->rejoinAdmission($frozen['admission_id'], [
-        'effective_date' => date('Y-m-d'),
+        'effective_date' => $businessDate,
         'reason' => 'DEV_TEST status synchronization',
     ], $userId);
     lifecycle_capacity_assert($rejoinSuccess['success'] && $studentStatus($frozen['student_id']) === 'active', 'Rejoin synchronizes the student to active');
@@ -294,13 +295,13 @@ try {
     lifecycle_capacity_assert($studentStatus($frozen['student_id']) === 'active', 'Rejected cancellation date leaves lifecycle state unchanged');
 
     $cancelSuccess = $service->cancelAdmission($frozen['admission_id'], [
-        'cancellation_date' => date('Y-m-d'),
+        'cancellation_date' => $businessDate,
         'cancellation_reason' => 'DEV_TEST status synchronization',
     ], $userId);
     lifecycle_capacity_assert($cancelSuccess['success'] && $studentStatus($frozen['student_id']) === 'inactive', 'Cancellation synchronizes the student to inactive');
 
     $reinstateSuccess = $service->administrativeReinstate($frozen['admission_id'], [
-        'effective_date' => date('Y-m-d'),
+        'effective_date' => $businessDate,
         'justification' => 'DEV_TEST status synchronization verification',
     ], $userId, 'super_admin');
     lifecycle_capacity_assert($reinstateSuccess['success'] && $studentStatus($frozen['student_id']) === 'active', 'Reinstatement synchronizes the student to active');
@@ -313,7 +314,7 @@ try {
     lifecycle_capacity_assert($studentStatus($frozen['student_id']) === 'active', 'Rejected completion date leaves lifecycle state unchanged');
 
     $completeSuccess = $service->completeAdmission($frozen['admission_id'], [
-        'completion_date' => date('Y-m-d'),
+        'completion_date' => $businessDate,
         'remarks' => 'DEV_TEST status synchronization',
     ], $userId);
     lifecycle_capacity_assert($completeSuccess['success'] && $studentStatus($frozen['student_id']) === 'graduated', 'Completion synchronizes the student to graduated');
@@ -335,7 +336,7 @@ try {
         'class_name' => $className,
         'section' => $sectionName,
         'roll_number' => $frozen['roll'] . '_RA',
-        'effective_date' => date('Y-m-d'),
+        'effective_date' => $businessDate,
         'reason' => 'DEV_TEST status synchronization verification',
     ], $userId);
     lifecycle_capacity_assert($readmitSuccess['success'] && $studentStatus($frozen['student_id']) === 'active', 'Readmission synchronizes the student to active');

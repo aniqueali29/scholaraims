@@ -987,7 +987,7 @@ class DaybookService {
         return $res;
     }
 
-    public function postFeeCollectionVoucher(int $paymentId, ?int $createdBy = null): array {
+    public function postFeeCollectionVoucher(int $paymentId, ?int $createdBy = null, bool $manageTransaction = true): array {
         if ($paymentId <= 0) {
             return ['success' => false, 'message' => 'Invalid payment ID for accounting voucher posting.'];
         }
@@ -1078,8 +1078,17 @@ class DaybookService {
             ];
         }
 
-        // 4. Ensure voucher types exist
-        $this->ensureDefaultVoucherTypes();
+        // 4. Do not start/commit a nested setup transaction while the caller owns
+        // the payment transaction. Voucher types must already be configured.
+        if ($manageTransaction) {
+            $this->ensureDefaultVoucherTypes();
+        } elseif (!$this->getVoucherType($typeCode, true)) {
+            return [
+                'success' => false,
+                'setup_missing' => true,
+                'message' => "{$typeCode} voucher type is not configured in the accounting daybook.",
+            ];
+        }
 
         // 5. Construct double-entry entries
         $studentLabel = trim(($payment['student_name'] ?? '') . ' ' . (!empty($payment['student_roll_no']) ? '(' . $payment['student_roll_no'] . ')' : ''));
@@ -1101,7 +1110,7 @@ class DaybookService {
             ]
         ];
 
-        return $this->postVoucher($typeCode, $paymentDate, $entries, $narration, $createdBy, 'fee_payment', $paymentId);
+        return $this->postVoucher($typeCode, $paymentDate, $entries, $narration, $createdBy, 'fee_payment', $paymentId, $manageTransaction);
     }
 
     public function postAdmissionFormCollectionVoucher(int $formVoucherId, ?int $createdBy = null, bool $manageTransaction = true): array {

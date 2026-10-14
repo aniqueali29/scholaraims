@@ -400,6 +400,8 @@ if ($active_report === 'overview') {
                         $p['invoice_title'] ?? '',
                         $p['class_name'] ?? '',
                         $p['payment_method'] ?? '',
+                        $p['payment_source'] ?? '',
+                        $p['payment_notes'] ?? '',
                     ]));
                     if (!str_contains($haystack, strtolower($payments_search))) {
                         continue;

@@ -54,7 +54,14 @@ assertConcession(str_contains($outStr, "Quarter Freeship") && str_contains($outS
 echo "--- Case 2: Ingested Policies Validation ---\n";
 $feeService = new FeeService($conn, 1);
 $policies = $feeService->getConcessionPolicies();
-$hasImportedFixture = count($policies) >= 6;
+$legacyPolicyNames = [
+    'Sir Fasihuddin Ahmed Half Freeship Policy (HF)',
+    'Sir M. Uzair Siddiqui Quarter Freeship Policy (QF)',
+    'Al-Haj Moulvi Reyazuddin Ahmed Full Freeship Policy (FF)',
+    'Institutional Sibling Concession Policy',
+    'Special Re-Admission Concession (Re-Adm)',
+];
+$hasImportedFixture = count(array_intersect($legacyPolicyNames, array_column($policies, 'name'))) > 0;
 $fixtureChecks = [
     "At least 6 FoxPro concession policies active in institution 1",
     "Sir Fasihuddin Ahmed Half Freeship policy present",

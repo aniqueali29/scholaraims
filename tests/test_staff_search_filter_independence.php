@@ -20,7 +20,7 @@ $password = password_hash('TestPass123!', PASSWORD_BCRYPT);
 $createdIds = [];
 
 try {
-    foreach ([['Needle', 'teacher'], ['Other', 'accountant']] as [$name, $role]) {
+    foreach ([['Needle', 'teacher'], ['Other', 'accountant'], ['ProtectedAdmin', 'admin']] as [$name, $role]) {
         $email = strtolower($prefix . '_' . $name) . '@scholaraims.test';
         $fullName = $prefix . '_' . $name;
         $stmt = $conn->prepare("INSERT INTO users (institution_id, name, email, password, role, staff_status, blocked, is_verified, created_at) VALUES (?, ?, ?, ?, ?, 'active', 0, 1, NOW())");
@@ -42,6 +42,13 @@ try {
     staff_search_assert(($searched['filters']['dept'] ?? '') === '', 'search does not select a program filter');
     staff_search_assert(($searched['filters']['designation'] ?? '') === '', 'search does not select a designation filter');
     staff_search_assert($searched['filter_counts'] === $baseline['filter_counts'], 'search leaves all independent filter counts unchanged');
+
+    $hiddenAdmin = $service->getStaffOverview($institutionId, ['status' => 'active', 'search' => $prefix . '_ProtectedAdmin'], 1, 20);
+    staff_search_assert((int)$hiddenAdmin['total_records'] === 0, 'administrator remains hidden from ordinary staff overview');
+
+    $visibleAdmin = $service->getStaffOverview($institutionId, ['status' => 'active', 'search' => $prefix . '_ProtectedAdmin'], 1, 20, true);
+    staff_search_assert((int)$visibleAdmin['total_records'] === 1, 'super-admin overview can list and search administrator accounts');
+    staff_search_assert((int)($visibleAdmin['filter_counts']['role']['admin'] ?? 0) >= 1, 'super-admin role counts include administrator accounts');
 } finally {
     if ($createdIds) {
         $placeholders = implode(',', array_fill(0, count($createdIds), '?'));

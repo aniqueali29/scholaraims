@@ -14,7 +14,7 @@ return function(mysqli $conn): bool {
     };
 
     $addColumn('global_attendance_settings', 'sms_require_consent', "`sms_require_consent` TINYINT(1) NOT NULL DEFAULT 0 AFTER `sms_batch_delay`");
-    $addColumn('global_attendance_settings', 'sms_daily_segment_limit', "`sms_daily_segment_limit` INT UNSIGNED NOT NULL DEFAULT 500 AFTER `sms_require_consent`");
+    $addColumn('global_attendance_settings', 'sms_daily_segment_limit', "`sms_daily_segment_limit` INT UNSIGNED NOT NULL DEFAULT 10000 AFTER `sms_require_consent`");
     $addColumn('global_attendance_settings', 'sms_max_segments_per_message', "`sms_max_segments_per_message` SMALLINT UNSIGNED NOT NULL DEFAULT 6 AFTER `sms_daily_segment_limit`");
     $addColumn('sms_queue', 'segment_count', "`segment_count` SMALLINT UNSIGNED NOT NULL DEFAULT 1 AFTER `message`");
     $addColumn('sms_queue', 'consent_basis', "`consent_basis` VARCHAR(32) DEFAULT NULL AFTER `segment_count`");

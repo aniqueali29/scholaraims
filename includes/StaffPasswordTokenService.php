@@ -83,7 +83,7 @@ class StaffPasswordTokenService
 
         $hash = hash('sha256', $token);
         $stmt = $conn->prepare(
-            "SELECT t.id, t.institution_id, t.user_id, t.purpose, t.expires_at, u.name, u.email, i.institution_name
+            "SELECT t.id, t.institution_id, t.user_id, t.purpose, t.expires_at, u.name, u.email, u.is_verified, i.institution_name
              FROM staff_password_tokens t
              INNER JOIN users u ON u.id = t.user_id AND u.institution_id = t.institution_id
              LEFT JOIN institutions i ON i.id = t.institution_id
@@ -121,23 +121,37 @@ class StaffPasswordTokenService
             $hash = password_hash($password, PASSWORD_DEFAULT);
             $userId = (int)$row['user_id'];
             $tokenId = (int)$row['id'];
-
-            $userStmt = $conn->prepare("UPDATE users SET password = ? WHERE id = ? AND institution_id = ?");
-            if (!$userStmt) {
-                throw new RuntimeException('Unable to update password.');
-            }
             $institutionId = (int)$row['institution_id'];
-            $userStmt->bind_param('sii', $hash, $userId, $institutionId);
-            $userStmt->execute();
-            $userStmt->close();
 
-            $tokenStmt = $conn->prepare("UPDATE staff_password_tokens SET used_at = NOW() WHERE id = ? AND institution_id = ?");
+            $tokenStmt = $conn->prepare(
+                "UPDATE staff_password_tokens SET used_at = NOW()
+                 WHERE id = ? AND institution_id = ? AND user_id = ? AND used_at IS NULL AND expires_at > NOW()"
+            );
             if (!$tokenStmt) {
                 throw new RuntimeException('Unable to consume password token.');
             }
-            $tokenStmt->bind_param('ii', $tokenId, $institutionId);
-            $tokenStmt->execute();
+            $tokenStmt->bind_param('iii', $tokenId, $institutionId, $userId);
+            $tokenConsumed = $tokenStmt->execute() && $tokenStmt->affected_rows === 1;
             $tokenStmt->close();
+            if (!$tokenConsumed) {
+                throw new RuntimeException('Password token was already consumed or expired.');
+            }
+
+            $isSetup = $row['purpose'] === self::PURPOSE_SETUP;
+            $verifiedBySetup = $isSetup && (int)$row['is_verified'] !== 1;
+            $userSql = $isSetup
+                ? "UPDATE users SET password = ?, is_verified = 1, verification_token = NULL WHERE id = ? AND institution_id = ?"
+                : "UPDATE users SET password = ? WHERE id = ? AND institution_id = ?";
+            $userStmt = $conn->prepare($userSql);
+            if (!$userStmt) {
+                throw new RuntimeException('Unable to update password.');
+            }
+            $userStmt->bind_param('sii', $hash, $userId, $institutionId);
+            $passwordUpdated = $userStmt->execute() && $userStmt->affected_rows === 1;
+            $userStmt->close();
+            if (!$passwordUpdated) {
+                throw new RuntimeException('Unable to update password.');
+            }
 
             $delivery = EmailService::sendPasswordChangedResult(
                 (string)$row['email'],
@@ -171,6 +185,19 @@ class StaffPasswordTokenService
                 'reason_code' => 'password_updated',
             ])) {
                 throw new RuntimeException('Password-change security event could not be recorded.');
+            }
+            if ($verifiedBySetup && !(new AuthenticationEventService($conn))->record([
+                'institution_id' => $institutionId,
+                'actor_category' => $role === 'student' ? 'student' : 'user_admin',
+                'user_id' => $userId,
+                'role_snapshot' => $role,
+                'identifier' => (string)$row['email'],
+                'event_type' => 'email_verification',
+                'authentication_stage' => 'recovery',
+                'outcome' => 'success',
+                'reason_code' => 'email_verified_via_staff_setup',
+            ])) {
+                throw new RuntimeException('Email-verification security event could not be recorded.');
             }
             $conn->commit();
             try {

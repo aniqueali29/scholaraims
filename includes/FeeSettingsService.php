@@ -122,6 +122,15 @@ class FeeSettingsService {
             'admission_collect_shift_transfer_enabled' => 1,
             'provisional_admission_enabled' => 1,
             'provisional_seat_hold_hours' => 72,
+            'admission_form_voucher_due_date' => null,
+            'admission_package_due_date' => null,
+            'tuition_first_due_date' => null,
+            'shift_transfer_due_date' => null,
+            'technology_transfer_due_date' => null,
+            'one_off_invoice_due_date' => null,
+            'bulk_invoice_due_date' => null,
+            'small_payment_due_days' => 4,
+            'invoice_due_days' => 10,
             'billing_cycle_start_month' => 7,
             'billing_final_settlement_month' => 4,
             'billing_default_due_days' => 15,
@@ -135,6 +144,88 @@ class FeeSettingsService {
         $stmt->close();
         self::$financeSettingsCache[$this->institutionId] = $res;
         return $res;
+    }
+
+    public function getDueDateDefaults(?DateTimeZone $timezone = null): array {
+        $timezone ??= new DateTimeZone('Asia/Karachi');
+        $today = new DateTimeImmutable('now', $timezone);
+        $periods = $this->getDuePeriodDefaults();
+        $smallDueDate = $today->modify('+' . $periods['small_payment_due_days'] . ' days')->format('Y-m-d');
+        $invoiceDueDate = $today->modify('+' . $periods['invoice_due_days'] . ' days')->format('Y-m-d');
+        return [
+            'admission_form_voucher_due_date' => $smallDueDate,
+            'admission_package_due_date' => $invoiceDueDate,
+            'tuition_first_due_date' => $invoiceDueDate,
+            'shift_transfer_due_date' => $smallDueDate,
+            'technology_transfer_due_date' => $smallDueDate,
+            'one_off_invoice_due_date' => $invoiceDueDate,
+            'bulk_invoice_due_date' => $invoiceDueDate,
+        ];
+    }
+
+    public function getDuePeriodDefaults(): array {
+        $settings = $this->getFinanceSettings();
+        return [
+            'small_payment_due_days' => max(0, min(365, (int)($settings['small_payment_due_days'] ?? 4))),
+            'invoice_due_days' => max(0, min(365, (int)($settings['invoice_due_days'] ?? 10))),
+            'scheduled_installment_due_days' => max(0, min(365, (int)($settings['billing_default_due_days'] ?? 15))),
+        ];
+    }
+
+    public function saveDueDateDefaults(array $params): array {
+        $limits = [
+            'small_payment_due_days' => [0, 365],
+            'invoice_due_days' => [0, 365],
+            'scheduled_installment_due_days' => [1, 60],
+        ];
+        $keys = array_keys($limits);
+        $values = [];
+        foreach ($keys as $key) {
+            $raw = trim((string)($params[$key] ?? ''));
+            [$min, $max] = $limits[$key];
+            if ($raw === '' || !ctype_digit($raw) || (int)$raw < $min || (int)$raw > $max) {
+                return ['status' => 'error', 'message' => 'Small and invoice periods must be 0–365 days; scheduled installments must be 1–60 days.'];
+            }
+            $values[$key] = (int)$raw;
+        }
+
+        $current = $this->getDuePeriodDefaults();
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (
+                institution_id, small_payment_due_days, invoice_due_days, billing_default_due_days
+            ) VALUES (?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                small_payment_due_days = VALUES(small_payment_due_days),
+                invoice_due_days = VALUES(invoice_due_days),
+                billing_default_due_days = VALUES(billing_default_due_days)");
+            if (!$stmt) throw new RuntimeException($this->conn->error);
+            $stmt->bind_param('iiii', $this->institutionId, $values['small_payment_due_days'], $values['invoice_due_days'], $values['scheduled_installment_due_days']);
+            if (!$stmt->execute()) throw new RuntimeException($stmt->error ?: 'Unable to update due-date defaults.');
+            $stmt->close();
+
+            $changes = [];
+            foreach ($keys as $key) {
+                if (($current[$key] ?? null) !== $values[$key]) $changes[$key] = ['from' => $current[$key] ?? null, 'to' => $values[$key]];
+            }
+            if (!$this->recordAudit('FINANCE_DUE_DATE_DEFAULTS_UPDATED', 'finance_due_date_defaults', $this->institutionId,
+                'Updated finance workflow due-date defaults', $changes, ['keys_updated' => array_keys($changes)],
+                (int)($params['actor_user_id'] ?? 0) ?: null)) {
+                throw new RuntimeException('Failed to record due-date settings audit event.');
+            }
+            unset(self::$financeSettingsCache[$this->institutionId]);
+            $this->conn->commit();
+            return ['status' => 'success', 'message' => 'Due-date defaults saved successfully.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            return ['status' => 'error', 'message' => 'Failed to save due-date defaults: ' . $e->getMessage()];
+        }
+    }
+
+    private function isValidIsoDate(string $value): bool {
+        if ($value === '') return false;
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        return $date !== false && $date->format('Y-m-d') === $value;
     }
 
     public function getInstitutionFinanceSettings(): array {

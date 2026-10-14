@@ -35,10 +35,10 @@ $formatCell = static function (array $row, array $column) use ($e, $money, $stat
         return $e($money($value));
     }
     if ($type === 'date') {
-        return $e(!empty($value) ? date('M d, Y', strtotime((string)$value)) : 'N/A');
+        return $e(formatDisplayDate($value, 'N/A'));
     }
     if ($type === 'datetime') {
-        return $e(!empty($value) ? date('M d, Y h:i A', strtotime((string)$value)) : 'N/A');
+        return $e(formatDisplayDateTime($value, 'N/A'));
     }
     if ($type === 'status') {
         $status = strtolower((string)($value ?: 'unpaid'));

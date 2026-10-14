@@ -54,6 +54,77 @@ test('Pay at Once hides the tuition installment field', async ({ page }) => {
   await expect(input).toHaveAttribute('required', '');
 });
 
+test('tuition installment terms are prefilled and recalculate until manually overridden', async ({ page }) => {
+  await page.setContent(`
+    <section data-provisional-admission data-class-sections="{}">
+      <select id="provisionalClass"><option value="">Select class</option></select>
+      <select id="provisionalSection"></select>
+      <div data-provisional-fee-row data-billing-mode="installments">
+        <select id="provisionalTuitionPlan">
+          <option value="1" data-amount="40000" selected>Annual Tuition</option>
+        </select>
+        <select id="provisionalTuitionBillingMode"><option value="installments">Installments</option></select>
+        <input id="provisionalInstallments" value="8">
+        <input id="provisionalFirstAmount">
+        <input id="provisionalRecurringAmount">
+      </div>
+    </section>
+  `);
+  await page.addScriptTag({ path: provisionalAdmissionScript });
+
+  await expect(page.locator('#provisionalInstallments')).toHaveValue('8');
+  await expect(page.locator('#provisionalFirstAmount')).toHaveValue('5000.00');
+  await expect(page.locator('#provisionalRecurringAmount')).toHaveValue('5000.00');
+
+  await page.locator('#provisionalInstallments').fill('10');
+  await expect(page.locator('#provisionalFirstAmount')).toHaveValue('4000.00');
+  await expect(page.locator('#provisionalRecurringAmount')).toHaveValue('4000.00');
+
+  await page.locator('#provisionalFirstAmount').fill('6000');
+  await page.locator('#provisionalInstallments').fill('8');
+  await expect(page.locator('#provisionalFirstAmount')).toHaveValue('6000');
+  await expect(page.locator('#provisionalRecurringAmount')).toHaveValue('4857.14');
+});
+
+test('tuition package selector excludes concession and scholarship records', async ({ page }) => {
+  await page.route('**/eligible-plans*', route => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ status: 'success', plans: [
+      { id: 1, formatted_label: '[ADM] Admission Package', plan_type: 'admission', total_amount: 20000 },
+      { id: 2, formatted_label: '[REG] Tuition Package', plan_type: 'tuition', total_amount: 40000, discount_policies: [
+        { id: 10, name: 'Lump-sum Payment 5% (2026-2027)', discount_type: 'percent', discount_value: 5, payment_condition: 'lump_sum', academic_year_no: 1, session_id: 3 },
+        { id: 11, name: 'Lump-sum Payment 10% (2026-2027)', discount_type: 'percent', discount_value: 10, payment_condition: 'lump_sum', academic_year_no: 1, session_id: 3 },
+        { id: 12, name: 'Lump-sum Payment 15% (2026-2027)', discount_type: 'percent', discount_value: 15, payment_condition: 'lump_sum', academic_year_no: 1, session_id: 3 }
+      ] },
+      { id: 3, formatted_label: '[QF] Quarter Freeship', plan_type: 'scholarship', total_amount: 30000 }
+    ] })
+  }));
+  await page.setContent(`
+    <base href="http://localhost/scholaraims/student_management/">
+    <section data-provisional-admission data-class-sections="{}" data-plans-url="eligible-plans" data-session-id="3">
+      <select id="provisionalClass"><option value="1st Year" data-academic-year="0" selected>1st Year</option></select>
+      <select id="provisionalSection"></select>
+      <select id="provisionalTechnology"><option value="1" selected>Program</option></select>
+      <select id="provisionalAdmissionPlan" class="provisional-fee-plan-select"></select>
+      <div data-provisional-fee-row data-billing-mode="installments">
+        <select id="provisionalTuitionPlan" class="provisional-fee-plan-select"></select>
+        <select id="provisionalTuitionDiscountPolicy"></select>
+        <select id="provisionalTuitionBillingMode"><option value="one_time">Pay at Once</option></select>
+        <input id="provisionalInstallments" value="8">
+        <input id="provisionalFirstAmount">
+        <input id="provisionalRecurringAmount">
+      </div>
+    </section>
+  `);
+  await page.addScriptTag({ path: provisionalAdmissionScript });
+
+  await expect(page.locator('#provisionalTuitionPlan option')).toHaveText(['Select tuition package', '[REG] Tuition Package']);
+  await expect(page.locator('#provisionalTuitionPlan')).not.toContainText('Freeship');
+  await page.locator('#provisionalTuitionPlan').selectOption('2');
+  await expect(page.locator('#provisionalTuitionDiscountPolicy option')).toHaveCount(4);
+  await expect(page.locator('#provisionalTuitionDiscountPolicy')).toContainText('Lump-sum Payment 10% (2026-2027)');
+});
+
 test('reserve seat submit button shows and restores its loader state', async ({ page }) => {
   await page.route('**/provisional_admission.php?ajax=1&modal=1', async route => {
     await new Promise(resolve => setTimeout(resolve, 500));
@@ -78,6 +149,27 @@ test('reserve seat submit button shows and restores its loader state', async ({ 
   await expect(button).toBeEnabled();
   await expect(button).not.toHaveAttribute('aria-busy', 'true');
   await expect(button).toContainText('Reserve Seat & Generate Fee Challans');
+});
+
+test('provisional admission validation errors use the shared toast', async ({ page }) => {
+  await page.route('**/provisional_admission.php?ajax=1&modal=1', route => route.fulfill({
+    contentType: 'text/html',
+    body: '<div data-provisional-admission data-result-status="error"><div class="alert alert-danger">Concession requests require a reason of at least 5 characters.</div></div>'
+  }));
+  await page.setContent(`
+    <base href="http://localhost/scholaraims/student_management/">
+    <div id="provisionalAdmissionModal"><div data-provisional-modal-body>
+      <form class="js-provisional-admission-form"><button type="submit">Submit</button></form>
+    </div></div>
+    <div id="testToast"></div>
+    <script>window.showToast = (message, type) => { document.querySelector('#testToast').textContent = type + ':' + message; };</script>
+  `);
+  await page.addScriptTag({ path: admissionVouchersScript });
+
+  await page.getByRole('button', { name: 'Submit' }).click();
+
+  await expect(page.locator('#testToast')).toHaveText('danger:Concession requests require a reason of at least 5 characters.');
+  await expect(page.locator('#provisionalAdmissionModal .alert-danger')).toHaveCount(0);
 });
 
 async function openStudentMenu(page, studentId) {
