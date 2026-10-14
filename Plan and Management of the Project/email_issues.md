@@ -1691,6 +1691,23 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
 - **Verification:** `tests/test_provisional_admission_service.php` covers both disabled
   Finance delivery and a paid voucher with no candidate email (121 checks passed).
 
+#### EMAIL-104 - Payment-confirmation action opens the original challan (`P1`, `RESOLVED`)
+
+- **Files / functions:** `FeePaymentService::recordPayment()`,
+  `AdmissionFormVoucherService::markPaid()`, the `payment_confirmation` template, and
+  the admission-form printable document.
+- **Original behavior:** The “View invoice” action in a payment-received email opened
+  the original bank challan, even though the message confirmed a completed payment.
+  Admission-form payments also had no professional receipt view because they occur
+  before a student invoice and `fee_payments` record exist.
+- **Resolution (2026-10-15):** Normal fee-payment emails now link to the exact captured
+  payment receipt by payment ID. Admission-form payment emails link to a paid-only,
+  token-protected professional receipt while preserving the original challan as a
+  separate document. The shared call-to-action is now “View receipt.” No payment,
+  invoice, voucher, or audit records are rewritten.
+- **Verification:** `tests/test_email_transport_security.php` verifies the rendered
+  receipt action and both domain-service URL sources without external delivery.
+
 ---
 
 ## 4. Current Flow Classification

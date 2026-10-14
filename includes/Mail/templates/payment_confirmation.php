@@ -12,6 +12,6 @@ return [
         'Date' => '{{payment_date}}',
     ],
     'button_url' => '{{login_url}}',
-    'button_text' => 'View invoice',
+    'button_text' => 'View receipt',
     'note' => 'Please keep this email as a payment confirmation for your records.',
 ];

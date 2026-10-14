@@ -290,9 +290,7 @@ class FeePaymentService {
 
             $emailDelivery = ['status' => 'skipped', 'accepted' => false, 'message' => 'No student email address.'];
             if (!empty($invoice['student_email'])) {
-                $invoiceUrl = !empty($invoice['token'])
-                    ? EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode((string)$invoice['token']))
-                    : null;
+                $receiptUrl = EmailService::getAppBaseUrl('print-fee-payment-receipt?payment_id=' . $paymentId);
                 $emailDelivery = EmailService::sendPaymentConfirmation(
                     $this->institutionId,
                     $invoice['student_email'],
@@ -302,7 +300,7 @@ class FeePaymentService {
                     $new_status,
                     $invoiceId,
                     $institution['institution_name'] ?? 'Your Institution',
-                    $invoiceUrl,
+                    $receiptUrl,
                     [
                         'business_type' => 'payment_confirmation',
                         'business_id' => (string)$invoiceId,

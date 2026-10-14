@@ -108,6 +108,35 @@ try {
     );
     email_security_assert(!str_contains($rendered['html'], '&amp;amp;'), 'Action URL was double encoded.');
 
+    $paymentReceipt = MailTemplate::render('payment_confirmation', [
+        'institution_name' => 'DEV_TEST Institution',
+        'student_name' => 'DEV_TEST Student',
+        'invoice_id' => '123',
+        'invoice_title' => 'DEV_TEST Fee',
+        'amount_paid' => 'PKR 1,000.00',
+        'status' => 'Paid',
+        'payment_date' => 'October 15, 2026',
+        'login_url' => 'https://example.test/print-fee-payment-receipt?payment_id=456',
+    ]);
+    email_security_assert(
+        str_contains($paymentReceipt['html'], '>View receipt<')
+        && str_contains($paymentReceipt['html'], 'href="https://example.test/print-fee-payment-receipt?payment_id=456"'),
+        'Payment confirmation does not link to the professional payment receipt.'
+    );
+
+    $feePaymentSource = file_get_contents(__DIR__ . '/../includes/FeePaymentService.php');
+    $formVoucherSource = file_get_contents(__DIR__ . '/../includes/AdmissionFormVoucherService.php');
+    email_security_assert(
+        $feePaymentSource !== false
+        && str_contains($feePaymentSource, "print-fee-payment-receipt?payment_id=' . \$paymentId"),
+        'Normal payment confirmation still links to an invoice or challan.'
+    );
+    email_security_assert(
+        $formVoucherSource !== false
+        && str_contains($formVoucherSource, "&document=receipt"),
+        'Admission-form payment confirmation does not link to its token-protected receipt.'
+    );
+
     $sanitizedOverride = MailTemplate::render('welcome', [
         'institution_name' => 'DEV_TEST Institution',
         'login_url' => 'https://example.test/login',

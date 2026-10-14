@@ -53,6 +53,16 @@ if (!$challanData) {
 }
 
 $data = $challanData['data'];
+$document = strtolower(trim((string)($_GET['document'] ?? 'voucher')));
+if ($document === 'receipt') {
+    if (($data['status'] ?? '') !== 'paid' || (float)($data['paid_amount'] ?? 0) <= 0) {
+        http_response_code(404);
+        die('Payment receipt is not available for this voucher.');
+    }
+    include __DIR__ . '/views/fees/admission_form_payment_receipt.php';
+    ob_end_flush();
+    exit;
+}
 $applicationDisclaimer = 'This form is an application and does not reserve or guarantee a seat.';
 $data['challan_instructions'] = trim((string)($data['challan_instructions'] ?? ''));
 $data['challan_instructions'] = $data['challan_instructions'] === ''
