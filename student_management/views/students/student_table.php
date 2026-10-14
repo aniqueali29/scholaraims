@@ -66,6 +66,7 @@
                 $reservationUntil = trim((string)($student['seat_reserved_until'] ?? ''));
                 $reservationExpired = $reservationUntil !== '' && strtotime($reservationUntil) <= time();
                 $isHistoricalAdmission = !empty($student['historical_admission']);
+                $isTransferredRollMatch = ($student['roll_search_match_type'] ?? '') === 'transferred_roll';
             ?>
             <div class="col-md-6 col-lg-4 student-item" data-name="<?php echo strtolower($student['name']); ?>" data-roll="<?php echo strtolower($displayRoll); ?>">
                 <div class="student-card">
@@ -94,6 +95,11 @@
                                 <span class="badge-pro badge-pro-blue">
                                     <?php echo htmlspecialchars($displayRoll); ?>
                                 </span>
+                                 <?php if ($isTransferredRollMatch): ?>
+                                     <span class="badge-pro" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="This search matched a roll previously held before a technology transfer.">
+                                         <i class="fas fa-exchange-alt me-1"></i>TRANSFERRED ROLL: <?php echo htmlspecialchars((string)$student['transferred_roll_match'], ENT_QUOTES, 'UTF-8'); ?>
+                                     </span>
+                                 <?php endif; ?>
                                  <?php
                                      $admStatus = strtolower($student['admission_status'] ?? $student['status'] ?? 'active');
                                  ?>

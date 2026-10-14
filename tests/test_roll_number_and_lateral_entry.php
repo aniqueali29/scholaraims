@@ -153,7 +153,25 @@ try {
         'shift'          => 'Morning',
         'admission_type' => 'regular'
     ], null, false);
-    test_assert(($reusePreview['sequence'] ?? 0) === $seq1 + 2, "Deleted roll number is not reused; sequence remains monotonic: " . ($reusePreview['roll_no'] ?? ''));
+    test_assert(($reusePreview['sequence'] ?? 0) === $seq1, "Released roll-number gap is offered before extending the sequence: " . ($reusePreview['roll_no'] ?? ''));
+
+    $gapGen = $rollService->generateRollNumber([
+        'session_id'     => $sessionId,
+        'technology_id'  => $techId,
+        'tech_code'      => 'MEC',
+        'program_code'   => 'DAE',
+        'shift'          => 'Morning',
+        'admission_type' => 'regular'
+    ], null, true);
+    test_assert(($gapGen['sequence'] ?? 0) === $seq1, "Committed the released gap before extending the high-water sequence");
+
+    $gapReuseName = 'DEV_TEST Roll Gap Reuse ' . $suffix;
+    $reuseStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, technology_id, status) VALUES (?, ?, ?, ?, '1st Year', 'A', ?, 'active')");
+    $reuseStmt->bind_param('iissi', $institutionId, $sessionId, $gapGen['roll_no'], $gapReuseName, $techId);
+    $reuseStmt->execute();
+    $gapReuseStudent = (int)$conn->insert_id;
+    $reuseStmt->close();
+    $createdStudentIds[] = $gapReuseStudent;
 
     $gen3 = $rollService->generateRollNumber([
         'session_id'     => $sessionId,
@@ -163,7 +181,7 @@ try {
         'shift'          => 'Morning',
         'admission_type' => 'regular'
     ], null, true);
-    test_assert(($gen3['sequence'] ?? 0) === $seq1 + 2, "Committed the next high-water sequence for correction testing");
+    test_assert(($gen3['sequence'] ?? 0) === $seq1 + 2, "Committed the next high-water sequence after filling the gap");
 
     $reuseName3 = 'DEV_TEST Roll Reuse 3 ' . $suffix;
     $reuseStmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, technology_id, status) VALUES (?, ?, ?, ?, '1st Year', 'A', ?, 'active')");
