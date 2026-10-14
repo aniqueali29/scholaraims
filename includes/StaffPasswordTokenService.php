@@ -137,12 +137,12 @@ class StaffPasswordTokenService
                 throw new RuntimeException('Password token was already consumed or expired.');
             }
 
-            $isSetup = $row['purpose'] === self::PURPOSE_SETUP;
-            $verifiedBySetup = $isSetup && (int)$row['is_verified'] !== 1;
-            $userSql = $isSetup
-                ? "UPDATE users SET password = ?, is_verified = 1, verification_token = NULL WHERE id = ? AND institution_id = ?"
-                : "UPDATE users SET password = ? WHERE id = ? AND institution_id = ?";
-            $userStmt = $conn->prepare($userSql);
+            $verifiedByPasswordLink = (int)$row['is_verified'] !== 1;
+            $userStmt = $conn->prepare(
+                "UPDATE users
+                 SET password = ?, is_verified = 1, verification_token = NULL
+                 WHERE id = ? AND institution_id = ?"
+            );
             if (!$userStmt) {
                 throw new RuntimeException('Unable to update password.');
             }
@@ -186,7 +186,7 @@ class StaffPasswordTokenService
             ])) {
                 throw new RuntimeException('Password-change security event could not be recorded.');
             }
-            if ($verifiedBySetup && !(new AuthenticationEventService($conn))->record([
+            if ($verifiedByPasswordLink && !(new AuthenticationEventService($conn))->record([
                 'institution_id' => $institutionId,
                 'actor_category' => $role === 'student' ? 'student' : 'user_admin',
                 'user_id' => $userId,
@@ -195,7 +195,9 @@ class StaffPasswordTokenService
                 'event_type' => 'email_verification',
                 'authentication_stage' => 'recovery',
                 'outcome' => 'success',
-                'reason_code' => 'email_verified_via_staff_setup',
+                'reason_code' => $row['purpose'] === self::PURPOSE_SETUP
+                    ? 'email_verified_via_staff_setup'
+                    : 'email_verified_via_staff_password_reset',
             ])) {
                 throw new RuntimeException('Email-verification security event could not be recorded.');
             }

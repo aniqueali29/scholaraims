@@ -22,6 +22,8 @@ require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/StaffService.php';
 require_once __DIR__ . '/../includes/RoleService.php';
 require_once __DIR__ . '/../includes/StaffPasswordTokenService.php';
+require_once __DIR__ . '/../includes/SecurityHelper.php';
+require_once __DIR__ . '/../includes/AuthService.php';
 require_once __DIR__ . '/../includes/StaffProfileService.php';
 require_once __DIR__ . '/../includes/AnnouncementService.php';
 require_once __DIR__ . '/../includes/SmsService.php';
@@ -296,6 +298,39 @@ try {
     $verificationEventStmt->execute();
     scc_assert((int)($verificationEventStmt->get_result()->fetch_assoc()['total'] ?? 0) === 1, "Staff setup verification event was not recorded");
     $verificationEventStmt->close();
+
+    $resetVerificationToken = 'DEV_TEST_STALE_' . $suffix;
+    $markUnverifiedStmt = $conn->prepare('UPDATE users SET is_verified = 0, verification_token = ? WHERE id = ? AND institution_id = ?');
+    $markUnverifiedStmt->bind_param('sii', $resetVerificationToken, $staffA1, $tenantA);
+    scc_assert($markUnverifiedStmt->execute(), 'Could not prepare the staff reset-verification regression state');
+    $markUnverifiedStmt->close();
+
+    $resetToken = StaffPasswordTokenService::issue($conn, $tenantA, $staffA1, StaffPasswordTokenService::PURPOSE_RESET);
+    scc_assert($resetToken !== null, 'Failed to issue verification-bearing password reset token');
+    $resetPassword = 'E2E_Reset_Verify_' . $suffix . '!';
+    $resetResult = StaffPasswordTokenService::consume($conn, $resetToken['token'], $resetPassword);
+    scc_assert(($resetResult['success'] ?? false) === true, 'Staff password reset link could not be completed');
+
+    $resetVerificationStmt = $conn->prepare('SELECT password, is_verified, verification_token FROM users WHERE id = ? AND institution_id = ?');
+    $resetVerificationStmt->bind_param('ii', $staffA1, $tenantA);
+    $resetVerificationStmt->execute();
+    $resetVerificationRow = $resetVerificationStmt->get_result()->fetch_assoc();
+    $resetVerificationStmt->close();
+    scc_assert(password_verify($resetPassword, (string)($resetVerificationRow['password'] ?? '')), 'Password reset link did not store the new staff password');
+    scc_assert((int)($resetVerificationRow['is_verified'] ?? 0) === 1, 'Completed staff password reset did not verify the account');
+    scc_assert(($resetVerificationRow['verification_token'] ?? null) === null, 'Completed staff password reset did not clear the stale verification token');
+
+    $_SESSION['captcha_answer'] = 42;
+    $_SERVER['REMOTE_ADDR'] = '198.51.100.84';
+    $_SERVER['HTTP_USER_AGENT'] = 'DEV_TEST Staff Password Reset Verification';
+    $resetLoginResult = (new AuthService($conn))->attemptLogin((string)$staffPayload1['email'], $resetPassword, '42', new SecurityHelper($conn));
+    scc_assert(($resetLoginResult['success'] ?? false) === true, 'Staff could not sign in after completing the password reset link');
+
+    $resetVerificationEventStmt = $conn->prepare("SELECT COUNT(*) AS total FROM authentication_events WHERE institution_id = ? AND user_id = ? AND event_type = 'email_verification' AND outcome = 'success' AND reason_code = 'email_verified_via_staff_password_reset'");
+    $resetVerificationEventStmt->bind_param('ii', $tenantA, $staffA1);
+    $resetVerificationEventStmt->execute();
+    scc_assert((int)($resetVerificationEventStmt->get_result()->fetch_assoc()['total'] ?? 0) === 1, 'Staff password-reset verification event was not recorded');
+    $resetVerificationEventStmt->close();
 
     $crossTenantReset = $staffService->resetPassword($tenantB, $staffA1, $emailB, $instDataA, 'E2E_Foreign_Pass!');
     scc_assert(($crossTenantReset['success'] ?? true) === false, "Foreign tenant changed a staff password");
