@@ -20,6 +20,7 @@ function cleanupStudentDashboardFixture(
     $subjectName = $prefix . '_SUBJECT';
     $attendanceMarker = $prefix . '_ATTENDANCE';
     $timetableMarker = $prefix . '_TIMETABLE';
+    $admissionMarker = $prefix . '_ADMISSION';
 
     $stmt = $conn->prepare('DELETE hs FROM homework_submissions hs JOIN homework h ON h.id = hs.homework_id WHERE h.institution_id = ? AND h.title = ?');
     $stmt->bind_param('is', $institutionId, $homeworkTitle);
@@ -41,6 +42,11 @@ function cleanupStudentDashboardFixture(
     if ($studentId > 0) {
         $stmt = $conn->prepare('DELETE FROM attendance WHERE institution_id = ? AND student_id = ? AND remarks = ?');
         $stmt->bind_param('iis', $institutionId, $studentId, $attendanceMarker);
+        $stmt->execute();
+        $stmt->close();
+
+        $stmt = $conn->prepare('DELETE FROM student_admissions WHERE institution_id = ? AND student_id = ? AND legacy_import_key = ?');
+        $stmt->bind_param('iis', $institutionId, $studentId, $admissionMarker);
         $stmt->execute();
         $stmt->close();
     }
@@ -111,14 +117,24 @@ if (!$academicClass) {
 $academicClassId = (int)$academicClass['id'];
 $className = (string)$academicClass['class_name'];
 
-$stmt = $conn->prepare('SELECT t.id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ? ORDER BY t.id ASC LIMIT 1');
+$stmt = $conn->prepare('SELECT t.id, d.id AS department_id FROM technologies t JOIN departments d ON d.id = t.dept_id WHERE d.institution_id = ? ORDER BY t.id ASC LIMIT 1');
 $stmt->bind_param('i', $institutionId);
 $stmt->execute();
-$technologyId = (int)($stmt->get_result()->fetch_assoc()['id'] ?? 0);
+$technology = $stmt->get_result()->fetch_assoc();
+$technologyId = (int)($technology['id'] ?? 0);
+$departmentId = (int)($technology['department_id'] ?? 0);
 $stmt->close();
 if ($technologyId < 1) {
     failFixture('The E2E institution needs a technology/program.');
 }
+
+$admissionMarker = $prefix . '_ADMISSION';
+$stmt = $conn->prepare("INSERT INTO student_admissions (institution_id, student_id, roll_number, academic_session_id, department_id, technology_id, academic_class_id, class_name, section, admission_type, shift, status, admission_date, legacy_import_key) VALUES (?, ?, 'E2E-STD-01', ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), ?)");
+$stmt->bind_param('iiiiiiss', $institutionId, $studentId, $sessionId, $departmentId, $technologyId, $academicClassId, $className, $admissionMarker);
+if (!$stmt->execute()) {
+    failFixture('Could not create the student dashboard admission fixture: ' . $stmt->error);
+}
+$stmt->close();
 
 // This is the dedicated E2E student profile created by setup_test_users.php.
 $stmt = $conn->prepare("UPDATE students SET name = 'E2E Test Student', roll_no = 'E2E-STD-01', class_name = ?, academic_class_id = ?, technology_id = ?, section = 'A', session_id = ?, status = 'active' WHERE id = ? AND institution_id = ?");

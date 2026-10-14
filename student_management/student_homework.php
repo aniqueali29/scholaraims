@@ -9,6 +9,7 @@ require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/HomeworkService.php');
+require_once('../includes/date_helpers.php');
 
 $student_id = getStudentIdForSession($conn);
 if (!$student_id) {

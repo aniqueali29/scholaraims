@@ -173,7 +173,7 @@ test.describe('Milestone — Student Portal Dashboard & Self-Service Polish', ()
   });
 
   test('14.01e: Student library reserve action opens its confirmation', async ({ page }) => {
-    await page.goto('portal#library', { waitUntil: 'domcontentloaded' });
+    await page.goto('student_management/student_portal.php#library', { waitUntil: 'domcontentloaded' });
     await expect(page.locator('.student-library-page')).toBeVisible({ timeout: 10000 });
 
     const reserveButton = page.locator('.student-library-page .js-reserve-btn').first();
