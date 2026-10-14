@@ -21,6 +21,10 @@ function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $stmt->bind_param('is', $institutionId, $like);
     $stmt->execute();
     $stmt->close();
+    $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id = ? AND class_name LIKE ?');
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
 }
 
 function findUnusedReportDate(mysqli $conn, int $institutionId, array $excluded = []): string {
@@ -83,9 +87,15 @@ $emptyDate = findUnusedReportDate($conn, $institutionId, [$reportDate]);
 $createdAt = $reportDate . ' 10:00:00';
 $roll = 'RPT-' . substr(hash('sha256', $prefix), 0, 12);
 $studentName = $prefix . 'Student_With_An_Exceptionally_Long_Display_Name';
-$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, 'E2E Report Class With Long Name', 'A', 'active')");
-$stmt->bind_param('iiss', $institutionId, $sessionId, $roll, $studentName);
-if (!$stmt->execute()) fail('Could not create report student fixture.');
+$className = $prefix . 'Report_Class';
+$stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+$stmt->bind_param('is', $institutionId, $className);
+if (!$stmt->execute()) fail('Could not create report class fixture: ' . $stmt->error);
+$academicClassId = (int)$stmt->insert_id;
+$stmt->close();
+$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, academic_class_id, section, status) VALUES (?, ?, ?, ?, ?, ?, 'A', 'active')");
+$stmt->bind_param('iisssi', $institutionId, $sessionId, $roll, $studentName, $className, $academicClassId);
+if (!$stmt->execute()) fail('Could not create report student fixture: ' . $stmt->error);
 $studentId = (int)$stmt->insert_id;
 $stmt->close();
 

@@ -102,13 +102,24 @@ $name = 'E2E Pending Transfer ' . substr($prefix, -8);
 $techId = (int)$tech['id'];
 $departmentId = (int)$tech['department_id'];
 
+$classStmt = $conn->prepare('SELECT id, class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 ORDER BY id LIMIT 1');
+$classStmt->bind_param('i', $institutionId);
+$classStmt->execute();
+$academicClass = $classStmt->get_result()->fetch_assoc();
+$classStmt->close();
+if (!$academicClass) {
+    fail('No active academic class found for institution: ' . $institutionId);
+}
+$academicClassId = (int)$academicClass['id'];
+$className = (string)$academicClass['class_name'];
+
 $stmt = $conn->prepare("
     INSERT INTO students (
         institution_id, roll_no, name, father_name, phone, session_id, department_id,
-        technology_id, class_name, section, shift, admission_type, status, created_at
-    ) VALUES (?, ?, ?, 'E2E Father', '03001234567', ?, ?, ?, 'First Year', 'A', 'Morning', 'regular', 'active', CURRENT_TIMESTAMP)
+        technology_id, class_name, academic_class_id, section, shift, admission_type, status, created_at
+    ) VALUES (?, ?, ?, 'E2E Father', '03001234567', ?, ?, ?, ?, ?, 'A', 'Morning', 'regular', 'active', CURRENT_TIMESTAMP)
 ");
-$stmt->bind_param('issiii', $institutionId, $roll, $name, $sessionId, $departmentId, $techId);
+$stmt->bind_param('issiiisi', $institutionId, $roll, $name, $sessionId, $departmentId, $techId, $className, $academicClassId);
 if (!$stmt->execute()) {
     fail('Failed to insert student: ' . $stmt->error);
 }
@@ -118,10 +129,10 @@ $stmt->close();
 $stmt = $conn->prepare("
     INSERT INTO student_admissions (
         institution_id, student_id, roll_number, academic_session_id, department_id, technology_id,
-        class_name, section, admission_type, shift, status, admission_date, remarks, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'First Year', 'A', 'regular', 'Morning', 'active', CURDATE(), 'E2E pending transfer fixture', CURRENT_TIMESTAMP)
+        class_name, academic_class_id, section, admission_type, shift, status, admission_date, remarks, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'A', 'regular', 'Morning', 'active', CURDATE(), 'E2E pending transfer fixture', CURRENT_TIMESTAMP)
 ");
-$stmt->bind_param('iisiii', $institutionId, $studentId, $roll, $sessionId, $departmentId, $techId);
+$stmt->bind_param('iisiiisi', $institutionId, $studentId, $roll, $sessionId, $departmentId, $techId, $className, $academicClassId);
 if (!$stmt->execute()) {
     fail('Failed to insert admission: ' . $stmt->error);
 }

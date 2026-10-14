@@ -24,7 +24,7 @@ test.describe('Phase 6.4 — Annual Statutory Returns & Tax Certificates QA Suit
     });
 
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
   });
 
   test('50.01: Annual Statutory Returns & Tax Certificates tab renders KPI cards, 12-month matrix, and sub-views', async ({ page }) => {

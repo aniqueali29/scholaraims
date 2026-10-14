@@ -36,6 +36,11 @@ function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $stmt->execute();
     $stmt->close();
 
+    $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id = ? AND class_name LIKE ?');
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
+
     $emailLike = strtolower($prefix) . '%@example.invalid';
     $stmt = $conn->prepare('DELETE ut FROM user_technologies ut JOIN users u ON u.id = ut.user_id WHERE u.institution_id = ? AND u.email LIKE ?');
     $stmt->bind_param('is', $institutionId, $emailLike);
@@ -114,12 +119,21 @@ $assignment->close();
 
 $mainClass = $prefix . 'MAIN_CLASS';
 $conflictClass = $prefix . 'CONFLICT_CLASS';
+$classIds = [];
+foreach ([$mainClass, $conflictClass] as $className) {
+    $stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+    $stmt->bind_param('is', $institutionId, $className);
+    if (!$stmt->execute()) fail('Could not create timetable class fixture: ' . $stmt->error);
+    $classIds[$className] = (int)$stmt->insert_id;
+    $stmt->close();
+}
 $subjects = [];
 foreach ([['MAIN_SUBJECT', $mainClass, $teachers['DEFAULT']], ['CONFLICT_SUBJECT', $conflictClass, $teachers['OVERRIDE']]] as [$label, $className, $teacherId]) {
     $name = $prefix . $label;
-    $stmt = $conn->prepare('INSERT INTO subjects (institution_id, technology_id, subject_name, class_name, teacher_id) VALUES (?, ?, ?, ?, ?)');
-    $stmt->bind_param('iissi', $institutionId, $technologyId, $name, $className, $teacherId);
-    if (!$stmt->execute()) fail('Could not create timetable subject fixture.');
+    $academicClassId = $classIds[$className];
+    $stmt = $conn->prepare('INSERT INTO subjects (institution_id, technology_id, subject_name, class_name, academic_class_id, teacher_id) VALUES (?, ?, ?, ?, ?, ?)');
+    $stmt->bind_param('iissii', $institutionId, $technologyId, $name, $className, $academicClassId, $teacherId);
+    if (!$stmt->execute()) fail('Could not create timetable subject fixture: ' . $stmt->error);
     $subjects[$label] = (int)$stmt->insert_id;
     $stmt->close();
 }

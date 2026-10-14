@@ -38,6 +38,11 @@ function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $stmt->execute();
     $stmt->close();
 
+    $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id = ? AND class_name LIKE ?');
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
+
     $detailsLike = '%' . $prefix . '%';
     $stmt = $conn->prepare('DELETE FROM admin_logs WHERE institution_id = ? AND details LIKE ?');
     $stmt->bind_param('is', $institutionId, $detailsLike);
@@ -90,18 +95,24 @@ $className = $prefix . 'Class';
 $section = 'A';
 $subjectName = $prefix . 'Subject';
 
+$stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+$stmt->bind_param('is', $institutionId, $className);
+if (!$stmt->execute()) fail('Could not create attendance class fixture: ' . $stmt->error);
+$academicClassId = (int)$stmt->insert_id;
+$stmt->close();
+
 // 1. Subject
-$stmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name, section) VALUES (?, ?, ?, ?)');
-$stmt->bind_param('isss', $institutionId, $subjectName, $className, $section);
-if (!$stmt->execute()) fail('Could not create subject fixture.');
+$stmt = $conn->prepare('INSERT INTO subjects (institution_id, subject_name, class_name, academic_class_id, section) VALUES (?, ?, ?, ?, ?)');
+$stmt->bind_param('issis', $institutionId, $subjectName, $className, $academicClassId, $section);
+if (!$stmt->execute()) fail('Could not create subject fixture: ' . $stmt->error);
 $subjectId = (int)$stmt->insert_id;
 $stmt->close();
 
 // 2. Student
 $roll = 'E2E-' . substr(hash('sha256', $prefix), 0, 8);
 $name = $prefix . 'Student';
-$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status, parent_phone) VALUES (?, ?, ?, ?, ?, ?, 'active', '+923001234567')");
-$stmt->bind_param('iissss', $institutionId, $sessionId, $roll, $name, $className, $section);
+$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, academic_class_id, section, status, parent_phone) VALUES (?, ?, ?, ?, ?, ?, ?, 'active', '+923001234567')");
+$stmt->bind_param('iisssis', $institutionId, $sessionId, $roll, $name, $className, $academicClassId, $section);
 if (!$stmt->execute()) fail('Could not create student fixture.');
 $studentId = (int)$stmt->insert_id;
 $stmt->close();

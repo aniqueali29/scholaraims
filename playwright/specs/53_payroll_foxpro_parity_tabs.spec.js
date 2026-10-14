@@ -24,7 +24,7 @@ test.describe('FoxPro Parity — Payroll Module Extensions QA Suite', () => {
     });
 
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
   });
 
   test('53.01: Verify Provident Fund tab and modal dialogs', async ({ page }) => {

@@ -65,6 +65,11 @@ function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $stmt->execute();
     $stmt->close();
 
+    $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id = ? AND (class_name LIKE ? OR class_name LIKE ?)');
+    $stmt->bind_param('iss', $institutionId, $like, $broadLike);
+    $stmt->execute();
+    $stmt->close();
+
     // Delete technologies
     $stmt = $conn->prepare('DELETE t FROM technologies t JOIN departments d ON t.dept_id = d.id WHERE d.institution_id = ? AND (t.name LIKE ? OR t.name LIKE ?)');
     $stmt->bind_param('iss', $institutionId, $like, $broadLike);
@@ -143,26 +148,31 @@ $stmt->close();
 // 3. Create Class & Students
 $className = $prefix . 'Class';
 $section = 'A';
+$stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+$stmt->bind_param('is', $institutionId, $className);
+if (!$stmt->execute()) fail('Could not create academic class fixture: ' . $stmt->error);
+$academicClassId = (int)$stmt->insert_id;
+$stmt->close();
 
 $r1 = 'R1_' . substr(md5($prefix . '1'), 0, 10);
 $n1 = $prefix . 'Student_1';
-$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, department_id, technology_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')");
-$stmt->bind_param('iiiissss', $institutionId, $sessionId, $deptId, $techId, $r1, $n1, $className, $section);
-$stmt->execute();
+$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, department_id, technology_id, roll_no, name, class_name, academic_class_id, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')");
+$stmt->bind_param('iiiisssis', $institutionId, $sessionId, $deptId, $techId, $r1, $n1, $className, $academicClassId, $section);
+if (!$stmt->execute()) fail('Could not create academic student fixture: ' . $stmt->error);
 $student1Id = (int)$conn->insert_id;
 
 $r2 = 'R2_' . substr(md5($prefix . '2'), 0, 10);
 $n2 = $prefix . 'Student_2';
-$stmt->bind_param('iiiissss', $institutionId, $sessionId, $deptId, $techId, $r2, $n2, $className, $section);
-$stmt->execute();
+$stmt->bind_param('iiiisssis', $institutionId, $sessionId, $deptId, $techId, $r2, $n2, $className, $academicClassId, $section);
+if (!$stmt->execute()) fail('Could not create academic student fixture: ' . $stmt->error);
 $student2Id = (int)$conn->insert_id;
 $stmt->close();
 
 // 4. Create Subject
 $subjName = $prefix . 'Subject';
-$stmt = $conn->prepare('INSERT INTO subjects (institution_id, technology_id, subject_name, class_name, section, is_archived) VALUES (?, ?, ?, ?, ?, 0)');
-$stmt->bind_param('iisss', $institutionId, $techId, $subjName, $className, $section);
-$stmt->execute();
+$stmt = $conn->prepare('INSERT INTO subjects (institution_id, technology_id, subject_name, class_name, academic_class_id, section, is_archived) VALUES (?, ?, ?, ?, ?, ?, 0)');
+$stmt->bind_param('iissis', $institutionId, $techId, $subjName, $className, $academicClassId, $section);
+if (!$stmt->execute()) fail('Could not create academic subject fixture: ' . $stmt->error);
 $subjectId = (int)$conn->insert_id;
 $stmt->close();
 

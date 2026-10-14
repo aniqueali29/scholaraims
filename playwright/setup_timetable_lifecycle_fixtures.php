@@ -42,6 +42,11 @@ function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     $stmt->execute();
     $stmt->close();
 
+    $stmt = $conn->prepare('DELETE FROM academic_classes WHERE institution_id = ? AND class_name LIKE ?');
+    $stmt->bind_param('is', $institutionId, $like);
+    $stmt->execute();
+    $stmt->close();
+
     $emailLike = strtolower($prefix) . '%@example.invalid';
     $stmt = $conn->prepare('DELETE ut FROM user_technologies ut JOIN users u ON u.id = ut.user_id WHERE u.institution_id = ? AND u.email LIKE ?');
     $stmt->bind_param('is', $institutionId, $emailLike);
@@ -119,23 +124,34 @@ $stmt->close();
 $classA = $prefix . 'CLASS_A';
 $classB = $prefix . 'CLASS_B';
 $section = 'A';
+$classIds = [];
+foreach ([$classA, $classB] as $className) {
+    $stmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, is_active) VALUES (?, ?, 1)');
+    $stmt->bind_param('is', $institutionId, $className);
+    if (!$stmt->execute()) fail('Could not create timetable class fixture: ' . $stmt->error);
+    $classIds[$className] = (int)$stmt->insert_id;
+    $stmt->close();
+}
 
-$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'active')");
+$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, technology_id, roll_no, name, class_name, academic_class_id, section, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')");
 $rollA = 'R1_' . substr($prefix, -6);
 $nameA = 'Student A ' . $prefix;
-$stmt->bind_param('iiissss', $institutionId, $sessionId, $technologyId, $rollA, $nameA, $classA, $section);
-if (!$stmt->execute()) fail('Could not create student A fixture.');
+$academicClassId = $classIds[$classA];
+$stmt->bind_param('iiisssis', $institutionId, $sessionId, $technologyId, $rollA, $nameA, $classA, $academicClassId, $section);
+if (!$stmt->execute()) fail('Could not create student A fixture: ' . $stmt->error);
 
 $rollB = 'R2_' . substr($prefix, -6);
 $nameB = 'Student B ' . $prefix;
-$stmt->bind_param('iiissss', $institutionId, $sessionId, $technologyId, $rollB, $nameB, $classB, $section);
+$academicClassId = $classIds[$classB];
+$stmt->bind_param('iiisssis', $institutionId, $sessionId, $technologyId, $rollB, $nameB, $classB, $academicClassId, $section);
 if (!$stmt->execute()) fail('Could not create student B fixture.');
 $stmt->close();
 
 // 4. Create Subject for Class A
 $subjectName = $prefix . 'MATH';
-$stmt = $conn->prepare('INSERT INTO subjects (institution_id, technology_id, subject_name, class_name, section, teacher_id) VALUES (?, ?, ?, ?, ?, ?)');
-$stmt->bind_param('iisssi', $institutionId, $technologyId, $subjectName, $classA, $section, $teacherId);
+$academicClassId = $classIds[$classA];
+$stmt = $conn->prepare('INSERT INTO subjects (institution_id, technology_id, subject_name, class_name, academic_class_id, section, teacher_id) VALUES (?, ?, ?, ?, ?, ?, ?)');
+$stmt->bind_param('iissisi', $institutionId, $technologyId, $subjectName, $classA, $academicClassId, $section, $teacherId);
 if (!$stmt->execute()) fail('Could not create subject fixture.');
 $subjectId = (int)$stmt->insert_id;
 $stmt->close();

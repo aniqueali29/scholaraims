@@ -142,10 +142,18 @@ if ($action === 'cleanup') {
 
 // Setup:
 // 1. Create Student
+$stmt = $conn->prepare('SELECT id, class_name FROM academic_classes WHERE institution_id = ? AND is_active = 1 ORDER BY id LIMIT 1');
+$stmt->bind_param('i', $institutionId);
+$stmt->execute();
+$academicClass = $stmt->get_result()->fetch_assoc();
+$stmt->close();
+if (!$academicClass) fail('The E2E institution needs an active academic class.');
+$academicClassId = (int)$academicClass['id'];
+$className = (string)$academicClass['class_name'];
 $roll = 'E2E-' . substr(hash('sha256', $prefix), 0, 10);
 $stdName = $prefix . 'Student';
-$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, section, status) VALUES (?, ?, ?, ?, 'Finance Regression Class', 'A', 'active')");
-$stmt->bind_param('iiss', $institutionId, $sessionId, $roll, $stdName);
+$stmt = $conn->prepare("INSERT INTO students (institution_id, session_id, roll_no, name, class_name, academic_class_id, section, status) VALUES (?, ?, ?, ?, ?, ?, 'A', 'active')");
+$stmt->bind_param('iisssi', $institutionId, $sessionId, $roll, $stdName, $className, $academicClassId);
 if (!$stmt->execute()) fail('Could not create test student fixture: ' . $stmt->error);
 $studentId = (int)$stmt->insert_id;
 $stmt->close();

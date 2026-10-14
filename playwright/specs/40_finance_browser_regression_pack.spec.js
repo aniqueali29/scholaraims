@@ -32,14 +32,14 @@ test.describe('Phase 8 — Real Browser Finance Regression Pack', () => {
   });
 
   test.beforeEach(async ({ page }) => {
-    test.skip(!credentials.accountant?.email || !credentials.accountant?.password, 'Accountant test credentials not configured');
+    test.skip(!credentials.admin?.email || !credentials.admin?.password, 'Admin test credentials not configured');
     // Global guard: zero native browser dialogs (alert, confirm, prompt) permitted across the entire suite
     page.on('dialog', dialog => {
       dialog.dismiss();
       throw new Error(`Forbidden native browser dialog detected (${dialog.type()}): "${dialog.message()}". Use smartConfirm or showToast.`);
     });
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
   });
 
   test('40.01: Bank Scroll Reconciliation retirement: tab and modals absent, fallback to active fee workspace', async ({ page }) => {

@@ -24,7 +24,7 @@ test.describe('Interactive Finance Guided Tour (ALT + G) QA Suite', () => {
     });
 
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
   });
 
   /**

@@ -24,7 +24,7 @@ test.describe('Phase 6.2 — Payroll and Statutory Reports QA Suite', () => {
     });
 
     const auth = new AuthHelper(page);
-    await auth.login(credentials.accountant.email, credentials.accountant.password);
+    await auth.login(credentials.admin.email, credentials.admin.password);
   });
 
   test('49.01: Payroll & Statutory Reports tab renders KPI cards, disbursement breakdown, and cycles table', async ({ page }) => {
