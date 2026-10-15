@@ -27,7 +27,14 @@ async function openRowAction(page, rowText, action) {
   const row = page.locator('tr', { hasText: rowText }).first();
   await expect(row).toBeVisible({ timeout: 10000 });
   await row.locator('.action-btn').click();
-  await row.locator(`[data-staff-action="${action}"]`).first().click();
+  const menu = page.locator('.staff-dropdown.show').first();
+  await expect(menu).toBeVisible();
+  const menuBox = await menu.boundingBox();
+  const viewport = page.viewportSize();
+  expect(menuBox).not.toBeNull();
+  expect(menuBox.y).toBeGreaterThanOrEqual(0);
+  expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(viewport.height);
+  await menu.locator(`[data-staff-action="${action}"]`).first().click();
 }
 
 async function confirmSmart(page) {
@@ -146,8 +153,9 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     await searchStaff(page, editedName);
     const activeRow = page.locator('tr', { hasText: editedName }).first();
     await activeRow.locator('.action-btn').click();
-    await activeRow.locator('[data-staff-action="toggle-status-submenu"]').click();
-    await activeRow.locator('[data-staff-action="change-status"][data-status="inactive"]').click();
+    const activeMenu = page.locator('.staff-dropdown.show').first();
+    await activeMenu.locator('[data-staff-action="toggle-status-submenu"]').click();
+    await activeMenu.locator('[data-staff-action="change-status"][data-status="inactive"]').click();
     await confirmSmart(page);
     await page.waitForTimeout(1000);
     await assertStillOnStaffManagement(page);
@@ -158,7 +166,7 @@ test.describe('Phase 4.7 — Staff Management critical CRUD smoke', () => {
     const inactiveRow = page.locator('tr', { hasText: editedName }).first();
     await expect(inactiveRow).toBeVisible({ timeout: 10000 });
     await inactiveRow.locator('.action-btn').click();
-    await inactiveRow.locator('[data-staff-action="delete-staff"]').first().click();
+    await page.locator('.staff-dropdown.show [data-staff-action="delete-staff"]').first().click();
     await confirmSmart(page);
     await page.waitForTimeout(1200);
     await assertStillOnStaffManagement(page);

@@ -812,10 +812,6 @@ class StaffService {
         if (!$staff) {
             return ['success' => false, 'message' => 'Staff member not found.'];
         }
-        if (strtolower((string)$staff['role']) === 'admin') {
-            return ['success' => false, 'message' => 'Administrator permissions are controlled by the protected system role.'];
-        }
-
         $sanitized = $this->sanitizePermissions($permissions, array_keys(self::FULL_MODULES_LIST), $callerRole);
 
         $upStmt = $this->conn->prepare("UPDATE users SET permissions = ? WHERE id = ? AND institution_id = ?");

@@ -838,7 +838,28 @@
         });
 
         if (typeof bootstrap !== 'undefined') {
-            document.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(el => bootstrap.Dropdown.getOrCreateInstance(el));
+            document.querySelectorAll('[data-bs-toggle="dropdown"]').forEach(el => {
+                const isStaffAction = el.classList.contains('action-btn');
+                bootstrap.Dropdown.getOrCreateInstance(el, isStaffAction ? {
+                    boundary: 'viewport',
+                    popperConfig(defaultConfig) {
+                        return { ...defaultConfig, strategy: 'fixed' };
+                    }
+                } : undefined);
+
+                // The responsive table must retain horizontal scrolling, so action menus
+                // are temporarily portalled outside its clipping container while open.
+                if (isStaffAction && el.dataset.staffDropdownPortal !== '1') {
+                    el.dataset.staffDropdownPortal = '1';
+                    const menu = el.nextElementSibling;
+                    const originalParent = menu?.parentElement;
+                    if (menu && originalParent) {
+                        menu.staffActionToggle = el;
+                        el.addEventListener('show.bs.dropdown', () => document.body.appendChild(menu));
+                        el.addEventListener('hidden.bs.dropdown', () => originalParent.appendChild(menu));
+                    }
+                }
+            });
             document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => bootstrap.Tooltip.getOrCreateInstance(el));
         }
 
@@ -928,8 +949,9 @@
 
             const hideParentDropdown = () => {
                 const parentDropdown = el.closest('.dropdown');
-                if (!parentDropdown || typeof bootstrap === 'undefined' || !bootstrap.Dropdown) return;
-                const toggleBtn = parentDropdown.querySelector('[data-bs-toggle="dropdown"]');
+                const portalledMenu = el.closest('.staff-dropdown');
+                if (typeof bootstrap === 'undefined' || !bootstrap.Dropdown) return;
+                const toggleBtn = parentDropdown?.querySelector('[data-bs-toggle="dropdown"]') || portalledMenu?.staffActionToggle;
                 const bsDropdown = toggleBtn ? bootstrap.Dropdown.getInstance(toggleBtn) : null;
                 if (bsDropdown) bsDropdown.hide();
             };
@@ -989,13 +1011,14 @@
                 }
             } else if (action === 'change-status') {
                 const parentDropdown = el.closest('.dropdown');
-                if (parentDropdown) {
-                    const toggleBtn = parentDropdown.querySelector('[data-bs-toggle="dropdown"]');
+                const portalledMenu = el.closest('.staff-dropdown');
+                if (parentDropdown || portalledMenu) {
+                    const toggleBtn = parentDropdown?.querySelector('[data-bs-toggle="dropdown"]') || portalledMenu?.staffActionToggle;
                     if (toggleBtn && typeof bootstrap !== 'undefined' && bootstrap.Dropdown) {
                         const bsDropdown = bootstrap.Dropdown.getInstance(toggleBtn);
                         if (bsDropdown) bsDropdown.hide();
                     }
-                    parentDropdown.querySelectorAll('.dropdown-submenu.is-open').forEach(sm => {
+                    (parentDropdown || portalledMenu).querySelectorAll('.dropdown-submenu.is-open').forEach(sm => {
                         sm.classList.remove('is-open');
                         sm.querySelector('.staff-submenu-toggle')?.setAttribute('aria-expanded', 'false');
                     });
