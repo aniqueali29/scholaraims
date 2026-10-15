@@ -1289,17 +1289,10 @@ class StudentService {
         $legacyPlanId = !empty($postData['fee_plan_id']) ? intval($postData['fee_plan_id']) : null;
         $assignments = $feePlanService->normalizeAssignments($rawAssignments, $legacyPlanId);
 
-        $valPlans = $feePlanService->validateAssignments(
-            $assignments,
-            $studentSessionId,
-            $department_id,
-            $technology_id,
-            $class_name
-        );
-        if (!$valPlans['valid']) {
-            return ['status' => 'error', 'message' => $valPlans['message']];
-        }
-        $sanitizedAssignments = $valPlans['assignments'];
+        // updateStudentAssignments() performs the authoritative edit validation.
+        // Do not normalize an existing custom schedule a second time here: doing so
+        // makes an unchanged invoice-backed contract look like a financial edit.
+        $sanitizedAssignments = $assignments;
         $fee_plan_id = ($canEditAdmissionForm && $canEditFinancialContract && !$isProvisional) ? $feePlanService->pickPrimaryPlanId($sanitizedAssignments) : $fee_plan_id;
 
         // Check duplicate roll after context-sensitive preservation.
@@ -1462,7 +1455,7 @@ class StudentService {
                     $targetAdmissionId
                 );
                 if (($syncRes['status'] ?? '') !== 'success') {
-                    throw new Exception($syncRes['message'] ?? 'Failed to update student fee package assignments.');
+                    throw new DomainException($syncRes['message'] ?? 'Failed to update student fee package assignments.');
                 }
             }
 
