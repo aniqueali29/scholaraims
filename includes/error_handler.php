@@ -12,9 +12,14 @@ error_reporting(E_ALL);
 ini_set('display_errors', $display);
 ini_set('display_startup_errors', $display);
 
-// Always log errors
+// Always log errors. Production packages intentionally exclude runtime log
+// directories, so keep the host PHP log as the fallback when the application
+// log directory has not been provisioned or is not writable.
 ini_set('log_errors', 1);
-ini_set('error_log', __DIR__ . '/../logs/php_errors.log');
+$application_log_dir = __DIR__ . '/../logs';
+if (is_dir($application_log_dir) && is_writable($application_log_dir)) {
+    ini_set('error_log', $application_log_dir . '/php_errors.log');
+}
 
 // Custom error handler
 function customErrorHandler($errno, $errstr, $errfile, $errline) {

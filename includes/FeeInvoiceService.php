@@ -4094,8 +4094,10 @@ class FeeInvoiceService {
 
         $mode = $smsSettings['messaging_mode'] ?? 'sms';
         $windowKey = $this->notificationWindowKey('sms', $id);
+        $failureStage = 'transaction_start';
         try {
             $this->conn->begin_transaction();
+            $failureStage = 'message_enqueue';
             $queued = MessagingQueueService::enqueue(
                 $this->conn,
                 $this->institutionId,
@@ -4116,16 +4118,19 @@ class FeeInvoiceService {
                 $this->conn->rollback();
                 return ['status' => 'error', 'message' => $queued['message'] ?? 'Failed to enqueue SMS message.'];
             }
+            $failureStage = 'audit_record';
             if (!$this->recordNotificationAudit($id, $mode, $actorUserId, $actorEmail, $windowKey, $queued)) {
                 throw new RuntimeException('Unable to record the invoice notification audit event.');
             }
+            $failureStage = 'transaction_commit';
             if (!$this->conn->commit()) {
                 throw new RuntimeException('Unable to commit the invoice notification request.');
             }
         } catch (Throwable $e) {
             $this->conn->rollback();
-            error_log('Invoice message resend failed: ' . $e->getMessage());
-            return ['status' => 'error', 'message' => 'Invoice message could not be queued safely.'];
+            $reference = strtoupper(substr(hash('sha256', $id . '|' . microtime(true) . '|' . random_bytes(8)), 0, 10));
+            error_log("Invoice message resend failed [{$reference}] at {$failureStage}: " . get_class($e) . ': ' . $e->getMessage());
+            return ['status' => 'error', 'message' => "Invoice message could not be queued safely. Reference: {$reference}"];
         }
         if (!empty($queued['success'])) {
             return ['status' => 'success', 'message' => !empty($queued['duplicate']) ? 'This fee notice is already queued.' : "Fee SMS notice queued for {$queued['phone']}."];
