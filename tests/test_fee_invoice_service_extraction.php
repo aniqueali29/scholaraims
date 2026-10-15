@@ -922,6 +922,12 @@ try {
     $partialContractOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'partial', 'f_sess' => $sessionA], 1, 10);
     invoice_test_assert((int)($partialContractOverview['total_records'] ?? 0) === 1,
         'Status filtering uses the same reconciled historical package payments as the visible account summary');
+    $unpaidContractOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'unpaid', 'f_sess' => $sessionA], 1, 10);
+    $unpaidContractChildren = $unpaidContractOverview['invoices'][0]['invoice_children'] ?? [];
+    invoice_test_assert((int)($unpaidContractOverview['total_records'] ?? 0) === 1
+        && count($unpaidContractChildren) === 1
+        && (int)($unpaidContractChildren[0]['id'] ?? 0) === $contractInvoiceId,
+        'Unpaid filter includes an unpaid challan even when earlier package payments make the student account partial');
     invoice_test_assert(abs((float)($sessionGroup['account_contract_summary']['total_amount'] ?? 0) - 1000.00) < 0.01, 'Selected-session contract summary is exposed separately from filtered invoice totals');
 
     $cancelledExactGroup = $cancelledHistoryOverview['invoices'][0] ?? [];
