@@ -25,19 +25,21 @@ class SecurityHelper {
         return true;
     }
 
-    public function checkLoginThrottle($ip, $email = '') {
+    public function checkLoginThrottle($ip, $email = '', int $limit = 5, int $windowSeconds = 60) {
+        $limit = max(1, $limit);
+        $windowSeconds = max(1, $windowSeconds);
         if ($this->authenticationEvents->isAvailable()) {
-            return $this->authenticationEvents->isAllowed((string)$ip, (string)$email, 5, 60);
+            return $this->authenticationEvents->isAllowed((string)$ip, (string)$email, $limit, $windowSeconds);
         }
 
         // Upgrade compatibility only. New installations use authentication_events.
         if (!$this->ensureLoginTable()) return false;
-        $stmt = $this->conn->prepare("SELECT COUNT(*) AS count FROM login_attempts WHERE status = 'failure' AND attempt_time > (NOW() - INTERVAL 1 MINUTE) AND ip_address = ?");
+        $stmt = $this->conn->prepare("SELECT COUNT(*) AS count FROM login_attempts WHERE status = 'failure' AND attempt_time > (NOW() - INTERVAL {$windowSeconds} SECOND) AND ip_address = ?");
         $stmt->bind_param('s', $ip);
         $stmt->execute();
         $count = (int)($stmt->get_result()->fetch_assoc()['count'] ?? 0);
         $stmt->close();
-        return $count < 5;
+        return $count < $limit;
     }
 
     public function logAuthenticationEvent(array $event): bool {

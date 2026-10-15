@@ -396,11 +396,11 @@ class AuthenticationEventService {
             "SELECT
                 (SELECT COUNT(*) FROM authentication_events
                  WHERE ip_address = ? AND outcome = 'failure'
-                   AND reason_code IN ('invalid_credentials', 'invalid_code', 'captcha_failed')
+                   AND reason_code IN ('invalid_credentials', 'invalid_code')
                    AND created_at > ?) AS ip_failures,
                 (SELECT COUNT(*) FROM authentication_events
                  WHERE identifier_hash = ? AND outcome = 'failure'
-                   AND reason_code IN ('invalid_credentials', 'invalid_code', 'captcha_failed')
+                   AND reason_code IN ('invalid_credentials', 'invalid_code')
                    AND created_at > ?) AS identifier_failures"
         );
         if (!$stmt) return false;

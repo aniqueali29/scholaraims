@@ -92,6 +92,41 @@ try {
     }
     auth_event_assert(!$security->checkLoginThrottle($ips[2], $throttleIdentifier), 'Five failures activate the canonical login throttle.');
 
+    $captchaIdentifier = "dev_test_captcha_{$suffix}@example.invalid";
+    for ($i = 0; $i < 12; $i++) {
+        auth_event_assert($events->record([
+            'identifier' => $captchaIdentifier,
+            'ip_address' => $ips[2],
+            'event_type' => 'login_attempt',
+            'authentication_stage' => 'captcha',
+            'outcome' => 'failure',
+            'reason_code' => 'captcha_failed',
+        ]), 'CAPTCHA fixture event was recorded.');
+    }
+    auth_event_assert($security->checkLoginThrottle($ips[2], $captchaIdentifier, 10, 60), 'CAPTCHA mistakes do not consume password attempts.');
+
+    $friendlyIdentifier = "dev_test_friendly_throttle_{$suffix}@example.invalid";
+    for ($i = 0; $i < 9; $i++) {
+        auth_event_assert($events->record([
+            'identifier' => $friendlyIdentifier,
+            'ip_address' => $ips[2],
+            'event_type' => 'login_attempt',
+            'authentication_stage' => 'password',
+            'outcome' => 'failure',
+            'reason_code' => 'invalid_credentials',
+        ]), 'Friendly throttle fixture event was recorded.');
+    }
+    auth_event_assert($security->checkLoginThrottle($ips[2], $friendlyIdentifier, 10, 60), 'Nine credential failures remain below the login threshold.');
+    auth_event_assert($events->record([
+        'identifier' => $friendlyIdentifier,
+        'ip_address' => $ips[2],
+        'event_type' => 'login_attempt',
+        'authentication_stage' => 'password',
+        'outcome' => 'failure',
+        'reason_code' => 'invalid_credentials',
+    ]), 'Tenth friendly throttle fixture event was recorded.');
+    auth_event_assert(!$security->checkLoginThrottle($ips[2], $friendlyIdentifier, 10, 60), 'Ten credential failures activate the login throttle.');
+
     $authSource = file_get_contents(__DIR__ . '/../includes/AuthService.php');
     $securitySource = file_get_contents(__DIR__ . '/../includes/SecurityHelper.php');
     auth_event_assert(!str_contains($authSource, 'INSERT INTO user_logins'), 'Dead user_logins writer is removed.');
