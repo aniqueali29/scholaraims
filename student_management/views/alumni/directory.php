@@ -46,8 +46,11 @@ if ($directory['totalPages'] > 1) {
             </div>
             <div class="alumni-grid" id="alumniGrid" data-layout="card">
                 <?php foreach ($directory['rows'] as $alumnus):
-                    $image = !empty($alumnus['student_image']) && $alumnus['student_image'] !== 'placeholder.png'
-                        ? '../api/view_attachment.php?file=' . rawurlencode(basename((string)$alumnus['student_image']))
+                    $imageFile = basename((string)($alumnus['student_image'] ?? ''));
+                    $image = ($imageFile !== ''
+                        && !in_array($imageFile, ['placeholder.png', 'student_default.png'], true)
+                        && AttachmentService::resolveFilePath($imageFile))
+                        ? getAppBaseUrl() . 'attachment/' . rawurlencode($imageFile)
                         : 'assets/img/student_default.png';
                     $routeLabel = $routeLabels[$alumnus['entry_route']] ?? ucwords(str_replace('_', ' ', (string)$alumnus['entry_route']));
                     $program = (string)($alumnus['technology_name'] ?: 'Not recorded');
@@ -57,7 +60,7 @@ if ($directory['totalPages'] > 1) {
                 ?>
                 <article class="alumni-card">
                     <div class="alumni-person">
-                        <img src="<?= htmlspecialchars($image, ENT_QUOTES, 'UTF-8') ?>" alt="">
+                        <img src="<?= htmlspecialchars($image, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string)$alumnus['student_name'], ENT_QUOTES, 'UTF-8') ?>" loading="lazy" decoding="async">
                         <div class="alumni-person-copy">
                             <h3><?= htmlspecialchars((string)$alumnus['student_name'], ENT_QUOTES, 'UTF-8') ?></h3>
                             <span><?= htmlspecialchars((string)$alumnus['final_roll_no'], ENT_QUOTES, 'UTF-8') ?></span>
@@ -90,8 +93,8 @@ if ($directory['totalPages'] > 1) {
                     </div>
 
                     <div class="alumni-card-action">
-                        <a class="btn btn-sm btn-outline-primary rounded-pill" href="print_student_dossier.php?student_id=<?= (int)$alumnus['student_id'] ?>" target="_blank" rel="noopener">
-                            <i class="fas fa-folder-open me-1" aria-hidden="true"></i> Dossier
+                        <a class="btn btn-sm btn-outline-primary rounded-pill" href="print_student_dossier.php?student_id=<?= (int)$alumnus['student_id'] ?>" target="_blank" rel="noopener" title="Open dossier" aria-label="Open dossier for <?= htmlspecialchars((string)$alumnus['student_name'], ENT_QUOTES, 'UTF-8') ?>">
+                            <i class="fas fa-folder-open me-1" aria-hidden="true"></i><span>Dossier</span>
                         </a>
                     </div>
                 </article>
