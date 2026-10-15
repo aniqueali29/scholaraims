@@ -4171,9 +4171,10 @@ class FeeInvoiceService {
                 'delivery_status' => (string)($delivery['status'] ?? ($delivery['queued'] ?? false ? 'queued' : 'duplicate')),
                 'duplicate' => !empty($delivery['duplicate']),
             ],
-            'idempotency_key' => $windowKey . ':actor:' . $actorUserId,
-            'source_table' => 'fee_invoices',
-            'source_id' => $invoiceId,
+            // Keep the audit identity versioned separately from the queue identity.
+            // Older releases used this key with different audit target semantics,
+            // which can otherwise collide and roll back an otherwise valid resend.
+            'idempotency_key' => $windowKey . ':audit:v2:actor:' . $actorUserId,
         ]);
     }
 
