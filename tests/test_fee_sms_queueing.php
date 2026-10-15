@@ -120,8 +120,23 @@ try {
     test_assert(strpos($resInvalidPhone['message'], 'valid') !== false, "Error message indicates no valid phone number found");
 
     echo "--- Step 5: Testing Successful Invoice SMS Enqueuing on Isolated Fixture ---\n";
+    $legacyAuditKey = 'fee_invoice_notice:sms:' . $validInvoiceId . ':' . intdiv(time(), 300) . ':actor:' . $testUserId;
+    $legacyAuditCreated = (new AuditEventService($conn))->record([
+        'institution_id' => $testInstitutionId,
+        'actor_user_id' => $testUserId,
+        'actor_email' => $testUserEmail,
+        'action_code' => 'FEE_INVOICE_NOTIFICATION_REQUESTED',
+        'module' => 'fee',
+        'target_type' => 'invoice',
+        'target_id' => 'legacy-' . $validInvoiceId,
+        'summary' => 'DEV_TEST legacy invoice notification audit identity',
+        'idempotency_key' => $legacyAuditKey,
+        'source_table' => 'fee_invoices',
+        'source_id' => $validInvoiceId,
+    ]);
+    test_assert($legacyAuditCreated, 'Created a conflicting legacy audit identity fixture');
     $resSuccess = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings, $testUserId, $testUserEmail);
-    test_assert($resSuccess['status'] === 'success', "resendInvoiceSMS returns success for valid test invoice");
+    test_assert($resSuccess['status'] === 'success', "resendInvoiceSMS bypasses legacy audit-key collisions and queues the valid test invoice");
 
     $qCheck = $conn->query("SELECT * FROM sms_queue WHERE institution_id = $testInstitutionId AND student_id = $validStudentId ORDER BY id DESC LIMIT 1")->fetch_assoc();
     test_assert($qCheck !== null, "Queue record was created in sms_queue for isolated test institution");
@@ -135,7 +150,7 @@ try {
     $duplicateNotice = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings, $testUserId, $testUserEmail);
     $invoiceQueueCount = (int)$conn->query("SELECT COUNT(*) AS total FROM sms_queue WHERE institution_id={$testInstitutionId} AND business_type='fee_invoice' AND business_id='{$validInvoiceId}'")->fetch_assoc()['total'];
     test_assert(($duplicateNotice['status'] ?? '') === 'success' && $invoiceQueueCount === 1, 'Repeated fee notice submission is idempotent');
-    $auditStmt = $conn->prepare("SELECT actor_user_id, metadata_json FROM audit_events WHERE institution_id = ? AND action_code = 'FEE_INVOICE_NOTIFICATION_REQUESTED' AND target_id = ? ORDER BY id DESC LIMIT 1");
+    $auditStmt = $conn->prepare("SELECT actor_user_id, metadata_json, idempotency_key FROM audit_events WHERE institution_id = ? AND action_code = 'FEE_INVOICE_NOTIFICATION_REQUESTED' AND target_id = ? ORDER BY id DESC LIMIT 1");
     $invoiceTarget = (string)$validInvoiceId;
     $auditStmt->bind_param('is', $testInstitutionId, $invoiceTarget);
     $auditStmt->execute();
@@ -143,6 +158,7 @@ try {
     $auditStmt->close();
     test_assert((int)($notificationAudit['actor_user_id'] ?? 0) === $testUserId, 'Fee notification audit identifies the acting user');
     test_assert(str_contains((string)($notificationAudit['metadata_json'] ?? ''), 'sms'), 'Fee notification audit records the requested channel');
+    test_assert(str_contains((string)($notificationAudit['idempotency_key'] ?? ''), ':audit:v2:actor:'), 'Fee notification audit uses the versioned resend identity');
 
     $secondInvoiceTitle = 'DEV_TEST_SMS_' . $fixtureId . '_SECOND';
     $secondTitleEscaped = $conn->real_escape_string($secondInvoiceTitle);
@@ -191,7 +207,8 @@ try {
 } finally {
     if (!empty($createdInvoiceIds)) {
         $idsStr = implode(',', array_map('intval', $createdInvoiceIds));
-        $conn->query("DELETE FROM audit_events WHERE institution_id = $testInstitutionId AND action_code = 'FEE_INVOICE_NOTIFICATION_REQUESTED' AND source_table = 'fee_invoices' AND source_id IN ($idsStr)");
+        $targetIds = implode(',', array_map(static fn(int $id): string => "'{$id}'", $createdInvoiceIds));
+        $conn->query("DELETE FROM audit_events WHERE institution_id = $testInstitutionId AND action_code = 'FEE_INVOICE_NOTIFICATION_REQUESTED' AND ((source_table = 'fee_invoices' AND source_id IN ($idsStr)) OR target_id IN ($targetIds))");
     }
     // Guaranteed Teardown of Isolated Test Data
     if (!empty($createdQueueIds)) {
