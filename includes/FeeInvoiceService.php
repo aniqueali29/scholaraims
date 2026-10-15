@@ -1097,6 +1097,11 @@ class FeeInvoiceService {
             $where_clauses[] = 'i.status = ?';
             $params[] = $f_status;
             $types .= 's';
+        } elseif ($f_status === 'unpaid') {
+            $where_clauses[] = "i.status NOT IN ('cancelled','exempted')
+                AND i.total_amount - i.paid_amount > 0.009
+                AND i.paid_amount <= 0.009
+                AND (i.due_date IS NULL OR i.due_date >= {$businessDateSql})";
         } elseif ($f_status === 'installments') {
             // Include modern schedules plus verified FoxPro multi-payment
             // history. Grouping by invoice deliberately excludes annual
