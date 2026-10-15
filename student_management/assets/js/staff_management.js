@@ -192,9 +192,22 @@
                 setVal('edit_email', staff.email);
                 setVal('edit_username', staff.username);
                 if (typeof setEditStaffPhone === 'function') setEditStaffPhone(staff.phone || '');
-                setVal('edit_role', staff.role);
                 const editRoleEl = document.getElementById('edit_role');
-                if (editRoleEl) editRoleEl.dataset.userModified = 'true';
+                if (editRoleEl) {
+                    editRoleEl.querySelectorAll('option[data-elevated-current="1"]').forEach(option => option.remove());
+                    const elevatedRole = ['admin', 'super_admin', 'owner'].includes(String(staff.role || '').toLowerCase());
+                    if (elevatedRole && !Array.from(editRoleEl.options).some(option => option.value === staff.role)) {
+                        const option = document.createElement('option');
+                        option.value = staff.role;
+                        option.textContent = String(staff.role).replaceAll('_', ' ').replace(/\b\w/g, char => char.toUpperCase());
+                        option.dataset.elevatedCurrent = '1';
+                        editRoleEl.appendChild(option);
+                    }
+                    editRoleEl.value = staff.role || '';
+                    editRoleEl.disabled = elevatedRole;
+                    editRoleEl.required = !elevatedRole;
+                    editRoleEl.dataset.userModified = 'true';
+                }
                 const editHintEl = document.getElementById('edit_role_rec_hint');
                 if (editHintEl) editHintEl.classList.add('d-none');
                 const editDesigEl = document.getElementById('edit_designation');
@@ -520,7 +533,8 @@
         var staffIdEl = document.getElementById('reset_staff_id');
         if (staffIdEl) staffIdEl.value = id;
         syncResetPasswordMode('link');
-        new bootstrap.Modal(document.getElementById('resetPasswordModal')).show();
+        var modalEl = document.getElementById('resetPasswordModal');
+        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 
     function syncResetPasswordMode(mode) {
@@ -602,6 +616,43 @@
                 btn.innerHTML = orig;
             }
         });
+    }
+
+    function openProfileLock(id, name, currentLevel) {
+        const form = document.querySelector('#staffProfileLockModal [data-staff-submit="profile-lock"]');
+        if (!form) return;
+        form.reset();
+        const idEl = document.getElementById('profile_lock_staff_id');
+        const nameEl = document.getElementById('profile_lock_staff_name');
+        const levelEl = document.getElementById('profile_lock_level');
+        if (idEl) idEl.value = id;
+        if (nameEl) nameEl.textContent = name || '';
+        if (levelEl) levelEl.value = currentLevel || 'none';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('staffProfileLockModal')).show();
+    }
+
+    function submitProfileLock(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const form = e.target;
+        const formData = new FormData(form);
+        formData.append('action', 'set_profile_lock');
+        formData.append('csrf_token', getCsrf(form));
+        const button = form.querySelector('[type="submit"]');
+        if (button) button.disabled = true;
+
+        fetch('settings/save_staff.php', { method: 'POST', body: formData, headers: {'X-Requested-With': 'XMLHttpRequest'} })
+        .then(response => response.json())
+        .then(data => {
+            if (!data.success) throw new Error(data.message || 'Unable to update profile protection.');
+            bootstrap.Modal.getInstance(document.getElementById('staffProfileLockModal'))?.hide();
+            if (typeof showToast === 'function') showToast(data.message, 'success');
+            setTimeout(() => loadStaffList(), 250);
+        })
+        .catch(error => {
+            if (typeof showToast === 'function') showToast(error.message || 'Unable to update profile protection.', 'danger');
+        })
+        .finally(() => { if (button) button.disabled = false; });
     }
 
     function initStaffManagement() {
@@ -843,6 +894,7 @@
     window.submitEditStaff = submitEditStaff;
     window.submitManageAccess = submitManageAccess;
     window.submitResetPassword = submitResetPassword;
+    window.submitProfileLock = submitProfileLock;
     window.filterTechOptions = filterTechOptions;
     window.previewStaffAvatar = previewAvatar;
 
@@ -908,7 +960,10 @@
                 window.openManageAccess(Number(el.dataset.id || 0));
                 hideParentDropdown();
             } else if (action === 'reset-password') {
+                hideParentDropdown();
                 window.resetStaffPassword(Number(el.dataset.id || 0));
+            } else if (action === 'profile-lock') {
+                openProfileLock(Number(el.dataset.id || 0), el.dataset.name || '', el.dataset.lockLevel || 'none');
                 hideParentDropdown();
             } else if (action === 'toggle-status-submenu') {
                 e.preventDefault();
@@ -971,12 +1026,18 @@
             const form = e.target.closest('[data-staff-submit]');
             if (!form) return;
 
+            // Staff forms own their AJAX lifecycle. Capture the submit before the
+            // global SPA form router can issue a second request/navigation.
+            e.preventDefault();
+            e.stopImmediatePropagation();
+
             const action = form.dataset.staffSubmit;
             if (action === 'add-staff') window.submitAddStaff(e);
             else if (action === 'edit-staff') window.submitEditStaff(e);
             else if (action === 'manage-access') window.submitManageAccess(e);
             else if (action === 'reset-password') window.submitResetPassword(e);
-        });
+            else if (action === 'profile-lock') window.submitProfileLock(e);
+        }, true);
 
         document.addEventListener('input', function(e) {
             if (e.target && e.target.id === 'add_username') {

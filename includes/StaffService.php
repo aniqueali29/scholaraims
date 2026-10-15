@@ -40,6 +40,41 @@ class StaffService {
         $this->conn = $conn;
     }
 
+    public static function roleRank(string $role): int {
+        return match (strtolower(trim($role))) {
+            'super_admin' => 3,
+            'admin', 'owner' => 2,
+            default => 1,
+        };
+    }
+
+    public static function canManageProfile(string $callerRole, string $targetRole, string $lockLevel = 'none'): bool {
+        $callerRank = self::roleRank($callerRole);
+        $targetRole = strtolower(trim($targetRole));
+        $lockRank = match (strtolower(trim($lockLevel))) {
+            'super_admin' => 3,
+            'admin' => 2,
+            default => 1,
+        };
+
+        if (in_array($targetRole, ['super_admin', 'owner', 'student'], true)) return false;
+        if ($targetRole === 'admin' && $callerRank < 3) return false;
+        return $callerRank >= $lockRank;
+    }
+
+    private function getManageableProfile(int $institutionId, int $staffId, string $callerRole): ?array {
+        $stmt = $this->conn->prepare("SELECT * FROM users WHERE id = ? AND institution_id = ? LIMIT 1");
+        $stmt->bind_param('ii', $staffId, $institutionId);
+        $stmt->execute();
+        $staff = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+
+        if (!$staff || !self::canManageProfile($callerRole, (string)$staff['role'], (string)($staff['profile_lock_level'] ?? 'none'))) {
+            return null;
+        }
+        return $staff;
+    }
+
     /**
      * SQL condition fragment to restrict user rows to active staff members.
      *
@@ -155,7 +190,7 @@ class StaffService {
         $totalPages = ceil($totalRecords / $limit);
 
         // Fetch staff records
-        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.staff_status, u.created_at, u.blocked, u.profile_photo, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
+        $staffSql = "SELECT u.id, u.name, u.email, u.phone, u.role, u.designation, u.employment_type, u.staff_status, u.created_at, u.blocked, u.profile_photo, u.profile_lock_level, u.profile_locked_by, u.profile_locked_at, u.profile_lock_reason, d.name as department_name, GROUP_CONCAT(DISTINCT t.name SEPARATOR ', ') as technology_names FROM users u LEFT JOIN departments d ON u.department_id = d.id AND d.institution_id = u.institution_id LEFT JOIN user_technologies ut ON u.id = ut.user_id LEFT JOIN technologies t ON ut.technology_id = t.id AND EXISTS (SELECT 1 FROM departments td WHERE td.id = t.dept_id AND td.institution_id = u.institution_id) WHERE $whereSql GROUP BY u.id ORDER BY $sortBy $sortOrder LIMIT ? OFFSET ?";
         $typesStaff = $types . "ii";
         $paramsStaff = array_merge($params, [$limit, $offset]);
 
@@ -541,16 +576,11 @@ class StaffService {
     /**
      * Update existing staff details
      */
-    public function updateStaff(int $institutionId, array $data, ?array $files, string $userEmail): array {
+    public function updateStaff(int $institutionId, array $data, ?array $files, string $userEmail, string $callerRole = 'admin'): array {
         $staffId = (int)($data['id'] ?? 0);
         if ($staffId <= 0) return ['success' => false, 'message' => 'Invalid staff member specified.'];
 
-        // Verify staff belongs to institution
-        $stmtCheck = $this->conn->prepare("SELECT * FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
-        $stmtCheck->bind_param("ii", $staffId, $institutionId);
-        $stmtCheck->execute();
-        $currUser = $stmtCheck->get_result()->fetch_assoc();
-        $stmtCheck->close();
+        $currUser = $this->getManageableProfile($institutionId, $staffId, $callerRole);
 
         if (!$currUser) {
             return ['success' => false, 'message' => 'Staff member not found or access restricted.'];
@@ -598,7 +628,11 @@ class StaffService {
             return ['success' => false, 'message' => 'Username must be 3-50 characters and use only letters, numbers, dots, underscores, or hyphens.'];
         }
 
-        if (!$this->isAssignableStaffRole($institutionId, $role)) {
+        $currentRole = strtolower(trim((string)$currUser['role']));
+        if ($currentRole === 'admin' && $role !== 'admin') {
+            return ['success' => false, 'message' => 'Administrator role cannot be changed from Staff Management.'];
+        }
+        if ($currentRole !== 'admin' && !$this->isAssignableStaffRole($institutionId, $role)) {
             return ['success' => false, 'message' => 'Invalid staff role.'];
         }
 
@@ -730,12 +764,8 @@ class StaffService {
     /**
      * Get staff member details including assigned technologies and permissions
      */
-    public function getStaffDetails(int $institutionId, int $staffId): array {
-        $stmt = $this->conn->prepare("SELECT u.*, d.name as department_name FROM users u LEFT JOIN departments d ON u.department_id = d.id WHERE u.id = ? AND u.institution_id = ? AND u.role NOT IN ('super_admin', 'admin', 'owner', 'student')");
-        $stmt->bind_param("ii", $staffId, $institutionId);
-        $stmt->execute();
-        $staff = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+    public function getStaffDetails(int $institutionId, int $staffId, string $callerRole = 'admin'): array {
+        $staff = $this->getManageableProfile($institutionId, $staffId, $callerRole);
 
         if (!$staff) {
             return ['success' => false, 'message' => 'Staff record not found.'];
@@ -777,14 +807,13 @@ class StaffService {
      */
     public function updatePermissions(int $institutionId, int $staffId, array $permissions, string $userEmail, string $callerRole): array {
         // Verify user exists and belongs to institution
-        $stmtCheck = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
-        $stmtCheck->bind_param("ii", $staffId, $institutionId);
-        $stmtCheck->execute();
-        $staff = $stmtCheck->get_result()->fetch_assoc();
-        $stmtCheck->close();
+        $staff = $this->getManageableProfile($institutionId, $staffId, $callerRole);
 
         if (!$staff) {
             return ['success' => false, 'message' => 'Staff member not found.'];
+        }
+        if (strtolower((string)$staff['role']) === 'admin') {
+            return ['success' => false, 'message' => 'Administrator permissions are controlled by the protected system role.'];
         }
 
         $sanitized = $this->sanitizePermissions($permissions, array_keys(self::FULL_MODULES_LIST), $callerRole);
@@ -800,14 +829,58 @@ class StaffService {
     }
 
     /**
+     * Apply or remove an explicit profile lock according to actor hierarchy.
+     */
+    public function setProfileLock(int $institutionId, int $staffId, string $lockLevel, string $reason, string $userEmail, int $callerId, string $callerRole): array {
+        $callerRank = self::roleRank($callerRole);
+        $lockLevel = strtolower(trim($lockLevel));
+        $reason = trim($reason);
+
+        if ($callerRank < 2) {
+            return ['success' => false, 'message' => 'Only an Administrator or Super Admin can protect profiles.'];
+        }
+        if (!in_array($lockLevel, ['none', 'admin', 'super_admin'], true)) {
+            return ['success' => false, 'message' => 'Invalid profile protection level.'];
+        }
+        if ($lockLevel === 'super_admin' && $callerRank < 3) {
+            return ['success' => false, 'message' => 'Only a Super Admin can apply Super Admin protection.'];
+        }
+        if ($lockLevel !== 'none' && ($reason === '' || mb_strlen($reason) > 255)) {
+            return ['success' => false, 'message' => 'Provide a protection reason of up to 255 characters.'];
+        }
+
+        $staff = $this->getManageableProfile($institutionId, $staffId, $callerRole);
+        if (!$staff) {
+            return ['success' => false, 'message' => 'Profile not found or its existing protection is above your authority.'];
+        }
+
+        $lockedBy = $lockLevel === 'none' ? null : $callerId;
+        $lockedAt = $lockLevel === 'none' ? null : date('Y-m-d H:i:s');
+        $storedReason = $lockLevel === 'none' ? null : $reason;
+        $stmt = $this->conn->prepare("UPDATE users SET profile_lock_level = ?, profile_locked_by = ?, profile_locked_at = ?, profile_lock_reason = ? WHERE id = ? AND institution_id = ?");
+        $stmt->bind_param('sissii', $lockLevel, $lockedBy, $lockedAt, $storedReason, $staffId, $institutionId);
+        $ok = $stmt->execute();
+        $stmt->close();
+        if (!$ok) return ['success' => false, 'message' => 'Unable to update profile protection.'];
+
+        $action = $lockLevel === 'none' ? 'STAFF_PROFILE_UNLOCKED' : 'STAFF_PROFILE_LOCKED';
+        $detail = $lockLevel === 'none'
+            ? "Removed profile protection from {$staff['name']} ({$staff['email']})"
+            : "Applied {$lockLevel} profile protection to {$staff['name']} ({$staff['email']}): {$reason}";
+        logAdminAction($this->conn, $institutionId, $userEmail, $action, $detail);
+
+        return [
+            'success' => true,
+            'message' => $lockLevel === 'none' ? 'Profile protection removed.' : 'Profile protection applied successfully.',
+            'lock_level' => $lockLevel,
+        ];
+    }
+
+    /**
      * Toggle blocked / active status
      */
-    public function toggleBlock(int $institutionId, int $staffId, string $userEmail): array {
-        $stmt = $this->conn->prepare("SELECT id, name, email, blocked, staff_status FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
-        $stmt->bind_param("ii", $staffId, $institutionId);
-        $stmt->execute();
-        $staff = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+    public function toggleBlock(int $institutionId, int $staffId, string $userEmail, string $callerRole = 'admin'): array {
+        $staff = $this->getManageableProfile($institutionId, $staffId, $callerRole);
 
         if (!$staff) {
             return ['success' => false, 'message' => 'Staff member not found.'];
@@ -848,23 +921,16 @@ class StaffService {
      * - 'inactive' => blocked = 1
      * - 'left'     => blocked = 1
      *
-     * Protected roles (super_admin, admin, owner, student) cannot be altered.
+     * Role and explicit profile-lock hierarchy is enforced before alteration.
      */
-    public function changeStaffStatus(int $institutionId, int $staffId, string $newStatus, string $userEmail): array {
+    public function changeStaffStatus(int $institutionId, int $staffId, string $newStatus, string $userEmail, string $callerRole = 'admin'): array {
         $allowedStatuses = ['active', 'inactive', 'left'];
         $newStatus = strtolower(trim($newStatus));
         if (!in_array($newStatus, $allowedStatuses, true)) {
             return ['success' => false, 'message' => 'Invalid lifecycle status specified.'];
         }
 
-        $stmt = $this->conn->prepare("SELECT id, name, email, blocked, staff_status, role FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
-        if (!$stmt) {
-            return ['success' => false, 'message' => 'Database error preparing staff query.'];
-        }
-        $stmt->bind_param("ii", $staffId, $institutionId);
-        $stmt->execute();
-        $staff = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+        $staff = $this->getManageableProfile($institutionId, $staffId, $callerRole);
 
         if (!$staff) {
             return ['success' => false, 'message' => 'Staff member not found or action not permitted for this account.'];
@@ -916,12 +982,8 @@ class StaffService {
     /**
      * Reset password for staff member
      */
-    public function resetPassword(int $institutionId, int $staffId, string $userEmail, array $institution, ?string $customPassword = null): array {
-        $stmt = $this->conn->prepare("SELECT id, name, email FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
-        $stmt->bind_param("ii", $staffId, $institutionId);
-        $stmt->execute();
-        $staff = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+    public function resetPassword(int $institutionId, int $staffId, string $userEmail, array $institution, ?string $customPassword = null, string $callerRole = 'admin'): array {
+        $staff = $this->getManageableProfile($institutionId, $staffId, $callerRole);
 
         if (!$staff) {
             return ['success' => false, 'message' => 'Staff member not found.'];
@@ -1088,15 +1150,14 @@ class StaffService {
     /**
      * Delete staff member
      */
-    public function deleteStaff(int $institutionId, int $staffId, string $userEmail): array {
-        $stmt = $this->conn->prepare("SELECT id, name, email, profile_photo FROM users WHERE id = ? AND institution_id = ? AND role NOT IN ('super_admin', 'admin', 'owner', 'student')");
-        $stmt->bind_param("ii", $staffId, $institutionId);
-        $stmt->execute();
-        $staff = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+    public function deleteStaff(int $institutionId, int $staffId, string $userEmail, string $callerRole = 'admin'): array {
+        $staff = $this->getManageableProfile($institutionId, $staffId, $callerRole);
 
         if (!$staff) {
             return ['success' => false, 'message' => 'Staff member not found or cannot be deleted.'];
+        }
+        if (strtolower((string)$staff['role']) === 'admin') {
+            return ['success' => false, 'message' => 'Administrator accounts cannot be permanently deleted. Set the account to Inactive instead.'];
         }
 
         // Safety guard: Prevent deleting staff with connected HR, payroll, or academic records

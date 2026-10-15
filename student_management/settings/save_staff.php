@@ -35,6 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (empty($csrf_token) || !hash_equals
 $institution = requireInstitutionApproval($conn);
 $institution_id = (int)$institution['id'];
 $userEmail = $_SESSION['email'] ?? 'Unknown Admin';
+$callerRole = strtolower(trim((string)($_SESSION['role'] ?? '')));
+$callerId = (int)($_SESSION['user_id'] ?? $_SESSION['id'] ?? 0);
 $action = $_POST['action'] ?? '';
 
 $staffService = new StaffService($conn);
@@ -47,7 +49,7 @@ try {
             break;
 
         case 'update_staff':
-            $res = $staffService->updateStaff($institution_id, $_POST, $_FILES ?? null, $userEmail);
+            $res = $staffService->updateStaff($institution_id, $_POST, $_FILES ?? null, $userEmail, $callerRole);
             sendJson($res);
             break;
 
@@ -60,20 +62,20 @@ try {
 
         case 'toggle_block':
             $staffId = (int)($_POST['id'] ?? 0);
-            $res = $staffService->toggleBlock($institution_id, $staffId, $userEmail);
+            $res = $staffService->toggleBlock($institution_id, $staffId, $userEmail, $callerRole);
             sendJson($res);
             break;
 
         case 'change_status':
             $staffId = (int)($_POST['id'] ?? 0);
             $newStatus = strtolower(trim((string)($_POST['status'] ?? '')));
-            $res = $staffService->changeStaffStatus($institution_id, $staffId, $newStatus, $userEmail);
+            $res = $staffService->changeStaffStatus($institution_id, $staffId, $newStatus, $userEmail, $callerRole);
             sendJson($res);
             break;
 
         case 'get_staff':
             $staffId = (int)($_POST['id'] ?? 0);
-            $res = $staffService->getStaffDetails($institution_id, $staffId);
+            $res = $staffService->getStaffDetails($institution_id, $staffId, $callerRole);
             sendJson($res);
             break;
 
@@ -88,13 +90,21 @@ try {
                     sendJson(['success' => false, 'message' => 'Password and confirmation do not match.']);
                 }
             }
-            $res = $staffService->resetPassword($institution_id, $staffId, $userEmail, $institution, $customPassword);
+            $res = $staffService->resetPassword($institution_id, $staffId, $userEmail, $institution, $customPassword, $callerRole);
+            sendJson($res);
+            break;
+
+        case 'set_profile_lock':
+            $staffId = (int)($_POST['id'] ?? 0);
+            $lockLevel = (string)($_POST['lock_level'] ?? 'none');
+            $reason = (string)($_POST['reason'] ?? '');
+            $res = $staffService->setProfileLock($institution_id, $staffId, $lockLevel, $reason, $userEmail, $callerId, $callerRole);
             sendJson($res);
             break;
 
         case 'delete_staff':
             $staffId = (int)($_POST['id'] ?? 0);
-            $res = $staffService->deleteStaff($institution_id, $staffId, $userEmail);
+            $res = $staffService->deleteStaff($institution_id, $staffId, $userEmail, $callerRole);
             sendJson($res);
             break;
 

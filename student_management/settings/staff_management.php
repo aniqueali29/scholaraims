@@ -44,6 +44,7 @@ $page = isset($_GET['page']) ? (int)$_GET['page'] : 1;
 $limit = 20;
 
 $includeAdministrators = (($_SESSION['role'] ?? '') === 'super_admin');
+$currentStaffActorRole = strtolower(trim((string)($_SESSION['role'] ?? '')));
 $overview = $staffService->getStaffOverview($institution_id, $filters, $page, $limit, $includeAdministrators);
 
 $staff_members       = $overview['staff_members'];
@@ -102,10 +103,14 @@ $isAjax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP
 <!-- Reset Password Modals Partial -->
 <?php include(__DIR__ . '/../views/settings/staff/reset_modal.php'); ?>
 
+<!-- Profile Protection Modal Partial -->
+<?php include(__DIR__ . '/../views/settings/staff/profile_lock_modal.php'); ?>
+
 <script nonce="<?= CSP_NONCE ?>">
     window.currentStaffSort = <?= json_encode($filters['sort']) ?>;
     window.currentStaffOrder = <?= json_encode($filters['order']) ?>;
     window.roleDefaultDesignations = <?= json_encode($role_default_designations) ?>;
+    window.currentStaffActorRole = <?= json_encode($currentStaffActorRole) ?>;
 </script>
 <script src="assets/vendors/intl-tel-input/js/intlTelInput.min.js"></script>
 <script src="assets/js/staff_management.js?v=<?php echo file_exists(__DIR__ . '/../assets/js/staff_management.js') ? filemtime(__DIR__ . '/../assets/js/staff_management.js') : getAssetVersion(); ?>"></script>
