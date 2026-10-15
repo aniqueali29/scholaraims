@@ -264,6 +264,15 @@ window.smartPrompt = function(title, message, defaultValue, onSubmit) {
         return;
     }
 
+    const returnFocusEl = document.activeElement;
+    const hostModalEl = Array.from(document.querySelectorAll('.modal.show')).find(
+        candidate => candidate !== modalEl && !candidate.classList.contains('smart-confirm-modal')
+    ) || null;
+    if (hostModalEl) {
+        // Keep nested prompts inside Bootstrap's active focus trap so the input remains editable.
+        hostModalEl.appendChild(modalEl);
+    }
+
     const closePrompt = () => {
         if (modalEl.contains(document.activeElement)) {
             document.activeElement.blur();
@@ -272,8 +281,12 @@ window.smartPrompt = function(title, message, defaultValue, onSubmit) {
         modalEl.setAttribute('aria-hidden', 'true');
         modalEl.removeAttribute('aria-modal');
         modalEl.removeAttribute('role');
-        document.body.classList.remove('modal-open');
         document.querySelectorAll('.smart-prompt-backdrop').forEach(backdrop => backdrop.remove());
+        document.body.appendChild(modalEl);
+        document.body.classList.toggle('modal-open', !!document.querySelector('.modal.show'));
+        if (returnFocusEl instanceof HTMLElement && returnFocusEl.isConnected) {
+            returnFocusEl.focus();
+        }
     };
 
     modalEl.removeAttribute('aria-hidden');
@@ -307,7 +320,7 @@ window.smartPrompt = function(title, message, defaultValue, onSubmit) {
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop fade show smart-confirm-backdrop smart-prompt-backdrop';
     backdrop.addEventListener('click', closePrompt);
-    document.body.appendChild(backdrop);
+    (hostModalEl || document.body).appendChild(backdrop);
     document.body.classList.add('modal-open');
     modalEl.classList.add('show', 'is-open');
     setTimeout(() => inputEl.focus(), 500);

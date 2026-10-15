@@ -849,6 +849,7 @@ CREATE TABLE `fee_invoices` (
   `discount_reason` varchar(255) DEFAULT NULL,
   `paid_amount` decimal(10,2) DEFAULT 0.00,
   `status` enum('paid','partial','unpaid','overdue','cancelled','exempted') DEFAULT 'unpaid',
+  `active_identity_due_date` date GENERATED ALWAYS AS (CASE WHEN `status` = 'cancelled' THEN NULL ELSE `due_date` END) STORED,
   `consumer_number` varchar(50) DEFAULT NULL,
   `challan_sequence_no` int(10) unsigned DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
@@ -3603,7 +3604,7 @@ ALTER TABLE `fee_concession_policies`
 --
 ALTER TABLE `fee_invoices`
   ADD PRIMARY KEY (`id`),
-  ADD UNIQUE KEY `unique_invoice` (`student_id`,`title`,`due_date`,`institution_id`),
+  ADD UNIQUE KEY `unique_active_invoice` (`student_id`,`title`,`active_identity_due_date`,`institution_id`),
   ADD UNIQUE KEY `idx_token` (`token`),
   ADD UNIQUE KEY `uniq_fee_invoice_consumer_number` (`institution_id`,`consumer_number`),
   ADD KEY `institution_id` (`institution_id`),
