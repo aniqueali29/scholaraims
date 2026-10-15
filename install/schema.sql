@@ -3262,6 +3262,10 @@ CREATE TABLE `users` (
   `qualifications` text DEFAULT NULL,
   `address` text DEFAULT NULL,
   `profile_photo` varchar(255) DEFAULT NULL,
+  `profile_lock_level` enum('none','admin','super_admin') NOT NULL DEFAULT 'none',
+  `profile_locked_by` int(11) DEFAULT NULL,
+  `profile_locked_at` datetime DEFAULT NULL,
+  `profile_lock_reason` varchar(255) DEFAULT NULL,
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `default_session_id` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

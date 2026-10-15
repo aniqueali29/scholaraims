@@ -74,7 +74,9 @@ if (!function_exists('getStaffSortIcon')) {
                     <?php foreach ($staff_members as $staff):
                         $rawDesig = trim((string)($staff['designation'] ?? ''));
                         $rawEmp   = trim((string)($staff['employment_type'] ?? ''));
-                        $isProtectedAdminRow = in_array(strtolower(trim((string)($staff['role'] ?? ''))), ['super_admin', 'admin', 'owner'], true);
+                        $targetRole = strtolower(trim((string)($staff['role'] ?? '')));
+                        $lockLevel = strtolower(trim((string)($staff['profile_lock_level'] ?? 'none')));
+                        $canManageRow = StaffService::canManageProfile((string)($currentStaffActorRole ?? ''), $targetRole, $lockLevel);
                         $desigText = !empty($rawDesig) ? $rawDesig : (!empty($staff['role']) ? ucfirst(str_replace('_', ' ', $staff['role'])) : 'Faculty Member');
                         $empText   = !empty($rawEmp) ? ucfirst(str_replace('_', '-', $rawEmp)) : 'Full-time';
                     ?>
@@ -169,6 +171,11 @@ if (!function_exists('getStaffSortIcon')) {
                                     <span class="<?= $statusBadgeClass ?>" style="font-size:0.7rem; padding: 2px 6px; font-weight:600; border-radius: 4px;">
                                         <?= htmlspecialchars($statusLabel) ?>
                                     </span>
+                                    <?php if ($lockLevel !== 'none'): ?>
+                                        <span class="badge bg-light text-secondary border" title="<?= htmlspecialchars((string)($staff['profile_lock_reason'] ?? 'Protected profile'), ENT_QUOTES, 'UTF-8') ?>" style="font-size:0.7rem;">
+                                            <i class="ti ti-lock me-1"></i><?= $lockLevel === 'super_admin' ? 'Super Admin Lock' : 'Admin Lock' ?>
+                                        </span>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                             <td>
@@ -200,17 +207,24 @@ if (!function_exists('getStaffSortIcon')) {
                                 </div>
                             </td>
                             <td class="text-end pe-4">
-                                <?php if ($isProtectedAdminRow): ?>
-                                    <span class="badge bg-light text-secondary border" title="Administrator accounts are visible to super admins but remain protected from staff lifecycle actions."><i class="ti ti-lock me-1"></i>Protected</span>
+                                <?php if (!$canManageRow): ?>
+                                    <span class="badge bg-light text-secondary border" title="This profile is above your role or protected by a higher authority."><i class="ti ti-lock me-1"></i>Protected</span>
                                 <?php else: ?>
                                 <div class="dropdown">
                                     <button class="btn btn-light btn-sm rounded-circle shadow-none action-btn" type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" data-bs-auto-close="outside" aria-expanded="false" style="width:24px;height:24px;min-width:24px;min-height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center;">
                                         <i class="fas fa-ellipsis-v" style="font-size:11px;"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 staff-dropdown">
-                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>" data-profile-token="<?= htmlspecialchars(StaffService::getStaffProfileToken((int)$staff['id'], $staffTableInstitutionId), ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
+                                        <?php if ($targetRole !== 'admin'): ?>
+                                            <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>" data-profile-token="<?= htmlspecialchars(StaffService::getStaffProfileToken((int)$staff['id'], $staffTableInstitutionId), ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
+                                        <?php endif; ?>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="edit-staff" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-edit text-primary fs-5"></i>Edit Profile</button></li>
-                                        <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="manage-access" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</button></li>
+                                        <?php if ($targetRole !== 'admin'): ?>
+                                            <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="manage-access" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-shield-lock text-primary fs-5"></i>Module Permissions</button></li>
+                                        <?php endif; ?>
+                                        <?php if (StaffService::roleRank((string)($currentStaffActorRole ?? '')) >= 2): ?>
+                                            <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="profile-lock" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>" data-lock-level="<?= htmlspecialchars($lockLevel, ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-lock-cog text-primary fs-5"></i><?= $lockLevel === 'none' ? 'Protect Profile' : 'Change Protection' ?></button></li>
+                                        <?php endif; ?>
                                         <li><hr class="dropdown-divider opacity-50"></li>
                                         <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="reset-password" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-key text-warning fs-5"></i>Reset Password</button></li>
                                         <li><hr class="dropdown-divider opacity-50"></li>
@@ -258,7 +272,7 @@ if (!function_exists('getStaffSortIcon')) {
                                                 </li>
                                             </ul>
                                         </li>
-                                        <?php if ($curStatus !== 'active'): ?>
+                                        <?php if ($curStatus !== 'active' && $targetRole !== 'admin'): ?>
                                             <li><hr class="dropdown-divider opacity-50"></li>
                                             <li><button type="button" class="dropdown-item text-danger py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="delete-staff" data-id="<?= (int)$staff['id'] ?>" data-name="<?= htmlspecialchars((string)$staff['name'], ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-trash fs-5"></i>Delete Staff</button></li>
                                         <?php endif; ?>
