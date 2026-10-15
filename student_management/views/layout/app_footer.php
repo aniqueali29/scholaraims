@@ -7,7 +7,7 @@
   
   <!-- Global UI Vendors (SPA Optimized) -->
   <script src="assets/vendors/select2/select2.min.js" nonce="<?php echo CSP_NONCE; ?>"></script>
-  <script src="assets/js/app_urls.js?v=<?php echo getAssetVersion(); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
+  <script src="assets/js/app_urls.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/app_urls.js') ? filemtime(__DIR__ . '/../../assets/js/app_urls.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script src="assets/js/app_navigation.js?v=<?php echo getAssetVersion() . '_' . (file_exists(__DIR__ . '/../../assets/js/app_navigation.js') ? filemtime(__DIR__ . '/../../assets/js/app_navigation.js') : '1'); ?>" nonce="<?php echo CSP_NONCE; ?>"></script>
   <script nonce="<?php echo CSP_NONCE; ?>">
     window.appRouterConfig = {
