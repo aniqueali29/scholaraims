@@ -222,9 +222,9 @@ class AuthService {
             return ['success' => false, 'error' => $captchaError];
         }
 
-        if (!$security->checkLoginThrottle($ip, $email)) {
+        if (!$security->checkLoginThrottle($ip, $email, 10, 60)) {
             $recordAuth('blocked', 'rate_limited');
-            return ['success' => false, 'error' => "Too many login attempts. Please wait 1 minute before trying again."];
+            return ['success' => false, 'error' => "Too many failed login attempts. Please wait 1 minute before trying again."];
         }
 
         if (empty($email)) {
