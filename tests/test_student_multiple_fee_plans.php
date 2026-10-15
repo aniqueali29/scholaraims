@@ -300,7 +300,10 @@ try {
     assertCondition((int)($schedule['next_installment_no'] ?? 0) === 2 && !empty($schedule['next_due_date']), "Assignment advances to installment 2 after initial issuance");
 
     $invoiceService = new FeeInvoiceService($conn, $instIdA, $sessIdA);
-    $billingMonth = substr((string)$schedule['next_due_date'], 0, 7);
+    $staleScheduleDue = (new DateTimeImmutable($businessDate))->modify('-2 months')->format('Y-m-d');
+    $conn->query("UPDATE student_fee_plan_assignments SET next_due_date = '{$staleScheduleDue}' WHERE id = " . (int)$schedule['id'] . " AND institution_id = {$instIdA}");
+    $schedule['next_due_date'] = $staleScheduleDue;
+    $billingMonth = substr($businessDate, 0, 7);
     $preview = $invoiceService->getScheduledBillingRunPreview($billingMonth, 'All', null, null);
     assertCondition(($preview['status'] ?? '') === 'success' && ($preview['count'] ?? 0) === 1, "Scheduled preview finds exactly the next due installment");
     $scheduledCsv = $invoiceService->buildScheduledBillingPreviewCsv($billingMonth, 'All', null, null, 'monthly_installments', null, (string)($preview['preview_key'] ?? ''), $nameA);
@@ -363,6 +366,13 @@ try {
     $selectedScheduledAssignmentId = (int)($preview['rows'][0]['assignment_id'] ?? 0);
     $run = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($preview['preview_key'] ?? ''), 'monthly_installments', null, [$selectedScheduledAssignmentId]);
     assertCondition(($run['status'] ?? '') === 'success' && ($run['count'] ?? 0) === 1, "Scheduled run issues exactly one next installment");
+    $advancedSchedule = $conn->query("SELECT next_installment_no, next_due_date FROM student_fee_plan_assignments WHERE id = " . (int)$schedule['id'] . " AND institution_id = {$instIdA}")->fetch_assoc();
+    $expectedNextMonth = (new DateTimeImmutable($billingMonth . '-01'))->modify('+1 month')->format('Y-m');
+    assertCondition(
+        (int)($advancedSchedule['next_installment_no'] ?? 0) === 3
+            && substr((string)($advancedSchedule['next_due_date'] ?? ''), 0, 7) === $expectedNextMonth,
+        'One-current-charge issuance advances an overdue schedule into the next billing month'
+    );
     $staleRun = $invoiceService->issueScheduledBillingRun($billingMonth, 'All', null, null, $adminUserId, $emailA, ['institution_name' => $nameA], null, false, false, (string)($preview['preview_key'] ?? ''));
     assertCondition(($staleRun['status'] ?? '') === 'error', "Scheduled issuance rejects a fingerprint after the candidate state changes");
     $retryPreview = $invoiceService->getScheduledBillingRunPreview($billingMonth, 'All', null, null);
