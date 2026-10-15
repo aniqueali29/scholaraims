@@ -45,6 +45,14 @@ class TimetableService {
 
     private function timetableScopeExists(string $class_name, ?string $section, ?int $technology_id): bool {
         $section = $section !== null ? trim($section) : null;
+        if ($section !== null) {
+            $configured = $this->conn->prepare("SELECT 1 FROM academic_class_sections WHERE institution_id = ? AND class_name = ? AND section = ? AND is_active = 1 LIMIT 1");
+            $configured->bind_param('iss', $this->institution_id, $class_name, $section);
+            $configured->execute();
+            $exists = $configured->get_result()->num_rows === 1;
+            $configured->close();
+            if (!$exists) return false;
+        }
         $sectionSql = $section !== null ? ' AND section = ?' : '';
         $subjectSectionSql = $section !== null ? " AND (COALESCE(section, '') = '' OR section = ?)" : '';
 
@@ -429,87 +437,22 @@ class TimetableService {
     }
 
     /**
-     * Get distinct sections for a class from students and subjects.
+     * Get the active sections explicitly configured for a class.
      */
     public function getSectionsForClass(string $class_name, bool $is_restricted_role = false, array $user_tech_ids = [], int $selected_technology = 0, ?int $session_id = null): array {
-        $secs = [];
-        if (empty($class_name)) return $secs;
-        if ($selected_technology <= 0 && $this->institutionHasTechnologies()) return $secs;
-        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, $selected_technology)) return $secs;
+        if (empty($class_name)) return [];
+        if ($selected_technology <= 0 && $this->institutionHasTechnologies()) return [];
+        if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, $selected_technology)) return [];
 
         $session_id = $session_id ?? $this->active_session_id;
-        if ($session_id <= 0 || !$this->getAcademicSession($session_id)) return $secs;
-
-        $student_sql = "SELECT sa.section FROM student_admissions sa
-                        WHERE sa.institution_id = ? AND sa.academic_session_id = ? AND sa.status = 'active'
-                          AND sa.class_name = ? AND sa.section IS NOT NULL AND sa.section != ''";
-        $params = [$this->institution_id, $session_id, $class_name];
-        $types = 'iis';
-        $legacy_student_sql = "SELECT s.section FROM students s
-                               WHERE s.institution_id = ? AND s.session_id = ? AND s.status = 'active'
-                                 AND s.class_name = ? AND s.section IS NOT NULL AND s.section != ''
-                                 AND NOT EXISTS (
-                                     SELECT 1 FROM student_admissions sa
-                                     WHERE sa.institution_id = s.institution_id
-                                       AND sa.student_id = s.id
-                                       AND sa.academic_session_id = ?
-                                 )";
-        $subject_sql = "SELECT section FROM subjects WHERE institution_id = ? AND class_name = ? AND COALESCE(is_archived, 0) = 0 AND section IS NOT NULL AND section != ''";
-        if ($is_restricted_role) {
-            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $student_sql .= " AND sa.technology_id IN ($tech_ph)";
-            array_push($params, ...$user_tech_ids);
-            $types .= str_repeat('i', count($user_tech_ids));
-        }
-        if ($selected_technology > 0) {
-            $student_sql .= " AND sa.technology_id = ?";
-            $params[] = $selected_technology;
-            $types .= 'i';
-        }
-        array_push($params, $this->institution_id, $session_id, $class_name, $session_id);
-        $types .= 'iisi';
-        if ($is_restricted_role) {
-            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $legacy_student_sql .= " AND s.technology_id IN ($tech_ph)";
-            array_push($params, ...$user_tech_ids);
-            $types .= str_repeat('i', count($user_tech_ids));
-        }
-        if ($selected_technology > 0) {
-            $legacy_student_sql .= " AND s.technology_id = ?";
-            $params[] = $selected_technology;
-            $types .= 'i';
-        }
-        array_push($params, $this->institution_id, $class_name);
-        $types .= 'is';
-        if ($is_restricted_role) {
-            $tech_ph = implode(',', array_fill(0, count($user_tech_ids), '?'));
-            $subject_sql .= " AND technology_id IN ($tech_ph)";
-            array_push($params, ...$user_tech_ids);
-            $types .= str_repeat('i', count($user_tech_ids));
-        }
-        if ($selected_technology > 0) {
-            $subject_sql .= " AND technology_id = ?";
-            $params[] = $selected_technology;
-            $types .= 'i';
-        }
-        $union_stmt = $this->conn->prepare("SELECT DISTINCT section FROM ($student_sql UNION $legacy_student_sql UNION $subject_sql) AS combined_sections");
-        $union_stmt->bind_param($types, ...$params);
-        $union_stmt->execute();
-        $union_res = $union_stmt->get_result();
-        while ($sr = $union_res->fetch_assoc()) {
-            $secs[] = $sr['section'];
-        }
-        $union_stmt->close();
+        if ($session_id <= 0 || !$this->getAcademicSession($session_id)) return [];
 
         $configured_stmt = $this->conn->prepare("SELECT section FROM academic_class_sections WHERE institution_id = ? AND class_name = ? AND is_active = 1 AND section != '' ORDER BY section");
         $configured_stmt->bind_param('is', $this->institution_id, $class_name);
         $configured_stmt->execute();
         $configured_res = $configured_stmt->get_result();
-        while ($configured = $configured_res->fetch_assoc()) {
-            $secs[] = $configured['section'];
-        }
+        $secs = array_column($configured_res->fetch_all(MYSQLI_ASSOC), 'section');
         $configured_stmt->close();
-        $secs = array_values(array_unique($secs));
         natsort($secs);
         return array_values($secs);
     }
@@ -756,12 +699,15 @@ class TimetableService {
         $class_name = $data['class_name'] ?? '';
         $staff_id = (int)($data['staff_id'] ?? 0);
         $room = trim($data['room_number'] ?? '');
-        $section = !empty($data['section']) ? trim($data['section']) : null;
+        $section = trim((string)($data['section'] ?? ''));
         $tech_id = !empty($data['technology_id']) ? (int)$data['technology_id'] : null;
         $subject_id = (int)($data['subject_id'] ?? 0);
 
         if (empty($day) || empty($start) || empty($end)) {
             return ['status' => 'error', 'message' => 'Incomplete data', 'conflicts' => []];
+        }
+        if ($section === '') {
+            return ['status' => 'error', 'message' => 'Choose a valid section.', 'conflicts' => []];
         }
         $valid_day_names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
         if (!in_array($day, $valid_day_names, true) || !$this->isValidTimeRange($start, $end)) {
@@ -789,7 +735,7 @@ class TimetableService {
                 return ['status' => 'error', 'message' => 'The selected subject does not belong to this class.', 'conflicts' => []];
             }
             $subjectSection = trim((string)($subject['section'] ?? ''));
-            if ($subjectSection !== '' && $subjectSection !== (string)($section ?? '')) {
+            if ($subjectSection !== '' && $subjectSection !== $section) {
                 return ['status' => 'error', 'message' => 'The selected subject does not belong to this section.', 'conflicts' => []];
             }
         }
@@ -799,7 +745,7 @@ class TimetableService {
         if (!$this->timetableScopeExists($class_name, null, $tech_id)) {
             return ['status' => 'error', 'message' => 'Invalid class name provided.', 'conflicts' => []];
         }
-        if ($section !== null && !$this->timetableScopeExists($class_name, $section, $tech_id)) {
+        if (!$this->timetableScopeExists($class_name, $section, $tech_id)) {
             return ['status' => 'error', 'message' => 'Invalid section provided for this class and technology.', 'conflicts' => []];
         }
 
@@ -811,10 +757,9 @@ class TimetableService {
                       AND start_time < ? AND end_time > ? AND id != ? AND class_name = ?
                       AND technology_id <=> ?";
 
-        $section_value = $section ?? '';
-        $class_sql .= " AND COALESCE(section, '') = ?";
+        $class_sql .= " AND section = ?";
         $stmt = $this->conn->prepare($class_sql);
-        $stmt->bind_param("iiisssisis", $this->institution_id, $this->active_session_id, $this->active_session_id, $day, $end, $start, $slot_id, $class_name, $tech_id, $section_value);
+        $stmt->bind_param("iiisssisis", $this->institution_id, $this->active_session_id, $this->active_session_id, $day, $end, $start, $slot_id, $class_name, $tech_id, $section);
         $stmt->execute();
         if ($stmt->get_result()->num_rows > 0) {
             $conflicts[] = "Class already has a slot at this time.";
@@ -872,7 +817,7 @@ class TimetableService {
         $slot_id = (int)($data['slot_id'] ?? 0);
         $is_break = isset($data['is_break']) && $data['is_break'] ? 1 : 0;
         $break_label = trim($data['break_label'] ?? '');
-        $section = !empty($data['section']) ? trim($data['section']) : null;
+        $section = trim((string)($data['section'] ?? ''));
         $tech_id = (int)($data['technology_id'] ?? 0);
 
         if ($is_break) {
@@ -886,7 +831,7 @@ class TimetableService {
             $tech_id = $tech_id > 0 ? $tech_id : null;
         }
 
-        if (empty($class_name) || empty($day) || empty($start) || empty($end)) {
+        if (empty($class_name) || $section === '' || empty($day) || empty($start) || empty($end)) {
             return ['status' => 'error', 'message' => 'Missing required fields.'];
         }
         if (!$this->hasProgramScope($is_restricted_role, $user_tech_ids, (int)$tech_id)) {
@@ -950,7 +895,7 @@ class TimetableService {
                 return ['status' => 'error', 'message' => 'The selected subject does not belong to this technology.'];
             }
             $subject_section = trim((string)($subject['section'] ?? ''));
-            if ($subject_section !== '' && $subject_section !== (string)($section ?? '')) {
+            if ($subject_section !== '' && $subject_section !== $section) {
                 return ['status' => 'error', 'message' => 'The selected subject does not belong to this section.'];
             }
             if ($slot_id === 0 && $staff_id === null && !empty($subject['teacher_id'])) {
@@ -975,7 +920,7 @@ class TimetableService {
             }
         }
 
-        if ($section !== null && !$this->timetableScopeExists($class_name, $section, $tech_id)) {
+        if (!$this->timetableScopeExists($class_name, $section, $tech_id)) {
             return ['status' => 'error', 'message' => 'Invalid section provided for this class and technology.'];
         }
 
@@ -1034,10 +979,9 @@ class TimetableService {
                            AND t.start_time < ? AND t.end_time > ? AND t.id != ?
                            AND t.technology_id <=> ?";
 
-                $section_value = $section ?? '';
-                $ov_sql_run = $ov_sql . " AND COALESCE(t.section, '') = ?";
+                $ov_sql_run = $ov_sql . " AND t.section = ?";
                 $ov_stmt = $this->conn->prepare($ov_sql_run);
-                $ov_stmt->bind_param("iiissssiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $target_day, $end, $start, $slot_id, $tech_id, $section_value);
+                $ov_stmt->bind_param("iiissssiis", $this->institution_id, $this->active_session_id, $this->active_session_id, $class_name, $target_day, $end, $start, $slot_id, $tech_id, $section);
 
                 $ov_stmt->execute();
                 $ov_res = $ov_stmt->get_result();
@@ -1137,7 +1081,7 @@ class TimetableService {
                 }
 
                 $time_log = date('h:i A', strtotime($start)) . " - " . date('h:i A', strtotime($end));
-                $details = "Subject: $sub_log" . ($tech_log ? " [Tech: $tech_log]" : "") . " | Sec: " . ($section ?: 'Common') . " | Teacher: $staff_log | Time: $time_log";
+                $details = "Subject: $sub_log" . ($tech_log ? " [Tech: $tech_log]" : "") . " | Sec: " . $section . " | Teacher: $staff_log | Time: $time_log";
 
                 $full_log = "Saved/Updated $success_count slots for Class: $class_name ($details) on $day";
                 if (!empty($repeat_days)) {
@@ -1253,9 +1197,9 @@ class TimetableService {
      */
     public function copyTimetable(string $user_email, array $data, bool $is_restricted_role = false, array $user_tech_ids = []): array {
         $from_class = $data['from_class'] ?? '';
-        $from_section = $data['from_section'] ?? '';
+        $from_section = trim((string)($data['from_section'] ?? ''));
         $to_class = $data['to_class'] ?? '';
-        $to_section = $data['to_section'] ?? '';
+        $to_section = trim((string)($data['to_section'] ?? ''));
         $from_technology_id = (int)($data['from_technology_id'] ?? $data['technology_id'] ?? 0);
         $to_technology_id = (int)($data['to_technology_id'] ?? $data['technology_id'] ?? 0);
         $from_session_id = (int)($data['from_session_id'] ?? $this->active_session_id);
@@ -1269,8 +1213,8 @@ class TimetableService {
             return ['status' => 'error', 'message' => 'Only administrators can replace an entire target timetable.'];
         }
 
-        if ($from_class === '' || $to_class === '') {
-            return ['status' => 'error', 'message' => 'Source and target classes are required.'];
+        if ($from_class === '' || $to_class === '' || $from_section === '' || $to_section === '') {
+            return ['status' => 'error', 'message' => 'Source and target classes and sections are required.'];
         }
 
         $from_session = $this->getAcademicSession($from_session_id);
@@ -3738,6 +3682,10 @@ class TimetableService {
             if (!empty($selected_class) && !in_array($selected_class, $all_classes, true)) {
                 return $build_empty($view_mode, $session_name, $logo_type, $all_classes, $all_teachers, $all_technologies);
             }
+            $print_sections = $this->getSectionsForClass($selected_class, $is_restricted_role, $user_tech_ids, $selected_technology);
+            if (!empty($print_sections) && !in_array($selected_section, $print_sections, true)) {
+                $selected_section = $print_sections[0];
+            }
         } elseif ($view_mode === 'teacher') {
             if ($selected_teacher <= 0 && !empty($all_teachers)) {
                 $selected_teacher = (int)$all_teachers[0]['id'];
@@ -3860,7 +3808,7 @@ class TimetableService {
         } else {
             $doc_title = "CLASS TIMETABLE";
             $target_label = "Class & Section";
-            $sec_str = ($selected_section !== '') ? "Section " . $selected_section : "All Sections / Common";
+            $sec_str = "Section " . $selected_section;
             $target_value = $selected_class . " (" . $sec_str . ")";
             $sub_details = (!empty($tech_name) ? "Technology: " . $tech_name . " | " : "") . "Academic Session: " . $session_name;
         }
@@ -3928,7 +3876,6 @@ class TimetableService {
             $view_mode = 'class';
         }
         $selected_class = $params['class'] ?? ($classes[0] ?? '');
-        $section_was_provided = array_key_exists('section', $params);
         $selected_section = trim((string)($params['section'] ?? ''));
         $selected_teacher = (int)($params['teacher'] ?? 0);
         $selected_technology = (int)($params['technology'] ?? 0);
@@ -3967,9 +3914,7 @@ class TimetableService {
         $sections = [];
         if ($view_mode === 'class' && !empty($selected_class)) {
             $sections = $this->getSectionsForClass($selected_class, $is_restricted_role, $user_tech_ids, $selected_technology);
-            if (!empty($sections) && !$section_was_provided) {
-                $selected_section = $sections[0];
-            } elseif ($selected_section !== '' && !in_array($selected_section, $sections, true)) {
+            if (!empty($sections) && !in_array($selected_section, $sections, true)) {
                 $selected_section = $sections[0];
             }
         }

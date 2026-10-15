@@ -696,6 +696,7 @@ try {
         $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM admin_logs WHERE institution_id = {$tenantA}");
+        $conn->query("DELETE FROM audit_events WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM users WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$tenantA}");
         $conn->query("DELETE FROM academic_class_aliases WHERE institution_id = {$tenantA}");
@@ -707,6 +708,7 @@ try {
         $conn->query("DELETE FROM timetables WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM subjects WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM students WHERE institution_id = {$tenantB}");
+        $conn->query("DELETE FROM audit_events WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM users WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM academic_class_sections WHERE institution_id = {$tenantB}");
         $conn->query("DELETE FROM academic_class_aliases WHERE institution_id = {$tenantB}");

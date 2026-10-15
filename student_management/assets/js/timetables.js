@@ -78,8 +78,7 @@
         let cls = urlParams.get('class') || window.TIMETABLE_CONFIG?.selectedClass || '';
         let teacher = urlParams.get('teacher') || window.TIMETABLE_CONFIG?.selectedTeacher || '';
         let day = urlParams.get('day') || window.TIMETABLE_CONFIG?.availabilityDay || '';
-        const sectionParam = urlParams.get('section');
-        let section = sectionParam !== null ? sectionParam : (window.TIMETABLE_CONFIG?.selectedSection || '');
+        let section = urlParams.get('section') || window.TIMETABLE_CONFIG?.selectedSection || '';
         let technology = urlParams.get('technology') || window.TIMETABLE_CONFIG?.selectedTechnology || '0';
 
         const params = new URLSearchParams({
@@ -455,13 +454,12 @@
         .then(d => {
             var html = '';
             if (d.status === 'success') {
-                html += '<option value="">All Sections</option>';
                 if (d.sections && d.sections.length > 0) {
                     d.sections.forEach(function(sec) {
                         var sec_esc = escapeHTML(sec);
                         html += `<option value="${sec_esc}">Section ${sec_esc}</option>`;
                     });
-                }
+                } else html = '<option value="">No Sections Found</option>';
             } else {
                 html = '<option value="">No Sections Found</option>';
             }

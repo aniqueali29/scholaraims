@@ -34,10 +34,9 @@
                             <div class="col-md-6">
                                 <div class="mb-3">
                                     <label class="form-label-sm">Target Section</label>
-                                    <select name="section" id="sectionInp" class="form-select-clean js-check-conflicts">
-                                        <option value="">Common / All Sections</option>
+                                    <select name="section" id="sectionInp" class="form-select-clean js-check-conflicts" required>
                                         <?php foreach ($sections as $sec): ?>
-                                            <option value="<?php echo htmlspecialchars($sec); ?>">Section <?php echo htmlspecialchars($sec); ?></option>
+                                            <option value="<?php echo htmlspecialchars($sec); ?>" <?php echo $selected_section === $sec ? 'selected' : ''; ?>>Section <?php echo htmlspecialchars($sec); ?></option>
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
@@ -254,8 +253,7 @@
 
                     <div class="mb-3">
                         <label class="form-label-sm">Target Section</label>
-                        <select name="to_section" id="toSectionInp" class="form-select-clean">
-                            <option value="">All Sections</option>
+                        <select name="to_section" id="toSectionInp" class="form-select-clean" required>
                             <?php foreach ($sections as $sec): ?>
                                 <option value="<?php echo htmlspecialchars($sec); ?>">Section <?php echo htmlspecialchars($sec); ?></option>
                             <?php endforeach; ?>
