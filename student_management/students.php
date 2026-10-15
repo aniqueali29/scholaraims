@@ -183,6 +183,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
         exit;
     }
 
+    if ($fetch_action === 'student_editor_data') {
+        $sid = (int)($_POST['student_id'] ?? 0);
+        $admissionId = (int)($_POST['admission_id'] ?? 0);
+        echo json_encode($studentService->getStudentEditorData($sid, $admissionId, $user_tech_ids, $student_scope_restricted));
+        exit;
+    }
+
     if ($fetch_action === 'student_email_availability') {
         $sid = (int)($_POST['student_id'] ?? 0);
         $access = $studentService->assertStudentAccess($sid, $user_tech_ids, $student_scope_restricted);
@@ -414,9 +421,10 @@ $concession_filter = trim($_GET['concession'] ?? 'all');
 $academic_record_filter = strtolower(trim($_GET['academic_record'] ?? 'all'));
 $admission_queue_filter = strtolower(trim($_GET['admission_queue'] ?? ''));
 $students_page = max(1, (int)($_GET['page'] ?? 1));
-$students_limit_raw = $_GET['limit'] ?? 24;
-$students_limit = $students_limit_raw === 'all' ? 'all' : (int)$students_limit_raw;
-if ($students_limit !== 'all' && !in_array($students_limit, [12, 24, 48, 96], true)) $students_limit = 24;
+$students_limit = (int)($_GET['limit'] ?? 24);
+if (!in_array($students_limit, [12, 24, 48, 96], true)) $students_limit = 24;
+$students_results_only = ($_GET['results_only'] ?? '') === '1'
+    && strtolower((string)($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '')) === 'xmlhttprequest';
 
 $filterData = $studentService->getStudentsPaginated([
     'class'      => $class_filter,
@@ -484,6 +492,11 @@ $sessions = $filterOptions['sessions'];
 $subjects = $filterOptions['subjects'];
 
 $isOverLimit = false;
+
+if ($students_results_only) {
+    require __DIR__ . '/views/students/student_table.php';
+    exit;
+}
 
 // -------------------------------------------------------------
 // 4. RENDER PRESENTATION SHELL

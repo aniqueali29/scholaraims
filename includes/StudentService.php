@@ -212,6 +212,63 @@ class StudentService {
             : ['status' => 'error', 'message' => 'Student record not found or access denied.'];
     }
 
+    public function getStudentEditorData(int $studentId, int $admissionId, array $allowedTechnologyIds = [], bool $restricted = false): array {
+        $access = $this->assertStudentAccess($studentId, $allowedTechnologyIds, $restricted);
+        if (($access['status'] ?? '') !== 'success') return $access;
+
+        $stmt = $this->conn->prepare('SELECT id, roll_no, name, father_name, father_cnic, father_profession,
+                                             email, phone, parent_phone, gender, dob, address, nationality,
+                                             place_of_birth, permanent_address, domicile_province, domicile_city,
+                                             domicile_district, domicile_town, cnic, religion, admission_form_no,
+                                             session_id, enrollment_date, class_name, section, shift, admission_type,
+                                             technology_id, department_id, student_image, fee_plan_id, status,
+                                             ssc_exam_passed, ssc_board, ssc_roll_no, ssc_passing_year,
+                                             ssc_marks_obtained, ssc_total_marks, ssc_grade, ssc_letter_grade,
+                                             previous_academic_record_status, docs_provisional_certificate,
+                                             docs_marks_sheet, docs_photographs, docs_cnic_bform,
+                                             docs_migration_certificate, created_at, updated_at
+                                      FROM students WHERE id = ? AND institution_id = ? LIMIT 1');
+        if (!$stmt) return ['status' => 'error', 'message' => 'Unable to load the student record.'];
+        $stmt->bind_param('ii', $studentId, $this->institutionId);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$student) return ['status' => 'error', 'message' => 'Student record not found or access denied.'];
+
+        $admissionSql = 'SELECT id, academic_session_id, technology_id, class_name, section, shift,
+                                admission_type, concession_type, remarks
+                         FROM student_admissions
+                         WHERE student_id = ? AND institution_id = ?';
+        $params = [$studentId, $this->institutionId];
+        $types = 'ii';
+        if ($admissionId > 0) {
+            $admissionSql .= ' AND id = ?';
+            $params[] = $admissionId;
+            $types .= 'i';
+        }
+        $admissionSql .= " ORDER BY FIELD(status, 'active', 'pending_confirmation', 'pending_payment'), id DESC LIMIT 1";
+        $admissionStmt = $this->conn->prepare($admissionSql);
+        if ($admissionStmt) {
+            $admissionStmt->bind_param($types, ...$params);
+            $admissionStmt->execute();
+            $admission = $admissionStmt->get_result()->fetch_assoc();
+            $admissionStmt->close();
+            if ($admission) {
+                $student['admission_id'] = $admission['id'];
+                $student['admission_session_id'] = $admission['academic_session_id'];
+                $student['admission_technology_id'] = $admission['technology_id'];
+                $student['admission_class_name'] = $admission['class_name'];
+                $student['admission_section'] = $admission['section'];
+                $student['admission_shift'] = $admission['shift'];
+                $student['admission_type_name'] = $admission['admission_type'];
+                $student['concession_type'] = $admission['concession_type'];
+                $student['admission_remarks'] = $admission['remarks'];
+            }
+        }
+
+        return ['status' => 'success', 'student' => $student];
+    }
+
     /**
      * Synchronize user account details
      */

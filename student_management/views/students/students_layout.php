@@ -55,6 +55,7 @@ if (!empty($import_details)) {
     echo '</ul></div>';
 }
 include(__DIR__ . '/student_table.php');
+echo '</form><!-- End Bulk Form --></div>';
 include(__DIR__ . '/modals.php');
 ?>
 

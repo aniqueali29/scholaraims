@@ -9,6 +9,7 @@
     const bulkSelectionChunkSize = 180;
     let editEmailCheckTimer = 0;
     let editEmailCheckController = null;
+    let studentsResultsController = null;
 
     function setEditEmailAvailability(state, message) {
         const input = document.getElementById('edit_email');
@@ -702,9 +703,48 @@
         }
     });
 
-    window.editStudent = function(btn) {
+    window.editStudent = async function(btn) {
         window.currentEditStudentButton = btn;
-        const data = btn.dataset;
+        const originalHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Loading...';
+        let data;
+        try {
+            const formData = new FormData();
+            formData.append('csrf_token', window.currentCsrfToken || '');
+            formData.append('action_fetch', 'student_editor_data');
+            formData.append('student_id', btn.dataset.id || '');
+            formData.append('admission_id', btn.dataset.admissionId || '');
+            const response = await fetch('students.php', { method: 'POST', body: formData, credentials: 'same-origin' });
+            const payload = await response.json();
+            if (!response.ok || payload.status !== 'success' || !payload.student) {
+                throw new Error(payload.message || 'Unable to load the student record.');
+            }
+            const student = payload.student;
+            data = Object.assign({}, student, {
+                id: String(student.id || ''),
+                admissionId: String(student.admission_id || ''),
+                provisional: ['pending_payment', 'pending_confirmation'].includes(String(student.status || '')) ? '1' : '0',
+                roll: student.roll_no || '',
+                father: student.father_name || '',
+                class: student.admission_class_name || student.class_name || '',
+                section: student.admission_section || student.section || '',
+                shift: student.admission_shift || student.shift || 'Morning',
+                admissionType: student.admission_type_name || student.admission_type || 'regular',
+                session_id: student.admission_session_id || student.session_id || '',
+                technology: student.admission_technology_id || student.technology_id || '',
+                department: student.department_id || '',
+                image: student.student_image || 'placeholder.png',
+                plan: student.fee_plan_id || '',
+                concession: student.concession_type || 'None'
+            });
+        } catch (error) {
+            if (typeof showToast === 'function') showToast(error.message || 'Unable to load the student record.', 'error');
+            return;
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = originalHtml;
+        }
         const isProvisional = data.provisional === '1';
         const editForm = document.getElementById('editStudentForm');
         if (editForm) {
@@ -843,7 +883,7 @@
         const editPreview = document.getElementById('edit_img_preview');
         const editImageInput = document.getElementById('edit_image_input');
         if (editImageInput) editImageInput.value = '';
-        const studentImg = btn.dataset.image;
+        const studentImg = data.image;
         if (studentImg && studentImg !== 'placeholder.png') {
             editPreview.src = '../api/view_attachment.php?file=' + encodeURIComponent(studentImg);
         } else {
@@ -1799,23 +1839,68 @@
         if (admissionQueueVal) params.append('admission_queue', admissionQueueVal);
         if (searchVal) params.append('search_roll', searchVal);
         if (limitVal) params.append('limit', limitVal);
-        if (targetPage > 1 && limitVal !== 'all') params.append('page', targetPage);
+        if (targetPage > 1) params.append('page', targetPage);
         
         const query = params.toString();
         return query ? 'students.php?' + query : 'students.php';
     }
 
-    window.filterStudents = function(page = 1) {
-        if (window.studentsPageRequestLocked) return;
-        window.studentsPageRequestLocked = true;
-        setTimeout(() => { window.studentsPageRequestLocked = false; }, 900);
-
+    window.filterStudents = async function(page = 1) {
         const url = buildStudentsListModuleUrl(page);
-        
-        if (typeof loadModule === 'function') {
-            loadModule(url, null, true);
-        } else {
+        const currentRegion = document.getElementById('studentsResultsRegion');
+        if (!currentRegion || typeof window.fetch !== 'function') {
             window.location.href = url;
+            return;
+        }
+
+        if (studentsResultsController) studentsResultsController.abort();
+        const requestController = new AbortController();
+        studentsResultsController = requestController;
+        const fragmentUrl = url + (url.includes('?') ? '&' : '?') + 'results_only=1';
+
+        currentRegion.setAttribute('aria-busy', 'true');
+        document.getElementById('top-loader')?.classList.remove('finished');
+        document.getElementById('top-loader')?.classList.add('loading');
+
+        try {
+            const response = await fetch(fragmentUrl, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                signal: requestController.signal,
+                credentials: 'same-origin'
+            });
+            if (!response.ok) throw new Error(`Students request failed (${response.status})`);
+
+            const template = document.createElement('template');
+            template.innerHTML = await response.text();
+            const nextRegion = template.content.querySelector('#studentsResultsRegion');
+            if (!nextRegion) throw new Error('Students results were not returned.');
+
+            currentRegion.replaceWith(nextRegion);
+            const rememberedLayout = localStorage.getItem('studentLayout') || 'card';
+            window.setStudentLayout?.(rememberedLayout, false);
+            window.updateBulkBtn?.(0, document.querySelectorAll('.student-select').length);
+
+            window.currentModule = url;
+            const displayUrl = window.SAUrls?.cleanModuleUrl
+                ? window.SAUrls.cleanModuleUrl(url, window.SAUrls.moduleShortNames || {})
+                : url;
+            window.history.pushState({ module: url }, '', displayUrl);
+        } catch (error) {
+            if (error.name === 'AbortError') return;
+            if (typeof showToast === 'function') {
+                showToast('Unable to refresh students. Reloading the page.', 'error');
+            }
+            if (typeof loadModule === 'function') loadModule(url, null, true);
+            else window.location.href = url;
+        } finally {
+            if (studentsResultsController === requestController) {
+                studentsResultsController = null;
+                document.getElementById('studentsResultsRegion')?.removeAttribute('aria-busy');
+                const topLoader = document.getElementById('top-loader');
+                topLoader?.classList.remove('loading');
+                topLoader?.classList.add('finished');
+                window.setTimeout(() => topLoader?.classList.remove('finished'), 700);
+            }
         }
     };
 
