@@ -347,7 +347,8 @@ class StudentFeePlanService {
         ?int $departmentId = null,
         ?int $technologyId = null,
         ?string $className = null,
-        array $allowedExistingPolicyIds = []
+        array $allowedExistingPolicyIds = [],
+        bool $preserveSubmittedSchedule = false
     ): array {
         if (empty($assignments)) {
             return ['valid' => true, 'assignments' => []];
@@ -518,12 +519,27 @@ class StudentFeePlanService {
                 if ($initialInstallmentCount < 1 || $initialInstallmentCount >= $instCount) {
                     return ['valid' => false, 'message' => "Installments due now must be between 1 and " . ($instCount - 1) . "."];
                 }
-                // The package total and installment count are authoritative. Never trust
-                // stale browser amounts when the number due now changes: one installment
-                // is total/N, while the first invoice combines exactly the requested count.
-                $grossInstallmentAmount = round((float)$foundPlans[$pid]['total_amount'] / $instCount, 2);
-                $recurringAmount = $grossInstallmentAmount;
-                $firstInstallmentAmount = round($grossInstallmentAmount * $initialInstallmentCount, 2);
+                $submittedFirst = isset($a['first_installment_amount']) && $a['first_installment_amount'] !== ''
+                    ? round((float)$a['first_installment_amount'], 2)
+                    : null;
+                $submittedRecurring = isset($a['recurring_amount']) && $a['recurring_amount'] !== ''
+                    ? round((float)$a['recurring_amount'], 2)
+                    : null;
+                if ($preserveSubmittedSchedule && $submittedFirst !== null && $submittedRecurring !== null) {
+                    $scheduledTotal = round($submittedFirst + ($submittedRecurring * ($instCount - 1)), 2);
+                    $planTotal = round((float)$foundPlans[$pid]['total_amount'], 2);
+                    if ($submittedFirst <= 0 || $submittedRecurring <= 0 || abs($scheduledTotal - $planTotal) > 0.009) {
+                        return ['valid' => false, 'message' => 'The first and recurring installment amounts must exactly cover the selected package total.'];
+                    }
+                    $firstInstallmentAmount = $submittedFirst;
+                    $recurringAmount = $submittedRecurring;
+                } else {
+                    // New admissions derive amounts from the authoritative package total.
+                    // Existing custom schedules are preserved only by the trusted edit path.
+                    $grossInstallmentAmount = round((float)$foundPlans[$pid]['total_amount'] / $instCount, 2);
+                    $recurringAmount = $grossInstallmentAmount;
+                    $firstInstallmentAmount = round($grossInstallmentAmount * $initialInstallmentCount, 2);
+                }
                 $intervalMonths = (int)($a['interval_months'] ?? 1);
                 if ($intervalMonths < 1 || $intervalMonths > 12) {
                     return ['valid' => false, 'message' => 'Installment interval must be between 1 and 12 months.'];
@@ -1133,11 +1149,27 @@ class StudentFeePlanService {
         if (!$planIds) return false;
 
         $placeholders = implode(',', array_fill(0, count($planIds), '?'));
-        $stmt = $this->conn->prepare("SELECT 1 FROM fee_invoices WHERE institution_id = ? AND session_id = ? AND student_id = ? AND fee_plan_id IN ({$placeholders}) LIMIT 1");
+        $stmt = $this->conn->prepare("SELECT 1
+            FROM fee_invoices i
+            WHERE i.institution_id = ? AND i.session_id = ? AND i.student_id = ?
+              AND (
+                  i.fee_plan_id IN ({$placeholders})
+                  OR EXISTS (
+                      SELECT 1
+                      FROM fee_invoice_items fii
+                      JOIN student_fee_plan_assignments owned
+                        ON owned.id = fii.fee_assignment_id
+                       AND owned.institution_id = fii.institution_id
+                      WHERE fii.institution_id = i.institution_id
+                        AND fii.invoice_id = i.id
+                        AND owned.fee_plan_id IN ({$placeholders})
+                  )
+              )
+            LIMIT 1");
         if (!$stmt) {
             throw new RuntimeException('Unable to verify existing package invoice history.');
         }
-        $params = array_merge([$this->institutionId, $sessionId, $studentId], $planIds);
+        $params = array_merge([$this->institutionId, $sessionId, $studentId], $planIds, $planIds);
         $types = str_repeat('i', count($params));
         $stmt->bind_param($types, ...$params);
         $stmt->execute();
@@ -1750,7 +1782,15 @@ class StudentFeePlanService {
             static fn(array $assignment): int => (int)($assignment['discount_policy_id'] ?? 0),
             $existingAssignments
         ))));
-        $val = $this->validateAssignments($assignments, $effectiveSessionId, null, null, null, $existingPolicyIds);
+        $val = $this->validateAssignments(
+            $assignments,
+            $effectiveSessionId,
+            null,
+            null,
+            null,
+            $existingPolicyIds,
+            true
+        );
         if (!$val['valid']) {
             return ['status' => 'error', 'message' => $val['message']];
         }
