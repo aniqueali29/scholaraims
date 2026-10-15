@@ -213,6 +213,12 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                         <span class="hide-menu">Students</span>
                       </a>
                     </li>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="alumni.php" data-module="alumni.php">
+                        <span><i class="ti ti-certificate"></i></span>
+                        <span class="hide-menu">Alumni Directory</span>
+                      </a>
+                    </li>
                   <?php endif; ?>
                   <?php if ($can_see_departments): ?>
                     <li class="sidebar-item">
@@ -266,12 +272,6 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="attendance.php" data-module="attendance.php">
                         <span><i class="ti ti-calendar-check"></i></span>
                         <span class="hide-menu">Subject Attendance</span>
-                      </a>
-                    </li>
-                    <li class="sidebar-item">
-                      <a class="sidebar-link" href="alumni.php" data-module="alumni.php">
-                        <span><i class="ti ti-certificate"></i></span>
-                        <span class="hide-menu">Alumni Directory</span>
                       </a>
                     </li>
                   <?php endif; ?>

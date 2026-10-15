@@ -3,6 +3,7 @@
 ob_start();
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/AlumniService.php';
+require_once __DIR__ . '/../includes/AttachmentService.php';
 require_once __DIR__ . '/../includes/DepartmentService.php';
 require_once __DIR__ . '/../includes/url_helpers.php';
 

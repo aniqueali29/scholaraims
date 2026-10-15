@@ -24,11 +24,17 @@ final class AlumniService
         $base = $this->baseQuery();
 
         $baseParams = [$this->institutionId, $this->institutionId];
-        $countStmt = $this->conn->prepare("SELECT COUNT(*) AS total FROM ({$base}) alumni {$where}");
-        $this->bind($countStmt, 'ii' . $types, array_merge($baseParams, $params));
-        $countStmt->execute();
-        $total = (int)($countStmt->get_result()->fetch_assoc()['total'] ?? 0);
-        $countStmt->close();
+        $summaryStmt = $this->conn->prepare("SELECT
+                    COUNT(*) AS total,
+                    SUM(entry_route = 'direct_2nd_year') AS direct_entry,
+                    SUM(current_relationship = 'current_student') AS readmitted,
+                    SUM(data_quality = 'needs_review') AS needs_review
+                FROM ({$base}) alumni {$where}");
+        $this->bind($summaryStmt, 'ii' . $types, array_merge($baseParams, $params));
+        $summaryStmt->execute();
+        $summary = $summaryStmt->get_result()->fetch_assoc() ?: [];
+        $summaryStmt->close();
+        $total = (int)($summary['total'] ?? 0);
 
         $showAll = ($filters['limit'] ?? 24) === 'all';
         $limit = $showAll ? max(1, $total) : (int)($filters['limit'] ?? 24);
@@ -60,17 +66,6 @@ final class AlumniService
         }
         unset($row);
 
-        $kpiStmt = $this->conn->prepare("SELECT
-                    COUNT(*) AS total,
-                    SUM(entry_route = 'direct_2nd_year') AS direct_entry,
-                    SUM(current_relationship = 'current_student') AS readmitted,
-                    SUM(data_quality = 'needs_review') AS needs_review
-                FROM ({$base}) alumni {$where}");
-        $this->bind($kpiStmt, 'ii' . $types, array_merge($baseParams, $params));
-        $kpiStmt->execute();
-        $kpis = $kpiStmt->get_result()->fetch_assoc() ?: [];
-        $kpiStmt->close();
-
         return [
             'rows' => $rows,
             'total' => $total,
@@ -79,10 +74,10 @@ final class AlumniService
             'limit' => $showAll ? 'all' : $limit,
             'offset' => $offset,
             'kpis' => [
-                'total' => (int)($kpis['total'] ?? 0),
-                'direct_entry' => (int)($kpis['direct_entry'] ?? 0),
-                'readmitted' => (int)($kpis['readmitted'] ?? 0),
-                'needs_review' => (int)($kpis['needs_review'] ?? 0),
+                'total' => $total,
+                'direct_entry' => (int)($summary['direct_entry'] ?? 0),
+                'readmitted' => (int)($summary['readmitted'] ?? 0),
+                'needs_review' => (int)($summary['needs_review'] ?? 0),
             ],
         ];
     }
@@ -114,7 +109,7 @@ final class AlumniService
             : '';
         $scopeTypes = 'ii' . ($isRestrictedRole ? str_repeat('i', count($userTechIds)) : '');
         $scopeParams = array_merge([$this->institutionId, $this->institutionId], $isRestrictedRole ? array_map('intval', $userTechIds) : []);
-        $base = $this->baseQuery();
+        $base = $this->filterOptionsBaseQuery();
         $optionStmt = $this->conn->prepare("SELECT
                 GROUP_CONCAT(DISTINCT YEAR(completion_date) ORDER BY YEAR(completion_date) DESC) AS years,
                 GROUP_CONCAT(DISTINCT final_class ORDER BY final_class SEPARATOR '||') AS classes,
@@ -210,6 +205,41 @@ final class AlumniService
                 ORDER BY ph2.promotion_date DESC, ph2.id DESC LIMIT 1)
             LEFT JOIN departments d ON d.id = COALESCE(ca.department_id, s.department_id) AND d.institution_id = s.institution_id
             LEFT JOIN technologies t ON t.id = COALESCE(ca.technology_id, s.technology_id) AND t.dept_id = d.id
+            LEFT JOIN academic_sessions ses ON ses.id = COALESCE(ca.academic_session_id, s.session_id) AND ses.institution_id = s.institution_id
+            WHERE s.institution_id = ? AND (s.status = 'graduated' OR ph.id IS NOT NULL)
+              AND NOT EXISTS (SELECT 1 FROM student_admission_status_history done
+                  WHERE done.institution_id = s.institution_id AND done.student_id = s.id AND done.action_type = 'complete')
+        ";
+    }
+
+    private function filterOptionsBaseQuery(): string
+    {
+        return "
+            SELECT ca.technology_id, ca.class_name AS final_class,
+                ca.academic_session_id, ses.name AS session_name,
+                COALESCE(ch.effective_date, DATE(ca.updated_at)) AS completion_date
+            FROM student_admission_status_history ch
+            JOIN student_admissions ca ON ca.id = ch.admission_id AND ca.institution_id = ch.institution_id
+            LEFT JOIN academic_sessions ses ON ses.id = ca.academic_session_id AND ses.institution_id = ca.institution_id
+            WHERE ch.institution_id = ? AND ch.action_type = 'complete'
+              AND ch.id = (SELECT ch2.id FROM student_admission_status_history ch2
+                  WHERE ch2.institution_id = ch.institution_id AND ch2.admission_id = ch.admission_id AND ch2.action_type = 'complete'
+                  ORDER BY ch2.effective_date DESC, ch2.id DESC LIMIT 1)
+            UNION ALL
+            SELECT COALESCE(ca.technology_id, s.technology_id) AS technology_id,
+                COALESCE(ca.class_name, s.class_name) AS final_class,
+                COALESCE(ca.academic_session_id, s.session_id) AS academic_session_id,
+                ses.name AS session_name,
+                COALESCE(DATE(ph.promotion_date), DATE(ca.updated_at)) AS completion_date
+            FROM students s
+            LEFT JOIN student_admissions ca ON ca.id = (
+                SELECT ca2.id FROM student_admissions ca2
+                WHERE ca2.institution_id = s.institution_id AND ca2.student_id = s.id AND ca2.status = 'completed'
+                ORDER BY ca2.academic_session_id DESC, ca2.id DESC LIMIT 1)
+            LEFT JOIN student_promotion_history ph ON ph.id = (
+                SELECT ph2.id FROM student_promotion_history ph2
+                WHERE ph2.institution_id = s.institution_id AND ph2.student_id = s.id AND ph2.action_type = 'graduate'
+                ORDER BY ph2.promotion_date DESC, ph2.id DESC LIMIT 1)
             LEFT JOIN academic_sessions ses ON ses.id = COALESCE(ca.academic_session_id, s.session_id) AND ses.institution_id = s.institution_id
             WHERE s.institution_id = ? AND (s.status = 'graduated' OR ph.id IS NOT NULL)
               AND NOT EXISTS (SELECT 1 FROM student_admission_status_history done
