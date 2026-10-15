@@ -387,6 +387,42 @@ try {
     assertCondition(array_map(fn($row) => (int)$row['installment_no'], $issuedTuition) === [1, 2], "Gradual billing persists installments 1 and 2 only");
     assertCondition(abs(array_sum(array_map(fn($row) => (float)$row['total_amount'], $issuedTuition)) - 6000.00) < 0.01, "Two issued installments conserve the expected Rs. 6,000 subtotal");
 
+    $conn->query("UPDATE student_fee_plan_assignments
+        SET installment_count = 7, first_installment_amount = 6000.00, recurring_amount = 3000.00
+        WHERE id = " . (int)$schedule['id'] . " AND institution_id = {$instIdA}");
+    $unchangedAssignments = array_map(static fn(array $assignment): array => [
+        'fee_plan_id' => (int)$assignment['fee_plan_id'],
+        'billing_mode' => (string)$assignment['billing_mode'],
+        'installment_count' => $assignment['installment_count'],
+        'first_installment_amount' => $assignment['first_installment_amount'],
+        'recurring_amount' => $assignment['recurring_amount'],
+        'interval_months' => $assignment['interval_months'],
+        'first_due_date' => $assignment['first_due_date'],
+        'next_due_date' => $assignment['next_due_date'],
+        'promise_due_date' => $assignment['promise_due_date'],
+        'arrangement_notes' => $assignment['arrangement_notes'],
+        'discount_policy_id' => $assignment['discount_policy_id'],
+    ], $serviceA->getStudentFeePlanAssignments($studentId));
+    $profileEdit = $serviceA->updateStudent([
+        'student_id' => $studentId,
+        'roll_no' => $rollMulti,
+        'name' => 'Charlie Brown Profile Edit',
+        'email' => $studentEmail,
+        'session_id' => $sessIdA,
+        'class_name' => '1st Year',
+        'section' => 'A',
+        'shift' => 'Morning',
+        'enrollment_date' => '2026-09-15',
+        'fee_plan_assignments' => $unchangedAssignments,
+    ], [], null, false, $emailA);
+    assertCondition(
+        ($profileEdit['status'] ?? '') === 'success',
+        'Profile edit preserves an unchanged custom invoice-backed installment contract: ' . ($profileEdit['message'] ?? '')
+    );
+    $conn->query("UPDATE student_fee_plan_assignments
+        SET installment_count = 8, first_installment_amount = 3000.00, recurring_amount = 3000.00
+        WHERE id = " . (int)$schedule['id'] . " AND institution_id = {$instIdA}");
+
     $conn->query("INSERT INTO global_attendance_settings
         (institution_id, billing_cycle_start_month, billing_final_settlement_month, billing_final_settlement_enabled, billing_catch_up_policy)
         VALUES ({$instIdA}, 1, 12, 1, 'one_current_charge')
