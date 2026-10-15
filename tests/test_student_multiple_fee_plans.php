@@ -641,6 +641,29 @@ try {
     // =========================================================================
     echo "\n--- Test 12: Finance Editor Changes Future Terms Only ---\n";
 
+    $preservedCustomSchedule = (new StudentFeePlanService($conn, $instIdA, $sessIdA))->validateAssignments([[
+        'fee_plan_id' => $planIdA_Tuition,
+        'billing_mode' => 'installments',
+        'installment_count' => 7,
+        'first_installment_amount' => 6000,
+        'recurring_amount' => 3000,
+        'interval_months' => 1,
+        'first_due_date' => $businessDate,
+    ]], $sessIdA, null, null, null, [], true);
+    $preservedTerms = $preservedCustomSchedule['assignments'][0] ?? [];
+    assertCondition(
+        ($preservedCustomSchedule['valid'] ?? false)
+            && abs((float)($preservedTerms['first_installment_amount'] ?? 0) - 6000.00) < 0.01
+            && abs((float)($preservedTerms['recurring_amount'] ?? 0) - 3000.00) < 0.01,
+        'Edit validation preserves a valid custom first-payment and recurring-installment schedule'
+    );
+    $studentFeePlanSource = file_get_contents(__DIR__ . '/../includes/StudentFeePlanService.php');
+    assertCondition(
+        str_contains($studentFeePlanSource, 'JOIN student_fee_plan_assignments owned')
+            && str_contains($studentFeePlanSource, 'owned.fee_plan_id IN ({$placeholders})'),
+        'Invoice-history detection includes legacy invoice items linked to an assignment'
+    );
+
     $tuitionAssignmentId = (int)($asgnTuition['id'] ?? 0);
     $beforeTerms = $conn->query("SELECT contract_gross_amount, contract_discount_amount, contract_net_amount FROM student_fee_plan_assignments WHERE id = {$tuitionAssignmentId} AND institution_id = {$instIdA}")->fetch_assoc();
     $beforeFinancials = $conn->query("SELECT COUNT(*) AS invoice_count, COALESCE(SUM(total_amount), 0) AS invoice_total, COALESCE(SUM(paid_amount), 0) AS paid_total FROM fee_invoices WHERE institution_id = {$instIdA} AND student_id = {$studentId}")->fetch_assoc();
