@@ -116,6 +116,40 @@ if (isset($_SESSION['role']) && $_SESSION['role'] === 'student') {
   exit;
 }
 
+// Fail closed when a clean URL resolves to a module controller that does not exist.
+// Without this guard, student_management/.htaccess rewrites the missing AJAX target
+// back to this shell and the application recursively renders itself inside #module-content.
+$requestedModule = trim((string)($_GET['module'] ?? ''));
+$routeNotFound = false;
+if ($requestedModule !== '') {
+  $normalizedModule = str_replace('\\', '/', $requestedModule);
+  $normalizedModule = preg_replace('/\.php$/i', '', $normalizedModule) ?? '';
+  $normalizedModule = str_replace('-', '_', $normalizedModule);
+
+  $validModuleName = preg_match('#^[a-zA-Z0-9_]+(?:/[a-zA-Z0-9_]+)*$#', $normalizedModule) === 1;
+  $modulePath = $validModuleName ? realpath(__DIR__ . '/' . $normalizedModule . '.php') : false;
+  $moduleRoot = realpath(__DIR__);
+  $routeNotFound = $modulePath === false
+    || $moduleRoot === false
+    || !str_starts_with($modulePath, $moduleRoot . DIRECTORY_SEPARATOR);
+
+  if ($routeNotFound) {
+    http_response_code(404);
+    $isAjaxRequest = !empty($_GET['ajax'])
+      || (isset($_SERVER['HTTP_X_REQUESTED_WITH'])
+        && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+
+    if ($isAjaxRequest) {
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode([
+        'status' => 'not_found',
+        'message' => 'The requested page could not be found.',
+      ]);
+      exit;
+    }
+  }
+}
+
 // OAuth callbacks need a real browser navigation, not the SPA module loader.
 $requestPath = trim(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '', '/');
 $lastPathPart = basename($requestPath);

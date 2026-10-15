@@ -15,7 +15,27 @@
     'portal'
   ]);
 
+  function configuredAppBasePath() {
+    const baseElement = document.querySelector('base[href]');
+    if (!baseElement) return null;
+
+    try {
+      const basePath = new URL(baseElement.href, window.location.href).pathname
+        .replace(/\/student_management\/?$/i, '')
+        .replace(/\/$/, '');
+      return basePath === '/' ? '' : basePath;
+    } catch (e) {
+      return null;
+    }
+  }
+
   function appBasePath(pathname) {
+    // The server-provided <base> element is authoritative. Inferring the install
+    // folder from a nested clean route such as /fee-reports/overview incorrectly
+    // treats /fee-reports as the application root and poisons every later AJAX URL.
+    const configuredBase = configuredAppBasePath();
+    if (configuredBase !== null) return configuredBase;
+
     const path = pathname || window.location.pathname || '/';
     const smIdx = path.indexOf('/student_management');
     if (smIdx !== -1) {

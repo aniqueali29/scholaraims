@@ -12,6 +12,16 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
 <?php require __DIR__ . '/app_head.php'; ?>
 
+<?php if (!empty($routeNotFound)): ?>
+<body>
+  <main class="d-flex align-items-center justify-content-center min-vh-100 p-3">
+    <?php require __DIR__ . '/../shared/not_found.php'; ?>
+  </main>
+</body>
+</html>
+<?php return; ?>
+<?php endif; ?>
+
 <body>
   <div class="top-loader" id="top-loader"></div>
   <?php include __DIR__ . '/../../../includes/layout/loader.php'; ?>
