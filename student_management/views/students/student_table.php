@@ -5,6 +5,7 @@
  */
 ?>
 
+<div id="studentsResultsRegion" aria-live="polite">
 <!-- Students Grid -->
 <?php if (empty($students)): ?>
     <div class="text-center py-5 glass-panel">
@@ -264,59 +265,7 @@
                                              <button type="button" class="dropdown-item js-btn-edit-student<?php echo $needsAdmissionDetails ? ' student-action-highlight js-btn-edit-missing-details' : ''; ?>" id="editStudentAction<?php echo (int)$student['id']; ?>"
                                      <?php echo $isHistoricalAdmission ? 'disabled title="Historical admission records are read-only"' : ''; ?>
                                      data-id="<?php echo htmlspecialchars($student['id']); ?>"
-                                     data-admission-id="<?php echo htmlspecialchars($student['admission_id'] ?? ''); ?>"
-                                     data-status="<?php echo htmlspecialchars($student['status'] ?? 'active'); ?>"
-                                     data-provisional="<?php echo $isProvisionalAdmission ? '1' : '0'; ?>"
-                                     data-missing-message="<?php echo htmlspecialchars($missingAdmissionMessage, ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-roll="<?php echo htmlspecialchars($student['roll_no']); ?>"
-                                     data-name="<?php echo htmlspecialchars($student['name']); ?>"
-                                     data-father="<?php echo htmlspecialchars($student['father_name'] ?? ''); ?>"
-                                     data-father_cnic="<?php echo htmlspecialchars($student['father_cnic'] ?? ''); ?>"
-                                     data-father_profession="<?php echo htmlspecialchars($student['father_profession'] ?? ''); ?>"
-                                     data-gender="<?php echo htmlspecialchars($student['gender'] ?? ''); ?>"
-                                     data-dob="<?php echo htmlspecialchars($student['dob'] ?? ''); ?>"
-                                     data-address="<?php echo htmlspecialchars($student['address'] ?? ''); ?>"
-                                     data-nationality="<?php echo htmlspecialchars($student['nationality'] ?? ''); ?>"
-                                     data-place_of_birth="<?php echo htmlspecialchars($student['place_of_birth'] ?? ''); ?>"
-                                     data-permanent_address="<?php echo htmlspecialchars($student['permanent_address'] ?? ''); ?>"
-                                     data-domicile_province="<?php echo htmlspecialchars($student['domicile_province'] ?? ''); ?>"
-                                     data-domicile_city="<?php echo htmlspecialchars($student['domicile_city'] ?? ''); ?>"
-                                     data-domicile_district="<?php echo htmlspecialchars($student['domicile_district'] ?? ''); ?>"
-                                     data-domicile_town="<?php echo htmlspecialchars($student['domicile_town'] ?? ''); ?>"
-                                     data-cnic="<?php echo htmlspecialchars($student['cnic'] ?? ''); ?>"
-                                     data-religion="<?php echo htmlspecialchars($student['religion'] ?? ''); ?>"
-                                     data-admission_form_no="<?php echo htmlspecialchars($student['admission_form_no'] ?? ''); ?>"
-                                     data-admission_remarks="<?php echo htmlspecialchars($student['admission_remarks'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-session_id="<?php echo htmlspecialchars($student['session_id'] ?? ''); ?>"
-                                     data-enrollment_date="<?php echo htmlspecialchars($student['enrollment_date'] ?? ''); ?>"
-                                     data-email="<?php echo htmlspecialchars($student['email'] ?? ''); ?>"
-                                     data-phone="<?php echo htmlspecialchars($student['phone'] ?? ''); ?>"
-                                     data-parent_phone="<?php echo htmlspecialchars($student['parent_phone'] ?? ''); ?>"
-                                     data-class="<?php echo htmlspecialchars($student['class_name'] ?? ''); ?>"
-                                     data-section="<?php echo htmlspecialchars($student['section'] ?? ''); ?>"
-                                     data-shift="<?php echo htmlspecialchars($student['shift'] ?? 'Morning'); ?>"
-                                     data-admission-type="<?php echo htmlspecialchars($student['admission_type_name'] ?? $student['admission_type'] ?? 'regular', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-technology="<?php echo htmlspecialchars($student['technology_id'] ?? ''); ?>"
-                                     data-department="<?php echo htmlspecialchars($student['department_id'] ?? ''); ?>"
-                                     data-image="<?php echo htmlspecialchars($student['student_image'] ?? 'placeholder.png'); ?>"
-                                     data-plan="<?php echo htmlspecialchars($student['fee_plan_id'] ?? ''); ?>"
-                                     data-concession="<?php echo htmlspecialchars($student['concession_type'] ?? 'None', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-ssc_exam_passed="<?php echo htmlspecialchars($student['ssc_exam_passed'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-ssc_board="<?php echo htmlspecialchars($student['ssc_board'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-ssc_roll_no="<?php echo htmlspecialchars($student['ssc_roll_no'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-ssc_passing_year="<?php echo htmlspecialchars($student['ssc_passing_year'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-ssc_marks_obtained="<?php echo htmlspecialchars($student['ssc_marks_obtained'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-ssc_total_marks="<?php echo htmlspecialchars($student['ssc_total_marks'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-ssc_grade="<?php echo htmlspecialchars($student['ssc_grade'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-ssc_letter_grade="<?php echo htmlspecialchars($student['ssc_letter_grade'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-previous_academic_record_status="<?php echo htmlspecialchars($student['previous_academic_record_status'] ?? 'complete', ENT_QUOTES, 'UTF-8'); ?>"
-                                     data-docs_provisional_certificate="<?php echo !empty($student['docs_provisional_certificate']) ? '1' : '0'; ?>"
-                                     data-docs_marks_sheet="<?php echo !empty($student['docs_marks_sheet']) ? '1' : '0'; ?>"
-                                     data-docs_photographs="<?php echo !empty($student['docs_photographs']) ? '1' : '0'; ?>"
-                                     data-docs_cnic_bform="<?php echo !empty($student['docs_cnic_bform']) ? '1' : '0'; ?>"
-                                     data-docs_migration_certificate="<?php echo !empty($student['docs_migration_certificate']) ? '1' : '0'; ?>"
-                                     data-created_at="<?php echo htmlspecialchars($student['created_at'] ?? ''); ?>"
-                                     data-updated_at="<?php echo htmlspecialchars($student['updated_at'] ?? ''); ?>">
+                                     data-admission-id="<?php echo htmlspecialchars($student['admission_id'] ?? ''); ?>">
                                                  <i class="fas fa-pen me-2 text-secondary"></i><?php echo $isHistoricalAdmission ? 'Historical Record (read-only)' : ($needsAdmissionDetails ? 'Complete Admission Details' : ($isProvisionalAdmission ? 'Complete Details' : 'Edit')); ?>
                                              </button>
                                          </li>
@@ -434,5 +383,4 @@
         </nav>
     <?php endif; ?>
 </div>
-</form><!-- End Bulk Form -->
 </div>

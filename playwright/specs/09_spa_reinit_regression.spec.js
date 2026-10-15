@@ -236,6 +236,24 @@ test.describe('Phase 13 — Repeated SPA Module Initialization & Event Listener 
     const studentSearch = page.locator('#liveSearch');
     await expect(studentSearch).toBeVisible();
 
+    const editStudentButton = page.locator('.js-btn-edit-student:not([disabled])').first();
+    await expect(editStudentButton).toBeAttached();
+    const editorResponsePromise = page.waitForResponse(response =>
+      response.url().includes('/student_management/students.php')
+        && response.request().method() === 'POST'
+        && (response.request().postData() || '').includes('student_editor_data')
+        && response.status() === 200
+    );
+    await editStudentButton.evaluate(button => window.editStudent(button));
+    const editorResponse = await editorResponsePromise;
+    const editorPayload = await editorResponse.json();
+    expect(editorPayload.status).toBe('success');
+    expect(editorPayload.student).not.toHaveProperty('password');
+    await expect(page.locator('#editStudentModal')).toBeVisible();
+    await expect(page.locator('#edit_name')).not.toHaveValue('');
+    await page.locator('#editStudentModal .btn-close').first().click();
+    await expect(page.locator('#editStudentModal')).toBeHidden();
+
     let studentSearchRequests = 0;
     page.on('request', request => {
       if (request.method() === 'GET' && request.url().includes('/student_management/students.php?')) {
@@ -247,11 +265,18 @@ test.describe('Phase 13 — Repeated SPA Module Initialization & Event Listener 
     await page.waitForTimeout(650);
     expect(studentSearchRequests).toBe(0);
 
-    await Promise.all([
-      page.waitForResponse(response => response.url().includes('/student_management/students.php?') && response.status() === 200),
+    const [studentFilterResponse] = await Promise.all([
+      page.waitForResponse(response => response.url().includes('/student_management/students.php?') && response.url().includes('results_only=1') && response.status() === 200),
       studentSearch.press('Enter')
     ]);
     expect(studentSearchRequests).toBe(1);
+    const studentFilterBody = await studentFilterResponse.text();
+    expect(studentFilterBody).toContain('id="studentsResultsRegion"');
+    expect(studentFilterBody).not.toContain('<script');
+    expect(studentFilterBody).not.toContain('id="editStudentModal"');
+    expect(studentFilterBody).not.toContain('data-father=');
+    await expect(page.locator('#studentsResultsRegion')).toBeVisible();
+    await expect(page.locator('#studentLimitFilter option[value="all"]')).toHaveCount(0);
 
     await Promise.all([
       page.waitForResponse(response => response.url().includes('/student_management/attendance.php') && response.status() === 200),

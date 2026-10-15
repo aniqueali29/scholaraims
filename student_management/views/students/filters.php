@@ -183,7 +183,6 @@ require_once __DIR__ . '/../layout/page_header.php';
                     <option value="24" <?php echo $students_limit === 24 ? 'selected' : ''; ?>>24 / page</option>
                     <option value="48" <?php echo $students_limit === 48 ? 'selected' : ''; ?>>48 / page</option>
                     <option value="96" <?php echo $students_limit === 96 ? 'selected' : ''; ?>>96 / page</option>
-                    <option value="all" <?php echo $students_limit === 'all' ? 'selected' : ''; ?>>All</option>
                 </select>
             </div>
 
