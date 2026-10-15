@@ -2,6 +2,9 @@
 .main-wrapper-refined {
     background-color: #F4F6FA;
     min-height: calc(100vh - 80px);
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
     padding-bottom: 80px;
 }
 
@@ -233,6 +236,8 @@
     border: 1px solid #e5e7eb; 
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03); 
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     overflow: hidden; 
 }
 
@@ -263,6 +268,8 @@
 
 .table-responsive { 
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto !important; 
     -webkit-overflow-scrolling: touch;
     z-index: 10;
@@ -270,7 +277,7 @@
 
 #staffTable { 
     width: 100%;
-    min-width: 760px;
+    min-width: 1120px;
 }
 
 .dropdown-menu {
@@ -678,23 +685,15 @@ button.staff-action-btn i {
     }
     .staff-status-filter, .staff-role-filter, .staff-dept-filter, .staff-designation-filter {
         flex: 1 1 calc(50% - 4px);
-        width: auto;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
     }
     .pro-search-box {
         width: 100%;
     }
     .pro-search-box input {
         width: 100% !important;
-    }
-}
-
-@media (min-width: 992px) {
-    .custom-table-card {
-        overflow: visible;
-    }
-
-    .table-responsive {
-        overflow: visible !important;
     }
 }
 
