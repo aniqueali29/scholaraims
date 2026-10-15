@@ -888,9 +888,21 @@ try {
     $stmt->bind_param('iii', $tenantA, $paidContractInvoiceId, $currentContractAssignmentId);
     $stmt->execute();
     $stmt->close();
+    $oldPlanName = "{$prefix}Replaced Contract";
+    $stmt = $conn->prepare("INSERT INTO fee_plans (institution_id, session_id, name, plan_type, total_amount, is_active) VALUES (?, ?, ?, 'tuition', 400.00, 0)");
+    $stmt->bind_param('iis', $tenantA, $sessionA, $oldPlanName);
+    $stmt->execute();
+    $oldPlanId = (int)$stmt->insert_id;
+    $planIds[] = $oldPlanId;
+    $stmt->close();
+    $stmt = $conn->prepare("INSERT INTO student_fee_plan_assignments (institution_id, session_id, student_id, fee_plan_id, billing_mode, status, contract_gross_amount, contract_discount_amount, contract_net_amount) VALUES (?, ?, ?, ?, 'annual', 'replaced', 400.00, 0.00, 400.00)");
+    $stmt->bind_param('iiii', $tenantA, $sessionA, $contractStudentId, $oldPlanId);
+    $stmt->execute();
+    $oldAssignmentId = (int)$stmt->insert_id;
+    $stmt->close();
     $unlinkedLegacyToken = bin2hex(random_bytes(16));
-    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status, token) VALUES (?, ?, ?, '1st Year - Fee Package', ?, 400.00, 400.00, 'paid', ?)");
-    $stmt->bind_param('iiiss', $tenantA, $sessionA, $contractStudentId, $dueDate, $unlinkedLegacyToken);
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, fee_plan_id, fee_assignment_id, title, due_date, total_amount, paid_amount, status, token) VALUES (?, ?, ?, ?, ?, '1st Year - Fee Package', ?, 400.00, 400.00, 'paid', ?)");
+    $stmt->bind_param('iiiiiss', $tenantA, $sessionA, $contractStudentId, $oldPlanId, $oldAssignmentId, $dueDate, $unlinkedLegacyToken);
     $stmt->execute();
     $unlinkedLegacyInvoiceId = (int)$stmt->insert_id;
     $invoiceIds[] = $unlinkedLegacyInvoiceId;
@@ -901,7 +913,7 @@ try {
         && abs((float)($sessionGroup['ledger_sections']['package']['gross_amount'] ?? 0) - 1000.00) < 0.01
         && abs((float)($sessionGroup['ledger_sections']['package']['paid_amount'] ?? 0) - 650.00) < 0.01
         && abs((float)($sessionGroup['ledger_sections']['package']['balance'] ?? 0) - 350.00) < 0.01,
-        'Expandable package header reconciles linked and unlinked legacy package payments against the active contract');
+        'Expandable package header reconciles payments from replaced and active package assignments');
     invoice_test_assert(abs((float)($sessionGroup['total_amount'] ?? 0) - 1100.00) < 0.01, 'Parent total includes the active package contract and returned standalone charges');
     invoice_test_assert(abs((float)($sessionGroup['paid_amount'] ?? 0) - 650.00) < 0.01
         && abs((float)($sessionGroup['balance_amount'] ?? 0) - 450.00) < 0.01

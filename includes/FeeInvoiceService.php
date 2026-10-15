@@ -1130,53 +1130,37 @@ class FeeInvoiceService {
             // These aggregates used to scan every tenant and academic session before
             // joining the selected invoice set. Keep them inside the same scope as
             // the current page so status filters remain fast as history grows.
-            $contractInvoiceScope = " AND institution_id = " . (int)$inst_id .
-                ($contractSessionId !== null ? " AND session_id = " . (int)$contractSessionId : "");
-            $legacyInvoiceScope = " AND fii.institution_id = " . (int)$inst_id .
-                ($contractSessionId !== null ? " AND legacy.session_id = " . (int)$contractSessionId : "");
-            $unlinkedLegacyScope = " AND legacy_unlinked.institution_id = " . (int)$inst_id .
-                ($contractSessionId !== null ? " AND legacy_unlinked.session_id = " . (int)$contractSessionId : "");
+            $packagePaymentScope = " AND package_invoice.institution_id = " . (int)$inst_id .
+                ($contractSessionId !== null ? " AND package_invoice.session_id = " . (int)$contractSessionId : "");
             $contractStatusJoin = " LEFT JOIN (
                 SELECT a.institution_id, a.student_id,
                        SUM(a.contract_net_amount) AS contract_total,
-                       SUM(COALESCE(direct_paid.paid_amount, 0) + COALESCE(legacy_paid.paid_amount, 0))
-                           + MAX(COALESCE(unlinked_legacy_paid.paid_amount, 0)) AS contract_paid,
+                       LEAST(
+                           SUM(a.contract_net_amount),
+                           MAX(COALESCE(package_paid.paid_amount, 0))
+                       ) AS contract_paid,
                        MIN(a.next_due_date) AS contract_next_due
                 FROM student_fee_plan_assignments a
                 LEFT JOIN (
-                    SELECT institution_id, fee_assignment_id, SUM(paid_amount) AS paid_amount
-                    FROM fee_invoices
-                    WHERE fee_assignment_id IS NOT NULL AND status NOT IN ('cancelled','exempted')" . $contractInvoiceScope . "
-                    GROUP BY institution_id, fee_assignment_id
-                ) direct_paid ON direct_paid.institution_id = a.institution_id AND direct_paid.fee_assignment_id = a.id
-                LEFT JOIN (
-                    SELECT fii.institution_id, fii.fee_assignment_id, SUM(fii.paid_amount) AS paid_amount
-                    FROM fee_invoice_items fii
-                    JOIN fee_invoices legacy ON legacy.id = fii.invoice_id AND legacy.institution_id = fii.institution_id
-                    WHERE fii.fee_assignment_id IS NOT NULL AND legacy.fee_assignment_id IS NULL
-                      AND legacy.status NOT IN ('cancelled','exempted')" . $legacyInvoiceScope . "
-                    GROUP BY fii.institution_id, fii.fee_assignment_id
-                ) legacy_paid ON legacy_paid.institution_id = a.institution_id AND legacy_paid.fee_assignment_id = a.id
-                LEFT JOIN (
-                    SELECT legacy_unlinked.institution_id, legacy_unlinked.student_id,
-                           SUM(legacy_unlinked.paid_amount) AS paid_amount
-                    FROM fee_invoices legacy_unlinked
-                    WHERE legacy_unlinked.fee_assignment_id IS NULL
-                      AND legacy_unlinked.status NOT IN ('cancelled','exempted')" . $unlinkedLegacyScope . "
+                    SELECT package_invoice.institution_id, package_invoice.student_id,
+                           SUM(package_invoice.paid_amount) AS paid_amount
+                    FROM fee_invoices package_invoice
+                    WHERE package_invoice.status NOT IN ('cancelled','exempted')" . $packagePaymentScope . "
                       AND (
-                          legacy_unlinked.fee_plan_id IS NOT NULL
-                          OR COALESCE(legacy_unlinked.installment_group_id, 0) > 0
-                          OR TRIM(legacy_unlinked.title) REGEXP '" . $legacyPackageTitlePattern . "'
+                          package_invoice.fee_assignment_id IS NOT NULL
+                          OR package_invoice.fee_plan_id IS NOT NULL
+                          OR COALESCE(package_invoice.installment_group_id, 0) > 0
+                          OR TRIM(package_invoice.title) REGEXP '" . $legacyPackageTitlePattern . "'
+                          OR EXISTS (
+                              SELECT 1 FROM fee_invoice_items linked_item
+                              WHERE linked_item.institution_id = package_invoice.institution_id
+                                AND linked_item.invoice_id = package_invoice.id
+                                AND linked_item.fee_assignment_id IS NOT NULL
+                          )
                       )
-                      AND NOT EXISTS (
-                          SELECT 1 FROM fee_invoice_items linked_item
-                          WHERE linked_item.institution_id = legacy_unlinked.institution_id
-                            AND linked_item.invoice_id = legacy_unlinked.id
-                            AND linked_item.fee_assignment_id IS NOT NULL
-                      )
-                    GROUP BY legacy_unlinked.institution_id, legacy_unlinked.student_id
-                ) unlinked_legacy_paid ON unlinked_legacy_paid.institution_id = a.institution_id
-                    AND unlinked_legacy_paid.student_id = a.student_id
+                    GROUP BY package_invoice.institution_id, package_invoice.student_id
+                ) package_paid ON package_paid.institution_id = a.institution_id
+                    AND package_paid.student_id = a.student_id
                 WHERE a.institution_id = " . (int)$inst_id . "
                   AND a.status = 'active' AND a.contract_net_amount IS NOT NULL" .
                 ($contractSessionId !== null ? " AND a.session_id = " . (int)$contractSessionId : "") . "
@@ -1356,55 +1340,39 @@ class FeeInvoiceService {
         $contractSummaries = [];
         if ($studentIds) {
             $contractPlaceholders = implode(',', array_fill(0, count($studentIds), '?'));
-            $summaryInvoiceScope = " AND institution_id = " . (int)$inst_id .
-                ($contractSessionId !== null ? " AND session_id = " . (int)$contractSessionId : "");
-            $summaryLegacyScope = " AND fii.institution_id = " . (int)$inst_id .
-                ($contractSessionId !== null ? " AND legacy.session_id = " . (int)$contractSessionId : "");
-            $summaryUnlinkedLegacyScope = " AND legacy_unlinked.institution_id = " . (int)$inst_id .
-                ($contractSessionId !== null ? " AND legacy_unlinked.session_id = " . (int)$contractSessionId : "");
+            $summaryPackagePaymentScope = " AND package_invoice.institution_id = " . (int)$inst_id .
+                ($contractSessionId !== null ? " AND package_invoice.session_id = " . (int)$contractSessionId : "");
             $contractStmt = $this->conn->prepare("SELECT a.student_id,
                         COUNT(*) AS package_count,
                         SUM(a.contract_gross_amount) AS package_gross,
                         SUM(a.contract_discount_amount) AS package_discount,
                         SUM(a.contract_net_amount) AS package_total,
-                        SUM(COALESCE(direct_paid.paid_amount, 0) + COALESCE(legacy_paid.paid_amount, 0))
-                            + MAX(COALESCE(unlinked_legacy_paid.paid_amount, 0)) AS package_paid,
+                        LEAST(
+                            SUM(a.contract_net_amount),
+                            MAX(COALESCE(package_payments.paid_amount, 0))
+                        ) AS package_paid,
                         MIN(a.next_due_date) AS next_due_date
                     FROM student_fee_plan_assignments a
                     LEFT JOIN (
-                        SELECT institution_id, fee_assignment_id, SUM(paid_amount) AS paid_amount
-                        FROM fee_invoices
-                        WHERE fee_assignment_id IS NOT NULL AND status NOT IN ('cancelled','exempted')" . $summaryInvoiceScope . "
-                        GROUP BY institution_id, fee_assignment_id
-                    ) direct_paid ON direct_paid.institution_id = a.institution_id AND direct_paid.fee_assignment_id = a.id
-                    LEFT JOIN (
-                        SELECT fii.institution_id, fii.fee_assignment_id, SUM(fii.paid_amount) AS paid_amount
-                        FROM fee_invoice_items fii
-                        JOIN fee_invoices legacy ON legacy.id = fii.invoice_id AND legacy.institution_id = fii.institution_id
-                        WHERE fii.fee_assignment_id IS NOT NULL AND legacy.fee_assignment_id IS NULL
-                          AND legacy.status NOT IN ('cancelled','exempted')" . $summaryLegacyScope . "
-                        GROUP BY fii.institution_id, fii.fee_assignment_id
-                    ) legacy_paid ON legacy_paid.institution_id = a.institution_id AND legacy_paid.fee_assignment_id = a.id
-                    LEFT JOIN (
-                        SELECT legacy_unlinked.institution_id, legacy_unlinked.student_id,
-                               SUM(legacy_unlinked.paid_amount) AS paid_amount
-                        FROM fee_invoices legacy_unlinked
-                        WHERE legacy_unlinked.fee_assignment_id IS NULL
-                          AND legacy_unlinked.status NOT IN ('cancelled','exempted')" . $summaryUnlinkedLegacyScope . "
+                        SELECT package_invoice.institution_id, package_invoice.student_id,
+                               SUM(package_invoice.paid_amount) AS paid_amount
+                        FROM fee_invoices package_invoice
+                        WHERE package_invoice.status NOT IN ('cancelled','exempted')" . $summaryPackagePaymentScope . "
                           AND (
-                              legacy_unlinked.fee_plan_id IS NOT NULL
-                              OR COALESCE(legacy_unlinked.installment_group_id, 0) > 0
-                              OR TRIM(legacy_unlinked.title) REGEXP '" . $legacyPackageTitlePattern . "'
+                              package_invoice.fee_assignment_id IS NOT NULL
+                              OR package_invoice.fee_plan_id IS NOT NULL
+                              OR COALESCE(package_invoice.installment_group_id, 0) > 0
+                              OR TRIM(package_invoice.title) REGEXP '" . $legacyPackageTitlePattern . "'
+                              OR EXISTS (
+                                  SELECT 1 FROM fee_invoice_items linked_item
+                                  WHERE linked_item.institution_id = package_invoice.institution_id
+                                    AND linked_item.invoice_id = package_invoice.id
+                                    AND linked_item.fee_assignment_id IS NOT NULL
+                              )
                           )
-                          AND NOT EXISTS (
-                              SELECT 1 FROM fee_invoice_items linked_item
-                              WHERE linked_item.institution_id = legacy_unlinked.institution_id
-                                AND linked_item.invoice_id = legacy_unlinked.id
-                                AND linked_item.fee_assignment_id IS NOT NULL
-                          )
-                        GROUP BY legacy_unlinked.institution_id, legacy_unlinked.student_id
-                    ) unlinked_legacy_paid ON unlinked_legacy_paid.institution_id = a.institution_id
-                        AND unlinked_legacy_paid.student_id = a.student_id
+                        GROUP BY package_invoice.institution_id, package_invoice.student_id
+                    ) package_payments ON package_payments.institution_id = a.institution_id
+                        AND package_payments.student_id = a.student_id
                     WHERE a.institution_id = ? AND a.status = 'active'" .
                     ($contractSessionId !== null ? " AND a.session_id = " . (int)$contractSessionId : "") . "
                       AND a.contract_net_amount IS NOT NULL
