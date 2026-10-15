@@ -62,6 +62,7 @@ try {
     $invalidStudentName = 'DEV_TEST_SMS_' . $fixtureId . '_INVALID';
     $validInvoiceTitle = 'DEV_TEST_SMS_' . $fixtureId . '_VALID';
     $invalidInvoiceTitle = 'DEV_TEST_SMS_' . $fixtureId . '_INVALID';
+    $validInvoiceToken = bin2hex(random_bytes(32));
 
     // Create Isolated Test Fixtures
     $conn->query("INSERT INTO students (institution_id, session_id, name, roll_no, class_name, section, parent_phone, phone, status) 
@@ -76,8 +77,8 @@ try {
     $invalidStudentId = $conn->insert_id;
     $createdStudentIds[] = $invalidStudentId;
 
-    $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, due_date, status) 
-                  VALUES ($testInstitutionId, $testSessionId, $validStudentId, '$validInvoiceTitle', 5000.00, 0.00, '2026-09-30', 'unpaid')");
+    $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, due_date, status, token)
+                  VALUES ($testInstitutionId, $testSessionId, $validStudentId, '$validInvoiceTitle', 5000.00, 0.00, '2026-09-30', 'unpaid', '$validInvoiceToken')");
     test_assert($conn->affected_rows === 1, 'Created valid isolated invoice fixture');
     $validInvoiceId = $conn->insert_id;
     $createdInvoiceIds[] = $validInvoiceId;
@@ -126,6 +127,9 @@ try {
     test_assert($qCheck !== null, "Queue record was created in sms_queue for isolated test institution");
     test_assert($qCheck['status'] === 'pending', "Queue status is pending");
     test_assert(strpos($qCheck['message'], 'Fee Alert:') !== false, "Message contains formatted fee template");
+    test_assert(strpos($qCheck['message'], 'Voucher:') !== false && strpos($qCheck['message'], 'print-challan?token=' . $validInvoiceToken) !== false, "Message contains the secure printable voucher link");
+    $feeInvoiceSource = (string)file_get_contents(__DIR__ . '/../includes/FeeInvoiceService.php');
+    test_assert(substr_count($feeInvoiceSource, 'appendVoucherLink($message,') === 2 && substr_count($feeInvoiceSource, 'appendVoucherLink($msg,') === 1, "Manual, scheduled, and bulk fee notices all append the voucher link");
     test_assert($qCheck['phone_number'] === '+923162439395', "Recipient phone is normalized to +923162439395");
     $createdQueueIds[] = (int)$qCheck['id'];
     $duplicateNotice = $feeService->resendInvoiceSMS($validInvoiceId, ['institution_name' => 'DEV_TEST_Inst'], $enabledSettings, $testUserId, $testUserEmail);

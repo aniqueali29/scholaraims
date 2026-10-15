@@ -26,7 +26,7 @@ $message_templates = [
     ['sms_template_checkout', 'enable_sms_checkout', 'Check-out Alert', 'Attendance', '[Student Name], [Time]', $sms_settings['enable_sms_checkout'] ?? 1],
     ['sms_template_absent', 'enable_sms_absent', 'Absence Alert', 'Attendance', '[Student Name], [Date]', $sms_settings['enable_sms_absent'] ?? 1],
     ['sms_template_announcement', 'enable_sms_announcement', 'General Announcement', 'Communication', '[Message], [Date], [Time]', $sms_settings['enable_sms_announcement'] ?? 1],
-    ['sms_template_fees', 'enable_sms_fees', 'Fees & Invoices', 'Fee & Finance', '[Student Name], [Month], [Amount]', $sms_settings['enable_sms_fees'] ?? 1],
+    ['sms_template_fees', 'enable_sms_fees', 'Fees & Invoices', 'Fee & Finance', '[Student Name], [Month], [Amount] — secure voucher link is appended automatically', $sms_settings['enable_sms_fees'] ?? 1],
 ];
 foreach ($message_templates as &$template) {
     $template[] = trim((string)($sms_settings[$template[0]] ?? '')) !== '' ? $sms_settings[$template[0]] : $default_sms_templates[$template[0]];
