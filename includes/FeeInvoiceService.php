@@ -3043,6 +3043,7 @@ class FeeInvoiceService {
                             [(string)$invoice['student_name'], $class, (string)($invoice['roll_no'] ?? ''), number_format($balance, 2), date('F Y', strtotime($dueDate)), date('d M Y', strtotime($dueDate)), date('d M Y', strtotime($dueDate)), '#' . $invoiceId, '#' . $invoiceId],
                             $template
                         );
+                        $message = $this->appendVoucherLink($message, (string)($invoice['token'] ?? ''));
                         $queued = MessagingQueueService::enqueue(
                             $this->conn,
                             $this->institutionId,
@@ -4089,6 +4090,7 @@ class FeeInvoiceService {
             [$inv['student_name'] ?? '', $s_class, $inv['roll_no'] ?? '', $formatted_amount, $month_str, $due_date_str, $due_date_str, '#' . $inv['id'], '#' . $inv['id']],
             $template
         );
+        $msg = $this->appendVoucherLink($msg, (string)($inv['token'] ?? ''));
 
         $mode = $smsSettings['messaging_mode'] ?? 'sms';
         $windowKey = $this->notificationWindowKey('sms', $id);
@@ -4134,6 +4136,16 @@ class FeeInvoiceService {
     private function notificationWindowKey(string $channel, int $invoiceId): string {
         $window = intdiv(time(), self::NOTIFICATION_IDEMPOTENCY_WINDOW_SECONDS);
         return "fee_invoice_notice:{$channel}:{$invoiceId}:{$window}";
+    }
+
+    private function appendVoucherLink(string $message, string $token): string {
+        $token = trim($token);
+        if (!preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
+            return $message;
+        }
+
+        $url = EmailService::getAppBaseUrl('print-challan?token=' . rawurlencode($token));
+        return rtrim($message) . "\nVoucher: " . $url;
     }
 
     private function recordNotificationAudit(int $invoiceId, string $channel, int $actorUserId, string $actorEmail, string $windowKey, array $delivery): bool {
@@ -4240,6 +4252,7 @@ class FeeInvoiceService {
                         [(string)$invoice['student_name'], $class, (string)($invoice['roll_no'] ?? ''), number_format($balance, 2), date('F Y', strtotime($dueDate)), date('d M Y', strtotime($dueDate)), date('d M Y', strtotime($dueDate)), '#' . $invoiceId, '#' . $invoiceId],
                         $template
                     );
+                    $message = $this->appendVoucherLink($message, (string)($invoice['token'] ?? ''));
                     $queued = MessagingQueueService::enqueue($this->conn, $this->institutionId, (int)$invoice['student_id'], $phone, $message,
                         ($smsSettings['messaging_mode'] ?? 'sms') === 'whatsapp' ? 'whatsapp' : 'sms', 'fee', [
                             'event_key' => 'fees', 'business_type' => 'fee_invoice', 'business_id' => (string)$invoiceId,
