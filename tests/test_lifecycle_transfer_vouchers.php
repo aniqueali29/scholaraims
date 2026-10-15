@@ -25,6 +25,7 @@
  * 21. Browser-supplied effective dates are ignored and payment date is authoritative.
  * 22. Cancelling an unpaid request preserves records and releases its destination roll.
  * 23. A partially paid transfer request cannot be cancelled.
+ * 24. A cancelled transfer can be requested again with the same voucher identity.
  */
 
 require_once __DIR__ . '/../connection/db_config.php';
@@ -760,6 +761,31 @@ try {
     assert_test(($cancelledRecord['invoice_status'] ?? '') === 'cancelled', 'Voucher remains stored with cancelled status');
     $cancelHistory = (int)$conn->query("SELECT COUNT(*) FROM student_admission_status_history WHERE institution_id = $institutionId AND admission_id = {$cancelCandidate['admission_id']} AND action_type = 'cancel_transfer_request'")->fetch_row()[0];
     assert_test($cancelHistory === 1, 'Cancellation is preserved in admission history');
+
+    // -------------------------------------------------------------------------
+    // TEST 24: Cancelled Voucher Identity Does Not Block a Fresh Request
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 24: Retry Cancelled Transfer Request ---\n";
+    $cancelledDueDate = $conn->query("SELECT due_date FROM fee_invoices WHERE id = $cancelInvoiceId AND institution_id = $institutionId")->fetch_row()[0];
+    $retryTransfer = $transferService->transferShift($cancelCandidate['admission_id'], [
+        'new_shift' => 'Evening',
+        'new_roll_number' => $releasedRoll,
+        'due_date' => $cancelledDueDate,
+        'reason' => 'Replacement request after cancellation',
+    ], $userId);
+    assert_test(($retryTransfer['success'] ?? false) === true, 'Cancelled transfer can be requested again with the same title and due date: ' . json_encode($retryTransfer));
+    $retryInvoiceId = (int)($retryTransfer['invoice_id'] ?? 0);
+    $createdInvoiceIds[] = $retryInvoiceId;
+    assert_test($retryInvoiceId > 0 && $retryInvoiceId !== $cancelInvoiceId, 'Replacement request receives a new voucher while the cancelled voucher is preserved');
+    $cancelledVoucherStatus = $conn->query("SELECT status FROM fee_invoices WHERE id = $cancelInvoiceId AND institution_id = $institutionId")->fetch_row()[0] ?? '';
+    assert_test($cancelledVoucherStatus === 'cancelled', 'Original cancelled voucher remains unchanged');
+    $retryCancel = $transferService->cancelPendingTransfer(
+        (int)$retryTransfer['request_id'],
+        $userId,
+        'dev-test@example.invalid',
+        'Release roll after replacement-request test'
+    );
+    assert_test(($retryCancel['success'] ?? false) === true, 'Replacement request can be cancelled normally');
 
     $reuseCandidate = $createStudent($testPrefix . '_CANCEL2', 'Morning');
     $reuseTransfer = $transferService->transferShift($reuseCandidate['admission_id'], [
