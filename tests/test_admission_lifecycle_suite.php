@@ -285,6 +285,17 @@ if (!$altTech) {
 }
 $altTechId = $altTech ? (int)$altTech[0] : 1;
 $newTechRoll = 'TECH_TR_' . substr(md5(uniqid()), 0, 6);
+$oldTechUsername = 'test9_' . substr(md5(uniqid()), 0, 8);
+$techPasswordHash = password_hash('DEV_TEST_password', PASSWORD_DEFAULT);
+$techAccountStmt = $conn->prepare("INSERT INTO users (institution_id, name, username, password, role, is_verified) VALUES (?, 'DEV_TEST Technology Transfer', ?, ?, 'student', 1)");
+$techAccountStmt->bind_param('iss', $institutionId, $oldTechUsername, $techPasswordHash);
+$techAccountStmt->execute();
+$techAccountUserId = (int)$techAccountStmt->insert_id;
+$techAccountStmt->close();
+$linkTechAccount = $conn->prepare("UPDATE students SET username = ? WHERE id = ? AND institution_id = ?");
+$linkTechAccount->bind_param('sii', $oldTechUsername, $t9['student_id'], $institutionId);
+$linkTechAccount->execute();
+$linkTechAccount->close();
 
 $res9 = $transferSvc->transferTechnology($t9['admission_id'], [
     'new_technology_id' => $altTechId,
@@ -303,9 +314,24 @@ foreach ($rollHistory9 as $rh) {
         break;
     }
 }
+$techAccount = $conn->query("SELECT s.username AS student_username, u.username AS account_username FROM students s JOIN users u ON u.id = {$techAccountUserId} AND u.institution_id = s.institution_id WHERE s.id = {$t9['student_id']} AND s.institution_id = {$institutionId}")->fetch_assoc();
+$techUsernameSynced = $techAccount
+    && $techAccount['student_username'] === $techAccount['account_username']
+    && $techAccount['account_username'] !== $oldTechUsername;
 
-$t9Pass = ($res9['success'] && $techUpdated && $rollRecorded);
-recordTest("TEST 9: Technology Transfer", $t9Pass, "Discipline updated: YES, New roll assigned: YES, Roll history archived: YES");
+// Recreate the production defect and prove the idempotent data migration repairs it.
+$conn->query("UPDATE users SET username = '" . $conn->real_escape_string($oldTechUsername) . "' WHERE id = {$techAccountUserId} AND institution_id = {$institutionId}");
+$conn->query("UPDATE students SET username = '" . $conn->real_escape_string($oldTechUsername) . "' WHERE id = {$t9['student_id']} AND institution_id = {$institutionId}");
+$transferUsernameRepair = require __DIR__ . '/../includes/migrations/list/m214_sync_completed_transfer_usernames.php';
+$migrationSucceeded = $transferUsernameRepair($conn);
+$repairedTechAccount = $conn->query("SELECT s.username AS student_username, u.username AS account_username FROM students s JOIN users u ON u.id = {$techAccountUserId} AND u.institution_id = s.institution_id WHERE s.id = {$t9['student_id']} AND s.institution_id = {$institutionId}")->fetch_assoc();
+$migrationRepairedUsername = $migrationSucceeded
+    && $repairedTechAccount
+    && $repairedTechAccount['student_username'] === $repairedTechAccount['account_username']
+    && $repairedTechAccount['account_username'] !== $oldTechUsername;
+
+$t9Pass = ($res9['success'] && $techUpdated && $rollRecorded && $techUsernameSynced && $migrationRepairedUsername);
+recordTest("TEST 9: Technology Transfer", $t9Pass, "Discipline updated: YES, New roll assigned: YES, Roll history archived: YES, Username synchronized: " . ($techUsernameSynced ? 'YES' : 'NO') . ", Existing data repaired: " . ($migrationRepairedUsername ? 'YES' : 'NO'));
 
 // -------------------------------------------------------------
 // TEST 10: Shift Transfer
