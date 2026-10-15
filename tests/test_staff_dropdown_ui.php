@@ -109,6 +109,9 @@ assert_test(strpos($htmlActive, 'class="staff-technologies-list"') !== false, "T
 $staffCss = (string)file_get_contents(__DIR__ . '/../student_management/assets/css/staff_management.css');
 assert_test((bool)preg_match('/\.staff-technologies-list\s*\{[^}]*flex-wrap:\s*wrap;/s', $staffCss), "Technology badge container wraps instead of widening the page");
 assert_test((bool)preg_match('/td\.staff-technologies-cell\s*\{[^}]*white-space:\s*normal;/s', $staffCss), "Technologies cell overrides the table-wide no-wrap rule");
+assert_test((bool)preg_match('/\.table-responsive\s*\{[^}]*max-width:\s*100%;[^}]*overflow-x:\s*auto\s*!important;/s', $staffCss), "Staff table keeps horizontal overflow inside its responsive container");
+assert_test(strpos($staffCss, '@media (min-width: 992px)') === false || !preg_match('/@media\s*\(min-width:\s*992px\)[\s\S]*?\.table-responsive\s*\{[^}]*overflow:\s*visible/s', $staffCss), "Desktop layout does not disable responsive table scrolling");
+assert_test((bool)preg_match('/\.main-wrapper-refined\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%;[^}]*overflow-x:\s*hidden;/s', $staffCss), "Staff page cannot widen the application shell");
 assert_test(strpos($htmlActive, 'data-staff-action="delete-staff"') === false, "Active staff dropdown strictly DOES NOT contain 'Delete Staff'");
 assert_test(strpos($htmlActive, 'data-staff-action="toggle-status-submenu"') !== false, "Active staff dropdown contains 'Change Status' submenu toggle");
 assert_test(strpos($htmlActive, 'dropdown-submenu-menu') !== false, "Active staff dropdown contains nested dropdown-submenu-menu");
