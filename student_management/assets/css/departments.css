@@ -617,6 +617,26 @@ body.modal-open {
     min-width: 0;
 }
 
+.tech-pill-meta,
+.tech-capacity-badge {
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.tech-pill-meta > span {
+    min-width: 0;
+}
+
+.tech-capacity-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.tech-capacity-badge .badge {
+    margin-left: 0 !important;
+}
+
 .tech-pill .btn-action-dim {
     flex: 0 0 28px;
     height: 28px;

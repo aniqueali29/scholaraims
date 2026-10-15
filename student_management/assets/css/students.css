@@ -444,6 +444,12 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     padding-inline: 7px;
 }
 
+.student-badges {
+    min-width: 0;
+    flex-wrap: wrap;
+    row-gap: 4px !important;
+}
+
 /* Unified Info Pill */
 .info-pill {
     display: inline-flex;

@@ -58,6 +58,7 @@ test.describe('Feature: Program Seat Capacity Enforcement & Live UI Tracking', (
     await expect(capBadge).toBeVisible();
     await expect(capBadge).toContainText('0 / 1 seats');
     await expect(capBadge).toContainText('1 available');
+    expect(await techPill.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 
     // Click Edit Technology button (.js-open-edit-tech)
     await techPill.locator('.btn-action-dim').click();
