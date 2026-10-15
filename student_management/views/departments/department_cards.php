@@ -87,7 +87,7 @@
                     <div class="<?php echo $pillClass; ?>">
                         <div class="min-w-0 flex-grow-1">
                             <div class="fw-800 text-dark text-truncate" style="font-size: 0.88rem;"><?php echo htmlspecialchars($tech['name']); ?></div>
-                            <div class="text-muted d-flex align-items-center gap-2 mt-2 text-nowrap" style="font-size: 0.73rem; color: #64748b;">
+                            <div class="text-muted d-flex align-items-center gap-2 mt-2 tech-pill-meta" style="font-size: 0.73rem; color: #64748b;">
                                 <span class="d-inline-flex align-items-center" style="color: #64748b;">
                                     <i class="fas fa-user-graduate me-1" style="font-size: 0.68rem; color: #94a3b8;"></i>
                                     <span class="fw-600 tech-capacity-badge">
