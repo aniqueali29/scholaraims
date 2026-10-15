@@ -130,6 +130,76 @@ class AdmissionTransferService {
         return $shift;
     }
 
+    /**
+     * Keep the linked student portal identity aligned when a transfer changes the roll number.
+     * Passwords are intentionally preserved; only the generated username is changed.
+     */
+    private function synchronizeStudentUsernameForRoll(int $studentId, string $newRoll, array $context = []): array {
+        $stmt = $this->conn->prepare("
+            SELECT s.name, s.username, s.roll_no,
+                   u.id AS account_user_id, u.username AS account_username
+            FROM students s
+            LEFT JOIN users u
+              ON u.institution_id = s.institution_id
+             AND u.role = 'student'
+             AND (u.username = s.username OR ((s.username IS NULL OR s.username = '') AND u.username = s.roll_no))
+            WHERE s.id = ? AND s.institution_id = ?
+            LIMIT 1
+            FOR UPDATE
+        ");
+        if (!$stmt) {
+            throw new RuntimeException('Failed to prepare the student credential lookup.');
+        }
+        $stmt->bind_param('ii', $studentId, $this->institutionId);
+        $stmt->execute();
+        $student = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$student) {
+            throw new RuntimeException('Student record not found while synchronizing transfer credentials.');
+        }
+
+        $oldUsername = trim((string)($student['account_username'] ?? $student['username'] ?? ''));
+        $accountUserId = (int)($student['account_user_id'] ?? 0);
+        if ($accountUserId <= 0) {
+            return ['account_user_id' => 0, 'old_username' => $oldUsername, 'new_username' => $oldUsername];
+        }
+
+        $credentialService = new StudentCredentialService($this->conn, $this->institutionId);
+        $context['exclude_user_id'] = $accountUserId;
+        $newUsername = $credentialService->generateUsername($newRoll, (string)$student['name'], null, $context);
+        if ($newUsername !== $oldUsername) {
+            $updateUser = $this->conn->prepare("
+                UPDATE users
+                SET username = ?
+                WHERE id = ? AND institution_id = ? AND role = 'student'
+            ");
+            if (!$updateUser) {
+                throw new RuntimeException('Failed to prepare the transferred student username update.');
+            }
+            $updateUser->bind_param('sii', $newUsername, $accountUserId, $this->institutionId);
+            if (!$updateUser->execute() || $updateUser->affected_rows !== 1) {
+                $error = $updateUser->error;
+                $updateUser->close();
+                throw new RuntimeException('Failed to update the transferred student username' . ($error !== '' ? ': ' . $error : '.'));
+            }
+            $updateUser->close();
+        }
+
+        $updateStudent = $this->conn->prepare("UPDATE students SET username = ? WHERE id = ? AND institution_id = ?");
+        if (!$updateStudent) {
+            throw new RuntimeException('Failed to prepare the student credential synchronization.');
+        }
+        $updateStudent->bind_param('sii', $newUsername, $studentId, $this->institutionId);
+        if (!$updateStudent->execute()) {
+            $error = $updateStudent->error;
+            $updateStudent->close();
+            throw new RuntimeException('Failed to synchronize the transferred student username' . ($error !== '' ? ': ' . $error : '.'));
+        }
+        $updateStudent->close();
+
+        return ['account_user_id' => $accountUserId, 'old_username' => $oldUsername, 'new_username' => $newUsername];
+    }
+
     private function decorateTransferRequest(array $row): array {
         if (!empty($row['token'])) {
             $row['voucher_print_url'] = getAppBaseUrl() . 'print-challan?token=' . rawurlencode((string)$row['token']);
@@ -374,6 +444,17 @@ class AdmissionTransferService {
             throw new Exception("Roll number '$newRollNumber' is already assigned.");
         }
 
+        $credentialSync = ['old_username' => '', 'new_username' => ''];
+        if ($newRollNumber !== $oldRollNumber) {
+            $credentialSync = $this->synchronizeStudentUsernameForRoll($studentId, $newRollNumber, [
+                'session_id' => (int)$currentAdm['academic_session_id'],
+                'academic_session_id' => (int)$currentAdm['academic_session_id'],
+                'technology_id' => (int)$currentAdm['technology_id'],
+                'class_name' => (string)$currentAdm['class_name'],
+                'section' => (string)$currentAdm['section'],
+            ]);
+        }
+
         if (strcasecmp(trim($newShift), trim($actualOldShift)) !== 0 || $newRollNumber !== $oldRollNumber) {
             $updAdm = $this->conn->prepare("
                 UPDATE student_admissions
@@ -468,6 +549,7 @@ class AdmissionTransferService {
             'changes' => [
                 'shift' => ['before' => $historyOldShift, 'after' => $newShift],
                 'roll_number' => ['before' => $historyOldRollNumber, 'after' => $newRollNumber],
+                'username' => ['before' => $credentialSync['old_username'], 'after' => $credentialSync['new_username']],
             ],
             'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'reason' => $reason],
             'idempotency_key' => "admission-shift-transfer-completed:{$requestId}",
@@ -552,6 +634,17 @@ class AdmissionTransferService {
 
         if ($newRollNumber !== $oldRollNumber && $this->isRollCollision($newRollNumber, $studentId, (int)$currentAdm['academic_session_id'], $admissionId)) {
             throw new Exception("Roll number '$newRollNumber' is already assigned.");
+        }
+
+        $credentialSync = ['old_username' => '', 'new_username' => ''];
+        if ($newRollNumber !== $oldRollNumber) {
+            $credentialSync = $this->synchronizeStudentUsernameForRoll($studentId, $newRollNumber, [
+                'session_id' => (int)$currentAdm['academic_session_id'],
+                'academic_session_id' => (int)$currentAdm['academic_session_id'],
+                'technology_id' => $newTechId,
+                'class_name' => (string)$currentAdm['class_name'],
+                'section' => (string)$currentAdm['section'],
+            ]);
         }
 
         $completionRemarks = $remarks;
@@ -657,6 +750,7 @@ class AdmissionTransferService {
                 'department_id' => ['before' => $oldDeptId, 'after' => $newDeptId],
                 'technology_id' => ['before' => $oldTechId, 'after' => $newTechId],
                 'roll_number' => ['before' => $historyOldRollNumber, 'after' => $newRollNumber],
+                'username' => ['before' => $credentialSync['old_username'], 'after' => $credentialSync['new_username']],
             ],
             'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'reason' => $reason],
             'idempotency_key' => "admission-technology-transfer-completed:{$requestId}",
