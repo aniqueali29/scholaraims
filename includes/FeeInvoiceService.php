@@ -2956,6 +2956,20 @@ class FeeInvoiceService {
                 $nextDate = null;
                 if ($nextNo !== null && $current['billing_mode'] === 'installments') {
                     $base = new DateTimeImmutable((string)$current['next_due_date'], $this->instTz);
+                    if ($runType === 'monthly_installments'
+                        && ($preview['catch_up_policy'] ?? 'one_current_charge') === 'one_current_charge') {
+                        $issuedDue = new DateTimeImmutable((string)$row['due_date'], $this->instTz);
+                        $selectedMonth = new DateTimeImmutable($billingMonth . '-01', $this->instTz);
+                        if ($issuedDue < $selectedMonth) {
+                            $day = (int)$issuedDue->format('d');
+                            $issuedDue = $selectedMonth->setDate(
+                                (int)$selectedMonth->format('Y'),
+                                (int)$selectedMonth->format('m'),
+                                min($day, (int)$selectedMonth->format('t'))
+                            );
+                        }
+                        $base = $issuedDue;
+                    }
                     $day = (int)$base->format('d');
                     $monthsToAdvance = max(1, (int)$current['interval_months']) * $advanceCount;
                     $first = $base->modify('first day of +' . $monthsToAdvance . ' month');
