@@ -888,18 +888,28 @@ try {
     $stmt->bind_param('iii', $tenantA, $paidContractInvoiceId, $currentContractAssignmentId);
     $stmt->execute();
     $stmt->close();
+    $unlinkedLegacyToken = bin2hex(random_bytes(16));
+    $stmt = $conn->prepare("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, due_date, total_amount, paid_amount, status, token) VALUES (?, ?, ?, '1st Year - Fee Package', ?, 400.00, 400.00, 'paid', ?)");
+    $stmt->bind_param('iiiss', $tenantA, $sessionA, $contractStudentId, $dueDate, $unlinkedLegacyToken);
+    $stmt->execute();
+    $unlinkedLegacyInvoiceId = (int)$stmt->insert_id;
+    $invoiceIds[] = $unlinkedLegacyInvoiceId;
+    $stmt->close();
     $sessionOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'all', 'f_sess' => $sessionA], 1, 10);
     $sessionGroup = $sessionOverview['invoices'][0] ?? [];
     invoice_test_assert(abs((float)($sessionGroup['ledger_sections']['package']['total_amount'] ?? 0) - 1000.00) < 0.01
         && abs((float)($sessionGroup['ledger_sections']['package']['gross_amount'] ?? 0) - 1000.00) < 0.01
-        && abs((float)($sessionGroup['ledger_sections']['package']['paid_amount'] ?? 0) - 250.00) < 0.01
-        && abs((float)($sessionGroup['ledger_sections']['package']['balance'] ?? 0) - 750.00) < 0.01,
-        'Expandable package header displays contract gross, paid allocation, and remaining balance');
+        && abs((float)($sessionGroup['ledger_sections']['package']['paid_amount'] ?? 0) - 650.00) < 0.01
+        && abs((float)($sessionGroup['ledger_sections']['package']['balance'] ?? 0) - 350.00) < 0.01,
+        'Expandable package header reconciles linked and unlinked legacy package payments against the active contract');
     invoice_test_assert(abs((float)($sessionGroup['total_amount'] ?? 0) - 1100.00) < 0.01, 'Parent total includes the active package contract and returned standalone charges');
-    invoice_test_assert(abs((float)($sessionGroup['paid_amount'] ?? 0) - 250.00) < 0.01
-        && abs((float)($sessionGroup['balance_amount'] ?? 0) - 850.00) < 0.01
+    invoice_test_assert(abs((float)($sessionGroup['paid_amount'] ?? 0) - 650.00) < 0.01
+        && abs((float)($sessionGroup['balance_amount'] ?? 0) - 450.00) < 0.01
         && ($sessionGroup['status'] ?? '') === 'partial',
-        'A paid first challan remains partial while the active package contract has an unbilled balance');
+        'Historical package receipts reduce the contract balance without inflating the account total');
+    $partialContractOverview = $invoiceServiceA->getInvoicesOverview(['q_inv' => $contractRoll, 'f_status' => 'partial', 'f_sess' => $sessionA], 1, 10);
+    invoice_test_assert((int)($partialContractOverview['total_records'] ?? 0) === 1,
+        'Status filtering uses the same reconciled historical package payments as the visible account summary');
     invoice_test_assert(abs((float)($sessionGroup['account_contract_summary']['total_amount'] ?? 0) - 1000.00) < 0.01, 'Selected-session contract summary is exposed separately from filtered invoice totals');
 
     $cancelledExactGroup = $cancelledHistoryOverview['invoices'][0] ?? [];
