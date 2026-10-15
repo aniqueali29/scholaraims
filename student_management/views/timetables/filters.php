@@ -49,7 +49,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                 $selected_class_label = !empty($selected_class) ? $selected_class : (isset($classes[0]) ? $classes[0] : 'Class');
                 $class_calc_len = max(2, min(18, mb_strlen($selected_class_label)));
 
-                $selected_section_label = $selected_section !== '' ? ('Section ' . $selected_section) : 'Common / All Sections';
+                $selected_section_label = $selected_section !== '' ? ('Section ' . $selected_section) : 'Section';
                 $section_calc_len = max(7, min(14, mb_strlen($selected_section_label)));
 
                 $selected_teacher_label = 'Select Teacher';
@@ -89,7 +89,6 @@ require_once __DIR__ . '/../layout/page_header.php';
 
                         <?php if (!empty($selected_class) && !empty($sections)): ?>
                             <select name="section" class="form-select school-select section-select js-tt-filter" data-filter="section" style="width: calc(<?php echo $section_calc_len; ?>ch + 50px); min-width: 118px; max-width: 140px;" aria-label="Select Section">
-                                <option value="" <?php echo $selected_section === '' ? 'selected' : ''; ?>>Common / All Sections</option>
                                 <?php foreach ($sections as $sec): ?>
                                     <option value="<?php echo htmlspecialchars($sec); ?>" <?php echo $selected_section === $sec ? 'selected' : ''; ?>>Section <?php echo htmlspecialchars($sec); ?></option>
                                 <?php endforeach; ?>
@@ -116,7 +115,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <i class="fas fa-print" aria-hidden="true"></i>
                         </button>
                         
-                        <?php if ($view_mode === 'class' && !empty($selected_class)): ?>
+                        <?php if ($view_mode === 'class' && !empty($selected_class) && !empty($sections)): ?>
                         <button class="action-btn js-open-copy-modal" title="Copy Timetable" aria-label="Copy Timetable">
                             <i class="far fa-copy" aria-hidden="true"></i>
                         </button>
@@ -136,7 +135,7 @@ require_once __DIR__ . '/../layout/page_header.php';
     ?>
 
     <!-- Floating Action Button (Universal) -->
-    <?php if ($can_edit && $view_mode === 'class' && !empty($selected_class)): ?>
+    <?php if ($can_edit && $view_mode === 'class' && !empty($selected_class) && !empty($sections)): ?>
     <button class="floating-add-btn shadow-lg js-open-slot-modal" title="Add New Slot">
         <i class="fas fa-plus"></i>
     </button>

@@ -38,6 +38,15 @@ return function(mysqli $conn): bool {
                     IF NEW.class_name IS NULL OR TRIM(NEW.class_name) = '' THEN
                         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Timetable class is required';
                     END IF;
+                    IF NEW.section IS NULL OR TRIM(NEW.section) = '' OR NOT EXISTS (
+                        SELECT 1 FROM academic_class_sections configured_section
+                        WHERE configured_section.institution_id = NEW.institution_id
+                          AND configured_section.class_name = NEW.class_name
+                          AND configured_section.section = NEW.section
+                          AND configured_section.is_active = 1
+                    ) THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Timetable section is not configured';
+                    END IF;
                     IF NEW.end_time <= NEW.start_time THEN
                         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Invalid timetable time range';
                     END IF;
