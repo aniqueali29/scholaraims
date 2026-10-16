@@ -117,7 +117,9 @@ $filters = [
     'admission_stage' => $_GET['admission_stage'] ?? 'all',
     'lifecycle_status' => $_GET['lifecycle_status'] ?? 'all',
     'origin' => $_GET['origin'] ?? 'all',
-    'session_id' => $_GET['session_id'] ?? '',
+    'session_id' => array_key_exists('session_id', $_GET)
+        ? $_GET['session_id']
+        : ($active_session_id ?: ''),
     'technology_id' => $_GET['technology_id'] ?? '',
     'date_from' => $_GET['date_from'] ?? '',
     'date_to' => $_GET['date_to'] ?? '',
@@ -226,6 +228,7 @@ if (empty($_GET['ajax'])):
                 <span>Admission Intake</span>
             </h4>
             <div class="text-muted small">Issue admission forms, track payments, reserve seats, and start provisional admissions.</div>
+            <div class="text-muted small mt-1"><i class="fas fa-circle-info me-1"></i>Selected-session intake includes First Year and genuine direct-entry admissions; promoted students are excluded.</div>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2 mt-3 mt-md-0 admission-intake-page-actions">
             <?php if ($can_issue_form_voucher): ?>

@@ -20,6 +20,7 @@ class AdmissionWorkflowReportService {
         'scholaraims_pre_lifecycle',
         'addmition.dbf_excluded',
         'addmition.dbf_quarantine',
+        'promotion_management',
     ];
 
     public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, ?DateTimeZone $timezone = null) {
@@ -153,7 +154,7 @@ class AdmissionWorkflowReportService {
                 'session' => $filters['session'],
                 'generated_at' => $now->format(DateTimeInterface::ATOM),
                 'history_duration_available' => $summary['history_total'] > 0 && $summary['history_recorded'] === $summary['history_total'],
-                'count_basis' => 'One canonical admission record per student in the selected academic session',
+                'count_basis' => 'First Year and direct-entry admissions in the selected session; promotions excluded',
             ],
             'summary' => $summary,
             'rows' => $filteredRows,
@@ -399,6 +400,7 @@ class AdmissionWorkflowReportService {
                 LEFT JOIN (technologies t JOIN departments d ON d.id = t.dept_id)
                   ON t.id = sa.technology_id AND d.institution_id = sa.institution_id
                 WHERE sa.institution_id = ? AND sa.academic_session_id = ?
+                  AND COALESCE(sa.admission_type, 'regular') <> 'promotion'
                   AND (sa.legacy_source IS NULL OR sa.legacy_source NOT IN ({$sourcePlaceholders}))
             ) ranked
             WHERE " . implode(' AND ', $where) . '

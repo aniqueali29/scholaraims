@@ -78,7 +78,7 @@ class AdmissionReportsService {
             throw new InvalidArgumentException('Date From cannot be after Date To.');
         }
 
-        $sessionId = (int)($params['session_id'] ?? 0);
+        $sessionId = (int)($params['session_id'] ?? ($this->activeSessionId ?: 0));
         $technologyId = (int)($params['technology_id'] ?? 0);
         $status = trim((string)($params['status'] ?? 'all'));
         $validStatuses = ['all', 'pending_admission', 'admitted', 'unpaid', 'cancelled'];
@@ -363,7 +363,7 @@ class AdmissionReportsService {
 
     private function confirmedExpr(): string {
         $statuses = "'" . implode("','", self::CONFIRMED_ADMISSION_STATUSES) . "'";
-        return "v.student_id IS NOT NULL AND v.student_id > 0 AND sa.id IS NOT NULL AND sa.status IN ({$statuses})";
+        return "v.student_id IS NOT NULL AND v.student_id > 0 AND sa.id IS NOT NULL AND sa.status IN ({$statuses}) AND COALESCE(sa.admission_type, 'regular') <> 'promotion' AND COALESCE(sa.legacy_source, '') <> 'promotion_management'";
     }
 
     private function programExpr(): string {
@@ -378,6 +378,8 @@ class AdmissionReportsService {
                     WHERE sa2.institution_id = v.institution_id
                       AND sa2.student_id = v.student_id
                       AND sa2.academic_session_id = v.session_id
+                       AND COALESCE(sa2.admission_type, 'regular') <> 'promotion'
+                       AND COALESCE(sa2.legacy_source, '') <> 'promotion_management'
                     ORDER BY CASE sa2.status
                         WHEN 'active' THEN 1
                         WHEN 'frozen' THEN 2

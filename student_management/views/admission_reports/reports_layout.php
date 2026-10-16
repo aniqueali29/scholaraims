@@ -175,7 +175,7 @@ $basisRevenueSubtext = $isPaymentBasis ? 'Collected in selected period' : 'From 
         <div>
             <span>Report scope</span>
             <strong>Form voucher activity</strong>
-            <small>Voucher activity, not total institutional admissions</small>
+            <small>Selected-session First Year/direct-entry intake; promotions excluded</small>
         </div>
     </section>
 
