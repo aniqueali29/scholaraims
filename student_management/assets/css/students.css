@@ -731,7 +731,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 #studentsGrid.student-list-view .student-badges {
     grid-column: 4;
     margin: 0 !important;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     gap: 6px !important;
 }
 
