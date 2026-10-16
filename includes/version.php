@@ -13,7 +13,7 @@ if (!defined('SA_CODENAME')) {
 // PERFORMANCE: Use build timestamp for asset versioning instead of filemtime()
 // This reduces disk I/O on every request.
 if (!defined('SA_BUILD')) {
-    define('SA_BUILD', '20261014_production_rc10'); // Format: YYYYMMDD
+    define('SA_BUILD', '20261016_production_rc10'); // Format: YYYYMMDD
 }
 
 /**
