@@ -275,12 +275,13 @@ $data = [
     'total_amount' => 56000,
     'discount_amount' => 4000,
     'discount_reason' => 'Lump-sum discount',
+    'billing_mode' => 'one_time',
     'consumer_number' => 'TEST-1',
     'inst_name' => 'Test Institute',
 ];
 $institution = [];
 $copies = ['Bank Copy'];
-$items = [['fee_head_title' => 'Annual Fee', 'amount' => 60000, 'discount_amount' => 4000]];
+$items = [['fee_head_title' => 'Annual Fee', 'amount' => 60000, 'discount_amount' => 4000, 'assignment_billing_mode' => 'one_time']];
 $bank_name = 'Test Bank';
 $acc_num = '0000';
 $logo_src = '';
@@ -293,6 +294,17 @@ $discountedVoucherHtml = ob_get_clean();
 print_test_assert(str_contains($discountedVoucherHtml, 'Discount: Lump-sum discount'), 'Voucher renders the discount reason');
 print_test_assert(str_contains($discountedVoucherHtml, '4,000'), 'Voucher renders the discount amount');
 print_test_assert(str_contains($discountedVoucherHtml, '56,000'), 'Voucher retains the discounted payable total');
+
+$data['billing_mode'] = 'installments';
+$data['billing_period_key'] = 'installment:1';
+$data['installment_count'] = 4;
+$items[0]['assignment_billing_mode'] = 'installments';
+ob_start();
+require __DIR__ . '/../student_management/views/fees/print_challan_template.php';
+$installmentVoucherHtml = ob_get_clean();
+print_test_assert(!str_contains($installmentVoucherHtml, 'Discount: Lump-sum discount'), 'Installment voucher hides the concession breakdown');
+print_test_assert(!str_contains($installmentVoucherHtml, '60,000'), 'Installment voucher hides the gross amount');
+print_test_assert(str_contains($installmentVoucherHtml, '56,000'), 'Installment voucher renders only the net payable amount');
 
 // =========================================================================
 // SECTION 8: Database Functional & Security Isolation Tests

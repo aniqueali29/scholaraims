@@ -14,8 +14,19 @@ $activeSessionLabel = !empty($data['session_name']) ? $data['session_name'] : ($
 $copyCount = max(1, count($copies));
 $itemDiscount = array_sum(array_map(static fn(array $item): float => (float)($item['discount_amount'] ?? 0), $items ?? []));
 $discountAmount = max(0, (float)($data['discount_amount'] ?? $itemDiscount));
-$grossAmount = (float)($data['total_amount'] ?? 0) + $discountAmount;
 $discountReason = trim((string)($data['discount_reason'] ?? ''));
+$billingModes = array_values(array_filter(array_unique(array_merge(
+    [strtolower(trim((string)($data['billing_mode'] ?? '')))],
+    array_map(static fn(array $item): string => strtolower(trim((string)($item['assignment_billing_mode'] ?? ''))), $items ?? [])
+))));
+$billingPeriodKey = strtolower(trim((string)($data['billing_period_key'] ?? '')));
+$isInstallmentVoucher = (int)($data['installment_count'] ?? 0) > 1
+    || str_starts_with($billingPeriodKey, 'installment')
+    || (bool)array_intersect($billingModes, ['installments', 'deferred']);
+$showDiscountBreakdown = $discountAmount > 0
+    && !$isInstallmentVoucher
+    && (bool)array_intersect($billingModes, ['one_time', 'annual']);
+$grossAmount = (float)($data['total_amount'] ?? 0) + ($showDiscountBreakdown ? $discountAmount : 0);
 ?>
 <div class="<?php echo $containerClasses; ?>" style="--voucher-copy-count: <?php echo (int)$copyCount; ?>;">
     <?php foreach ($copies as $copy_name):
@@ -76,11 +87,11 @@ $discountReason = trim((string)($data['discount_reason'] ?? ''));
                                 <?php echo htmlspecialchars((string)$itm['fee_head_title'], ENT_QUOTES, 'UTF-8'); ?>
                             </td>
                             <td class="text-center-cell fee-amount-cell">
-                                <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format((float)$itm['amount']); ?>/=
+                                <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format(max(0, (float)$itm['amount'] - ($showDiscountBreakdown ? 0 : (float)($itm['discount_amount'] ?? 0)))); ?>/=
                             </td>
                         </tr>
                     <?php endforeach; ?>
-                    <?php if ($discountAmount > 0): ?>
+                    <?php if ($showDiscountBreakdown): ?>
                         <tr class="discount-row">
                             <td class="desc-cell fee-title-cell">
                                 Discount<?php echo $discountReason !== '' ? ': ' . htmlspecialchars($discountReason, ENT_QUOTES, 'UTF-8') : ''; ?>
@@ -88,7 +99,7 @@ $discountReason = trim((string)($data['discount_reason'] ?? ''));
                             <td class="text-center-cell fee-amount-cell">-<?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($discountAmount); ?>/=</td>
                         </tr>
                     <?php endif; ?>
-                    <?php for ($i = count($items) + ($discountAmount > 0 ? 1 : 0); $i < $linePadding; $i++): ?>
+                    <?php for ($i = count($items) + ($showDiscountBreakdown ? 1 : 0); $i < $linePadding; $i++): ?>
                         <tr>
                             <td class="desc-cell fee-title-cell">&nbsp;</td>
                             <td class="text-center-cell fee-amount-cell">&nbsp;</td>
@@ -103,7 +114,7 @@ $discountReason = trim((string)($data['discount_reason'] ?? ''));
                             <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($grossAmount); ?>/=
                         </td>
                     </tr>
-                    <?php if ($discountAmount > 0): ?>
+                    <?php if ($showDiscountBreakdown): ?>
                         <tr class="discount-row">
                             <td class="desc-cell fee-title-cell">
                                 Discount<?php echo $discountReason !== '' ? ': ' . htmlspecialchars($discountReason, ENT_QUOTES, 'UTF-8') : ''; ?>
@@ -111,7 +122,7 @@ $discountReason = trim((string)($data['discount_reason'] ?? ''));
                             <td class="text-center-cell fee-amount-cell">-<?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($discountAmount); ?>/=</td>
                         </tr>
                     <?php endif; ?>
-                    <?php for ($i = 1 + ($discountAmount > 0 ? 1 : 0); $i < $linePadding; $i++): ?>
+                    <?php for ($i = 1 + ($showDiscountBreakdown ? 1 : 0); $i < $linePadding; $i++): ?>
                         <tr>
                             <td class="desc-cell fee-title-cell">&nbsp;</td>
                             <td class="text-center-cell fee-amount-cell">&nbsp;</td>
