@@ -650,7 +650,7 @@ class StudentService {
             }
         }
         $sscPassingYear = trim((string)($postData['ssc_passing_year'] ?? ''));
-        if ($sscPassingYear !== '') {
+        if ($academicRecordChanged && $sscPassingYear !== '') {
             $currentYear = (int)date('Y');
             if (!preg_match('/^\d{4}$/', $sscPassingYear) || (int)$sscPassingYear < 1950 || (int)$sscPassingYear > ($currentYear + 1)) {
                 return ['status' => 'error', 'message' => 'Passing year must be a 4-digit valid year (e.g. 2024).'];
@@ -659,17 +659,17 @@ class StudentService {
 
         $sscMarksObt = trim((string)($postData['ssc_marks_obtained'] ?? ''));
         $sscMarksTot = trim((string)($postData['ssc_total_marks'] ?? ''));
-        if ($sscMarksObt !== '') {
+        if ($academicRecordChanged && $sscMarksObt !== '') {
             if (!is_numeric($sscMarksObt) || (float)$sscMarksObt < 0) {
                 return ['status' => 'error', 'message' => 'Marks obtained must be a positive number.'];
             }
         }
-        if ($sscMarksTot !== '') {
+        if ($academicRecordChanged && $sscMarksTot !== '') {
             if (!is_numeric($sscMarksTot) || (float)$sscMarksTot <= 0) {
                 return ['status' => 'error', 'message' => 'Total marks must be a positive number.'];
             }
         }
-        if ($sscMarksObt !== '' && $sscMarksTot !== '') {
+        if ($academicRecordChanged && $sscMarksObt !== '' && $sscMarksTot !== '') {
             if ((float)$sscMarksObt > (float)$sscMarksTot) {
                 return ['status' => 'error', 'message' => 'Marks obtained cannot exceed total marks.'];
             }
@@ -1176,7 +1176,7 @@ class StudentService {
         $phone = $identity['values']['phone'];
         $parent_phone = $identity['values']['parent_phone'];
 
-        $curr = $this->conn->prepare("SELECT student_image, username, roll_no, old_roll_no, session_id, class_name, section, shift, technology_id, fee_plan_id, admission_form_no, enrollment_date, admission_type, status, email FROM students WHERE id = ? AND institution_id = ?");
+        $curr = $this->conn->prepare("SELECT student_image, username, roll_no, old_roll_no, session_id, class_name, section, shift, technology_id, fee_plan_id, admission_form_no, enrollment_date, admission_type, status, email, previous_academic_record_status, ssc_exam_passed, ssc_board, ssc_roll_no, ssc_passing_year, ssc_marks_obtained, ssc_total_marks, ssc_grade, ssc_letter_grade FROM students WHERE id = ? AND institution_id = ?");
         $curr->bind_param("ii", $student_id, $this->institutionId);
         $curr->execute();
         $currData = $curr->get_result()->fetch_assoc();
@@ -1388,11 +1388,19 @@ class StudentService {
             $uploadedStudentImage = $student_image;
         }
 
+        $academicRecordChanged = $this->hasPreviousAcademicRecordChanges($postData, $currData);
         $isAdmissionFormSubmission = $this->hasAdmissionFormFieldInput($postData) || array_key_exists('previous_academic_record_status', $postData);
-        if ($isAdmissionFormSubmission) {
+        if ($isAdmissionFormSubmission && $academicRecordChanged) {
             $academicValidation = $this->validatePreviousAcademicRecordStatus($postData, "Previous academic record cannot be marked complete unless the required fields are filled. Please provide academic details or mark as pending.");
             if ($academicValidation !== null) {
                 return $academicValidation;
+            }
+        }
+        if ($canEditAdmissionForm && $isAdmissionFormSubmission) {
+            foreach ($this->requiredPreviousAcademicRecordFields() as $field) {
+                if (!array_key_exists($field, $postData)) {
+                    $postData[$field] = $currData[$field] ?? '';
+                }
             }
         }
 
@@ -1686,6 +1694,21 @@ class StudentService {
             'ssc_grade',
             'ssc_letter_grade',
         ];
+    }
+
+    private function hasPreviousAcademicRecordChanges(array $postData, array $current): bool {
+        foreach ($this->requiredPreviousAcademicRecordFields() as $field) {
+            if (array_key_exists($field, $postData)
+                && trim((string)$postData[$field]) !== trim((string)($current[$field] ?? ''))) {
+                return true;
+            }
+        }
+
+        $postedStatus = !empty($postData['skip_previous_academic'])
+            ? 'pending'
+            : strtolower(trim((string)($postData['previous_academic_record_status'] ?? '')));
+        $currentStatus = strtolower(trim((string)($current['previous_academic_record_status'] ?? ''))) ?: 'complete';
+        return $postedStatus !== '' && $postedStatus !== $currentStatus;
     }
 
     private function admissionFormProtectedFields(): array {
