@@ -12,6 +12,10 @@ $containerClasses = 'page-container' . (!empty($is_bulk) ? ' bulk-invoice-page' 
 $invoiceSuffix = !empty($is_bulk) ? ('_' . (int)($data['invoice_id'] ?? ($voucher_index ?? 0))) : '';
 $activeSessionLabel = !empty($data['session_name']) ? $data['session_name'] : ($institution['active_session'] ?? 'Active');
 $copyCount = max(1, count($copies));
+$itemDiscount = array_sum(array_map(static fn(array $item): float => (float)($item['discount_amount'] ?? 0), $items ?? []));
+$discountAmount = max(0, (float)($data['discount_amount'] ?? $itemDiscount));
+$grossAmount = (float)($data['total_amount'] ?? 0) + $discountAmount;
+$discountReason = trim((string)($data['discount_reason'] ?? ''));
 ?>
 <div class="<?php echo $containerClasses; ?>" style="--voucher-copy-count: <?php echo (int)$copyCount; ?>;">
     <?php foreach ($copies as $copy_name):
@@ -76,7 +80,15 @@ $copyCount = max(1, count($copies));
                             </td>
                         </tr>
                     <?php endforeach; ?>
-                    <?php for ($i = count($items); $i < $linePadding; $i++): ?>
+                    <?php if ($discountAmount > 0): ?>
+                        <tr class="discount-row">
+                            <td class="desc-cell fee-title-cell">
+                                Discount<?php echo $discountReason !== '' ? ': ' . htmlspecialchars($discountReason, ENT_QUOTES, 'UTF-8') : ''; ?>
+                            </td>
+                            <td class="text-center-cell fee-amount-cell">-<?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($discountAmount); ?>/=</td>
+                        </tr>
+                    <?php endif; ?>
+                    <?php for ($i = count($items) + ($discountAmount > 0 ? 1 : 0); $i < $linePadding; $i++): ?>
                         <tr>
                             <td class="desc-cell fee-title-cell">&nbsp;</td>
                             <td class="text-center-cell fee-amount-cell">&nbsp;</td>
@@ -88,10 +100,18 @@ $copyCount = max(1, count($copies));
                             <?php echo htmlspecialchars(formatDisplayPeriodText($data['title'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>
                         </td>
                         <td class="text-center-cell fee-amount-cell">
-                            <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format((float)$data['total_amount']); ?>/=
+                            <?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($grossAmount); ?>/=
                         </td>
                     </tr>
-                    <?php for ($i = 1; $i < $linePadding; $i++): ?>
+                    <?php if ($discountAmount > 0): ?>
+                        <tr class="discount-row">
+                            <td class="desc-cell fee-title-cell">
+                                Discount<?php echo $discountReason !== '' ? ': ' . htmlspecialchars($discountReason, ENT_QUOTES, 'UTF-8') : ''; ?>
+                            </td>
+                            <td class="text-center-cell fee-amount-cell">-<?php echo defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.'; ?> <?php echo number_format($discountAmount); ?>/=</td>
+                        </tr>
+                    <?php endif; ?>
+                    <?php for ($i = 1 + ($discountAmount > 0 ? 1 : 0); $i < $linePadding; $i++): ?>
                         <tr>
                             <td class="desc-cell fee-title-cell">&nbsp;</td>
                             <td class="text-center-cell fee-amount-cell">&nbsp;</td>

@@ -173,7 +173,7 @@ class FeePrintService {
                 return null;
             }
             $sql = "SELECT
-                    i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
+                    i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.discount_amount, i.discount_reason, i.paid_amount, i.status, i.due_date,
                     CASE
                         WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
                         WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
@@ -194,7 +194,7 @@ class FeePrintService {
             $stmt->bind_param("sii", $token, $sid, $this->institutionId);
         } else {
             $sql = "SELECT
-                    i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
+                    i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.discount_amount, i.discount_reason, i.paid_amount, i.status, i.due_date,
                     CASE
                         WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
                         WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
@@ -267,7 +267,7 @@ class FeePrintService {
 
         // Phase 4: Fetch itemized lines for challan layout
         $invItems = [];
-        $itmStmt = $this->conn->prepare("SELECT fee_head_title, category_type, amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ? ORDER BY sort_order ASC, id ASC");
+        $itmStmt = $this->conn->prepare("SELECT fee_head_title, category_type, amount, discount_amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ? ORDER BY sort_order ASC, id ASC");
         if ($itmStmt) {
             $invId = (int)$data['invoice_id'];
             $itmStmt->bind_param("ii", $invId, $this->institutionId);
@@ -324,7 +324,7 @@ class FeePrintService {
         }
 
         $placeholders = implode(',', array_fill(0, count($uniqueTokens), '?'));
-        $sql = "SELECT i.id as invoice_id, i.token, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
+        $sql = "SELECT i.id as invoice_id, i.token, i.session_id, i.student_id, i.title, i.total_amount, i.discount_amount, i.discount_reason, i.paid_amount, i.status, i.due_date,
                        CASE
                            WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
                            WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
@@ -380,7 +380,7 @@ class FeePrintService {
             $itmPlaceholders = implode(',', array_fill(0, count($invoiceIds), '?'));
             $itmTypes = str_repeat('i', count($invoiceIds)) . 'i';
             $itmParams = array_merge($invoiceIds, [$instId]);
-            $itmStmt = $conn->prepare("SELECT invoice_id, fee_head_title, category_type, amount FROM fee_invoice_items WHERE invoice_id IN ($itmPlaceholders) AND institution_id = ? ORDER BY sort_order ASC, id ASC");
+            $itmStmt = $conn->prepare("SELECT invoice_id, fee_head_title, category_type, amount, discount_amount FROM fee_invoice_items WHERE invoice_id IN ($itmPlaceholders) AND institution_id = ? ORDER BY sort_order ASC, id ASC");
             if ($itmStmt) {
                 $itmStmt->bind_param($itmTypes, ...$itmParams);
                 $itmStmt->execute();
