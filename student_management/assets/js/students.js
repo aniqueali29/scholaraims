@@ -603,6 +603,18 @@
         }
     }
 
+    function getEditAcademicRecordSnapshot() {
+        const values = {};
+        [
+            'ssc_exam_passed', 'ssc_board', 'ssc_roll_no', 'ssc_passing_year',
+            'ssc_marks_obtained', 'ssc_total_marks', 'ssc_grade', 'ssc_letter_grade'
+        ].forEach(function(field) {
+            values[field] = (document.getElementById('edit_' + field)?.value || '').trim();
+        });
+        values.status = document.getElementById('edit_skip_previous_academic')?.checked ? 'pending' : 'complete';
+        return JSON.stringify(values);
+    }
+
     if (!window.studentsAcademicRecordHandlersBound) {
         window.studentsAcademicRecordHandlersBound = true;
         document.addEventListener('change', function(e) {
@@ -869,6 +881,7 @@
             editSkipAcadCheck.checked = isAcadPending;
         }
         syncEditAcademicRecordState(isAcadPending);
+        editForm.dataset.academicRecordInitial = getEditAcademicRecordSnapshot();
 
         document.getElementById('edit_created_at').value = data.created_at || '';
         document.getElementById('edit_updated_at').value = data.updated_at || '';
@@ -1547,7 +1560,8 @@
                     editPercentage && editGrade
                 );
 
-                if (!hasRequiredAcademicData && !isSkippedPending) {
+                const academicRecordChanged = getEditAcademicRecordSnapshot() !== editForm.dataset.academicRecordInitial;
+                if (academicRecordChanged && !hasRequiredAcademicData && !isSkippedPending) {
                     hasValidationError = true;
                     if (typeof showToast === 'function') {
                         showToast('Fill required academic record fields or check "Mark Pending".', 'warning');

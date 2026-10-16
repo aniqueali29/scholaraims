@@ -143,7 +143,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             exit;
         } else {
-            header("Location: index.php?module=quizzes.php&" . $redirectQuery);
+            header("Location: index.php?module=quizzes.php&" . $redirectQuery, true, 303);
             exit;
         }
     } catch (Exception $e) {

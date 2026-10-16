@@ -537,6 +537,8 @@
   $(document).on('submit', '#module-content form', function (e) {
     // EXEMPT setup wizard from global handler - it has its own logic
     if (this.id === 'setupWizardForm') return;
+    // Let explicitly marked mutation forms complete their server-side redirect.
+    if (this.hasAttribute('data-native-submit')) return;
     // EXEMPT forms that handle their own AJAX submission
     if ($(this).data('ajax-self') || $(this).attr('data-ajax-self') !== undefined) return;
     // Let standalone previews and downloads submit to their named tab or window.
