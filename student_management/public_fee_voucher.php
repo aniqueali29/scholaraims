@@ -11,6 +11,8 @@ require_once __DIR__ . '/../includes/security.php';
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/database_rate_limiter.php';
 require_once __DIR__ . '/../includes/FeePrintService.php';
+require_once __DIR__ . '/../includes/AuthService.php';
+require_once __DIR__ . '/../includes/registration_context.php';
 
 header('Cache-Control: no-store, private');
 header('Pragma: no-cache');
@@ -49,4 +51,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $appBase = getAppBaseUrl();
+$voucherInstitution = resolveRegistrationInstitution($conn);
+$voucherInstitutionId = (int)($voucherInstitution['id'] ?? 0);
+$voucherLogo = AuthService::getAuthLogoPath($conn, $appBase, $voucherInstitutionId ?: null);
+$voucherBrandName = AuthService::getAuthBrandName($conn, $voucherInstitutionId ?: null);
 require __DIR__ . '/views/public_fee_voucher/layout.php';
