@@ -215,6 +215,10 @@ if (!function_exists('getStaffSortIcon')) {
                                         <i class="fas fa-ellipsis-v" style="font-size:11px;"></i>
                                     </button>
                                     <ul class="dropdown-menu dropdown-menu-end border-0 shadow-lg p-2 staff-dropdown">
+                                        <?php if (($currentStaffActorRole ?? '') === 'super_admin' && (int)$staff['id'] !== (int)($_SESSION['user_id'] ?? 0)): ?>
+                                            <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="impersonate" data-id="<?= (int)$staff['id'] ?>"><i class="ti ti-user-secret text-primary fs-5"></i>Login as User</button></li>
+                                            <li><hr class="dropdown-divider opacity-50"></li>
+                                        <?php endif; ?>
                                         <?php if ($targetRole !== 'admin'): ?>
                                             <li><button type="button" class="dropdown-item py-2 rounded-3 d-flex align-items-center gap-2" data-staff-action="load-profile" data-id="<?= (int)$staff['id'] ?>" data-profile-token="<?= htmlspecialchars(StaffService::getStaffProfileToken((int)$staff['id'], $staffTableInstitutionId), ENT_QUOTES, 'UTF-8') ?>"><i class="ti ti-user-circle text-primary fs-5"></i>View HR Dossier</button></li>
                                         <?php endif; ?>

@@ -1,0 +1,29 @@
+.sa-impersonation-banner {
+  position: sticky;
+  top: 0;
+  z-index: 1065;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 46px;
+  padding: 8px 16px;
+  background: #fff4cc;
+  border-bottom: 1px solid #f2cf5b;
+  color: #513d00;
+  font-size: 14px;
+}
+
+.sa-impersonation-banner form { margin: 0; }
+.sa-impersonation-banner button {
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 14px;
+  background: #172554;
+  color: #fff;
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .sa-impersonation-banner { flex-direction: column; gap: 6px; text-align: center; }
+}

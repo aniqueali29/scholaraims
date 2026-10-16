@@ -34,6 +34,24 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff', 'student'],
             'filter_visible' => true,
         ],
+        'USER_IMPERSONATION_STARTED' => [
+            'module' => 'security',
+            'label' => 'Login as User Started',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'target_type' => 'user',
+            'actor_categories' => ['admin'],
+            'filter_visible' => true,
+        ],
+        'USER_IMPERSONATION_ENDED' => [
+            'module' => 'security',
+            'label' => 'Login as User Ended',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'target_type' => 'user',
+            'actor_categories' => ['admin'],
+            'filter_visible' => true,
+        ],
         'USER_PASSWORD_RESET' => [
             'module' => 'security',
             'label' => 'Password Reset',
@@ -1527,7 +1545,7 @@ final class AuditActionRegistry {
             'severity' => 'info',
             'retention_class' => 'student_activity',
             'target_type' => 'homework_submission',
-            'actor_categories' => ['student'],
+            'actor_categories' => ['student', 'admin'],
             'filter_visible' => true,
         ],
         'HOMEWORK_SUBMISSION_GRADED' => [
@@ -1581,7 +1599,7 @@ final class AuditActionRegistry {
             'severity' => 'info',
             'retention_class' => 'student_activity',
             'target_type' => 'quiz_attempt',
-            'actor_categories' => ['student'],
+            'actor_categories' => ['student', 'admin'],
             'filter_visible' => true,
         ],
         'QUIZ_ATTEMPT_SUBMITTED' => [
@@ -1590,7 +1608,7 @@ final class AuditActionRegistry {
             'severity' => 'info',
             'retention_class' => 'student_activity',
             'target_type' => 'quiz_attempt',
-            'actor_categories' => ['student'],
+            'actor_categories' => ['student', 'admin'],
             'filter_visible' => true,
         ],
         'QUIZ_ATTEMPTS_RESET' => [
