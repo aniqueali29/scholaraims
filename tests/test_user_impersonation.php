@@ -5,6 +5,7 @@ $service = file_get_contents($root . '/includes/UserImpersonationService.php');
 $controller = file_get_contents($root . '/student_management/impersonation.php');
 $audit = file_get_contents($root . '/includes/AuditEventService.php');
 $registry = file_get_contents($root . '/includes/AuditActionRegistry.php');
+$bannerCss = file_get_contents($root . '/student_management/assets/css/impersonation.css');
 
 $checks = [
     'Only super_admin can start impersonation' => str_contains($service, '$actorRole !== \'super_admin\''),
@@ -17,6 +18,7 @@ $checks = [
     'State changes require POST and CSRF' => str_contains($controller, "\$_SERVER['REQUEST_METHOD'] !== 'POST'") && str_contains($controller, '!verifyCSRFToken()'),
     'Audit events retain the original actor during impersonation' => str_contains($audit, "\$event['actor_user_id'] = (int)(\$impersonation['actor_user_id']"),
     'Start and end actions are registered' => str_contains($registry, "'USER_IMPERSONATION_STARTED'") && str_contains($registry, "'USER_IMPERSONATION_ENDED'"),
+    'Impersonation banner remains fixed while scrolling' => str_contains($bannerCss, '.body-wrapper > .sa-impersonation-banner') && substr_count($bannerCss, 'position: fixed') >= 2,
 ];
 
 $failed = [];

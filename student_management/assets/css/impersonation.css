@@ -1,6 +1,4 @@
 .sa-impersonation-banner {
-  position: sticky;
-  top: 0;
   z-index: 1065;
   display: flex;
   align-items: center;
@@ -14,6 +12,38 @@
   font-size: 14px;
 }
 
+/* Admin shell: keep the status bar above the fixed navbar. */
+.sa-is-impersonating .body-wrapper > .sa-impersonation-banner {
+  position: fixed;
+  top: 0;
+  left: 255px;
+  right: 0;
+}
+
+.sa-is-impersonating #main-wrapper[data-header-position="fixed"] .app-header {
+  top: 46px !important;
+}
+
+.sa-is-impersonating .app-shell-content {
+  padding-top: 131px;
+}
+
+/* Student portal: keep the status bar directly below its fixed navbar. */
+.sa-is-impersonating .main-panel > .sa-impersonation-banner {
+  position: fixed;
+  top: 60px;
+  left: 220px;
+  right: 0;
+}
+
+.sa-is-impersonating .main-panel > .content-wrapper {
+  margin-top: 46px;
+}
+
+.sidebar-icon-only.sa-is-impersonating .main-panel > .sa-impersonation-banner {
+  left: 70px;
+}
+
 .sa-impersonation-banner form { margin: 0; }
 .sa-impersonation-banner button {
   border: 0;
@@ -25,5 +55,21 @@
 }
 
 @media (max-width: 700px) {
-  .sa-impersonation-banner { flex-direction: column; gap: 6px; text-align: center; }
+  .sa-impersonation-banner {
+    flex-direction: column;
+    gap: 6px;
+    min-height: 84px;
+    text-align: center;
+  }
+  .sa-is-impersonating #main-wrapper[data-header-position="fixed"] .app-header { top: 84px !important; }
+  .sa-is-impersonating .app-shell-content { padding-top: 152px; }
+  .sa-is-impersonating .main-panel > .content-wrapper { margin-top: 84px; }
+}
+
+@media (max-width: 1199px) {
+  .sa-is-impersonating .body-wrapper > .sa-impersonation-banner { left: 0; }
+}
+
+@media (max-width: 991px) {
+  .sa-is-impersonating .main-panel > .sa-impersonation-banner { left: 0; }
 }
