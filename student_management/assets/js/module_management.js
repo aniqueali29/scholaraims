@@ -23,10 +23,17 @@
                 }
             });
         }
+        const row = this.closest('.module-config-row, .module-card');
+        row?.classList.toggle('is-active', isChecked);
+        row?.classList.toggle('is-inactive', !isChecked);
+        row?.querySelector('.status-dot')?.classList.toggle('status-dot-active', isChecked);
+        row?.querySelector('.status-dot')?.classList.toggle('status-dot-inactive', !isChecked);
+        const status = row?.querySelector('.status-text');
+        if (status) status.textContent = isChecked ? 'Active' : 'Disabled';
         updateDependencyUI();
     });
 
-    function saveModuleSettings(event) {
+    function saveAllSettings(event) {
         const enabled = [];
         $('.module-toggle:checked').each(function () {
             enabled.push($(this).data('module'));
@@ -35,17 +42,22 @@
                 String(subs).split(',').forEach(s => enabled.push(s.trim()));
             }
         });
+        const portalEnabled = [];
+        $('.portal-module-toggle:checked').each(function () {
+            portalEnabled.push($(this).data('portal-module'));
+        });
 
         const csrfEl = document.getElementById('csrf_token_val');
         const csrfToken = csrfEl ? csrfEl.value : '';
 
         const formData = new FormData();
-        formData.append('action', 'update_modules');
-        formData.append('modules', enabled.join(','));
+        formData.append('action', 'update_all_modules');
+        formData.append('institution_modules', enabled.join(','));
+        formData.append('student_portal_modules', portalEnabled.join(','));
         formData.append('csrf_token', csrfToken);
 
         let btn = null;
-        let orig = 'Save Changes';
+        let orig = 'Save Module Configuration';
         if (event && event.target) {
             btn = event.target.closest('button');
             if (btn) {
@@ -84,40 +96,6 @@
                     btn.innerHTML = orig;
                 }
                 if (typeof showToast === 'function') showToast('Server Error: ' + err.message, 'danger');
-            });
-    }
-
-    function saveStudentPortalSettings(event) {
-        const enabled = [];
-        $('.portal-module-toggle:checked').each(function () {
-            enabled.push($(this).data('portal-module'));
-        });
-
-        const button = event.target.closest('button');
-        const original = button ? button.innerHTML : '';
-        if (button) {
-            button.disabled = true;
-            button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Saving...';
-        }
-
-        const formData = new FormData();
-        formData.append('action', 'update_student_portal_modules');
-        formData.append('modules', enabled.join(','));
-        formData.append('csrf_token', document.getElementById('csrf_token_val')?.value || '');
-
-        fetch('settings/save_modules.php', { method: 'POST', body: formData })
-            .then(response => response.json())
-            .then(data => {
-                if (!data.success) throw new Error(data.message || 'Could not save student portal access.');
-                if (typeof showToast === 'function') showToast(data.message, 'success');
-                setTimeout(() => typeof loadModule === 'function' ? loadModule('settings/module_management.php') : window.location.reload(), 500);
-            })
-            .catch(error => {
-                if (typeof showToast === 'function') showToast(error.message, 'danger');
-                if (button) {
-                    button.disabled = false;
-                    button.innerHTML = original;
-                }
             });
     }
 
@@ -257,12 +235,9 @@
     // Action button clicks
     $(document).on('click.moduleManagement', '[data-module-action]', function (e) {
         const action = $(this).data('module-action');
-        if (action === 'save-settings') {
+        if (action === 'save-all-settings') {
             e.preventDefault();
-            saveModuleSettings(e);
-        } else if (action === 'save-portal-settings') {
-            e.preventDefault();
-            saveStudentPortalSettings(e);
+            saveAllSettings(e);
         } else if (action === 'remove-addon') {
             e.preventDefault();
             removeAddon($(this).data('addon') || '', this);
@@ -276,7 +251,7 @@
     });
 
     // Card click toggle (when not clicking directly on input, button, or link)
-    $(document).on('click.moduleManagement', '.module-card', function (e) {
+    $(document).on('click.moduleManagement', '.module-card, .module-config-row', function (e) {
         if (!$(e.target).closest('input, button, a, [data-module-action]').length) {
             const toggle = this.querySelector('.module-toggle');
             if (toggle && !toggle.disabled) {
@@ -287,7 +262,7 @@
     });
 
     $(document).on('change.moduleManagement', '.portal-module-toggle', function () {
-        const card = this.closest('.portal-module-card');
+        const card = this.closest('.portal-module-row');
         if (!card) return;
         card.classList.toggle('is-active', this.checked);
         card.classList.toggle('is-inactive', !this.checked);
@@ -298,7 +273,7 @@
         if (status) status.textContent = this.checked ? 'Enabled' : 'Disabled';
     });
 
-    $(document).on('click.moduleManagement', '.portal-module-card', function (e) {
+    $(document).on('click.moduleManagement', '.portal-module-row', function (e) {
         if ($(e.target).closest('input, button, a').length) return;
         const toggle = this.querySelector('.portal-module-toggle');
         if (toggle) {
@@ -309,5 +284,22 @@
 
     $(document).on('change.moduleManagement', '[data-module-change="addon-upload"]', function (e) {
         handlePluginUpload(this);
+    });
+
+    $(document).on('click.moduleManagement', '[data-module-details]', function () {
+        const title = document.getElementById('moduleDetailsTitle');
+        const description = document.getElementById('moduleDetailsDescription');
+        const list = document.getElementById('moduleDetailsItems');
+        if (!title || !description || !list) return;
+
+        title.textContent = this.dataset.moduleName || 'Module';
+        description.textContent = this.dataset.moduleDescription || '';
+        let items = [];
+        try { items = JSON.parse(this.dataset.moduleItems || '[]'); } catch (error) { items = []; }
+        list.replaceChildren(...items.map(item => {
+            const row = document.createElement('li');
+            row.textContent = String(item);
+            return row;
+        }));
     });
 })();

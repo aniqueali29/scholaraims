@@ -29,7 +29,17 @@ $institution = requireInstitutionApproval($conn, '../institution_register.php');
 $institution_id = (int)$institution['id'];
 $action = $_POST['action'] ?? '';
 
-if ($action === 'update_modules') {
+if ($action === 'update_all_modules') {
+    $moduleService = new ModuleService($conn);
+    $userEmail = $_SESSION['email'] ?? 'System';
+    echo json_encode($moduleService->updateAllModules(
+        $institution_id,
+        trim($_POST['institution_modules'] ?? ''),
+        trim($_POST['student_portal_modules'] ?? ''),
+        $userEmail
+    ));
+    exit;
+} elseif ($action === 'update_modules') {
     $modules_str = trim($_POST['modules'] ?? '');
     $moduleService = new ModuleService($conn);
     $userEmail = $_SESSION['email'] ?? 'System';
