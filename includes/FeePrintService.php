@@ -174,6 +174,7 @@ class FeePrintService {
             }
             $sql = "SELECT
                     i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.discount_amount, i.discount_reason, i.paid_amount, i.status, i.due_date,
+                    i.billing_period_key, i.installment_no, i.installment_count, sfpa.billing_mode,
                     CASE
                         WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
                         WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
@@ -185,6 +186,7 @@ class FeePrintService {
                     inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions,
                     inst.challan_copy_labels, inst.challan_line_padding, inst.challan_serial_pattern, inst.challan_sequence_scope
                 FROM fee_invoices i
+                LEFT JOIN student_fee_plan_assignments sfpa ON sfpa.id = i.fee_assignment_id AND sfpa.institution_id = i.institution_id
                 LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
                 WHERE i.token = ? AND i.student_id = ? AND i.institution_id = ?
@@ -195,6 +197,7 @@ class FeePrintService {
         } else {
             $sql = "SELECT
                     i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.discount_amount, i.discount_reason, i.paid_amount, i.status, i.due_date,
+                    i.billing_period_key, i.installment_no, i.installment_count, sfpa.billing_mode,
                     CASE
                         WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
                         WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
@@ -206,6 +209,7 @@ class FeePrintService {
                     inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions,
                     inst.challan_copy_labels, inst.challan_line_padding, inst.challan_serial_pattern, inst.challan_sequence_scope
                 FROM fee_invoices i
+                LEFT JOIN student_fee_plan_assignments sfpa ON sfpa.id = i.fee_assignment_id AND sfpa.institution_id = i.institution_id
                 LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
                 WHERE i.token = ? AND i.institution_id = ?
@@ -267,7 +271,10 @@ class FeePrintService {
 
         // Phase 4: Fetch itemized lines for challan layout
         $invItems = [];
-        $itmStmt = $this->conn->prepare("SELECT fee_head_title, category_type, amount, discount_amount FROM fee_invoice_items WHERE invoice_id = ? AND institution_id = ? ORDER BY sort_order ASC, id ASC");
+        $itmStmt = $this->conn->prepare("SELECT item.fee_head_title, item.category_type, item.amount, item.discount_amount, sfpa.billing_mode AS assignment_billing_mode
+            FROM fee_invoice_items item
+            LEFT JOIN student_fee_plan_assignments sfpa ON sfpa.id = item.fee_assignment_id AND sfpa.institution_id = item.institution_id
+            WHERE item.invoice_id = ? AND item.institution_id = ? ORDER BY item.sort_order ASC, item.id ASC");
         if ($itmStmt) {
             $invId = (int)$data['invoice_id'];
             $itmStmt->bind_param("ii", $invId, $this->institutionId);
@@ -325,6 +332,7 @@ class FeePrintService {
 
         $placeholders = implode(',', array_fill(0, count($uniqueTokens), '?'));
         $sql = "SELECT i.id as invoice_id, i.token, i.session_id, i.student_id, i.title, i.total_amount, i.discount_amount, i.discount_reason, i.paid_amount, i.status, i.due_date,
+                       i.billing_period_key, i.installment_no, i.installment_count, sfpa.billing_mode,
                        CASE
                            WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
                            WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
@@ -335,6 +343,7 @@ class FeePrintService {
                        inst.account_title, inst.account_number, inst.challan_instructions,
                        inst.challan_copy_labels, inst.challan_serial_pattern
                 FROM fee_invoices i
+                LEFT JOIN student_fee_plan_assignments sfpa ON sfpa.id = i.fee_assignment_id AND sfpa.institution_id = i.institution_id
                 LEFT JOIN students s ON i.student_id = s.id AND s.institution_id = i.institution_id
                 LEFT JOIN institutions inst ON i.institution_id = inst.id
                 WHERE i.token IN ($placeholders) AND i.institution_id = ?
@@ -380,7 +389,10 @@ class FeePrintService {
             $itmPlaceholders = implode(',', array_fill(0, count($invoiceIds), '?'));
             $itmTypes = str_repeat('i', count($invoiceIds)) . 'i';
             $itmParams = array_merge($invoiceIds, [$instId]);
-            $itmStmt = $conn->prepare("SELECT invoice_id, fee_head_title, category_type, amount, discount_amount FROM fee_invoice_items WHERE invoice_id IN ($itmPlaceholders) AND institution_id = ? ORDER BY sort_order ASC, id ASC");
+            $itmStmt = $conn->prepare("SELECT item.invoice_id, item.fee_head_title, item.category_type, item.amount, item.discount_amount, sfpa.billing_mode AS assignment_billing_mode
+                FROM fee_invoice_items item
+                LEFT JOIN student_fee_plan_assignments sfpa ON sfpa.id = item.fee_assignment_id AND sfpa.institution_id = item.institution_id
+                WHERE item.invoice_id IN ($itmPlaceholders) AND item.institution_id = ? ORDER BY item.sort_order ASC, item.id ASC");
             if ($itmStmt) {
                 $itmStmt->bind_param($itmTypes, ...$itmParams);
                 $itmStmt->execute();
