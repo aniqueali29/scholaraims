@@ -342,13 +342,38 @@ class DashboardService {
         $response['pulse'] = self::getActivityPulse($conn, $institution_id, $active_sess, 5);
 
         // 3. Active Student Population
-        $st_stmt = $conn->prepare("SELECT COUNT(*) as total FROM students WHERE institution_id = ? AND (? = -1 OR session_id = ?)");
+        $st_stmt = $conn->prepare("SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN COALESCE(s.enrollment_date, DATE(s.created_at)) >= DATE_FORMAT(CURRENT_DATE(), '%Y-%m-01')
+                              AND COALESCE(s.enrollment_date, DATE(s.created_at)) < DATE_ADD(LAST_DAY(CURRENT_DATE()), INTERVAL 1 DAY)
+                         THEN 1 ELSE 0 END) AS new_this_month,
+                SUM(CASE WHEN COALESCE(ac.academic_year_no, class_year.academic_year_no) = 1 THEN 1 ELSE 0 END) AS first_year,
+                SUM(CASE WHEN COALESCE(ac.academic_year_no, class_year.academic_year_no) = 2 THEN 1 ELSE 0 END) AS second_year,
+                SUM(CASE WHEN COALESCE(ac.academic_year_no, class_year.academic_year_no) = 3 THEN 1 ELSE 0 END) AS third_year
+            FROM students s
+            LEFT JOIN academic_classes ac
+              ON ac.id = s.academic_class_id AND ac.institution_id = s.institution_id
+            LEFT JOIN (
+                SELECT institution_id, class_name, MAX(academic_year_no) AS academic_year_no
+                FROM academic_classes
+                WHERE is_active = 1
+                GROUP BY institution_id, class_name
+            ) class_year
+              ON class_year.institution_id = s.institution_id AND class_year.class_name = s.class_name
+            WHERE s.institution_id = ? AND (? = -1 OR s.session_id = ?)");
         if ($st_stmt) {
             $st_stmt->bind_param("iii", $institution_id, $active_sess, $active_sess);
             $st_stmt->execute();
-            $total_students = intval($st_stmt->get_result()->fetch_assoc()['total'] ?? 0);
+            $student_row = $st_stmt->get_result()->fetch_assoc();
+            $total_students = intval($student_row['total'] ?? 0);
             $response['total_students'] = $total_students;
-            $response['students']       = ['total' => $total_students];
+            $response['students'] = [
+                'total' => $total_students,
+                'new_this_month' => (int)($student_row['new_this_month'] ?? 0),
+                'first_year' => (int)($student_row['first_year'] ?? 0),
+                'second_year' => (int)($student_row['second_year'] ?? 0),
+                'third_year' => (int)($student_row['third_year'] ?? 0),
+            ];
             $st_stmt->close();
         }
 
@@ -440,17 +465,37 @@ class DashboardService {
         // 1. Total Active Students & New Admissions This Month
         $total_students = 0;
         $new_admissions = 0;
+        $student_year_counts = ['first_year' => 0, 'second_year' => 0, 'third_year' => 0];
         $st_stmt = $conn->prepare("SELECT
-            COUNT(*) as total,
-            SUM(CASE WHEN MONTH(COALESCE(enrollment_date, created_at)) = MONTH(CURRENT_DATE()) AND YEAR(COALESCE(enrollment_date, created_at)) = YEAR(CURRENT_DATE()) THEN 1 ELSE 0 END) as new_this_month
-            FROM students
-            WHERE institution_id = ? AND (? = -1 OR session_id = ?)");
+            COUNT(*) AS total,
+            SUM(CASE WHEN COALESCE(s.enrollment_date, DATE(s.created_at)) >= DATE_FORMAT(CURRENT_DATE(), '%Y-%m-01')
+                          AND COALESCE(s.enrollment_date, DATE(s.created_at)) < DATE_ADD(LAST_DAY(CURRENT_DATE()), INTERVAL 1 DAY)
+                     THEN 1 ELSE 0 END) AS new_this_month,
+            SUM(CASE WHEN COALESCE(ac.academic_year_no, class_year.academic_year_no) = 1 THEN 1 ELSE 0 END) AS first_year,
+            SUM(CASE WHEN COALESCE(ac.academic_year_no, class_year.academic_year_no) = 2 THEN 1 ELSE 0 END) AS second_year,
+            SUM(CASE WHEN COALESCE(ac.academic_year_no, class_year.academic_year_no) = 3 THEN 1 ELSE 0 END) AS third_year
+            FROM students s
+            LEFT JOIN academic_classes ac
+              ON ac.id = s.academic_class_id AND ac.institution_id = s.institution_id
+            LEFT JOIN (
+                SELECT institution_id, class_name, MAX(academic_year_no) AS academic_year_no
+                FROM academic_classes
+                WHERE is_active = 1
+                GROUP BY institution_id, class_name
+            ) class_year
+              ON class_year.institution_id = s.institution_id AND class_year.class_name = s.class_name
+            WHERE s.institution_id = ? AND (? = -1 OR s.session_id = ?)");
         if ($st_stmt) {
             $st_stmt->bind_param("iii", $institution_id, $active_sess, $active_sess);
             $st_stmt->execute();
             $st_res = $st_stmt->get_result()->fetch_assoc();
             $total_students = (int)($st_res['total'] ?? 0);
             $new_admissions = (int)($st_res['new_this_month'] ?? 0);
+            $student_year_counts = [
+                'first_year' => (int)($st_res['first_year'] ?? 0),
+                'second_year' => (int)($st_res['second_year'] ?? 0),
+                'third_year' => (int)($st_res['third_year'] ?? 0),
+            ];
             $st_stmt->close();
         }
 
@@ -682,6 +727,7 @@ class DashboardService {
         return [
             'total_students'       => $total_students,
             'new_admissions'       => $new_admissions,
+            'student_year_counts'  => $student_year_counts,
             'att_stats'            => $att_stats,
             'quiz_stats'           => $quiz_stats,
             'hw_stats'             => $hw_stats,

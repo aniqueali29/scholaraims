@@ -183,6 +183,10 @@
                 const rate = res.attendance.presence_rate || 0;
 
                 $('#count_total_students').text(totalStudentsCount.toLocaleString());
+                $('#count_students_new_month').text(Number(res.students?.new_this_month ?? 0).toLocaleString());
+                $('#count_students_first_year').text(Number(res.students?.first_year ?? 0).toLocaleString());
+                $('#count_students_second_year').text(Number(res.students?.second_year ?? 0).toLocaleString());
+                $('#count_students_third_year').text(Number(res.students?.third_year ?? 0).toLocaleString());
                 $('#count_attendance_present').text(pres.toLocaleString());
                 $('#count_total_students_attendance').text(totalStudentsCount.toLocaleString());
                 $('#count_absent').text(abs.toLocaleString());

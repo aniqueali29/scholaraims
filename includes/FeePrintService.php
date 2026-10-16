@@ -174,7 +174,12 @@ class FeePrintService {
             }
             $sql = "SELECT
                     i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
-                    i.created_at as issue_date, i.consumer_number, i.challan_sequence_no, i.late_fee_applied,
+                    CASE
+                        WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
+                        WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
+                        ELSE NULL
+                    END as issue_date,
+                    i.consumer_number, i.challan_sequence_no, i.late_fee_applied,
                     s.name as student_name, s.father_name, s.roll_no, s.class_name,
                     inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url,
                     inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions,
@@ -190,7 +195,12 @@ class FeePrintService {
         } else {
             $sql = "SELECT
                     i.id as invoice_id, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
-                    i.created_at as issue_date, i.consumer_number, i.challan_sequence_no, i.late_fee_applied,
+                    CASE
+                        WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
+                        WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
+                        ELSE NULL
+                    END as issue_date,
+                    i.consumer_number, i.challan_sequence_no, i.late_fee_applied,
                     s.name as student_name, s.father_name, s.roll_no, s.class_name,
                     inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url,
                     inst.bank_name, inst.account_title, inst.account_number, inst.challan_instructions,
@@ -314,7 +324,12 @@ class FeePrintService {
         }
 
         $placeholders = implode(',', array_fill(0, count($uniqueTokens), '?'));
-        $sql = "SELECT i.id as invoice_id, i.token, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date, i.created_at as issue_date,
+        $sql = "SELECT i.id as invoice_id, i.token, i.session_id, i.student_id, i.title, i.total_amount, i.paid_amount, i.status, i.due_date,
+                       CASE
+                           WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
+                           WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
+                           ELSE NULL
+                       END as issue_date,
                        i.consumer_number, i.challan_sequence_no, i.late_fee_applied, s.name as student_name, s.father_name, s.roll_no, s.class_name,
                        inst.institution_name as inst_name, inst.logo_path, inst.voucher_logo_url, inst.bank_name,
                        inst.account_title, inst.account_number, inst.challan_instructions,
@@ -453,7 +468,12 @@ class FeePrintService {
         $statements = [];
         $invoiceStmt = $conn->prepare("SELECT i.id AS invoice_id, i.student_id, i.session_id, i.title, i.due_date,
                    i.total_amount, i.paid_amount, i.consumer_number, i.billing_run_key,
-                   i.created_at AS issue_date, s.name AS student_name, s.roll_no, s.class_name,
+                    CASE
+                        WHEN i.issued_at IS NOT NULL AND (i.due_date IS NULL OR DATE(i.issued_at) <= i.due_date) THEN i.issued_at
+                        WHEN i.issued_at IS NULL AND (i.due_date IS NULL OR DATE(i.created_at) <= i.due_date) THEN i.created_at
+                        ELSE NULL
+                    END AS issue_date,
+                    s.name AS student_name, s.roll_no, s.class_name,
                    ses.session_name
             FROM fee_invoices i
             JOIN students s ON s.id = i.student_id AND s.institution_id = i.institution_id
@@ -597,7 +617,13 @@ class FeePrintService {
         $institutionId = (int)$student['institution_id'];
         $invoiceStmt = $conn->prepare("
             SELECT fi.id, fi.consumer_number, fi.title, fi.total_amount, fi.paid_amount,
-                   fi.status, fi.due_date, fi.issued_at, fi.created_at, fi.token
+                   fi.status, fi.due_date,
+                   CASE
+                       WHEN fi.issued_at IS NOT NULL AND (fi.due_date IS NULL OR DATE(fi.issued_at) <= fi.due_date) THEN fi.issued_at
+                       WHEN fi.issued_at IS NULL AND (fi.due_date IS NULL OR DATE(fi.created_at) <= fi.due_date) THEN fi.created_at
+                       ELSE NULL
+                   END AS issue_date,
+                   fi.token
             FROM fee_invoices fi
             JOIN institutions inst ON inst.id = fi.institution_id
             WHERE fi.institution_id = ?
@@ -631,7 +657,7 @@ class FeePrintService {
                 'balance_amount' => round(max(0, $total - $paid), 2),
                 'status' => $status !== '' ? $status : 'unpaid',
                 'due_date' => $invoice['due_date'] ?? null,
-                'issue_date' => $invoice['issued_at'] ?? $invoice['created_at'] ?? null,
+                'issue_date' => $invoice['issue_date'] ?? null,
                 'token' => $canOpen ? $token : null,
                 'can_open' => $canOpen,
             ];

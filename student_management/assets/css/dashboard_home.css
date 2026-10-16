@@ -507,6 +507,15 @@
 .stat-badge.info { color: var(--info); }
 .stat-badge.muted { color: var(--text-muted); }
 
+.student-total-card .student-monthly-enrollment {
+    justify-content: center;
+    margin: auto 0 .65rem;
+}
+
+.student-total-card .stat-footer {
+    margin-top: 0;
+}
+
 .stat-icon {
     width: 52px;
     height: 52px;
