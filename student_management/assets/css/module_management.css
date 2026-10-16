@@ -423,3 +423,288 @@
         padding: 2.5px 7px;
     }
 }
+
+/* ── 10. Compact Table Configuration ── */
+.module-config-section {
+    margin-top: 24px;
+}
+
+.module-section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 12px;
+}
+
+.module-section-heading h5 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 3px;
+    color: #0f172a;
+    font-size: 1rem;
+    font-weight: 750;
+}
+
+.module-section-heading p {
+    margin: 0;
+    color: #64748b;
+    font-size: 0.78rem;
+}
+
+.module-section-count {
+    flex: 0 0 auto;
+    padding: 4px 9px;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    background: #fff;
+    color: #475569;
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+.module-table-shell {
+    overflow: hidden;
+    border: 1px solid #dfe6ef;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.module-config-table {
+    min-width: 760px;
+    color: #334155;
+}
+
+.module-config-table thead th {
+    padding: 10px 16px;
+    border-bottom: 1px solid #dfe6ef;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.module-config-table tbody td {
+    padding: 11px 16px;
+    border-color: #edf1f5;
+    vertical-align: middle;
+}
+
+.module-config-row,
+.portal-module-row {
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.module-config-row:hover,
+.portal-module-row:hover {
+    background: #f8fbff;
+}
+
+.module-config-row.is-inactive,
+.portal-module-row.is-inactive {
+    background: #fbfcfe;
+}
+
+.module-config-row.is-inactive .module-name-copy,
+.portal-module-row.is-inactive .module-name-copy {
+    opacity: 0.65;
+}
+
+.module-name-cell {
+    display: flex;
+    align-items: center;
+    min-width: 280px;
+}
+
+.module-config-table .module-icon-box {
+    width: 36px;
+    height: 36px;
+    margin-right: 11px !important;
+    border-radius: 9px;
+    font-size: 1.05rem;
+}
+
+.module-name-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.module-name-copy strong {
+    color: #0f172a;
+    font-size: 0.84rem;
+    font-weight: 700;
+}
+
+.module-name-copy small {
+    display: block;
+    max-width: 520px;
+    margin-top: 2px;
+    color: #718096;
+    font-size: 0.7rem;
+    line-height: 1.35;
+}
+
+.module-switch-wrap {
+    display: inline-flex;
+    min-height: 20px;
+    margin: 0;
+    padding: 0;
+}
+
+.module-switch-wrap .form-check-input {
+    margin: 0;
+}
+
+.module-details-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #2563eb;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.module-details-btn:hover,
+.module-details-btn:focus-visible {
+    background: #eff6ff;
+    outline: none;
+}
+
+.student-portal-access-section {
+    margin-top: 34px;
+}
+
+.portal-module-table-shell {
+    max-width: 1120px;
+    margin-inline: auto;
+}
+
+.portal-module-table {
+    min-width: 680px;
+}
+
+.portal-availability {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.7rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.portal-availability.is-available { color: #15803d; }
+.portal-availability.is-unavailable { color: #b45309; }
+
+.module-save-actions {
+    display: flex;
+    justify-content: flex-end;
+    max-width: 1120px;
+    margin: 18px auto 0;
+}
+
+.module-save-actions .btn-save-settings {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.module-details-modal {
+    overflow: hidden;
+    border: 0;
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.16);
+}
+
+.module-details-modal .modal-header {
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid #edf1f5;
+}
+
+.module-modal-kicker {
+    display: block;
+    margin-bottom: 3px;
+    color: #2563eb;
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.module-details-modal .modal-title {
+    color: #0f172a;
+    font-size: 1.05rem;
+    font-weight: 750;
+}
+
+.module-details-modal .modal-body {
+    padding: 18px 20px 22px;
+}
+
+.module-modal-description {
+    margin-bottom: 18px;
+    color: #64748b;
+    font-size: 0.82rem;
+    line-height: 1.55;
+}
+
+.module-details-modal h6 {
+    margin-bottom: 10px;
+    color: #334155;
+    font-size: 0.75rem;
+    font-weight: 750;
+}
+
+.module-modal-items {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.module-modal-items li {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 10px;
+    border: 1px solid #e7edf4;
+    border-radius: 9px;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 0.75rem;
+}
+
+.module-modal-items li::before {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: #2563eb;
+    content: '';
+}
+
+@media (max-width: 767px) {
+    .module-section-heading {
+        align-items: flex-start;
+    }
+
+    .module-name-copy small {
+        max-width: 320px;
+    }
+
+    .module-modal-items {
+        grid-template-columns: 1fr;
+    }
+}

@@ -43,6 +43,11 @@ if (!$isAjax && !isset($_SERVER['HTTP_X_REQUESTED_WITH']) && !defined('APP_SHELL
     <?php require_once(__DIR__ . '/../views/settings/modules/header.php'); ?>
     <?php require_once(__DIR__ . '/../views/settings/modules/catalog_grid.php'); ?>
     <?php require_once(__DIR__ . '/../views/settings/modules/student_portal_access.php'); ?>
+    <div class="module-save-actions">
+        <button type="button" class="btn btn-primary rounded-pill btn-save-settings" data-module-action="save-all-settings">
+            <i class="ti ti-device-floppy"></i> Save Module Configuration
+        </button>
+    </div>
     <?php require_once(__DIR__ . '/../views/settings/modules/premium_addons.php'); ?>
 </div>
 

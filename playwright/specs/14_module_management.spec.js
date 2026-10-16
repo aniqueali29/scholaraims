@@ -26,12 +26,15 @@ test.describe('Module Management', () => {
 
     await expect(page.locator('#mod_core_setup')).toHaveAttribute('data-subs', /timetable/);
     await expect(page.locator('#mod_announcements')).toHaveAttribute('data-subs', /communication_logs,email_center,sms_monitoring/);
-    await expect(page.locator('[data-module-action="save-settings"]')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Student Portal Module Access' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Institution Modules' })).toBeVisible();
+    await expect(page.locator('.module-config-row')).toHaveCount(13);
+    await expect(page.locator('[data-module-details]')).toHaveCount(13);
+    await expect(page.getByRole('heading', { name: 'Student Portal Modules' })).toBeVisible();
     await expect(page.locator('.portal-module-toggle')).toHaveCount(13);
     await expect(page.locator('#portal_mod_overview')).toBeVisible();
     await expect(page.locator('#portal_mod_profile')).toBeVisible();
-    await expect(page.locator('[data-module-action="save-portal-settings"]')).toBeVisible();
+    await expect(page.locator('[data-module-action="save-all-settings"]')).toHaveCount(1);
+    await expect(page.locator('[data-module-action="save-settings"], [data-module-action="save-portal-settings"]')).toHaveCount(0);
     const pageText = await page.locator('body').innerText();
     expect(pageText).not.toMatch(/(?:Warning|Notice|Fatal error):\s+.*\.php/i);
   });

@@ -20,7 +20,7 @@ class ModuleService {
     }
 
     /**
-     * Get the canonical 12 core modules catalog with icons, descriptions, colors, and sub-modules
+     * Get the canonical institution module catalog with icons, descriptions, colors, and sub-modules
      */
     public static function getModuleCatalog(): array {
         return [
@@ -193,6 +193,31 @@ class ModuleService {
         logAdminAction($this->conn, $institutionId, $userEmail, 'STUDENT_PORTAL_MODULE_CONFIG_UPDATE', 'Student portal modules updated to: [' . $stored . ']');
 
         return ['success' => true, 'message' => 'Student portal module access updated.', 'modules' => $stored];
+    }
+
+    /** Persist staff and student module access as one configuration change. */
+    public function updateAllModules(int $institutionId, string $institutionModules, string $studentPortalModules, string $userEmail): array {
+        $this->conn->begin_transaction();
+        try {
+            $institutionResult = $this->updateEnabledModules($institutionId, $institutionModules, $userEmail);
+            if (empty($institutionResult['success'])) {
+                $this->conn->rollback();
+                return $institutionResult;
+            }
+
+            $portalResult = $this->updateStudentPortalModules($institutionId, $studentPortalModules, $userEmail);
+            if (empty($portalResult['success'])) {
+                $this->conn->rollback();
+                return $portalResult;
+            }
+
+            $this->conn->commit();
+            return ['success' => true, 'message' => 'Module configuration saved.'];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('ModuleService combined update error: ' . $e->getMessage());
+            return ['success' => false, 'message' => 'Could not save the module configuration.'];
+        }
     }
 
     /**
