@@ -135,7 +135,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $redirectQuery = ($edit_id ? "msg=updated" : "msg=created");
         if ($isAjax) {
-            header("Location: quizzes.php?ajax=1&" . $redirectQuery);
+            while (ob_get_level()) ob_end_clean();
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode([
+                'status' => 'redirect',
+                'redirect' => 'quizzes.php?' . $redirectQuery,
+            ]);
             exit;
         } else {
             header("Location: index.php?module=quizzes.php&" . $redirectQuery);
