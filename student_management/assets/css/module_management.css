@@ -586,8 +586,7 @@
 }
 
 .portal-module-table-shell {
-    max-width: 1120px;
-    margin-inline: auto;
+    width: 100%;
 }
 
 .portal-module-table {
@@ -609,8 +608,8 @@
 .module-save-actions {
     display: flex;
     justify-content: flex-end;
-    max-width: 1120px;
-    margin: 18px auto 0;
+    width: 100%;
+    margin: 18px 0 0;
 }
 
 .module-save-actions .btn-save-settings {
@@ -698,6 +697,7 @@
 @media (max-width: 767px) {
     .module-section-heading {
         align-items: flex-start;
+        flex-wrap: wrap;
     }
 
     .module-name-copy small {
@@ -706,5 +706,14 @@
 
     .module-modal-items {
         grid-template-columns: 1fr;
+    }
+
+    .module-table-shell .table-responsive {
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .module-save-actions .btn-save-settings {
+        width: 100%;
+        justify-content: center;
     }
 }
