@@ -18,6 +18,7 @@ header('Pragma: no-cache');
 $errorMessage = '';
 $rollNumber = '';
 $verification = '';
+$voucherLookup = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $rollNumber = trim((string)($_POST['roll_number'] ?? ''));
@@ -37,12 +38,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             http_response_code(429);
             $errorMessage = 'Too many attempts. Please wait before trying again.';
         } else {
-            $token = FeePrintService::findPublicVoucherToken($conn, $rollNumber, $verification);
-            if ($token !== null) {
-                header('Location: ' . getAppBaseUrl() . 'print-challan?token=' . rawurlencode($token), true, 303);
-                exit;
+            $voucherLookup = FeePrintService::findPublicStudentVouchers($conn, $rollNumber, $verification);
+            if ($voucherLookup !== null) {
+                $verification = '';
+            } else {
+                $errorMessage = 'The details did not match a student record.';
             }
-            $errorMessage = 'The details did not match an active payable voucher.';
         }
     }
 }

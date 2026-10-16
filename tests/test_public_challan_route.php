@@ -87,6 +87,17 @@ $itemStmt->bind_param('ii', $invoiceId, $instId);
 $itemStmt->execute();
 $itemStmt->close();
 
+$cancelledToken = hash('sha256', 'public_cancelled_challan_' . $suffix);
+$cancelledStmt = $conn->prepare("
+    INSERT INTO fee_invoices (institution_id, session_id, student_id, token, title, total_amount, paid_amount, status, due_date)
+    VALUES (?, ?, ?, ?, 'Cancelled Test Voucher', 900.00, 0.00, 'cancelled', DATE_ADD(CURDATE(), INTERVAL 20 DAY))
+");
+$cancelledStmt->bind_param('iiis', $instId, $sessId, $studentId, $cancelledToken);
+if (!$cancelledStmt->execute()) {
+    throw new RuntimeException('Public challan cancelled fixture insert failed: ' . $cancelledStmt->error);
+}
+$cancelledStmt->close();
+
 try {
     // 2. Direct Service Resolution Test
     $resolvedInst = FeePrintService::resolvePublicInvoiceInstitution($conn, $validToken);
@@ -96,6 +107,16 @@ try {
     assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '42101-1234567-1') === $validToken, "Public voucher lookup resolves with roll number and full B-Form/CNIC");
     assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '2008-04-18') === null, "Public voucher lookup rejects an incorrect identity value");
     assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '') === null, "Public voucher lookup rejects roll-number-only access");
+    $voucherHistory = FeePrintService::findPublicStudentVouchers($conn, $testRollNo, '42101-7654321-9');
+    assertPublicTest(is_array($voucherHistory) && count($voucherHistory['vouchers'] ?? []) === 2, "Public voucher history returns all student vouchers");
+    $cancelledVoucher = array_values(array_filter($voucherHistory['vouchers'] ?? [], static fn(array $voucher): bool => $voucher['status'] === 'cancelled'))[0] ?? null;
+    assertPublicTest(is_array($cancelledVoucher) && empty($cancelledVoucher['can_open']) && $cancelledVoucher['token'] === null, "Cancelled voucher remains visible without a public open action");
+    $conn->query("UPDATE fee_invoices SET status = 'paid', paid_amount = total_amount WHERE id = {$invoiceId}");
+    assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '42101-7654321-9') === $validToken, "Public voucher lookup keeps the latest paid voucher available");
+    $paidHistory = FeePrintService::findPublicStudentVouchers($conn, $testRollNo, '2008-04-17');
+    $paidVoucher = array_values(array_filter($paidHistory['vouchers'] ?? [], static fn(array $voucher): bool => $voucher['id'] === $invoiceId))[0] ?? null;
+    assertPublicTest(is_array($paidVoucher) && $paidVoucher['status'] === 'paid' && (float)$paidVoucher['balance_amount'] === 0.0, "Paid voucher history exposes paid status and zero balance");
+    $conn->query("UPDATE fee_invoices SET status = 'unpaid', paid_amount = 0 WHERE id = {$invoiceId}");
 
     // 3. Render Public Single Challan via Clean URL Route
     $ch = curl_init();

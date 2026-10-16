@@ -594,6 +594,11 @@
           return;
         }
 
+        if (typeof response === 'object' && response.status === 'redirect' && response.redirect) {
+          loadModule(response.redirect);
+          return;
+        }
+
         preloadModuleStyles(normalizeModuleCspNonces(response), function (readyResponse) {
           $('#module-content').html(readyResponse);
           $('#top-loader').removeClass('loading').addClass('finished');

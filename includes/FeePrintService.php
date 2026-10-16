@@ -527,11 +527,11 @@ class FeePrintService {
     }
 
     /**
-     * Resolve the latest payable voucher after a public student identity check.
+     * Resolve a student after a public two-factor identity check.
      * A roll number is never sufficient by itself: callers must also supply the
      * student's date of birth or a full student/father CNIC/B-Form number.
      */
-    public static function findPublicVoucherToken(mysqli $conn, string $rollNumber, string $verification): ?string {
+    private static function resolvePublicVoucherStudent(mysqli $conn, string $rollNumber, string $verification): ?array {
         $rollNumber = trim($rollNumber);
         $verification = trim($verification);
         if ($rollNumber === '' || strlen($rollNumber) > 64 || $verification === '' || strlen($verification) > 32) {
@@ -548,7 +548,7 @@ class FeePrintService {
         }
 
         $studentStmt = $conn->prepare("
-            SELECT s.id, s.institution_id, s.dob, s.cnic, s.father_cnic
+            SELECT s.id, s.institution_id, s.name, s.roll_no, s.dob, s.cnic, s.father_cnic
             FROM students s
             JOIN institutions inst ON inst.id = s.institution_id
             WHERE s.roll_no = ?
@@ -579,30 +579,89 @@ class FeePrintService {
             return null;
         }
 
-        $studentId = (int)$matches[0]['id'];
-        $institutionId = (int)$matches[0]['institution_id'];
+        return $matches[0];
+    }
+
+    /**
+     * Return the verified student's voucher history without exposing identity data.
+     * Cancelled and exempted vouchers remain visible for an accurate history, but
+     * only valid printable vouchers receive an action URL token.
+     */
+    public static function findPublicStudentVouchers(mysqli $conn, string $rollNumber, string $verification): ?array {
+        $student = self::resolvePublicVoucherStudent($conn, $rollNumber, $verification);
+        if ($student === null) {
+            return null;
+        }
+
+        $studentId = (int)$student['id'];
+        $institutionId = (int)$student['institution_id'];
         $invoiceStmt = $conn->prepare("
-            SELECT fi.token
+            SELECT fi.id, fi.consumer_number, fi.title, fi.total_amount, fi.paid_amount,
+                   fi.status, fi.due_date, fi.issued_at, fi.created_at, fi.token
             FROM fee_invoices fi
             JOIN institutions inst ON inst.id = fi.institution_id
             WHERE fi.institution_id = ?
               AND fi.student_id = ?
-              AND fi.status IN ('unpaid', 'partial', 'overdue')
-              AND fi.token IS NOT NULL
-              AND fi.token <> ''
             ORDER BY (fi.session_id = inst.active_session_id) DESC,
                      COALESCE(fi.issued_at, fi.created_at) DESC,
                      fi.id DESC
-            LIMIT 1
+            LIMIT 100
         ");
         if (!$invoiceStmt) {
             return null;
         }
         $invoiceStmt->bind_param('ii', $institutionId, $studentId);
         $invoiceStmt->execute();
-        $token = (string)($invoiceStmt->get_result()->fetch_assoc()['token'] ?? '');
+        $result = $invoiceStmt->get_result();
+        $vouchers = [];
+        while ($invoice = $result->fetch_assoc()) {
+            $status = strtolower(trim((string)($invoice['status'] ?? 'unpaid')));
+            $token = (string)($invoice['token'] ?? '');
+            $total = (float)($invoice['total_amount'] ?? 0);
+            $paid = (float)($invoice['paid_amount'] ?? 0);
+            $canOpen = !in_array($status, ['cancelled', 'exempted'], true)
+                && preg_match('/^[a-f0-9]{32,64}$/i', $token) === 1;
+
+            $vouchers[] = [
+                'id' => (int)$invoice['id'],
+                'reference' => trim((string)($invoice['consumer_number'] ?? '')) ?: '#' . (int)$invoice['id'],
+                'title' => trim((string)($invoice['title'] ?? '')) ?: 'Fee voucher',
+                'total_amount' => $total,
+                'paid_amount' => $paid,
+                'balance_amount' => round(max(0, $total - $paid), 2),
+                'status' => $status !== '' ? $status : 'unpaid',
+                'due_date' => $invoice['due_date'] ?? null,
+                'issue_date' => $invoice['issued_at'] ?? $invoice['created_at'] ?? null,
+                'token' => $canOpen ? $token : null,
+                'can_open' => $canOpen,
+            ];
+        }
         $invoiceStmt->close();
 
-        return preg_match('/^[a-f0-9]{32,64}$/i', $token) ? $token : null;
+        return [
+            'student' => [
+                'name' => (string)($student['name'] ?? ''),
+                'roll_no' => (string)($student['roll_no'] ?? ''),
+            ],
+            'vouchers' => $vouchers,
+        ];
+    }
+
+    /**
+     * Backward-compatible latest printable voucher lookup.
+     */
+    public static function findPublicVoucherToken(mysqli $conn, string $rollNumber, string $verification): ?string {
+        $lookup = self::findPublicStudentVouchers($conn, $rollNumber, $verification);
+        if ($lookup === null) {
+            return null;
+        }
+
+        foreach ($lookup['vouchers'] as $voucher) {
+            if (!empty($voucher['can_open']) && is_string($voucher['token'])) {
+                return $voucher['token'];
+            }
+        }
+
+        return null;
     }
 }

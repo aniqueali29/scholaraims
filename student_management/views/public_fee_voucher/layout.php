@@ -16,16 +16,24 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 </head>
 <body>
 <main class="voucher-lookup-shell">
-    <section class="voucher-lookup-card" aria-labelledby="voucherLookupTitle">
+    <section class="voucher-lookup-card<?php echo $voucherLookup !== null ? ' voucher-results-card' : ''; ?>" aria-labelledby="voucherLookupTitle">
         <div class="voucher-lookup-icon" aria-hidden="true"><i class="fas fa-file-invoice-dollar"></i></div>
         <p class="voucher-lookup-brand">ScholarAIMS</p>
-        <h1 id="voucherLookupTitle">Find your fee voucher</h1>
-        <p class="voucher-lookup-copy">No portal login is required. Verify your student details to securely open the latest payable voucher.</p>
+        <h1 id="voucherLookupTitle"><?php echo $voucherLookup !== null ? 'Your fee vouchers' : 'Find your fee vouchers'; ?></h1>
+        <p class="voucher-lookup-copy">
+            <?php if ($voucherLookup !== null): ?>
+                Voucher history for <strong><?php echo htmlspecialchars((string)$voucherLookup['student']['name'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                (<?php echo htmlspecialchars((string)$voucherLookup['student']['roll_no'], ENT_QUOTES, 'UTF-8'); ?>).
+            <?php else: ?>
+                No portal login is required. Verify your student details to securely view your voucher history.
+            <?php endif; ?>
+        </p>
 
         <?php if ($errorMessage !== ''): ?>
             <div class="alert alert-danger" role="alert"><?php echo htmlspecialchars($errorMessage, ENT_QUOTES, 'UTF-8'); ?></div>
         <?php endif; ?>
 
+        <?php if ($voucherLookup === null): ?>
         <form method="post" autocomplete="off">
             <?php echo getCSRFTokenField(); ?>
             <div class="mb-3">
@@ -44,10 +52,57 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <input id="voucherCaptcha" name="captcha" type="number" inputmode="numeric" class="form-control" required placeholder="Answer">
                 </div>
             </div>
-            <button class="btn btn-primary w-100" type="submit"><i class="fas fa-search me-2"></i>Open latest voucher</button>
+            <button class="btn btn-primary w-100" type="submit"><i class="fas fa-search me-2"></i>View my vouchers</button>
         </form>
+        <?php else: ?>
+            <?php $vouchers = $voucherLookup['vouchers'] ?? []; ?>
+            <?php if ($vouchers === []): ?>
+                <div class="voucher-empty-state">
+                    <i class="fas fa-receipt" aria-hidden="true"></i>
+                    <h2>No vouchers found</h2>
+                    <p>This student does not have any fee vouchers yet.</p>
+                </div>
+            <?php else: ?>
+                <div class="voucher-history" aria-label="Fee voucher history">
+                    <?php foreach ($vouchers as $voucher): ?>
+                        <?php
+                        $status = strtolower((string)($voucher['status'] ?? 'unpaid'));
+                        $statusLabel = ucfirst(str_replace('_', ' ', $status));
+                        $issueDate = !empty($voucher['issue_date']) ? date('d M Y', strtotime((string)$voucher['issue_date'])) : 'Not recorded';
+                        $dueDate = !empty($voucher['due_date']) ? date('d M Y', strtotime((string)$voucher['due_date'])) : 'Not recorded';
+                        ?>
+                        <article class="voucher-history-item">
+                            <div class="voucher-history-heading">
+                                <div>
+                                    <p class="voucher-reference"><?php echo htmlspecialchars((string)$voucher['reference'], ENT_QUOTES, 'UTF-8'); ?></p>
+                                    <h2><?php echo htmlspecialchars((string)$voucher['title'], ENT_QUOTES, 'UTF-8'); ?></h2>
+                                </div>
+                                <span class="voucher-status voucher-status-<?php echo htmlspecialchars($status, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($statusLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                            </div>
+                            <dl class="voucher-facts">
+                                <div><dt>Issued</dt><dd><?php echo htmlspecialchars($issueDate, ENT_QUOTES, 'UTF-8'); ?></dd></div>
+                                <div><dt>Due date</dt><dd><?php echo htmlspecialchars($dueDate, ENT_QUOTES, 'UTF-8'); ?></dd></div>
+                                <div><dt>Amount</dt><dd>Rs. <?php echo number_format((float)$voucher['total_amount'], 2); ?></dd></div>
+                                <div><dt>Paid</dt><dd>Rs. <?php echo number_format((float)$voucher['paid_amount'], 2); ?></dd></div>
+                                <div><dt>Balance</dt><dd>Rs. <?php echo number_format((float)$voucher['balance_amount'], 2); ?></dd></div>
+                            </dl>
+                            <?php if (!empty($voucher['can_open']) && is_string($voucher['token'])): ?>
+                                <a class="btn btn-primary voucher-open-button" target="_blank" rel="noopener" href="<?php echo htmlspecialchars($appBase . 'print-challan?token=' . rawurlencode($voucher['token']), ENT_QUOTES, 'UTF-8'); ?>">
+                                    <i class="fas fa-file-invoice"></i>View voucher
+                                </a>
+                            <?php else: ?>
+                                <span class="voucher-unavailable"><i class="fas fa-ban"></i>Voucher unavailable</span>
+                            <?php endif; ?>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+            <a class="btn voucher-secondary-button" href="<?php echo htmlspecialchars($appBase . 'fee-voucher', ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-arrow-left"></i>Check another student</a>
+        <?php endif; ?>
 
-        <a class="voucher-login-link" href="<?php echo htmlspecialchars($appBase . 'login', ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-arrow-left me-2"></i>Back to portal sign in</a>
+        <?php if ($voucherLookup === null): ?>
+            <a class="voucher-login-link" href="<?php echo htmlspecialchars($appBase . 'login', ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-arrow-left me-2"></i>Back to portal sign in</a>
+        <?php endif; ?>
         <p class="voucher-privacy-note"><i class="fas fa-shield-alt me-1"></i>Your identity details are used only to verify this lookup.</p>
     </section>
 </main>
