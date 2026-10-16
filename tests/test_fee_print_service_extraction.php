@@ -268,6 +268,32 @@ print_test_assert($negWords === 'PKR Negative Five Hundred Only', "-500.0 format
 $customCurr = FeePrintService::numberToWords(55000.0, 'Rupees');
 print_test_assert($customCurr === 'Rupees Fifty-Five Thousand Only', "Custom currency 'Rupees' supported (payroll parity)");
 
+$data = [
+    'invoice_id' => 1,
+    'status' => 'paid',
+    'paid_amount' => 56000,
+    'total_amount' => 56000,
+    'discount_amount' => 4000,
+    'discount_reason' => 'Lump-sum discount',
+    'consumer_number' => 'TEST-1',
+    'inst_name' => 'Test Institute',
+];
+$institution = [];
+$copies = ['Bank Copy'];
+$items = [['fee_head_title' => 'Annual Fee', 'amount' => 60000, 'discount_amount' => 4000]];
+$bank_name = 'Test Bank';
+$acc_num = '0000';
+$logo_src = '';
+$amount_in_words = 'Rupees Fifty-Six Thousand Only';
+$line_item_padding = 2;
+$is_bulk = false;
+ob_start();
+include __DIR__ . '/../student_management/views/fees/print_challan_template.php';
+$discountedVoucherHtml = ob_get_clean();
+print_test_assert(str_contains($discountedVoucherHtml, 'Discount: Lump-sum discount'), 'Voucher renders the discount reason');
+print_test_assert(str_contains($discountedVoucherHtml, '4,000'), 'Voucher renders the discount amount');
+print_test_assert(str_contains($discountedVoucherHtml, '56,000'), 'Voucher retains the discounted payable total');
+
 // =========================================================================
 // SECTION 8: Database Functional & Security Isolation Tests
 // =========================================================================
@@ -340,8 +366,8 @@ try {
     $invA2 = (int)$conn->insert_id;
 
     // Invoice A3: Fully paid and overdue; printing must never add a late fee.
-    $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, paid_amount, status, due_date, token, challan_sequence_no, late_fee_applied)
-                  VALUES ($instA, $sessA, $studA1, '{$pfx}Paid Term Fee', 900.00, 900.00, 'paid', '$pastDue', '$tokA3', 103, 0)");
+    $conn->query("INSERT INTO fee_invoices (institution_id, session_id, student_id, title, total_amount, discount_amount, discount_reason, paid_amount, status, due_date, token, challan_sequence_no, late_fee_applied)
+                  VALUES ($instA, $sessA, $studA1, '{$pfx}Paid Term Fee', 900.00, 100.00, 'Merit discount', 900.00, 'paid', '$pastDue', '$tokA3', 103, 0)");
     $invA3 = (int)$conn->insert_id;
 
     $tokA4 = bin2hex(random_bytes(16));
@@ -423,6 +449,8 @@ try {
     // Test Case 8.9: Fully paid overdue invoices remain immutable when printed.
     $paidChallan = $printServiceA->getPrintChallanData($tokA3, null, false, ['id' => $instA]);
     print_test_assert(!empty($paidChallan), "Retrieved fully paid overdue challan A3");
+    print_test_assert((float)($paidChallan['data']['discount_amount'] ?? 0) === 100.00, 'Single challan exposes its discount amount');
+    print_test_assert(($paidChallan['data']['discount_reason'] ?? '') === 'Merit discount', 'Single challan exposes its discount reason');
     print_test_assert(($paidChallan['data']['issue_date'] ?? null) === null, "Backfilled creation timestamp after the due date is not presented as an issue date");
     $paidAfterSingle = $conn->query("SELECT total_amount, paid_amount, status, late_fee_applied, late_fee_amount, title FROM fee_invoices WHERE id = $invA3")->fetch_assoc();
     print_test_assert((float)$paidAfterSingle['total_amount'] === 900.00, "Single print did not increase a fully paid invoice total");
@@ -450,6 +478,8 @@ try {
     // Fully paid overdue invoices must also remain immutable through bulk printing.
     $bulkPaid = FeePrintService::getBulkVoucherData($conn, $instA, [$tokA3], ['id' => $instA]);
     print_test_assert(count($bulkPaid) === 1, "Bulk print returned the fully paid invoice without applying a penalty");
+    print_test_assert((float)($bulkPaid[0]['discount_amount'] ?? 0) === 100.00, 'Bulk challan exposes its discount amount');
+    print_test_assert(($bulkPaid[0]['discount_reason'] ?? '') === 'Merit discount', 'Bulk challan exposes its discount reason');
     $paidAfterBulk = $conn->query("SELECT total_amount, late_fee_applied, late_fee_amount, title FROM fee_invoices WHERE id = $invA3")->fetch_assoc();
     print_test_assert((float)$paidAfterBulk['total_amount'] === 900.00, "Bulk print did not increase a fully paid invoice total");
     print_test_assert((int)$paidAfterBulk['late_fee_applied'] === 0, "Bulk print did not mark a fully paid invoice with a late fee");
