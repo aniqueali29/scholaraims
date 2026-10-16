@@ -15,6 +15,7 @@ require_once('../includes/QuizService.php');
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
 
 $institution = requireInstitutionApproval($conn, getLoginUrl());
+requireStudentPortalModuleEnabled('quizzes', $institution);
 $institution_id = (int)$institution['id'];
 
 if (!isset($_SESSION['role']) || ($_SESSION['role'] !== 'student' && (empty($_SESSION['is_demo']) || $_SESSION['is_demo'] !== true))) {

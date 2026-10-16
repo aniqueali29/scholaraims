@@ -7,6 +7,7 @@
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/PerformanceService.php');
 
@@ -16,7 +17,9 @@ $student_id = getStudentIdForSession($conn);
 if (!$student_id) {
     die('<div class="alert alert-danger">Access Denied: Student Profile Not Found.</div>');
 }
-$institution_id = (int)($_SESSION['institution_id'] ?? 0);
+$institution = requireInstitutionApproval($conn);
+requireStudentPortalModuleEnabled('performance', $institution);
+$institution_id = (int)$institution['id'];
 if ($institution_id <= 0) {
     die('<div class="alert alert-danger">Access Denied: Institution Not Found.</div>');
 }

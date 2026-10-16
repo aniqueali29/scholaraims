@@ -1708,6 +1708,26 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
 - **Verification:** `tests/test_email_transport_security.php` verifies the rendered
   receipt action and both domain-service URL sources without external delivery.
 
+#### EMAIL-105 - Student portal email changes lack ownership verification (`P1`, `RESOLVED`)
+
+- **Files / functions:** `StudentPortalService`, `student_profile.php`,
+  `student_email_change_requests`, `MailService`, and the
+  `student_email_change_otp` template.
+- **Original behavior:** A student email was read-only in the portal. Allowing a direct
+  edit would have enabled an unverified address to replace both the student record and
+  login identity without proving inbox ownership or limiting repeated changes.
+- **Resolution (2026-10-16):** Students can propose a new address and receive a
+  tenant-scoped `AUTH_SEC` OTP through the centralized mail service. The current address
+  remains active until the six-digit code succeeds. Codes are password-hashed at rest,
+  expire after 10 minutes, permit five attempts, and use request throttles. Successful
+  verification atomically synchronizes `users.email` and `students.email`, consumes the
+  OTP, records `STUDENT_EMAIL_CHANGED`, and enforces a server-side 24-hour cooldown.
+  Failed delivery cancels the candidate request and never changes the active address.
+- **Verification:** `tests/test_student_email_change.php`,
+  `tests/test_email_transport_security.php`, and the focused student-portal browser
+  regression cover tenant isolation, delivery failure, OTP consumption, audit recording,
+  cooldown enforcement, rendering, and profile controls without external email delivery.
+
 ---
 
 ## 4. Current Flow Classification

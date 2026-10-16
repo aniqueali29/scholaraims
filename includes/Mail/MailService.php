@@ -403,6 +403,7 @@ class MailService
             'session_delete_otp',
             'backup_restore_otp',
             'student_permanent_delete_otp',
+            'student_email_change_otp',
             'admission_approved',
             'admission_confirmed',
             'staff_credentials',
@@ -767,6 +768,17 @@ class MailService
     public static function sendPasswordChanged($email, ?int $institutionId = null): bool
     {
         return !empty(self::sendPasswordChangedResult($email, $institutionId)['accepted']);
+    }
+
+    public static function sendStudentEmailChangeOtpResult(string $email, string $otp, ?int $institutionId = null, array $context = []): array
+    {
+        if (!$institutionId) {
+            return self::deliveryResult('failed', false, 'Institution ownership is required for application email.', null, false, 'AUTH_SEC');
+        }
+        return self::sendTemplateResult($institutionId, $email, 'student_email_change_otp', [
+            'otp' => $otp,
+            'expires_in' => '10 minutes',
+        ], 'AUTH_SEC', 'high', $context);
     }
 
     public static function sendPasswordChangedResult($email, ?int $institutionId = null, array $context = []): array

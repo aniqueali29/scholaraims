@@ -32,6 +32,10 @@ if (!$check['approved']) {
 }
 $institution = $check['institution'];
 $institution_id = (int)$institution['id'];
+$enabledStudentPortalModules = array_values(array_filter(
+    array_keys(ModuleService::getStudentPortalModuleCatalog()),
+    static fn(string $module): bool => isStudentPortalModuleEnabled($module, $institution)
+));
 
 // 4. Identify Student & Resolve Profile
 $student_id = getStudentIdForSession($conn);
@@ -54,8 +58,13 @@ if (!$u_email && isset($_SESSION['user_id'])) {
 $profilePic = $portalService->getStudentAvatarUrl($student, $u_email, (int)$_SESSION['user_id']);
 $notificationService = new StudentNotificationService($conn, $institution_id);
 $studentNotifications = $student_id ? $notificationService->getForStudent((int)$student_id) : [];
-$studentNotificationUnreadCount = $student_id ? $notificationService->getUnreadCount((int)$student_id) : 0;
-$studentAnnouncementUnreadCount = $student_id ? $notificationService->getUnreadCountBySource((int)$student_id, 'announcement') : 0;
+$notificationModuleMap = ['quiz' => 'quizzes', 'online_class' => 'online_classes', 'homework' => 'homework', 'announcement' => 'announcements'];
+$studentNotifications = array_values(array_filter($studentNotifications, static function(array $notice) use ($notificationModuleMap, $enabledStudentPortalModules): bool {
+    $module = $notificationModuleMap[$notice['source_type'] ?? ''] ?? null;
+    return $module === null || in_array($module, $enabledStudentPortalModules, true);
+}));
+$studentNotificationUnreadCount = count(array_filter($studentNotifications, static fn(array $notice): bool => empty($notice['is_read'])));
+$studentAnnouncementUnreadCount = count(array_filter($studentNotifications, static fn(array $notice): bool => empty($notice['is_read']) && ($notice['source_type'] ?? '') === 'announcement'));
 
 // 6. Resolve Branding Logos
 $base_url = rtrim(getAppBaseUrl(), '/');

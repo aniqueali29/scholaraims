@@ -108,6 +108,23 @@ try {
     );
     email_security_assert(!str_contains($rendered['html'], '&amp;amp;'), 'Action URL was double encoded.');
 
+    $studentEmailOtp = MailTemplate::render('student_email_change_otp', [
+        'institution_name' => 'DEV_TEST Institution',
+        'otp' => '482731',
+        'expires_in' => '10 minutes',
+    ]);
+    email_security_assert(
+        str_contains($studentEmailOtp['html'], '482731')
+        && str_contains($studentEmailOtp['html'], '10 minutes'),
+        'Student email-change OTP template did not render its expiring code.'
+    );
+    $immediatePolicy = new ReflectionMethod(MailService::class, 'requiresImmediateDelivery');
+    $immediatePolicy->setAccessible(true);
+    email_security_assert(
+        $immediatePolicy->invoke(null, 'student_email_change_otp') === true,
+        'Student email-change OTP was not assigned to immediate delivery.'
+    );
+
     $paymentReceipt = MailTemplate::render('payment_confirmation', [
         'institution_name' => 'DEV_TEST Institution',
         'student_name' => 'DEV_TEST Student',

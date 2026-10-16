@@ -26,6 +26,8 @@ $institution_id = $institution['id'];
 // Get enabled modules and catalog via ModuleService
 $enabled_modules = ModuleService::getEnabledModules($institution);
 $all_modules = ModuleService::getModuleCatalog();
+$student_portal_modules = ModuleService::getStudentPortalModuleCatalog();
+$enabled_student_portal_modules = ModuleService::getEnabledStudentPortalModules($institution);
 
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 if (!$isAjax && !isset($_SERVER['HTTP_X_REQUESTED_WITH']) && !defined('APP_SHELL_LOADED')) {
@@ -40,6 +42,7 @@ if (!$isAjax && !isset($_SERVER['HTTP_X_REQUESTED_WITH']) && !defined('APP_SHELL
 <div class="sa-module-page">
     <?php require_once(__DIR__ . '/../views/settings/modules/header.php'); ?>
     <?php require_once(__DIR__ . '/../views/settings/modules/catalog_grid.php'); ?>
+    <?php require_once(__DIR__ . '/../views/settings/modules/student_portal_access.php'); ?>
     <?php require_once(__DIR__ . '/../views/settings/modules/premium_addons.php'); ?>
 </div>
 

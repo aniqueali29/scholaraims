@@ -65,10 +65,41 @@ test.describe('Student UI Portal & Workflow Review', () => {
     await expect(page.locator('#content-area .db-card').first()).toBeVisible({ timeout: 15000 });
 
     await page.evaluate(() => { window.location.hash = 'fees'; });
-    await expect(page.getByRole('heading', { name: 'My Fees & Vouchers' })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('Total Billed')).toBeVisible();
+    await expect(page.getByText('Total Billed')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Home');
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Fees');
+    await expect(page.getByRole('heading', { name: 'My Fees & Vouchers' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Print Current Voucher' })).toHaveCount(0);
+    await expect(page.locator('.student-fee-summary .fee-summary-card')).toHaveCount(3);
+    await expect(page.locator('.student-fee-summary .fee-summary-card .icon-circle')).toHaveCount(3);
 
     await page.screenshot({ path: path.join(screenshotDir, 'workflow_02_student_portal.png'), fullPage: false });
+
+    await page.evaluate(() => { window.location.hash = 'profile'; });
+    await expect(page.getByRole('heading', { name: 'Personal Details' })).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('#studentProfileUsername')).toBeVisible();
+    await expect(page.locator('#studentProfileUsername')).not.toHaveValue('');
+    const profileUsername = await page.locator('#studentProfileUsername').inputValue();
+    await expect(page.locator('#studentProfileSummaryUsername')).toHaveText(profileUsername);
+    await expect(page.locator('#studentProfileEmail')).toBeVisible();
+    await expect(page.locator('#studentEmailRequestOtp')).toBeVisible();
+    expect(await page.evaluate(() => window.studentProfileEmailHandlersBound === true)).toBe(true);
+    await page.locator('#studentProfileEmail').fill('');
+    await page.locator('#studentEmailRequestOtp').evaluate((button) => button.click());
+    await expect(page.locator('#studentEmailChangeHelp')).toContainText('Enter a valid email address');
+    let otpRequestBody = '';
+    await page.route('**/student_profile.php?ajax=1', async (route) => {
+      otpRequestBody = route.request().postData() || '';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'success', message: 'OTP accepted for UI test.', request_id: 1 })
+      });
+    });
+    await page.locator('#studentProfileEmail').fill('e2e_test_otp@example.invalid');
+    await page.locator('#studentEmailRequestOtp').evaluate((button) => button.click());
+    await expect(page.locator('#studentEmailOtpPanel')).toBeVisible();
+    expect(otpRequestBody).toContain('request_email_change');
 
     // Check page title and structure
     const pageTitle = await page.title();
@@ -87,6 +118,6 @@ test.describe('Student UI Portal & Workflow Review', () => {
     await expect(page.getByRole('heading', { name: 'Find your fee voucher' })).toBeVisible();
     await expect(page.getByLabel('Student roll number')).toBeVisible();
     await expect(page.getByLabel('Date of birth or full CNIC/B-Form')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Open latest voucher' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'View my vouchers' })).toBeVisible();
   });
 });

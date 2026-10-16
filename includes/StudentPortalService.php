@@ -7,8 +7,15 @@
 require_once(__DIR__ . '/AttachmentService.php');
 require_once(__DIR__ . '/url_helpers.php');
 require_once(__DIR__ . '/TimetableService.php');
+require_once(__DIR__ . '/Mail/MailService.php');
+require_once(__DIR__ . '/AuditEventService.php');
 
 class StudentPortalService {
+    private const EMAIL_CHANGE_COOLDOWN_HOURS = 24;
+    private const EMAIL_OTP_TTL_MINUTES = 10;
+    private const EMAIL_OTP_MAX_ATTEMPTS = 5;
+    private const EMAIL_REQUESTS_PER_HOUR = 5;
+
     private $conn;
     private $institution_id;
     private $session_id;
@@ -88,6 +95,404 @@ class StudentPortalService {
             'message' => $message,
             'type'    => $messageType
         ];
+    }
+
+    /**
+     * Return the current student email, any active OTP request, and the server-enforced cooldown.
+     */
+    public function getStudentEmailChangeState(int $studentId, int $userId): array {
+        $identity = $this->getStudentEmailIdentity($studentId, $userId);
+        if (!$identity) {
+            return ['available' => false, 'can_change' => false, 'message' => 'Student email settings are unavailable.'];
+        }
+
+        $cooldownSeconds = 0;
+        $cooldownUntil = null;
+        $stmt = $this->conn->prepare(
+            "SELECT DATE_ADD(verified_at, INTERVAL 24 HOUR) AS cooldown_until,
+                    GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), DATE_ADD(verified_at, INTERVAL 24 HOUR))) AS remaining_seconds
+             FROM student_email_change_requests
+             WHERE institution_id = ? AND student_id = ? AND user_id = ? AND status = 'verified'
+             ORDER BY verified_at DESC LIMIT 1"
+        );
+        if ($stmt) {
+            $stmt->bind_param('iii', $this->institution_id, $studentId, $userId);
+            $stmt->execute();
+            $row = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            $cooldownSeconds = max(0, (int)($row['remaining_seconds'] ?? 0));
+            $cooldownUntil = $row['cooldown_until'] ?? null;
+        }
+
+        $pending = null;
+        $stmt = $this->conn->prepare(
+            "SELECT id, new_email, expires_at,
+                    GREATEST(0, TIMESTAMPDIFF(SECOND, NOW(), expires_at)) AS remaining_seconds
+             FROM student_email_change_requests
+             WHERE institution_id = ? AND student_id = ? AND user_id = ?
+               AND status = 'pending' AND expires_at > NOW() AND attempts < ?
+             ORDER BY id DESC LIMIT 1"
+        );
+        if ($stmt) {
+            $maxAttempts = self::EMAIL_OTP_MAX_ATTEMPTS;
+            $stmt->bind_param('iiii', $this->institution_id, $studentId, $userId, $maxAttempts);
+            $stmt->execute();
+            $pending = $stmt->get_result()->fetch_assoc() ?: null;
+            $stmt->close();
+        }
+
+        return [
+            'available' => true,
+            'current_email' => (string)($identity['student_email'] ?: $identity['user_email']),
+            'can_change' => $cooldownSeconds === 0,
+            'cooldown_seconds' => $cooldownSeconds,
+            'cooldown_until' => $cooldownUntil,
+            'pending_request_id' => (int)($pending['id'] ?? 0),
+            'pending_email' => (string)($pending['new_email'] ?? ''),
+            'pending_expires_at' => $pending['expires_at'] ?? null,
+            'pending_seconds' => max(0, (int)($pending['remaining_seconds'] ?? 0)),
+        ];
+    }
+
+    /**
+     * Send a one-time code to a proposed address without changing the active account email.
+     */
+    public function requestStudentEmailChange(int $studentId, int $userId, string $newEmail): array {
+        $newEmail = strtolower(trim($newEmail));
+        if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL) || strlen($newEmail) > 100) {
+            return $this->emailChangeError('Enter a valid email address.');
+        }
+
+        $identity = $this->getStudentEmailIdentity($studentId, $userId);
+        if (!$identity) {
+            return $this->emailChangeError('Student email settings are unavailable.');
+        }
+
+        $state = $this->getStudentEmailChangeState($studentId, $userId);
+        if (empty($state['can_change'])) {
+            return $this->emailChangeError('You can change your email again after the 24-hour waiting period.');
+        }
+
+        $currentEmail = strtolower(trim((string)($identity['student_email'] ?: $identity['user_email'])));
+        if ($currentEmail !== '' && hash_equals($currentEmail, $newEmail)) {
+            return $this->emailChangeError('Enter a different email address.');
+        }
+        if ($this->emailBelongsToAnotherAccount($newEmail, $studentId, $userId)) {
+            return $this->emailChangeError('That email address is unavailable.');
+        }
+
+        $stmt = $this->conn->prepare(
+            "SELECT COUNT(*) AS request_count,
+                    TIMESTAMPDIFF(SECOND, MAX(created_at), NOW()) AS seconds_since_last
+             FROM student_email_change_requests
+             WHERE institution_id = ? AND student_id = ? AND user_id = ?
+               AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)"
+        );
+        if (!$stmt) return $this->emailChangeError('Email verification is temporarily unavailable.');
+        $stmt->bind_param('iii', $this->institution_id, $studentId, $userId);
+        $stmt->execute();
+        $throttle = $stmt->get_result()->fetch_assoc() ?: [];
+        $stmt->close();
+        if ((int)($throttle['request_count'] ?? 0) >= self::EMAIL_REQUESTS_PER_HOUR) {
+            return $this->emailChangeError('Too many verification requests. Please try again later.');
+        }
+        if (isset($throttle['seconds_since_last']) && (int)$throttle['seconds_since_last'] < 60) {
+            return $this->emailChangeError('Please wait one minute before requesting another code.');
+        }
+
+        $otp = (string)random_int(100000, 999999);
+        $otpHash = password_hash($otp, PASSWORD_DEFAULT);
+        if (!is_string($otpHash) || $otpHash === '') {
+            return $this->emailChangeError('Email verification is temporarily unavailable.');
+        }
+
+        $stmt = $this->conn->prepare(
+            "INSERT INTO student_email_change_requests
+                (institution_id, student_id, user_id, new_email, otp_hash, status, expires_at)
+             VALUES (?, ?, ?, ?, ?, 'pending_delivery', DATE_ADD(NOW(), INTERVAL 10 MINUTE))"
+        );
+        if (!$stmt) return $this->emailChangeError('Email verification is temporarily unavailable.');
+        $stmt->bind_param('iiiss', $this->institution_id, $studentId, $userId, $newEmail, $otpHash);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            return $this->emailChangeError('Email verification is temporarily unavailable.');
+        }
+        $requestId = (int)$this->conn->insert_id;
+        $stmt->close();
+
+        $delivery = MailService::sendStudentEmailChangeOtpResult(
+            $newEmail,
+            $otp,
+            $this->institution_id,
+            ['student_id' => $studentId, 'request_id' => $requestId]
+        );
+        if (empty($delivery['accepted'])) {
+            $this->cancelEmailChangeRequest($requestId, $studentId, $userId);
+            return $this->emailChangeError('The verification email could not be sent. Please try again later.');
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $cancel = $this->conn->prepare(
+                "UPDATE student_email_change_requests
+                 SET status = 'cancelled', otp_hash = NULL
+                 WHERE institution_id = ? AND student_id = ? AND user_id = ?
+                   AND status = 'pending' AND id <> ?"
+            );
+            if (!$cancel) throw new RuntimeException('Unable to replace the previous verification request.');
+            $cancel->bind_param('iiii', $this->institution_id, $studentId, $userId, $requestId);
+            if (!$cancel->execute()) throw new RuntimeException('Unable to replace the previous verification request.');
+            $cancel->close();
+
+            $activate = $this->conn->prepare(
+                "UPDATE student_email_change_requests
+                 SET status = 'pending', sent_at = NOW()
+                 WHERE id = ? AND institution_id = ? AND student_id = ? AND user_id = ?
+                   AND status = 'pending_delivery'"
+            );
+            if (!$activate) throw new RuntimeException('Unable to activate the verification request.');
+            $activate->bind_param('iiii', $requestId, $this->institution_id, $studentId, $userId);
+            if (!$activate->execute() || $activate->affected_rows !== 1) {
+                throw new RuntimeException('Unable to activate the verification request.');
+            }
+            $activate->close();
+            $this->conn->commit();
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            $this->cancelEmailChangeRequest($requestId, $studentId, $userId);
+            error_log('Student email OTP activation failed: ' . $e->getMessage());
+            return $this->emailChangeError('The verification code was sent, but the request could not be activated. Please request a new code.');
+        }
+
+        return [
+            'status' => 'success',
+            'type' => 'success',
+            'message' => 'A verification code was sent to your new email address.',
+            'request_id' => $requestId,
+            'expires_in_seconds' => self::EMAIL_OTP_TTL_MINUTES * 60,
+        ];
+    }
+
+    /**
+     * Verify a pending code and atomically synchronize the student and login-account emails.
+     */
+    public function verifyStudentEmailChange(int $studentId, int $userId, int $requestId, string $otp): array {
+        $otp = trim($otp);
+        if ($requestId <= 0 || !preg_match('/^\d{6}$/', $otp)) {
+            return $this->emailChangeError('Enter the six-digit verification code.');
+        }
+
+        $this->conn->begin_transaction();
+        try {
+            $stmt = $this->conn->prepare(
+                "SELECT r.id, r.new_email, r.otp_hash, r.attempts, r.expires_at,
+                        s.email AS student_email, u.email AS user_email
+                 FROM student_email_change_requests r
+                 INNER JOIN students s ON s.id = r.student_id AND s.institution_id = r.institution_id
+                 INNER JOIN users u ON u.id = r.user_id AND u.institution_id = r.institution_id
+                    AND u.username = s.username
+                 WHERE r.id = ? AND r.institution_id = ? AND r.student_id = ? AND r.user_id = ?
+                   AND r.status = 'pending'
+                 LIMIT 1 FOR UPDATE"
+            );
+            if (!$stmt) throw new RuntimeException('Unable to load the verification request.');
+            $stmt->bind_param('iiii', $requestId, $this->institution_id, $studentId, $userId);
+            $stmt->execute();
+            $request = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$request) {
+                $this->conn->rollback();
+                return $this->emailChangeError('This verification request is no longer available.');
+            }
+
+            $expiry = $this->conn->prepare('SELECT expires_at <= NOW() AS expired FROM student_email_change_requests WHERE id = ? AND institution_id = ?');
+            if (!$expiry) throw new RuntimeException('Unable to validate the verification expiry.');
+            $expiry->bind_param('ii', $requestId, $this->institution_id);
+            $expiry->execute();
+            $expired = (int)($expiry->get_result()->fetch_assoc()['expired'] ?? 1) === 1;
+            $expiry->close();
+            if ($expired) {
+                $this->expireEmailChangeRequest($requestId, $studentId, $userId);
+                $this->conn->commit();
+                return $this->emailChangeError('This verification code has expired. Request a new code.');
+            }
+
+            $attempts = (int)$request['attempts'];
+            if ($attempts >= self::EMAIL_OTP_MAX_ATTEMPTS || !password_verify($otp, (string)$request['otp_hash'])) {
+                $attempts++;
+                $status = $attempts >= self::EMAIL_OTP_MAX_ATTEMPTS ? 'expired' : 'pending';
+                $hash = $status === 'expired' ? null : (string)$request['otp_hash'];
+                $update = $this->conn->prepare(
+                    'UPDATE student_email_change_requests SET attempts = ?, status = ?, otp_hash = ? WHERE id = ? AND institution_id = ?'
+                );
+                if (!$update) throw new RuntimeException('Unable to record the verification attempt.');
+                $update->bind_param('issii', $attempts, $status, $hash, $requestId, $this->institution_id);
+                if (!$update->execute()) throw new RuntimeException('Unable to record the verification attempt.');
+                $update->close();
+                $this->conn->commit();
+                return $this->emailChangeError(
+                    $status === 'expired'
+                        ? 'Too many incorrect attempts. Request a new code.'
+                        : 'The verification code is incorrect.'
+                );
+            }
+
+            $cooldown = $this->conn->prepare(
+                "SELECT id FROM student_email_change_requests
+                 WHERE institution_id = ? AND student_id = ? AND user_id = ? AND id <> ?
+                   AND status = 'verified' AND verified_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)
+                 ORDER BY verified_at DESC LIMIT 1 FOR UPDATE"
+            );
+            if (!$cooldown) throw new RuntimeException('Unable to validate the email-change cooldown.');
+            $cooldown->bind_param('iiii', $this->institution_id, $studentId, $userId, $requestId);
+            $cooldown->execute();
+            $cooldownActive = $cooldown->get_result()->num_rows > 0;
+            $cooldown->close();
+            if ($cooldownActive) {
+                $this->conn->rollback();
+                return $this->emailChangeError('You can change your email again after the 24-hour waiting period.');
+            }
+
+            $newEmail = strtolower(trim((string)$request['new_email']));
+            if ($this->emailBelongsToAnotherAccount($newEmail, $studentId, $userId)) {
+                $this->conn->rollback();
+                return $this->emailChangeError('That email address is no longer available.');
+            }
+
+            $updateUser = $this->conn->prepare('UPDATE users SET email = ?, is_verified = 1 WHERE id = ? AND institution_id = ?');
+            if (!$updateUser) throw new RuntimeException('Unable to update the login account email.');
+            $updateUser->bind_param('sii', $newEmail, $userId, $this->institution_id);
+            if (!$updateUser->execute() || $updateUser->affected_rows !== 1) {
+                throw new RuntimeException('Unable to update the login account email.');
+            }
+            $updateUser->close();
+
+            $updateStudent = $this->conn->prepare('UPDATE students SET email = ? WHERE id = ? AND institution_id = ?');
+            if (!$updateStudent) throw new RuntimeException('Unable to update the student email.');
+            $updateStudent->bind_param('sii', $newEmail, $studentId, $this->institution_id);
+            if (!$updateStudent->execute() || $updateStudent->affected_rows !== 1) {
+                throw new RuntimeException('Unable to update the student email.');
+            }
+            $updateStudent->close();
+
+            $verified = $this->conn->prepare(
+                "UPDATE student_email_change_requests
+                 SET status = 'verified', verified_at = NOW(), otp_hash = NULL
+                 WHERE id = ? AND institution_id = ? AND student_id = ? AND user_id = ? AND status = 'pending'"
+            );
+            if (!$verified) throw new RuntimeException('Unable to complete email verification.');
+            $verified->bind_param('iiii', $requestId, $this->institution_id, $studentId, $userId);
+            if (!$verified->execute() || $verified->affected_rows !== 1) {
+                throw new RuntimeException('Unable to complete email verification.');
+            }
+            $verified->close();
+
+            $cancel = $this->conn->prepare(
+                "UPDATE student_email_change_requests
+                 SET status = 'cancelled', otp_hash = NULL
+                 WHERE institution_id = ? AND student_id = ? AND user_id = ?
+                   AND id <> ? AND status IN ('pending', 'pending_delivery')"
+            );
+            if (!$cancel) throw new RuntimeException('Unable to close older verification requests.');
+            $cancel->bind_param('iiii', $this->institution_id, $studentId, $userId, $requestId);
+            if (!$cancel->execute()) throw new RuntimeException('Unable to close older verification requests.');
+            $cancel->close();
+
+            $audit = new AuditEventService($this->conn);
+            if (!$audit->record([
+                'institution_id' => $this->institution_id,
+                'actor_user_id' => $userId,
+                'actor_student_id' => $studentId,
+                'actor_email' => $newEmail,
+                'action_code' => 'STUDENT_EMAIL_CHANGED',
+                'module' => 'security',
+                'target_type' => 'student',
+                'target_id' => (string)$studentId,
+                'outcome' => 'success',
+                'severity' => 'warning',
+                'retention_class' => 'critical',
+                'summary' => 'Student verified and changed their email address',
+                'metadata' => ['verification_request_id' => $requestId],
+                'source_table' => 'student_email_change_requests',
+                'source_id' => $requestId,
+            ])) {
+                throw new RuntimeException('Email change audit could not be recorded.');
+            }
+
+            $this->conn->commit();
+            return [
+                'status' => 'success',
+                'type' => 'success',
+                'message' => 'Your email address has been verified and updated.',
+                'email' => $newEmail,
+                'cooldown_seconds' => self::EMAIL_CHANGE_COOLDOWN_HOURS * 3600,
+            ];
+        } catch (Throwable $e) {
+            $this->conn->rollback();
+            error_log('Student email verification failed: ' . $e->getMessage());
+            return $this->emailChangeError('Your email could not be updated. Please try again.');
+        }
+    }
+
+    private function getStudentEmailIdentity(int $studentId, int $userId): ?array {
+        if ($studentId <= 0 || $userId <= 0) return null;
+        $stmt = $this->conn->prepare(
+            "SELECT s.email AS student_email, u.email AS user_email
+             FROM students s
+             INNER JOIN users u ON u.institution_id = s.institution_id AND u.username = s.username
+             WHERE s.id = ? AND u.id = ? AND s.institution_id = ? AND u.role = 'student'
+             LIMIT 1"
+        );
+        if (!$stmt) return null;
+        $stmt->bind_param('iii', $studentId, $userId, $this->institution_id);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        return $row ?: null;
+    }
+
+    private function emailBelongsToAnotherAccount(string $email, int $studentId, int $userId): bool {
+        $stmt = $this->conn->prepare('SELECT id FROM users WHERE institution_id = ? AND email = ? AND id <> ? LIMIT 1');
+        if (!$stmt) return true;
+        $stmt->bind_param('isi', $this->institution_id, $email, $userId);
+        $stmt->execute();
+        $exists = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        if ($exists) return true;
+
+        $stmt = $this->conn->prepare('SELECT id FROM students WHERE institution_id = ? AND email = ? AND id <> ? LIMIT 1');
+        if (!$stmt) return true;
+        $stmt->bind_param('isi', $this->institution_id, $email, $studentId);
+        $stmt->execute();
+        $exists = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        return $exists;
+    }
+
+    private function cancelEmailChangeRequest(int $requestId, int $studentId, int $userId): void {
+        $stmt = $this->conn->prepare(
+            "UPDATE student_email_change_requests SET status = 'cancelled', otp_hash = NULL
+             WHERE id = ? AND institution_id = ? AND student_id = ? AND user_id = ?"
+        );
+        if (!$stmt) return;
+        $stmt->bind_param('iiii', $requestId, $this->institution_id, $studentId, $userId);
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    private function expireEmailChangeRequest(int $requestId, int $studentId, int $userId): void {
+        $stmt = $this->conn->prepare(
+            "UPDATE student_email_change_requests SET status = 'expired', otp_hash = NULL
+             WHERE id = ? AND institution_id = ? AND student_id = ? AND user_id = ?"
+        );
+        if (!$stmt) throw new RuntimeException('Unable to expire the verification request.');
+        $stmt->bind_param('iiii', $requestId, $this->institution_id, $studentId, $userId);
+        if (!$stmt->execute()) throw new RuntimeException('Unable to expire the verification request.');
+        $stmt->close();
+    }
+
+    private function emailChangeError(string $message): array {
+        return ['status' => 'error', 'type' => 'danger', 'message' => $message];
     }
 
     /**

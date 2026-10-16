@@ -126,6 +126,7 @@ try {
     $paidHistory = FeePrintService::findPublicStudentVouchers($conn, $testRollNo, '2008-04-17');
     $paidVoucher = array_values(array_filter($paidHistory['vouchers'] ?? [], static fn(array $voucher): bool => $voucher['id'] === $invoiceId))[0] ?? null;
     assertPublicTest(is_array($paidVoucher) && $paidVoucher['status'] === 'paid' && (float)$paidVoucher['balance_amount'] === 0.0, "Paid voucher history exposes paid status and zero balance");
+    assertPublicTest(is_array($paidVoucher) && $paidVoucher['due_date'] === null, "Paid voucher history hides its no-longer-actionable due date");
     $conn->query("UPDATE fee_invoices SET status = 'unpaid', paid_amount = 0 WHERE id = {$invoiceId}");
 
     // 3. Render Public Single Challan via Clean URL Route

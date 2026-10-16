@@ -1451,7 +1451,8 @@ CREATE TABLE `institutions` (
   `is_registration_active` tinyint(1) DEFAULT 1,
   `enable_registration_payment` tinyint(1) DEFAULT 1,
   `has_pro_sms_addon` tinyint(1) DEFAULT 0,
-  `enabled_modules` text DEFAULT NULL
+  `enabled_modules` text DEFAULT NULL,
+  `student_portal_modules` text DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
@@ -3275,6 +3276,32 @@ CREATE TABLE `users` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `student_email_change_requests`
+--
+
+CREATE TABLE `student_email_change_requests` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `student_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `new_email` varchar(255) NOT NULL,
+  `otp_hash` varchar(255) DEFAULT NULL,
+  `status` enum('pending_delivery','pending','verified','expired','cancelled') NOT NULL DEFAULT 'pending_delivery',
+  `attempts` tinyint(3) UNSIGNED NOT NULL DEFAULT 0,
+  `expires_at` datetime NOT NULL,
+  `sent_at` datetime DEFAULT NULL,
+  `verified_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `idx_student_email_change_pending` (`institution_id`,`student_id`,`user_id`,`status`,`expires_at`),
+  KEY `idx_student_email_change_verified` (`institution_id`,`student_id`,`user_id`,`status`,`verified_at`),
+  KEY `idx_student_email_change_email` (`institution_id`,`new_email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `user_technologies`
 --
 
@@ -4920,6 +4947,14 @@ ALTER TABLE `users`
 --
 -- Constraints for dumped tables
 --
+
+--
+-- Constraints for table `student_email_change_requests`
+--
+ALTER TABLE `student_email_change_requests`
+  ADD CONSTRAINT `fk_student_email_change_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_student_email_change_student` FOREIGN KEY (`student_id`) REFERENCES `students` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_student_email_change_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `audit_events`

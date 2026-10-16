@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../includes/security_headers.php';
 require_once __DIR__ . '/../includes/session_config.php';
 require_once __DIR__ . '/../connection/db_config.php';
+require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/student_security_helpers.php';
 require_once __DIR__ . '/../includes/StudentNotificationService.php';
 
@@ -15,7 +16,9 @@ if (($_SESSION['role'] ?? '') !== 'student') {
 }
 
 $studentId = (int)getStudentIdForSession($conn);
-$institutionId = (int)($_SESSION['institution_id'] ?? 0);
+$institutionCheck = checkInstitutionApproval($conn);
+$institution = $institutionCheck['institution'] ?? null;
+$institutionId = (int)($institution['id'] ?? 0);
 if ($studentId <= 0 || $institutionId <= 0) {
     http_response_code(403);
     echo json_encode(['success' => false, 'message' => 'Student not found.']);
@@ -24,11 +27,16 @@ if ($studentId <= 0 || $institutionId <= 0) {
 
 $service = new StudentNotificationService($conn, $institutionId);
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    $moduleBySource = ['quiz' => 'quizzes', 'online_class' => 'online_classes', 'homework' => 'homework', 'announcement' => 'announcements'];
+    $notifications = array_values(array_filter($service->getForStudent($studentId), static function(array $notice) use ($moduleBySource, $institution): bool {
+        $module = $moduleBySource[$notice['source_type'] ?? ''] ?? null;
+        return $module === null || isStudentPortalModuleEnabled($module, $institution);
+    }));
     echo json_encode([
         'success' => true,
-        'unread_count' => $service->getUnreadCount($studentId),
-        'announcement_unread_count' => $service->getUnreadCountBySource($studentId, 'announcement'),
-        'notifications' => $service->getForStudent($studentId)
+        'unread_count' => count(array_filter($notifications, static fn(array $notice): bool => empty($notice['is_read']))),
+        'announcement_unread_count' => count(array_filter($notifications, static fn(array $notice): bool => empty($notice['is_read']) && ($notice['source_type'] ?? '') === 'announcement')),
+        'notifications' => $notifications
     ]);
     exit;
 }

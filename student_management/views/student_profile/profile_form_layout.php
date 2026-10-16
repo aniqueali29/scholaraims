@@ -5,6 +5,7 @@
  * Variables expected:
  * - $student (array)
  * - $display_email (string)
+ * - $emailChangeState (array)
  * - $profilePic (string)
  * - $message (string)
  * - $messageType (string)
@@ -38,6 +39,10 @@
                         <div class="col-5 text-muted">Roll No:</div>
                         <div class="col-7 font-weight-bold"><?php echo htmlspecialchars($student['roll_no']); ?></div>
                     </div>
+                            <div class="row mb-2">
+                                <div class="col-5 text-muted">Username:</div>
+                                <div class="col-7 font-weight-bold" id="studentProfileSummaryUsername"><?php echo htmlspecialchars((string) ($student['username'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></div>
+                            </div>
                     <div class="row mb-2">
                         <div class="col-5 text-muted">Class:</div>
                         <div class="col-7 font-weight-bold">
@@ -97,6 +102,12 @@
                         </div>
                     </div>
                     <div class="form-group row">
+                        <label class="col-sm-3 col-form-label" for="studentProfileUsername">Username</label>
+                        <div class="col-sm-9">
+                            <input type="text" id="studentProfileUsername" class="form-control" value="<?php echo htmlspecialchars((string) ($student['username'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" disabled>
+                        </div>
+                    </div>
+                    <div class="form-group row">
                         <label class="col-sm-3 col-form-label">Father's Name</label>
                         <div class="col-sm-9">
                             <input type="text" class="form-control" value="<?php echo htmlspecialchars(strip_tags($student['father_name'] ?? '')); ?>" disabled>
@@ -115,9 +126,46 @@
                         </div>
                     </div>
                     <div class="form-group row">
-                        <label class="col-sm-3 col-form-label">Email</label>
+                        <label class="col-sm-3 col-form-label" for="studentProfileEmail">Email</label>
                         <div class="col-sm-9">
-                            <input type="text" class="form-control" value="<?php echo htmlspecialchars($display_email); ?>" disabled>
+                            <div class="input-group">
+                                <input
+                                    type="email"
+                                    id="studentProfileEmail"
+                                    class="form-control"
+                                    value="<?php echo htmlspecialchars($display_email, ENT_QUOTES, 'UTF-8'); ?>"
+                                    maxlength="100"
+                                    autocomplete="email"
+                                    placeholder="name@example.com"
+                                    required
+                                    <?php echo empty($emailChangeState['can_change']) ? 'disabled' : ''; ?>
+                                >
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-primary"
+                                    id="studentEmailRequestOtp"
+                                    <?php echo empty($emailChangeState['can_change']) ? 'disabled' : ''; ?>
+                                ><i class="fas fa-envelope me-1"></i> Send OTP</button>
+                            </div>
+                            <small class="text-muted d-block mt-1" id="studentEmailChangeHelp" aria-live="polite">
+                                <?php if (empty($emailChangeState['can_change'])): ?>
+                                    Email verified. You can change it again after <?php echo htmlspecialchars(date('M j, Y g:i A', strtotime((string)$emailChangeState['cooldown_until']))); ?>.
+                                <?php else: ?>
+                                    A verification code will be sent to the new address. After verification, it cannot be changed for 24 hours.
+                                <?php endif; ?>
+                            </small>
+                            <div
+                                id="studentEmailOtpPanel"
+                                class="border rounded p-3 mt-3<?php echo empty($emailChangeState['pending_request_id']) ? ' d-none' : ''; ?>"
+                            >
+                                <input type="hidden" id="studentEmailChangeRequestId" value="<?php echo (int)($emailChangeState['pending_request_id'] ?? 0); ?>">
+                                <label class="form-label fw-semibold" for="studentEmailOtp">Verification code</label>
+                                <p class="small text-muted mb-2">Enter the six-digit code sent to <strong id="studentEmailPendingAddress"><?php echo htmlspecialchars((string)($emailChangeState['pending_email'] ?? ''), ENT_QUOTES, 'UTF-8'); ?></strong>.</p>
+                                <div class="input-group">
+                                    <input type="text" id="studentEmailOtp" class="form-control" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code">
+                                    <button type="button" class="btn btn-primary" id="studentEmailVerifyOtp"><i class="fas fa-check-circle me-1"></i> Verify email</button>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="form-group row">
@@ -138,5 +186,6 @@
     </div>
 </div>
 
-<script src="assets/js/student_profile.js"></script>
+<?php $studentProfileJsVersion = (string) @filemtime(__DIR__ . '/../../assets/js/student_profile.js'); ?>
+<script src="assets/js/student_profile.js?v=<?php echo rawurlencode($studentProfileJsVersion); ?>"></script>
 </div>

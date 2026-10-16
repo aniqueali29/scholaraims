@@ -656,7 +656,7 @@ class FeePrintService {
                 'paid_amount' => $paid,
                 'balance_amount' => round(max(0, $total - $paid), 2),
                 'status' => $status !== '' ? $status : 'unpaid',
-                'due_date' => $invoice['due_date'] ?? null,
+                'due_date' => $status === 'paid' ? null : ($invoice['due_date'] ?? null),
                 'issue_date' => $invoice['issue_date'] ?? null,
                 'token' => $canOpen ? $token : null,
                 'can_open' => $canOpen,

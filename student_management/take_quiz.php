@@ -29,6 +29,7 @@ if (!$student_id) {
 
 // 2. Require Approved Institution
 $institution = requireInstitutionApproval($conn, getLoginUrl());
+requireStudentPortalModuleEnabled('quizzes', $institution, isset($_POST['action']));
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? -1);
 

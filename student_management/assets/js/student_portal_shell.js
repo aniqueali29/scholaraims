@@ -39,6 +39,8 @@
           'profile': 'student_profile.php'
       };
       const HASH_ALIASES = { timetables: 'timetable' };
+      const PORTAL_MODULE_ALIASES = { quiz_review: 'quizzes' };
+      const ENABLED_PORTAL_MODULES = new Set((document.body.dataset.portalModules || '').split(',').filter(Boolean));
 
       const MODULE_STYLES = {
           'student_overview.php': ['dashboard_home.css', 'student_overview.css'],
@@ -81,7 +83,9 @@
       // Handle hash-based navigation
       function handleHashChange() {
           let rawHash = window.location.hash.substring(1);
-          if (!rawHash) rawHash = 'overview';
+          if (!rawHash) rawHash = ENABLED_PORTAL_MODULES.has('overview')
+              ? 'overview'
+              : (document.querySelector('#sidebar a[href^="#"]')?.getAttribute('href') || '').substring(1);
 
           const paramPos = rawHash.indexOf('?');
           let hashName = paramPos !== -1 ? rawHash.substring(0, paramPos) : rawHash;
@@ -102,7 +106,8 @@
           let targetFile = HASH_MAP[hashName] || (hashName + '.php');
           const moduleOnly = targetFile.split('?')[0];
 
-          if (ALLOWED_MODULES.includes(moduleOnly)) {
+          const accessModule = PORTAL_MODULE_ALIASES[hashName] || hashName;
+          if (ALLOWED_MODULES.includes(moduleOnly) && ENABLED_PORTAL_MODULES.has(accessModule)) {
               const moduleLink = document.querySelector(`a[href="#${hashName}"]`) || document.querySelector(`a[href="#student_${hashName}"]`);
               
               // Clean URL in browser address bar: /portal#announcements or /app/portal#announcements

@@ -16,6 +16,7 @@ require_once('../includes/TimetableService.php');
 requireLogin($_SERVER['REQUEST_URI'] ?? null, false, null, 'Access Denied');
 
 $institution = checkInstitutionApproval($conn)['institution'];
+requireStudentPortalModuleEnabled('timetable', $institution);
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? 0);
 

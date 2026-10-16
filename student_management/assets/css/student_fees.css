@@ -35,42 +35,43 @@
 }
 
 .student-fees-page .icon-circle {
-    width: 48px;
-    height: 48px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
 }
 
 .student-fees-page .fee-summary-card {
     display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
     height: 100%;
-    padding: 1rem 1.15rem;
+    min-height: 100px;
+    padding: 20px 18px;
     background: #fff;
-    border: 1px solid #e2e8f0;
-    border-left: 4px solid #2563eb;
+    border: 1px solid #e5e7eb;
     border-radius: 12px;
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
 }
 
-.student-fees-page .fee-summary-card span {
-    color: #64748b;
-    font-size: 0.78rem;
-    font-weight: 600;
+.student-fees-page .fee-summary-label {
+    color: #6b7280;
+    font-size: 0.813rem;
+    font-weight: 500;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    line-height: 1.3;
 }
 
-.student-fees-page .fee-summary-card strong {
-    color: #0f172a;
-    font-size: 1.35rem;
+.student-fees-page .fee-summary-number {
+    color: #1f2937;
+    font-size: 2rem;
+    font-weight: 400;
+    line-height: 1;
+    margin-bottom: 2px;
 }
-
-.student-fees-page .fee-summary-card.is-paid { border-left-color: #16a34a; }
-.student-fees-page .fee-summary-card.is-due { border-left-color: #dc2626; }
 
 @media (max-width: 575px) {
     .student-fees-page .student-current-voucher-btn {

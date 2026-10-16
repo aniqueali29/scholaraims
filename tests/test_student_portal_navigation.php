@@ -3,6 +3,8 @@
 $script = file_get_contents(__DIR__ . '/../student_management/assets/js/student_portal_shell.js');
 $overview = file_get_contents(__DIR__ . '/../student_management/student_overview.php');
 $fees = file_get_contents(__DIR__ . '/../student_management/views/student_portal/student_fees_layout.php');
+$profile = file_get_contents(__DIR__ . '/../student_management/views/student_profile/profile_form_layout.php');
+$profileScript = file_get_contents(__DIR__ . '/../student_management/assets/js/student_profile.js');
 $htaccess = file_get_contents(__DIR__ . '/../.htaccess');
 if (!is_string($script)
     || !str_contains($script, "const HASH_ALIASES = { timetables: 'timetable' }")
@@ -13,7 +15,18 @@ if (!is_string($script)
     || !str_contains($overview, "fee_summary_card.php")
     || !str_contains($overview, "student_quick_actions.php")
     || !is_string($fees)
-    || !str_contains($fees, 'Print Current Voucher')
+    || !str_contains($fees, 'Total Billed')
+    || !str_contains($fees, 'aria-label="Breadcrumb"')
+    || strpos($fees, 'Payment Information') > strpos($fees, 'student-fee-summary')
+    || str_contains($fees, 'Print Current Voucher')
+    || !is_string($profile)
+    || !str_contains($profile, 'id="studentProfileEmail"')
+    || !str_contains($profile, 'id="studentEmailRequestOtp"')
+    || !str_contains($profile, 'id="studentEmailVerifyOtp"')
+    || !str_contains($profile, 'student_profile.js?v=')
+    || !is_string($profileScript)
+    || !str_contains($profileScript, 'studentProfileEmailHandlersBound')
+    || str_contains($profileScript, 'if (window.studentProfileHandlersBound) return;')
     || !is_string($htaccess)
     || !str_contains($htaccess, 'RewriteRule ^student_portal\\.php$ student_management/student_portal.php [QSA,L]')) {
     fwrite(STDERR, "FAIL: Student portal navigation or fee self-service entry points are missing.\n");

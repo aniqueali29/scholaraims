@@ -37,6 +37,13 @@ if ($action === 'update_modules') {
     $result = $moduleService->updateEnabledModules($institution_id, $modules_str, $userEmail);
     echo json_encode($result);
     exit;
+} elseif ($action === 'update_student_portal_modules') {
+    $modules_str = trim($_POST['modules'] ?? '');
+    $moduleService = new ModuleService($conn);
+    $userEmail = $_SESSION['email'] ?? 'System';
+
+    echo json_encode($moduleService->updateStudentPortalModules($institution_id, $modules_str, $userEmail));
+    exit;
 } else {
     echo json_encode(['success' => false, 'message' => 'Invalid action requested.']);
     exit;

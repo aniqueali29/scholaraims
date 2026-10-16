@@ -30,6 +30,7 @@ if (!$attempt_id) {
 }
 
 $institution = requireInstitutionApproval($conn, getLoginUrl());
+requireStudentPortalModuleEnabled('quizzes', $institution);
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? -1);
 

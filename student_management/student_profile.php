@@ -7,6 +7,7 @@
 require_once('../includes/security_headers.php');
 require_once('../includes/session_config.php');
 include('../connection/db_config.php');
+require_once('../includes/app_context.php');
 require_once('../includes/student_security_helpers.php');
 require_once('../includes/StudentPortalService.php');
 
@@ -15,7 +16,9 @@ if (!$student_id) {
     die('<div class="alert alert-danger">Access Denied: Student Profile Not Found.</div>');
 }
 
-$institution_id = (int)($_SESSION['institution_id'] ?? 0);
+$institution = requireInstitutionApproval($conn);
+requireStudentPortalModuleEnabled('profile', $institution);
+$institution_id = (int)$institution['id'];
 $session_id     = (int)($_SESSION['active_session_id'] ?? -1);
 $user_id        = (int)($_SESSION['user_id'] ?? 0);
 
@@ -38,16 +41,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         die('<div class="alert alert-danger">Security Check Failed (CSRF). Please refresh the page.</div>');
     }
     
-    if ($action === 'update_profile') {
+    if ($user_id <= 0) {
+        $result = ['status' => 'error', 'type' => 'danger', 'message' => 'Your student session is no longer valid. Please sign in again.'];
+    } elseif ($action === 'update_profile') {
         $result = $portalService->handleStudentProfileUpdate($student_id, $_POST);
-        $message = $result['message'];
-        $messageType = $result['type'];
-
-        if (isset($_GET['ajax'])) {
-            header('Content-Type: application/json');
-            echo json_encode(['status' => $result['status'], 'message' => $message]);
-            exit;
+    } elseif ($action === 'request_email_change') {
+        $result = $portalService->requestStudentEmailChange($student_id, $user_id, (string)($_POST['email'] ?? ''));
+    } elseif ($action === 'verify_email_change') {
+        $result = $portalService->verifyStudentEmailChange(
+            $student_id,
+            $user_id,
+            (int)($_POST['request_id'] ?? 0),
+            (string)($_POST['otp'] ?? '')
+        );
+        if (($result['status'] ?? '') === 'success' && !empty($result['email'])) {
+            $_SESSION['email'] = $result['email'];
         }
+    } else {
+        $result = ['status' => 'error', 'type' => 'danger', 'message' => 'Unknown profile action.'];
+    }
+
+    $message = (string)($result['message'] ?? '');
+    $messageType = (string)($result['type'] ?? 'info');
+    if (isset($_GET['ajax'])) {
+        header('Content-Type: application/json');
+        echo json_encode($result);
+        exit;
     }
 }
 
@@ -56,7 +75,8 @@ if (!$student) {
     die('<div class="alert alert-danger">Student not found.</div>');
 }
 
-$display_email = !empty($student['email']) ? $student['email'] : ($student['user_email'] ?? '');
+$emailChangeState = $portalService->getStudentEmailChangeState($student_id, $user_id);
+$display_email = (string)($emailChangeState['current_email'] ?? (!empty($student['email']) ? $student['email'] : ($student['user_email'] ?? '')));
 $profilePic    = $portalService->getStudentAvatarUrl($student, $display_email, $user_id);
 
 include(__DIR__ . '/views/student_profile/profile_form_layout.php');

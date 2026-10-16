@@ -190,6 +190,29 @@
     opacity: 0.6;
 }
 
+.form-check-input.portal-module-toggle {
+    width: 38px;
+    height: 20px;
+    cursor: pointer;
+}
+
+.form-check-input.portal-module-toggle:checked {
+    background-color: #2563eb;
+    border-color: #2563eb;
+}
+
+.portal-module-card {
+    min-height: 132px;
+}
+
+.portal-module-dependency-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #b45309;
+    margin-top: 8px;
+}
+
 /* ── 4. Card Description ── */
 .module-content {
     margin-bottom: 12px;
