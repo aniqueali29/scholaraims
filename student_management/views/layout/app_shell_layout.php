@@ -13,7 +13,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <?php require __DIR__ . '/app_head.php'; ?>
 
 <?php if (!empty($routeNotFound)): ?>
-<body>
+<body class="<?php echo is_array($_SESSION['impersonation'] ?? null) ? 'sa-is-impersonating' : ''; ?>">
   <main class="d-flex align-items-center justify-content-center min-vh-100 p-3">
     <?php require __DIR__ . '/../shared/not_found.php'; ?>
   </main>
