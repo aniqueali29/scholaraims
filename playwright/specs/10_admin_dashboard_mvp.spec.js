@@ -70,6 +70,10 @@ test.describe('Institution Executive / Admin Dashboard MVP — E2E Verification'
     await expect(totalStudents).toBeVisible();
     const studentsText = await totalStudents.innerText();
     expect(parseInt(studentsText.replace(/,/g, ''), 10)).toBeGreaterThanOrEqual(0);
+    await expect(page.locator('#count_students_new_month')).toBeVisible();
+    await expect(page.locator('#count_students_first_year')).toBeVisible();
+    await expect(page.locator('#count_students_second_year')).toBeVisible();
+    await expect(page.locator('#count_students_third_year')).toBeVisible();
 
     // Global Attendance Card
     const attPresent = page.locator('#count_attendance_present');

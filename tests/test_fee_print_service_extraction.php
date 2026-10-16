@@ -423,6 +423,7 @@ try {
     // Test Case 8.9: Fully paid overdue invoices remain immutable when printed.
     $paidChallan = $printServiceA->getPrintChallanData($tokA3, null, false, ['id' => $instA]);
     print_test_assert(!empty($paidChallan), "Retrieved fully paid overdue challan A3");
+    print_test_assert(($paidChallan['data']['issue_date'] ?? null) === null, "Backfilled creation timestamp after the due date is not presented as an issue date");
     $paidAfterSingle = $conn->query("SELECT total_amount, paid_amount, status, late_fee_applied, late_fee_amount, title FROM fee_invoices WHERE id = $invA3")->fetch_assoc();
     print_test_assert((float)$paidAfterSingle['total_amount'] === 900.00, "Single print did not increase a fully paid invoice total");
     print_test_assert((int)$paidAfterSingle['late_fee_applied'] === 0, "Single print did not mark a fully paid invoice with a late fee");

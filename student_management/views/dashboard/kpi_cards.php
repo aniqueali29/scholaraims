@@ -4,7 +4,7 @@
  * 
  * Variables expected:
  * - $total_students: int
- * - $new_admissions: int
+ * - $student_year_counts: array
  * - $att_stats: array
  * - $quiz_stats: array
  * - $hw_stats: array
@@ -18,18 +18,22 @@
 <div class="grid-4">
 
     <!-- Total Students -->
-    <div class="db-card stat-card">
+    <div class="db-card stat-card student-total-card">
         <div class="stat-top">
             <div>
                 <p class="stat-label">Total Students</p>
                 <div class="stat-value" id="count_total_students"><?php echo number_format($total_students); ?></div>
-                <div class="stat-badge success"><i class="fas fa-arrow-up"></i> Active Now</div>
             </div>
             <div class="stat-icon icon-blue"><i class="fas fa-user-graduate"></i></div>
         </div>
+        <div class="stat-badge success student-monthly-enrollment">
+            <i class="fas fa-user-plus"></i>
+            <span id="count_students_new_month"><?php echo number_format($new_admissions); ?></span> enrolled this month
+        </div>
         <div class="stat-footer">
-            <div class="stat-fcell"><span class="stat-flabel">NEW (MONTH)</span><span class="stat-fval">+<?php echo number_format($new_admissions); ?></span></div>
-            <div class="stat-fcell"><span class="stat-flabel">TOTAL</span><span class="stat-fval"><?php echo number_format($total_students); ?></span></div>
+            <div class="stat-fcell"><span class="stat-flabel">1ST YEAR</span><span class="stat-fval" id="count_students_first_year"><?php echo number_format($student_year_counts['first_year'] ?? 0); ?></span></div>
+            <div class="stat-fcell"><span class="stat-flabel">2ND YEAR</span><span class="stat-fval" id="count_students_second_year"><?php echo number_format($student_year_counts['second_year'] ?? 0); ?></span></div>
+            <div class="stat-fcell"><span class="stat-flabel">3RD YEAR</span><span class="stat-fval" id="count_students_third_year"><?php echo number_format($student_year_counts['third_year'] ?? 0); ?></span></div>
         </div>
     </div>
 

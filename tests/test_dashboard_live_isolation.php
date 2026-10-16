@@ -11,6 +11,7 @@ function dashboard_assert(bool $condition, string $message): void {
 
 $suffix = strtoupper(bin2hex(random_bytes(4)));
 $institutionIds = [];
+$classIds = [];
 $studentIds = [];
 $invoiceIds = [];
 $paymentIds = [];
@@ -28,10 +29,18 @@ try {
     }
 
     foreach ($institutionIds as $index => $institutionId) {
+        $academicYear = $index + 1;
+        $className = 'E2E Dashboard Year ' . $academicYear;
+        $classStmt = $conn->prepare('INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, ?, ?, ?, 1)');
+        $classStmt->bind_param('isii', $institutionId, $className, $academicYear, $academicYear);
+        dashboard_assert($classStmt->execute(), 'Could not create test academic class.');
+        $classIds[] = (int)$classStmt->insert_id;
+        $classStmt->close();
+
         $rollNo = 'E2E-DASH-' . $index . '-' . $suffix;
         $name = 'E2E Dashboard Student ' . $index;
-        $stmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, status) VALUES (?, ?, ?, 'active')");
-        $stmt->bind_param('iss', $institutionId, $rollNo, $name);
+        $stmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, class_name, academic_class_id, status) VALUES (?, ?, ?, ?, ?, 'active')");
+        $stmt->bind_param('isssi', $institutionId, $rollNo, $name, $className, $classIds[$index]);
         dashboard_assert($stmt->execute(), 'Could not create test student: ' . $stmt->error);
         $studentIds[] = (int)$stmt->insert_id;
         $stmt->close();
@@ -42,6 +51,10 @@ try {
     dashboard_assert(($metrics['success'] ?? false) === true, 'Live dashboard update failed.');
     dashboard_assert((int)($metrics['total_students'] ?? 0) === 1, 'Live dashboard included another institution student.');
     dashboard_assert((int)($metrics['students']['total'] ?? 0) === 1, 'Structured students total count mismatch.');
+    dashboard_assert((int)($metrics['students']['new_this_month'] ?? 0) === 1, 'Live dashboard current-month enrollment count mismatch.');
+    dashboard_assert((int)($metrics['students']['first_year'] ?? 0) === 1, 'Live dashboard first-year count mismatch.');
+    dashboard_assert((int)($metrics['students']['second_year'] ?? 0) === 0, 'Live dashboard leaked a cross-tenant second-year count.');
+    dashboard_assert((int)($metrics['students']['third_year'] ?? 0) === 0, 'Live dashboard third-year count mismatch.');
     dashboard_assert((int)($metrics['attendance']['present'] ?? 0) === 0, 'Unexpected attendance data was returned.');
     dashboard_assert(!isset($metrics['revenue']), 'Non-admin user received financial revenue telemetry.');
 
@@ -105,6 +118,9 @@ try {
     // 4. Executive Admin Initial Server Render Metrics check:
     $instData = ['id' => $institutionIds[0], 'active_session_id' => -1];
     $execMetrics = DashboardService::getExecutiveAdminMetrics($conn, $institutionIds[0], $instData, 'super_admin', 0);
+    dashboard_assert((int)($execMetrics['new_admissions'] ?? 0) === 1, 'Executive initial current-month enrollment count mismatch.');
+    dashboard_assert((int)($execMetrics['student_year_counts']['first_year'] ?? 0) === 1, 'Executive initial first-year count mismatch.');
+    dashboard_assert((int)($execMetrics['student_year_counts']['second_year'] ?? 0) === 0, 'Executive initial metrics leaked a cross-tenant second-year count.');
     dashboard_assert(abs(floatval($execMetrics['monthly_revenue'] ?? 0) - 4000.00) < 0.01, 'Executive initial metrics monthly revenue did not equal 4,000: got ' . ($execMetrics['monthly_revenue'] ?? 'null'));
     dashboard_assert(abs(floatval($execMetrics['pending_dues'] ?? 0) - 6000.00) < 0.01, 'Executive initial metrics pending dues did not equal 6,000: got ' . ($execMetrics['pending_dues'] ?? 'null'));
 
@@ -124,6 +140,12 @@ try {
     foreach ($studentIds as $studentId) {
         $stmt = $conn->prepare('DELETE FROM students WHERE id = ?');
         $stmt->bind_param('i', $studentId);
+        $stmt->execute();
+        $stmt->close();
+    }
+    foreach ($classIds as $classId) {
+        $stmt = $conn->prepare('DELETE FROM academic_classes WHERE id = ?');
+        $stmt->bind_param('i', $classId);
         $stmt->execute();
         $stmt->close();
     }

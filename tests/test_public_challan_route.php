@@ -96,7 +96,14 @@ $cancelledStmt->bind_param('iiis', $instId, $sessId, $studentId, $cancelledToken
 if (!$cancelledStmt->execute()) {
     throw new RuntimeException('Public challan cancelled fixture insert failed: ' . $cancelledStmt->error);
 }
+$cancelledInvoiceId = (int)$conn->insert_id;
 $cancelledStmt->close();
+
+// Simulate a legacy/backfilled voucher: created_at is the import timestamp,
+// not a trustworthy issue date, because it falls after the original due date.
+$conn->query("UPDATE fee_invoices
+    SET due_date = '2026-08-18', created_at = '2026-09-22 09:06:04', issued_at = NULL
+    WHERE id = {$cancelledInvoiceId}");
 
 try {
     // 2. Direct Service Resolution Test
@@ -109,8 +116,11 @@ try {
     assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '') === null, "Public voucher lookup rejects roll-number-only access");
     $voucherHistory = FeePrintService::findPublicStudentVouchers($conn, $testRollNo, '42101-7654321-9');
     assertPublicTest(is_array($voucherHistory) && count($voucherHistory['vouchers'] ?? []) === 2, "Public voucher history returns all student vouchers");
+    $currentVoucher = array_values(array_filter($voucherHistory['vouchers'] ?? [], static fn(array $voucher): bool => $voucher['id'] === $invoiceId))[0] ?? null;
+    assertPublicTest(is_array($currentVoucher) && !empty($currentVoucher['issue_date']), "Current voucher keeps its valid creation date as the issue-date fallback");
     $cancelledVoucher = array_values(array_filter($voucherHistory['vouchers'] ?? [], static fn(array $voucher): bool => $voucher['status'] === 'cancelled'))[0] ?? null;
     assertPublicTest(is_array($cancelledVoucher) && empty($cancelledVoucher['can_open']) && $cancelledVoucher['token'] === null, "Cancelled voucher remains visible without a public open action");
+    assertPublicTest(is_array($cancelledVoucher) && $cancelledVoucher['issue_date'] === null, "Legacy import timestamps after the due date are not exposed as voucher issue dates");
     $conn->query("UPDATE fee_invoices SET status = 'paid', paid_amount = total_amount WHERE id = {$invoiceId}");
     assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '42101-7654321-9') === $validToken, "Public voucher lookup keeps the latest paid voucher available");
     $paidHistory = FeePrintService::findPublicStudentVouchers($conn, $testRollNo, '2008-04-17');
