@@ -15,6 +15,7 @@ $checks = [
     strpos($script, "['ids', String(studentId)]") !== false,
     strpos($styles, '#studentsGrid.student-list-view .student-card') !== false,
     strpos($styles, '.student-actions { grid-row: 1; }') !== false,
+    preg_match('/#studentsGrid\.student-list-view \.student-badges\s*\{[^}]*flex-wrap:\s*wrap;/s', $styles) === 1,
     strpos($styles, 'border-radius: 0;') !== false,
 ];
 
