@@ -30,9 +30,10 @@ test.describe('Student UI Portal & Workflow Review', () => {
       page.click('#loginSubmit')
     ]);
 
-    // Check we navigated away from login.php
-    const currentUrl = page.url();
-    expect(currentUrl).not.toContain('login.php');
+    await expect(page).toHaveURL(/\/portal(?:#.*)?$/, { timeout: 15000 });
+    await expect(page.locator('#content-area .db-card').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Personal Fee Summary & Challan')).toBeVisible();
+    await expect(page.getByText('Student Quick Actions')).toBeVisible();
 
     // Screenshot
     await page.screenshot({ path: path.join(screenshotDir, 'workflow_01_student_login.png'), fullPage: false });
@@ -51,7 +52,7 @@ test.describe('Student UI Portal & Workflow Review', () => {
     const auth = new AuthHelper(page);
 
     await page.goto('auth/login.php', { waitUntil: 'domcontentloaded' });
-    await page.fill('#exampleInputEmail1', 'std202619mt1');
+    await page.fill('#exampleInputEmail1', '19-MT-1');
     await page.fill('#exampleInputPassword1', 'Falcon#969');
     await auth.solveMathCaptcha();
 
@@ -59,6 +60,13 @@ test.describe('Student UI Portal & Workflow Review', () => {
       page.waitForNavigation({ timeout: 15000 }).catch(() => {}),
       page.click('#loginSubmit')
     ]);
+
+    await expect(page).toHaveURL(/\/portal(?:#.*)?$/, { timeout: 15000 });
+    await expect(page.locator('#content-area .db-card').first()).toBeVisible({ timeout: 15000 });
+
+    await page.evaluate(() => { window.location.hash = 'fees'; });
+    await expect(page.getByRole('heading', { name: 'My Fees & Vouchers' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Total Billed')).toBeVisible();
 
     await page.screenshot({ path: path.join(screenshotDir, 'workflow_02_student_portal.png'), fullPage: false });
 
@@ -71,5 +79,14 @@ test.describe('Student UI Portal & Workflow Review', () => {
     expect(bodyHtml).not.toContain('Uncaught Error');
 
     errorMonitor.assertNoErrors('Student Portal Navigation');
+  });
+
+  test('Workflow 03: Public fee voucher lookup is available without login', async ({ page }) => {
+    await page.goto('fee-voucher', { waitUntil: 'domcontentloaded' });
+
+    await expect(page.getByRole('heading', { name: 'Find your fee voucher' })).toBeVisible();
+    await expect(page.getByLabel('Student roll number')).toBeVisible();
+    await expect(page.getByLabel('Date of birth or full CNIC/B-Form')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open latest voucher' })).toBeVisible();
   });
 });

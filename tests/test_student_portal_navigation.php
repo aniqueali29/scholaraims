@@ -1,12 +1,22 @@
 <?php
 
 $script = file_get_contents(__DIR__ . '/../student_management/assets/js/student_portal_shell.js');
+$overview = file_get_contents(__DIR__ . '/../student_management/student_overview.php');
+$fees = file_get_contents(__DIR__ . '/../student_management/views/student_portal/student_fees_layout.php');
+$htaccess = file_get_contents(__DIR__ . '/../.htaccess');
 if (!is_string($script)
     || !str_contains($script, "const HASH_ALIASES = { timetables: 'timetable' }")
     || !str_contains($script, 'hashName = HASH_ALIASES[hashName] || hashName;')
     || !str_contains($script, 'cleanHash = HASH_ALIASES[cleanHash] || cleanHash;')
-    || !str_contains($script, 'This portal page is unavailable.')) {
-    fwrite(STDERR, "FAIL: Student portal timetable aliases or invalid-route fallback are missing.\n");
+    || !str_contains($script, 'This portal page is unavailable.')
+    || !is_string($overview)
+    || !str_contains($overview, "fee_summary_card.php")
+    || !str_contains($overview, "student_quick_actions.php")
+    || !is_string($fees)
+    || !str_contains($fees, 'Print Current Voucher')
+    || !is_string($htaccess)
+    || !str_contains($htaccess, 'RewriteRule ^student_portal\\.php$ student_management/student_portal.php [QSA,L]')) {
+    fwrite(STDERR, "FAIL: Student portal navigation or fee self-service entry points are missing.\n");
     exit(1);
 }
 

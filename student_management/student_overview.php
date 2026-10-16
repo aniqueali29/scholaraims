@@ -38,6 +38,15 @@ $overview = $portalService->getStudentOverviewData((int)$student_id, $student);
     <!-- Quick Stats -->
     <?php include __DIR__ . '/views/student_overview/quick_stats.php'; ?>
 
+    <div class="row g-4 mb-4">
+        <div class="col-xl-7">
+            <?php include __DIR__ . '/views/student_overview/fee_summary_card.php'; ?>
+        </div>
+        <div class="col-xl-5">
+            <?php include __DIR__ . '/views/student_overview/student_quick_actions.php'; ?>
+        </div>
+    </div>
+
     <div class="row">
         <div class="col-lg-8">
             <?php include __DIR__ . '/views/student_overview/schedule_card.php'; ?>

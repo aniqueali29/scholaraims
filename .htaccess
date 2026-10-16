@@ -32,9 +32,11 @@ RewriteRule ^(uploads|registration-portal/uploads|student_management/addons|stor
 # Shortcut clean URL for Student Portal (e.g. /portal#announcements or /app/portal#announcements)
 RewriteRule ^portal$ student_management/student_portal.php [QSA,L]
 RewriteRule ^student_portal$ student_management/student_portal.php [QSA,L]
+RewriteRule ^student_portal\.php$ student_management/student_portal.php [QSA,L]
 RewriteRule ^student_management/student_portal$ student_management/student_portal.php [QSA,L]
 RewriteRule ^login$ auth/login.php [QSA,L]
 RewriteRule ^logout$ auth/logout.php [QSA,L]
+RewriteRule ^fee-voucher/?$ student_management/public_fee_voucher.php [QSA,L]
 RewriteRule ^password-reset/?$ auth/reset_pass.php [QSA,L]
 RewriteRule ^password-reset/verify/?$ auth/verify_reset_otp.php [QSA,L]
 RewriteRule ^password-reset/new-password/?$ auth/new_password.php [QSA,L]

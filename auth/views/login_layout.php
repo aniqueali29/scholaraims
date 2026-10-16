@@ -201,7 +201,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                   </a>
                   <div class="brand-name"><?php echo htmlspecialchars($loginBrandName ?? 'ScholarAIMS'); ?></div>
                   <h1 class="login-title">Sign in to ScholarAIMS</h1>
-                  <p class="login-hint">Use your email or username to access the student portal.</p>
+                  <p class="login-hint">Use your email, username, or roll number to access the student portal.</p>
                 </div>
                 
                 <?php if (!empty($error_message)): ?>
@@ -214,8 +214,8 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                    <?php echo getCSRFTokenField(); ?>
                   <input type="hidden" name="redirect" value="<?php echo htmlspecialchars($redirect_url); ?>">
                   <div class="mb-3">
-                    <label for="exampleInputEmail1" class="form-label">Email or Username</label>
-                    <input type="text" name="email" class="form-control" id="exampleInputEmail1" autocomplete="username" required aria-describedby="emailHelp" value="<?php echo isset($email) ? htmlspecialchars($email) : ''; ?>">
+                    <label for="exampleInputEmail1" class="form-label">Email, Username, or Student Roll Number</label>
+                    <input type="text" name="email" class="form-control" id="exampleInputEmail1" autocomplete="username" required aria-describedby="emailHelp" placeholder="e.g. 26-MT-1" value="<?php echo isset($email) ? htmlspecialchars($email) : ''; ?>">
                   </div>
                   <div class="mb-3">
                     <label for="exampleInputPassword1" class="form-label">Password</label>
@@ -252,6 +252,11 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 
                   <button type="submit" class="btn btn-primary w-100 fs-5" id="loginSubmit" data-loading-text="Signing in...">Sign In</button>
                 </form>
+                <div class="text-center mt-3">
+                  <a class="forgot-link text-primary fw-bold" href="<?php echo htmlspecialchars($appBase . 'fee-voucher', ENT_QUOTES, 'UTF-8'); ?>">
+                    View or print a fee voucher without signing in
+                  </a>
+                </div>
               </div>
             </div>
           </div>

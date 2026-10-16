@@ -43,7 +43,40 @@
     justify-content: center;
 }
 
+.student-fees-page .fee-summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    height: 100%;
+    padding: 1rem 1.15rem;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #2563eb;
+    border-radius: 12px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+}
+
+.student-fees-page .fee-summary-card span {
+    color: #64748b;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.student-fees-page .fee-summary-card strong {
+    color: #0f172a;
+    font-size: 1.35rem;
+}
+
+.student-fees-page .fee-summary-card.is-paid { border-left-color: #16a34a; }
+.student-fees-page .fee-summary-card.is-due { border-left-color: #dc2626; }
+
 @media (max-width: 575px) {
+    .student-fees-page .student-current-voucher-btn {
+        width: 100%;
+    }
+
     .student-fees-page .table-responsive {
         overflow-x: auto;
         -webkit-overflow-scrolling: touch;

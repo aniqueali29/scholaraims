@@ -525,4 +525,84 @@ class FeePrintService {
         $instStmt->close();
         return $institution ?: null;
     }
+
+    /**
+     * Resolve the latest payable voucher after a public student identity check.
+     * A roll number is never sufficient by itself: callers must also supply the
+     * student's date of birth or a full student/father CNIC/B-Form number.
+     */
+    public static function findPublicVoucherToken(mysqli $conn, string $rollNumber, string $verification): ?string {
+        $rollNumber = trim($rollNumber);
+        $verification = trim($verification);
+        if ($rollNumber === '' || strlen($rollNumber) > 64 || $verification === '' || strlen($verification) > 32) {
+            return null;
+        }
+
+        $verificationDate = null;
+        $verificationDigits = preg_replace('/\D+/', '', $verification);
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $verification);
+        if ($date && $date->format('Y-m-d') === $verification) {
+            $verificationDate = $verification;
+        } elseif (strlen($verificationDigits) !== 13) {
+            return null;
+        }
+
+        $studentStmt = $conn->prepare("
+            SELECT s.id, s.institution_id, s.dob, s.cnic, s.father_cnic
+            FROM students s
+            JOIN institutions inst ON inst.id = s.institution_id
+            WHERE s.roll_no = ?
+              AND inst.approval_status IN ('approved', 'active')
+            LIMIT 10
+        ");
+        if (!$studentStmt) {
+            return null;
+        }
+        $studentStmt->bind_param('s', $rollNumber);
+        $studentStmt->execute();
+        $result = $studentStmt->get_result();
+        $matches = [];
+        while ($student = $result->fetch_assoc()) {
+            $verified = $verificationDate !== null
+                ? hash_equals((string)($student['dob'] ?? ''), $verificationDate)
+                : in_array($verificationDigits, [
+                    preg_replace('/\D+/', '', (string)($student['cnic'] ?? '')),
+                    preg_replace('/\D+/', '', (string)($student['father_cnic'] ?? '')),
+                ], true);
+            if ($verified) {
+                $matches[] = $student;
+            }
+        }
+        $studentStmt->close();
+
+        if (count($matches) !== 1) {
+            return null;
+        }
+
+        $studentId = (int)$matches[0]['id'];
+        $institutionId = (int)$matches[0]['institution_id'];
+        $invoiceStmt = $conn->prepare("
+            SELECT fi.token
+            FROM fee_invoices fi
+            JOIN institutions inst ON inst.id = fi.institution_id
+            WHERE fi.institution_id = ?
+              AND fi.student_id = ?
+              AND fi.status IN ('unpaid', 'partial', 'overdue')
+              AND fi.token IS NOT NULL
+              AND fi.token <> ''
+            ORDER BY (fi.session_id = inst.active_session_id) DESC,
+                     COALESCE(fi.issued_at, fi.created_at) DESC,
+                     fi.id DESC
+            LIMIT 1
+        ");
+        if (!$invoiceStmt) {
+            return null;
+        }
+        $invoiceStmt->bind_param('ii', $institutionId, $studentId);
+        $invoiceStmt->execute();
+        $token = (string)($invoiceStmt->get_result()->fetch_assoc()['token'] ?? '');
+        $invoiceStmt->close();
+
+        return preg_match('/^[a-f0-9]{32,64}$/i', $token) ? $token : null;
+    }
 }

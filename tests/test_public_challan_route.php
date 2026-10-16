@@ -61,7 +61,7 @@ if (!$classStmt->execute()) {
 $classId = (int)$conn->insert_id;
 $classStmt->close();
 
-$studStmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, class_name, academic_class_id, section, session_id, status) VALUES (?, ?, 'Public Test Student', 'Class-10', ?, 'A', ?, 'active')");
+$studStmt = $conn->prepare("INSERT INTO students (institution_id, roll_no, name, class_name, academic_class_id, section, session_id, status, dob, cnic, father_cnic) VALUES (?, ?, 'Public Test Student', 'Class-10', ?, 'A', ?, 'active', '2008-04-17', '42101-1234567-1', '42101-7654321-9')");
 $testRollNo = "PUB_ROLL_{$suffix}";
 $studStmt->bind_param('isii', $instId, $testRollNo, $classId, $sessId);
 if (!$studStmt->execute()) {
@@ -92,6 +92,10 @@ try {
     $resolvedInst = FeePrintService::resolvePublicInvoiceInstitution($conn, $validToken);
     assertPublicTest(!empty($resolvedInst), "FeePrintService::resolvePublicInvoiceInstitution resolved institution for valid token");
     assertPublicTest((int)($resolvedInst['id'] ?? 0) === $instId, "Resolved institution ID matches fixture institution");
+    assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '2008-04-17') === $validToken, "Public voucher lookup resolves with roll number and date of birth");
+    assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '42101-1234567-1') === $validToken, "Public voucher lookup resolves with roll number and full B-Form/CNIC");
+    assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '2008-04-18') === null, "Public voucher lookup rejects an incorrect identity value");
+    assertPublicTest(FeePrintService::findPublicVoucherToken($conn, $testRollNo, '') === null, "Public voucher lookup rejects roll-number-only access");
 
     // 3. Render Public Single Challan via Clean URL Route
     $ch = curl_init();
