@@ -1,0 +1,105 @@
+:root {
+    color-scheme: light;
+}
+
+body {
+    margin: 0;
+    background: #f4f7fc;
+    color: #172033;
+    font-family: Arial, sans-serif;
+}
+
+.voucher-lookup-shell {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 1.25rem;
+}
+
+.voucher-lookup-card {
+    width: min(100%, 520px);
+    padding: clamp(1.5rem, 5vw, 2.5rem);
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.09);
+}
+
+.voucher-lookup-icon {
+    display: grid;
+    place-items: center;
+    width: 58px;
+    height: 58px;
+    margin-bottom: 1rem;
+    border-radius: 16px;
+    background: #eaf2ff;
+    color: #0d6efd;
+    font-size: 1.55rem;
+}
+
+.voucher-lookup-brand {
+    margin: 0 0 0.35rem;
+    color: #0d6efd;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.voucher-lookup-card h1 {
+    margin: 0;
+    font-size: clamp(1.65rem, 5vw, 2.2rem);
+    font-weight: 750;
+}
+
+.voucher-lookup-copy {
+    margin: 0.65rem 0 1.5rem;
+    color: #64748b;
+    line-height: 1.6;
+}
+
+.voucher-lookup-card .form-control {
+    min-height: 48px;
+    border-radius: 10px;
+}
+
+.voucher-lookup-card .btn {
+    min-height: 48px;
+    border-radius: 10px;
+    font-weight: 700;
+}
+
+.voucher-captcha-row {
+    display: grid;
+    grid-template-columns: 132px 1fr;
+    gap: 0.75rem;
+}
+
+.voucher-captcha-image {
+    width: 132px;
+    height: 48px;
+    object-fit: contain;
+    border: 1px solid #dbe3ee;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+.voucher-login-link {
+    display: block;
+    margin-top: 1.25rem;
+    text-align: center;
+    text-decoration: none;
+    font-weight: 650;
+}
+
+.voucher-privacy-note {
+    margin: 1rem 0 0;
+    color: #64748b;
+    font-size: 0.78rem;
+    text-align: center;
+}
+
+@media (max-width: 420px) {
+    .voucher-captcha-row {
+        grid-template-columns: 1fr;
+    }
+}

@@ -9,15 +9,52 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 ?>
 <!-- Breadcrumb -->
 <div class="student-fees-page">
-<div class="row mb-4">
-    <div class="col-12">
+<?php
+$currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
+$totalBilled = 0.0;
+$totalPaid = 0.0;
+$currentInvoice = null;
+foreach ($invoices as $invoice) {
+    $status = strtolower((string)($invoice['status'] ?? 'unpaid'));
+    if (in_array($status, ['cancelled', 'exempted'], true)) continue;
+    $totalBilled += (float)($invoice['total_amount'] ?? 0);
+    $totalPaid += (float)($invoice['paid_amount'] ?? 0);
+    if ($currentInvoice === null && $status !== 'paid' && !empty($invoice['token'])) $currentInvoice = $invoice;
+}
+$outstanding = max(0, $totalBilled - $totalPaid);
+?>
+<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
+    <div>
         <div class="d-flex align-items-center text-muted small mb-2">
             <i class="fas fa-home me-2"></i> Home 
             <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
             <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i> Fees
         </div>
+        <h2 class="fw-bold mb-1">My Fees &amp; Vouchers</h2>
+        <p class="text-muted mb-0">View balances and print your latest bank challan anytime.</p>
     </div>
+    <?php if ($currentInvoice): ?>
+        <form method="POST" action="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-challan', ENT_QUOTES, 'UTF-8'); ?>" target="_blank">
+            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
+            <input type="hidden" name="token" value="<?php echo htmlspecialchars($currentInvoice['token'], ENT_QUOTES, 'UTF-8'); ?>">
+            <button type="submit" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm student-current-voucher-btn">
+                <i class="fas fa-file-invoice-dollar me-2"></i>Print Current Voucher
+            </button>
+        </form>
+    <?php endif; ?>
 </div>
+
+<div class="row g-3 mb-4 student-fee-summary">
+    <div class="col-12 col-md-4"><div class="fee-summary-card">
+        <span>Total Billed</span><strong><?php echo $currency; ?> <?php echo number_format($totalBilled, 2); ?></strong>
+    </div></div>
+    <div class="col-12 col-md-4"><div class="fee-summary-card is-paid">
+        <span>Total Paid</span><strong><?php echo $currency; ?> <?php echo number_format($totalPaid, 2); ?></strong>
+    </div></div>
+    <div class="col-12 col-md-4"><div class="fee-summary-card <?php echo $outstanding > 0 ? 'is-due' : 'is-paid'; ?>">
+        <span>Outstanding</span><strong><?php echo $currency; ?> <?php echo number_format($outstanding, 2); ?></strong>
+    </div>
+</div></div>
 
 <!-- Info Box -->
 <div class="info-box">
@@ -68,9 +105,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                             <span class="text-muted small"><?php echo htmlspecialchars(formatDisplayDate($inv['due_date'] ?? null), ENT_QUOTES, 'UTF-8'); ?></span>
                         </td>
                         <td>
-                            <div class="fw-bold text-dark"><?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($inv['total_amount']); ?></div>
+                            <div class="fw-bold text-dark"><?php echo $currency; ?> <?php echo number_format($inv['total_amount']); ?></div>
                             <?php if($inv['paid_amount'] > 0): ?>
-                                <div class="small text-success">Paid: <?php echo INST_CURRENCY_SYMBOL; ?> <?php echo number_format($inv['paid_amount']); ?></div>
+                                <div class="small text-success">Paid: <?php echo $currency; ?> <?php echo number_format($inv['paid_amount']); ?></div>
                             <?php endif; ?>
                         </td>
 
