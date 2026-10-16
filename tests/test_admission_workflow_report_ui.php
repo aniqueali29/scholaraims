@@ -16,12 +16,14 @@ $preview = file_get_contents(__DIR__ . '/../student_management/preview.php');
 $previewService = file_get_contents(__DIR__ . '/../includes/PreviewService.php');
 $previewCanvas = file_get_contents(__DIR__ . '/../student_management/views/preview/pdf_canvas.php');
 $previewCss = file_get_contents(__DIR__ . '/../student_management/assets/css/document_preview.css');
+$service = file_get_contents(__DIR__ . '/../includes/AdmissionWorkflowReportService.php');
 
 workflowUiAssert(str_contains($controller, 'AdmissionWorkflowReportService.php') && str_contains($controller, "\$reportView === 'workflow'"), 'Controller delegates workflow reporting to the service');
 workflowUiAssert(str_contains($layout, 'Admission Workflow') && str_contains($layout, "require __DIR__ . '/workflow.php'"), 'Admission Workflow is a dedicated report tab and partial');
 workflowUiAssert(str_contains($workflow, 'id="admissionWorkflowFilters"'), 'Workflow filters have a stable SPA hook');
 workflowUiAssert(str_contains($workflow, 'name="session_id"') && str_contains($workflow, 'name="stage"') && str_contains($workflow, 'name="technology_id"'), 'Session, stage, and technology filters are present');
 workflowUiAssert(str_contains($workflow, 'name="shift"') && str_contains($workflow, 'name="admission_type"') && str_contains($workflow, 'name="hold_state"'), 'Shift, admission type, and hold filters are present');
+workflowUiAssert(str_contains($service, "COALESCE(sa.admission_type, 'regular') <> 'promotion'") && str_contains($service, "'promotion_management'"), 'Workflow totals exclude promoted students from fresh admission intake');
 workflowUiAssert(str_contains($workflow, 'Awaiting Payment') && str_contains($workflow, 'Details Missing') && str_contains($workflow, 'Ready to Confirm') && str_contains($workflow, 'Confirmed'), 'All four operational stages are visible');
 workflowUiAssert(
     str_contains($layout, "'source' => 'admission_workflow'")

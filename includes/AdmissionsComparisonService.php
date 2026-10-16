@@ -22,6 +22,7 @@ class AdmissionsComparisonService {
         'scholaraims_pre_lifecycle',
         'addmition.dbf_excluded',
         'addmition.dbf_quarantine',
+        'promotion_management',
     ];
 
     public function __construct(mysqli $conn, int $institutionId, ?int $activeSessionId = null, ?DateTimeZone $timezone = null) {
@@ -99,7 +100,7 @@ class AdmissionsComparisonService {
                 'session' => $filters['current_session'],
                 'cutoff' => $filters['current_cutoff'],
                 'status_label' => $this->statusLabel($filters['status_scope']),
-                'count_basis' => 'One canonical student per academic session',
+                'count_basis' => 'First Year and direct-entry admissions per session; promotions excluded',
                 'city_source' => $comparison['metadata']['city_source'] ?? null,
                 'city_coverage' => isset($comparison['metadata']['city_coverage']) ? [
                     'recorded' => $comparison['metadata']['city_coverage']['current_recorded'],
@@ -204,7 +205,7 @@ class AdmissionsComparisonService {
                 'elapsed_days' => $filters['elapsed_days'],
                 'mode_label' => $filters['mode_label'],
                 'status_label' => $this->statusLabel($filters['status_scope']),
-                'count_basis' => 'One canonical student per academic session',
+                'count_basis' => 'First Year and direct-entry admissions per session; promotions excluded',
                 'generated_at' => (new DateTimeImmutable('now', $this->timezone))->format(DateTimeInterface::ATOM),
             ],
             'rows' => $rows,
@@ -345,6 +346,7 @@ class AdmissionsComparisonService {
                  JOIN students s ON s.id = sa.student_id AND s.institution_id = sa.institution_id
                  WHERE sa.institution_id = ? AND sa.academic_session_id = ? AND sa.admission_date <= ?
                    AND sa.status IN ('active','frozen','completed')
+                   AND COALESCE(sa.admission_type, 'regular') <> 'promotion'
                    AND (sa.legacy_source IS NULL OR sa.legacy_source NOT IN ({$sourcePlaceholders}))
              ) ranked
              WHERE ranked.canonical_rank = 1 AND TRIM(COALESCE(ranked.domicile_district, '')) = ''
@@ -492,6 +494,7 @@ class AdmissionsComparisonService {
             'sa.academic_session_id IN (?, ?)',
             '((sa.academic_session_id = ? AND sa.admission_date <= ?) OR (sa.academic_session_id = ? AND sa.admission_date <= ?))',
             "sa.status IN ({$statusPlaceholders})",
+            "COALESCE(sa.admission_type, 'regular') <> 'promotion'",
             "(sa.legacy_source IS NULL OR sa.legacy_source NOT IN ({$sourcePlaceholders}))",
         ];
         $types = 'iiiisis' . str_repeat('s', count($filters['statuses']) + count(self::EXCLUDED_SOURCES));
@@ -642,7 +645,7 @@ class AdmissionsComparisonService {
                 'elapsed_days' => $filters['elapsed_days'],
                 'mode_label' => $filters['mode_label'],
                 'status_label' => $this->statusLabel($filters['status_scope']),
-                'count_basis' => 'One canonical student per academic session',
+                'count_basis' => 'First Year and direct-entry admissions per session; promotions excluded',
                 'city_source' => 'Student domicile district/city',
                 'city_coverage' => [
                     'previous_recorded' => $previousRecorded,
@@ -715,7 +718,7 @@ class AdmissionsComparisonService {
                 'elapsed_days' => $filters['elapsed_days'],
                 'mode_label' => $filters['mode_label'],
                 'status_label' => $this->statusLabel($filters['status_scope']),
-                'count_basis' => 'One canonical student per academic session',
+                'count_basis' => 'First Year and direct-entry admissions per session; promotions excluded',
                 'grade_source' => 'Student previous academic record',
                 'grade_coverage' => [
                     'previous_recorded' => $previousRecorded,

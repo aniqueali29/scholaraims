@@ -10,6 +10,9 @@ function comparisonUiAssert(bool $condition, string $message): void {
 
 $controller = file_get_contents(__DIR__ . '/../student_management/admission_reports.php');
 $funnelService = file_get_contents(__DIR__ . '/../includes/AdmissionReportsService.php');
+$comparisonService = file_get_contents(__DIR__ . '/../includes/AdmissionsComparisonService.php');
+$workflowService = file_get_contents(__DIR__ . '/../includes/AdmissionWorkflowReportService.php');
+$intakeController = file_get_contents(__DIR__ . '/../student_management/admission_form_vouchers.php');
 $layout = file_get_contents(__DIR__ . '/../student_management/views/admission_reports/reports_layout.php');
 $comparison = file_get_contents(__DIR__ . '/../student_management/views/admission_reports/comparison.php');
 $css = file_get_contents(__DIR__ . '/../student_management/assets/css/admission_reports.css');
@@ -24,7 +27,10 @@ comparisonUiAssert(str_contains($controller, "AdmissionsComparisonService.php"),
 comparisonUiAssert(str_contains($controller, "['funnel', 'comparison', 'workflow']"), 'Controller allow-lists report views');
 comparisonUiAssert(str_contains($controller, "if (\$reportView === 'comparison')"), 'Controller builds only the selected report model');
 comparisonUiAssert(str_contains($controller, "\$reportView === 'funnel' && \$reportValidationError === ''"), 'Legacy export remains restricted to the funnel view');
-comparisonUiAssert(str_contains($funnelService, "\$params['session_id'] ?? 0"), 'Form voucher reports default to all sessions');
+comparisonUiAssert(str_contains($funnelService, "\$params['session_id'] ?? (\$this->activeSessionId ?: 0)"), 'Form voucher reports default to the institution active session');
+comparisonUiAssert(str_contains($intakeController, "array_key_exists('session_id', \$_GET)") && str_contains($intakeController, "\$active_session_id ?: ''"), 'Admission Intake defaults to the active session while preserving an explicit session filter');
+comparisonUiAssert(str_contains($comparisonService, "COALESCE(sa.admission_type, 'regular') <> 'promotion'") && str_contains($workflowService, "COALESCE(sa.admission_type, 'regular') <> 'promotion'"), 'Admission reports exclude promotion lifecycle rows from fresh intake totals');
+comparisonUiAssert(str_contains($comparisonService, "'promotion_management'") && str_contains($workflowService, "'promotion_management'"), 'Admission reports also exclude the promotion-management source defensively');
 comparisonUiAssert(str_contains($layout, 'Form Vouchers') && str_contains($layout, 'Confirmed Admissions'), 'Both report tabs are rendered with unambiguous names');
 comparisonUiAssert(
     str_contains($layout, 'comparison-context funnel-context')

@@ -85,7 +85,7 @@ try {
         if (!$studentStmt->execute()) throw new RuntimeException($studentStmt->error);
         return $ids['students'][$key] = (int)$studentStmt->insert_id;
     };
-    foreach (['P1', 'P2', 'P3', 'P4', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'DIRECT', 'BACKFILL'] as $key) $createStudent($key);
+    foreach (['P1', 'P2', 'P3', 'P4', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'DIRECT', 'BACKFILL', 'PROMOTED'] as $key) $createStudent($key);
     $createStudent('FOREIGN', 'FOREIGN');
     $studentStmt->close();
 
@@ -153,6 +153,7 @@ try {
     $addAdmission('C6_OUTSIDE', 'C6', 'CURRENT', 'B', 'Morning', 'active', '2025-03-01');
     $addAdmission('DIRECT', 'DIRECT', 'CURRENT', 'A', 'Morning', 'active', '2025-02-28', 'direct_2nd_year');
     $addAdmission('BACKFILL', 'BACKFILL', 'CURRENT', 'A', 'Morning', 'active', '2025-02-28', 'regular', 'foxpro_hierarchy_backfill');
+    $addAdmission('PROMOTED', 'PROMOTED', 'CURRENT', 'A', 'Morning', 'active', '2025-02-28', 'promotion', 'promotion_management');
     $addAdmission('FOREIGN', 'FOREIGN', 'FOREIGN_CURRENT', 'FOREIGN', 'Morning', 'active', '2025-02-28', 'regular', null, 'FOREIGN');
     $admissionStmt->close();
 
@@ -166,7 +167,7 @@ try {
     comparisonAssert($samePoint['metadata']['current_cutoff'] === '2025-02-28', 'Current same-point cutoff is exact');
     comparisonAssert($samePoint['metadata']['comparison_cutoff'] === '2024-02-28', 'Leap-year comparison cutoff uses equal elapsed days');
     comparisonAssert($samePoint['totals']['previous_count'] === 3, 'Previous cohort counts unique canonical students through the cutoff');
-    comparisonAssert($samePoint['totals']['current_count'] === 5, 'Current cohort excludes cancelled, provisional, backfill, and outside-cutoff rows');
+    comparisonAssert($samePoint['totals']['current_count'] === 5, 'Current cohort excludes cancelled, provisional, promoted, backfill, and outside-cutoff rows');
     comparisonAssert($samePoint['totals']['change'] === 2, 'Overall numeric change is correct');
     comparisonAssert($samePoint['totals']['change_percent'] === 66.67, 'Overall percentage change is correct');
     comparisonAssert(count($samePoint['rows']) === 6, 'Two technologies by three observed shifts produce a complete matrix');

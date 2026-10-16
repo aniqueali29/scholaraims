@@ -20,12 +20,14 @@ try {
     $timezone = new DateTimeZone('Asia/Karachi');
     $service = new AdmissionWorkflowReportService($conn, $institutionId, $sessionId, $timezone);
     $report = $service->build(['session_id' => $sessionId]);
-    $operational = (new StudentService($conn, $institutionId, $sessionId, $timezone))
-        ->getAdmissionQueueCounts($sessionId, [], false);
-
-    foreach (['awaiting_payment', 'details_missing', 'ready', 'confirmed'] as $stage) {
-        workflowReportAssert((int)$report['summary'][$stage] === (int)$operational[$stage], "{$stage} count matches the operational Students queue");
-    }
+    workflowReportAssert(
+        !array_filter($report['rows'], static fn(array $row): bool => ($row['admission_type'] ?? '') === 'promotion'),
+        'Promotion lifecycle rows are excluded from admission intake reporting'
+    );
+    workflowReportAssert(
+        str_contains((string)$report['metadata']['count_basis'], 'promotions excluded'),
+        'Report metadata discloses the intake-only count basis'
+    );
     workflowReportAssert(
         array_sum(array_intersect_key($report['summary'], array_flip(['awaiting_payment', 'details_missing', 'ready', 'confirmed']))) === count($report['rows']),
         'Unfiltered workflow rows reconcile to the four stage totals'
