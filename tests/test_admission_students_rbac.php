@@ -7,14 +7,15 @@ $controller = file_get_contents($root . '/student_management/students.php');
 $table = file_get_contents($root . '/student_management/views/students/student_table.php');
 $modals = file_get_contents($root . '/student_management/views/students/modals.php');
 $toolbar = file_get_contents($root . '/student_management/views/students/modals/bulk_floating_toolbar.php');
+$studentsJs = file_get_contents($root . '/student_management/assets/js/students.js');
 
-if ($controller === false || $table === false || $modals === false || $toolbar === false) {
+if ($controller === false || $table === false || $modals === false || $toolbar === false || $studentsJs === false) {
     fwrite(STDERR, "Unable to read Admission Students sources.\n");
     exit(1);
 }
 
 $checks = [
-    'Admission context requires admission lifecycle permission' => str_contains($controller, "\$students_context === 'admission' && !\$can_manage_admissions"),
+    'Admission context requires Admission Students permission' => str_contains($controller, "\$students_context === 'admission' && !\$can_view_admission_students"),
     'Credential capability uses dedicated permission' => str_contains($controller, "checkPermission('student_credentials')"),
     'Performance capability uses dedicated permission' => str_contains($controller, "checkPermission('performance')"),
     'ID card export requires module and dedicated permission' => str_contains($controller, "isModuleEnabled('id_cards', " . '$institution' . ") && checkPermission('id_card_builder')"),
@@ -37,6 +38,7 @@ $checks = [
         && str_contains($modals, 'if (!empty($can_permanently_delete_students))'),
     'Bulk controls are capability-gated' => str_contains($toolbar, 'if (!empty($can_change_student_status)')
         && str_contains($toolbar, 'if (!empty($can_delete_students))'),
+    'Student editor preserves admission context' => (bool)preg_match("/action_fetch', 'student_editor_data'[\\s\\S]*?fetch\\('students\\.php' \\+ context/", $studentsJs),
 ];
 
 $failed = 0;

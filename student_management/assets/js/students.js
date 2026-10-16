@@ -727,7 +727,8 @@
             formData.append('action_fetch', 'student_editor_data');
             formData.append('student_id', btn.dataset.id || '');
             formData.append('admission_id', btn.dataset.admissionId || '');
-            const response = await fetch('students.php', { method: 'POST', body: formData, credentials: 'same-origin' });
+            const context = document.getElementById('studentsContext')?.value === 'admission' ? '?context=admission' : '';
+            const response = await fetch('students.php' + context, { method: 'POST', body: formData, credentials: 'same-origin' });
             const payload = await response.json();
             if (!response.ok || payload.status !== 'success' || !payload.student) {
                 throw new Error(payload.message || 'Unable to load the student record.');
