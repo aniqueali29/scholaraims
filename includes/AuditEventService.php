@@ -16,6 +16,27 @@ final class AuditEventService implements AuditEventWriterInterface {
         $actionCode = AuditActionRegistry::normalize($rawAction);
         if ($institutionId <= 0 || !AuditActionRegistry::has($actionCode)) return false;
 
+        $impersonation = session_status() === PHP_SESSION_ACTIVE && is_array($_SESSION['impersonation'] ?? null)
+            ? $_SESSION['impersonation']
+            : null;
+        if ($impersonation && (int)($impersonation['institution_id'] ?? 0) === $institutionId) {
+            $event['actor_user_id'] = (int)($impersonation['actor_user_id'] ?? 0);
+            $event['actor_student_id'] = null;
+            $event['actor_email'] = (string)($impersonation['actor_email'] ?? '');
+            $event['actor_name'] = (string)($impersonation['actor_name'] ?? 'Super Admin');
+            $event['actor_role'] = 'super_admin';
+            $originalMetadata = $event['metadata'] ?? null;
+            $metadata = is_array($originalMetadata)
+                ? $originalMetadata
+                : ($originalMetadata !== null ? ['event_metadata' => $originalMetadata] : []);
+            $metadata['impersonation'] = [
+                'effective_user_id' => (int)($impersonation['target_user_id'] ?? 0),
+                'effective_student_id' => !empty($impersonation['target_student_id']) ? (int)$impersonation['target_student_id'] : null,
+                'effective_role' => (string)($impersonation['target_role'] ?? ''),
+            ];
+            $event['metadata'] = $metadata;
+        }
+
         $registryMeta = AuditActionRegistry::get($actionCode);
 
         $actor = $this->resolveActor(

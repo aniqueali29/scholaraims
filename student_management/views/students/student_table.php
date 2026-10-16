@@ -231,6 +231,16 @@
                                          <i class="fas fa-ellipsis-h"></i>
                                      </button>
                                      <ul class="dropdown-menu dropdown-menu-end shadow-sm student-action-dropdown" aria-labelledby="<?php echo htmlspecialchars($studentMenuId, ENT_QUOTES, 'UTF-8'); ?>">
+                                         <?php if (($_SESSION['role'] ?? '') === 'super_admin'): ?>
+                                         <li>
+                                             <button type="button" class="dropdown-item js-btn-impersonate-student"
+                                                 data-student-id="<?php echo (int)$student['id']; ?>"
+                                                 data-student-name="<?php echo htmlspecialchars((string)$student['name'], ENT_QUOTES, 'UTF-8'); ?>">
+                                                 <i class="fas fa-user-secret me-2 text-primary"></i>Login as Student
+                                             </button>
+                                         </li>
+                                         <li><hr class="dropdown-divider"></li>
+                                         <?php endif; ?>
                                          <?php if (!empty($student['admission_id']) && !empty($can_manage_lifecycle)): ?>
                                          <li>
                                              <button type="button" class="dropdown-item js-btn-lifecycle"

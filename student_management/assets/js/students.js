@@ -3152,6 +3152,22 @@
         });
 
         document.addEventListener('click', function(e) {
+        const impersonateBtn = e.target.closest('.js-btn-impersonate-student');
+        if (impersonateBtn) {
+            e.preventDefault();
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = 'impersonation.php';
+            form.innerHTML = '<input type="hidden" name="action" value="start">'
+                + '<input type="hidden" name="student_id">'
+                + '<input type="hidden" name="csrf_token">';
+            form.elements.student_id.value = impersonateBtn.dataset.studentId || '';
+            form.elements.csrf_token.value = window.currentCsrfToken || '';
+            document.body.appendChild(form);
+            form.submit();
+            return;
+        }
+
         const layoutBtn = e.target.closest('.js-student-layout-toggle');
         if (layoutBtn) {
             window.setStudentLayout(layoutBtn.dataset.layout);

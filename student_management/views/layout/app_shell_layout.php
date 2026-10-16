@@ -34,6 +34,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <!--  Main wrapper -->
     <div class="body-wrapper">
       <?php require __DIR__ . '/navbar.php'; ?>
+      <?php require __DIR__ . '/../shared/impersonation_banner.php'; ?>
 
       <main class="app-shell-content" id="app-shell-content">
 

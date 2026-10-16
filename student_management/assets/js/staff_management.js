@@ -968,6 +968,17 @@
                     el.dataset.order || '',
                     el.dataset.designation || ''
                 );
+            } else if (action === 'impersonate') {
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = 'impersonation.php';
+                form.innerHTML = '<input type="hidden" name="action" value="start">'
+                    + '<input type="hidden" name="user_id">'
+                    + '<input type="hidden" name="csrf_token">';
+                form.elements.user_id.value = el.dataset.id || '';
+                form.elements.csrf_token.value = document.querySelector('meta[name="csrf-token"]')?.content || '';
+                document.body.appendChild(form);
+                form.submit();
             } else if (action === 'load-profile') {
                 if (typeof loadModule === 'function') {
                     loadModule('settings/staff_profile.php?id=' + encodeURIComponent(el.dataset.id || '') + '&profile_token=' + encodeURIComponent(el.dataset.profileToken || ''), null);

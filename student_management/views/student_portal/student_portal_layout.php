@@ -26,6 +26,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
       <link rel="stylesheet" href="assets/css/student_portal_shell.css?v=<?php echo getAssetVersion(); ?>">
       <link rel="stylesheet" href="assets/css/announcement_popup.css?v=<?php echo getAssetVersion(); ?>">
+      <link rel="stylesheet" href="assets/css/impersonation.css?v=<?php echo getAssetVersion(); ?>">
       <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
    </head>
    <body data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>" data-asset-version="<?php echo htmlspecialchars(getAssetVersion(), ENT_QUOTES); ?>" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-portal-modules="<?php echo htmlspecialchars(implode(',', $enabledStudentPortalModules), ENT_QUOTES, 'UTF-8'); ?>">
@@ -40,6 +41,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             <?php include __DIR__ . '/sidebar.php'; ?>
 
             <div class="main-panel">
+               <?php include __DIR__ . '/../shared/impersonation_banner.php'; ?>
                <div class="content-wrapper" id="content-area">
                   <!-- Content loads here via AJAX -->
                   <div class="d-flex justify-content-center align-items-center h-100">
