@@ -23,6 +23,7 @@ if (!$can_view_fees) {
 }
 
 $institution = requireInstitutionApproval($conn);
+requireStudentPortalModuleEnabled('fees', $institution);
 $institution_id = (int)$institution['id'];
 
 // 2. Identify Student

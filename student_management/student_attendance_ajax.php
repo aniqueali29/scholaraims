@@ -40,6 +40,7 @@ try {
         http_response_code(403);
         throw new Exception($check['message']);
     }
+    requireStudentPortalModuleEnabled('scan', $check['institution'], true);
     $institution_id    = (int)$check['institution']['id'];
     $active_session_id = (int)($check['institution']['active_session_id'] ?? -1);
 

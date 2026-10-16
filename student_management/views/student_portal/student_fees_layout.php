@@ -13,48 +13,22 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 $currency = defined('INST_CURRENCY_SYMBOL') ? INST_CURRENCY_SYMBOL : 'Rs.';
 $totalBilled = 0.0;
 $totalPaid = 0.0;
-$currentInvoice = null;
 foreach ($invoices as $invoice) {
     $status = strtolower((string)($invoice['status'] ?? 'unpaid'));
     if (in_array($status, ['cancelled', 'exempted'], true)) continue;
     $totalBilled += (float)($invoice['total_amount'] ?? 0);
     $totalPaid += (float)($invoice['paid_amount'] ?? 0);
-    if ($currentInvoice === null && $status !== 'paid' && !empty($invoice['token'])) $currentInvoice = $invoice;
 }
 $outstanding = max(0, $totalBilled - $totalPaid);
 ?>
-<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
-    <div>
-        <div class="d-flex align-items-center text-muted small mb-2">
-            <i class="fas fa-home me-2"></i> Home 
-            <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i> <?php echo htmlspecialchars($class_name); ?>
-            <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i> Fees
-        </div>
-        <h2 class="fw-bold mb-1">My Fees &amp; Vouchers</h2>
-        <p class="text-muted mb-0">View balances and print your latest bank challan anytime.</p>
-    </div>
-    <?php if ($currentInvoice): ?>
-        <form method="POST" action="<?php echo htmlspecialchars(getAppBaseUrl() . 'print-challan', ENT_QUOTES, 'UTF-8'); ?>" target="_blank">
-            <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8'); ?>">
-            <input type="hidden" name="token" value="<?php echo htmlspecialchars($currentInvoice['token'], ENT_QUOTES, 'UTF-8'); ?>">
-            <button type="submit" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm student-current-voucher-btn">
-                <i class="fas fa-file-invoice-dollar me-2"></i>Print Current Voucher
-            </button>
-        </form>
-    <?php endif; ?>
-</div>
-
-<div class="row g-3 mb-4 student-fee-summary">
-    <div class="col-12 col-md-4"><div class="fee-summary-card">
-        <span>Total Billed</span><strong><?php echo $currency; ?> <?php echo number_format($totalBilled, 2); ?></strong>
-    </div></div>
-    <div class="col-12 col-md-4"><div class="fee-summary-card is-paid">
-        <span>Total Paid</span><strong><?php echo $currency; ?> <?php echo number_format($totalPaid, 2); ?></strong>
-    </div></div>
-    <div class="col-12 col-md-4"><div class="fee-summary-card <?php echo $outstanding > 0 ? 'is-due' : 'is-paid'; ?>">
-        <span>Outstanding</span><strong><?php echo $currency; ?> <?php echo number_format($outstanding, 2); ?></strong>
-    </div>
-</div></div>
+<nav class="d-flex align-items-center text-muted small mb-4" aria-label="Breadcrumb">
+    <i class="fas fa-home me-2"></i>
+    <span>Home</span>
+    <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i>
+    <span><?php echo htmlspecialchars($class_name, ENT_QUOTES, 'UTF-8'); ?></span>
+    <i class="fas fa-chevron-right mx-2 fees-breadcrumb-icon"></i>
+    <span aria-current="page">Fees</span>
+</nav>
 
 <!-- Info Box -->
 <div class="info-box">
@@ -65,6 +39,32 @@ $outstanding = max(0, $totalBilled - $totalPaid);
          <li>Late fees may apply after the due date</li>
      </ul>
 </div>
+
+<div class="row g-3 mb-4 student-fee-summary">
+    <div class="col-12 col-md-4"><div class="fee-summary-card">
+        <div>
+            <div class="fee-summary-number"><?php echo $currency; ?> <?php echo number_format($totalBilled, 2); ?></div>
+            <div class="fee-summary-label">Total Billed</div>
+        </div>
+        <div class="icon-circle bg-primary bg-opacity-10 text-primary"><i class="fas fa-file-invoice-dollar fa-lg"></i></div>
+    </div></div>
+    <div class="col-12 col-md-4"><div class="fee-summary-card is-paid">
+        <div>
+            <div class="fee-summary-number"><?php echo $currency; ?> <?php echo number_format($totalPaid, 2); ?></div>
+            <div class="fee-summary-label">Total Paid</div>
+        </div>
+        <div class="icon-circle bg-success bg-opacity-10 text-success"><i class="fas fa-check-circle fa-lg"></i></div>
+    </div></div>
+    <div class="col-12 col-md-4"><div class="fee-summary-card <?php echo $outstanding > 0 ? 'is-due' : 'is-paid'; ?>">
+        <div>
+            <div class="fee-summary-number"><?php echo $currency; ?> <?php echo number_format($outstanding, 2); ?></div>
+            <div class="fee-summary-label">Outstanding</div>
+        </div>
+        <div class="icon-circle <?php echo $outstanding > 0 ? 'bg-danger bg-opacity-10 text-danger' : 'bg-success bg-opacity-10 text-success'; ?>">
+            <i class="fas <?php echo $outstanding > 0 ? 'fa-exclamation-circle' : 'fa-check-circle'; ?> fa-lg"></i>
+        </div>
+    </div>
+</div></div>
 
 <!-- Fee Table -->
 <div class="glass-panel p-0 overflow-hidden">

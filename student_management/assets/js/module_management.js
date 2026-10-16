@@ -87,6 +87,40 @@
             });
     }
 
+    function saveStudentPortalSettings(event) {
+        const enabled = [];
+        $('.portal-module-toggle:checked').each(function () {
+            enabled.push($(this).data('portal-module'));
+        });
+
+        const button = event.target.closest('button');
+        const original = button ? button.innerHTML : '';
+        if (button) {
+            button.disabled = true;
+            button.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Saving...';
+        }
+
+        const formData = new FormData();
+        formData.append('action', 'update_student_portal_modules');
+        formData.append('modules', enabled.join(','));
+        formData.append('csrf_token', document.getElementById('csrf_token_val')?.value || '');
+
+        fetch('settings/save_modules.php', { method: 'POST', body: formData })
+            .then(response => response.json())
+            .then(data => {
+                if (!data.success) throw new Error(data.message || 'Could not save student portal access.');
+                if (typeof showToast === 'function') showToast(data.message, 'success');
+                setTimeout(() => typeof loadModule === 'function' ? loadModule('settings/module_management.php') : window.location.reload(), 500);
+            })
+            .catch(error => {
+                if (typeof showToast === 'function') showToast(error.message, 'danger');
+                if (button) {
+                    button.disabled = false;
+                    button.innerHTML = original;
+                }
+            });
+    }
+
     function handlePluginUpload(input) {
         if (!input.files || !input.files[0]) return;
 
@@ -226,6 +260,9 @@
         if (action === 'save-settings') {
             e.preventDefault();
             saveModuleSettings(e);
+        } else if (action === 'save-portal-settings') {
+            e.preventDefault();
+            saveStudentPortalSettings(e);
         } else if (action === 'remove-addon') {
             e.preventDefault();
             removeAddon($(this).data('addon') || '', this);
@@ -246,6 +283,27 @@
                 toggle.checked = !toggle.checked;
                 $(toggle).trigger('change');
             }
+        }
+    });
+
+    $(document).on('change.moduleManagement', '.portal-module-toggle', function () {
+        const card = this.closest('.portal-module-card');
+        if (!card) return;
+        card.classList.toggle('is-active', this.checked);
+        card.classList.toggle('is-inactive', !this.checked);
+        const dot = card.querySelector('.status-dot');
+        dot?.classList.toggle('status-dot-active', this.checked);
+        dot?.classList.toggle('status-dot-inactive', !this.checked);
+        const status = card.querySelector('.status-text');
+        if (status) status.textContent = this.checked ? 'Enabled' : 'Disabled';
+    });
+
+    $(document).on('click.moduleManagement', '.portal-module-card', function (e) {
+        if ($(e.target).closest('input, button, a').length) return;
+        const toggle = this.querySelector('.portal-module-toggle');
+        if (toggle) {
+            toggle.checked = !toggle.checked;
+            $(toggle).trigger('change');
         }
     });
 

@@ -4,6 +4,7 @@
  */
 $actions = [
     [
+        'access' => 'attendance',
         'icon'   => 'fa-calendar-check',
         'label'  => 'Attendance',
         'module' => 'student_attendance.php',
@@ -12,6 +13,7 @@ $actions = [
         'desc'   => 'Check attendance streak & logs'
     ],
     [
+        'access' => 'homework',
         'icon'   => 'fa-book-open',
         'label'  => 'Homework',
         'module' => 'student_homework.php',
@@ -20,6 +22,7 @@ $actions = [
         'desc'   => 'View & submit homework tasks'
     ],
     [
+        'access' => 'quizzes',
         'icon'   => 'fa-brain',
         'label'  => 'Quizzes',
         'module' => 'student_quizzes.php',
@@ -28,6 +31,7 @@ $actions = [
         'desc'   => 'Take assessments & see results'
     ],
     [
+        'access' => 'timetable',
         'icon'   => 'fa-clock',
         'label'  => 'Timetable',
         'module' => 'student_timetables.php',
@@ -36,6 +40,7 @@ $actions = [
         'desc'   => 'Weekly class lecture schedule'
     ],
     [
+        'access' => 'fees',
         'icon'   => 'fa-file-invoice-dollar',
         'label'  => 'Fee Challan',
         'module' => 'student_fees_view.php',
@@ -44,6 +49,7 @@ $actions = [
         'desc'   => 'View fee status & vouchers'
     ],
     [
+        'access' => 'announcements',
         'icon'   => 'fa-bullhorn',
         'label'  => 'Notices',
         'module' => 'student_announcements.php',
@@ -52,6 +58,7 @@ $actions = [
         'desc'   => 'Campus broadcast announcements'
     ],
     [
+        'access' => 'online_classes',
         'icon'   => 'fa-video',
         'label'  => 'Live Class',
         'module' => 'student_online_classes.php',
@@ -60,6 +67,7 @@ $actions = [
         'desc'   => 'Join scheduled online lectures'
     ],
     [
+        'access' => 'profile',
         'icon'   => 'fa-user-circle',
         'label'  => 'Profile',
         'module' => 'student_profile.php',
@@ -78,6 +86,7 @@ $actions = [
     </div>
     <div class="actions-grid">
         <?php foreach ($actions as $action): ?>
+            <?php if (!isStudentPortalModuleEnabled($action['access'], $institution)) continue; ?>
             <button type="button"
                     class="action-btn quick-action-btn qa-btn js-btn-load-module"
                     data-module="<?= htmlspecialchars($action['module']) ?>"

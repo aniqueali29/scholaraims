@@ -7,8 +7,11 @@
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once('../includes/AttendanceService.php');
 
+$institution = requireInstitutionApproval($conn);
+requireStudentPortalModuleEnabled('attendance', $institution);
+
 $student_id = getStudentIdForSession($conn);
-$institution_id = (int)($_SESSION['institution_id'] ?? 0);
+$institution_id = (int)$institution['id'];
 
 if (!$student_id) {
     die('<div class="alert alert-danger">Access Denied: Student Profile Not Found.</div>');

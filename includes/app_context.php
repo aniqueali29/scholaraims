@@ -455,6 +455,41 @@ function isModuleEnabled($module, $institution) {
     return $val;
 }
 
+/**
+ * Check tenant-configured student portal access and its global module dependency.
+ */
+function isStudentPortalModuleEnabled(string $module, array $institution): bool {
+    $module = trim($module);
+    if (!array_key_exists($module, ModuleService::getStudentPortalModuleCatalog())) {
+        return false;
+    }
+    if (!in_array($module, ModuleService::getEnabledStudentPortalModules($institution), true)) {
+        return false;
+    }
+
+    $dependency = ModuleService::getStudentPortalModuleDependencies()[$module] ?? null;
+    return $dependency === null || isModuleEnabled($dependency, $institution);
+}
+
+/**
+ * Block disabled student portal routes even when requested directly.
+ */
+function requireStudentPortalModuleEnabled(string $module, array $institution, bool $json = false): void {
+    $isStudentContext = ($_SESSION['role'] ?? '') === 'student' || !empty($_SESSION['is_demo']);
+    if (!$isStudentContext || isStudentPortalModuleEnabled($module, $institution)) {
+        return;
+    }
+
+    http_response_code(403);
+    if ($json) {
+        header('Content-Type: application/json');
+        echo json_encode(['success' => false, 'message' => 'This student portal module is disabled.']);
+    } else {
+        echo '<div class="alert alert-warning m-4">This portal page is unavailable.</div>';
+    }
+    exit;
+}
+
 
 /**
  * Global User Permission Check

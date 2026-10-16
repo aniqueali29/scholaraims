@@ -17,6 +17,7 @@ $emailTemplateUsage = [
     'welcome' => ['Auth & Security', 'Verified account welcome', ['institution_name', 'name', 'login_url']],
     'password_reset_otp' => ['Auth & Security', 'Password reset OTP', ['institution_name', 'otp', 'expires_in']],
     'password_changed' => ['Auth & Security', 'Password changed notice', ['institution_name', 'login_url']],
+    'student_email_change_otp' => ['Auth & Security', 'Student email change OTP', ['institution_name', 'otp', 'expires_in']],
     'session_delete_otp' => ['Auth & Security', 'Session deletion OTP', ['institution_name', 'otp', 'expires_in']],
     'backup_restore_otp' => ['Auth & Security', 'Backup restore OTP', ['institution_name', 'filename', 'otp', 'expires_in']],
     'registration_received' => ['Online Admissions', 'Application receipt', ['name', 'program_title', 'tracking_id', 'track_url']],

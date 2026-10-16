@@ -128,6 +128,74 @@ class ModuleService {
     }
 
     /**
+     * Student-facing portal pages controlled independently from staff modules.
+     */
+    public static function getStudentPortalModuleCatalog(): array {
+        return [
+            'overview'       => ['name' => 'Dashboard',      'desc' => 'Student overview, summary cards, and quick actions.', 'icon' => 'ti ti-layout-dashboard'],
+            'subjects'       => ['name' => 'My Subjects',    'desc' => 'Assigned subjects and subject shortcuts.',             'icon' => 'ti ti-book-2'],
+            'timetable'      => ['name' => 'Timetable',      'desc' => 'Weekly class schedule and lecture timings.',           'icon' => 'ti ti-calendar-time'],
+            'attendance'     => ['name' => 'Attendance',     'desc' => 'Daily and subject-wise attendance history.',           'icon' => 'ti ti-fingerprint'],
+            'fees'           => ['name' => 'My Fees',        'desc' => 'Balances, voucher history, and challan printing.',      'icon' => 'ti ti-receipt-2'],
+            'scan'           => ['name' => 'Scan QR',        'desc' => 'Student QR attendance scanning.',                      'icon' => 'ti ti-qrcode'],
+            'performance'    => ['name' => 'Performance',    'desc' => 'Academic progress and performance analytics.',         'icon' => 'ti ti-chart-bar'],
+            'homework'       => ['name' => 'Homework',       'desc' => 'Homework tasks, files, and submissions.',              'icon' => 'ti ti-briefcase'],
+            'quizzes'        => ['name' => 'Quizzes',        'desc' => 'Available quizzes, attempts, and review history.',      'icon' => 'ti ti-clipboard-check'],
+            'library'        => ['name' => 'Library',        'desc' => 'Borrowed books, due dates, and library history.',       'icon' => 'ti ti-books'],
+            'online_classes' => ['name' => 'Online Classes', 'desc' => 'Scheduled virtual classes and joining links.',         'icon' => 'ti ti-video'],
+            'announcements'  => ['name' => 'Announcements',  'desc' => 'Institution notices and student announcements.',       'icon' => 'ti ti-speakerphone'],
+            'profile'        => ['name' => 'My Profile',     'desc' => 'Personal, academic, and account profile details.',      'icon' => 'ti ti-user-circle'],
+        ];
+    }
+
+    public static function getStudentPortalModuleDependencies(): array {
+        return [
+            'subjects' => 'subjects', 'timetable' => 'timetable', 'attendance' => 'attendance',
+            'fees' => 'finance', 'scan' => 'attendance', 'performance' => 'performance',
+            'homework' => 'homework', 'quizzes' => 'quizzes', 'library' => 'student_library',
+            'online_classes' => 'online_classes', 'announcements' => 'announcements',
+        ];
+    }
+
+    public static function getEnabledStudentPortalModules(array $institution): array {
+        if (!array_key_exists('student_portal_modules', $institution) || $institution['student_portal_modules'] === null) {
+            return array_keys(self::getStudentPortalModuleCatalog());
+        }
+
+        $configured = trim((string)$institution['student_portal_modules']);
+        if ($configured === '') {
+            return [];
+        }
+
+        return array_values(array_intersect(
+            array_map('trim', explode(',', $configured)),
+            array_keys(self::getStudentPortalModuleCatalog())
+        ));
+    }
+
+    public function updateStudentPortalModules(int $institutionId, string $modulesStr, string $userEmail): array {
+        $requested = array_filter(array_unique(array_map('trim', explode(',', $modulesStr))));
+        $validated = array_values(array_intersect($requested, array_keys(self::getStudentPortalModuleCatalog())));
+        $stored = implode(',', $validated);
+
+        $stmt = $this->conn->prepare('UPDATE institutions SET student_portal_modules = ? WHERE id = ?');
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Could not prepare student portal access settings.'];
+        }
+        $stmt->bind_param('si', $stored, $institutionId);
+        $success = $stmt->execute();
+        $stmt->close();
+        if (!$success) {
+            return ['success' => false, 'message' => 'Could not save student portal access settings.'];
+        }
+
+        unset($_SESSION['institution_cache'], $_SESSION['institution_cache_time']);
+        logAdminAction($this->conn, $institutionId, $userEmail, 'STUDENT_PORTAL_MODULE_CONFIG_UPDATE', 'Student portal modules updated to: [' . $stored . ']');
+
+        return ['success' => true, 'message' => 'Student portal module access updated.', 'modules' => $stored];
+    }
+
+    /**
      * Get parent module mapping for sub-modules
      */
     public static function getParentModuleMap(): array {

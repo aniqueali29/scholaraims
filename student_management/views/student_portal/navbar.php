@@ -51,9 +51,11 @@
                     <img src="<?php echo htmlspecialchars($profilePic); ?>" class="rounded-circle shadow-sm portal-profile-image" alt="profile" />
                 </button>
                 <div class="dropdown-menu dropdown-menu-right navbar-dropdown" aria-labelledby="profileDropdown">
+                    <?php if (isStudentPortalModuleEnabled('profile', $institution)): ?>
                     <a class="dropdown-item" href="#profile">
                         <i class="fas fa-user-circle text-primary me-2"></i> My Profile
                     </a>
+                    <?php endif; ?>
                     <?php if (!empty($credSettings['allow_portal_self_service']) && empty($forcePasswordChange)): ?>
                     <a class="dropdown-item" href="javascript:void(0);" data-bs-toggle="modal" data-bs-target="#selfServicePasswordModal">
                         <i class="fas fa-key text-warning me-2"></i> Change Password

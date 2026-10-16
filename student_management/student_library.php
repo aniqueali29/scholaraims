@@ -27,6 +27,8 @@ $check = checkInstitutionApproval($conn);
 if (!$check['approved']) {
     die("Institution context error.");
 }
+$institution = $check['institution'];
+requireStudentPortalModuleEnabled('library', $institution);
 $inst_id = (int)$check['institution']['id'];
 
 // 2. Handle AJAX Book Reservation via Service Layer

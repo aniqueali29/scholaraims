@@ -1,12 +1,14 @@
 <div class="row g-3 mb-4">
 <?php
 $stats = [
-    ['student_attendance.php', 'fingerprint', 'i-att', 'Attendance', ($overview['attendance_percentage'] ?? 0) . '%'],
-    ['student_fees_view.php', 'wallet', 'i-fee', 'Outstanding Fee', INST_CURRENCY_SYMBOL . ' ' . number_format($overview['fee_pending'] ?? 0)],
-    ['student_homework.php', 'book-open', 'i-quiz', 'Pending Homework', count($overview['pending_assignments'] ?? []) . ' ' . (count($overview['pending_assignments'] ?? []) === 1 ? 'Task' : 'Tasks')],
-    ['student_online_classes.php', 'video', 'i-video', "Today's Classes", count($overview['online_classes'] ?? []) . ' Live'],
+    ['attendance', 'student_attendance.php', 'fingerprint', 'i-att', 'Attendance', ($overview['attendance_percentage'] ?? 0) . '%'],
+    ['fees', 'student_fees_view.php', 'wallet', 'i-fee', 'Outstanding Fee', INST_CURRENCY_SYMBOL . ' ' . number_format($overview['fee_pending'] ?? 0)],
+    ['homework', 'student_homework.php', 'book-open', 'i-quiz', 'Pending Homework', count($overview['pending_assignments'] ?? []) . ' ' . (count($overview['pending_assignments'] ?? []) === 1 ? 'Task' : 'Tasks')],
+    ['online_classes', 'student_online_classes.php', 'video', 'i-video', "Today's Classes", count($overview['online_classes'] ?? []) . ' Live'],
 ];
-foreach ($stats as [$module, $icon, $iconClass, $label, $value]): ?>
+foreach ($stats as [$accessModule, $module, $icon, $iconClass, $label, $value]):
+    if (!isStudentPortalModuleEnabled($accessModule, $institution)) continue;
+?>
     <div class="col-md-3"><div class="s-card js-btn-load-module" data-module="<?php echo $module; ?>">
         <div class="s-icon <?php echo $iconClass; ?>"><i class="fas fa-<?php echo $icon; ?>"></i></div>
         <div><div class="s-label"><?php echo $label; ?></div><div class="s-value"><?php echo htmlspecialchars((string)$value); ?></div></div>
