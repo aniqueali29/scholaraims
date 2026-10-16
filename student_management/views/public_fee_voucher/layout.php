@@ -17,17 +17,20 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <body>
 <main class="voucher-lookup-shell">
     <section class="voucher-lookup-card<?php echo $voucherLookup !== null ? ' voucher-results-card' : ''; ?>" aria-labelledby="voucherLookupTitle">
-        <div class="voucher-lookup-icon" aria-hidden="true"><i class="fas fa-file-invoice-dollar"></i></div>
-        <p class="voucher-lookup-brand">ScholarAIMS</p>
-        <h1 id="voucherLookupTitle"><?php echo $voucherLookup !== null ? 'Your fee vouchers' : 'Find your fee vouchers'; ?></h1>
-        <p class="voucher-lookup-copy">
-            <?php if ($voucherLookup !== null): ?>
-                Voucher history for <strong><?php echo htmlspecialchars((string)$voucherLookup['student']['name'], ENT_QUOTES, 'UTF-8'); ?></strong>
-                (<?php echo htmlspecialchars((string)$voucherLookup['student']['roll_no'], ENT_QUOTES, 'UTF-8'); ?>).
-            <?php else: ?>
-                No portal login is required. Verify your student details to securely view your voucher history.
-            <?php endif; ?>
-        </p>
+        <header class="voucher-lookup-header">
+            <a class="voucher-auth-logo" href="<?php echo htmlspecialchars($appBase, ENT_QUOTES, 'UTF-8'); ?>">
+                <img src="<?php echo htmlspecialchars($voucherLogo, ENT_QUOTES, 'UTF-8'); ?>" alt="<?php echo htmlspecialchars($voucherBrandName, ENT_QUOTES, 'UTF-8'); ?>">
+            </a>
+            <h1 id="voucherLookupTitle"><?php echo $voucherLookup !== null ? 'Your fee vouchers' : 'Find your fee vouchers'; ?></h1>
+            <p class="voucher-lookup-copy">
+                <?php if ($voucherLookup !== null): ?>
+                    Voucher history for <strong><?php echo htmlspecialchars((string)$voucherLookup['student']['name'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                    (<?php echo htmlspecialchars((string)$voucherLookup['student']['roll_no'], ENT_QUOTES, 'UTF-8'); ?>).
+                <?php else: ?>
+                    Verify your student details to view your voucher history. No login required.
+                <?php endif; ?>
+            </p>
+        </header>
 
         <?php if ($errorMessage !== ''): ?>
             <div class="alert alert-danger" role="alert"><?php echo htmlspecialchars($errorMessage, ENT_QUOTES, 'UTF-8'); ?></div>
