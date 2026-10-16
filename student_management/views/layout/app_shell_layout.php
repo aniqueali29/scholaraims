@@ -22,7 +22,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
 <?php return; ?>
 <?php endif; ?>
 
-<body>
+<body class="<?php echo is_array($_SESSION['impersonation'] ?? null) ? 'sa-is-impersonating' : ''; ?>">
   <div class="top-loader" id="top-loader"></div>
   <?php include __DIR__ . '/../../../includes/layout/loader.php'; ?>
   <div class="page-wrapper" id="main-wrapper" data-layout="vertical" data-navbarbg="skin6" data-sidebartype="full"
