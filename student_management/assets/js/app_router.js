@@ -598,6 +598,10 @@
         }
 
         if (typeof response === 'object' && response.status === 'redirect' && response.redirect) {
+          if (form.is('[data-page-redirect]')) {
+            window.location.assign(getCleanDisplayUrl(response.redirect));
+            return;
+          }
           loadModule(response.redirect);
           return;
         }
