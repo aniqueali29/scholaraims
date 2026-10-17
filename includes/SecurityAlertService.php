@@ -194,6 +194,7 @@ final class SecurityAlertService
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         foreach ($rows as &$row) {
+            $row = GeoIpService::withDisplayLocation($row);
             $row['metadata'] = json_decode((string)($row['metadata_json'] ?? ''), true) ?: [];
             unset($row['metadata_json']);
         }
