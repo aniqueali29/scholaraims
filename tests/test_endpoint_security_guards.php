@@ -98,6 +98,7 @@ try {
     endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, 'event.stopPropagation()'), 'Quiz publish does not isolate its native submit from delegated SPA handlers.');
     endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, "student_management/create_quiz.php"), 'Quiz publish does not target the physical controller.');
     endpoint_guard_assert($quizCreateContent !== false && str_contains($quizCreateContent, 'session_write_close()'), 'Quiz publish does not release the PHP session before redirecting.');
+    endpoint_guard_assert($quizCreateContent !== false && str_contains($quizCreateContent, "\$_SESSION['quiz_form_error']"), 'Native quiz publish failures do not return through the styled application shell.');
     endpoint_guard_assert($appRouterContent !== false && str_contains($appRouterContent, "form.is('[data-page-redirect]')"), 'SPA form submissions do not support clean page redirects after successful writes.');
     endpoint_guard_assert($appRouterContent !== false && str_contains($appRouterContent, "hasAttribute('data-native-submit')"), 'SPA router does not honor native mutation forms.');
 

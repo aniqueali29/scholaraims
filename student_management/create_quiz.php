@@ -26,6 +26,8 @@ $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? -1);
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
+$error = (string)($_SESSION['quiz_form_error'] ?? '');
+unset($_SESSION['quiz_form_error']);
 
 // 3. Permission Check
 if (!checkPermission('quizzes')) {
@@ -151,12 +153,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (Exception $e) {
         error_log("Quiz Save Error: " . $e->getMessage());
-        $error = "Error saving quiz. " . $e->getMessage();
         if ($isAjax) {
             header('Content-Type: application/json');
-            echo json_encode(['success' => false, 'message' => $error]);
+            echo json_encode(['success' => false, 'message' => 'Quiz could not be published. Please verify the details and try again.']);
             exit;
         }
+        $_SESSION['quiz_form_error'] = 'Quiz could not be published. Please verify the details and try again.';
+        $editQuery = $edit_id ? '?edit_id=' . $edit_id : '';
+        header('Location: ' . getAppBaseUrl() . 'create-quiz' . $editQuery, true, 303);
+        exit;
     }
 }
 

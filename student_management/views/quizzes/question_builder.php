@@ -5,6 +5,9 @@
 require_once __DIR__ . '/../layout/page_header.php';
 ?>
 <div class="sa-module-page">
+    <?php if (!empty($error)): ?>
+        <div class="alert alert-danger" role="alert"><?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?></div>
+    <?php endif; ?>
     <form method="POST" id="quizForm" data-native-submit action="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/create_quiz.php', ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
         <?php if ($quiz_data): ?>
