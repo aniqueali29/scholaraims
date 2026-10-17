@@ -51,6 +51,16 @@ try {
         last_failed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, recovered_at TIMESTAMP NULL, last_request_id VARCHAR(64),
         last_error_summary VARCHAR(255), UNIQUE KEY uq_audit_writer_failure (institution_id, failure_source, error_code)
     ) ENGINE=InnoDB");
+    $test->query("CREATE TABLE active_login_sessions (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, institution_id INT NOT NULL,
+        ended_at DATETIME NULL, created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB");
+    $test->query("CREATE TABLE security_alerts (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, institution_id INT NOT NULL,
+        status ENUM('open','acknowledged','resolved') NOT NULL DEFAULT 'open',
+        resolved_at DATETIME NULL, legal_hold TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB");
 
     $migration = require __DIR__ . '/../includes/migrations/list/m172_audit_retention_policy.php';
     retentionExpect($migration($test) === true && $migration($test) === true, 'Retention migration is idempotent.');
@@ -86,9 +96,18 @@ try {
         '127.0.0.1', 'Test', 'expired-auth', '{$old}', 0),
         (1, 'tenant', 'unknown', 'x***', REPEAT('b',64), 'login_attempt', 'password', 'failure', 'invalid_credentials',
         '127.0.0.1', 'Test', 'held-auth', '{$old}', 1)");
+    $test->query("INSERT INTO active_login_sessions (institution_id, ended_at) VALUES
+        (1, '{$old}'), (1, NULL), (2, '{$old}')");
+    $test->query("INSERT INTO security_alerts (institution_id, status, resolved_at, legal_hold) VALUES
+        (1, 'resolved', '{$old}', 0), (1, 'resolved', '{$old}', 1),
+        (1, 'open', NULL, 0), (2, 'resolved', '{$old}', 0)");
 
     $result = (new AuditRetentionService($test))->apply(1, 100);
     retentionExpect($result['audit_events'] === 1 && $result['authentication_events'] === 1, 'Expired events are removed in bounded batches.');
+    retentionExpect($result['login_sessions'] === 1, 'Only expired, ended tenant login sessions are removed.');
+    retentionExpect($result['security_alerts'] === 1, 'Only expired, resolved, non-held tenant security alerts are removed.');
+    retentionExpect((int)$test->query('SELECT COUNT(*) c FROM active_login_sessions')->fetch_assoc()['c'] === 2, 'Active and cross-tenant login sessions are preserved.');
+    retentionExpect((int)$test->query('SELECT COUNT(*) c FROM security_alerts')->fetch_assoc()['c'] === 3, 'Open, held, and cross-tenant security alerts are preserved.');
     retentionExpect((int)$test->query("SELECT COUNT(*) c FROM audit_events WHERE action_code = 'DEV_TEST_HELD'")->fetch_assoc()['c'] === 1, 'Business-event legal hold prevents deletion.');
     retentionExpect((int)$test->query("SELECT COUNT(*) c FROM authentication_events WHERE request_id = 'held-auth'")->fetch_assoc()['c'] === 1, 'Authentication-event legal hold prevents deletion.');
     retentionExpect((int)$test->query("SELECT COUNT(*) c FROM audit_events WHERE action_code = 'AUDIT_RETENTION_APPLIED'")->fetch_assoc()['c'] === 1, 'Retention cleanup records evidence in the same transaction.');

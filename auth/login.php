@@ -10,6 +10,7 @@ require_once('../includes/session_config.php');
 require_once('../includes/security.php');
 require_once('../includes/SecurityHelper.php');
 require_once('../includes/AuthService.php');
+require_once('../includes/AuthSessionService.php');
 
 enforceCleanPublicRoute('login.php', 'login');
 
@@ -53,34 +54,25 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 exit();
             }
 
-            $_SESSION['user_id']        = $loginResult['user_id'];
-            $_SESSION['email']          = $loginResult['email'];
-            $_SESSION['username']       = $loginResult['username'];
-            $_SESSION['name']           = $loginResult['name'];
-            $_SESSION['institution_id'] = $loginResult['institution_id'];
-            $_SESSION['technology_id']  = $loginResult['technology_id'];
-            $_SESSION['department_id']  = $loginResult['department_id'];
-            $_SESSION['role']           = $loginResult['role'];
-            $_SESSION['permissions']    = $loginResult['permissions'];
-            if (!empty($loginResult['is_student'])) {
-                $_SESSION['student_id'] = $loginResult['student_id'];
-            }
-            $_SESSION['force_password_change'] = !empty($loginResult['force_password_change']);
-            $_SESSION['announcement_login_token'] = bin2hex(random_bytes(32));
-
-            session_regenerate_id(true);
-            session_write_close();
-
-            if (ob_get_level() > 0) ob_clean();
-
-            if ($_SESSION['role'] === 'student') {
-                header("Location: " . $appBase . "portal");
-            } elseif (!empty($redirect_url) && strpos($redirect_url, '/') === 0 && strpos($redirect_url, '/dashboard') !== 0) {
-                header("Location: " . $redirect_url);
+            $sessionResult = (new AuthSessionService($conn))->establish($loginResult, $security);
+            if (empty($sessionResult['success'])) {
+                AuthSessionService::clearLocalSession();
+                $error_message = (string)($sessionResult['message'] ?? 'A secure login session could not be established.');
             } else {
-                header("Location: " . $appBase . "dashboard");
+                $authenticatedRole = (string)$loginResult['role'];
+                session_write_close();
+
+                if (ob_get_level() > 0) ob_clean();
+
+                if ($authenticatedRole === 'student') {
+                    header("Location: " . $appBase . "portal");
+                } elseif (!empty($redirect_url) && strpos($redirect_url, '/') === 0 && strpos($redirect_url, '/dashboard') !== 0) {
+                    header("Location: " . $redirect_url);
+                } else {
+                    header("Location: " . $appBase . "dashboard");
+                }
+                exit();
             }
-            exit();
         }
     }
 }

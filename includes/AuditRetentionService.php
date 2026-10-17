@@ -9,10 +9,22 @@ final class AuditRetentionService {
         if ($institutionId <= 0) throw new InvalidArgumentException('Institution is required.');
         $this->ensurePolicy($institutionId);
         $policy = $this->policy($institutionId);
-        if (empty($policy['enabled'])) return ['enabled' => false, 'audit_events' => 0, 'authentication_events' => 0];
+        if (empty($policy['enabled'])) return [
+            'enabled' => false,
+            'audit_events' => 0,
+            'authentication_events' => 0,
+            'login_sessions' => 0,
+            'security_alerts' => 0,
+        ];
 
         $limit = max(1, min(5000, $batchSize ?? (int)$policy['batch_size']));
-        $deleted = ['enabled' => true, 'audit_events' => 0, 'authentication_events' => 0];
+        $deleted = [
+            'enabled' => true,
+            'audit_events' => 0,
+            'authentication_events' => 0,
+            'login_sessions' => 0,
+            'security_alerts' => 0,
+        ];
         $this->conn->begin_transaction();
         try {
             $auditService = new AuditEventService($this->conn);
@@ -32,8 +44,15 @@ final class AuditRetentionService {
                 (int)$policy['authentication_days'],
                 $limit
             );
+            $deleted['login_sessions'] = $this->deleteEndedLoginSessions($institutionId, 180, $limit);
+            $deleted['security_alerts'] = $this->deleteResolvedSecurityAlerts($institutionId, 365, $limit);
 
-            if (($deleted['audit_events'] + $deleted['authentication_events']) > 0) {
+            if (array_sum(array_intersect_key($deleted, array_flip([
+                'audit_events',
+                'authentication_events',
+                'login_sessions',
+                'security_alerts',
+            ]))) > 0) {
                 $recorded = $auditService->record([
                     'institution_id' => $institutionId,
                     'actor_email' => 'scheduler',
@@ -168,5 +187,51 @@ final class AuditRetentionService {
         $count = $stmt->affected_rows;
         $stmt->close();
         return $count;
+    }
+
+    private function deleteEndedLoginSessions(int $institutionId, int $days, int $limit): int {
+        if ($limit <= 0 || !$this->tableExists('active_login_sessions')) return 0;
+        $cutoff = (new DateTimeImmutable())->modify('-' . max(30, $days) . ' days')->format('Y-m-d H:i:s');
+        $stmt = $this->conn->prepare(
+            'DELETE FROM active_login_sessions
+             WHERE institution_id = ? AND ended_at IS NOT NULL AND ended_at < ?
+             ORDER BY ended_at, id LIMIT ?'
+        );
+        if (!$stmt) throw new RuntimeException('Login-session retention query could not be prepared.');
+        $stmt->bind_param('isi', $institutionId, $cutoff, $limit);
+        if (!$stmt->execute()) throw new RuntimeException('Login-session retention cleanup failed.');
+        $count = $stmt->affected_rows;
+        $stmt->close();
+        return $count;
+    }
+
+    private function deleteResolvedSecurityAlerts(int $institutionId, int $days, int $limit): int {
+        if ($limit <= 0 || !$this->tableExists('security_alerts')) return 0;
+        $cutoff = (new DateTimeImmutable())->modify('-' . max(30, $days) . ' days')->format('Y-m-d H:i:s');
+        $stmt = $this->conn->prepare(
+            "DELETE FROM security_alerts
+             WHERE institution_id = ? AND status = 'resolved' AND legal_hold = 0
+               AND resolved_at IS NOT NULL AND resolved_at < ?
+             ORDER BY resolved_at, id LIMIT ?"
+        );
+        if (!$stmt) throw new RuntimeException('Security-alert retention query could not be prepared.');
+        $stmt->bind_param('isi', $institutionId, $cutoff, $limit);
+        if (!$stmt->execute()) throw new RuntimeException('Security-alert retention cleanup failed.');
+        $count = $stmt->affected_rows;
+        $stmt->close();
+        return $count;
+    }
+
+    private function tableExists(string $table): bool {
+        $stmt = $this->conn->prepare(
+            'SELECT 1 FROM information_schema.tables
+             WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1'
+        );
+        if (!$stmt) return false;
+        $stmt->bind_param('s', $table);
+        $stmt->execute();
+        $exists = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        return $exists;
     }
 }

@@ -3,6 +3,7 @@
 require_once('../connection/db_config.php');
 require_once('../includes/session_config.php');
 require_once('../includes/SecurityHelper.php');
+require_once('../includes/AuthSessionService.php');
 require_once('../includes/security.php');
 
 if (!isset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_login_payload'])
@@ -65,25 +66,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = "Too many invalid codes. Please sign in again.";
             } elseif ($helper->verifyTOTP((string)$res['two_factor_secret'], $code)) {
                 unset($_SESSION['2fa_pending'], $_SESSION['2fa_user_id'], $_SESSION['2fa_login_payload']);
-                foreach (['user_id', 'email', 'username', 'name', 'institution_id', 'technology_id', 'department_id', 'role', 'permissions'] as $key) {
-                    $_SESSION[$key] = $payload[$key] ?? null;
+                $payload['require_2fa'] = true;
+                $sessionResult = (new AuthSessionService($conn))->establish($payload, $helper);
+                if (empty($sessionResult['success'])) {
+                    AuthSessionService::clearLocalSession();
+                    $error = (string)($sessionResult['message'] ?? 'A secure login session could not be established.');
+                } else {
+                    $base = getAppBaseUrl();
+                    header('Location: ' . $base . (($payload['role'] ?? '') === 'student' ? 'portal' : 'dashboard'));
+                    exit;
                 }
-                if (!empty($payload['is_student'])) {
-                    $_SESSION['student_id'] = $payload['student_id'];
-                }
-                $_SESSION['force_password_change'] = !empty($payload['force_password_change']);
-                $_SESSION['announcement_login_token'] = bin2hex(random_bytes(32));
-                session_regenerate_id(true);
-                $helper->logAuthenticationEvent($authContext + [
-                    'event_type' => 'login_success',
-                    'outcome' => 'success',
-                    'reason_code' => 'two_factor_verified',
-                    'session_id' => session_id(),
-                ]);
-
-                $base = getAppBaseUrl();
-                header('Location: ' . $base . (($payload['role'] ?? '') === 'student' ? 'portal' : 'dashboard'));
-                exit;
             } else {
                 $error = "Invalid Code. Please try again.";
                 $helper->logAuthenticationEvent($authContext + [

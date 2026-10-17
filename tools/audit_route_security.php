@@ -49,6 +49,7 @@ $cases = [
     ['GET',  '/student_management/email_center.php'],
     ['GET',  '/student_management/system_backups.php'],
     ['GET',  '/student_management/sms_debug.php'],
+    ['GET',  '/student_management/security_center.php'],
     ['GET',  '/student_management/license_status.php'],
 
     // Print & Template Endpoints (Direct GET & missing token checks)
@@ -130,6 +131,7 @@ $cases = [
     ['POST', '/student_management/session_manager_ajax.php', ['action' => 'create_session', 'name' => 'Test']],
     ['POST', '/student_management/email_center.php', ['ajax' => '1', 'action' => 'process_queue']],
     ['POST', '/student_management/setup_wizard_ajax.php', ['action' => 'create_initial_session', 'session_name' => 'Test']],
+    ['POST', '/student_management/security_center_ajax.php', ['action' => 'revoke_session', 'session_id' => 1]],
     ['POST', '/student_management/staff_profile.php', ['action' => 'upload_avatar']],
     ['POST', '/student_management/daybook.php', ['action' => 'post_voucher']],
     ['POST', '/student_management/settings/install_addon.php', ['action' => 'install']],

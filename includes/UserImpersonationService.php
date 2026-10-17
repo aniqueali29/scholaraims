@@ -3,6 +3,7 @@
 require_once __DIR__ . '/RolePermissionCatalog.php';
 require_once __DIR__ . '/AuditEventService.php';
 require_once __DIR__ . '/InstitutionService.php';
+require_once __DIR__ . '/AuthSessionService.php';
 
 final class UserImpersonationService
 {
@@ -116,6 +117,7 @@ final class UserImpersonationService
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         $_SESSION['announcement_login_token'] = bin2hex(random_bytes(32));
         session_regenerate_id(true);
+        (new AuthSessionService($this->conn))->syncEffectiveIdentity();
 
         return [
             'success' => true,
@@ -163,6 +165,7 @@ final class UserImpersonationService
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         $_SESSION['announcement_login_token'] = bin2hex(random_bytes(32));
         session_regenerate_id(true);
+        (new AuthSessionService($this->conn))->syncEffectiveIdentity();
 
         return ['success' => true, 'message' => 'Returned to the Super Admin account.', 'redirect' => 'dashboard'];
     }

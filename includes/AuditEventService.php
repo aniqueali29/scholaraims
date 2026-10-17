@@ -222,6 +222,22 @@ final class AuditEventService implements AuditEventWriterInterface {
             if ($insertedId > 0 && (!$this->hasLedgerState($institutionId) || $insertedId % 100 === 0 || in_array($actionCode, ['PRIVACY_REDACTION_EXECUTED', 'DATABASE_BACKUP_CREATED'], true))) {
                 $this->createLedgerCheckpoint($institutionId);
             }
+            if ($insertedId > 0) {
+                try {
+                    require_once __DIR__ . '/SecurityAlertService.php';
+                    (new SecurityAlertService($this->conn))->observeAuditEvent([
+                        'institution_id' => $institutionId,
+                        'actor_user_id' => $actorUserId,
+                        'actor_email' => $actorIdentifier,
+                        'action_code' => $actionCode,
+                        'ip_address' => $ip,
+                        'user_agent' => $userAgent,
+                        'metadata' => is_array($event['metadata'] ?? null) ? $event['metadata'] : [],
+                    ], $insertedId);
+                } catch (Throwable $e) {
+                    error_log('[AUDIT_EVENT_ALERT_HOOK_FAILED] ' . $e->getMessage());
+                }
+            }
         }
         return $ok;
     }

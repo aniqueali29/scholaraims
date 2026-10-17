@@ -190,7 +190,15 @@ function isLoggedIn() {
  */
 function requireLogin($redirectUri = null, bool $json = false, ?array $jsonPayload = null, ?string $textPayload = null): void {
     if (isLoggedIn()) {
-        return;
+        global $conn;
+        if (!($conn instanceof mysqli)) {
+            return;
+        }
+        require_once __DIR__ . '/AuthSessionService.php';
+        if ((new AuthSessionService($conn))->enforceCurrent()) {
+            return;
+        }
+        AuthSessionService::clearLocalSession();
     }
 
     if ($json) {

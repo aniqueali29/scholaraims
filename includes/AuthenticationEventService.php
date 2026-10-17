@@ -145,6 +145,7 @@ class AuthenticationEventService {
 
         $stmt->bind_param($types, ...$params);
         $ok = $stmt->execute();
+        $insertedId = $ok ? (int)$stmt->insert_id : 0;
         $errorCode = $stmt->errno;
         $errorMsg = $stmt->error;
         if (!$ok && $sourceTable !== null && $sourceId !== null && $errorCode === 1062) {
@@ -166,7 +167,26 @@ class AuthenticationEventService {
             }
         }
         $stmt->close();
-        if (!$ok) error_log('[AUTH_EVENT_WRITE_FAILED] ' . $errorMsg);
+        if (!$ok) {
+            error_log('[AUTH_EVENT_WRITE_FAILED] ' . $errorMsg);
+        } elseif ($insertedId > 0) {
+            try {
+                require_once __DIR__ . '/SecurityAlertService.php';
+                (new SecurityAlertService($this->conn))->observeAuthenticationEvent([
+                    'institution_id' => $institutionId,
+                    'user_id' => $userId,
+                    'student_id' => $studentId,
+                    'identifier' => $identifierNormalized,
+                    'event_type' => $eventType,
+                    'outcome' => $outcome,
+                    'reason_code' => $reason,
+                    'ip_address' => $ip,
+                    'user_agent' => $userAgent,
+                ], $insertedId);
+            } catch (Throwable $e) {
+                error_log('[AUTH_EVENT_ALERT_HOOK_FAILED] ' . $e->getMessage());
+            }
+        }
         return $ok;
     }
 
@@ -423,13 +443,20 @@ class AuthenticationEventService {
         return self::hashValue('identifier', self::normalizeIdentifier($identifier));
     }
 
+    public static function computeSessionHash(string $sessionKey): string {
+        if ($sessionKey === '') {
+            throw new InvalidArgumentException('Session key cannot be empty.');
+        }
+        return self::hashValue('session', $sessionKey);
+    }
+
     private static function normalizeIdentifier(string $identifier): string {
         $identifier = trim($identifier);
         if ($identifier === '') return 'unknown';
         return function_exists('mb_strtolower') ? mb_strtolower($identifier, 'UTF-8') : strtolower($identifier);
     }
 
-    private static function maskIdentifier(string $identifier): string {
+    public static function maskIdentifier(string $identifier): string {
         if ($identifier === 'unknown') return 'unknown';
         if (str_contains($identifier, '@')) {
             [$local, $domain] = array_pad(explode('@', $identifier, 2), 2, '');

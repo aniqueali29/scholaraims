@@ -66,6 +66,7 @@
     'sms_report': 'communication-history',
     'sms_debug': 'sms-debug',
     'audit_logs': 'audit-logs',
+    'security_center': 'security-center',
     'license_status': 'license-status',
     'promotion_management': 'promotion-management',
     'promotion_management.php': 'promotion-management',

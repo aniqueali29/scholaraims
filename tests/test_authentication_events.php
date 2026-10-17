@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/session_config.php';
 require_once __DIR__ . '/../includes/AuthenticationEventService.php';
 require_once __DIR__ . '/../includes/SecurityHelper.php';
 require_once __DIR__ . '/../includes/AuthService.php';
+require_once __DIR__ . '/../includes/AuthSessionService.php';
 
 function auth_event_assert(bool $condition, string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -60,6 +61,8 @@ try {
     auth_event_assert(($wrongResult['success'] ?? true) === false, 'Known-account invalid password is rejected.');
     $successResult = $auth->attemptLogin($email, $password, '42', $security);
     auth_event_assert(($successResult['success'] ?? false) === true, 'Known-account valid password succeeds.');
+    $sessionResult = (new AuthSessionService($conn))->establish($successResult, $security);
+    auth_event_assert(($sessionResult['success'] ?? false) === true, 'Successful authentication establishes the canonical active session.');
 
     $knownStmt = $conn->prepare("SELECT event_type, outcome, reason_code, institution_id, actor_category, user_id
         FROM authentication_events WHERE user_id = ? ORDER BY id ASC");
@@ -133,6 +136,16 @@ try {
     auth_event_assert(!str_contains($securitySource, 'ip-api.com'), 'Authentication logging performs no external GeoIP request.');
 } finally {
     if ($userId > 0) {
+        $deleteSessions = $conn->prepare('DELETE FROM active_login_sessions WHERE owner_user_id = ?');
+        $deleteSessions->bind_param('i', $userId);
+        $deleteSessions->execute();
+        $deleteSessions->close();
+
+        $deleteAlerts = $conn->prepare('DELETE FROM security_alerts WHERE subject_user_id = ?');
+        $deleteAlerts->bind_param('i', $userId);
+        $deleteAlerts->execute();
+        $deleteAlerts->close();
+
         $deleteEvents = $conn->prepare('DELETE FROM authentication_events WHERE user_id = ?');
         $deleteEvents->bind_param('i', $userId);
         $deleteEvents->execute();

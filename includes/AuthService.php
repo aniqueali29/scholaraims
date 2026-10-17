@@ -449,9 +449,6 @@ class AuthService {
         if ($requires_two_factor) {
             $finalAuthContext['event_type'] = 'login_challenge';
             $recordAuth('success', 'two_factor_required', $finalAuthContext);
-        } else {
-            $finalAuthContext['event_type'] = 'login_success';
-            $recordAuth('success', 'authenticated', $finalAuthContext);
         }
 
         return [

@@ -187,6 +187,7 @@ RewriteRule ^communication-history$ student_management/index.php?module=sms_repo
 RewriteRule ^sms-report$ student_management/index.php?module=sms_report.php [QSA,L]
 RewriteRule ^sms-debug$ student_management/index.php?module=sms_debug.php [QSA,L]
 RewriteRule ^audit-logs$ student_management/index.php?module=audit_logs.php [QSA,L]
+RewriteRule ^security-center$ student_management/index.php?module=security_center.php [QSA,L]
 RewriteRule ^license-status$ student_management/index.php?module=license_status.php [QSA,L]
 RewriteRule ^system-backups$ student_management/index.php?module=system_backups.php [QSA,L]
 RewriteRule ^system-backups/connect-gdrive$ student_management/index.php?action=connect_gdrive [QSA,L]
