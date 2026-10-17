@@ -42,18 +42,9 @@ $csrf_token = $_SESSION['csrf_token'];
 // 4. Initialize Service Layer
 $quizService = new QuizService($conn, $institution_id, $active_session_id, $student_id);
 
-// 5. Resolve Quiz by Token or ID
-$token = $_REQUEST['token'] ?? '';
-$quiz_id = $token ? $quizService->getQuizIdByToken($token) : intval($_REQUEST['quiz_id'] ?? $_REQUEST['id'] ?? 0);
-
-if (!$quiz_id) {
-    header('Location: ' . getAppBaseUrl() . 'portal#quizzes');
-    exit;
-}
-
-// 6. Handle POST Actions (Save Answer, Violation, Submit)
+// 5. Handle POST Actions (Save Answer, Violation, Submit)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    header('Content-Type: application/json');
+    header('Content-Type: application/json; charset=utf-8');
     $action = $_POST['action'];
 
     // CSRF Check
@@ -91,6 +82,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         echo json_encode($res);
         exit;
     }
+
+    http_response_code(400);
+    echo json_encode(['status' => 'error', 'message' => 'Unsupported quiz action.']);
+    exit;
+}
+
+// 6. Resolve Quiz by Token or ID for the initial exam-room request.
+$token = $_GET['token'] ?? '';
+$quiz_id = $token ? $quizService->getQuizIdByToken($token) : intval($_GET['quiz_id'] ?? $_GET['id'] ?? 0);
+
+if (!$quiz_id) {
+    header('Location: ' . getAppBaseUrl() . 'portal#quizzes');
+    exit;
 }
 
 // 7. GET: Start or Resume Attempt
@@ -126,7 +130,7 @@ $assetBase = getAppBaseUrl() . 'student_management/assets/';
     <link rel="stylesheet" href="<?php echo htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8'); ?>css/quiz.css?v=<?php echo filemtime(__DIR__ . '/assets/css/quiz.css'); ?>">
     <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 </head>
-<body class="bg-light" data-quiz-endpoint="<?php echo htmlspecialchars(getAppBaseUrl() . 'take-quiz', ENT_QUOTES, 'UTF-8'); ?>" data-quiz-return-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'portal#quizzes', ENT_QUOTES, 'UTF-8'); ?>">
+<body class="bg-light exam-room-page" data-quiz-endpoint="<?php echo htmlspecialchars(getAppBaseUrl() . 'take-quiz', ENT_QUOTES, 'UTF-8'); ?>" data-quiz-return-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'portal#quizzes', ENT_QUOTES, 'UTF-8'); ?>">
 
     <!-- Interactive Exam Room Partial -->
     <?php include('views/quizzes/exam_room.php'); ?>
