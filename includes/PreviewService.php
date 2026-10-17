@@ -1578,24 +1578,34 @@ class PreviewService {
         $totalMarks = max(1, (int)($quiz['total_marks'] ?? 1));
         $passingPct = (int)($quiz['passing_percentage'] ?? 50);
         $analytics = $quizService->getQuizAnalytics($quizId);
-        $attemptsData = $quizService->getStudentAttempts($quizId, [], 1, 5000);
-
+        $batchSize = 500;
+        $firstBatch = $quizService->getStudentAttempts($quizId, [], 1, $batchSize);
+        $expectedCount = (int)($firstBatch['total'] ?? 0);
+        $totalPages = max(1, (int)ceil($expectedCount / $batchSize));
         $rows = [];
-        foreach ($attemptsData['attempts'] ?? [] as $idx => $attempt) {
-            $score = (float)($attempt['score'] ?? 0);
-            $percentage = round(($score / $totalMarks) * 100, 1);
-            $completed = ($attempt['status'] ?? '') === 'completed';
-            $rows[] = [
-                'rank' => $idx + 1,
-                'student_name' => $attempt['student_name'] ?? '',
-                'roll_no' => $attempt['roll_no'] ?? '',
-                'class_section' => trim(($attempt['class_name'] ?? '') . ' ' . ($attempt['section'] ?? '')),
-                'score' => $completed ? $score . '/' . $totalMarks : '-',
-                'accuracy' => $completed ? $percentage . '%' : '-',
-                'status' => $completed ? ($percentage >= $passingPct ? 'Passed' : 'Failed') : 'In Progress',
-                'date_taken' => !empty($attempt['submit_time']) ? date('Y-m-d h:i A', strtotime($attempt['submit_time'])) : (!empty($attempt['start_time']) ? date('Y-m-d h:i A', strtotime($attempt['start_time'])) : '-'),
-                'violations' => (string)(int)($attempt['violations_count'] ?? 0)
-            ];
+        for ($page = 1; $page <= $totalPages; $page++) {
+            $attemptsData = $page === 1
+                ? $firstBatch
+                : $quizService->getStudentAttempts($quizId, [], $page, $batchSize);
+            foreach ($attemptsData['attempts'] ?? [] as $attempt) {
+                $score = (float)($attempt['score'] ?? 0);
+                $percentage = round(($score / $totalMarks) * 100, 1);
+                $completed = ($attempt['status'] ?? '') === 'completed';
+                $rows[] = [
+                    'rank' => count($rows) + 1,
+                    'student_name' => $attempt['student_name'] ?? '',
+                    'roll_no' => $attempt['roll_no'] ?? '',
+                    'class_section' => trim(($attempt['class_name'] ?? '') . ' ' . ($attempt['section'] ?? '')),
+                    'score' => $completed ? $score . '/' . $totalMarks : '-',
+                    'accuracy' => $completed ? $percentage . '%' : '-',
+                    'status' => $completed ? ($percentage >= $passingPct ? 'Passed' : 'Failed') : 'In Progress',
+                    'date_taken' => !empty($attempt['submit_time']) ? date('Y-m-d h:i A', strtotime($attempt['submit_time'])) : (!empty($attempt['start_time']) ? date('Y-m-d h:i A', strtotime($attempt['start_time'])) : '-'),
+                    'violations' => (string)(int)($attempt['violations_count'] ?? 0)
+                ];
+            }
+        }
+        if (count($rows) !== $expectedCount) {
+            throw new RuntimeException('Quiz results changed while the preview was being prepared.');
         }
 
         $columns = [

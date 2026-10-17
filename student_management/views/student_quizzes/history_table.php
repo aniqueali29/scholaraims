@@ -50,7 +50,7 @@
                             </td>
                             <td>
                                 <span class="text-muted small">
-                                    <i class="far fa-calendar-alt me-1"></i><?php echo !empty($cq['end_time']) ? date('M d, Y', strtotime($cq['end_time'])) : '-'; ?>
+                                    <i class="far fa-calendar-alt me-1"></i><?php echo !empty($cq['submit_time']) ? date('M d, Y', strtotime($cq['submit_time'])) : '-'; ?>
                                 </span>
                             </td>
                             <td class="text-end pe-3">

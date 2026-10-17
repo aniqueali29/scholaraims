@@ -37,12 +37,12 @@ require_once __DIR__ . '/../layout/page_header.php';
                     
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-muted">Quiz Title</label>
-                        <input type="text" name="title" class="form-control rounded-pill" value="<?php echo htmlspecialchars($quiz_data['title'] ?? ''); ?>" placeholder="e.g. Weekly Math Test" required>
+                        <input type="text" name="title" class="form-control rounded-pill" value="<?php echo htmlspecialchars($quiz_data['title'] ?? ''); ?>" placeholder="e.g. Weekly Math Test" maxlength="255" required>
                     </div>
                     
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-muted">Description</label>
-                        <textarea name="description" class="form-control rounded-3" rows="3" placeholder="Instructions/Topics..."><?php echo htmlspecialchars($quiz_data['description'] ?? ''); ?></textarea>
+                        <textarea name="description" class="form-control rounded-3" rows="3" placeholder="Instructions/Topics..." maxlength="65535"><?php echo htmlspecialchars($quiz_data['description'] ?? ''); ?></textarea>
                     </div>
 
                     <div class="mb-3 <?php echo ($is_restricted_role && count($user_tech_ids) <= 1) ? 'd-none' : ''; ?>">
@@ -255,7 +255,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <input class="form-check-input mt-0" type="radio" name="questions[${qIndex}][correct]" value="A" ${correct === 'A' ? 'checked' : ''} required>
                             <span class="ms-2">A</span>
                         </div>
-                        <input type="text" name="questions[${qIndex}][options][A]" class="form-control rounded-end" placeholder="Option A" value="${optA}" required>
+                        <input type="text" name="questions[${qIndex}][options][A]" class="form-control rounded-end" placeholder="Option A" value="${optA}" maxlength="255" required>
                     </div>
                 </div>
                 <div class="col-md-6">
@@ -264,7 +264,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <input class="form-check-input mt-0" type="radio" name="questions[${qIndex}][correct]" value="B" ${correct === 'B' ? 'checked' : ''} required>
                             <span class="ms-2">B</span>
                         </div>
-                        <input type="text" name="questions[${qIndex}][options][B]" class="form-control rounded-end" placeholder="Option B" value="${optB}" required>
+                        <input type="text" name="questions[${qIndex}][options][B]" class="form-control rounded-end" placeholder="Option B" value="${optB}" maxlength="255" required>
                     </div>
                 </div>
                 <div class="col-md-6">
@@ -273,7 +273,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <input class="form-check-input mt-0" type="radio" name="questions[${qIndex}][correct]" value="C" ${correct === 'C' ? 'checked' : ''} required>
                             <span class="ms-2">C</span>
                         </div>
-                        <input type="text" name="questions[${qIndex}][options][C]" class="form-control rounded-end" placeholder="Option C" value="${optC}" required>
+                        <input type="text" name="questions[${qIndex}][options][C]" class="form-control rounded-end" placeholder="Option C" value="${optC}" maxlength="255" required>
                     </div>
                 </div>
                 <div class="col-md-6">
@@ -282,7 +282,7 @@ require_once __DIR__ . '/../layout/page_header.php';
                             <input class="form-check-input mt-0" type="radio" name="questions[${qIndex}][correct]" value="D" ${correct === 'D' ? 'checked' : ''} required>
                             <span class="ms-2">D</span>
                         </div>
-                        <input type="text" name="questions[${qIndex}][options][D]" class="form-control rounded-end" placeholder="Option D" value="${optD}" required>
+                        <input type="text" name="questions[${qIndex}][options][D]" class="form-control rounded-end" placeholder="Option D" value="${optD}" maxlength="255" required>
                     </div>
                 </div>
             </div>

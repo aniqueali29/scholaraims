@@ -14,11 +14,7 @@ $passed_count = intval($analytics['passed'] ?? 0);
 $failed_count = intval($analytics['failed'] ?? 0);
 $top_score = floatval($analytics['highest_score'] ?? 0);
 
-// Counts for filter tabs
-$violations_total = 0;
-foreach ($attempts as $a) {
-    if (intval($a['violations_count'] ?? 0) > 0) $violations_total++;
-}
+$violations_total = intval($analytics['violations'] ?? 0);
 
 ob_start();
 ?>
@@ -159,13 +155,19 @@ $quizResultsHeaderMeta = ob_get_clean();
 
     <!-- 3. Submissions Table & Management Card -->
     <div class="custom-table-card">
+        <?php if (!empty($attempts_truncated)): ?>
+            <div class="alert alert-info rounded-0 border-0 border-bottom mb-0 px-3 py-2" role="status">
+                <i class="fas fa-circle-info me-1"></i>
+                Showing the first <?php echo count($attempts); ?> of <?php echo $attempts_total; ?> attempts for on-screen filtering. Export includes every attempt.
+            </div>
+        <?php endif; ?>
         <!-- Toolbar Header -->
         <div class="p-3 border-bottom d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-3">
             <!-- Filter Tabs -->
             <div class="filter-tabs-row" id="resultsFilterTabs">
                 <button type="button" class="filter-tab-pill active" data-filter="all">
                     <span>All Submissions</span>
-                    <span class="tab-badge"><?php echo count($attempts); ?></span>
+                    <span class="tab-badge"><?php echo $total_attempts; ?></span>
                 </button>
                 <button type="button" class="filter-tab-pill" data-filter="passed">
                     <span>Passed</span>

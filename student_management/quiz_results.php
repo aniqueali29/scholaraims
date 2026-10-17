@@ -64,7 +64,10 @@ if (!$quiz_id) {
 
 // 6. Initialize Service Layer
 $quizService = new QuizService($conn, $institution_id, $active_session_id, $user_id);
-$quiz = $quizService->getQuizById($quiz_id);
+$user_role = strtolower($_SESSION['role'] ?? '');
+$is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator'], true);
+$user_tech_ids = $quizService->getUserAssignedTechnologyIds($user_id);
+$quiz = $quizService->getQuizById($quiz_id, $user_tech_ids, $is_restricted_role);
 
 if (!$quiz) {
     if ($isAjax) {
@@ -83,9 +86,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             die("Invalid security token.");
         }
 
-        $attemptsData = $quizService->getStudentAttempts($quiz_id, [], 1, 5000);
+        $batchSize = 500;
+        $firstBatch = $quizService->getStudentAttempts($quiz_id, [], 1, $batchSize);
+        $expectedCount = (int)($firstBatch['total'] ?? 0);
+        $totalPages = max(1, (int)ceil($expectedCount / $batchSize));
+        $exportedCount = 0;
+        $exportBuffer = tmpfile();
+        if ($exportBuffer === false) {
+            http_response_code(500);
+            die('The export could not be prepared.');
+        }
+
+        fputcsv($exportBuffer, ['Rank', 'Student Name', 'Roll No', 'Class', 'Score', 'Total Marks', 'Status', 'Violations', 'Date Taken']);
+        $total_marks = max(1, intval($quiz['total_marks'] ?? 1));
+        $passing_pct = intval($quiz['passing_percentage'] ?? 50);
+
+        for ($page = 1; $page <= $totalPages; $page++) {
+            $attemptsData = $page === 1
+                ? $firstBatch
+                : $quizService->getStudentAttempts($quiz_id, [], $page, $batchSize);
+            foreach ($attemptsData['attempts'] ?? [] as $att) {
+                $score = floatval($att['score'] ?? 0);
+                $percentage = ($score / $total_marks) * 100;
+                $status = ($percentage >= $passing_pct) ? 'Passed' : 'Failed';
+                $exportedCount++;
+                fputcsv($exportBuffer, sanitizeCsvRow([
+                    $exportedCount,
+                    $att['student_name'],
+                    $att['roll_no'],
+                    $att['class_name'] . ($att['section'] ? ' - ' . $att['section'] : ''),
+                    $score,
+                    $total_marks,
+                    $status,
+                    intval($att['violations_count'] ?? 0),
+                    $att['submit_time'] ?? $att['start_time'] ?? ''
+                ]));
+            }
+        }
+        if ($exportedCount !== $expectedCount) {
+            fclose($exportBuffer);
+            http_response_code(500);
+            die('The results changed while the export was being prepared. Please try again.');
+        }
+
         $auditService = new AuditEventService($conn);
-        $auditService->record([
+        $auditRecorded = $auditService->record([
             'institution_id' => $institution_id,
             'actor_user_id' => $user_id > 0 ? $user_id : null,
             'actor_email' => (string)($_SESSION['email'] ?? ''),
@@ -97,42 +142,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'outcome' => 'success',
             'severity' => 'notice',
             'retention_class' => 'critical',
-            'summary' => "Exported quiz results CSV for {$quiz['title']} (" . count($attemptsData['attempts'] ?? []) . " attempts)",
+            'summary' => "Exported quiz results CSV for {$quiz['title']} ({$exportedCount} attempts)",
             'metadata' => [
                 'quiz_id' => (int)$quiz_id,
                 'quiz_title' => $quiz['title'],
-                'attempt_count' => count($attemptsData['attempts'] ?? []),
+                'attempt_count' => $exportedCount,
             ],
         ]);
+        if (!$auditRecorded) {
+            fclose($exportBuffer);
+            http_response_code(500);
+            die('The export could not be audited, so no data was released.');
+        }
         $filename = "Quiz_Results_" . preg_replace('/[^a-zA-Z0-9]/', '_', $quiz['title']) . "_" . date('Y-m-d') . ".csv";
 
         if (ob_get_level()) ob_end_clean();
         header('Content-Type: text/csv');
         header('Content-Disposition: attachment; filename="' . $filename . '"');
-        $output = fopen('php://output', 'w');
-        fputcsv($output, ['Rank', 'Student Name', 'Roll No', 'Class', 'Score', 'Total Marks', 'Status', 'Violations', 'Date Taken']);
-
-        $total_marks = max(1, intval($quiz['total_marks'] ?? 1));
-        $passing_pct = intval($quiz['passing_percentage'] ?? 50);
-
-        foreach ($attemptsData['attempts'] as $idx => $att) {
-            $score = floatval($att['score'] ?? 0);
-            $percentage = ($score / $total_marks) * 100;
-            $status = ($percentage >= $passing_pct) ? 'Passed' : 'Failed';
-
-            fputcsv($output, [
-                $idx + 1,
-                $att['student_name'],
-                $att['roll_no'],
-                $att['class_name'] . ($att['section'] ? ' - ' . $att['section'] : ''),
-                $score,
-                $total_marks,
-                $status,
-                intval($att['violations_count'] ?? 0),
-                $att['submit_time'] ?? $att['start_time'] ?? ''
-            ]);
-        }
-        fclose($output);
+        rewind($exportBuffer);
+        fpassthru($exportBuffer);
+        fclose($exportBuffer);
         exit;
     }
 
@@ -164,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'get_review_data') {
         $attempt_id = intval($_POST['attempt_id'] ?? 0);
-        $review = $quizService->getStudentAttemptReview($attempt_id, 0);
+        $review = $quizService->getStudentAttemptReview($attempt_id, 0, $quiz_id);
         if ($review && !empty($review['questions'])) {
             echo json_encode(['success' => true, 'data' => $review['questions']]);
         } else {
@@ -178,6 +207,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $analytics = $quizService->getQuizAnalytics($quiz_id);
 $attemptsData = $quizService->getStudentAttempts($quiz_id, [], 1, 2000);
 $attempts = $attemptsData['attempts'];
+$attempts_total = (int)($attemptsData['total'] ?? count($attempts));
+$attempts_truncated = $attempts_total > count($attempts);
 ?>
 
 <link rel="stylesheet" href="assets/css/page_header.css?v=<?php echo file_exists('assets/css/page_header.css') ? filemtime('assets/css/page_header.css') : time(); ?>">
