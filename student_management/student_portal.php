@@ -94,7 +94,8 @@ if ($userId > 0) {
     if ($pwdStatus) {
         $currentPasswordHash = $pwdStatus['password_hash'];
         $currentPasswordLoaded = $currentPasswordHash !== '';
-        $forcePasswordChange = $pwdStatus['force_password_change'];
+        $forcePasswordChange = $pwdStatus['force_password_change']
+            && !is_array($_SESSION['impersonation'] ?? null);
     }
 }
 
