@@ -56,6 +56,43 @@
         const timerEl = document.getElementById('examCountdown');
         const bubbles = document.querySelectorAll('.q-nav-bubble');
         const questionCards = document.querySelectorAll('.exam-question-slide');
+        const fullscreenGate = document.getElementById('examFullscreenGate');
+        const fullscreenButton = document.getElementById('examFullscreenBtn');
+        const enterFullscreenButton = document.getElementById('examEnterFullscreenBtn');
+        const selectionVersions = new WeakMap();
+        let fullscreenEntered = false;
+        let examFinished = false;
+
+        function setFullscreenGate(visible) {
+            if (!fullscreenGate) return;
+            fullscreenGate.classList.toggle('is-visible', visible);
+            document.body.classList.toggle('exam-gated', visible);
+        }
+
+        async function enterFullscreen() {
+            if (document.fullscreenElement) {
+                setFullscreenGate(false);
+                return;
+            }
+            if (!document.documentElement.requestFullscreen) {
+                setFullscreenGate(false);
+                notify('Full-screen mode is not supported by this browser.', 'warning');
+                return;
+            }
+            try {
+                await document.documentElement.requestFullscreen();
+                fullscreenEntered = true;
+                setFullscreenGate(false);
+            } catch (error) {
+                setFullscreenGate(true);
+                notify('Select “Enter Full Screen” to continue the assessment.', 'warning');
+            }
+        }
+
+        if (!document.fullscreenEnabled) setFullscreenGate(false);
+        [fullscreenButton, enterFullscreenButton].forEach(button => {
+            if (button) button.addEventListener('click', enterFullscreen);
+        });
 
         // Navigation
         window.goToQuestion = function (num) {
@@ -103,6 +140,18 @@
 
                 const qNum = qSlide.dataset.qNum;
                 const bubble = document.querySelector(`.q-nav-bubble[data-q="${qNum}"]`);
+                const optionCards = Array.from(qSlide.querySelectorAll('.exam-option-card'));
+                const previousCard = optionCards.find(card => card.classList.contains('selected')) || null;
+                const requestVersion = (selectionVersions.get(qSlide) || 0) + 1;
+                selectionVersions.set(qSlide, requestVersion);
+
+                optionCards.forEach(card => {
+                    card.classList.remove('selected', 'is-saving', 'is-saved');
+                    card.setAttribute('aria-checked', 'false');
+                });
+                optCard.classList.add('selected', 'is-saving');
+                optCard.setAttribute('aria-checked', 'true');
+                if (bubble) bubble.classList.add('answered');
 
                 // Save to server
                 const fd = new FormData();
@@ -115,11 +164,24 @@
                 postExamAction(examEndpoint, fd)
                     .then(res => {
                         if (res.status !== 'success') throw new Error(res.message || 'Answer was not saved.');
-                        qSlide.querySelectorAll('.exam-option-card').forEach(c => c.classList.remove('selected'));
-                        optCard.classList.add('selected');
-                        if (bubble) bubble.classList.add('answered');
+                        if (selectionVersions.get(qSlide) !== requestVersion) return;
+                        optCard.classList.remove('is-saving');
+                        optCard.classList.add('is-saved');
                     })
-                    .catch(error => notify(error.message || 'Answer was not saved. Please try again.', 'error'));
+                    .catch(error => {
+                        if (selectionVersions.get(qSlide) !== requestVersion) return;
+                        optionCards.forEach(card => {
+                            card.classList.remove('selected', 'is-saving', 'is-saved');
+                            card.setAttribute('aria-checked', 'false');
+                        });
+                        if (previousCard) {
+                            previousCard.classList.add('selected');
+                            previousCard.setAttribute('aria-checked', 'true');
+                        } else if (bubble) {
+                            bubble.classList.remove('answered');
+                        }
+                        notify(error.message || 'Answer was not saved. Please try again.', 'error');
+                    });
             });
         }
 
@@ -181,6 +243,19 @@
                 });
         }
 
+        document.addEventListener('fullscreenchange', function () {
+            const isFullscreen = Boolean(document.fullscreenElement);
+            if (fullscreenButton) {
+                fullscreenButton.innerHTML = isFullscreen
+                    ? '<i class="fas fa-compress me-1"></i> Full Screen Active'
+                    : '<i class="fas fa-expand me-1"></i> Full Screen';
+            }
+            if (fullscreenEntered && !isFullscreen && !examFinished) {
+                setFullscreenGate(true);
+                handleViolation();
+            }
+        });
+
         if (typeof $ !== 'undefined') {
             $(document).on('visibilitychange.examRoom', function () {
                 if (document.visibilityState === 'hidden') {
@@ -216,6 +291,7 @@
             postExamAction(examEndpoint, fd)
                 .then(res => {
                     if (res.status === 'success') {
+                        examFinished = true;
                         if (window._examTimerInterval) clearInterval(window._examTimerInterval);
                         if (typeof $ !== 'undefined') {
                             $(document).off('.examRoom');
