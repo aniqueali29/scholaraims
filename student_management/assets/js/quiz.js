@@ -208,7 +208,8 @@
                             $(document).off('.examRoom');
                             $(window).off('.examRoom');
                         }
-                        window.location.href = `student_quizzes.php?msg=submitted&score=${res.score}`;
+                        const returnUrl = document.body.dataset.quizReturnUrl || 'student_portal.php#quizzes';
+                        window.location.href = `${returnUrl}?msg=submitted&score=${encodeURIComponent(res.score)}`;
                     } else {
                         submissionInFlight = false;
                         notify(res.message || 'Error submitting quiz.', 'error');

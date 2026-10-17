@@ -47,7 +47,7 @@ $token = $_REQUEST['token'] ?? '';
 $quiz_id = $token ? $quizService->getQuizIdByToken($token) : intval($_REQUEST['quiz_id'] ?? $_REQUEST['id'] ?? 0);
 
 if (!$quiz_id) {
-    header("Location: student_portal.php#student_quizzes.php");
+    header('Location: ' . getAppBaseUrl() . 'portal#quizzes');
     exit;
 }
 
@@ -100,7 +100,7 @@ if ($attemptResult['status'] === 'error') {
 }
 
 if ($attemptResult['status'] === 'completed') {
-    header("Location: student_quizzes.php?msg=already_completed");
+    header('Location: ' . getAppBaseUrl() . 'portal#quizzes?msg=already_completed');
     exit;
 }
 
@@ -125,7 +125,7 @@ $questions = $raw_questions;
     <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo file_exists('assets/css/quiz.css') ? filemtime('assets/css/quiz.css') : time(); ?>">
     <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 </head>
-<body class="bg-light">
+<body class="bg-light" data-quiz-return-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'portal#quizzes', ENT_QUOTES, 'UTF-8'); ?>">
 
     <!-- Interactive Exam Room Partial -->
     <?php include('views/quizzes/exam_room.php'); ?>

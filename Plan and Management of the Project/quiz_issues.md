@@ -50,6 +50,8 @@ Statuses: **Resolved** = code and proportional check complete; **Active** = conf
 | QUIZ-025 | Medium | Resolved | Ownership test fixture violated the active-academic-class trigger before reaching quiz assertions. | Fixture now creates/cleans valid academic classes and an auditable actor. |
 | QUIZ-026 | Medium | Resolved | Attempt start, submission, and reset could commit even when their required audit write failed. | All three mutations and their audit events now share a transaction and fail closed; injected audit failures verify complete rollback. |
 | QUIZ-027 | Low | Resolved | A quiz composed past its default start time failed with a generic message and lost input. | The exact schedule error and all entered data are now preserved; default time remains unchanged to avoid silently changing teacher intent. |
+| QUIZ-028 | Low | Resolved | Quiz validation failures rendered as a large page-level Bootstrap alert instead of using the existing application notification system. | The quiz builder now sends preserved validation messages through the shared `showToast()` notification component. |
+| QUIZ-029 | High | Resolved | Student Start/Resume links were canonicalized to `/take-quiz`, but that clean route was missing, so the generic admin-module fallback returned students to the portal overview. | Added the dedicated standalone `/take-quiz` rewrite and made both student actions link to that canonical route directly. |
 
 ## Remaining Decisions
 
