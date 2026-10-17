@@ -94,8 +94,8 @@ try {
     $appRouterContent = file_get_contents(__DIR__ . '/../student_management/assets/js/app_router.js');
     endpoint_guard_assert($quizCreateContent !== false && str_contains($quizCreateContent, "'status' => 'redirect'"), 'Quiz publish does not return an explicit SPA redirect response.');
     endpoint_guard_assert($appRouterContent !== false && substr_count($appRouterContent, "response.status === 'redirect'") >= 2, 'SPA form submissions do not handle redirect responses.');
-    endpoint_guard_assert($quizBuilderContent !== false && !str_contains($quizBuilderContent, 'data-native-submit'), 'Quiz publish bypasses the SPA redirect flow.');
-    endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, 'data-page-redirect'), 'Quiz publish does not request a clean post-save page redirect.');
+    endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, 'data-native-submit'), 'Quiz publish is still intercepted by the SPA form handler.');
+    endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, 'event.stopPropagation()'), 'Quiz publish does not isolate its native submit from delegated SPA handlers.');
     endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, "student_management/create_quiz.php"), 'Quiz publish does not target the physical controller.');
     endpoint_guard_assert($quizCreateContent !== false && str_contains($quizCreateContent, 'session_write_close()'), 'Quiz publish does not release the PHP session before redirecting.');
     endpoint_guard_assert($appRouterContent !== false && str_contains($appRouterContent, "form.is('[data-page-redirect]')"), 'SPA form submissions do not support clean page redirects after successful writes.');
