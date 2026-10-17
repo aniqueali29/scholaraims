@@ -33,6 +33,7 @@
         }
 
         const attemptId = config.attemptId;
+        const examEndpoint = document.body.dataset.quizEndpoint || 'take-quiz';
         const endTime = new Date(config.endTime).getTime();
         const durationMinutes = config.durationMinutes || 30;
         const violationLimit = config.violationLimit || 3;
@@ -98,7 +99,7 @@
                 fd.append('question_id', questionId);
                 fd.append('option', selectedOpt);
 
-                fetch('take_quiz.php', { method: 'POST', body: fd })
+                fetch(examEndpoint, { method: 'POST', body: fd })
                     .then(r => r.ok ? r.json() : Promise.reject(new Error('Request failed')))
                     .then(res => {
                         if (res.status !== 'success') throw new Error(res.message || 'Answer was not saved.');
@@ -147,7 +148,7 @@
             fd.append('csrf_token', getCsrfToken());
             fd.append('attempt_id', attemptId);
 
-            fetch('take_quiz.php', { method: 'POST', body: fd })
+            fetch(examEndpoint, { method: 'POST', body: fd })
                 .then(r => r.json())
                 .then(data => {
                     if (data.disqualified) {
@@ -199,7 +200,7 @@
             fd.append('attempt_id', attemptId);
             if (forced) fd.append('forced_timeout', '1');
 
-            fetch('take_quiz.php', { method: 'POST', body: fd })
+            fetch(examEndpoint, { method: 'POST', body: fd })
                 .then(r => r.json())
                 .then(res => {
                     if (res.status === 'success') {

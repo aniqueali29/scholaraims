@@ -52,6 +52,7 @@ Statuses: **Resolved** = code and proportional check complete; **Active** = conf
 | QUIZ-027 | Low | Resolved | A quiz composed past its default start time failed with a generic message and lost input. | The exact schedule error and all entered data are now preserved; default time remains unchanged to avoid silently changing teacher intent. |
 | QUIZ-028 | Low | Resolved | Quiz validation failures rendered as a large page-level Bootstrap alert instead of using the existing application notification system. | The quiz builder now sends preserved validation messages through the shared `showToast()` notification component. |
 | QUIZ-029 | High | Resolved | Student Start/Resume links were canonicalized to `/take-quiz`, but that clean route was missing, so the generic admin-module fallback returned students to the portal overview. | Added the dedicated standalone `/take-quiz` rewrite and made both student actions link to that canonical route directly. |
+| QUIZ-030 | High | Resolved | The clean `/take-quiz` page resolved relative CSS, JavaScript, and POST URLs from the application root, leaving the exam unstyled and its controls unable to save or submit. | Standalone exam assets and requests now use installation-aware canonical paths, and the existing toast/confirmation UI dependencies load locally. |
 
 ## Remaining Decisions
 

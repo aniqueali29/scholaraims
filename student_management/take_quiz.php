@@ -111,6 +111,7 @@ $raw_questions = $quizService->getStudentExamQuestions($quiz_id);
 $saved_answers = $quizService->getSavedAttemptAnswers((int)$attempt['id']);
 
 $questions = $raw_questions;
+$assetBase = getAppBaseUrl() . 'student_management/assets/';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -119,17 +120,20 @@ $questions = $raw_questions;
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
     <title>Assessment: <?php echo htmlspecialchars($quiz['title']); ?></title>
     
-    <link href="assets/vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="assets/vendors/font-awesome-6/css/all.min.css">
-    <link rel="stylesheet" href="assets/css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
-    <link rel="stylesheet" href="assets/css/quiz.css?v=<?php echo file_exists('assets/css/quiz.css') ? filemtime('assets/css/quiz.css') : time(); ?>">
+    <link href="<?php echo htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8'); ?>vendors/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="<?php echo htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8'); ?>vendors/font-awesome-6/css/all.min.css">
+    <link rel="stylesheet" href="<?php echo htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8'); ?>css/app_shell.css?v=<?php echo getAssetVersion(); ?>">
+    <link rel="stylesheet" href="<?php echo htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8'); ?>css/quiz.css?v=<?php echo filemtime(__DIR__ . '/assets/css/quiz.css'); ?>">
     <meta name="csrf-token" content="<?php echo htmlspecialchars($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
 </head>
-<body class="bg-light" data-quiz-return-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'portal#quizzes', ENT_QUOTES, 'UTF-8'); ?>">
+<body class="bg-light" data-quiz-endpoint="<?php echo htmlspecialchars(getAppBaseUrl() . 'take-quiz', ENT_QUOTES, 'UTF-8'); ?>" data-quiz-return-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'portal#quizzes', ENT_QUOTES, 'UTF-8'); ?>">
 
     <!-- Interactive Exam Room Partial -->
     <?php include('views/quizzes/exam_room.php'); ?>
 
-    <script src="assets/js/quiz.js?v=<?php echo file_exists('assets/js/quiz.js') ? filemtime('assets/js/quiz.js') : time(); ?>"></script>
+    <?php require __DIR__ . '/../includes/toast_notifications.php'; ?>
+    <script src="<?php echo htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8'); ?>vendors/jquery/jquery.min.js"></script>
+    <script src="<?php echo htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8'); ?>vendors/bootstrap/js/bootstrap.bundle.min.js"></script>
+    <script src="<?php echo htmlspecialchars($assetBase, ENT_QUOTES, 'UTF-8'); ?>js/quiz.js?v=<?php echo filemtime(__DIR__ . '/assets/js/quiz.js'); ?>"></script>
 </body>
 </html>

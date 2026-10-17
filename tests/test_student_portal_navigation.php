@@ -35,8 +35,13 @@ if (!is_string($script)
     || substr_count($quizList, "getAppBaseUrl() . 'take-quiz?token='") !== 2
     || !is_string($quizRoom)
     || substr_count($quizRoom, "getAppBaseUrl() . 'portal#quizzes'") < 2
+    || !str_contains($quizRoom, "getAppBaseUrl() . 'student_management/assets/'")
+    || !str_contains($quizRoom, 'data-quiz-endpoint=')
+    || !str_contains($quizRoom, 'vendors/jquery/jquery.min.js')
+    || !str_contains($quizRoom, "require __DIR__ . '/../includes/toast_notifications.php'")
     || !str_contains($quizRoom, 'data-quiz-return-url=')
     || !is_string($quizScript)
+    || substr_count($quizScript, 'fetch(examEndpoint') !== 3
     || !str_contains($quizScript, 'document.body.dataset.quizReturnUrl')
     || !is_string($appUrls)
     || !str_contains($appUrls, 'resolved.pathname.startsWith(prefix)')
