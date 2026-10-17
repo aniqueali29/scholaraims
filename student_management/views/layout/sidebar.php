@@ -119,8 +119,9 @@ $can_see_role_mgmt = in_array($_SESSION['role'] ?? '', ['super_admin']);
 $can_see_module_mgmt = checkPermission('module_management');
 $is_inst_admin = ($_SESSION['role'] ?? '') === 'super_admin';
 $can_see_audit_logs = checkPermission('audit_logs');
+$can_see_security_center = checkPermission('security_sessions_view') || checkPermission('security_alerts_view');
 $can_see_student_credentials = ($is_inst_admin || in_array($_SESSION['role'] ?? '', ['admin', 'super_admin'], true) || checkPermission('student_credentials'));
-$show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_student_credentials || $can_see_promotion);
+$show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mgmt || $can_see_role_mgmt || $can_see_module_mgmt || $is_inst_admin || $can_see_audit_logs || $can_see_security_center || $can_see_student_credentials || $can_see_promotion);
 ?>
     <!-- Sidebar Start -->
     <aside class="left-sidebar d-flex flex-column justify-content-between">
@@ -810,6 +811,14 @@ $show_settings = ($can_see_profile || $can_see_inst_profile || $can_see_staff_mg
                       <a class="sidebar-link" href="audit_logs.php" data-module="audit_logs.php">
                         <span><i class="ti ti-history"></i></span>
                         <span class="hide-menu">Audit Logs</span>
+                      </a>
+                    </li>
+                  <?php endif; ?>
+                  <?php if ($can_see_security_center): ?>
+                    <li class="sidebar-item">
+                      <a class="sidebar-link" href="security_center.php" data-module="security_center.php">
+                        <span><i class="ti ti-shield-search"></i></span>
+                        <span class="hide-menu">Security Center</span>
                       </a>
                     </li>
                   <?php endif; ?>

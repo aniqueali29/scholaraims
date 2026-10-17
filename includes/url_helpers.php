@@ -61,6 +61,9 @@ if (!function_exists('getCleanModuleRoute')) {
         if (str_contains($normalized, 'settings/module_management')) {
             return 'module-management';
         }
+        if (str_contains($normalized, 'security_center')) {
+            return 'security-center';
+        }
         if (str_contains($normalized, 'settings/staff_management')) {
             return 'staff-management';
         }

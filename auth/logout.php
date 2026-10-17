@@ -4,6 +4,7 @@ require_once('../includes/session_config.php');
 require_once('../connection/db_config.php');
 require_once('../includes/SecurityHelper.php');
 require_once('../includes/AuditEventService.php');
+require_once('../includes/AuthSessionService.php');
 
 if (!empty($_SESSION['user_id'])) {
     try {
@@ -36,23 +37,15 @@ if (!empty($_SESSION['user_id'])) {
             'authentication_stage' => 'session',
             'outcome' => 'success',
             'reason_code' => $impersonation ? 'impersonation_user_initiated' : 'user_initiated',
-            'session_id' => session_id(),
+            'session_id' => (string)($_SESSION['auth_session_key'] ?? session_id()),
         ]);
+        (new AuthSessionService($conn))->endCurrent($impersonation ? 'impersonation_logout' : 'logout');
     } catch (Throwable $e) {
         error_log('[AUTH_LOGOUT_EVENT_FAILED] ' . $e->getMessage());
     }
 }
 
-$_SESSION = [];
-if (ini_get("session.use_cookies")) {
-    $params = session_get_cookie_params();
-    setcookie(session_name(), '', time() - 42000,
-        $params["path"], $params["domain"],
-        $params["secure"], $params["httponly"]
-    );
-}
-session_unset();
-session_destroy();
+AuthSessionService::clearLocalSession();
 
 $redirect = isset($_GET['redirect']) ? $_GET['redirect'] : null;
 header("Location: " . getLoginUrl($redirect));

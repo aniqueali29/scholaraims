@@ -9,6 +9,7 @@ require_once __DIR__ . '/cli_only.php';
  */
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/email_service.php';
+require_once __DIR__ . '/../includes/SecurityAlertService.php';
 
 $limit = isset($argv[1]) ? (int)$argv[1] : 3;
 $daemon = in_array('--daemon', $argv ?? [], true);
@@ -32,6 +33,12 @@ $started = time();
 $result = ['processed' => 0, 'sent' => 0, 'failed' => 0];
 $totals = $result;
 $workerError = null;
+try {
+    $securityDispatch = (new SecurityAlertService($conn))->dispatchPending(min(20, max(1, $limit)));
+} catch (Throwable $e) {
+    $securityDispatch = ['processed' => 0, 'accepted' => 0, 'failed' => 1];
+    error_log('[SECURITY_ALERT_EMAIL_DISPATCH_FAILED] ' . $e->getMessage());
+}
 do {
     $result = EmailService::processQueue($conn, $limit);
     foreach (['processed', 'sent', 'failed'] as $field) {
@@ -44,8 +51,10 @@ do {
 } while ((time() - $started) < $daemonWindowSeconds);
 
 MailQueue::releaseWorker($conn, $ownerToken, $workerError);
+(new SecurityAlertService($conn))->reconcileEmailStates(200);
 
 echo "Email queue processed: {$totals['processed']} | sent: {$totals['sent']} | failed: {$totals['failed']}\n";
+echo "Security alerts processed: {$securityDispatch['processed']} | accepted: {$securityDispatch['accepted']} | failed: {$securityDispatch['failed']}\n";
 if ($workerError !== null) {
     echo "Error: {$workerError}\n";
     exit(1);

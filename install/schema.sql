@@ -1939,6 +1939,111 @@ CREATE TABLE `authentication_events` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
+-- Live authenticated login-session registry
+--
+
+CREATE TABLE `active_login_sessions` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `owner_user_id` int(11) NOT NULL,
+  `owner_student_id` int(11) DEFAULT NULL,
+  `effective_user_id` int(11) DEFAULT NULL,
+  `effective_student_id` int(11) DEFAULT NULL,
+  `session_key_hash` char(64) NOT NULL,
+  `device_key_hash` char(64) NOT NULL,
+  `role_snapshot` varchar(50) NOT NULL,
+  `ip_address` varchar(45) NOT NULL DEFAULT '0.0.0.0',
+  `user_agent` varchar(512) NOT NULL DEFAULT 'Unknown',
+  `device_label` varchar(150) NOT NULL DEFAULT 'Unknown device',
+  `location_country_code` char(2) DEFAULT NULL,
+  `location_country` varchar(100) DEFAULT NULL,
+  `location_region` varchar(150) DEFAULT NULL,
+  `location_city` varchar(150) DEFAULT NULL,
+  `location_latitude` decimal(10,7) DEFAULT NULL,
+  `location_longitude` decimal(10,7) DEFAULT NULL,
+  `location_source` varchar(40) DEFAULT NULL,
+  `authenticated_at` datetime NOT NULL,
+  `last_seen_at` datetime NOT NULL,
+  `ended_at` datetime DEFAULT NULL,
+  `end_reason` varchar(40) DEFAULT NULL,
+  `revoked_at` datetime DEFAULT NULL,
+  `revoked_by_user_id` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_active_login_session_key` (`session_key_hash`),
+  KEY `idx_active_login_owner` (`institution_id`,`owner_user_id`,`ended_at`,`last_seen_at`),
+  KEY `idx_active_login_activity` (`institution_id`,`ended_at`,`last_seen_at`),
+  KEY `idx_active_login_device` (`institution_id`,`owner_user_id`,`device_key_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Durable automatic security alerts
+--
+
+CREATE TABLE `security_alerts` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `alert_type` varchar(50) NOT NULL,
+  `severity` enum('notice','warning','critical') NOT NULL DEFAULT 'warning',
+  `subject_user_id` int(11) DEFAULT NULL,
+  `subject_student_id` int(11) DEFAULT NULL,
+  `identifier_masked` varchar(255) NOT NULL DEFAULT 'unknown',
+  `ip_address` varchar(45) NOT NULL DEFAULT '0.0.0.0',
+  `device_label` varchar(150) DEFAULT NULL,
+  `location_country_code` char(2) DEFAULT NULL,
+  `location_country` varchar(100) DEFAULT NULL,
+  `location_region` varchar(150) DEFAULT NULL,
+  `location_city` varchar(150) DEFAULT NULL,
+  `location_latitude` decimal(10,7) DEFAULT NULL,
+  `location_longitude` decimal(10,7) DEFAULT NULL,
+  `occurrence_count` int(10) unsigned NOT NULL DEFAULT 1,
+  `first_detected_at` datetime NOT NULL,
+  `last_detected_at` datetime NOT NULL,
+  `dedupe_key` char(64) NOT NULL,
+  `status` enum('open','acknowledged','resolved') NOT NULL DEFAULT 'open',
+  `acknowledged_at` datetime DEFAULT NULL,
+  `acknowledged_by_user_id` int(11) DEFAULT NULL,
+  `resolved_at` datetime DEFAULT NULL,
+  `resolved_by_user_id` int(11) DEFAULT NULL,
+  `email_state` varchar(30) NOT NULL DEFAULT 'pending',
+  `email_message_id` varchar(64) DEFAULT NULL,
+  `email_queued_at` datetime DEFAULT NULL,
+  `evidence_type` varchar(40) DEFAULT NULL,
+  `evidence_id` bigint(20) unsigned DEFAULT NULL,
+  `metadata_json` longtext DEFAULT NULL,
+  `legal_hold` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_security_alert_dedupe` (`institution_id`,`dedupe_key`),
+  KEY `idx_security_alert_status` (`institution_id`,`status`,`last_detected_at`,`id`),
+  KEY `idx_security_alert_subject` (`institution_id`,`subject_user_id`,`last_detected_at`),
+  KEY `idx_security_alert_email` (`email_state`,`last_detected_at`,`id`),
+  KEY `idx_security_alert_retention` (`institution_id`,`legal_hold`,`last_detected_at`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Per-recipient lifecycle for security alert email
+--
+
+CREATE TABLE `security_alert_deliveries` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `institution_id` int(11) NOT NULL,
+  `security_alert_id` bigint(20) unsigned NOT NULL,
+  `recipient_hash` char(64) NOT NULL,
+  `email_message_id` varchar(64) DEFAULT NULL,
+  `delivery_state` varchar(30) NOT NULL DEFAULT 'pending',
+  `queued_at` datetime DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_security_alert_recipient` (`security_alert_id`,`recipient_hash`),
+  KEY `idx_security_alert_delivery_message` (`institution_id`,`email_message_id`),
+  KEY `idx_security_alert_delivery_state` (`delivery_state`,`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
 -- Canonical append-only business and security audit events
 --
 
@@ -5621,6 +5726,22 @@ CREATE TABLE IF NOT EXISTS `legacy_staff_tax_leaves` (
   KEY `idx_tax_leaves_ym` (`institution_id`, `payroll_year`, `payroll_month`),
   KEY `idx_tax_leaves_supcode` (`institution_id`, `supcode`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+ALTER TABLE `active_login_sessions`
+  ADD CONSTRAINT `fk_active_login_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_active_login_owner` FOREIGN KEY (`owner_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_active_login_effective_user` FOREIGN KEY (`effective_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_active_login_revoker` FOREIGN KEY (`revoked_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+ALTER TABLE `security_alerts`
+  ADD CONSTRAINT `fk_security_alert_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_security_alert_subject` FOREIGN KEY (`subject_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_security_alert_ack_user` FOREIGN KEY (`acknowledged_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  ADD CONSTRAINT `fk_security_alert_resolve_user` FOREIGN KEY (`resolved_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL;
+
+ALTER TABLE `security_alert_deliveries`
+  ADD CONSTRAINT `fk_security_alert_delivery_institution` FOREIGN KEY (`institution_id`) REFERENCES `institutions` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_security_alert_delivery_alert` FOREIGN KEY (`security_alert_id`) REFERENCES `security_alerts` (`id`) ON DELETE CASCADE;
 
 COMMIT;
 
