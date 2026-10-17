@@ -121,7 +121,7 @@ jobs:
           ssh -i ~/.ssh/hostinger_lms -p 65002 u350652960@145.79.25.99 '
             set -eu
             env_file=/home/u350652960/domains/jpikhi.edu.pk/public_html/lms/.env
-            geoip_path=/home/u350652960/private/geoip/GeoLite2-City.mmdb
+            geoip_path=/home/u350652960/domains/jpikhi.edu.pk/private/geoip/GeoLite2-City.mmdb
             if [ ! -f "$env_file" ]; then
               echo "Production .env file is missing at the expected LMS path." >&2
               exit 1
