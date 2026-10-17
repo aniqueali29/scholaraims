@@ -239,6 +239,7 @@ Unknown identifiers remain in restricted `platform_unresolved` authentication hi
 - Do not call a public GeoIP API during login or send user IPs to an unapproved third party.
 - Preferred production option: a locally installed GeoIP database with a small adapter and cached lookup.
 - If no approved local database exists, store/display the IP and show `Location unavailable`.
+- When the local database becomes available later, Security Center may resolve a missing location from the record's saved IP for display only. This fallback must not rewrite historical evidence.
 - Map links/markers are optional and appear only when approximate coordinates are available. They must be labelled **Approximate**.
 - Browser GPS is not requested on the login page.
 - VPN, mobile carrier, proxy, campus NAT, and CGNAT locations can be inaccurate and must never be represented as proof of a person's physical location.

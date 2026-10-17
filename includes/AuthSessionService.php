@@ -278,6 +278,7 @@ final class AuthSessionService
         $stmt->close();
         $currentId = (int)($_SESSION['auth_session_id'] ?? 0);
         foreach ($rows as &$row) {
+            $row = GeoIpService::withDisplayLocation($row);
             $row['is_current'] = (int)$row['id'] === $currentId;
             $row['is_active'] = $row['ended_at'] === null && $row['revoked_at'] === null
                 && strtotime((string)$row['last_seen_at'] . ' UTC') >= time() - 14400;
