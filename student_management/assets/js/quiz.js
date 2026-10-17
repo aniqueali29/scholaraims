@@ -16,6 +16,19 @@
         if (typeof window.showToast === 'function') window.showToast(message, type);
     }
 
+    function postExamAction(endpoint, formData) {
+        return fetch(endpoint, { method: 'POST', body: formData, credentials: 'same-origin' })
+            .then(async response => {
+                const contentType = response.headers.get('content-type') || '';
+                if (!contentType.includes('application/json')) {
+                    throw new Error('The exam session could not be verified. Please reload and try again.');
+                }
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.message || 'The request failed.');
+                return result;
+            });
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // EXAM ROOM ENGINE (`take_quiz.php`)
     // ─────────────────────────────────────────────────────────────────────────
@@ -99,8 +112,7 @@
                 fd.append('question_id', questionId);
                 fd.append('option', selectedOpt);
 
-                fetch(examEndpoint, { method: 'POST', body: fd })
-                    .then(r => r.ok ? r.json() : Promise.reject(new Error('Request failed')))
+                postExamAction(examEndpoint, fd)
                     .then(res => {
                         if (res.status !== 'success') throw new Error(res.message || 'Answer was not saved.');
                         qSlide.querySelectorAll('.exam-option-card').forEach(c => c.classList.remove('selected'));
@@ -148,9 +160,9 @@
             fd.append('csrf_token', getCsrfToken());
             fd.append('attempt_id', attemptId);
 
-            fetch(examEndpoint, { method: 'POST', body: fd })
-                .then(r => r.json())
+            postExamAction(examEndpoint, fd)
                 .then(data => {
+                    if (data.status !== 'success') throw new Error(data.message || 'The violation could not be recorded.');
                     if (data.disqualified) {
                         notify("Disqualified: You exceeded the allowed tab-switching limit.", 'error');
                         if (typeof $ !== 'undefined') {
@@ -163,6 +175,7 @@
                         window.showToast(`Warning: Tab switch recorded (${data.violations_count}/${data.violation_limit})`, 'warning');
                     }
                 })
+                .catch(error => notify(error.message || 'The violation could not be recorded.', 'error'))
                 .finally(() => {
                     setTimeout(() => { isTabSwitching = false; }, 2000);
                 });
@@ -200,8 +213,7 @@
             fd.append('attempt_id', attemptId);
             if (forced) fd.append('forced_timeout', '1');
 
-            fetch(examEndpoint, { method: 'POST', body: fd })
-                .then(r => r.json())
+            postExamAction(examEndpoint, fd)
                 .then(res => {
                     if (res.status === 'success') {
                         if (window._examTimerInterval) clearInterval(window._examTimerInterval);
@@ -216,9 +228,9 @@
                         notify(res.message || 'Error submitting quiz.', 'error');
                     }
                 })
-                .catch(() => {
+                .catch(error => {
                     submissionInFlight = false;
-                    notify('The quiz could not be submitted. Check your connection and try again.', 'error');
+                    notify(error.message || 'The quiz could not be submitted. Check your connection and try again.', 'error');
                 });
         }
     };
