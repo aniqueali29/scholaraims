@@ -87,13 +87,8 @@
                 const questionId = qSlide.dataset.questionId;
                 const selectedOpt = optCard.dataset.opt;
 
-                qSlide.querySelectorAll('.exam-option-card').forEach(c => c.classList.remove('selected'));
-                optCard.classList.add('selected');
-
-                // Update navigator bubble
                 const qNum = qSlide.dataset.qNum;
                 const bubble = document.querySelector(`.q-nav-bubble[data-q="${qNum}"]`);
-                if (bubble) bubble.classList.add('answered');
 
                 // Save to server
                 const fd = new FormData();
@@ -104,8 +99,14 @@
                 fd.append('option', selectedOpt);
 
                 fetch('take_quiz.php', { method: 'POST', body: fd })
-                    .then(r => r.json())
-                    .catch(() => {});
+                    .then(r => r.ok ? r.json() : Promise.reject(new Error('Request failed')))
+                    .then(res => {
+                        if (res.status !== 'success') throw new Error(res.message || 'Answer was not saved.');
+                        qSlide.querySelectorAll('.exam-option-card').forEach(c => c.classList.remove('selected'));
+                        optCard.classList.add('selected');
+                        if (bubble) bubble.classList.add('answered');
+                    })
+                    .catch(error => notify(error.message || 'Answer was not saved. Please try again.', 'error'));
             });
         }
 
@@ -187,15 +188,10 @@
             }
         };
 
+        let submissionInFlight = false;
         function autoSubmitExam(forced) {
-            if (window._examTimerInterval) {
-                clearInterval(window._examTimerInterval);
-                window._examTimerInterval = null;
-            }
-            if (typeof $ !== 'undefined') {
-                $(document).off('.examRoom');
-                $(window).off('.examRoom');
-            }
+            if (submissionInFlight) return;
+            submissionInFlight = true;
 
             const fd = new FormData();
             fd.append('action', 'submit_quiz');
@@ -207,14 +203,20 @@
                 .then(r => r.json())
                 .then(res => {
                     if (res.status === 'success') {
+                        if (window._examTimerInterval) clearInterval(window._examTimerInterval);
+                        if (typeof $ !== 'undefined') {
+                            $(document).off('.examRoom');
+                            $(window).off('.examRoom');
+                        }
                         window.location.href = `student_quizzes.php?msg=submitted&score=${res.score}`;
                     } else {
+                        submissionInFlight = false;
                         notify(res.message || 'Error submitting quiz.', 'error');
-                        setTimeout(() => { window.location.href = 'student_quizzes.php'; }, 1500);
                     }
                 })
                 .catch(() => {
-                    window.location.href = 'student_quizzes.php';
+                    submissionInFlight = false;
+                    notify('The quiz could not be submitted. Check your connection and try again.', 'error');
                 });
         }
     };

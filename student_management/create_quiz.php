@@ -27,7 +27,9 @@ $active_session_id = (int)($institution['active_session_id'] ?? -1);
 $user_id = (int)($_SESSION['user_id'] ?? 0);
 $isAjax = isset($_GET['ajax']) || isset($_POST['ajax']);
 $error = (string)($_SESSION['quiz_form_error'] ?? '');
+$quiz_form_state = is_array($_SESSION['quiz_form_state'] ?? null) ? $_SESSION['quiz_form_state'] : [];
 unset($_SESSION['quiz_form_error']);
+unset($_SESSION['quiz_form_state']);
 
 // 3. Permission Check
 if (!checkPermission('quizzes')) {
@@ -82,13 +84,18 @@ $quiz_data = null;
 $existing_questions = [];
 
 if ($edit_quiz_id > 0) {
-    $quiz_data = $quizService->getQuizById($edit_quiz_id);
+    $quiz_data = $quizService->getQuizById($edit_quiz_id, $user_tech_ids, $is_restricted_role);
     if (!$quiz_data) {
         if ($isAjax) die(json_encode(['error' => 'Quiz not found.']));
         header("Location: quizzes.php?error=not_found");
         exit;
     }
     $existing_questions = $quizService->getQuizQuestions($edit_quiz_id);
+}
+
+if (!empty($quiz_form_state)) {
+    $quiz_data = array_merge($quiz_data ?? [], $quiz_form_state['quiz'] ?? []);
+    $existing_questions = is_array($quiz_form_state['questions'] ?? null) ? $quiz_form_state['questions'] : $existing_questions;
 }
 
 // 9. Handle Form Submission
@@ -153,12 +160,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } catch (Exception $e) {
         error_log("Quiz Save Error: " . $e->getMessage());
+        $publicMessage = $e instanceof InvalidArgumentException
+            ? $e->getMessage()
+            : 'Quiz could not be published. Please try again or contact support if the problem continues.';
         if ($isAjax) {
             header('Content-Type: application/json');
-            echo json_encode(['success' => false, 'message' => 'Quiz could not be published. Please verify the details and try again.']);
+            echo json_encode(['success' => false, 'message' => $publicMessage]);
             exit;
         }
-        $_SESSION['quiz_form_error'] = 'Quiz could not be published. Please verify the details and try again.';
+        $_SESSION['quiz_form_error'] = $publicMessage;
+        $_SESSION['quiz_form_state'] = [
+            'quiz' => $quizData,
+            'questions' => $submitted_questions,
+        ];
         $editQuery = $edit_id ? '?edit_id=' . $edit_id : '';
         header('Location: ' . getAppBaseUrl() . 'create-quiz' . $editQuery, true, 303);
         exit;

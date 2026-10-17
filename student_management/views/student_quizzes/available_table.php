@@ -58,7 +58,7 @@
                                 </div>
                             </td>
                             <td>
-                                <?php if ($status === 'in_progress'): ?>
+                                <?php if ($status === 'ongoing'): ?>
                                     <span class="badge bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25 rounded-pill px-3 py-1 fw-bold">In Progress</span>
                                 <?php elseif ($isUpcoming): ?>
                                     <span class="badge bg-secondary bg-opacity-10 text-secondary border rounded-pill px-3 py-1">Upcoming</span>
@@ -69,7 +69,7 @@
                                 <?php endif; ?>
                             </td>
                             <td class="text-end pe-3">
-                                <?php if ($status === 'in_progress'): ?>
+                                <?php if ($status === 'ongoing'): ?>
                                     <a href="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/take_quiz.php?token=' . rawurlencode((string)$q['token']), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm btn-warning rounded-pill px-3 fw-bold shadow-sm">
                                         <i class="fas fa-redo me-1"></i> Resume
                                     </a>

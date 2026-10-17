@@ -62,7 +62,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <div class="col-md-3 col-6">
                         <div class="p-3 bg-white rounded-3 border">
                             <span class="text-muted small d-block mb-1">Attempt Date</span>
-                            <h5 class="fw-bold text-dark mb-0 mt-1"><?php echo date('M d, Y', strtotime($attempt['completed_at'] ?? 'now')); ?></h5>
+                            <h5 class="fw-bold text-dark mb-0 mt-1"><?php echo !empty($attempt['submit_time']) ? date('M d, Y', strtotime($attempt['submit_time'])) : '-'; ?></h5>
                         </div>
                     </div>
                 </div>
