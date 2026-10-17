@@ -1,0 +1,10 @@
+{
+  "name": "scholaraims/application",
+  "description": "ScholarAIMS school management application",
+  "license": "proprietary",
+  "type": "project",
+  "require": {
+    "php": ">=8.1",
+    "maxmind-db/reader": "^1.13"
+  }
+}

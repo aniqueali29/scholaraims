@@ -30,6 +30,7 @@ $worker = $read('tools/run_email_queue_worker.php');
 $template = $read('includes/Mail/templates/security_alert.php');
 $css = $read('student_management/assets/css/security_center.css');
 $geoIp = $read('includes/GeoIpService.php');
+$composer = json_decode($read('composer.json'), true);
 $sessionView = $read('student_management/views/security_center/active_sessions.php');
 $alertView = $read('student_management/views/security_center/security_alerts.php');
 $layout = $read('student_management/views/security_center/security_center_layout.php');
@@ -63,6 +64,8 @@ securityCenterAssert(str_contains($alertService, 'recipient_hash') && str_contai
 securityCenterAssert(str_contains($worker, 'dispatchPending') && strpos($worker, 'dispatchPending') < strpos($worker, 'EmailService::processQueue'), 'Existing email worker stages alert email before processing the durable queue.');
 securityCenterAssert(str_contains($template, 'IP address') && str_contains($template, 'Approximate location') && str_contains($template, 'Occurrences') && !preg_match('/password|otp|session_key/i', $template), 'Alert template contains operational evidence and no secrets.');
 securityCenterAssert(str_contains($geoIp, 'GEOIP_DB_PATH') && str_contains($geoIp, "source' => 'local_maxmind'") && !preg_match('/curl|https?:\\/\\//i', $geoIp), 'GeoIP is optional, local-only, and does not call a network service.');
+require_once __DIR__ . '/../vendor/autoload.php';
+securityCenterAssert(($composer['require']['maxmind-db/reader'] ?? '') !== '' && class_exists('MaxMind\\Db\\Reader'), 'The packaged MaxMind reader is available for local MMDB lookups.');
 securityCenterAssert(str_contains($sessionView, 'Location unavailable') && str_contains($sessionView, '(approximate)') && str_contains($alertView, 'Location unavailable') && str_contains($alertView, '(approximate)'), 'Security Center labels location as approximate or unavailable.');
 securityCenterAssert(str_contains($controller, "checkPermission('security_sessions_view')") && str_contains($controller, "checkPermission('security_alerts_view')"), 'Security Center read access is permission-gated.');
 securityCenterAssert(str_contains($css, '@media(max-width:900px)') && str_contains($css, '@media(max-width:640px)'), 'Security Center includes tablet and mobile responsive layouts.');

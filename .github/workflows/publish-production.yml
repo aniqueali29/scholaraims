@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - '4.3.0-dev'
+      - "4.3.0-dev"
     tags:
-      - 'v*'
+      - "v*"
 
 permissions:
   contents: write
@@ -26,7 +26,7 @@ jobs:
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: "8.2"
           extensions: mysqli, zip
 
       - name: Validate PHP and JavaScript syntax
@@ -118,5 +118,17 @@ jobs:
             production-repository/ \
             u350652960@145.79.25.99:/home/u350652960/domains/jpikhi.edu.pk/public_html/lms/
 
-          ssh -i ~/.ssh/hostinger_lms -p 65002 u350652960@145.79.25.99 \
-            'cd /home/u350652960/domains/jpikhi.edu.pk/public_html/lms && php tools/run_database_migrations.php'
+          ssh -i ~/.ssh/hostinger_lms -p 65002 u350652960@145.79.25.99 '
+            set -eu
+            env_file=/home/u350652960/domains/jpikhi.edu.pk/public_html/lms/.env
+            geoip_path=/home/u350652960/private/geoip/GeoLite2-City.mmdb
+            test -f "$env_file"
+            test -r "$geoip_path"
+            if grep -q "^GEOIP_DB_PATH=" "$env_file"; then
+              sed -i "s|^GEOIP_DB_PATH=.*$|GEOIP_DB_PATH=$geoip_path|" "$env_file"
+            else
+              printf "\nGEOIP_DB_PATH=%s\n" "$geoip_path" >> "$env_file"
+            fi
+            cd /home/u350652960/domains/jpikhi.edu.pk/public_html/lms
+            php tools/run_database_migrations.php
+          '
