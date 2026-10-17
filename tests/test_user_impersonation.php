@@ -8,6 +8,7 @@ $registry = file_get_contents($root . '/includes/AuditActionRegistry.php');
 $bannerCss = file_get_contents($root . '/student_management/assets/css/impersonation.css');
 $adminLayout = file_get_contents($root . '/student_management/views/layout/app_shell_layout.php');
 $studentPortal = file_get_contents($root . '/student_management/student_portal.php');
+$studentPortalLayout = file_get_contents($root . '/student_management/views/student_portal/student_portal_layout.php');
 
 $checks = [
     'Only super_admin can start impersonation' => str_contains($service, '$actorRole !== \'super_admin\''),
@@ -23,6 +24,8 @@ $checks = [
     'Impersonation banner remains fixed while scrolling' => str_contains($bannerCss, '.body-wrapper > .sa-impersonation-banner') && substr_count($bannerCss, 'position: fixed') >= 2,
     'Admin shell activates impersonation layout on normal pages' => substr_count($adminLayout, 'sa-is-impersonating') >= 2,
     'Student first-login password modal is bypassed only during impersonation' => str_contains($studentPortal, "&& !is_array(\$_SESSION['impersonation'] ?? null)"),
+    'Student portal does not render the password modal during impersonation' => str_contains($studentPortalLayout, "if (!\$isImpersonating)")
+        && str_contains($studentPortalLayout, "include __DIR__ . '/force_password_change_modal.php'"),
 ];
 
 $failed = [];
