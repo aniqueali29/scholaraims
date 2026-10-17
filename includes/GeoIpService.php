@@ -7,6 +7,8 @@ final class GeoIpService
     {
         if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return null;
         $configured = trim((string)($_ENV['GEOIP_DB_PATH'] ?? getenv('GEOIP_DB_PATH') ?: ''));
+        $autoload = dirname(__DIR__) . '/vendor/autoload.php';
+        if (!class_exists('MaxMind\\Db\\Reader', false) && is_file($autoload)) require_once $autoload;
         if ($configured === '' || !is_file($configured) || !class_exists('MaxMind\\Db\\Reader')) return null;
         try {
             $reader = new \MaxMind\Db\Reader($configured);
