@@ -6,6 +6,7 @@
 if (!defined('SCHOLARAIMS_EXEC')) {
     define('SCHOLARAIMS_EXEC', true);
 }
+$isImpersonating = is_array($_SESSION['impersonation'] ?? null);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -29,7 +30,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
       <link rel="stylesheet" href="assets/css/impersonation.css?v=<?php echo getAssetVersion(); ?>">
       <?php include __DIR__ . '/../../../includes/favicons.php'; ?>
    </head>
-   <body class="<?php echo is_array($_SESSION['impersonation'] ?? null) ? 'sa-is-impersonating' : ''; ?>" data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>" data-asset-version="<?php echo htmlspecialchars(getAssetVersion(), ENT_QUOTES); ?>" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-portal-modules="<?php echo htmlspecialchars(implode(',', $enabledStudentPortalModules), ENT_QUOTES, 'UTF-8'); ?>">
+   <body class="<?php echo $isImpersonating ? 'sa-is-impersonating' : ''; ?>" data-logout-url="<?php echo htmlspecialchars(getAppBaseUrl() . 'logout', ENT_QUOTES); ?>" data-asset-version="<?php echo htmlspecialchars(getAssetVersion(), ENT_QUOTES); ?>" data-csrf-token="<?php echo htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES); ?>" data-portal-modules="<?php echo htmlspecialchars(implode(',', $enabledStudentPortalModules), ENT_QUOTES, 'UTF-8'); ?>">
       <script src="assets/js/student_portal_body_boot.js?v=<?php echo getAssetVersion(); ?>"></script>
       <?php include __DIR__ . '/../../../includes/layout/loader.php'; ?>
       <?php include __DIR__ . '/../../../includes/toast_notifications.php'; ?>
@@ -54,7 +55,9 @@ if (!defined('SCHOLARAIMS_EXEC')) {
          </div>
       </div>
 
+      <?php if (!$isImpersonating): ?>
       <?php include __DIR__ . '/force_password_change_modal.php'; ?>
+      <?php endif; ?>
       <?php include __DIR__ . '/self_service_password_modal.php'; ?>
       <?php if (empty($forcePasswordChange)): ?>
       <?php include __DIR__ . '/../shared/announcement_popup.php'; ?>
