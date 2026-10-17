@@ -4,8 +4,8 @@
 <div class="sa-module-page security-center" data-security-center data-csrf="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
   <div class="sa-page-header security-center__header">
     <div>
-      <div class="sa-page-title-row"><span class="sa-page-icon"><i class="ti ti-shield-lock"></i></span><h1>Security Center</h1></div>
-      <p>Review live account sessions and important security activity.</p>
+      <h2 class="head-header sa-page-title"><i class="ti ti-shield-lock text-primary page-title-icon"></i><span>Security Center</span></h2>
+      <p class="page-subtitle sa-page-subtitle">Review live account sessions and important security activity.</p>
     </div>
     <button type="button" class="btn btn-outline-primary rounded-pill" data-security-refresh><i class="ti ti-refresh"></i> Refresh</button>
   </div>
