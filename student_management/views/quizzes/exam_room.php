@@ -12,6 +12,9 @@
             </span>
         </div>
         <div class="d-flex align-items-center gap-3">
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-3 px-3 fw-semibold exam-fullscreen-btn" id="examFullscreenBtn">
+                <i class="fas fa-expand me-1"></i> Full Screen
+            </button>
             <div class="exam-timer-box" id="examTimerWrapper">
                 <i class="far fa-clock text-primary"></i>
                 <span id="examCountdown">--:--</span>
@@ -59,17 +62,18 @@
                         </h5>
 
                         <!-- Options List -->
-                        <div class="mb-4">
+                        <div class="mb-4 exam-options" role="radiogroup" aria-label="Answer choices for question <?php echo $q_num; ?>">
                             <?php foreach (['A' => 'option_a', 'B' => 'option_b', 'C' => 'option_c', 'D' => 'option_d'] as $letter => $field): 
                                 if (empty($q[$field])) continue;
                                 $isSelected = ($saved === $letter);
                             ?>
-                                <div class="exam-option-card <?php echo $isSelected ? 'selected' : ''; ?>" data-opt="<?php echo $letter; ?>">
+                                <button type="button" class="exam-option-card <?php echo $isSelected ? 'selected' : ''; ?>" data-opt="<?php echo $letter; ?>" role="radio" aria-checked="<?php echo $isSelected ? 'true' : 'false'; ?>">
                                     <div class="opt-letter"><?php echo $letter; ?></div>
-                                    <div class="fw-medium text-dark flex-grow-1">
+                                    <div class="exam-option-text">
                                         <?php echo htmlspecialchars($q[$field]); ?>
                                     </div>
-                                </div>
+                                    <span class="option-save-state" aria-hidden="true"><i class="fas fa-check"></i></span>
+                                </button>
                             <?php endforeach; ?>
                         </div>
 
@@ -104,9 +108,9 @@
                         $q_num = $idx + 1;
                         $hasAnswer = !empty($saved_answers[$q['id']]);
                     ?>
-                        <div class="q-nav-bubble <?php echo ($q_num === 1) ? 'active' : ''; ?> <?php echo $hasAnswer ? 'answered' : ''; ?>" data-q="<?php echo $q_num; ?>" data-exam-action="go-to">
+                        <button type="button" class="q-nav-bubble <?php echo ($q_num === 1) ? 'active' : ''; ?> <?php echo $hasAnswer ? 'answered' : ''; ?>" data-q="<?php echo $q_num; ?>" data-exam-action="go-to" aria-label="Go to question <?php echo $q_num; ?>">
                             <?php echo $q_num; ?>
-                        </div>
+                        </button>
                     <?php endforeach; ?>
                 </div>
 
@@ -121,6 +125,17 @@
                 </div>
             </div>
         </div>
+    </div>
+</div>
+
+<div class="exam-fullscreen-gate is-visible" id="examFullscreenGate" role="dialog" aria-modal="true" aria-labelledby="examFullscreenTitle">
+    <div class="exam-fullscreen-panel">
+        <span class="exam-fullscreen-icon"><i class="fas fa-expand"></i></span>
+        <h2 id="examFullscreenTitle">Continue in full screen</h2>
+        <p>Your assessment uses full-screen mode. Leaving it may be recorded as a proctoring violation.</p>
+        <button type="button" class="btn btn-primary btn-lg rounded-3 fw-bold px-4" id="examEnterFullscreenBtn">
+            <i class="fas fa-expand me-2"></i>Enter Full Screen
+        </button>
     </div>
 </div>
 

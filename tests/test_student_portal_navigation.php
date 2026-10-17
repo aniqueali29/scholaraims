@@ -7,6 +7,7 @@ $profile = file_get_contents(__DIR__ . '/../student_management/views/student_pro
 $profileScript = file_get_contents(__DIR__ . '/../student_management/assets/js/student_profile.js');
 $quizList = file_get_contents(__DIR__ . '/../student_management/views/student_quizzes/available_table.php');
 $quizRoom = file_get_contents(__DIR__ . '/../student_management/take_quiz.php');
+$examRoomView = file_get_contents(__DIR__ . '/../student_management/views/quizzes/exam_room.php');
 $quizScript = file_get_contents(__DIR__ . '/../student_management/assets/js/quiz.js');
 $appUrls = file_get_contents(__DIR__ . '/../student_management/assets/js/app_urls.js');
 $htaccess = file_get_contents(__DIR__ . '/../.htaccess');
@@ -43,9 +44,14 @@ if (!is_string($script)
     || strpos($quizRoom, "if (\$_SERVER['REQUEST_METHOD'] === 'POST'") > strpos($quizRoom, "\$token = \$_GET['token']")
     || !str_contains($quizRoom, 'Unsupported quiz action.')
     || !str_contains($quizRoom, 'exam-room-page')
+    || !is_string($examRoomView)
+    || !str_contains($examRoomView, 'examFullscreenGate')
+    || !str_contains($examRoomView, 'role="radiogroup"')
     || !is_string($quizScript)
     || !str_contains($quizScript, 'function postExamAction')
     || substr_count($quizScript, 'postExamAction(examEndpoint') !== 3
+    || !str_contains($quizScript, 'document.documentElement.requestFullscreen()')
+    || !str_contains($quizScript, 'selectionVersions.get(qSlide) !== requestVersion')
     || str_contains($quizScript, "fetch('take_quiz.php'")
     || !str_contains($quizScript, 'document.body.dataset.quizReturnUrl')
     || !is_string($appUrls)

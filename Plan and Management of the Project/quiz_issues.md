@@ -35,7 +35,7 @@ Statuses: **Resolved** = code and proportional check complete; **Active** = conf
 | QUIZ-010 | High | Resolved | A flag request could reference a question outside the attempt quiz or mutate an expired attempt. | Authorization now joins attempt, quiz, and question and enforces the active window. |
 | QUIZ-011 | High | Resolved | Violation requests could mutate completed/expired attempts. | The update is restricted to an ongoing, unexpired attempt and fails when no row is updated. |
 | QUIZ-012 | Medium | Resolved | Concurrent start requests could collide on the student/quiz unique key. | Duplicate-key races now re-read and return the authorized existing attempt. |
-| QUIZ-013 | High | Resolved | UI marked answers saved before the server confirmed persistence and ignored error payloads. | UI updates only after success and displays a retryable error otherwise. |
+| QUIZ-013 | High | Resolved | Answer selection had no reliable save feedback and could leave the UI inconsistent when persistence failed or rapid selections completed out of order. | Selection feedback is immediate, each question tracks its latest save request, confirmed answers show a saved state, and the prior state is restored on failure. |
 | QUIZ-014 | High | Resolved | Submission network errors redirected away from an unsent exam. | The exam stays open and reports the error; redirect occurs only after confirmed submission. |
 | QUIZ-015 | Medium | Resolved | View checked `in_progress` while the canonical attempt status is `ongoing`. | Status checks now use `ongoing`, restoring the Resume UI. |
 | QUIZ-016 | High | Resolved | Review query/view field names disagreed, hiding the title and selected/correct answers. | Added explicit compatible aliases. |
@@ -55,6 +55,7 @@ Statuses: **Resolved** = code and proportional check complete; **Active** = conf
 | QUIZ-030 | High | Resolved | The clean `/take-quiz` page resolved relative CSS, JavaScript, and POST URLs from the application root, leaving the exam unstyled and its controls unable to save or submit. | Standalone exam assets and requests now use installation-aware canonical paths, and the existing toast/confirmation UI dependencies load locally. |
 | QUIZ-031 | High | Resolved | Exam autosave, violation, and submit requests omitted the quiz token but the controller resolved the token before handling actions, returning portal HTML that the client attempted to parse as JSON. | POST actions now execute before GET-only quiz resolution, every POST branch returns JSON, and the client rejects non-JSON responses with a safe session message. |
 | QUIZ-032 | Medium | Resolved | The exam markup used dedicated class names with no corresponding stylesheet rules, producing raw option text, an unstructured navigator, and poor responsive spacing. | Added a scoped standalone exam-room design covering the sticky header, timer, proctoring notice, answer states, navigator, cards, and mobile layout. |
+| QUIZ-033 | Medium | Resolved | The exam claimed full-screen enforcement but never entered or restored full-screen mode, and browsers reject unprompted full-screen calls on page load. | Added a blocking, accessible full-screen entry/resume gate using the native Fullscreen API; exiting after entry records a violation and requires a user gesture to resume, as required by browser security. |
 
 ## Remaining Decisions
 
