@@ -57,7 +57,17 @@
   }
 
   function studentManagement(path) {
-    const clean = (path || '').replace(/^\/+/, '');
+    const value = String(path || '');
+    try {
+      const resolved = new URL(value, document.baseURI);
+      const base = appBasePath();
+      const prefix = (base || '') + '/student_management/';
+      if (resolved.origin === window.location.origin && resolved.pathname.startsWith(prefix)) {
+        return resolved.pathname + resolved.search + resolved.hash;
+      }
+    } catch (e) { }
+
+    const clean = value.replace(/^\/+/, '');
     if (clean.startsWith('student_management/')) {
       return appPath(clean);
     }

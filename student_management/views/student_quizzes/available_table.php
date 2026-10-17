@@ -70,11 +70,11 @@
                             </td>
                             <td class="text-end pe-3">
                                 <?php if ($status === 'in_progress'): ?>
-                                    <a href="take_quiz.php?token=<?php echo htmlspecialchars($q['token']); ?>" class="btn btn-sm btn-warning rounded-pill px-3 fw-bold shadow-sm">
+                                    <a href="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/take_quiz.php?token=' . rawurlencode((string)$q['token']), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm btn-warning rounded-pill px-3 fw-bold shadow-sm">
                                         <i class="fas fa-redo me-1"></i> Resume
                                     </a>
                                 <?php elseif ($isOpen): ?>
-                                    <a href="take_quiz.php?token=<?php echo htmlspecialchars($q['token']); ?>" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-sm">
+                                    <a href="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/take_quiz.php?token=' . rawurlencode((string)$q['token']), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold shadow-sm">
                                         <i class="fas fa-play me-1"></i> Start
                                     </a>
                                 <?php else: ?>
