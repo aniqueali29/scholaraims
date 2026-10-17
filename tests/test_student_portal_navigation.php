@@ -5,6 +5,8 @@ $overview = file_get_contents(__DIR__ . '/../student_management/student_overview
 $fees = file_get_contents(__DIR__ . '/../student_management/views/student_portal/student_fees_layout.php');
 $profile = file_get_contents(__DIR__ . '/../student_management/views/student_profile/profile_form_layout.php');
 $profileScript = file_get_contents(__DIR__ . '/../student_management/assets/js/student_profile.js');
+$quizList = file_get_contents(__DIR__ . '/../student_management/views/student_quizzes/available_table.php');
+$appUrls = file_get_contents(__DIR__ . '/../student_management/assets/js/app_urls.js');
 $htaccess = file_get_contents(__DIR__ . '/../.htaccess');
 if (!is_string($script)
     || !str_contains($script, "const HASH_ALIASES = { timetables: 'timetable' }")
@@ -27,6 +29,10 @@ if (!is_string($script)
     || !is_string($profileScript)
     || !str_contains($profileScript, 'studentProfileEmailHandlersBound')
     || str_contains($profileScript, 'if (window.studentProfileHandlersBound) return;')
+    || !is_string($quizList)
+    || substr_count($quizList, "getAppBaseUrl() . 'student_management/take_quiz.php?token='") !== 2
+    || !is_string($appUrls)
+    || !str_contains($appUrls, 'resolved.pathname.startsWith(prefix)')
     || !is_string($htaccess)
     || !str_contains($htaccess, 'RewriteRule ^student_portal\\.php$ student_management/student_portal.php [QSA,L]')) {
     fwrite(STDERR, "FAIL: Student portal navigation or fee self-service entry points are missing.\n");

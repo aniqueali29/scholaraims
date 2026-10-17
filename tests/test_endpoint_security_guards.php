@@ -94,7 +94,7 @@ try {
     $appRouterContent = file_get_contents(__DIR__ . '/../student_management/assets/js/app_router.js');
     endpoint_guard_assert($quizCreateContent !== false && str_contains($quizCreateContent, "'status' => 'redirect'"), 'Quiz publish does not return an explicit SPA redirect response.');
     endpoint_guard_assert($appRouterContent !== false && substr_count($appRouterContent, "response.status === 'redirect'") >= 2, 'SPA form submissions do not handle redirect responses.');
-    endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, 'data-native-submit'), 'Quiz publish is still intercepted as an SPA fragment submission.');
+    endpoint_guard_assert($quizBuilderContent !== false && !str_contains($quizBuilderContent, 'data-native-submit'), 'Quiz publish bypasses the SPA redirect flow.');
     endpoint_guard_assert($quizBuilderContent !== false && str_contains($quizBuilderContent, "student_management/create_quiz.php"), 'Quiz publish does not target the physical controller.');
     endpoint_guard_assert($appRouterContent !== false && str_contains($appRouterContent, "hasAttribute('data-native-submit')"), 'SPA router does not honor native mutation forms.');
 
