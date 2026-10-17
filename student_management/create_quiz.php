@@ -134,6 +134,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $saved_id = $quizService->saveQuiz($quizData, $submitted_questions, $edit_id, $user_tech_ids, $is_restricted_role);
 
         $redirectQuery = ($edit_id ? "msg=updated" : "msg=created");
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
         if ($isAjax) {
             while (ob_get_level()) ob_end_clean();
             header('Content-Type: application/json; charset=utf-8');
