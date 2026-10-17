@@ -122,8 +122,14 @@ jobs:
             set -eu
             env_file=/home/u350652960/domains/jpikhi.edu.pk/public_html/lms/.env
             geoip_path=/home/u350652960/private/geoip/GeoLite2-City.mmdb
-            test -f "$env_file"
-            test -r "$geoip_path"
+            if [ ! -f "$env_file" ]; then
+              echo "Production .env file is missing at the expected LMS path." >&2
+              exit 1
+            fi
+            if [ ! -r "$geoip_path" ]; then
+              echo "GeoLite2 City database is missing or unreadable at $geoip_path." >&2
+              exit 1
+            fi
             if grep -q "^GEOIP_DB_PATH=" "$env_file"; then
               sed -i "s|^GEOIP_DB_PATH=.*$|GEOIP_DB_PATH=$geoip_path|" "$env_file"
             else
