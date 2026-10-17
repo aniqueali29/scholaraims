@@ -6,7 +6,11 @@ require_once __DIR__ . '/../layout/page_header.php';
 ?>
 <div class="sa-module-page">
     <?php if (!empty($error)): ?>
-        <div class="alert alert-danger" role="alert"><?php echo htmlspecialchars($error, ENT_QUOTES, 'UTF-8'); ?></div>
+        <script nonce="<?= CSP_NONCE; ?>">
+        if (typeof window.showToast === 'function') {
+            window.showToast(<?php echo json_encode($error, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>, 'error');
+        }
+        </script>
     <?php endif; ?>
     <form method="POST" id="quizForm" data-native-submit action="<?php echo htmlspecialchars(getAppBaseUrl() . 'student_management/create_quiz.php', ENT_QUOTES, 'UTF-8'); ?>">
         <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf_token); ?>">
