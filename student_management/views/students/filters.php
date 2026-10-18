@@ -17,11 +17,6 @@ require_once __DIR__ . '/../layout/page_header.php';
                 <i class="fas fa-list"></i><span class="d-none d-xl-inline ms-2">Table</span>
             </button>
         </div>
-        <?php if (!empty($can_access_admission_form)): ?>
-        <a href="admission-form-vouchers" class="btn btn-primary rounded-pill px-3 px-md-4 text-nowrap shadow-sm js-btn-load-module" data-module="admission_form_vouchers.php" style="min-width: 150px;">
-            <i class="fas fa-clipboard-list me-2"></i>Admission Intake
-        </a>
-        <?php endif; ?>
         <div class="dropdown">
             <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
                 <i class="fas fa-file-export me-2"></i>Export
