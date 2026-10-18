@@ -10,6 +10,7 @@
     let editEmailCheckTimer = 0;
     let editEmailCheckController = null;
     let studentsResultsController = null;
+    const mobileStudentLayout = window.matchMedia('(max-width: 767px)');
 
     function setEditEmailAvailability(state, message) {
         const input = document.getElementById('edit_email');
@@ -82,8 +83,8 @@
         return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
     };
 
-    window.setStudentLayout = function(layout, remember = true) {
-        const selectedLayout = layout === 'list' ? 'list' : 'card';
+    window.setStudentLayout = function() {
+        const selectedLayout = mobileStudentLayout.matches ? 'card' : 'list';
         const grid = document.getElementById('studentsGrid');
         const wrap = document.getElementById('studentResultsWrap');
         const pageWrap = document.querySelector('.students-page-wrap');
@@ -93,16 +94,8 @@
         }
         if (wrap) wrap.classList.toggle('is-list-view', selectedLayout === 'list');
         if (pageWrap) pageWrap.classList.toggle('students-list-active', selectedLayout === 'list');
-        document.querySelectorAll('.js-student-layout-toggle').forEach(function(button) {
-            const active = button.dataset.layout === selectedLayout;
-            button.classList.toggle('active', active);
-            button.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
         const header = document.getElementById('studentsListHeader');
         if (header) header.setAttribute('aria-hidden', selectedLayout === 'list' ? 'false' : 'true');
-        if (remember) {
-            try { localStorage.setItem('scholaraims.students.layout', selectedLayout); } catch (e) { }
-        }
     };
 
     function bindPercentageAutoCalc(obtainedId, totalId, targetId) {
@@ -1893,8 +1886,7 @@
             if (!nextRegion) throw new Error('Students results were not returned.');
 
             currentRegion.replaceWith(nextRegion);
-            const rememberedLayout = localStorage.getItem('studentLayout') || 'card';
-            window.setStudentLayout?.(rememberedLayout, false);
+            window.setStudentLayout?.();
             window.updateBulkBtn?.(0, document.querySelectorAll('.student-select').length);
 
             window.currentModule = url;
@@ -3171,12 +3163,6 @@
             return;
         }
 
-        const layoutBtn = e.target.closest('.js-student-layout-toggle');
-        if (layoutBtn) {
-            window.setStudentLayout(layoutBtn.dataset.layout);
-            return;
-        }
-
         const lifecycleBtn = e.target.closest('.js-btn-lifecycle');
         if (lifecycleBtn) {
             if (typeof window.openLifecycleModal === 'function') {
@@ -3384,9 +3370,8 @@
         });
     }
 
-    let initialStudentLayout = 'card';
-    try { initialStudentLayout = localStorage.getItem('scholaraims.students.layout') || 'card'; } catch (e) { }
-    window.setStudentLayout(initialStudentLayout, false);
+    window.setStudentLayout();
+    mobileStudentLayout.addEventListener?.('change', () => window.setStudentLayout());
 
     // Initial Department Filter Sync
     const addDeptSelect = document.querySelector('#addStudentForm select[name="department_id"]');
