@@ -10,6 +10,7 @@ require_once __DIR__ . '/cli_only.php';
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/email_service.php';
 require_once __DIR__ . '/../includes/SecurityAlertService.php';
+require_once __DIR__ . '/run_provisional_expiry_worker.php';
 
 $limit = isset($argv[1]) ? (int)$argv[1] : 3;
 $daemon = in_array('--daemon', $argv ?? [], true);
@@ -52,9 +53,14 @@ do {
 
 MailQueue::releaseWorker($conn, $ownerToken, $workerError);
 (new SecurityAlertService($conn))->reconcileEmailStates(200);
+$admissionMaintenance = runAdmissionMaintenance($conn);
+if (empty($admissionMaintenance['success'])) {
+    error_log('[ADMISSION_MAINTENANCE_FAILED] ' . implode(' | ', $admissionMaintenance['errors'] ?? []));
+}
 
 echo "Email queue processed: {$totals['processed']} | sent: {$totals['sent']} | failed: {$totals['failed']}\n";
 echo "Security alerts processed: {$securityDispatch['processed']} | accepted: {$securityDispatch['accepted']} | failed: {$securityDispatch['failed']}\n";
+echo "Admission maintenance: provisional expired {$admissionMaintenance['expired']} | manual review {$admissionMaintenance['manual_review']} | transfer reservations cancelled {$admissionMaintenance['cancelled_transfers']}\n";
 if ($workerError !== null) {
     echo "Error: {$workerError}\n";
     exit(1);

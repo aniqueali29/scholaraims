@@ -109,7 +109,9 @@ The packager automatically:
    The packaged `tools/install_queue_workers.sh` also schedules admission maintenance
    every five minutes. This expires stale provisional reservations and, when configured
    under Finance Settings → Due Periods, cancels fully unpaid overdue transfer vouchers
-   so their destination rolls are released.
+   so their destination rolls are released. On hosting panels that do not expose the
+   `crontab` command, the existing scheduled email worker runs the same admission
+   maintenance routine, so a separate browser request or second daemon is not required.
 
    Confirm Email Center reports `Worker healthy`. The runner uses a database singleton
    lock, writes a heartbeat every poll, releases ownership deterministically, recovers stale

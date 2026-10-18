@@ -71,6 +71,8 @@ try {
 
     $worker = file_get_contents(__DIR__ . '/../tools/run_provisional_expiry_worker.php');
     dueDateAssert(str_contains($worker, 'expireOverdueTransferRequests()'), 'Admission maintenance worker processes expired transfer reservations');
+    $emailWorker = file_get_contents(__DIR__ . '/../tools/run_email_queue_worker.php');
+    dueDateAssert(str_contains($emailWorker, 'runAdmissionMaintenance($conn)'), 'Existing scheduled email worker also runs admission maintenance on hosts without crontab');
 } finally {
     if ($institutionId > 0) {
         $conn->query("DELETE FROM audit_events WHERE institution_id = {$institutionId}");
