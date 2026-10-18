@@ -24,6 +24,8 @@ try {
     assertProviderEvent(MailProviderEventService::requestAuthorization(['HTTP_AUTHORIZATION' => 'Bearer direct']) === 'Bearer direct', 'Direct Authorization header was not resolved.');
     assertProviderEvent(MailProviderEventService::requestAuthorization(['REDIRECT_HTTP_AUTHORIZATION' => 'Bearer redirected']) === 'Bearer redirected', 'Redirected FastCGI Authorization header was not resolved.');
     assertProviderEvent(MailProviderEventService::requestAuthorization([], ['authorization' => 'Bearer fallback']) === 'Bearer fallback', 'Case-insensitive request-header fallback was not resolved.');
+    assertProviderEvent(MailProviderEventService::requestAuthorization(['HTTP_X_SCHOLARAIMS_WEBHOOK_TOKEN' => 'custom-direct']) === 'Bearer custom-direct', 'Direct custom webhook token header was not resolved.');
+    assertProviderEvent(MailProviderEventService::requestAuthorization([], ['x-scholaraims-webhook-token' => 'custom-fallback']) === 'Bearer custom-fallback', 'Case-insensitive custom webhook token header was not resolved.');
     assertProviderEvent(MailProviderEventService::authenticateBearer('Bearer ' . $webhookToken, $webhookToken), 'Valid bearer token was rejected.');
     assertProviderEvent(!MailProviderEventService::authenticateBearer('Bearer wrong', $webhookToken), 'Invalid bearer token was accepted.');
     assertProviderEvent(!MailProviderEventService::authenticateBearer('Bearer short-secret', 'short-secret'), 'Weak webhook secret was accepted.');

@@ -911,6 +911,7 @@ class InstitutionService {
             'channel' => 'email',
             'batched' => false,
             'auth' => ['type' => 'bearer', 'token' => $token],
+            'headers' => [['key' => 'X-ScholarAIMS-Webhook-Token', 'value' => $token]],
         ];
 
         $webhookId = trim(MailConfig::value('BREVO_WEBHOOK_ID'));
@@ -999,6 +1000,7 @@ class InstitutionService {
                     'channel' => 'email',
                     'batched' => false,
                     'auth' => ['type' => 'bearer', 'token' => $previousToken],
+                    'headers' => [['key' => 'X-ScholarAIMS-Webhook-Token', 'value' => $previousToken]],
                 ]
             )['success']);
         }

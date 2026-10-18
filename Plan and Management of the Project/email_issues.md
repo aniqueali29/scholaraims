@@ -1767,6 +1767,27 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   bearer rejection, same-webhook multi-event handling, exact replay idempotency, and
   terminal lifecycle protection.
 
+#### EMAIL-108 - Edge proxies can still discard the Brevo Authorization header (`P1`, `RESOLVED`)
+
+- **Files / functions:** `InstitutionService::connectBrevoWebhook()`,
+  `MailProviderEventService::requestAuthorization()`, and
+  `tests/test_email_provider_events.php`.
+- **Production evidence:** A new SMTP diagnostic created after EMAIL-107 was deployed
+  reached `provider_accepted` but no provider event was recorded and the delivered total
+  remained zero. This isolated the remaining failure to the hosted callback boundary.
+  Brevo stops retrying most webhook callbacks after a `4xx`, so a proxy-stripped bearer
+  header permanently loses that delivery event.
+- **Resolution (2026-10-18):** Webhook registration now supplies the same random secret
+  through Brevo's supported `X-ScholarAIMS-Webhook-Token` custom header in addition to
+  bearer authentication. The callback accepts either header using the existing
+  constant-time token comparison. This avoids server-specific Authorization forwarding
+  without weakening authentication or logging the secret.
+- **Verification:** Provider-event tests cover direct and case-insensitive custom-header
+  resolution as well as the existing direct, redirected, and request-header bearer paths.
+  The transport-security source guard requires the proxy-safe header on future webhook
+  registrations. Production must reconnect the Brevo webhook once and send a new
+  diagnostic because previously discarded provider events are not replayed.
+
 ---
 
 ## 4. Current Flow Classification

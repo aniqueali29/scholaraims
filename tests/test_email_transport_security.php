@@ -380,6 +380,11 @@ try {
     $institutionService = file_get_contents(__DIR__ . '/../includes/InstitutionService.php');
     email_security_assert(
         $institutionService !== false
+        && str_contains($institutionService, "'X-ScholarAIMS-Webhook-Token'"),
+        'Brevo webhook setup is missing the proxy-safe custom authentication header.'
+    );
+    email_security_assert(
+        $institutionService !== false
         && !str_contains($institutionService, "file_put_contents(\$envPath")
         && str_contains($institutionService, 'SecurityHelper::encrypt($password)'),
         'Installation SMTP settings are not using encrypted database storage.'
