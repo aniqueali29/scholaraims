@@ -18,6 +18,7 @@ assertProviderEvent($institutionId > 0, 'An approved institution is required.');
 $suffix = bin2hex(random_bytes(6));
 $recipient = "e2e_provider_{$suffix}@example.invalid";
 $messageId = MailLogger::newMessageId();
+$ambiguousMessageId = MailLogger::newMessageId();
 $queueId = 0;
 $healthKey = 'BREVO_WEBHOOK_HEALTH';
 $healthKeyEscaped = $conn->real_escape_string($healthKey);
@@ -80,7 +81,7 @@ try {
         'event' => 'request',
         'email' => $recipient,
         'message-id' => '<20261002.123456789@smtp-relay.brevo.com>',
-        'X-Mailin-custom' => "scholaraims_message_id:{$messageId}",
+        'x-mailin-custom' => "scholaraims_message_id:{$messageId}",
         'ts_event' => time(),
     ];
     $raw = json_encode($payload, JSON_UNESCAPED_SLASHES);
@@ -91,6 +92,7 @@ try {
 
     $delivered = $payload;
     $delivered['event'] = 'delivered';
+    unset($delivered['x-mailin-custom']);
     $delivered['ts_event']++;
     $deliveredRaw = json_encode($delivered, JSON_UNESCAPED_SLASHES);
     $deliveredResult = MailProviderEventService::ingestBrevo($conn, $delivered, $deliveredRaw);
@@ -100,7 +102,29 @@ try {
 
     $row = $conn->query("SELECT status, provider_message_id, delivered_at FROM email_queue WHERE id = {$queueId}")->fetch_assoc();
     assertProviderEvent(($row['status'] ?? '') === 'delivered' && !empty($row['delivered_at']), 'Delivered lifecycle state was not applied.');
-    assertProviderEvent(($row['provider_message_id'] ?? '') === '<20261002.123456789@smtp-relay.brevo.com>', 'Provider message identity was not persisted.');
+    assertProviderEvent(($row['provider_message_id'] ?? '') === '20261002.123456789@smtp-relay.brevo.com', 'Provider message identity was not persisted.');
+
+    assertProviderEvent(MailLogger::log($conn, [
+        'message_id' => $ambiguousMessageId,
+        'institution_id' => $institutionId,
+        'recipient' => $recipient,
+        'subject' => 'E2E ambiguous provider identity ' . $suffix,
+        'template_key' => 'custom_notification',
+        'status' => 'provider_accepted',
+        'provider_status' => 'provider_accepted',
+        'provider_message_id' => '20261002.123456789@smtp-relay.brevo.com',
+        'tracking_mode' => 'webhook',
+    ]), 'Ambiguous provider identity fixture was not created.');
+    $ambiguous = $delivered;
+    $ambiguous['id'] = 'E2E_EVENT_AMBIGUOUS_' . $suffix;
+    $ambiguous['ts_event']++;
+    $ambiguousRaw = json_encode($ambiguous, JSON_UNESCAPED_SLASHES);
+    assertProviderEvent(
+        (MailProviderEventService::ingestBrevo($conn, $ambiguous, $ambiguousRaw)['status'] ?? '') === 'unknown_message',
+        'Ambiguous provider identity was allowed to update a message lifecycle.'
+    );
+    $ambiguousEscaped = $conn->real_escape_string($ambiguousMessageId);
+    $conn->query("DELETE FROM email_logs WHERE message_id = '{$ambiguousEscaped}' AND institution_id = {$institutionId}");
 
     $lateSent = $delivered;
     $lateSent['event'] = 'sent';
@@ -140,14 +164,16 @@ try {
 
     $malformed = $payload;
     $malformed['id'] = 'E2E_EVENT_MALFORMED_' . $suffix;
+    unset($malformed['x-mailin-custom']);
     $malformed['X-Mailin-custom'] = 'scholaraims_message_id:not-a-uuid';
+    $malformed['message-id'] = '<unknown-provider-message@smtp-relay.brevo.com>';
     $malformedRaw = json_encode($malformed, JSON_UNESCAPED_SLASHES);
     $invalid = MailProviderEventService::ingestBrevo($conn, $malformed, $malformedRaw);
-    assertProviderEvent(($invalid['status'] ?? '') === 'invalid', 'Malformed custom correlation data was accepted.');
+    assertProviderEvent(($invalid['status'] ?? '') === 'unknown_message', 'Malformed custom correlation data was accepted.');
 
     $legacy = $payload;
     $legacy['id'] = 'E2E_EVENT_LEGACY_' . $suffix;
-    unset($legacy['X-Mailin-custom']);
+    unset($legacy['x-mailin-custom']);
     $legacy['message-id'] = "<{$messageId}@smtp.example.test>";
     $legacyRaw = json_encode($legacy, JSON_UNESCAPED_SLASHES);
     assertProviderEvent(!empty(MailProviderEventService::ingestBrevo($conn, $legacy, $legacyRaw)['success']), 'Legacy RFC Message-ID correlation stopped working.');
@@ -155,10 +181,12 @@ try {
     echo "Email provider event checks passed.\n";
 } finally {
     $escaped = $conn->real_escape_string($messageId);
+    $escapedAmbiguous = $conn->real_escape_string($ambiguousMessageId);
     $escapedRecipient = $conn->real_escape_string($recipient);
     $conn->query("DELETE FROM email_provider_events WHERE message_id = '{$escaped}' AND institution_id = {$institutionId}");
     $conn->query("DELETE FROM email_suppressions WHERE institution_id = {$institutionId} AND recipient = '{$escapedRecipient}'");
     if ($queueId > 0) $conn->query("DELETE FROM email_queue WHERE id = {$queueId}");
+    $conn->query("DELETE FROM email_logs WHERE message_id = '{$escapedAmbiguous}' AND institution_id = {$institutionId}");
     if ($previousHealthRow) {
         $previousHealth = $conn->real_escape_string((string)$previousHealthRow['setting_value']);
         $conn->query("INSERT INTO app_settings (setting_key, setting_value) VALUES ('{$healthKeyEscaped}', '{$previousHealth}') ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");

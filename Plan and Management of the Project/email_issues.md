@@ -1807,6 +1807,28 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
 - **Verification:** The focused provider-event test covers the health record and the
   mixed-clock regression. Final production closure still requires one live Brevo callback.
 
+#### EMAIL-110 - Brevo callback correlation fails when header casing changes (`P1`, `RESOLVED`)
+
+- **Evidence:** Brevo reported the SMTP diagnostics as delivered and its outbound webhook
+  as delivered, while ScholarAIMS kept the same messages at `provider_accepted`.
+- **Root cause:** Callback parsing required the exact JSON key `X-Mailin-custom`, even
+  though intermediary/provider serialization can change header-key casing. The SMTP
+  response parser also missed Brevo's `queued as <id>` response, leaving no stored
+  provider identifier for safe fallback correlation. Reconnecting reused the existing
+  webhook secret, so a secret exposed during diagnosis was not rotated.
+- **Resolution (2026-10-18):** Brevo callback header lookup is case-insensitive. When the
+  application UUID is absent, correlation may fall back to one unique stored provider
+  message ID only when the callback recipient matches; ambiguous or cross-tenant matches
+  fail closed. SMTP now captures Brevo queue IDs, provider IDs are canonicalized, and
+  every connector reconnection generates a new webhook secret while retaining rollback
+  compensation for persistence failure.
+- **Verification:** `tests/test_email_provider_events.php` covers lowercase custom-header
+  input, provider-ID fallback, recipient mismatch, ambiguity-safe resolution, replay
+  idempotency, and lifecycle updates. `tests/test_installation_email_settings.php` guards
+  reconnection-time token rotation, while `tests/test_email_transport_security.php`
+  guards Brevo queue-ID parsing. Production must deploy this change, reconnect once to
+  rotate the exposed secret, then send one new diagnostic for final live confirmation.
+
 ---
 
 ## 4. Current Flow Classification

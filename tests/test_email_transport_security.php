@@ -82,6 +82,10 @@ try {
         $smtpSource !== false && str_contains($smtpSource, "'X-Mailin-custom: scholaraims_message_id:' . \$messageId"),
         'Application message identity is not carried in the Brevo webhook correlation header.'
     );
+    email_security_assert(
+        str_contains((string)$smtpSource, "preg_match('/\\bqueued\\s+as\\s+<?([^>\\s]+)>?/i'"),
+        'Brevo SMTP queue identifiers are not captured for webhook fallback correlation.'
+    );
     $mime = SmtpClient::buildMimeEntity(
         '<h1>Account ready</h1><p>Open <a href="https://example.test/login">the portal</a>.</p>',
         true,

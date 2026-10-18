@@ -78,6 +78,7 @@ try {
     installation_mail_assert(
         $institutionServiceSource !== false
             && str_contains($institutionServiceSource, 'brevoPersistenceFailure(')
+            && str_contains($institutionServiceSource, '$token = bin2hex(random_bytes(32));')
             && str_contains($institutionServiceSource, "'DELETE',")
             && str_contains($institutionServiceSource, "'BREVO_WEBHOOK_SETUP_ROLLED_BACK'")
             && str_contains($institutionServiceSource, "'BREVO_WEBHOOK_SETUP_REQUIRES_REVIEW'"),

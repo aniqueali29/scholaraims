@@ -899,10 +899,7 @@ class InstitutionService {
 
         $previousUrl = rtrim(MailConfig::value('APP_URL', MailConfig::value('PUBLIC_APP_URL')), '/');
         $previousToken = MailConfig::value('BREVO_WEBHOOK_TOKEN');
-        $token = $previousToken;
-        if (strlen($token) < 32 || preg_match('/[\s\x00-\x1F\x7F]/', $token)) {
-            $token = bin2hex(random_bytes(32));
-        }
+        $token = bin2hex(random_bytes(32));
         $payload = [
             'description' => 'ScholarAIMS delivery tracking',
             'url' => $webhookUrl,
