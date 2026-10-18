@@ -178,12 +178,6 @@ require_once __DIR__ . '/../layout/page_header.php';
                 </select>
                 <?php endif; ?>
 
-                <select id="studentLimitFilter" class="filter-select" aria-label="Students per page">
-                    <option value="12" <?php echo $students_limit === 12 ? 'selected' : ''; ?>>12 / page</option>
-                    <option value="24" <?php echo $students_limit === 24 ? 'selected' : ''; ?>>24 / page</option>
-                    <option value="48" <?php echo $students_limit === 48 ? 'selected' : ''; ?>>48 / page</option>
-                    <option value="96" <?php echo $students_limit === 96 ? 'selected' : ''; ?>>96 / page</option>
-                </select>
             </div>
 
             <!-- Search (Single Row Right) -->

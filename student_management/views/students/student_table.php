@@ -30,8 +30,16 @@
     <?php
         $students_from = $students_total > 0 ? $students_offset + 1 : 0;
         $students_to = min($students_offset + count($students), $students_total);
-        $pagination_start = max(1, $students_page - 2);
-        $pagination_end = min($students_total_pages, $students_page + 2);
+        $pagination_pages = array_values(array_unique(array_filter([
+            1,
+            $students_page - 2,
+            $students_page - 1,
+            $students_page,
+            $students_page + 1,
+            $students_page + 2,
+            $students_total_pages,
+        ], static fn(int $page): bool => $page >= 1 && $page <= $students_total_pages)));
+        sort($pagination_pages);
         $sessionLabels = [];
         foreach ($sessions ?? [] as $sessionOption) {
             $sessionLabels[(int)($sessionOption['id'] ?? 0)] = (string)($sessionOption['session_name'] ?? $sessionOption['name'] ?? '');
@@ -40,7 +48,29 @@
     <div class="student-results-wrap" id="studentResultsWrap">
         <div class="students-table-toolbar">
             <strong>Students <span>(<?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?>)</span></strong>
-            <span class="students-table-toolbar-note"><i class="fas fa-table-columns me-1"></i>Student directory</span>
+            <div class="students-table-toolbar-actions">
+                <div class="dropdown">
+                    <button type="button" class="students-table-tool dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="fas fa-download"></i>Export
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <li><button type="button" class="dropdown-item" data-students-action="export" data-format="pdf"><i class="fas fa-file-pdf me-2 text-danger"></i>PDF</button></li>
+                        <li><button type="button" class="dropdown-item" data-students-action="export" data-format="csv"><i class="fas fa-file-csv me-2 text-success"></i>CSV</button></li>
+                    </ul>
+                </div>
+                <?php if (!empty($can_change_student_status) || !empty($can_manage_student_performance) || !empty($can_delete_students)): ?>
+                <div class="dropdown">
+                    <button type="button" class="students-table-tool dropdown-toggle" id="studentTableBulkActions" data-bs-toggle="dropdown" aria-expanded="false" disabled>
+                        <i class="fas fa-clipboard-check"></i>Bulk Actions
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                        <?php if (!empty($can_change_student_status)): ?><li><button type="button" class="dropdown-item" data-student-table-bulk="status"><i class="fas fa-user-shield me-2 text-warning"></i>Change status</button></li><?php endif; ?>
+                        <?php if (!empty($can_manage_student_performance)): ?><li><button type="button" class="dropdown-item" data-student-table-bulk="performance"><i class="fas fa-chart-line me-2 text-primary"></i>Marks entry</button></li><?php endif; ?>
+                        <?php if (!empty($can_delete_students)): ?><li><button type="button" class="dropdown-item text-danger" data-student-table-bulk="delete"><i class="fas fa-trash-alt me-2"></i>Delete selected</button></li><?php endif; ?>
+                    </ul>
+                </div>
+                <?php endif; ?>
+            </div>
         </div>
         <div class="students-list-header" id="studentsListHeader" aria-hidden="true">
             <label class="list-head-check" for="selectAllTable" title="Select all students on this page">
@@ -151,23 +181,23 @@
                                  <?php if ($admStatus === 'frozen'): ?>
                                      <span class="badge-pro" style="background:#e0f2fe;color:#0284c7;border:1px solid #7dd3fc;"><i class="fas fa-snowflake me-1"></i>FROZEN</span>
                                  <?php elseif ($admStatus === 'cancelled'): ?>
-                                     <span class="badge-pro badge-pro-red"><i class="fas fa-times-circle me-1"></i>CANCELLED</span>
+                                     <span class="badge-pro badge-pro-red"><i class="fas fa-times-circle me-1"></i>Cancelled</span>
                                  <?php elseif ($admStatus === 'dropped_out'): ?>
-                                     <span class="badge-pro badge-pro-gold"><i class="fas fa-user-minus me-1"></i>DROPPED OUT</span>
+                                     <span class="badge-pro badge-pro-gold"><i class="fas fa-user-minus me-1"></i>Dropped Out</span>
                                  <?php elseif ($admStatus === 'completed'): ?>
-                                     <span class="badge-pro" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;"><i class="fas fa-user-graduate me-1"></i>COMPLETED</span>
+                                     <span class="badge-pro" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;"><i class="fas fa-user-graduate me-1"></i>Completed</span>
                                  <?php elseif ($admStatus === 'transferred'): ?>
-                                     <span class="badge-pro" style="background:#e0e7ff;color:#4338ca;border:1px solid #a5b4fc;"><i class="fas fa-exchange-alt me-1"></i>TRANSFERRED</span>
+                                     <span class="badge-pro" style="background:#fff1e8;color:#e45b13;border:1px solid #ffc49d;"><i class="fas fa-exchange-alt me-1"></i>Transferred</span>
                                  <?php elseif ($admStatus === 're_admitted'): ?>
-                                     <span class="badge-pro" style="background:#ccfbf1;color:#0f766e;border:1px solid #5eead4;"><i class="fas fa-redo me-1"></i>RE-ADMITTED</span>
+                                     <span class="badge-pro" style="background:#ccfbf1;color:#0f766e;border:1px solid #5eead4;"><i class="fas fa-redo me-1"></i>Re-admitted</span>
                                  <?php elseif (($student['status'] ?? 'active') === 'pending_payment'): ?>
-                                     <span class="badge-pro badge-pro-gold">PENDING PAYMENT</span>
+                                     <span class="badge-pro badge-pro-gold">Awaiting Payment</span>
                                  <?php elseif (($student['status'] ?? 'active') === 'pending_confirmation'): ?>
-                                     <span class="badge-pro badge-pro-gold">PENDING CONFIRMATION</span>
+                                     <span class="badge-pro" style="background:#eaf2ff;color:#1769e0;border:1px solid #b8d2ff;">Ready to Confirm</span>
                                  <?php elseif (($student['status'] ?? 'active') === 'suspended'): ?>
-                                     <span class="badge-pro badge-pro-red">SUSPENDED</span>
+                                     <span class="badge-pro badge-pro-red">Suspended</span>
                                  <?php else: ?>
-                                     <span class="badge-pro badge-pro-green">ACTIVE</span>
+                                     <span class="badge-pro badge-pro-green"><i class="fas fa-circle me-1"></i>Active</span>
                                  <?php endif; ?>
                                  <?php if (($student['previous_academic_record_status'] ?? '') === 'pending'): ?>
                                      <span class="badge-pro badge-pro-academic-pending" title="Previous Academic Record Pending"><i class="fas fa-clock me-1"></i>Acad. Pending</span>
@@ -420,20 +450,32 @@
         </div>
 
         <div class="students-pagination-wrap d-flex flex-column flex-md-row align-items-center justify-content-between gap-3">
-            <div class="text-muted small">
-                Showing <?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?> students
-            </div>
+            <label class="students-page-size" for="studentLimitFilter">
+                <span>Show</span>
+                <select id="studentLimitFilter" aria-label="Students per page">
+                    <option value="12" <?php echo $students_limit === 12 ? 'selected' : ''; ?>>12</option>
+                    <option value="24" <?php echo $students_limit === 24 ? 'selected' : ''; ?>>24</option>
+                    <option value="48" <?php echo $students_limit === 48 ? 'selected' : ''; ?>>48</option>
+                    <option value="96" <?php echo $students_limit === 96 ? 'selected' : ''; ?>>96</option>
+                </select>
+                <span>per page</span>
+            </label>
             <?php if ($students_total_pages > 1): ?>
                 <nav class="students-pagination-nav" aria-label="Students pagination">
                     <ul class="pagination pagination-sm mb-0">
                         <li class="page-item <?php echo $students_page <= 1 ? 'disabled' : ''; ?>">
                             <button type="button" class="page-link js-student-page" data-page="<?php echo max(1, $students_page - 1); ?>" aria-label="Previous page"><i class="fas fa-chevron-left"></i></button>
                         </li>
-                        <?php for ($p = $pagination_start; $p <= $pagination_end; $p++): ?>
+                        <?php $previousPaginationPage = 0; ?>
+                        <?php foreach ($pagination_pages as $p): ?>
+                            <?php if ($previousPaginationPage > 0 && $p > $previousPaginationPage + 1): ?>
+                                <li class="page-item disabled students-pagination-gap"><span class="page-link">&hellip;</span></li>
+                            <?php endif; ?>
                             <li class="page-item <?php echo $p === $students_page ? 'active' : ''; ?>">
                                 <button type="button" class="page-link js-student-page" data-page="<?php echo (int)$p; ?>"><?php echo (int)$p; ?></button>
                             </li>
-                        <?php endfor; ?>
+                            <?php $previousPaginationPage = $p; ?>
+                        <?php endforeach; ?>
                         <li class="page-item <?php echo $students_page >= $students_total_pages ? 'disabled' : ''; ?>">
                             <button type="button" class="page-link js-student-page" data-page="<?php echo min($students_total_pages, $students_page + 1); ?>" aria-label="Next page"><i class="fas fa-chevron-right"></i></button>
                         </li>
