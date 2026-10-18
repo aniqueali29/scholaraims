@@ -18,6 +18,7 @@ assertProviderEvent($institutionId > 0, 'An approved institution is required.');
 $suffix = bin2hex(random_bytes(6));
 $recipient = "e2e_provider_{$suffix}@example.invalid";
 $messageId = MailLogger::newMessageId();
+$logOnlyMessageId = MailLogger::newMessageId();
 $ambiguousMessageId = MailLogger::newMessageId();
 $queueId = 0;
 $healthKey = 'BREVO_WEBHOOK_HEALTH';
@@ -104,6 +105,35 @@ try {
     $row = $conn->query("SELECT status, provider_message_id, delivered_at FROM email_queue WHERE id = {$queueId}")->fetch_assoc();
     assertProviderEvent(($row['status'] ?? '') === 'delivered' && !empty($row['delivered_at']), 'Delivered lifecycle state was not applied.');
     assertProviderEvent(($row['provider_message_id'] ?? '') === '20261002.123456789@smtp-relay.brevo.com', 'Provider message identity was not persisted.');
+
+    assertProviderEvent(MailLogger::log($conn, [
+        'message_id' => $logOnlyMessageId,
+        'institution_id' => $institutionId,
+        'recipient' => $recipient,
+        'subject' => 'E2E direct diagnostic ' . $suffix,
+        'template_key' => 'smtp_transport_diagnostic',
+        'status' => 'provider_accepted',
+        'provider_status' => 'provider_accepted',
+        'tracking_mode' => 'webhook',
+    ]), 'Direct diagnostic log fixture was not created.');
+    $logOnlyPayload = $delivered;
+    $logOnlyPayload['id'] = 'E2E_EVENT_LOG_ONLY_' . $suffix;
+    $logOnlyPayload['subject'] = 'E2E direct diagnostic ' . $suffix;
+    $logOnlyPayload['message-id'] = '<direct-diagnostic-' . $suffix . '@smtp-relay.brevo.com>';
+    $logOnlyPayload['X-Mailin-custom'] = 'scholaraims_message_id:' . $logOnlyMessageId;
+    $logOnlyPayload['ts_event']++;
+    $logOnlyRaw = json_encode($logOnlyPayload, JSON_UNESCAPED_SLASHES);
+    assertProviderEvent(
+        (MailProviderEventService::ingestBrevo($conn, $logOnlyPayload, $logOnlyRaw)['status'] ?? '') === 'recorded',
+        'Direct diagnostic delivery event was not recorded.'
+    );
+    $logOnly = $conn->query("SELECT status, provider_status, delivered_at FROM email_logs WHERE message_id = '" . $conn->real_escape_string($logOnlyMessageId) . "' AND institution_id = {$institutionId}")->fetch_assoc();
+    assertProviderEvent(
+        ($logOnly['status'] ?? '') === 'delivered'
+        && ($logOnly['provider_status'] ?? '') === 'delivered'
+        && !empty($logOnly['delivered_at']),
+        'Direct diagnostic canonical status did not transition to delivered.'
+    );
 
     assertProviderEvent(MailLogger::log($conn, [
         'message_id' => $ambiguousMessageId,
@@ -215,11 +245,14 @@ try {
     echo "Email provider event checks passed.\n";
 } finally {
     $escaped = $conn->real_escape_string($messageId);
+    $escapedLogOnly = $conn->real_escape_string($logOnlyMessageId);
     $escapedAmbiguous = $conn->real_escape_string($ambiguousMessageId);
     $escapedRecipient = $conn->real_escape_string($recipient);
     $conn->query("DELETE FROM email_provider_events WHERE message_id = '{$escaped}' AND institution_id = {$institutionId}");
+    $conn->query("DELETE FROM email_provider_events WHERE message_id = '{$escapedLogOnly}' AND institution_id = {$institutionId}");
     $conn->query("DELETE FROM email_suppressions WHERE institution_id = {$institutionId} AND recipient = '{$escapedRecipient}'");
     if ($queueId > 0) $conn->query("DELETE FROM email_queue WHERE id = {$queueId}");
+    $conn->query("DELETE FROM email_logs WHERE message_id = '{$escapedLogOnly}' AND institution_id = {$institutionId}");
     $conn->query("DELETE FROM email_logs WHERE message_id = '{$escapedAmbiguous}' AND institution_id = {$institutionId}");
     if ($previousHealthRow) {
         $previousHealth = $conn->real_escape_string((string)$previousHealthRow['setting_value']);

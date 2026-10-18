@@ -337,7 +337,12 @@ class MailProviderEventService
         }
         $log = $conn->prepare(
             "UPDATE email_logs
-             SET provider_status = CASE
+             SET status = CASE
+                    WHEN status = 'bounced' THEN status
+                    WHEN status = 'delivered' THEN status
+                    WHEN status = 'deferred' AND ? = 'provider_accepted' THEN status
+                    ELSE ? END,
+                 provider_status = CASE
                     WHEN provider_status = 'bounced' THEN provider_status
                     WHEN provider_status = 'delivered' THEN provider_status
                     WHEN provider_status = 'deferred' AND ? = 'provider_accepted' THEN provider_status
@@ -348,7 +353,7 @@ class MailProviderEventService
              WHERE message_id = ? AND institution_id = ?"
         );
         if ($log) {
-            $log->bind_param('ssssssi', $status, $status, $providerMessageId, $deliveredAt, $bouncedAt, $messageId, $institutionId);
+            $log->bind_param('ssssssssi', $status, $status, $status, $status, $providerMessageId, $deliveredAt, $bouncedAt, $messageId, $institutionId);
             $log->execute();
             $log->close();
         }

@@ -1835,6 +1835,27 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   guards Brevo queue-ID parsing. Production must deploy this change, reconnect once to
   rotate the exposed secret, then send one new diagnostic for final live confirmation.
 
+#### EMAIL-111 - Direct SMTP webhook delivery updates only the secondary provider status (`P1`, `RESOLVED`)
+
+- **Production evidence:** The diagnostic created at 17:48 remained visibly
+  `provider_accepted`, while the deployment health probe confirmed an authenticated,
+  correlated provider event was recorded at 17:48:57 PKT. Production contained 12
+  provider events in the preceding 24 hours, proving the remaining defect was after
+  ingestion rather than URL, authentication, deployment, or correlation.
+- **Root cause:** `MailProviderEventService::applyLifecycle()` updated the canonical
+  `email_queue.status` for queued mail, but its direct-mail branch updated only
+  `email_logs.provider_status`. Email Center deliberately renders and counts
+  `email_logs.status`, so direct transport diagnostics could never leave
+  `provider_accepted` even after a recorded delivery callback. The regression suite
+  asserted only the queued lifecycle and therefore missed the direct-mail path.
+- **Resolution (2026-10-18):** Provider callbacks now transition both the canonical log
+  status and the secondary provider status with the same terminal-state protections.
+  The provider-event regression includes a log-only SMTP diagnostic and proves its
+  canonical status, provider status, and delivery timestamp all become `delivered`.
+  Migration `m222` repairs existing direct log rows that already have an immutable
+  recorded Brevo delivery event, including the production diagnostic used to reproduce
+  the defect.
+
 ---
 
 ## 4. Current Flow Classification
