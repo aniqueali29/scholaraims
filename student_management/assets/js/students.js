@@ -86,11 +86,13 @@
         const selectedLayout = layout === 'list' ? 'list' : 'card';
         const grid = document.getElementById('studentsGrid');
         const wrap = document.getElementById('studentResultsWrap');
+        const pageWrap = document.querySelector('.students-page-wrap');
         if (grid) {
             grid.dataset.layout = selectedLayout;
             grid.classList.toggle('student-list-view', selectedLayout === 'list');
         }
         if (wrap) wrap.classList.toggle('is-list-view', selectedLayout === 'list');
+        if (pageWrap) pageWrap.classList.toggle('students-list-active', selectedLayout === 'list');
         document.querySelectorAll('.js-student-layout-toggle').forEach(function(button) {
             const active = button.dataset.layout === selectedLayout;
             button.classList.toggle('active', active);
@@ -1704,6 +1706,7 @@
             : Array.from(studentCheckboxes).filter(cb => cb.checked).length;
         
         const toolbar = document.getElementById('bulkFloatingToolbar');
+        const tableBulkActions = document.getElementById('studentTableBulkActions');
         
         if (toolbar) {
             if (checkedCount > 0) {
@@ -1717,6 +1720,7 @@
                 toolbar.classList.remove('active');
             }
         }
+        if (tableBulkActions) tableBulkActions.disabled = checkedCount === 0;
         
         // Sync Select All Checkboxes state
         const allCount = Number.isInteger(knownTotalCount) ? knownTotalCount : studentCheckboxes.length;
@@ -3312,6 +3316,10 @@
         if (e.target.closest('#floatBtnDelete')) {
             window.confirmBulkDelete();
         }
+        const tableBulkAction = e.target.closest('[data-student-table-bulk]')?.dataset.studentTableBulk;
+        if (tableBulkAction === 'status') window.openBulkStatusModal();
+        if (tableBulkAction === 'performance') window.prepareBulkPerformance();
+        if (tableBulkAction === 'delete') window.confirmBulkDelete();
     });
 
         document.addEventListener('change', function(e) {
