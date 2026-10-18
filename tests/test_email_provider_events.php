@@ -4,6 +4,7 @@ define('SUPPRESS_ERROR_HANDLER', true);
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/email_service.php';
 require_once __DIR__ . '/../includes/Mail/MailProviderEventService.php';
+require_once __DIR__ . '/../includes/EmailCenterService.php';
 
 function assertProviderEvent(bool $condition, string $message): void
 {
@@ -18,6 +19,9 @@ $suffix = bin2hex(random_bytes(6));
 $recipient = "e2e_provider_{$suffix}@example.invalid";
 $messageId = MailLogger::newMessageId();
 $queueId = 0;
+$healthKey = 'BREVO_WEBHOOK_HEALTH';
+$healthKeyEscaped = $conn->real_escape_string($healthKey);
+$previousHealthRow = $conn->query("SELECT setting_value FROM app_settings WHERE setting_key = '{$healthKeyEscaped}' LIMIT 1")->fetch_assoc();
 
 try {
     $webhookToken = str_repeat('a', 32);
@@ -30,6 +34,9 @@ try {
     assertProviderEvent(!MailProviderEventService::authenticateBearer('Bearer wrong', $webhookToken), 'Invalid bearer token was accepted.');
     assertProviderEvent(!MailProviderEventService::authenticateBearer('Bearer short-secret', 'short-secret'), 'Weak webhook secret was accepted.');
     assertProviderEvent(!MailProviderEventService::authenticateBearer('', ''), 'Missing webhook secret failed open.');
+    MailProviderEventService::recordHealth($conn, 'authenticated');
+    $health = MailProviderEventService::health($conn);
+    assertProviderEvent(($health['status'] ?? '') === 'authenticated' && !empty($health['received_at_utc']), 'Authenticated webhook health was not recorded safely.');
 
     $queued = MailQueue::enqueueResult($conn, [
         'message_id' => $messageId,
@@ -59,7 +66,14 @@ try {
     ]);
     assertProviderEvent(!empty($duplicate['accepted']) && !empty($duplicate['duplicate']) && ($duplicate['message_id'] ?? '') === $messageId, 'Idempotent enqueue did not resolve the existing message.');
 
-    $conn->query("UPDATE email_queue SET status = 'sent', sent_at = NOW() WHERE id = {$queueId}");
+    $conn->query("UPDATE email_queue SET status = 'provider_accepted', sent_at = DATE_SUB(created_at, INTERVAL 5 HOUR), accepted_at = DATE_SUB(created_at, INTERVAL 5 HOUR) WHERE id = {$queueId}");
+    $activity = (new EmailCenterService($conn, $institutionId))->activity(['q' => $recipient, 'per_page' => 10]);
+    $activityRow = $activity['activity'][0] ?? [];
+    assertProviderEvent(
+        !empty($activityRow['processed_at'])
+        && strtotime((string)$activityRow['processed_at']) >= strtotime((string)$activityRow['created_at']),
+        'Email Center displayed a processed timestamp before its creation timestamp.'
+    );
     $webhookId = 'E2E_WEBHOOK_' . $suffix;
     $payload = [
         'id' => $webhookId,
@@ -145,4 +159,10 @@ try {
     $conn->query("DELETE FROM email_provider_events WHERE message_id = '{$escaped}' AND institution_id = {$institutionId}");
     $conn->query("DELETE FROM email_suppressions WHERE institution_id = {$institutionId} AND recipient = '{$escapedRecipient}'");
     if ($queueId > 0) $conn->query("DELETE FROM email_queue WHERE id = {$queueId}");
+    if ($previousHealthRow) {
+        $previousHealth = $conn->real_escape_string((string)$previousHealthRow['setting_value']);
+        $conn->query("INSERT INTO app_settings (setting_key, setting_value) VALUES ('{$healthKeyEscaped}', '{$previousHealth}') ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+    } else {
+        $conn->query("DELETE FROM app_settings WHERE setting_key = '{$healthKeyEscaped}'");
+    }
 }

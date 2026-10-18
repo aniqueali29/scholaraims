@@ -1788,6 +1788,25 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   registrations. Production must reconnect the Brevo webhook once and send a new
   diagnostic because previously discarded provider events are not replayed.
 
+#### EMAIL-109 - Email Center hides callback failures and displays mixed clocks (`P1`, `RESOLVED`)
+
+- **Evidence:** A newly accepted SMTP diagnostic displayed `created_at` as `16:27:39`
+  but `processed_at` as `11:27:43`, while its final state remained
+  `provider_accepted` and the delivered counter stayed at zero. The five-hour
+  inversion is the UTC/PKT offset.
+- **Root cause:** Worker-created lifecycle `DATETIME` values can be UTC while
+  `created_at` is returned in the active MySQL session timezone. Email Center rendered
+  both values without detecting the impossible `processed_at < created_at` ordering.
+  It also had no durable, privacy-safe evidence that an authenticated Brevo callback
+  reached the portal.
+- **Resolution (2026-10-18):** Email Center normalizes only impossible backwards
+  lifecycle timestamps using the active database UTC offset, leaving already-consistent
+  rows untouched. The authenticated webhook boundary now records only an allowlisted
+  result and UTC receipt time (never payload, recipient, token, or provider identifiers),
+  and Email Center displays that callback health.
+- **Verification:** The focused provider-event test covers the health record and the
+  mixed-clock regression. Final production closure still requires one live Brevo callback.
+
 ---
 
 ## 4. Current Flow Classification

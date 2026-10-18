@@ -5,6 +5,7 @@
 
 require_once __DIR__ . '/email_service.php';
 require_once __DIR__ . '/Mail/MailTemplate.php';
+require_once __DIR__ . '/Mail/MailProviderEventService.php';
 
 class EmailCenterService
 {
@@ -25,6 +26,7 @@ class EmailCenterService
             'lifecycle' => $this->canonicalLifecycleCounts(),
             'worker' => MailQueue::workerHealth($this->conn),
             'backlog' => $this->queueBacklog(),
+            'provider_webhook' => MailProviderEventService::health($this->conn),
         ];
     }
 
@@ -169,6 +171,7 @@ class EmailCenterService
             $log['error_message'] = MailLogger::safeErrorMessage($log['error_message'] ?? null);
         }
         unset($log);
+        $this->normalizeProcessedTimestamps($logs);
 
         return ['success' => true, 'logs' => $logs];
     }
@@ -224,6 +227,7 @@ class EmailCenterService
                 && MailQueue::isRetryableFailure($queued['last_error']);
         }
         unset($queued);
+        $this->normalizeProcessedTimestamps($queue);
 
         return ['success' => true, 'queue' => $queue];
     }
@@ -309,6 +313,7 @@ class EmailCenterService
                 && MailQueue::isRetryableFailure($row['error_message']);
         }
         unset($row);
+        $this->normalizeProcessedTimestamps($activity);
 
         return [
             'success' => true,
@@ -320,6 +325,24 @@ class EmailCenterService
                 'total_pages' => max(1, (int)ceil($total / $perPage)),
             ],
         ];
+    }
+
+    private function normalizeProcessedTimestamps(array &$rows): void
+    {
+        $clock = $this->conn->query('SELECT TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS utc_offset_seconds');
+        $offset = (int)(($clock ? $clock->fetch_assoc() : [])['utc_offset_seconds'] ?? 0);
+        if ($offset === 0) return;
+
+        foreach ($rows as &$row) {
+            $created = strtotime((string)($row['created_at'] ?? ''));
+            $processed = strtotime((string)($row['processed_at'] ?? ''));
+            if ($created === false || $processed === false || $processed >= $created) continue;
+            $normalized = $processed + $offset;
+            if ($normalized >= $created && $normalized <= time() + 86400) {
+                $row['processed_at'] = date('Y-m-d H:i:s', $normalized);
+            }
+        }
+        unset($row);
     }
 
     public function processQueue(int $limit = 50): array

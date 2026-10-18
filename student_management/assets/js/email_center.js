@@ -241,6 +241,28 @@
             const pendingBtn = document.getElementById('ecProcessQueueBtn');
             if (retryBtn) retryBtn.disabled = failed <= 0;
             if (pendingBtn) pendingBtn.disabled = pending <= 0;
+            const webhookHealth = data.provider_webhook || {};
+            const healthBox = document.getElementById('ecWebhookHealth');
+            const healthTitle = document.getElementById('ecWebhookHealthTitle');
+            const healthMessage = document.getElementById('ecWebhookHealthMessage');
+            if (healthBox && healthTitle && healthMessage) {
+                const receivedAt = webhookHealth.received_at_utc ? new Date(webhookHealth.received_at_utc) : null;
+                const validDate = receivedAt && !Number.isNaN(receivedAt.getTime());
+                healthBox.hidden = false;
+                if (!validDate) {
+                    healthBox.classList.remove('is-healthy');
+                    healthTitle.textContent = 'Brevo callback not observed';
+                    healthMessage.textContent = 'No authenticated delivery callback has reached this portal since tracking was connected.';
+                } else {
+                    const callbackHealthy = ['recorded', 'duplicate'].includes(webhookHealth.status);
+                    healthBox.classList.toggle('is-healthy', callbackHealthy);
+                    healthTitle.textContent = callbackHealthy
+                        ? 'Brevo callback received'
+                        : 'Brevo callback needs attention';
+                    healthMessage.textContent = 'Last result: ' + String(webhookHealth.status || 'unknown').replaceAll('_', ' ')
+                        + ' at ' + receivedAt.toLocaleString() + '.';
+                }
+            }
         });
     }
 

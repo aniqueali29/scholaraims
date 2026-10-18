@@ -88,6 +88,14 @@ if (!$smtpEnabled) {
         </div>
     </section>
 
+    <div class="ec-settings-alert" id="ecWebhookHealth" hidden>
+        <div class="ec-settings-alert-icon"><i class="fas fa-link"></i></div>
+        <div>
+            <strong id="ecWebhookHealthTitle">Brevo callback status</strong>
+            <span id="ecWebhookHealthMessage"></span>
+        </div>
+    </div>
+
     <section class="ec-panel active">
         <div class="ec-panel-header">
             <div class="d-flex align-items-center gap-3">

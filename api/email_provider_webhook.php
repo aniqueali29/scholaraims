@@ -18,21 +18,25 @@ if (!MailProviderEventService::authenticateBearer($authorization, $token)) {
     echo json_encode(['success' => false]);
     exit;
 }
+MailProviderEventService::recordHealth($conn, 'authenticated');
 
 $raw = file_get_contents('php://input');
 if (!is_string($raw) || $raw === '' || strlen($raw) > 65536) {
+    MailProviderEventService::recordHealth($conn, 'invalid_payload');
     http_response_code(400);
     echo json_encode(['success' => false]);
     exit;
 }
 $payload = json_decode($raw, true);
 if (!is_array($payload)) {
+    MailProviderEventService::recordHealth($conn, 'invalid_payload');
     http_response_code(400);
     echo json_encode(['success' => false]);
     exit;
 }
 
 $result = MailProviderEventService::ingestBrevo($conn, $payload, $raw);
+MailProviderEventService::recordHealth($conn, (string)($result['status'] ?? 'storage_error'));
 if (empty($result['success'])) {
     http_response_code(($result['status'] ?? '') === 'unknown_message' ? 202 : 422);
 }
