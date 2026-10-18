@@ -1,0 +1,39 @@
+<?php
+/**
+ * Student export modal and preview integration regression guards.
+ */
+
+function studentExportAssert(bool $condition, string $message): void {
+    if (!$condition) {
+        fwrite(STDERR, "FAIL: {$message}\n");
+        exit(1);
+    }
+    echo "PASS: {$message}\n";
+}
+
+$root = dirname(__DIR__);
+$filters = file_get_contents($root . '/student_management/views/students/filters.php');
+$modals = file_get_contents($root . '/student_management/views/students/modals.php');
+$modal = file_get_contents($root . '/student_management/views/students/modals/student_export_modal.php');
+$script = file_get_contents($root . '/student_management/assets/js/students.js');
+$preview = file_get_contents($root . '/includes/PreviewService.php');
+$controller = file_get_contents($root . '/student_management/preview.php');
+$auditRegistry = file_get_contents($root . '/includes/AuditActionRegistry.php');
+
+studentExportAssert(str_contains($filters, 'data-students-action="open-export-modal"'), 'Students header opens the detailed export modal');
+studentExportAssert(!str_contains($filters, 'Raw Records (PDF)'), 'Legacy raw-export dropdown is removed');
+studentExportAssert(str_contains($modals, "modals/student_export_modal.php"), 'Student modal orchestrator includes the export modal');
+studentExportAssert(str_contains($modal, 'id="studentExportModal"'), 'Student export modal is rendered');
+studentExportAssert(str_contains($modal, 'Open Export Preview'), 'Student export uses the preview-first workflow');
+studentExportAssert(str_contains($modal, 'name="export_columns[]"'), 'Student export offers allowlisted column selection');
+studentExportAssert(str_contains($modal, 'Current filtered student directory'), 'Student export explains its record scope');
+studentExportAssert(str_contains($script, "addInput('export_columns[]', column)"), 'Selected columns are submitted to preview');
+studentExportAssert(str_contains($script, "addInput('admission_queue'"), 'Admission queue scope is preserved');
+studentExportAssert(str_contains($script, "addInput('academic_record'"), 'Academic-record scope is preserved');
+studentExportAssert(str_contains($preview, "selectExportColumns(\$columns, \$params['export_columns'] ?? null)"), 'Preview service applies the export-column allowlist');
+studentExportAssert(str_contains($preview, "['key' => 'technology_name'"), 'Student preview exposes detailed academic placement columns');
+studentExportAssert(str_contains($controller, "\$source === 'students_directory'"), 'Preview controller explicitly authorizes the student directory context');
+studentExportAssert(str_contains($controller, "'action_code' => 'STUDENT_DIRECTORY_EXPORTED'"), 'Student directory previews create an audit event');
+studentExportAssert(str_contains($auditRegistry, "'STUDENT_DIRECTORY_EXPORTED' => ["), 'Student directory export action is registered');
+
+echo "Student export modal regression checks passed.\n";
