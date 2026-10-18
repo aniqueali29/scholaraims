@@ -640,14 +640,14 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
 .student-results-wrap.is-list-view.has-missing-details .students-list-header,
 .student-results-wrap.is-list-view.has-missing-details #studentsGrid.student-list-view .student-card {
-    grid-template-columns: 28px 44px minmax(190px, 1.15fr) minmax(145px, 0.85fr) minmax(140px, 0.82fr) minmax(180px, 1fr) minmax(290px, 1.7fr) minmax(175px, 1fr) 40px;
-    min-width: 1360px;
+    grid-template-columns: 28px 44px minmax(180px, 1.05fr) minmax(125px, 0.75fr) minmax(130px, 0.78fr) minmax(160px, 0.9fr) minmax(250px, 1.45fr) minmax(150px, 0.9fr) 40px;
+    min-width: 1180px;
 }
 
 .student-results-wrap.is-list-view.has-missing-details .students-table-toolbar,
 .student-results-wrap.is-list-view.has-missing-details #studentsGrid.student-list-view,
 .student-results-wrap.is-list-view.has-missing-details .students-pagination-wrap {
-    min-width: 1360px;
+    min-width: 1180px;
 }
 
 .student-results-wrap.is-list-view .students-table-toolbar {
