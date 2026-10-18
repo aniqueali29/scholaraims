@@ -6,6 +6,23 @@ require_once __DIR__ . '/MailSuppression.php';
 
 class MailProviderEventService
 {
+    public static function requestAuthorization(array $server, ?array $headers = null): string
+    {
+        foreach (['HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION'] as $key) {
+            $value = trim((string)($server[$key] ?? ''));
+            if ($value !== '') return $value;
+        }
+        if ($headers === null && function_exists('getallheaders')) {
+            $headers = getallheaders();
+        }
+        foreach (is_array($headers) ? $headers : [] as $name => $value) {
+            if (strcasecmp((string)$name, 'Authorization') === 0) {
+                return trim((string)$value);
+            }
+        }
+        return '';
+    }
+
     public static function authenticateBearer(string $authorization, string $configuredToken): bool
     {
         if (strlen($configuredToken) < 32

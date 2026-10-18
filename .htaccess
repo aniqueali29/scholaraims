@@ -1,4 +1,6 @@
 RewriteEngine On
+# Preserve bearer authentication for PHP when Apache/LiteSpeed uses CGI/FastCGI.
+RewriteRule ^api/email_provider_webhook\.php$ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
 RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
 RewriteRule ^(.*)$ https://%1/$1 [R=301,L]
 
