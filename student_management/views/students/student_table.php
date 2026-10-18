@@ -206,8 +206,10 @@
                                         </span>
                                     <?php endif; ?>
                                     <?php if ($concessionLabel !== ''): ?>
-                                        <span class="text-muted mx-1">&bull;</span>
-                                        <span class="student-concession-inline"><?php echo htmlspecialchars($concessionLabel, ENT_QUOTES, 'UTF-8'); ?></span>
+                                        <span class="student-concession-inline">
+                                            <i class="fas fa-award student-concession-icon" aria-hidden="true"></i>
+                                            <?php echo htmlspecialchars($concessionLabel, ENT_QUOTES, 'UTF-8'); ?>
+                                        </span>
                                     <?php endif; ?>
                                 </div>
                             </div>
