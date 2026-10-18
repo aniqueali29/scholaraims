@@ -110,7 +110,7 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
     <style nonce="<?php echo CSP_NONCE; ?>">
         @page {
             size: A4 portrait;
-            margin: 6mm;
+            margin: 5mm;
         }
 
         * {
@@ -546,67 +546,71 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
                 display: none !important;
             }
             .dossier-sheet.dossier-single-page .student-photo-box {
-                width: 62px;
-                height: 62px;
+                width: 52px;
+                height: 52px;
             }
             .dossier-sheet.dossier-single-page .inst-header {
-                padding-bottom: 6px;
-                margin-bottom: 6px;
+                padding-bottom: 3px;
+                margin-bottom: 3px;
             }
             .dossier-sheet.dossier-single-page .info-card,
             .dossier-sheet.dossier-single-page .record-card {
-                padding: 7px 9px;
+                padding: 4px 6px;
             }
             .dossier-sheet.dossier-single-page .record-grid {
-                gap: 4px 10px;
+                gap: 2px 8px;
             }
             .dossier-sheet.dossier-single-page .mb-3 {
-                margin-bottom: 6px !important;
+                margin-bottom: 4px !important;
             }
             .dossier-sheet.dossier-single-page .mb-2 {
-                margin-bottom: 4px !important;
+                margin-bottom: 2px !important;
             }
             .dossier-sheet.dossier-single-page .pb-3,
             .dossier-sheet.dossier-single-page .pt-3 {
-                padding-top: 5px !important;
-                padding-bottom: 5px !important;
+                padding-top: 3px !important;
+                padding-bottom: 3px !important;
             }
             .dossier-sheet.dossier-single-page .mt-4 {
-                margin-top: 8px !important;
+                margin-top: 5px !important;
             }
             .dossier-sheet.dossier-single-page .section-heading {
-                margin-bottom: 4px;
-                font-size: 0.8rem;
+                margin-bottom: 2px;
+                font-size: 0.68rem;
             }
             .dossier-sheet.dossier-single-page .record-item {
                 padding-bottom: 2px;
             }
             .dossier-sheet.dossier-single-page .record-label {
-                font-size: 0.68rem;
+                font-size: 0.58rem;
             }
             .dossier-sheet.dossier-single-page .record-value {
-                font-size: 0.8rem;
-                line-height: 1.3;
-            }
-            .dossier-sheet.dossier-single-page .record-item-remarks .record-value {
-                font-size: 0.72rem;
+                font-size: 0.68rem;
                 line-height: 1.15;
             }
+            .dossier-sheet.dossier-single-page .record-item-remarks .record-value {
+                font-size: 0.64rem;
+                line-height: 1.1;
+            }
             .dossier-sheet.dossier-single-page .record-card > .fw-bold {
-                font-size: 0.94rem !important;
+                font-size: 0.78rem !important;
             }
             .dossier-sheet.dossier-single-page .doc-pill,
             .dossier-sheet.dossier-single-page .table-custom td {
-                padding-top: 4px;
-                padding-bottom: 4px;
-                font-size: 0.76rem;
+                padding-top: 2px;
+                padding-bottom: 2px;
+                font-size: 0.66rem;
             }
             .dossier-sheet.dossier-single-page .signature-line {
-                margin-top: 22px;
-                font-size: 0.72rem;
+                margin-top: 14px;
+                font-size: 0.64rem;
             }
             .dossier-sheet.dossier-single-page .official-seal-box {
-                height: 42px;
+                height: 32px;
+            }
+            .dossier-sheet.dossier-single-page > .text-center.text-muted {
+                margin-top: 4px !important;
+                padding-top: 3px !important;
             }
         }
     </style>
