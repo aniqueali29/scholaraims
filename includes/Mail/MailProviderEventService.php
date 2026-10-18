@@ -78,22 +78,26 @@ class MailProviderEventService
         $webhookId = trim((string)($payload['id'] ?? ''));
         $eventType = strtolower(trim((string)($payload['event'] ?? '')));
         $recipient = strtolower(trim((string)($payload['email'] ?? '')));
+        $providerMessageId = self::providerMessageId((string)self::payloadValue($payload, 'message-id'));
         $messageId = self::applicationMessageId(
-            (string)($payload['X-Mailin-custom'] ?? ''),
-            (string)($payload['message-id'] ?? '')
+            (string)self::payloadValue($payload, 'X-Mailin-custom'),
+            $providerMessageId
         );
         $allowed = ['request', 'sent', 'delivered', 'hard_bounce', 'soft_bounce', 'blocked', 'spam', 'invalid_email', 'deferred', 'error', 'unsubscribed', 'opened', 'unique_opened', 'click'];
 
-        if ($webhookId === '' || strlen($webhookId) > 100 || !$messageId
+        if ($webhookId === '' || strlen($webhookId) > 100 || (!$messageId && $providerMessageId === '')
             || !in_array($eventType, $allowed, true)
             || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
             return ['success' => false, 'status' => 'invalid'];
         }
 
-        $owner = self::resolveOwner($conn, $messageId, $recipient);
+        $owner = $messageId
+            ? self::resolveOwner($conn, $messageId, $recipient)
+            : self::resolveProviderOwner($conn, $providerMessageId, $recipient);
         if (!$owner) {
             return ['success' => false, 'status' => 'unknown_message'];
         }
+        $messageId = (string)$owner['message_id'];
 
         $occurredAt = self::eventTime($payload);
         $reason = MailLogger::safeErrorMessage($payload['reason'] ?? $payload['description'] ?? null);
@@ -121,7 +125,7 @@ class MailProviderEventService
             $eventType,
             $occurredAt,
             $reason,
-            substr((string)$payload['message-id'], 0, 255)
+            $providerMessageId
         );
         if (in_array($eventType, ['hard_bounce', 'blocked', 'spam', 'invalid_email', 'unsubscribed'], true)) {
             MailSuppression::record(
@@ -160,7 +164,7 @@ class MailProviderEventService
             $eventType,
             $recipient,
             (string)($payload['ts_epoch'] ?? $payload['ts_event'] ?? $payload['ts'] ?? ''),
-            (string)($payload['message-id'] ?? ''),
+            self::providerMessageId(self::payloadValue($payload, 'message-id')),
             (string)($payload['link'] ?? ''),
         ]));
     }
@@ -174,6 +178,21 @@ class MailProviderEventService
         return preg_match('/<?([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})@/i', $providerMessageId, $matches)
             ? strtolower($matches[1])
             : null;
+    }
+
+    private static function payloadValue(array $payload, string $expectedKey): string
+    {
+        foreach ($payload as $key => $value) {
+            if (strcasecmp((string)$key, $expectedKey) === 0 && is_scalar($value)) {
+                return trim((string)$value);
+            }
+        }
+        return '';
+    }
+
+    private static function providerMessageId(string $value): string
+    {
+        return substr(trim(trim($value), '<>'), 0, 255);
     }
 
     private static function resolveOwner(mysqli $conn, string $messageId, string $recipient): ?array
@@ -190,7 +209,35 @@ class MailProviderEventService
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
         $owners = array_values(array_unique(array_map(static fn(array $row): int => (int)$row['institution_id'], $rows)));
-        return count($owners) === 1 ? ['institution_id' => $owners[0]] : null;
+        return count($owners) === 1 ? ['institution_id' => $owners[0], 'message_id' => $messageId] : null;
+    }
+
+    private static function resolveProviderOwner(mysqli $conn, string $providerMessageId, string $recipient): ?array
+    {
+        if ($providerMessageId === '') return null;
+        $wrappedProviderMessageId = '<' . $providerMessageId . '>';
+        $stmt = $conn->prepare(
+            "SELECT message_id, institution_id FROM email_queue
+             WHERE provider_message_id IN (?, ?) AND LOWER(recipient) = ?
+             UNION
+             SELECT message_id, institution_id FROM email_logs
+             WHERE provider_message_id IN (?, ?) AND LOWER(recipient) = ?
+             LIMIT 2"
+        );
+        if (!$stmt) return null;
+        $stmt->bind_param(
+            'ssssss',
+            $providerMessageId,
+            $wrappedProviderMessageId,
+            $recipient,
+            $providerMessageId,
+            $wrappedProviderMessageId,
+            $recipient
+        );
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
+        return count($rows) === 1 ? $rows[0] : null;
     }
 
     private static function eventTime(array $payload): string

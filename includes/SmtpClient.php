@@ -318,7 +318,8 @@ class SmtpClient {
             }
 
             $providerMessageId = null;
-            if (preg_match('/\b(?:message[-_ ]?id|id)\s*[=:]\s*<?([^>\s]+)>?/i', $dataResponse, $matches)) {
+            if (preg_match('/\bqueued\s+as\s+<?([^>\s]+)>?/i', $dataResponse, $matches)
+                || preg_match('/\b(?:message[-_ ]?id|id)\s*[=:]\s*<?([^>\s]+)>?/i', $dataResponse, $matches)) {
                 $providerMessageId = substr($matches[1], 0, 255);
             }
             return [
