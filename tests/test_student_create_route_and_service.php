@@ -675,7 +675,7 @@ try {
 
     // Verify the admission list starts from form vouchers instead of direct creation.
     $filtersContent = file_get_contents(__DIR__ . '/../student_management/views/students/filters.php');
-    assertTest(strpos($filtersContent, 'admission-form-vouchers') !== false, "filters.php links to admission form vouchers");
+    assertTest(strpos($filtersContent, 'admission-form-vouchers') === false, "Students header omits the duplicate Admission Intake button");
     assertTest(strpos($filtersContent, 'student_create.php') === false, "filters.php does not expose direct student creation");
     assertTest(strpos($filtersContent, 'id="addStudentCollapse"') === false, "filters.php has retired the inline addStudentCollapse accordion");
     assertTest(strpos($filtersContent, 'js-admission-queue-filter') !== false, "Admission page renders work queue filters and counts");
@@ -685,6 +685,7 @@ try {
     assertTest(strpos($studentCreateController, 'admissions/provisional?voucher_ref=') !== false, "Legacy voucher links redirect to provisional admission");
 
     $studentTableContent = file_get_contents(__DIR__ . '/../student_management/views/students/student_table.php');
+    assertTest(strpos($studentTableContent, 'admission-form-vouchers') !== false, "Empty-state guidance still links to admission form vouchers");
     assertTest(strpos($studentTableContent, 'admission-readiness') !== false, "Admission list renders the readiness checklist");
     assertTest(strpos($studentTableContent, 'admission-payment-progress') !== false, "Admission list renders required payment progress");
     assertTest(strpos($studentTableContent, 'Collect Payment') !== false, "Admission list links to Finance payment collection");

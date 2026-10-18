@@ -6,7 +6,6 @@ $layout = file_get_contents(__DIR__ . '/../student_management/views/students/stu
 $controller = file_get_contents(__DIR__ . '/../student_management/students.php');
 $modals = file_get_contents(__DIR__ . '/../student_management/views/students/modals.php');
 $sidebar = file_get_contents(__DIR__ . '/../student_management/views/layout/sidebar.php');
-$filters = file_get_contents(__DIR__ . '/../student_management/views/students/filters.php');
 $studentCreate = file_get_contents(__DIR__ . '/../student_management/student_create.php');
 $editModal = file_get_contents(__DIR__ . '/../student_management/views/students/modals/edit_student_modal.php');
 $printUniform = file_get_contents(__DIR__ . '/../student_management/print_uniform_form.php');
@@ -30,7 +29,6 @@ if (strpos($studentsJs, "e.target.closest('.js-btn-lifecycle')") === false
     || strpos($modals, '!empty($can_access_admission_form)') === false
     || strpos($sidebar, 'students.php?context=academic') === false
     || strpos($sidebar, 'students.php?context=admission') === false
-    || strpos($filters, '!empty($can_access_admission_form)') === false
     || strpos($studentCreate, 'Only Admissions users can add students') === false
     || strpos($controller, 'Direct student creation is disabled. Start from a paid Form Voucher') === false
     || strpos($controller, 'Only Admissions users can import students') === false
