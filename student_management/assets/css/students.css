@@ -666,36 +666,6 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     font-weight: 500;
 }
 
-.students-table-toolbar-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.students-table-tool {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-height: 34px;
-    padding: 0 12px;
-    border: 1px solid #dbe3ef;
-    border-radius: 9px;
-    background: #fff;
-    color: #344054;
-    font-size: 0.72rem;
-    font-weight: 650;
-}
-
-.students-table-tool:hover:not(:disabled) {
-    border-color: #b8c5d6;
-    background: #f8fafc;
-}
-
-.students-table-tool:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-}
-
 .student-results-wrap.is-list-view .students-list-header {
     padding: 10px 20px;
     background: #fbfcfe;
@@ -975,6 +945,12 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     display: inline-flex;
     align-items: center;
     gap: 9px;
+    min-height: 48px;
+    padding: 5px 14px;
+    border: 1px solid #dbe3ef;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
     color: #667085;
     font-size: 0.76rem;
     font-weight: 500;
@@ -985,7 +961,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     height: 36px;
     padding: 0 28px 0 12px;
     border: 1px solid #dbe3ef;
-    border-radius: 9px;
+    border-radius: 8px;
     background-color: #fff;
     color: #344054;
     font-size: 0.76rem;
