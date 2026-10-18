@@ -907,7 +907,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     color: #d92d20;
 }
 
-.student-shift-icon {
+.info-pill i.student-shift-icon {
     color: #ffb800;
     font-size: 0.76rem;
     filter: drop-shadow(0 0 1px rgba(255, 184, 0, 0.3));
