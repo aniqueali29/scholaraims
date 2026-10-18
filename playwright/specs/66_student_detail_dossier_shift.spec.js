@@ -51,6 +51,11 @@ test.describe('Student detail and dossier shift display', () => {
     await expect(printPage.locator('.dossier-sheet')).toBeVisible({ timeout: 10000 });
     await expect(printPage.locator('.identity-print-badge').filter({ hasText: /Shift:\s*Morning/i })).toBeVisible();
     await expect(printPage.locator('.record-card', { hasText: 'Admission & Program Record' })).toContainText(/SHIFT\s*Morning/i);
+    await expect(printPage.locator('.record-card', { hasText: 'Concession Approval Record' })).toBeVisible();
+    await printPage.emulateMedia({ media: 'print' });
+    const pdf = await printPage.pdf({ preferCSSPageSize: true, printBackground: true });
+    const pageCount = (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
+    expect(pageCount).toBe(1);
     printMonitor.assertNoErrors('Print dossier shift display');
   });
 });

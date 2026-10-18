@@ -41,6 +41,8 @@ function cleanup(mysqli $conn, int $institutionId, string $prefix): void {
     }
 
     $conn->query("DELETE FROM student_transfer_requests WHERE institution_id = {$institutionId} AND student_id IN ({$idList})");
+    $conn->query("DELETE fea FROM fee_exemption_assignees fea INNER JOIN fee_exemptions fe ON fe.id = fea.exemption_id WHERE fe.institution_id = {$institutionId} AND fe.student_id IN ({$idList})");
+    $conn->query("DELETE FROM fee_exemptions WHERE institution_id = {$institutionId} AND student_id IN ({$idList})");
     $conn->query("DELETE FROM student_admission_status_history WHERE institution_id = {$institutionId} AND student_id IN ({$idList})");
     $conn->query("DELETE FROM student_admission_roll_history WHERE institution_id = {$institutionId} AND student_id IN ({$idList})");
     $conn->query("DELETE FROM student_admissions WHERE institution_id = {$institutionId} AND student_id IN ({$idList})");
@@ -139,6 +141,33 @@ if (!$stmt->execute()) {
 $admissionId = (int)$stmt->insert_id;
 $stmt->close();
 
+$stmt = $conn->prepare("
+    INSERT INTO fee_exemptions (
+        institution_id, session_id, student_id, admission_id, status,
+        requested_concession_type, reason, authority_reference, external_reference,
+        requested_by_user_id, approved_by_user_id, approved_at
+    ) VALUES (?, ?, ?, ?, 'approved', 'Exempted',
+        'E2E approved concession with supporting evidence retained for the printable student dossier.',
+        ?, 'E2E-OFFICE-ORDER', ?, ?, NOW())
+");
+$authorityReference = 'E2E-FEX-' . substr(hash('sha256', $prefix), 0, 12);
+$stmt->bind_param('iiiisii', $institutionId, $sessionId, $studentId, $admissionId, $authorityReference, $userId, $userId);
+if (!$stmt->execute()) {
+    fail('Failed to insert approved concession: ' . $stmt->error);
+}
+$exemptionId = (int)$stmt->insert_id;
+$stmt->close();
+
+$stmt = $conn->prepare("
+    INSERT INTO fee_exemption_assignees (
+        institution_id, exemption_id, approver_user_id, assigned_by_user_id,
+        assignment_status, assigned_at, completed_at
+    ) VALUES (?, ?, ?, ?, 'completed', NOW(), NOW())
+");
+$stmt->bind_param('iiii', $institutionId, $exemptionId, $userId, $userId);
+$stmt->execute();
+$stmt->close();
+
 $transferService = new AdmissionTransferService($conn, $institutionId, 1);
 $result = $transferService->transferShift($admissionId, [
     'new_shift' => 'Evening',
@@ -153,6 +182,7 @@ if (empty($result['success'])) {
 echo json_encode([
     'studentId' => $studentId,
     'admissionId' => $admissionId,
+    'exemptionId' => $exemptionId,
     'roll' => $roll,
     'name' => $name,
     'invoiceId' => $result['invoice_id'] ?? null,
