@@ -922,8 +922,15 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     line-height: 1.25;
 }
 
-#studentsGrid.student-list-view .student-class-line > i {
-    color: #667085;
+.info-pill i.student-class-icon {
+    color: #2970ff;
+    font-size: 0.76rem;
+}
+
+.info-pill i.student-section-icon {
+    margin-left: 5px;
+    color: #7f56d9;
+    font-size: 0.72rem;
 }
 
 #studentsGrid.student-list-view .student-shift-line {

@@ -194,9 +194,9 @@
                                  </div>
                                  <?php endif; ?>
                                     <span class="student-class-line">
-                                        <i class="fas fa-book-open" aria-hidden="true"></i>
+                                        <i class="fas fa-book-open student-class-icon" aria-hidden="true"></i>
                                         <?php echo htmlspecialchars($displayClass); ?>
-                                        <span class="text-muted mx-1">&bull;</span>
+                                        <i class="fas fa-users student-section-icon" aria-hidden="true"></i>
                                         Sec <?php echo htmlspecialchars($displaySection); ?>
                                     </span>
                                     <?php if ($displayShift !== ''): ?>
