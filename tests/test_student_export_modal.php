@@ -19,6 +19,9 @@ $script = file_get_contents($root . '/student_management/assets/js/students.js')
 $preview = file_get_contents($root . '/includes/PreviewService.php');
 $controller = file_get_contents($root . '/student_management/preview.php');
 $auditRegistry = file_get_contents($root . '/includes/AuditActionRegistry.php');
+$previewLayout = file_get_contents($root . '/student_management/views/preview/preview_layout.php');
+$previewStyles = file_get_contents($root . '/student_management/assets/css/document_preview.css');
+$previewScript = file_get_contents($root . '/student_management/assets/js/document_preview.js');
 
 studentExportAssert(str_contains($filters, 'data-students-action="open-export-modal"'), 'Students header opens the detailed export modal');
 studentExportAssert(!str_contains($filters, 'Raw Records (PDF)'), 'Legacy raw-export dropdown is removed');
@@ -35,5 +38,9 @@ studentExportAssert(str_contains($preview, "['key' => 'technology_name'"), 'Stud
 studentExportAssert(str_contains($controller, "\$source === 'students_directory'"), 'Preview controller explicitly authorizes the student directory context');
 studentExportAssert(str_contains($controller, "'action_code' => 'STUDENT_DIRECTORY_EXPORTED'"), 'Student directory previews create an audit event');
 studentExportAssert(str_contains($auditRegistry, "'STUDENT_DIRECTORY_EXPORTED' => ["), 'Student directory export action is registered');
+studentExportAssert(str_contains($previewLayout, 'preview-columns-ultra-wide'), 'Preview marks exports with more than 18 columns as ultra wide');
+studentExportAssert(str_contains($previewStyles, '.preview-source-students_directory.preview-columns-ultra-wide'), 'All-column student previews receive a readable wide-screen layout');
+studentExportAssert(str_contains($previewStyles, '@page students-wide'), 'Wide student PDF exports print on A3 landscape');
+studentExportAssert(str_contains($previewScript, ".preview-source-students_directory.preview-columns-ultra-wide"), 'All-column student previews automatically fit the wide sheet to the screen');
 
 echo "Student export modal regression checks passed.\n";

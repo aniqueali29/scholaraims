@@ -560,6 +560,70 @@ body.doc-preview-body {
 .preview-source-invoices.preview-columns-wide .invoice-report-table .col-due_date { width: 74px; }
 .preview-source-invoices.preview-columns-wide .invoice-report-table .col-created_at { width: 86px; }
 
+/* Wide student exports need a scrollable sheet; equal-width portrait cells are unreadable. */
+.preview-source-students_directory.preview-columns-wide .doc-scale-wrapper {
+    max-width: 1720px;
+}
+
+.preview-source-students_directory.preview-columns-wide .report-table-card {
+    overflow-x: auto;
+}
+
+.preview-source-students_directory.preview-columns-wide .invoice-report-table {
+    min-width: 1680px;
+}
+
+.preview-source-students_directory.preview-columns-ultra-wide .invoice-report-table {
+    min-width: 2400px;
+}
+
+.preview-source-students_directory.preview-columns-wide .invoice-report-table th,
+.preview-source-students_directory.preview-columns-wide .invoice-report-table td {
+    font-size: 0.68rem;
+    hyphens: none;
+    line-height: 1.3;
+    overflow-wrap: break-word;
+    padding: 6px;
+    word-break: normal;
+}
+
+.preview-source-students_directory.preview-columns-wide .invoice-report-table th {
+    font-size: 0.64rem;
+}
+
+.preview-source-students_directory.preview-columns-wide .invoice-report-table thead {
+    display: table-header-group;
+}
+
+.preview-source-students_directory.preview-columns-wide .invoice-report-table tr {
+    break-inside: avoid;
+}
+
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-narrow { width: 36px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-roll_no,
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-old_roll_no { width: 86px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-name,
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-father_name { width: 150px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-cnic { width: 108px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-gender { width: 64px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-dob,
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-enrollment_date { width: 82px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-session_name { width: 84px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-technology_name { width: 150px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-class_name { width: 76px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-section { width: 58px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-shift { width: 72px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-admission_type_name,
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-concession_type,
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-previous_academic_record_status,
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-status,
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-admission_status { width: 96px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-phone,
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-parent_phone { width: 104px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-email { width: 150px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-address { width: 210px; }
+.preview-source-students_directory.preview-columns-wide .invoice-report-table .col-username { width: 100px; }
+
 /* Audit PDF is a readable operational report; CSV retains the full forensic schema. */
 .preview-source-audit_logs .doc-scale-wrapper {
     max-width: 1380px;
@@ -795,6 +859,34 @@ body.doc-preview-body {
     @page invoices-wide {
         margin: 8mm;
         size: A3 landscape;
+    }
+
+    @page students-wide {
+        margin: 6mm;
+        size: A3 landscape;
+    }
+
+    .preview-source-students_directory.preview-columns-wide .doc-paper-sheet {
+        page: students-wide;
+    }
+
+    .preview-source-students_directory.preview-columns-wide .invoice-report-table {
+        font-size: 0.52rem;
+        min-width: 0;
+        table-layout: auto;
+        width: 100%;
+    }
+
+    .preview-source-students_directory.preview-columns-wide .invoice-report-table th,
+    .preview-source-students_directory.preview-columns-wide .invoice-report-table td {
+        font-size: 0.52rem;
+        line-height: 1.2;
+        padding: 3px;
+        width: auto;
+    }
+
+    .preview-source-students_directory.preview-columns-wide .invoice-report-table .col-narrow {
+        width: 2%;
     }
 
     .preview-source-invoices.preview-columns-wide .doc-paper-sheet {

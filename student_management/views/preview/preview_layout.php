@@ -14,6 +14,7 @@ $previewCssVersion = getAssetVersion() . '_' . (file_exists($previewCssFile) ? f
 $previewSourceClass = preg_replace('/[^a-z0-9_-]/', '', strtolower((string)($previewData['source'] ?? '')));
 $previewColumnCount = count($doc_type === 'pdf' ? ($pdf_columns ?? $columns) : $columns);
 $previewColumnLayoutClass = $previewColumnCount > 12 ? ' preview-columns-wide' : '';
+$previewColumnLayoutClass .= $previewColumnCount > 18 ? ' preview-columns-ultra-wide' : '';
 ?>
 <!DOCTYPE html>
 <html lang="en">
