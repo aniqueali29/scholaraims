@@ -132,6 +132,15 @@
     display: block;
 }
 
+.ec-settings-alert.is-healthy {
+    border-color: rgba(5, 150, 105, 0.22);
+    background: var(--ec-success-subtle);
+}
+
+.ec-settings-alert.is-healthy .ec-settings-alert-icon {
+    color: var(--ec-success);
+}
+
 .ec-settings-alert span {
     margin-top: 0.15rem;
     color: var(--ec-text-secondary);

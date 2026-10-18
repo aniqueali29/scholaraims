@@ -6,6 +6,8 @@ require_once __DIR__ . '/MailSuppression.php';
 
 class MailProviderEventService
 {
+    private const HEALTH_KEY = 'BREVO_WEBHOOK_HEALTH';
+
     public static function requestAuthorization(array $server, ?array $headers = null): string
     {
         foreach (['HTTP_AUTHORIZATION', 'REDIRECT_HTTP_AUTHORIZATION'] as $key) {
@@ -36,6 +38,39 @@ class MailProviderEventService
             return false;
         }
         return hash_equals($configuredToken, trim($matches[1]));
+    }
+
+    public static function recordHealth(mysqli $conn, string $status): void
+    {
+        $allowed = ['authenticated', 'invalid_payload', 'invalid', 'unknown_message', 'storage_error', 'duplicate', 'recorded'];
+        if (!in_array($status, $allowed, true)) return;
+        $value = json_encode([
+            'status' => $status,
+            'received_at_utc' => gmdate('Y-m-d\TH:i:s\Z'),
+        ], JSON_UNESCAPED_SLASHES);
+        if (!is_string($value)) return;
+        $key = self::HEALTH_KEY;
+        $stmt = $conn->prepare(
+            'INSERT INTO app_settings (setting_key, setting_value) VALUES (?, ?)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)'
+        );
+        if (!$stmt) return;
+        $stmt->bind_param('ss', $key, $value);
+        $stmt->execute();
+        $stmt->close();
+    }
+
+    public static function health(mysqli $conn): array
+    {
+        $key = self::HEALTH_KEY;
+        $stmt = $conn->prepare('SELECT setting_value FROM app_settings WHERE setting_key = ? LIMIT 1');
+        if (!$stmt) return [];
+        $stmt->bind_param('s', $key);
+        $stmt->execute();
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        $health = json_decode((string)($row['setting_value'] ?? ''), true);
+        return is_array($health) ? $health : [];
     }
 
     public static function ingestBrevo(mysqli $conn, array $payload, string $rawPayload): array
