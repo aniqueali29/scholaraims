@@ -47,15 +47,19 @@
         btnZoomReset.addEventListener('click', () => updateZoom(1.0));
     }
 
+    function fitDocumentToWidth() {
+        if (!scaleWrapper) return;
+        const containerWidth = scaleWrapper.parentElement?.clientWidth || window.innerWidth;
+        const sheetWidth = scaleWrapper.scrollWidth || 1100;
+        const fitScale = (containerWidth - 60) / sheetWidth;
+        updateZoom(Math.min(1.2, Math.max(0.6, fitScale)));
+    }
+
     const btnFitWidth = document.getElementById('btnFitWidth');
-    if (btnFitWidth) {
-        btnFitWidth.addEventListener('click', () => {
-            if (!scaleWrapper) return;
-            const containerWidth = scaleWrapper.parentElement?.clientWidth || window.innerWidth;
-            const sheetWidth = scaleWrapper.scrollWidth || 1100;
-            const fitScale = (containerWidth - 60) / sheetWidth;
-            updateZoom(Math.min(1.2, Math.max(0.6, fitScale)));
-        });
+    if (btnFitWidth) btnFitWidth.addEventListener('click', fitDocumentToWidth);
+
+    if (document.body.matches('.preview-source-students_directory.preview-columns-ultra-wide')) {
+        requestAnimationFrame(fitDocumentToWidth);
     }
 
     // Print Action
