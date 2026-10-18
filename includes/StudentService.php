@@ -3855,6 +3855,7 @@ class StudentService {
             ) THEN 0 ELSE 1 END";
             $query = "SELECT students.*,
                              sa_scope.id AS admission_id,
+                             sa_scope.academic_session_id AS admission_session_id,
                              {$historicalAdmissionSql} AS historical_admission,
                              {$transferredMatchSql},
                              sa_scope.status AS admission_status,
@@ -3875,6 +3876,7 @@ class StudentService {
         } elseif ($hasLifecycle) {
             $query = "SELECT students.*,
                              sa.id AS admission_id,
+                             sa.academic_session_id AS admission_session_id,
                              0 AS historical_admission,
                              {$transferredMatchSql},
                              sa.status AS admission_status,
