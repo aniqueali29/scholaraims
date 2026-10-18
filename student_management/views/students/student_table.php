@@ -27,11 +27,32 @@
         <?php endif; ?>
     </div>
 <?php else: ?>
+    <?php
+        $students_from = $students_total > 0 ? $students_offset + 1 : 0;
+        $students_to = min($students_offset + count($students), $students_total);
+        $pagination_start = max(1, $students_page - 2);
+        $pagination_end = min($students_total_pages, $students_page + 2);
+        $sessionLabels = [];
+        foreach ($sessions ?? [] as $sessionOption) {
+            $sessionLabels[(int)($sessionOption['id'] ?? 0)] = (string)($sessionOption['session_name'] ?? $sessionOption['name'] ?? '');
+        }
+    ?>
     <div class="student-results-wrap" id="studentResultsWrap">
+        <div class="students-table-toolbar">
+            <strong>Students <span>(<?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?>)</span></strong>
+            <span class="students-table-toolbar-note"><i class="fas fa-table-columns me-1"></i>Student directory</span>
+        </div>
         <div class="students-list-header" id="studentsListHeader" aria-hidden="true">
+            <label class="list-head-check" for="selectAllTable" title="Select all students on this page">
+                <input class="form-check-input" type="checkbox" id="selectAllTable">
+                <span class="visually-hidden">Select all students on this page</span>
+            </label>
             <span class="list-head-student">Student</span>
-            <span>Roll No. / Status</span>
+            <span>Roll No.</span>
+            <span>Status</span>
             <span>Account / Class</span>
+            <span>Session</span>
+            <span>Contact</span>
             <span class="text-end">Actions</span>
         </div>
     <div class="row g-3" id="studentsGrid" data-layout="card">
@@ -68,6 +89,23 @@
                 $reservationExpired = $reservationUntil !== '' && strtotime($reservationUntil) <= time();
                 $isHistoricalAdmission = !empty($student['historical_admission']);
                 $isTransferredRollMatch = ($student['roll_search_match_type'] ?? '') === 'transferred_roll';
+                $studentDob = trim((string)($student['dob'] ?? ''));
+                $studentAge = null;
+                if ($studentDob !== '' && $studentDob !== '0000-00-00') {
+                    try {
+                        $birthDate = new DateTimeImmutable($studentDob);
+                        $today = new DateTimeImmutable('today');
+                        if ($birthDate <= $today) $studentAge = $birthDate->diff($today)->y;
+                    } catch (Throwable) {
+                        $studentAge = null;
+                    }
+                }
+                $studentGender = ucfirst(strtolower(trim((string)($student['gender'] ?? ''))));
+                $studentCnic = trim((string)($student['cnic'] ?? ''));
+                $studentPhone = trim((string)($student['phone'] ?? ''));
+                $studentEmail = trim((string)($student['email'] ?? ''));
+                $studentSessionId = (int)($student['admission_session_id'] ?? $student['session_id'] ?? 0);
+                $studentSessionLabel = $sessionLabels[$studentSessionId] ?? '-';
             ?>
             <div class="col-md-6 col-lg-4 student-item" data-name="<?php echo strtolower($student['name']); ?>" data-roll="<?php echo strtolower($displayRoll); ?>">
                 <div class="student-card">
@@ -87,15 +125,21 @@
                         </div>
                         <div class="flex-grow-1 overflow-hidden student-details">
 
-                            <h6 class="student-name text-truncate" title="<?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>">
-                                <?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>
-                            </h6>
+                            <div class="student-name" title="<?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?>">
+                                <h6 class="mb-0 text-truncate"><?php echo htmlspecialchars(ucwords(strtolower($student['name'])), ENT_QUOTES, 'UTF-8'); ?></h6>
+                                <span class="student-demographics">
+                                    <?php echo htmlspecialchars($studentGender !== '' ? $studentGender : 'Student', ENT_QUOTES, 'UTF-8'); ?>
+                                    <?php if ($studentAge !== null): ?>&nbsp;&bull;&nbsp;<?php echo (int)$studentAge; ?> years<?php endif; ?>
+                                </span>
+                            </div>
 
                             <!-- Badges Row -->
                             <div class="d-flex align-items-center gap-2 mb-3 student-badges">
-                                <span class="badge-pro badge-pro-blue">
-                                    <?php echo htmlspecialchars($displayRoll); ?>
-                                </span>
+                                <div class="student-roll-cell">
+                                    <span class="badge-pro badge-pro-blue"><?php echo htmlspecialchars($displayRoll); ?></span>
+                                    <?php if ($studentCnic !== ''): ?><span class="student-cell-subtext">CNIC: <?php echo htmlspecialchars($studentCnic, ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
+                                </div>
+                                <div class="student-status-cell">
                                  <?php if ($isTransferredRollMatch): ?>
                                      <span class="badge-pro" style="background:#fff7ed;color:#c2410c;border:1px solid #fdba74;" title="This search matched a roll previously held before a technology transfer.">
                                          <i class="fas fa-exchange-alt me-1"></i>TRANSFERRED ROLL: <?php echo htmlspecialchars((string)$student['transferred_roll_match'], ENT_QUOTES, 'UTF-8'); ?>
@@ -128,6 +172,7 @@
                                  <?php if (($student['previous_academic_record_status'] ?? '') === 'pending'): ?>
                                      <span class="badge-pro badge-pro-academic-pending" title="Previous Academic Record Pending"><i class="fas fa-clock me-1"></i>Acad. Pending</span>
                                  <?php endif; ?>
+                                </div>
                             </div>
 
                             <!-- Unified Info Pill -->
@@ -150,6 +195,18 @@
                                         <span class="student-concession-inline"><?php echo htmlspecialchars($concessionLabel, ENT_QUOTES, 'UTF-8'); ?></span>
                                     <?php endif; ?>
                                 </div>
+                            </div>
+
+                            <div class="student-session-cell">
+                                <strong><?php echo htmlspecialchars($studentSessionLabel, ENT_QUOTES, 'UTF-8'); ?></strong>
+                                <span class="student-cell-subtext <?php echo $studentSessionId === (int)($active_session_id ?? 0) ? 'is-active' : ''; ?>">
+                                    <i class="fas fa-circle"></i><?php echo $studentSessionId === (int)($active_session_id ?? 0) ? 'Active' : 'Historical'; ?>
+                                </span>
+                            </div>
+
+                            <div class="student-contact-cell">
+                                <span title="<?php echo htmlspecialchars($studentPhone, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-phone"></i><?php echo htmlspecialchars($studentPhone !== '' ? $studentPhone : '-', ENT_QUOTES, 'UTF-8'); ?></span>
+                                <span title="<?php echo htmlspecialchars($studentEmail, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-envelope"></i><?php echo htmlspecialchars($studentEmail !== '' ? $studentEmail : '-', ENT_QUOTES, 'UTF-8'); ?></span>
                             </div>
 
                             <?php if (($student['status'] ?? '') === 'pending_payment'): ?>
@@ -360,37 +417,30 @@
                 </div>
             </div>
         <?php endforeach; ?>
-    </div>
+        </div>
+
+        <div class="students-pagination-wrap d-flex flex-column flex-md-row align-items-center justify-content-between gap-3">
+            <div class="text-muted small">
+                Showing <?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?> students
+            </div>
+            <?php if ($students_total_pages > 1): ?>
+                <nav class="students-pagination-nav" aria-label="Students pagination">
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item <?php echo $students_page <= 1 ? 'disabled' : ''; ?>">
+                            <button type="button" class="page-link js-student-page" data-page="<?php echo max(1, $students_page - 1); ?>" aria-label="Previous page"><i class="fas fa-chevron-left"></i></button>
+                        </li>
+                        <?php for ($p = $pagination_start; $p <= $pagination_end; $p++): ?>
+                            <li class="page-item <?php echo $p === $students_page ? 'active' : ''; ?>">
+                                <button type="button" class="page-link js-student-page" data-page="<?php echo (int)$p; ?>"><?php echo (int)$p; ?></button>
+                            </li>
+                        <?php endfor; ?>
+                        <li class="page-item <?php echo $students_page >= $students_total_pages ? 'disabled' : ''; ?>">
+                            <button type="button" class="page-link js-student-page" data-page="<?php echo min($students_total_pages, $students_page + 1); ?>" aria-label="Next page"><i class="fas fa-chevron-right"></i></button>
+                        </li>
+                    </ul>
+                </nav>
+            <?php endif; ?>
+        </div>
     </div>
 <?php endif; ?>
-
-<?php
-    $students_from = $students_total > 0 ? $students_offset + 1 : 0;
-    $students_to = min($students_offset + count($students), $students_total);
-    $pagination_start = max(1, $students_page - 2);
-    $pagination_end = min($students_total_pages, $students_page + 2);
-?>
-
-<div class="students-pagination-wrap d-flex flex-column flex-md-row align-items-center justify-content-between gap-3 mt-4">
-    <div class="text-muted small">
-        Showing <?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?> students
-    </div>
-    <?php if ($students_total_pages > 1): ?>
-        <nav class="students-pagination-nav" aria-label="Students pagination">
-            <ul class="pagination pagination-sm mb-0">
-                <li class="page-item <?php echo $students_page <= 1 ? 'disabled' : ''; ?>">
-                    <button type="button" class="page-link js-student-page" data-page="<?php echo max(1, $students_page - 1); ?>">Prev</button>
-                </li>
-                <?php for ($p = $pagination_start; $p <= $pagination_end; $p++): ?>
-                    <li class="page-item <?php echo $p === $students_page ? 'active' : ''; ?>">
-                        <button type="button" class="page-link js-student-page" data-page="<?php echo (int)$p; ?>"><?php echo (int)$p; ?></button>
-                    </li>
-                <?php endfor; ?>
-                <li class="page-item <?php echo $students_page >= $students_total_pages ? 'disabled' : ''; ?>">
-                    <button type="button" class="page-link js-student-page" data-page="<?php echo min($students_total_pages, $students_page + 1); ?>">Next</button>
-                </li>
-            </ul>
-        </nav>
-    <?php endif; ?>
-</div>
 </div>

@@ -1723,7 +1723,7 @@
         const isAll = allCount > 0 && checkedCount === allCount;
         const isIndeterminate = checkedCount > 0 && checkedCount < allCount;
         
-        [document.getElementById('selectAll'), document.getElementById('selectAllMobile')].forEach(el => {
+        [document.getElementById('selectAll'), document.getElementById('selectAllMobile'), document.getElementById('selectAllTable')].forEach(el => {
             if (el) {
                 el.checked = isAll;
                 el.indeterminate = isIndeterminate;
@@ -3315,7 +3315,7 @@
     });
 
         document.addEventListener('change', function(e) {
-            if (e.target && (e.target.id === 'selectAll' || e.target.id === 'selectAllMobile')) {
+            if (e.target && (e.target.id === 'selectAll' || e.target.id === 'selectAllMobile' || e.target.id === 'selectAllTable')) {
                 toggleAll(e.target.checked);
                 return;
             }
