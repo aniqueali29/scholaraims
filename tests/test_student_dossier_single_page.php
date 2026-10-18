@@ -10,8 +10,8 @@ $checks = [
     strpos($layout, 'display: none !important;') !== false,
     strpos($layout, 'zoom: var(--dossier-print-scale, 1)') === false,
     strpos($layout, 'margin: 5mm;') !== false,
-    strpos($layout, 'font-size: 0.68rem;') !== false,
-    strpos($layout, 'height: 32px;') !== false,
+    strpos($layout, 'font-size: 0.73rem;') !== false,
+    strpos($layout, 'height: 36px;') !== false,
     strpos($layout, 'fee-overview-table') !== false,
     substr_count($layout, '<col style="width: 30%;">') === 2,
 ];

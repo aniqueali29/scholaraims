@@ -25,6 +25,7 @@ $checks = [
     str_contains($table, 'fa-book-open student-class-icon'),
     str_contains($table, 'fa-users student-section-icon'),
     str_contains($table, 'fa-award student-concession-icon'),
+    str_contains($table, "'Exempted'      => 'EX - Exempted'"),
     str_contains($table, "'fa-moon' : 'fa-sun'"),
     str_contains($table, 'class="student-demographics"'),
     str_contains($table, 'class="student-session-cell"'),

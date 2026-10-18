@@ -546,71 +546,71 @@ $printStatusLabel = $printStatusMap[$rawPrintStatus] ?? ucwords(str_replace('_',
                 display: none !important;
             }
             .dossier-sheet.dossier-single-page .student-photo-box {
-                width: 52px;
-                height: 52px;
+                width: 58px;
+                height: 58px;
             }
             .dossier-sheet.dossier-single-page .inst-header {
-                padding-bottom: 3px;
-                margin-bottom: 3px;
+                padding-bottom: 5px;
+                margin-bottom: 5px;
             }
             .dossier-sheet.dossier-single-page .info-card,
             .dossier-sheet.dossier-single-page .record-card {
-                padding: 4px 6px;
+                padding: 5px 8px;
             }
             .dossier-sheet.dossier-single-page .record-grid {
-                gap: 2px 8px;
+                gap: 3px 9px;
             }
             .dossier-sheet.dossier-single-page .mb-3 {
-                margin-bottom: 4px !important;
+                margin-bottom: 5px !important;
             }
             .dossier-sheet.dossier-single-page .mb-2 {
-                margin-bottom: 2px !important;
+                margin-bottom: 3px !important;
             }
             .dossier-sheet.dossier-single-page .pb-3,
             .dossier-sheet.dossier-single-page .pt-3 {
-                padding-top: 3px !important;
-                padding-bottom: 3px !important;
+                padding-top: 4px !important;
+                padding-bottom: 4px !important;
             }
             .dossier-sheet.dossier-single-page .mt-4 {
-                margin-top: 5px !important;
+                margin-top: 6px !important;
             }
             .dossier-sheet.dossier-single-page .section-heading {
-                margin-bottom: 2px;
-                font-size: 0.68rem;
+                margin-bottom: 3px;
+                font-size: 0.74rem;
             }
             .dossier-sheet.dossier-single-page .record-item {
-                padding-bottom: 2px;
+                padding-bottom: 3px;
             }
             .dossier-sheet.dossier-single-page .record-label {
-                font-size: 0.58rem;
+                font-size: 0.62rem;
             }
             .dossier-sheet.dossier-single-page .record-value {
-                font-size: 0.68rem;
-                line-height: 1.15;
+                font-size: 0.73rem;
+                line-height: 1.18;
             }
             .dossier-sheet.dossier-single-page .record-item-remarks .record-value {
-                font-size: 0.64rem;
-                line-height: 1.1;
+                font-size: 0.68rem;
+                line-height: 1.12;
             }
             .dossier-sheet.dossier-single-page .record-card > .fw-bold {
-                font-size: 0.78rem !important;
+                font-size: 0.84rem !important;
             }
             .dossier-sheet.dossier-single-page .doc-pill,
             .dossier-sheet.dossier-single-page .table-custom td {
-                padding-top: 2px;
-                padding-bottom: 2px;
-                font-size: 0.66rem;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                font-size: 0.7rem;
             }
             .dossier-sheet.dossier-single-page .signature-line {
-                margin-top: 14px;
-                font-size: 0.64rem;
+                margin-top: 18px;
+                font-size: 0.68rem;
             }
             .dossier-sheet.dossier-single-page .official-seal-box {
-                height: 32px;
+                height: 36px;
             }
             .dossier-sheet.dossier-single-page > .text-center.text-muted {
-                margin-top: 4px !important;
-                padding-top: 3px !important;
+                margin-top: 5px !important;
+                padding-top: 4px !important;
             }
         }
     </style>
