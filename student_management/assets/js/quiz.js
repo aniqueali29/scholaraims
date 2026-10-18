@@ -211,11 +211,30 @@
         window._examTimerInterval = setInterval(updateTimer, 1000);
         updateTimer();
 
-        // Anti-Cheat Tab-Switch & Blur Detection
-        let isTabSwitching = false;
+        // Treat blur, visibility, and fullscreen signals as one focus-loss episode.
+        let violationEpisodeActive = false;
+        let violationRecoveryTimer = null;
+
+        function scheduleViolationRecovery() {
+            if (violationRecoveryTimer) clearTimeout(violationRecoveryTimer);
+            if (!violationEpisodeActive
+                || document.visibilityState !== 'visible'
+                || !document.hasFocus()
+                || (fullscreenEntered && !document.fullscreenElement)) return;
+
+            violationRecoveryTimer = setTimeout(() => {
+                if (document.visibilityState === 'visible'
+                    && document.hasFocus()
+                    && (!fullscreenEntered || document.fullscreenElement)) {
+                    violationEpisodeActive = false;
+                }
+            }, 1500);
+        }
+
         function handleViolation() {
-            if (isTabSwitching) return;
-            isTabSwitching = true;
+            if (!fullscreenEntered || examFinished || violationEpisodeActive) return;
+            violationEpisodeActive = true;
+            if (violationRecoveryTimer) clearTimeout(violationRecoveryTimer);
 
             const fd = new FormData();
             fd.append('action', 'record_violation');
@@ -237,10 +256,7 @@
                         window.showToast(`Warning: Tab switch recorded (${data.violations_count}/${data.violation_limit})`, 'warning');
                     }
                 })
-                .catch(error => notify(error.message || 'The violation could not be recorded.', 'error'))
-                .finally(() => {
-                    setTimeout(() => { isTabSwitching = false; }, 2000);
-                });
+                .catch(error => notify(error.message || 'The violation could not be recorded.', 'error'));
         }
 
         document.addEventListener('fullscreenchange', function () {
@@ -253,6 +269,8 @@
             if (fullscreenEntered && !isFullscreen && !examFinished) {
                 setFullscreenGate(true);
                 handleViolation();
+            } else if (isFullscreen) {
+                scheduleViolationRecovery();
             }
         });
 
@@ -260,11 +278,17 @@
             $(document).on('visibilitychange.examRoom', function () {
                 if (document.visibilityState === 'hidden') {
                     handleViolation();
+                } else {
+                    scheduleViolationRecovery();
                 }
             });
 
             $(window).on('blur.examRoom', function () {
                 handleViolation();
+            });
+
+            $(window).on('focus.examRoom', function () {
+                scheduleViolationRecovery();
             });
         }
 
