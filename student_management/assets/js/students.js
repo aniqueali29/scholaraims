@@ -3218,8 +3218,20 @@
 
         const admissionQueueBtn = e.target.closest('.js-admission-queue-filter');
         if (admissionQueueBtn) {
+            const selectedQueue = admissionQueueBtn.dataset.admissionQueue || '';
+            document.querySelectorAll('.admission-queue-filters .js-admission-queue-filter[data-admission-queue]').forEach((button) => {
+                const isActive = selectedQueue !== '' && button.dataset.admissionQueue === selectedQueue;
+                button.classList.toggle('btn-primary', isActive);
+                button.classList.toggle('btn-outline-secondary', !isActive && button.dataset.admissionQueue !== '');
+                button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+                const badge = button.querySelector('.badge');
+                badge?.classList.toggle('bg-white', isActive);
+                badge?.classList.toggle('text-primary', isActive);
+                badge?.classList.toggle('bg-secondary-subtle', !isActive);
+                badge?.classList.toggle('text-secondary', !isActive);
+            });
             const queueInput = document.getElementById('admissionQueueFilter');
-            if (queueInput) queueInput.value = admissionQueueBtn.dataset.admissionQueue || '';
+            if (queueInput) queueInput.value = selectedQueue;
             window.filterStudents(1);
             return;
         }

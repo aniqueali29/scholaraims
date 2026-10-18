@@ -907,6 +907,12 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     color: #d92d20;
 }
 
+.missing-detail-pill.is-complete {
+    border-color: #abefc6;
+    background: #ecfdf3;
+    color: #067647;
+}
+
 .info-pill i.student-shift-icon {
     color: #ffb800;
     font-size: 0.76rem;

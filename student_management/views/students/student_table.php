@@ -216,6 +216,7 @@
 
                             <?php if ($showMissingDetailsColumn): ?>
                             <div class="student-missing-details-cell" aria-label="Missing admission details">
+                                <span class="missing-detail-pill is-complete"><i class="fas fa-check-circle"></i>Payment</span>
                                 <?php $personalMissing = empty($admissionReadiness['personal_complete']) || empty($admissionReadiness['placement_complete']); ?>
                                 <?php if ($personalMissing): ?>
                                     <span class="missing-detail-pill is-critical"><i class="fas fa-exclamation-circle"></i>Personal Info</span>
