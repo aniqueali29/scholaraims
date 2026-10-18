@@ -41,6 +41,7 @@ $checks = [
     str_contains($styles, '.students-page-size {'),
     str_contains($styles, '#studentsGrid.student-list-view .student-missing-details-cell'),
     str_contains($styles, '.student-results-wrap.is-list-view.has-missing-details .students-list-header'),
+    str_contains($styles, 'minmax(0, 1.45fr)'),
     str_contains($styles, '.missing-detail-pill.is-critical'),
     str_contains($styles, '.missing-detail-pill.is-complete'),
     str_contains($styles, '.info-pill i.student-shift-icon'),
