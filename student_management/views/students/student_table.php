@@ -81,6 +81,7 @@
                     'Half'          => 'HF - Half Freeship',
                     'Quarter'       => 'QF - Quarter Freeship',
                     'Full'          => 'FF - Full Freeship',
+                    'Exempted'      => 'EX - Exempted',
                     'Re-Adm'        => 'Re-Adm',
                     'Custom/Legacy' => 'Custom',
                 ];
