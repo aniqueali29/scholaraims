@@ -48,29 +48,6 @@
     <div class="student-results-wrap" id="studentResultsWrap">
         <div class="students-table-toolbar">
             <strong>Students <span>(<?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?>)</span></strong>
-            <div class="students-table-toolbar-actions">
-                <div class="dropdown">
-                    <button type="button" class="students-table-tool dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
-                        <i class="fas fa-download"></i>Export
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                        <li><button type="button" class="dropdown-item" data-students-action="export" data-format="pdf"><i class="fas fa-file-pdf me-2 text-danger"></i>PDF</button></li>
-                        <li><button type="button" class="dropdown-item" data-students-action="export" data-format="csv"><i class="fas fa-file-csv me-2 text-success"></i>CSV</button></li>
-                    </ul>
-                </div>
-                <?php if (!empty($can_change_student_status) || !empty($can_manage_student_performance) || !empty($can_delete_students)): ?>
-                <div class="dropdown">
-                    <button type="button" class="students-table-tool dropdown-toggle" id="studentTableBulkActions" data-bs-toggle="dropdown" aria-expanded="false" disabled>
-                        <i class="fas fa-clipboard-check"></i>Bulk Actions
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
-                        <?php if (!empty($can_change_student_status)): ?><li><button type="button" class="dropdown-item" data-student-table-bulk="status"><i class="fas fa-user-shield me-2 text-warning"></i>Change status</button></li><?php endif; ?>
-                        <?php if (!empty($can_manage_student_performance)): ?><li><button type="button" class="dropdown-item" data-student-table-bulk="performance"><i class="fas fa-chart-line me-2 text-primary"></i>Marks entry</button></li><?php endif; ?>
-                        <?php if (!empty($can_delete_students)): ?><li><button type="button" class="dropdown-item text-danger" data-student-table-bulk="delete"><i class="fas fa-trash-alt me-2"></i>Delete selected</button></li><?php endif; ?>
-                    </ul>
-                </div>
-                <?php endif; ?>
-            </div>
         </div>
         <div class="students-list-header" id="studentsListHeader" aria-hidden="true">
             <label class="list-head-check" for="selectAllTable" title="Select all students on this page">
