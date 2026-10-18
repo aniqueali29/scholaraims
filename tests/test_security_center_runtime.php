@@ -14,16 +14,25 @@ function security_runtime_assert(bool $condition, string $message): void {
 }
 
 $suffix = strtolower(bin2hex(random_bytes(5)));
-$institutionId = (int)($conn->query('SELECT id FROM institutions ORDER BY id LIMIT 1')->fetch_assoc()['id'] ?? 0);
-security_runtime_assert($institutionId > 0, 'A tenant is available for Security Center runtime checks.');
+$institutionId = 0;
 $otherInstitutionId = 0;
 $userId = 0;
 $superAdminIds = [];
+$superAdminEmails = [];
 $sessionIds = [];
 $testIp = '198.51.100.77';
 $email = "dev_test_security_{$suffix}@example.invalid";
 
 try {
+    $primaryCode = strtoupper('PS' . substr($suffix, 0, 8));
+    $primaryEmail = "dev_test_security_primary_{$suffix}@example.invalid";
+    $primary = $conn->prepare("INSERT INTO institutions (institution_name, institution_code, email, approval_status)
+        VALUES ('DEV_TEST Security Primary', ?, ?, 'approved')");
+    $primary->bind_param('ss', $primaryCode, $primaryEmail);
+    security_runtime_assert($primary->execute(), 'A dedicated tenant was created for Security Center runtime checks.');
+    $institutionId = (int)$primary->insert_id;
+    $primary->close();
+
     $alertsBeforeUnknown = (int)($conn->query('SELECT COUNT(*) AS total FROM security_alerts')->fetch_assoc()['total'] ?? 0);
     (new SecurityAlertService($conn))->observeAuthenticationEvent([
         'institution_id' => 0,
@@ -69,6 +78,7 @@ try {
     ];
     $security = new SecurityHelper($conn);
     $sessions = new AuthSessionService($conn);
+    $activeSessionsBefore = $sessions->countActiveSessions($institutionId);
     $first = $sessions->establish($payload, $security);
     security_runtime_assert(!empty($first['success']), 'First active login session was established.');
     $sessionIds[] = (int)$first['session_id'];
@@ -81,7 +91,16 @@ try {
 
     $tenantRows = $sessions->listSessions($institutionId);
     $otherRows = $sessions->listSessions($otherInstitutionId);
-    security_runtime_assert(count($tenantRows) === 2 && $sessions->countActiveSessions($institutionId) === 2 && $otherRows === [], 'Session listing and totals are strictly tenant scoped.');
+    $fixtureRows = array_values(array_filter(
+        $tenantRows,
+        static fn(array $row): bool => (int)($row['owner_user_id'] ?? 0) === $userId
+    ));
+    security_runtime_assert(
+        count($fixtureRows) === 2
+            && $sessions->countActiveSessions($institutionId) === $activeSessionsBefore + 2
+            && $otherRows === [],
+        'Session listing and totals are strictly tenant scoped.'
+    );
     security_runtime_assert(($sessions->revokeSession($otherInstitutionId, $sessionIds[0], $userId)['success'] ?? true) === false, 'Cross-tenant revocation fails closed.');
     security_runtime_assert(($sessions->revokeSession($institutionId, $sessionIds[1], $userId)['success'] ?? true) === false, 'The current session cannot be remotely revoked by itself.');
     security_runtime_assert(!empty($sessions->revokeSession($institutionId, $sessionIds[0], $userId)['success']), 'A non-current session is revoked.');
@@ -214,11 +233,12 @@ try {
         $insertAdmin->bind_param('isss', $institutionId, $adminEmail, $adminUsername, $adminPassword);
         security_runtime_assert($insertAdmin->execute(), 'Verified Super Admin recipient fixture was created.');
         $superAdminIds[] = (int)$insertAdmin->insert_id;
+        $superAdminEmails[] = $adminEmail;
         $insertAdmin->close();
     }
 
     $alertService = new SecurityAlertService($conn);
-    $dispatch = $alertService->dispatchPending(20);
+    $dispatch = $alertService->dispatchPending(20, $institutionId);
     security_runtime_assert((int)$dispatch['processed'] >= 1, 'Pending security alerts are handed to the centralized email policy.');
     $deliveryStmt = $conn->prepare('SELECT recipient_hash, delivery_state FROM security_alert_deliveries WHERE institution_id = ? AND security_alert_id = ?');
     $repeatedAlertId = (int)$alerts[0]['id'];
@@ -226,8 +246,19 @@ try {
     $deliveryStmt->execute();
     $deliveryRows = $deliveryStmt->get_result()->fetch_all(MYSQLI_ASSOC);
     $deliveryStmt->close();
-    security_runtime_assert(count($deliveryRows) === 2, 'Each verified tenant Super Admin receives an independent delivery lifecycle row.');
-    security_runtime_assert(count(array_filter($deliveryRows, static fn(array $row): bool => strlen((string)$row['recipient_hash']) === 64 && !str_contains((string)$row['recipient_hash'], '@'))) === 2, 'Recipient identity is stored only as a non-reversible hash in security delivery state.');
+    $deliveryHashes = array_column($deliveryRows, 'recipient_hash');
+    $expectedHashes = array_map(
+        static fn(string $recipient): string => hash_hmac('sha256', strtolower($recipient), AuditEventService::getIntegrityKey()),
+        $superAdminEmails
+    );
+    security_runtime_assert(
+        count(array_intersect($expectedHashes, $deliveryHashes)) === count($expectedHashes),
+        'Each verified tenant Super Admin receives an independent delivery lifecycle row.'
+    );
+    security_runtime_assert(
+        count(array_filter($deliveryHashes, static fn(string $hash): bool => strlen($hash) === 64 && !str_contains($hash, '@'))) === count($deliveryRows),
+        'Recipient identity is stored only as a non-reversible hash in security delivery state.'
+    );
 
     $alertCounts = $alertService->countOpenAlerts($institutionId);
     security_runtime_assert($alertCounts['open'] >= 1, 'Alert totals are calculated independently of the paginated list.');
@@ -258,6 +289,12 @@ try {
     if ($otherInstitutionId > 0) {
         $deleteInstitution = $conn->prepare('DELETE FROM institutions WHERE id = ?');
         $deleteInstitution->bind_param('i', $otherInstitutionId);
+        $deleteInstitution->execute();
+        $deleteInstitution->close();
+    }
+    if ($institutionId > 0) {
+        $deleteInstitution = $conn->prepare('DELETE FROM institutions WHERE id = ?');
+        $deleteInstitution->bind_param('i', $institutionId);
         $deleteInstitution->execute();
         $deleteInstitution->close();
     }

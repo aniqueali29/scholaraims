@@ -55,9 +55,10 @@ try {
     assertProviderEvent(!empty($duplicate['accepted']) && !empty($duplicate['duplicate']) && ($duplicate['message_id'] ?? '') === $messageId, 'Idempotent enqueue did not resolve the existing message.');
 
     $conn->query("UPDATE email_queue SET status = 'sent', sent_at = NOW() WHERE id = {$queueId}");
+    $webhookId = 'E2E_WEBHOOK_' . $suffix;
     $payload = [
-        'id' => 'E2E_EVENT_' . $suffix,
-        'event' => 'delivered',
+        'id' => $webhookId,
+        'event' => 'request',
         'email' => $recipient,
         'message-id' => '<20261002.123456789@smtp-relay.brevo.com>',
         'X-Mailin-custom' => "scholaraims_message_id:{$messageId}",
@@ -65,25 +66,34 @@ try {
     ];
     $raw = json_encode($payload, JSON_UNESCAPED_SLASHES);
     $recorded = MailProviderEventService::ingestBrevo($conn, $payload, $raw);
-    assertProviderEvent(($recorded['status'] ?? '') === 'recorded', 'Delivered provider event was not recorded.');
+    assertProviderEvent(($recorded['status'] ?? '') === 'recorded', 'Initial provider request event was not recorded.');
     $replay = MailProviderEventService::ingestBrevo($conn, $payload, $raw);
     assertProviderEvent(($replay['status'] ?? '') === 'duplicate', 'Webhook replay was not idempotent.');
+
+    $delivered = $payload;
+    $delivered['event'] = 'delivered';
+    $delivered['ts_event']++;
+    $deliveredRaw = json_encode($delivered, JSON_UNESCAPED_SLASHES);
+    $deliveredResult = MailProviderEventService::ingestBrevo($conn, $delivered, $deliveredRaw);
+    assertProviderEvent(($deliveredResult['status'] ?? '') === 'recorded', 'Delivered event sharing the Brevo webhook ID was discarded.');
+    $deliveredReplay = MailProviderEventService::ingestBrevo($conn, $delivered, $deliveredRaw);
+    assertProviderEvent(($deliveredReplay['status'] ?? '') === 'duplicate', 'Delivered webhook replay was not idempotent.');
 
     $row = $conn->query("SELECT status, provider_message_id, delivered_at FROM email_queue WHERE id = {$queueId}")->fetch_assoc();
     assertProviderEvent(($row['status'] ?? '') === 'delivered' && !empty($row['delivered_at']), 'Delivered lifecycle state was not applied.');
     assertProviderEvent(($row['provider_message_id'] ?? '') === '<20261002.123456789@smtp-relay.brevo.com>', 'Provider message identity was not persisted.');
 
-    $lateSent = $payload;
-    $lateSent['id'] = 'E2E_EVENT_LATE_' . $suffix;
+    $lateSent = $delivered;
     $lateSent['event'] = 'sent';
+    $lateSent['ts_event']++;
     $lateRaw = json_encode($lateSent, JSON_UNESCAPED_SLASHES);
     assertProviderEvent(!empty(MailProviderEventService::ingestBrevo($conn, $lateSent, $lateRaw)['success']), 'Late provider event was rejected.');
     $state = $conn->query("SELECT status FROM email_queue WHERE id = {$queueId}")->fetch_assoc()['status'] ?? '';
     assertProviderEvent($state === 'delivered', 'Out-of-order sent event regressed delivered state.');
 
-    $unsubscribe = $payload;
-    $unsubscribe['id'] = 'E2E_EVENT_UNSUB_' . $suffix;
+    $unsubscribe = $lateSent;
     $unsubscribe['event'] = 'unsubscribed';
+    $unsubscribe['ts_event']++;
     $unsubscribeRaw = json_encode($unsubscribe, JSON_UNESCAPED_SLASHES);
     assertProviderEvent(!empty(MailProviderEventService::ingestBrevo($conn, $unsubscribe, $unsubscribeRaw)['success']), 'Unsubscribe event was rejected.');
     $state = $conn->query("SELECT status, compliance_status FROM email_queue WHERE id = {$queueId}")->fetch_assoc();
@@ -92,9 +102,9 @@ try {
     assertProviderEvent(!empty(MailSuppression::check($conn, $institutionId, $recipient, false)['suppressed']), 'Unsubscribed recipient remained eligible for normal email.');
     assertProviderEvent(empty(MailSuppression::check($conn, $institutionId, $recipient, true)['suppressed']), 'Unsubscribe incorrectly blocked essential security email.');
 
-    $complaint = $payload;
-    $complaint['id'] = 'E2E_EVENT_SPAM_' . $suffix;
+    $complaint = $unsubscribe;
     $complaint['event'] = 'spam';
+    $complaint['ts_event']++;
     $complaintRaw = json_encode($complaint, JSON_UNESCAPED_SLASHES);
     assertProviderEvent(!empty(MailProviderEventService::ingestBrevo($conn, $complaint, $complaintRaw)['success']), 'Spam complaint event was rejected.');
     $state = $conn->query("SELECT status, compliance_status FROM email_queue WHERE id = {$queueId}")->fetch_assoc();

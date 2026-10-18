@@ -1728,6 +1728,27 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   regression cover tenant isolation, delivery failure, OTP consumption, audit recording,
   cooldown enforcement, rendering, and profile controls without external email delivery.
 
+#### EMAIL-106 - Brevo webhook ID is incorrectly treated as a unique event ID (`P1`, `RESOLVED`)
+
+- **Files / functions:** `MailProviderEventService::ingestBrevo()`,
+  `email_provider_events`, and `tests/test_email_provider_events.php`.
+- **Original behavior:** Brevo's callback `id` identifies the configured webhook and is
+  reused across callbacks. ScholarAIMS stored that value directly in the unique
+  `(provider, provider_event_id)` key. Once a `request` or `sent` callback used the key,
+  the later `delivered` callback was silently classified as a duplicate. Email Center
+  therefore remained at `PROVIDER_ACCEPTED` even when the recipient mailbox had received
+  the message.
+- **Resolution (2026-10-18):** Provider-event identity is now a deterministic SHA-256
+  fingerprint of the webhook ID, application message ID, event type, recipient,
+  provider timestamp, provider message ID, and link. Identical retries remain
+  idempotent, while different lifecycle callbacks from the same Brevo webhook are
+  independently recorded. No schema migration is required because the existing
+  100-character event-ID column accepts the 64-character fingerprint.
+- **Verification:** The provider-event regression now sends `request`, `delivered`,
+  late `sent`, unsubscribe, and complaint callbacks with the same Brevo webhook ID;
+  it proves delivery is recorded, exact replays are ignored, and terminal delivery
+  cannot regress. The focused provider-event and email-transport security suites pass.
+
 ---
 
 ## 4. Current Flow Classification

@@ -18,7 +18,7 @@ class MailProviderEventService
 
     public static function ingestBrevo(mysqli $conn, array $payload, string $rawPayload): array
     {
-        $eventId = trim((string)($payload['id'] ?? ''));
+        $webhookId = trim((string)($payload['id'] ?? ''));
         $eventType = strtolower(trim((string)($payload['event'] ?? '')));
         $recipient = strtolower(trim((string)($payload['email'] ?? '')));
         $messageId = self::applicationMessageId(
@@ -27,7 +27,7 @@ class MailProviderEventService
         );
         $allowed = ['request', 'sent', 'delivered', 'hard_bounce', 'soft_bounce', 'blocked', 'spam', 'invalid_email', 'deferred', 'error', 'unsubscribed', 'opened', 'unique_opened', 'click'];
 
-        if ($eventId === '' || strlen($eventId) > 100 || !$messageId
+        if ($webhookId === '' || strlen($webhookId) > 100 || !$messageId
             || !in_array($eventType, $allowed, true)
             || !filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
             return ['success' => false, 'status' => 'invalid'];
@@ -41,6 +41,7 @@ class MailProviderEventService
         $occurredAt = self::eventTime($payload);
         $reason = MailLogger::safeErrorMessage($payload['reason'] ?? $payload['description'] ?? null);
         $payloadHash = hash('sha256', $rawPayload);
+        $eventId = self::providerEventId($webhookId, $messageId, $eventType, $recipient, $payload);
         $stmt = $conn->prepare(
             "INSERT IGNORE INTO email_provider_events
                 (provider, provider_event_id, message_id, institution_id, event_type, recipient, reason, payload_hash, occurred_at)
@@ -92,6 +93,19 @@ class MailProviderEventService
             }
         }
         return ['success' => true, 'status' => 'recorded', 'message_id' => $messageId];
+    }
+
+    private static function providerEventId(string $webhookId, string $messageId, string $eventType, string $recipient, array $payload): string
+    {
+        return hash('sha256', implode("\0", [
+            $webhookId,
+            $messageId,
+            $eventType,
+            $recipient,
+            (string)($payload['ts_epoch'] ?? $payload['ts_event'] ?? $payload['ts'] ?? ''),
+            (string)($payload['message-id'] ?? ''),
+            (string)($payload['link'] ?? ''),
+        ]));
     }
 
     private static function applicationMessageId(string $customHeader, string $providerMessageId): ?string

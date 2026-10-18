@@ -385,7 +385,7 @@ This list is a forecast. Implementation must reuse an existing file or remove a 
 - Heartbeats are throttled and indexed; normal page loads do not write on every request.
 - Large session/event histories use indexed pagination, not unbounded browser filtering.
 
-## 13. Implementation Progress (2026-10-17)
+## 13. Implementation Progress (2026-10-18)
 
 - Session registration, validation, heartbeat, logout, inactivity expiry, impersonation identity tracking, tenant-scoped revocation, and audit/authentication evidence are implemented.
 - The responsive Security Center, granular permissions, SPA route, server-enforced actions, alert triage, local-only optional GeoIP, and centralized durable alert email integration are implemented.
@@ -398,6 +398,9 @@ This list is a forecast. Implementation must reuse an existing file or remove a 
 - The modernization audit subsequently passed at 100% against an isolated standard-port database, including a 150-table backup/restore comparison. The `v4.4.0-rc11` production package contains all required session, alert, migration, worker, and Security Center files and contains no forbidden development or secret paths.
 - Production-readiness previously passed 13 checks and identified two deployment-owned failures: no current email-worker heartbeat and an enabled Brevo provider without a compliant webhook token. A later rerun was bounded and stopped after the audit exceeded its execution window; no new failure was inferred from that incomplete run.
 - The remaining acceptance gate is operational: configure/verify the production queue worker and Brevo webhook secret, then complete one production-owned email round trip. In-application alerts remain durable and usable while email is unavailable.
+- On 2026-10-18, the local database service was restored and the focused static and database-backed Security Center suites passed in full. Authentication-event and email-transport security tests also passed, and the local production-readiness audit reported `15 PASSED | 0 WARNINGS | 0 FAILED`.
+- The runtime test was hardened for populated databases: it now creates dedicated tenants, measures session totals from a baseline, verifies only its own session and recipient fixtures, and dispatches only that tenant's pending alerts. This prevents a test run from processing unrelated tenant alerts. Interrupted-run artifacts addressed only to `@example.invalid` were removed and a follow-up audit confirmed zero remaining test institutions, users, alerts, email logs, or queued messages.
+- A live SMTP diagnostic was accepted by Brevo and received by the institution mailbox with SPF, DKIM, and DMARC passing. Its Email Center record remained at `PROVIDER_ACCEPTED`; investigation identified EMAIL-106: Brevo reuses the callback `id` as a webhook identifier, while the application had treated it as a unique event identifier. The local fix derives a stable per-event fingerprint, preserves replay protection, and passes the focused provider-event and email-transport suites. Production must deploy this fix and complete one fresh callback round trip before the email acceptance gate is closed.
 
 ## 14. Retention and Cleanup
 
@@ -454,9 +457,9 @@ This goal is complete only when:
 | Preserve audit, retention, and release safeguards | Authentication/audit/retention/RBAC tests pass; modernization audit passes 100%, including a 150-table backup/restore comparison | Proven |
 | Publish the implementation to production | Commit `7d21e3db` was pushed to `4.3.0-dev`; GitHub Actions run [#53](https://github.com/aniqueali29/scholaraims/actions/runs/39031267061) completed successfully and published `v4.4.0-rc11` to production commit `e3b03e93` | Proven |
 | Keep the production queue worker continuously healthy | Production-readiness reports no worker heartbeat within the required 120-second window | Pending deployment operation |
-| Authenticate Brevo callbacks and complete one real email round trip | Production-readiness reports the enabled Brevo provider lacks a compliant `BREVO_WEBHOOK_TOKEN`; the production secret and provider-owned round trip require deployment/provider access | Pending deployment operation |
+| Authenticate Brevo callbacks and complete one real email round trip | A live diagnostic reached the institution mailbox with SPF, DKIM, and DMARC passing, proving SMTP delivery. EMAIL-106 explains why its `delivered` callback was discarded after `request`; the corrected callback identity passes locally and awaits deployment plus one fresh live round trip | Pending corrected-callback deployment |
 
 ### Deployment acceptance decision
 
-The application code, schema, authorization, UI, automated tests, production package, and deployment are complete and proven. Email alerts must not be called production-ready until both pending deployment operations pass. The Hostinger management connector is installed locally but is not exposed as a callable tool in this running session, so production worker/secret changes were not attempted through an unsafe shell or undocumented API workaround.
+The application code, schema, authorization, UI, automated tests, production package, and deployment are complete and proven. The 2026-10-18 local audit confirms that a healthy worker heartbeat and compliant webhook secret satisfy the automated readiness checks, but this is local evidence only. Email alerts must not be called production-ready until both pending deployment operations pass on the live installation. The live Security Center route was reachable and preserved its redirect target, but the available browser session was unauthenticated and CAPTCHA-protected. The Hostinger management connector is installed locally but is not exposed as a callable tool in this running session, so production worker/secret changes were not attempted through an unsafe shell, CAPTCHA bypass, or undocumented API workaround.
 

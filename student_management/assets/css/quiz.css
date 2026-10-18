@@ -726,8 +726,8 @@
 }
 
 .exam-room-page .exam-anti-cheat-alert {
-    width: min(1440px, calc(100% - 40px));
-    margin: 22px auto 0 !important;
+    width: 100%;
+    margin: 0 0 24px !important;
     padding: 14px 18px;
     gap: 16px;
     border: 1px solid #bae6fd;
@@ -956,8 +956,7 @@
         display: none;
     }
 
-    .exam-room-page > .sa-module-page,
-    .exam-room-page .exam-anti-cheat-alert {
+    .exam-room-page > .sa-module-page {
         width: calc(100% - 24px);
     }
 

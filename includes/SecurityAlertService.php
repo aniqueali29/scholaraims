@@ -231,16 +231,31 @@ final class SecurityAlertService
         return $ok;
     }
 
-    public function dispatchPending(int $limit = 20): array
+    public function dispatchPending(int $limit = 20, ?int $institutionId = null): array
     {
         $limit = max(1, min(100, $limit));
         $result = ['processed' => 0, 'accepted' => 0, 'failed' => 0];
         if (!$this->isAvailable()) return $result;
-        $query = $this->conn->query(
-            "SELECT * FROM security_alerts WHERE email_state = 'pending'
-             ORDER BY FIELD(severity,'critical','warning','notice'), id ASC LIMIT {$limit}"
-        );
-        if (!$query) return $result;
+        if ($institutionId !== null && $institutionId > 0) {
+            $stmt = $this->conn->prepare(
+                "SELECT * FROM security_alerts WHERE institution_id = ? AND email_state = 'pending'
+                 ORDER BY FIELD(severity,'critical','warning','notice'), id ASC LIMIT {$limit}"
+            );
+            if (!$stmt) return $result;
+            $stmt->bind_param('i', $institutionId);
+            $stmt->execute();
+            $query = $stmt->get_result();
+        } else {
+            $stmt = null;
+            $query = $this->conn->query(
+                "SELECT * FROM security_alerts WHERE email_state = 'pending'
+                 ORDER BY FIELD(severity,'critical','warning','notice'), id ASC LIMIT {$limit}"
+            );
+        }
+        if (!$query) {
+            if ($stmt) $stmt->close();
+            return $result;
+        }
         while ($alert = $query->fetch_assoc()) {
             $result['processed']++;
             $locationParts = array_values(array_filter([
@@ -292,6 +307,7 @@ final class SecurityAlertService
             $this->setEmailState((int)$alert['id'], $emailState ?: 'failed', $messageId ?: null);
             $result[$accepted ? 'accepted' : 'failed']++;
         }
+        if ($stmt) $stmt->close();
         return $result;
     }
 
