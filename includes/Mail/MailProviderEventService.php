@@ -78,11 +78,11 @@ class MailProviderEventService
         $webhookId = trim((string)($payload['id'] ?? ''));
         $eventType = strtolower(trim((string)($payload['event'] ?? '')));
         $recipient = strtolower(trim((string)($payload['email'] ?? '')));
+        $subject = trim((string)self::payloadValue($payload, 'subject'));
+        $customHeader = (string)self::payloadValue($payload, 'X-Mailin-custom');
+        $eventTimestamp = self::eventTimestamp($payload);
         $providerMessageId = self::providerMessageId((string)self::payloadValue($payload, 'message-id'));
-        $messageId = self::applicationMessageId(
-            (string)self::payloadValue($payload, 'X-Mailin-custom'),
-            $providerMessageId
-        );
+        $messageId = self::applicationMessageId($customHeader, $providerMessageId);
         $allowed = ['request', 'sent', 'delivered', 'hard_bounce', 'soft_bounce', 'blocked', 'spam', 'invalid_email', 'deferred', 'error', 'unsubscribed', 'opened', 'unique_opened', 'click'];
 
         if ($webhookId === '' || strlen($webhookId) > 100 || (!$messageId && $providerMessageId === '')
@@ -91,15 +91,20 @@ class MailProviderEventService
             return ['success' => false, 'status' => 'invalid'];
         }
 
-        $owner = $messageId
-            ? self::resolveOwner($conn, $messageId, $recipient)
-            : self::resolveProviderOwner($conn, $providerMessageId, $recipient);
+        if ($messageId) {
+            $owner = self::resolveOwner($conn, $messageId, $recipient);
+        } else {
+            $owner = self::resolveProviderOwner($conn, $providerMessageId, $recipient);
+            if ($owner === null && $customHeader === '') {
+                $owner = self::resolveTemporalOwner($conn, $recipient, $subject, $eventTimestamp);
+            }
+        }
         if (!$owner) {
             return ['success' => false, 'status' => 'unknown_message'];
         }
         $messageId = (string)$owner['message_id'];
 
-        $occurredAt = self::eventTime($payload);
+        $occurredAt = gmdate('Y-m-d H:i:s', $eventTimestamp);
         $reason = MailLogger::safeErrorMessage($payload['reason'] ?? $payload['description'] ?? null);
         $payloadHash = hash('sha256', $rawPayload);
         $eventId = self::providerEventId($webhookId, $messageId, $eventType, $recipient, $payload);
@@ -212,7 +217,7 @@ class MailProviderEventService
         return count($owners) === 1 ? ['institution_id' => $owners[0], 'message_id' => $messageId] : null;
     }
 
-    private static function resolveProviderOwner(mysqli $conn, string $providerMessageId, string $recipient): ?array
+    private static function resolveProviderOwner(mysqli $conn, string $providerMessageId, string $recipient): array|false|null
     {
         if ($providerMessageId === '') return null;
         $wrappedProviderMessageId = '<' . $providerMessageId . '>';
@@ -237,16 +242,49 @@ class MailProviderEventService
         $stmt->execute();
         $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         $stmt->close();
+        return count($rows) === 1 ? $rows[0] : (count($rows) > 1 ? false : null);
+    }
+
+    private static function resolveTemporalOwner(mysqli $conn, string $recipient, string $subject, int $eventTimestamp): ?array
+    {
+        if ($subject === '' || strlen($subject) > 255) return null;
+        $stmt = $conn->prepare(
+            "SELECT message_id, institution_id FROM email_queue
+             WHERE LOWER(recipient) = ? AND subject = ?
+               AND status IN ('processing','provider_accepted','sent','deferred','delivered')
+               AND created_at BETWEEN FROM_UNIXTIME(? - 30) AND FROM_UNIXTIME(? + 30)
+             UNION
+             SELECT message_id, institution_id FROM email_logs
+             WHERE LOWER(recipient) = ? AND subject = ?
+               AND status IN ('processing','provider_accepted','sent','deferred','delivered')
+               AND created_at BETWEEN FROM_UNIXTIME(? - 30) AND FROM_UNIXTIME(? + 30)
+             LIMIT 2"
+        );
+        if (!$stmt) return null;
+        $stmt->bind_param(
+            'ssiissii',
+            $recipient,
+            $subject,
+            $eventTimestamp,
+            $eventTimestamp,
+            $recipient,
+            $subject,
+            $eventTimestamp,
+            $eventTimestamp
+        );
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $stmt->close();
         return count($rows) === 1 ? $rows[0] : null;
     }
 
-    private static function eventTime(array $payload): string
+    private static function eventTimestamp(array $payload): int
     {
         $timestamp = (int)($payload['ts_event'] ?? $payload['ts'] ?? 0);
         if ($timestamp <= 0 || $timestamp > time() + 86400) {
             $timestamp = time();
         }
-        return gmdate('Y-m-d H:i:s', $timestamp);
+        return $timestamp;
     }
 
     private static function applyLifecycle(mysqli $conn, string $messageId, int $institutionId, string $eventType, string $occurredAt, ?string $reason, string $providerMessageId): void
