@@ -21,6 +21,9 @@ $queueId = 0;
 
 try {
     $webhookToken = str_repeat('a', 32);
+    assertProviderEvent(MailProviderEventService::requestAuthorization(['HTTP_AUTHORIZATION' => 'Bearer direct']) === 'Bearer direct', 'Direct Authorization header was not resolved.');
+    assertProviderEvent(MailProviderEventService::requestAuthorization(['REDIRECT_HTTP_AUTHORIZATION' => 'Bearer redirected']) === 'Bearer redirected', 'Redirected FastCGI Authorization header was not resolved.');
+    assertProviderEvent(MailProviderEventService::requestAuthorization([], ['authorization' => 'Bearer fallback']) === 'Bearer fallback', 'Case-insensitive request-header fallback was not resolved.');
     assertProviderEvent(MailProviderEventService::authenticateBearer('Bearer ' . $webhookToken, $webhookToken), 'Valid bearer token was rejected.');
     assertProviderEvent(!MailProviderEventService::authenticateBearer('Bearer wrong', $webhookToken), 'Invalid bearer token was accepted.');
     assertProviderEvent(!MailProviderEventService::authenticateBearer('Bearer short-secret', 'short-secret'), 'Weak webhook secret was accepted.');

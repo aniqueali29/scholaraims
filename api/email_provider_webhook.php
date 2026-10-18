@@ -11,7 +11,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     exit;
 }
 
-$authorization = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? '');
+$authorization = MailProviderEventService::requestAuthorization($_SERVER);
 $token = MailConfig::value('BREVO_WEBHOOK_TOKEN');
 if (!MailProviderEventService::authenticateBearer($authorization, $token)) {
     http_response_code(401);

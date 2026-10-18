@@ -1749,6 +1749,24 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   it proves delivery is recorded, exact replays are ignored, and terminal delivery
   cannot regress. The focused provider-event and email-transport security suites pass.
 
+#### EMAIL-107 - FastCGI can hide Brevo's bearer header from the webhook endpoint (`P1`, `RESOLVED`)
+
+- **Files / functions:** `.htaccess`, `api/email_provider_webhook.php`,
+  `MailProviderEventService::requestAuthorization()`, and
+  `tests/test_email_provider_events.php`.
+- **Original behavior:** The callback endpoint authenticated only from
+  `$_SERVER['HTTP_AUTHORIZATION']`. Apache/LiteSpeed CGI and FastCGI deployments can
+  expose the same incoming header as `REDIRECT_HTTP_AUTHORIZATION` or only through the
+  request-header API. Valid Brevo callbacks could therefore receive `401` before their
+  delivery event reached the lifecycle service.
+- **Resolution (2026-10-18):** The web-server rule now forwards Authorization for the
+  webhook endpoint. PHP resolves the direct server variable first, then the redirected
+  variable, then a case-insensitive `getallheaders()` fallback. The existing constant-time
+  bearer-token comparison remains unchanged and no token is logged or returned.
+- **Verification:** The focused provider-event suite verifies all three header sources,
+  bearer rejection, same-webhook multi-event handling, exact replay idempotency, and
+  terminal lifecycle protection.
+
 ---
 
 ## 4. Current Flow Classification
