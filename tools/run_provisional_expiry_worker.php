@@ -22,14 +22,14 @@ function runAdmissionMaintenance(mysqli $conn): array
     $cancelledTransferTotal = 0;
     $errors = [];
     try {
-        $institutions = $conn->query("SELECT id, active_session_id, timezone FROM institutions WHERE approval_status = 'approved' ORDER BY id");
+        $institutions = $conn->query("SELECT id, active_session_id FROM institutions WHERE approval_status = 'approved' ORDER BY id");
         if (!$institutions) {
             throw new RuntimeException('Unable to load institutions for provisional expiry.');
         }
 
         while ($institution = $institutions->fetch_assoc()) {
             try {
-                $timezone = new DateTimeZone((string)($institution['timezone'] ?: 'Asia/Karachi'));
+                $timezone = new DateTimeZone('Asia/Karachi');
             } catch (Throwable) {
                 $timezone = new DateTimeZone('Asia/Karachi');
             }
