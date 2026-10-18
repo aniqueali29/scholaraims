@@ -616,6 +616,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 }
 
 .student-session-cell,
+.student-missing-details-cell,
 .student-contact-cell,
 .student-demographics,
 .student-cell-subtext { display: none; }
@@ -635,6 +636,18 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     align-items: center;
     column-gap: 12px;
     min-width: 1180px;
+}
+
+.student-results-wrap.is-list-view.has-missing-details .students-list-header,
+.student-results-wrap.is-list-view.has-missing-details #studentsGrid.student-list-view .student-card {
+    grid-template-columns: 28px 44px minmax(190px, 1.15fr) minmax(145px, 0.85fr) minmax(140px, 0.82fr) minmax(180px, 1fr) minmax(290px, 1.7fr) minmax(175px, 1fr) 40px;
+    min-width: 1360px;
+}
+
+.student-results-wrap.is-list-view.has-missing-details .students-table-toolbar,
+.student-results-wrap.is-list-view.has-missing-details #studentsGrid.student-list-view,
+.student-results-wrap.is-list-view.has-missing-details .students-pagination-wrap {
+    min-width: 1360px;
 }
 
 .student-results-wrap.is-list-view .students-table-toolbar {
@@ -744,6 +757,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 #studentsGrid.student-list-view .student-badges,
 #studentsGrid.student-list-view .student-info,
 #studentsGrid.student-list-view .student-session-cell,
+#studentsGrid.student-list-view .student-missing-details-cell,
 #studentsGrid.student-list-view .student-contact-cell,
 #studentsGrid.student-list-view .student-actions { grid-row: 1; }
 
@@ -861,6 +875,60 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     align-items: flex-start;
     font-size: 0.76rem;
     color: #344054;
+}
+
+#studentsGrid.student-list-view .student-missing-details-cell {
+    grid-column: 7;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.missing-detail-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 8px;
+    border: 1px solid #fedf89;
+    border-radius: 8px;
+    background: #fffaeb;
+    color: #dc6803;
+    font-size: 0.64rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.missing-detail-pill.is-critical {
+    border-color: #fecdca;
+    background: #fef3f2;
+    color: #d92d20;
+}
+
+.student-shift-icon {
+    color: #ffb800;
+    font-size: 0.76rem;
+    filter: drop-shadow(0 0 1px rgba(255, 184, 0, 0.3));
+}
+
+#studentsGrid.student-list-view .student-class-line,
+#studentsGrid.student-list-view .student-shift-line {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-basis: 100%;
+    line-height: 1.25;
+}
+
+#studentsGrid.student-list-view .student-class-line > i {
+    color: #667085;
+}
+
+#studentsGrid.student-list-view .student-shift-line {
+    margin-top: 3px;
+    color: #667085;
 }
 
 #studentsGrid.student-list-view .student-session-cell .student-cell-subtext.is-active {
