@@ -824,6 +824,56 @@ class AdmissionTransferService {
     }
 
     /**
+     * Cancel fully unpaid transfer reservations after the configured overdue period.
+     * A zero period disables automatic cancellation.
+     */
+    public function expireOverdueTransferRequests(?int $graceDays = null, int $limit = 100): array {
+        if ($graceDays === null) {
+            require_once __DIR__ . '/FeeSettingsService.php';
+            $periods = (new FeeSettingsService($this->conn, $this->institutionId))->getDuePeriodDefaults();
+            $graceDays = (int)($periods['lifecycle_transfer_auto_cancel_days'] ?? 0);
+        }
+        $graceDays = max(0, min(365, $graceDays));
+        if ($graceDays === 0) {
+            return ['success' => true, 'disabled' => true, 'cancelled_request_ids' => [], 'failed_request_ids' => []];
+        }
+        $limit = max(1, min(500, $limit));
+
+        $stmt = $this->conn->prepare("SELECT r.id
+            FROM student_transfer_requests r
+            JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id
+            WHERE r.institution_id = ? AND r.status = 'pending_payment'
+              AND r.transfer_type IN ('shift', 'technology')
+              AND i.status IN ('unpaid', 'overdue') AND i.paid_amount = 0
+              AND i.due_date IS NOT NULL AND DATEDIFF(CURDATE(), i.due_date) >= ?
+            ORDER BY i.due_date, r.id
+            LIMIT ?");
+        if (!$stmt) {
+            return ['success' => false, 'message' => 'Unable to load expired transfer reservations.'];
+        }
+        $stmt->bind_param('iii', $this->institutionId, $graceDays, $limit);
+        $stmt->execute();
+        $requestIds = array_map('intval', array_column($stmt->get_result()->fetch_all(MYSQLI_ASSOC), 'id'));
+        $stmt->close();
+
+        $cancelled = [];
+        $failed = [];
+        $reason = "Automatically cancelled after {$graceDays} overdue days without payment";
+        foreach ($requestIds as $requestId) {
+            $result = $this->cancelPendingTransfer($requestId, 0, 'transfer-expiry-worker', $reason);
+            if (!empty($result['success'])) $cancelled[] = $requestId;
+            else $failed[] = $requestId;
+        }
+
+        return [
+            'success' => $failed === [],
+            'cancelled_request_ids' => $cancelled,
+            'failed_request_ids' => $failed,
+            'message' => $failed === [] ? 'Expired transfer reservations processed.' : 'Some expired transfer reservations could not be cancelled.',
+        ];
+    }
+
+    /**
      * Cancel an unpaid transfer request without deleting its voucher or history.
      * The terminal request status releases the reserved destination roll.
      */
@@ -889,14 +939,16 @@ class AdmissionTransferService {
             }
             $cancelInvoice->close();
 
-            $cancelRemarks = 'Transfer request cancelled by staff. Reason: ' . $reason;
+            $automated = $userId <= 0;
+            $cancelRemarks = ($automated ? 'Transfer request cancelled automatically. Reason: ' : 'Transfer request cancelled by staff. Reason: ') . $reason;
+            $completedByUserId = $automated ? null : $userId;
             $cancelRequest = $this->conn->prepare("
                 UPDATE student_transfer_requests
                 SET status = 'cancelled', completed_by_user_id = ?, completed_at = NOW(),
                     remarks = CONCAT_WS('\n', NULLIF(remarks, ''), ?)
                 WHERE id = ? AND institution_id = ? AND status = 'pending_payment'
             ");
-            $cancelRequest->bind_param('isii', $userId, $cancelRemarks, $requestId, $this->institutionId);
+            $cancelRequest->bind_param('isii', $completedByUserId, $cancelRemarks, $requestId, $this->institutionId);
             if (!$cancelRequest->execute() || $cancelRequest->affected_rows !== 1) {
                 throw new RuntimeException('The transfer request changed before it could be cancelled. Refresh and try again.');
             }
@@ -930,15 +982,14 @@ class AdmissionTransferService {
                 $this->institutionId, $studentId, $admissionId,
                 $admissionStatus, $admissionStatus, $effectiveDate, $reason, $cancelRemarks,
                 $oldRoll, $newRoll, $oldShift, $newShift,
-                $oldDept, $newDept, $oldTech, $newTech, $userId
+                $oldDept, $newDept, $oldTech, $newTech, $completedByUserId
             );
             if (!$history->execute()) {
                 throw new RuntimeException('Unable to record the transfer cancellation history. ' . $history->error);
             }
             $history->close();
 
-            $this->recordTransferAudit([
-                'actor_user_id' => $userId,
+            $auditEvent = [
                 'actor_email' => $userEmail,
                 'action_code' => 'ADMISSION_TRANSFER_REQUEST_CANCELLED',
                 'target_type' => 'student_transfer_request',
@@ -955,9 +1006,13 @@ class AdmissionTransferService {
                     'student_id' => $studentId,
                     'invoice_id' => $invoiceId,
                     'reason' => $reason,
+                    'automated' => $automated,
                 ],
                 'idempotency_key' => "admission-transfer-request-cancelled:{$requestId}",
-            ]);
+            ];
+            if ($automated) $auditEvent['system_identity'] = 'transfer-expiry-worker';
+            else $auditEvent['actor_user_id'] = $userId;
+            $this->recordTransferAudit($auditEvent);
 
             $this->conn->commit();
             return [

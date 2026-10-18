@@ -1,5 +1,6 @@
 <?php
 $smallDays = (int)($due_period_defaults['small_payment_due_days'] ?? 4);
+$transferCancelDays = (int)($due_period_defaults['lifecycle_transfer_auto_cancel_days'] ?? 0);
 $invoiceDays = (int)($due_period_defaults['invoice_due_days'] ?? 10);
 $installmentDays = (int)($due_period_defaults['scheduled_installment_due_days'] ?? 15);
 ?>
@@ -17,7 +18,7 @@ $installmentDays = (int)($due_period_defaults['scheduled_installment_due_days'] 
                 <input type="hidden" name="action" value="save_due_date_defaults">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                 <div class="row g-3">
-                    <div class="col-12 col-lg-4">
+                    <div class="col-12 col-lg-3">
                         <div class="border rounded-3 p-3 h-100 bg-light-subtle">
                             <label class="form-label fw-bold" for="small_payment_due_days">Small payment due period</label>
                             <div class="input-group">
@@ -27,7 +28,17 @@ $installmentDays = (int)($due_period_defaults['scheduled_installment_due_days'] 
                             <div class="form-text">Admission form vouchers, shift transfers, and technology/program transfers.</div>
                         </div>
                     </div>
-                    <div class="col-12 col-lg-4">
+                    <div class="col-12 col-lg-3">
+                        <div class="border rounded-3 p-3 h-100 bg-light-subtle">
+                            <label class="form-label fw-bold" for="lifecycle_transfer_auto_cancel_days">Transfer reservation expiry</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="lifecycle_transfer_auto_cancel_days" name="lifecycle_transfer_auto_cancel_days" value="<?= $transferCancelDays ?>" min="0" max="365" required>
+                                <span class="input-group-text">overdue days</span>
+                            </div>
+                            <div class="form-text">Automatically cancels fully unpaid shift/COT vouchers and releases reserved rolls. Enter 0 to disable.</div>
+                        </div>
+                    </div>
+                    <div class="col-12 col-lg-3">
                         <div class="border rounded-3 p-3 h-100 bg-light-subtle">
                             <label class="form-label fw-bold" for="invoice_due_days">Invoice due period</label>
                             <div class="input-group">
@@ -37,7 +48,7 @@ $installmentDays = (int)($due_period_defaults['scheduled_installment_due_days'] 
                             <div class="form-text">Admission/tuition first charges, Create Invoice, Bulk One-off Fees, and bulk/grade invoices.</div>
                         </div>
                     </div>
-                    <div class="col-12 col-lg-4">
+                    <div class="col-12 col-lg-3">
                         <div class="border rounded-3 p-3 h-100 bg-light-subtle">
                             <label class="form-label fw-bold" for="scheduled_installment_due_days">Scheduled installment due period</label>
                             <div class="input-group">

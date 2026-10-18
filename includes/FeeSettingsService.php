@@ -131,6 +131,7 @@ class FeeSettingsService {
             'one_off_invoice_due_date' => null,
             'bulk_invoice_due_date' => null,
             'small_payment_due_days' => 4,
+            'lifecycle_transfer_auto_cancel_days' => 0,
             'invoice_due_days' => 10,
             'billing_cycle_start_month' => 7,
             'billing_final_settlement_month' => 4,
@@ -168,6 +169,7 @@ class FeeSettingsService {
         $settings = $this->getFinanceSettings();
         return [
             'small_payment_due_days' => max(0, min(365, (int)($settings['small_payment_due_days'] ?? 4))),
+            'lifecycle_transfer_auto_cancel_days' => max(0, min(365, (int)($settings['lifecycle_transfer_auto_cancel_days'] ?? 0))),
             'invoice_due_days' => max(0, min(365, (int)($settings['invoice_due_days'] ?? 10))),
             'scheduled_installment_due_days' => max(0, min(365, (int)($settings['billing_default_due_days'] ?? 15))),
         ];
@@ -176,6 +178,7 @@ class FeeSettingsService {
     public function saveDueDateDefaults(array $params): array {
         $limits = [
             'small_payment_due_days' => [0, 365],
+            'lifecycle_transfer_auto_cancel_days' => [0, 365],
             'invoice_due_days' => [0, 365],
             'scheduled_installment_due_days' => [1, 60],
         ];
@@ -185,7 +188,7 @@ class FeeSettingsService {
             $raw = trim((string)($params[$key] ?? ''));
             [$min, $max] = $limits[$key];
             if ($raw === '' || !ctype_digit($raw) || (int)$raw < $min || (int)$raw > $max) {
-                return ['status' => 'error', 'message' => 'Small and invoice periods must be 0–365 days; scheduled installments must be 1–60 days.'];
+                return ['status' => 'error', 'message' => 'Due periods and transfer auto-cancellation must be 0–365 days; scheduled installments must be 1–60 days.'];
             }
             $values[$key] = (int)$raw;
         }
@@ -194,14 +197,15 @@ class FeeSettingsService {
         $this->conn->begin_transaction();
         try {
             $stmt = $this->conn->prepare("INSERT INTO global_attendance_settings (
-                institution_id, small_payment_due_days, invoice_due_days, billing_default_due_days
-            ) VALUES (?, ?, ?, ?)
+                institution_id, small_payment_due_days, lifecycle_transfer_auto_cancel_days, invoice_due_days, billing_default_due_days
+            ) VALUES (?, ?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE
                 small_payment_due_days = VALUES(small_payment_due_days),
+                lifecycle_transfer_auto_cancel_days = VALUES(lifecycle_transfer_auto_cancel_days),
                 invoice_due_days = VALUES(invoice_due_days),
                 billing_default_due_days = VALUES(billing_default_due_days)");
             if (!$stmt) throw new RuntimeException($this->conn->error);
-            $stmt->bind_param('iiii', $this->institutionId, $values['small_payment_due_days'], $values['invoice_due_days'], $values['scheduled_installment_due_days']);
+            $stmt->bind_param('iiiii', $this->institutionId, $values['small_payment_due_days'], $values['lifecycle_transfer_auto_cancel_days'], $values['invoice_due_days'], $values['scheduled_installment_due_days']);
             if (!$stmt->execute()) throw new RuntimeException($stmt->error ?: 'Unable to update due-date defaults.');
             $stmt->close();
 
