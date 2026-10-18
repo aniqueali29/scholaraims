@@ -12,12 +12,17 @@ class MailProviderEventService
             $value = trim((string)($server[$key] ?? ''));
             if ($value !== '') return $value;
         }
+        $customToken = trim((string)($server['HTTP_X_SCHOLARAIMS_WEBHOOK_TOKEN'] ?? ''));
+        if ($customToken !== '') return 'Bearer ' . $customToken;
         if ($headers === null && function_exists('getallheaders')) {
             $headers = getallheaders();
         }
         foreach (is_array($headers) ? $headers : [] as $name => $value) {
             if (strcasecmp((string)$name, 'Authorization') === 0) {
                 return trim((string)$value);
+            }
+            if (strcasecmp((string)$name, 'X-ScholarAIMS-Webhook-Token') === 0) {
+                return 'Bearer ' . trim((string)$value);
             }
         }
         return '';
