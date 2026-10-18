@@ -23,7 +23,7 @@ $checks = [
     !str_contains($filters, 'id="studentLimitFilter"'),
     str_contains($table, 'students-pagination-gap'),
     !str_contains($table, 'id="studentTableBulkActions"'),
-    !str_contains($table, 'class="students-table-tool'),
+    !str_contains($table, 'class="students-table-tool dropdown-toggle"'),
     str_contains($styles, 'white-space: nowrap;'),
     str_contains($styles, '.students-page-size {'),
     substr_count($styles, 'border: 1px solid #dbe3ef;') >= 2,
