@@ -26,7 +26,7 @@ $checks = [
     !str_contains($table, 'class="students-table-tool dropdown-toggle"'),
     str_contains($styles, 'white-space: nowrap;'),
     str_contains($styles, '.students-page-size {'),
-    substr_count($styles, 'border: 1px solid #dbe3ef;') >= 2,
+    str_contains($styles, 'border-radius: 0 0 14px 14px;'),
     str_contains($styles, '.students-page-wrap.students-list-active .student-filter-bar .select-all-wrap'),
     substr_count($script, "document.getElementById('selectAllTable')") >= 1,
     str_contains($script, "e.target.id === 'selectAllTable'"),
