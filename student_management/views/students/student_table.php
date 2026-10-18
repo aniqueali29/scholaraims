@@ -44,8 +44,9 @@
         foreach ($sessions ?? [] as $sessionOption) {
             $sessionLabels[(int)($sessionOption['id'] ?? 0)] = (string)($sessionOption['session_name'] ?? $sessionOption['name'] ?? '');
         }
+        $showMissingDetailsColumn = ($admission_queue_filter ?? '') === 'details_missing';
     ?>
-    <div class="student-results-wrap" id="studentResultsWrap">
+    <div class="student-results-wrap<?php echo $showMissingDetailsColumn ? ' has-missing-details' : ''; ?>" id="studentResultsWrap">
         <div class="students-table-toolbar">
             <strong>Students <span>(<?php echo (int)$students_from; ?>-<?php echo (int)$students_to; ?> of <?php echo (int)$students_total; ?>)</span></strong>
         </div>
@@ -57,8 +58,8 @@
             <span class="list-head-student">Student</span>
             <span>Roll No.</span>
             <span>Status</span>
-            <span>Account / Class</span>
-            <span>Session</span>
+            <span><?php echo $showMissingDetailsColumn ? 'Class' : 'Account / Class'; ?></span>
+            <span><?php echo $showMissingDetailsColumn ? 'Missing Details' : 'Session'; ?></span>
             <span>Contact</span>
             <span class="text-end">Actions</span>
         </div>
@@ -74,6 +75,7 @@
                     ? $baseSection
                     : (($sessionSection !== '' && (empty($validSections) || in_array($sessionSection, $validSections, true))) ? $sessionSection : '-');
                 $displayShift = trim((string)($student['admission_shift'] ?? $student['shift'] ?? ''));
+                $shiftIcon = preg_match('/evening|night/i', $displayShift) ? 'fa-moon' : 'fa-sun';
                 $concessionType = $student['concession_type'] ?? 'None';
                 $concessionLabels = [
                     'Half'          => 'HF - Half Freeship',
@@ -185,17 +187,23 @@
                             <!-- Unified Info Pill -->
                             <div class="d-flex gap-2 mb-3 student-info">
                                 <div class="info-pill">
+                                 <?php if (!$showMissingDetailsColumn): ?>
                                  <div class="meta-text" title="Username">
                                     <i class="fas fa-user-circle"></i>
                                     <?php echo htmlspecialchars($student['username'] ?? '-'); ?>
                                  </div>
-                                    <i class="fas fa-graduation-cap"></i>
-                                    <?php echo htmlspecialchars($displayClass); ?>
-                                    <span class="text-muted mx-1">&bull;</span>
-                                    Sec <?php echo htmlspecialchars($displaySection); ?>
-                                    <?php if ($displayShift !== ''): ?>
+                                 <?php endif; ?>
+                                    <span class="student-class-line">
+                                        <i class="fas fa-book-open" aria-hidden="true"></i>
+                                        <?php echo htmlspecialchars($displayClass); ?>
                                         <span class="text-muted mx-1">&bull;</span>
-                                        Shift <?php echo htmlspecialchars($displayShift); ?>
+                                        Sec <?php echo htmlspecialchars($displaySection); ?>
+                                    </span>
+                                    <?php if ($displayShift !== ''): ?>
+                                        <span class="student-shift-line">
+                                            <i class="fas <?php echo $shiftIcon; ?> student-shift-icon" aria-hidden="true"></i>
+                                            Shift <?php echo htmlspecialchars($displayShift); ?>
+                                        </span>
                                     <?php endif; ?>
                                     <?php if ($concessionLabel !== ''): ?>
                                         <span class="text-muted mx-1">&bull;</span>
@@ -204,12 +212,27 @@
                                 </div>
                             </div>
 
+                            <?php if ($showMissingDetailsColumn): ?>
+                            <div class="student-missing-details-cell" aria-label="Missing admission details">
+                                <?php $personalMissing = empty($admissionReadiness['personal_complete']) || empty($admissionReadiness['placement_complete']); ?>
+                                <?php if ($personalMissing): ?>
+                                    <span class="missing-detail-pill is-critical"><i class="fas fa-exclamation-circle"></i>Personal Info</span>
+                                <?php endif; ?>
+                                <?php if (empty($admissionReadiness['documents_complete'])): ?>
+                                    <span class="missing-detail-pill is-warning"><i class="fas fa-exclamation-circle"></i>Documents</span>
+                                <?php endif; ?>
+                                <?php if (!empty($admissionReadiness['academic_deferred']) || empty($admissionReadiness['academic_complete'])): ?>
+                                    <span class="missing-detail-pill is-warning"><i class="fas fa-exclamation-circle"></i>Academic</span>
+                                <?php endif; ?>
+                            </div>
+                            <?php else: ?>
                             <div class="student-session-cell">
                                 <strong><?php echo htmlspecialchars($studentSessionLabel, ENT_QUOTES, 'UTF-8'); ?></strong>
                                 <span class="student-cell-subtext <?php echo $studentSessionId === (int)($active_session_id ?? 0) ? 'is-active' : ''; ?>">
                                     <i class="fas fa-circle"></i><?php echo $studentSessionId === (int)($active_session_id ?? 0) ? 'Active' : 'Historical'; ?>
                                 </span>
                             </div>
+                            <?php endif; ?>
 
                             <div class="student-contact-cell">
                                 <span title="<?php echo htmlspecialchars($studentPhone, ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-phone"></i><?php echo htmlspecialchars($studentPhone !== '' ? $studentPhone : '-', ENT_QUOTES, 'UTF-8'); ?></span>
@@ -233,7 +256,7 @@
                             </div>
                             <?php endif; ?>
 
-                            <?php if (($student['status'] ?? '') === 'pending_confirmation' && is_array($admissionReadiness)): ?>
+                            <?php if (!$showMissingDetailsColumn && ($student['status'] ?? '') === 'pending_confirmation' && is_array($admissionReadiness)): ?>
                             <div class="small border-top pt-2 mb-2 d-flex flex-wrap gap-2 admission-readiness" aria-label="Admission readiness checklist">
                                 <span class="text-success"><i class="fas fa-check-circle me-1"></i>Payments</span>
                                 <?php $detailsReady = !empty($admissionReadiness['personal_complete']) && !empty($admissionReadiness['placement_complete']); ?>
