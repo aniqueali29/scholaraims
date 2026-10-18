@@ -603,14 +603,7 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     color: currentColor !important;
 }
 
-/* Card / table layout switch */
-.student-layout-toggle .btn {
-    min-width: 42px;
-    border-radius: 999px;
-    font-weight: 700;
-}
-
-.student-layout-toggle .btn + .btn { margin-left: 4px; }
+/* Responsive card / table layout */
 .students-list-header,
 .students-table-toolbar { display: none; }
 

@@ -9,14 +9,6 @@ require_once __DIR__ . '/../layout/page_header.php';
 <div class="sa-module-page students-page-wrap">
 
     <?php ob_start(); ?>
-        <div class="btn-group student-layout-toggle shadow-sm" role="group" aria-label="Student layout">
-            <button type="button" class="btn btn-outline-primary js-student-layout-toggle active" data-layout="card" aria-pressed="true" title="Card view">
-                <i class="fas fa-border-all"></i><span class="d-none d-xl-inline ms-2">Cards</span>
-            </button>
-            <button type="button" class="btn btn-outline-primary js-student-layout-toggle" data-layout="list" aria-pressed="false" title="Table view">
-                <i class="fas fa-list"></i><span class="d-none d-xl-inline ms-2">Table</span>
-            </button>
-        </div>
         <div class="dropdown">
             <button class="btn btn-outline-primary rounded-pill px-3 px-md-4 dropdown-toggle text-nowrap shadow-sm sa-btn-export" type="button" data-bs-toggle="dropdown" style="min-width: 120px;">
                 <i class="fas fa-file-export me-2"></i>Export
