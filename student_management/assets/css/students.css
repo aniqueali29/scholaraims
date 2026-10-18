@@ -931,6 +931,19 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
     color: #667085;
 }
 
+#studentsGrid.student-list-view .student-concession-inline {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-basis: 100%;
+    color: #a15c00;
+}
+
+.info-pill i.student-concession-icon {
+    color: #f79009;
+    font-size: 0.76rem;
+}
+
 #studentsGrid.student-list-view .student-session-cell .student-cell-subtext.is-active {
     color: #12b76a;
 }
