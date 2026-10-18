@@ -5,12 +5,12 @@
  * 1. Settings persistence for transfer fees.
  * 2. Shift transfer request with configured fee generation.
  * 3. Pending shift transfer blocks duplicates until payment.
- * 4. Submitted shift transfer fee is ignored for non-overriders.
- * 5. Submitted shift transfer fee is ignored even for override-capable users.
+ * 4. Submitted shift transfer fee is rejected without a scoped OTP.
+ * 5. OTP-authorized shift transfer fee override is applied.
  * 6. Technology transfer with configured fee generation.
  * 7. Same-technology transfer guard rejection (P1 finding).
- * 8. Submitted technology transfer fee is ignored for non-overriders.
- * 9. Submitted technology transfer fee is ignored even for override-capable users.
+ * 8. Submitted technology transfer fee is rejected without a scoped OTP.
+ * 9. OTP-authorized technology transfer fee override is applied.
  * 10. Rapid double-submit / idempotency guard against duplicate vouchers (P2 finding).
  * 11. Dynamic policy fee adoption for non-overriders.
  * 12. Same-shift transfer guard with normalized shift labels.
@@ -51,6 +51,7 @@ echo "==========================================================================
 $institutionId = 1;
 $userId = 1;
 $testPrefix = 'DEV_TEST_TRF_' . substr(md5(uniqid()), 0, 6);
+if (session_status() === PHP_SESSION_NONE) session_start();
 
 // Clean up helper
 $createdStudentIds = [];
@@ -270,47 +271,60 @@ try {
     assert_test(str_contains((string)$voidAppliedTransfer['message'], 'transfer has already been applied'), "Void error explains applied transfer protection");
 
     // -------------------------------------------------------------------------
-    // TEST 4: Submitted Shift Fee Override Ignored (Non-Overrider)
+    // TEST 4: Submitted Shift Fee Override Rejected Without OTP
     // -------------------------------------------------------------------------
-    echo "\n--- TEST 4: Submitted Shift Fee Override Ignored (Non-Overrider) ---\n";
+    echo "\n--- TEST 4: Submitted Shift Fee Override Rejected Without OTP ---\n";
     $st2 = $createStudent($testPrefix . '_S2', 'Morning');
 
     $resUnauth = $transferService->transferShift($st2['admission_id'], [
         'new_shift' => 'Evening',
         'transfer_fee' => 0.00,
-        'can_override_fee' => false,
         'effective_date' => date('Y-m-d'),
         'reason' => 'Unauthorized fee waiver attempt'
     ], $userId);
 
-    assert_test($resUnauth['success'] === true, "Transfer succeeds while ignoring submitted fee");
-    assert_test(!empty($resUnauth['voucher_created']), "Voucher still created from configured fee");
-    $invId4 = (int)$resUnauth['invoice_id'];
-    $createdInvoiceIds[] = $invId4;
-
-    $invRow4 = $conn->query("SELECT total_amount FROM fee_invoices WHERE id = $invId4 AND institution_id = $institutionId")->fetch_assoc();
-    assert_test(abs((float)$invRow4['total_amount'] - 3500.00) < 0.01, "Submitted waiver ignored; configured shift fee (3500.00) applied");
+    assert_test($resUnauth['success'] === false, "Shift fee override is rejected without OTP");
+    assert_test(($resUnauth['error'] ?? '') === 'FEE_OVERRIDE_OTP_REQUIRED', "Missing shift OTP returns FEE_OVERRIDE_OTP_REQUIRED");
+    $invId4 = 0;
 
     // -------------------------------------------------------------------------
-    // TEST 5: Submitted Shift Fee Override Ignored (Override-Capable User)
+    // TEST 5: OTP-Authorized Shift Fee Override
     // -------------------------------------------------------------------------
-    echo "\n--- TEST 5: Submitted Shift Fee Override Ignored (Override-Capable User) ---\n";
+    echo "\n--- TEST 5: OTP-Authorized Shift Fee Override ---\n";
     $st2b = $createStudent($testPrefix . '_S2B', 'Morning');
+    $shiftOtp = '654321';
+    $_SESSION['admission_transfer_fee_override_otp'] = [
+        'institution_id' => $institutionId,
+        'actor_user_id' => $userId,
+        'admission_id' => $st2b['admission_id'],
+        'transfer_type' => 'shift',
+        'hash' => password_hash($shiftOtp, PASSWORD_DEFAULT),
+        'expires' => time() + 300,
+        'attempts' => 0,
+    ];
+    $wrongShiftOtp = $transferService->transferShift($st2b['admission_id'], [
+        'new_shift' => 'Evening',
+        'transfer_fee' => 1200.00,
+        'fee_override_otp' => '000000',
+        'reason' => 'Invalid OTP attempt',
+    ], $userId);
+    assert_test(($wrongShiftOtp['error'] ?? '') === 'INVALID_FEE_OVERRIDE_OTP', "Invalid shift fee OTP is rejected");
     $resWaived = $transferService->transferShift($st2b['admission_id'], [
         'new_shift' => 'Evening',
-        'transfer_fee' => 0.00,
-        'can_override_fee' => true,
+        'transfer_fee' => 1200.00,
+        'fee_override_otp' => $shiftOtp,
         'effective_date' => date('Y-m-d'),
-        'reason' => 'Authorized fee waiver by principal'
+        'reason' => 'OTP-authorized fee edit'
     ], $userId);
 
     assert_test($resWaived['success'] === true, "Authorized shift transfer succeeded");
-    assert_test(!empty($resWaived['voucher_created']), "Voucher still created when submitted fee is 0");
+    assert_test(!empty($resWaived['voucher_created']), "Voucher created for OTP-authorized fee");
     $invId5 = (int)$resWaived['invoice_id'];
     $createdInvoiceIds[] = $invId5;
 
     $invRow5 = $conn->query("SELECT total_amount FROM fee_invoices WHERE id = $invId5 AND institution_id = $institutionId")->fetch_assoc();
-    assert_test(abs((float)$invRow5['total_amount'] - 3500.00) < 0.01, "Authorized POST waiver ignored; configured shift fee (3500.00) applied");
+    assert_test(abs((float)$invRow5['total_amount'] - 1200.00) < 0.01, "OTP-authorized shift fee (1200.00) applied");
+    assert_test(!isset($_SESSION['admission_transfer_fee_override_otp']), "Shift fee OTP is consumed after successful transfer request");
 
     // -------------------------------------------------------------------------
     // TEST 6: Technology Transfer WITH Configured Fee > 0
@@ -383,34 +397,32 @@ try {
     assert_test($invCountBeforeTech === $invCountAfterTech, "No new invoice was created for same-tech attempt");
 
     // -------------------------------------------------------------------------
-    // TEST 8: Submitted Technology Fee Ignored (Non-Overrider)
+    // TEST 8: Submitted Technology Fee Rejected Without OTP
     // -------------------------------------------------------------------------
-    echo "\n--- TEST 8: Submitted Technology Fee Ignored (Non-Overrider) ---\n";
+    echo "\n--- TEST 8: Submitted Technology Fee Rejected Without OTP ---\n";
     $st4 = $createStudent($testPrefix . '_T2', 'Morning');
 
     $resTechUnauth = $transferService->transferTechnology($st4['admission_id'], [
         'new_technology_id' => $targetTechId,
         'transfer_fee' => 2000.00,
-        'can_override_fee' => false,
         'effective_date' => date('Y-m-d'),
         'reason' => 'Submitted fee should be ignored'
     ], $userId);
 
-    assert_test($resTechUnauth['success'] === true, "Non-overrider technology transfer succeeded");
-    assert_test(!empty($resTechUnauth['voucher_created']), "Voucher created for non-overrider");
-    $invId8 = (int)$resTechUnauth['invoice_id'];
+    assert_test($resTechUnauth['success'] === false, "Technology fee override is rejected without OTP");
+    assert_test(($resTechUnauth['error'] ?? '') === 'FEE_OVERRIDE_OTP_REQUIRED', "Missing technology OTP returns FEE_OVERRIDE_OTP_REQUIRED");
+    $configuredTechTransfer = $transferService->transferTechnology($st4['admission_id'], [
+        'new_technology_id' => $targetTechId,
+        'effective_date' => date('Y-m-d'),
+        'reason' => 'Configured technology fee request',
+    ], $userId);
+    assert_test($configuredTechTransfer['success'] === true, "Technology transfer succeeds when no fee override is submitted");
+    $invId8 = (int)$configuredTechTransfer['invoice_id'];
     $createdInvoiceIds[] = $invId8;
-
-    $invStmt8 = $conn->prepare("SELECT total_amount FROM fee_invoices WHERE id = ? AND institution_id = ?");
-    $invStmt8->bind_param("ii", $invId8, $institutionId);
-    $invStmt8->execute();
-    $amt8 = (float)$invStmt8->get_result()->fetch_assoc()['total_amount'];
-    $invStmt8->close();
-    assert_test(abs($amt8 - 1500.00) < 0.01, "Submitted technology fee ignored; configured fee (1500.00) applied");
 
     // A pending request owns its destination roll until payment completes or the
     // request is explicitly resolved; another student cannot receive that promise.
-    $reservedRoll = (string)$resTechUnauth['new_roll_number'];
+    $reservedRoll = (string)$configuredTechTransfer['new_roll_number'];
     $stReserved = $createStudent($testPrefix . '_RESERVED', 'Morning');
     $reservedAttempt = $transferService->transferTechnology($stReserved['admission_id'], [
         'new_technology_id' => $targetTechId,
@@ -431,18 +443,18 @@ try {
     ], null, false);
     assert_test(($rollPreview['roll_no'] ?? '') !== $reservedRoll, 'Automatic roll preview skips rolls reserved by unpaid transfers');
 
-    $crossTypeBefore = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st2['student_id']}")->fetch_row()[0];
-    $crossTypeAttempt = $transferService->transferTechnology($st2['admission_id'], [
+    $crossTypeBefore = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st2b['student_id']}")->fetch_row()[0];
+    $crossTypeAttempt = $transferService->transferTechnology($st2b['admission_id'], [
         'new_technology_id' => $targetTechId,
         'effective_date' => date('Y-m-d'),
         'reason' => 'Cross-type pending transfer test',
     ], $userId);
-    $crossTypeAfter = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st2['student_id']}")->fetch_row()[0];
+    $crossTypeAfter = (int)$conn->query("SELECT COUNT(*) FROM fee_invoices WHERE student_id = {$st2b['student_id']}")->fetch_row()[0];
     assert_test($crossTypeAttempt['success'] === false && ($crossTypeAttempt['error'] ?? '') === 'PENDING_TRANSFER', 'Technology transfer is blocked while a shift transfer is pending');
     assert_test($crossTypeBefore === $crossTypeAfter, 'Cross-type pending guard creates no duplicate voucher');
 
     $invoiceGuardService = new FeeInvoiceService($conn, $institutionId, $sessionId);
-    $deletePending = $invoiceGuardService->deleteInvoice($invId4, $userId, 'dev-test@example.invalid');
+    $deletePending = $invoiceGuardService->deleteInvoice($invId5, $userId, 'dev-test@example.invalid');
     assert_test(($deletePending['status'] ?? '') === 'error', 'Pending transfer voucher cannot be deleted');
     assert_test(str_contains((string)($deletePending['message'] ?? ''), 'pending admission transfer'), 'Voucher deletion explains the transfer integrity guard');
 
@@ -456,14 +468,40 @@ try {
     assert_test($inactiveAttempt['success'] === false && ($inactiveAttempt['error'] ?? '') === 'INVALID_STATE', 'Inactive admission cannot enter a transfer workflow');
 
     // -------------------------------------------------------------------------
-    // TEST 9: Submitted Technology Fee Ignored (Override-Capable User)
+    // TEST 9: OTP-Authorized Technology Fee Override
     // -------------------------------------------------------------------------
-    echo "\n--- TEST 9: Submitted Technology Fee Ignored (Override-Capable User) ---\n";
+    echo "\n--- TEST 9: OTP-Authorized Technology Fee Override ---\n";
     $st4b = $createStudent($testPrefix . '_T2B', 'Morning');
+    $technologyOtp = '123456';
+    $_SESSION['admission_transfer_fee_override_otp'] = [
+        'institution_id' => $institutionId,
+        'actor_user_id' => $userId,
+        'admission_id' => $st4b['admission_id'],
+        'transfer_type' => 'shift',
+        'hash' => password_hash($technologyOtp, PASSWORD_DEFAULT),
+        'expires' => time() + 300,
+        'attempts' => 0,
+    ];
+    $wrongTypeOtp = $transferService->transferTechnology($st4b['admission_id'], [
+        'new_technology_id' => $targetTechId,
+        'transfer_fee' => 2000.00,
+        'fee_override_otp' => $technologyOtp,
+        'reason' => 'Wrong transfer-type OTP attempt',
+    ], $userId);
+    assert_test(($wrongTypeOtp['error'] ?? '') === 'FEE_OVERRIDE_OTP_REQUIRED', "Shift OTP cannot authorize a technology fee override");
+    $_SESSION['admission_transfer_fee_override_otp'] = [
+        'institution_id' => $institutionId,
+        'actor_user_id' => $userId,
+        'admission_id' => $st4b['admission_id'],
+        'transfer_type' => 'technology',
+        'hash' => password_hash($technologyOtp, PASSWORD_DEFAULT),
+        'expires' => time() + 300,
+        'attempts' => 0,
+    ];
     $resTechAuth = $transferService->transferTechnology($st4b['admission_id'], [
         'new_technology_id' => $targetTechId,
         'transfer_fee' => 2000.00,
-        'can_override_fee' => true,
+        'fee_override_otp' => $technologyOtp,
         'effective_date' => date('Y-m-d'),
         'reason' => 'Submitted privileged fee should be ignored'
     ], $userId);
@@ -478,16 +516,17 @@ try {
     $invStmt9->execute();
     $amt9 = (float)$invStmt9->get_result()->fetch_assoc()['total_amount'];
     $invStmt9->close();
-    assert_test(abs($amt9 - 1500.00) < 0.01, "Privileged submitted technology fee ignored; configured fee (1500.00) applied");
+    assert_test(abs($amt9 - 2000.00) < 0.01, "OTP-authorized technology fee (2000.00) applied");
+    assert_test(!isset($_SESSION['admission_transfer_fee_override_otp']), "Technology fee OTP is consumed after successful transfer request");
 
-    $auditTechStmt = $conn->prepare("SELECT id FROM admin_logs WHERE institution_id = ? AND action = 'TRANSFER_FEE_OVERRIDE' AND details LIKE ? ORDER BY id DESC LIMIT 1");
-    $matchPatternTech = "%student ID #{$st4b['student_id']}%";
-    $auditTechStmt->bind_param("is", $institutionId, $matchPatternTech);
+    $auditTechStmt = $conn->prepare("SELECT changes_json FROM audit_events WHERE institution_id = ? AND action_code = 'ADMISSION_TECHNOLOGY_TRANSFER_REQUESTED' AND target_id = ? ORDER BY id DESC LIMIT 1");
+    $requestId9 = (string)$resTechAuth['request_id'];
+    $auditTechStmt->bind_param("is", $institutionId, $requestId9);
     $auditTechStmt->execute();
     $auditTechRow = $auditTechStmt->get_result()->fetch_assoc();
     $auditTechStmt->close();
 
-    assert_test(!$auditTechRow, "No technology fee override audit log is written because override is disabled");
+    assert_test(str_contains((string)($auditTechRow['changes_json'] ?? ''), 'otp_authorized'), "Technology fee override authorization is preserved in immutable audit changes");
 
     // -------------------------------------------------------------------------
     // TEST 10: Sequential Duplicate Submission Prevention (Idempotency Guard)

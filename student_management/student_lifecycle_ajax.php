@@ -12,6 +12,7 @@ require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/StudentAdmissionService.php';
 require_once __DIR__ . '/../includes/AdmissionLifecycleService.php';
 require_once __DIR__ . '/../includes/AdmissionTransferService.php';
+require_once __DIR__ . '/../includes/AdmissionTransferFeeOverrideService.php';
 require_once __DIR__ . '/../includes/AdmissionRefundService.php';
 require_once __DIR__ . '/../includes/FeeSettingsService.php';
 require_once __DIR__ . '/../includes/RollNumberService.php';
@@ -40,6 +41,7 @@ $userRole = strtolower($_SESSION['role'] ?? '');
 $admService = new StudentAdmissionService($conn, $institutionId, $activeSessionId);
 $lifecycleService = new AdmissionLifecycleService($conn, $institutionId, $activeSessionId);
 $transferService = new AdmissionTransferService($conn, $institutionId, $activeSessionId);
+$feeOverrideService = new AdmissionTransferFeeOverrideService($conn, $institutionId);
 $refundService = new AdmissionRefundService($conn, $institutionId);
 $feeSettingsService = new FeeSettingsService($conn, $institutionId);
 
@@ -135,6 +137,7 @@ try {
                 'sessions' => $lookups['sessions'],
                 'departments' => $lookups['departments'],
                 'transfer_fees' => $feeSettingsService->getLifecycleTransferFees(),
+                'fee_override' => $feeOverrideService->availability(),
                 'due_date_defaults' => $feeSettingsService->getDueDateDefaults(),
                 'pending_shift_transfer' => $pendingShiftTransfer,
                 'pending_technology_transfer' => $pendingTechnologyTransfer
@@ -152,6 +155,23 @@ try {
             $admissionId = (int)($_POST['admission_id'] ?? 0);
             $newTechId = (int)($_POST['new_technology_id'] ?? 0);
             echo json_encode($lifecycleService->previewTechnologyTransferRoll($admissionId, $newTechId));
+            exit;
+        }
+
+        case 'request_transfer_fee_override_otp': {
+            if (!checkPermission('transfer_student') && !in_array($userRole, ['admin', 'super_admin'], true)) {
+                http_response_code(403);
+                echo json_encode(['success' => false, 'error' => 'FORBIDDEN', 'message' => 'Permission required to transfer students.']);
+                exit;
+            }
+
+            $res = $feeOverrideService->requestOtp(
+                (int)($_POST['admission_id'] ?? 0),
+                (string)($_POST['transfer_type'] ?? ''),
+                $userId,
+                (string)($_SESSION['email'] ?? '')
+            );
+            echo json_encode($res);
             exit;
         }
 
@@ -326,6 +346,8 @@ try {
                 'reason' => $_POST['reason'] ?? 'Technology Transfer',
                 'remarks' => $_POST['remarks'] ?? '',
                 'due_date' => $_POST['due_date'] ?? '',
+                'transfer_fee' => $_POST['transfer_fee'] ?? null,
+                'fee_override_otp' => $_POST['fee_override_otp'] ?? '',
                 'user_email' => $_SESSION['email'] ?? ''
             ], $userId);
             echo json_encode($res);
@@ -346,6 +368,8 @@ try {
                 'reason' => $_POST['reason'] ?? 'Shift Transfer',
                 'remarks' => $_POST['remarks'] ?? '',
                 'due_date' => $_POST['due_date'] ?? '',
+                'transfer_fee' => $_POST['transfer_fee'] ?? null,
+                'fee_override_otp' => $_POST['fee_override_otp'] ?? '',
                 'user_email' => $_SESSION['email'] ?? ''
             ], $userId);
             echo json_encode($res);

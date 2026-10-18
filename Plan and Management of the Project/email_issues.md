@@ -1856,6 +1856,28 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   recorded Brevo delivery event, including the production diagnostic used to reproduce
   the defect.
 
+#### EMAIL-112 - Lifecycle transfer fee overrides lacked license-owner verification (`P1`, `RESOLVED`)
+
+- **Requirement:** Shift and technology transfer fees shown in Admission Lifecycle must
+  be editable for an individual transfer only after a verification code is delivered to
+  the registered portal-license email.
+- **Resolution (2026-10-18):** Both lifecycle transfer forms now expose an Edit action
+  only when a valid registered license email is available. The action sends a six-digit,
+  five-minute OTP through the centralized `AUTH_SEC` email policy. The challenge is
+  hashed in the session and bound to institution, signed-in actor, admission, and
+  transfer type, with database-backed request throttling and three verification attempts.
+  The authoritative transfer service rejects every changed fee—including a zero-fee
+  waiver—without the scoped OTP, consumes the challenge only after a successful commit,
+  and records the configured and authorized amounts in the immutable transfer audit.
+- **Policy:** The expiring template is registered as immediate delivery so queue mode
+  cannot deliver a stale five-minute code; disabled/log-only transport cannot unlock the
+  editor. No OTP, license email, or full rendered message is written to application logs.
+- **Verification:** `tests/test_lifecycle_transfer_vouchers.php` proves missing-OTP
+  rejection, OTP-authorized shift and technology amounts, challenge consumption,
+  unchanged policy-fee behavior, voucher lifecycle integrity, tenant scope, and audit
+  evidence. The centralized email transport security suite and template render check
+  also pass.
+
 ---
 
 ## 4. Current Flow Classification

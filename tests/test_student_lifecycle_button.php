@@ -19,6 +19,7 @@ $admissionReportsLayout = file_get_contents(__DIR__ . '/../student_management/vi
 $lifecycleAjax = file_get_contents(__DIR__ . '/../student_management/student_lifecycle_ajax.php');
 $lifecycleModal = file_get_contents(__DIR__ . '/../student_management/views/students/modals/admission_lifecycle_modal.php');
 $transferService = file_get_contents(__DIR__ . '/../includes/AdmissionTransferService.php');
+$feeOverrideService = file_get_contents(__DIR__ . '/../includes/AdmissionTransferFeeOverrideService.php');
 
 if (strpos($studentsJs, "e.target.closest('.js-btn-lifecycle')") === false
     || strpos($studentsJs, 'window.openLifecycleModal(lifecycleBtn.dataset.studentId, lifecycleBtn.dataset.studentName)') === false
@@ -55,6 +56,13 @@ if (strpos($studentsJs, "e.target.closest('.js-btn-lifecycle')") === false
     || strpos($lifecycleModal, "formData.append('action', 'preview_transfer_technology_roll')") === false
     || strpos($lifecycleModal, "e.target.name !== 'new_technology_id'") === false
     || strpos($lifecycleModal, 'Select technology to auto-generate') === false
+    || substr_count($lifecycleModal, 'js-edit-transfer-fee') < 3
+    || strpos($lifecycleModal, "formData.append('action', 'request_transfer_fee_override_otp')") === false
+    || strpos($lifecycleModal, 'name="fee_override_otp"') === false
+    || strpos($lifecycleAjax, "case 'request_transfer_fee_override_otp'") === false
+    || strpos($lifecycleAjax, "'fee_override_otp' => \$_POST['fee_override_otp'] ?? ''") === false
+    || strpos($feeOverrideService, "'FEE_OVERRIDE_OTP_REQUIRED'") === false
+    || strpos($feeOverrideService, 'password_verify($otp') === false
     || strpos($transferService, "'error' => 'ROLL_GENERATION_FAILED'") === false
     || strpos($transferService, "'error' => 'ROLL_GENERATION_UNCHANGED'") === false
     || strpos($layout, 'filemtime($studentsJsFile)') === false) {
