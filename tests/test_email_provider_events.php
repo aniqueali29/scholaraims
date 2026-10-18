@@ -80,6 +80,7 @@ try {
         'id' => $webhookId,
         'event' => 'request',
         'email' => $recipient,
+        'subject' => 'E2E provider event ' . $suffix,
         'message-id' => '<20261002.123456789@smtp-relay.brevo.com>',
         'x-mailin-custom' => "scholaraims_message_id:{$messageId}",
         'ts_event' => time(),
@@ -119,11 +120,44 @@ try {
     $ambiguous['id'] = 'E2E_EVENT_AMBIGUOUS_' . $suffix;
     $ambiguous['ts_event']++;
     $ambiguousRaw = json_encode($ambiguous, JSON_UNESCAPED_SLASHES);
+    $ambiguousResult = MailProviderEventService::ingestBrevo($conn, $ambiguous, $ambiguousRaw);
     assertProviderEvent(
-        (MailProviderEventService::ingestBrevo($conn, $ambiguous, $ambiguousRaw)['status'] ?? '') === 'unknown_message',
-        'Ambiguous provider identity was allowed to update a message lifecycle.'
+        ($ambiguousResult['status'] ?? '') === 'unknown_message',
+        'Ambiguous provider identity was allowed to update a message lifecycle: ' . json_encode($ambiguousResult)
     );
     $ambiguousEscaped = $conn->real_escape_string($ambiguousMessageId);
+    $conn->query("DELETE FROM email_logs WHERE message_id = '{$ambiguousEscaped}' AND institution_id = {$institutionId}");
+
+    $temporal = $delivered;
+    $temporal['id'] = 'E2E_EVENT_TEMPORAL_' . $suffix;
+    $temporal['message-id'] = '<unknown-temporal-provider@smtp-relay.brevo.com>';
+    $temporal['ts_event'] = time();
+    $temporalRaw = json_encode($temporal, JSON_UNESCAPED_SLASHES);
+    assertProviderEvent(
+        (MailProviderEventService::ingestBrevo($conn, $temporal, $temporalRaw)['status'] ?? '') === 'recorded',
+        'Unique recipient, subject, and event-time fallback did not resolve the message.'
+    );
+
+    assertProviderEvent(MailLogger::log($conn, [
+        'message_id' => $ambiguousMessageId,
+        'institution_id' => $institutionId,
+        'recipient' => $recipient,
+        'subject' => 'E2E provider event ' . $suffix,
+        'template_key' => 'custom_notification',
+        'status' => 'provider_accepted',
+        'provider_status' => 'provider_accepted',
+        'provider_message_id' => 'different-provider-message',
+        'tracking_mode' => 'webhook',
+    ]), 'Ambiguous event-time fixture was not created.');
+    $ambiguousTemporal = $temporal;
+    $ambiguousTemporal['id'] = 'E2E_EVENT_AMBIGUOUS_TEMPORAL_' . $suffix;
+    $ambiguousTemporal['message-id'] = '<another-unknown-provider@smtp-relay.brevo.com>';
+    $ambiguousTemporal['ts_event'] = time();
+    $ambiguousTemporalRaw = json_encode($ambiguousTemporal, JSON_UNESCAPED_SLASHES);
+    assertProviderEvent(
+        (MailProviderEventService::ingestBrevo($conn, $ambiguousTemporal, $ambiguousTemporalRaw)['status'] ?? '') === 'unknown_message',
+        'Ambiguous event-time identity was allowed to update a message lifecycle.'
+    );
     $conn->query("DELETE FROM email_logs WHERE message_id = '{$ambiguousEscaped}' AND institution_id = {$institutionId}");
 
     $lateSent = $delivered;

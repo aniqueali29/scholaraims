@@ -1810,7 +1810,9 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
 #### EMAIL-110 - Brevo callback correlation fails when header casing changes (`P1`, `RESOLVED`)
 
 - **Evidence:** Brevo reported the SMTP diagnostics as delivered and its outbound webhook
-  as delivered, while ScholarAIMS kept the same messages at `provider_accepted`.
+  as delivered, while ScholarAIMS kept the same messages at `provider_accepted`. A second
+  production test after deploying the initial correction and reconnecting Brevo reproduced
+  the same result, confirming a callback race remained.
 - **Root cause:** Callback parsing required the exact JSON key `X-Mailin-custom`, even
   though intermediary/provider serialization can change header-key casing. The SMTP
   response parser also missed Brevo's `queued as <id>` response, leaving no stored
@@ -1821,10 +1823,14 @@ actual Brevo outcome is supplied; the tool does not guess or resend them.
   message ID only when the callback recipient matches; ambiguous or cross-tenant matches
   fail closed. SMTP now captures Brevo queue IDs, provider IDs are canonicalized, and
   every connector reconnection generates a new webhook secret while retaining rollback
-  compensation for persistence failure.
+  compensation for persistence failure. If a callback races the local provider-ID write
+  and contains no custom header, one final fallback requires an exact recipient, exact
+  subject, and exactly one eligible message created within 30 seconds of the provider
+  event. Any malformed custom identity, duplicate candidate, or provider-ID ambiguity
+  still fails closed.
 - **Verification:** `tests/test_email_provider_events.php` covers lowercase custom-header
-  input, provider-ID fallback, recipient mismatch, ambiguity-safe resolution, replay
-  idempotency, and lifecycle updates. `tests/test_installation_email_settings.php` guards
+  input, provider-ID and narrow event-time fallback, recipient mismatch, ambiguity-safe
+  resolution, replay idempotency, and lifecycle updates. `tests/test_installation_email_settings.php` guards
   reconnection-time token rotation, while `tests/test_email_transport_security.php`
   guards Brevo queue-ID parsing. Production must deploy this change, reconnect once to
   rotate the exposed secret, then send one new diagnostic for final live confirmation.
