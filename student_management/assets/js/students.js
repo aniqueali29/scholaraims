@@ -1766,8 +1766,29 @@
         applyChunk();
     }
 
-    // Export to PDF/CSV
-    window.exportStudentsDirectory = function(format) {
+    function updateStudentExportCount() {
+        const form = document.getElementById('studentExportForm');
+        const count = form ? form.querySelectorAll('.student-export-column:checked').length : 0;
+        const countEl = document.getElementById('studentExportSelectedCount');
+        if (countEl) countEl.textContent = String(count);
+    }
+
+    window.openStudentExportModal = function() {
+        const modalEl = document.getElementById('studentExportModal');
+        if (!modalEl || typeof bootstrap === 'undefined') return;
+        updateStudentExportCount();
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    };
+
+    window.setStudentExportColumns = function(checked) {
+        document.querySelectorAll('#studentExportForm .student-export-column').forEach(input => {
+            input.checked = checked;
+        });
+        updateStudentExportCount();
+    };
+
+    // Export the current tenant-scoped, filtered student directory to preview.
+    window.exportStudentsDirectory = function(format, selectedColumns = []) {
         const form = document.createElement('form');
         form.method = 'POST';
         form.action = (typeof window.getAppBasePath === 'function' ? window.getAppBasePath() : '') + '/preview';
@@ -1786,17 +1807,18 @@
         addInput('source', 'students_directory');
         addInput('doc_type', format);
         addInput('csrf_token', document.querySelector('input[name="csrf_token"]')?.value || '');
-        addInput('class', params.get('class') || document.getElementById('filterClass')?.value || '');
-        addInput('section', params.get('section') || document.getElementById('filterSection')?.value || '');
-        addInput('status', params.get('status') || document.getElementById('filterStatus')?.value || 'active');
+        addInput('class', params.get('class') || document.getElementById('classFilter')?.value || '');
+        addInput('section', params.get('section') || document.getElementById('sectionFilter')?.value || '');
+        addInput('status', params.get('status') || document.getElementById('statusFilter')?.value || 'active');
         addInput('session', params.get('session') || document.getElementById('sessionFilter')?.value || '');
-        addInput('technology', params.get('technology') || document.getElementById('filterTech')?.value || '');
+        addInput('technology', params.get('technology') || document.getElementById('techFilter')?.value || window.USER_TECH_ID || '');
         addInput('concession', params.get('concession') || document.getElementById('concessionFilter')?.value || 'all');
         addInput('academic_record', params.get('academic_record') || document.getElementById('academicRecordFilter')?.value || 'all');
-        addInput('context', params.get('context') || document.querySelector('[data-students-context]')?.dataset.studentsContext || 'academic');
-        addInput('admission_queue', params.get('admission_queue') || '');
-        addInput('search_roll', params.get('search_roll') || document.getElementById('searchRoll')?.value || '');
+        addInput('context', params.get('context') || document.getElementById('studentsContext')?.value || 'academic');
+        addInput('admission_queue', params.get('admission_queue') || document.getElementById('admissionQueueFilter')?.value || '');
+        addInput('search_roll', params.get('search_roll') || document.getElementById('liveSearch')?.value || '');
         addInput('limit', 'all');
+        selectedColumns.forEach(column => addInput('export_columns[]', column));
 
         document.body.appendChild(form);
         form.submit();
@@ -1808,6 +1830,21 @@
                 : 'Opening CSV preview in new tab...';
             showToast(msg, 'success');
         }
+    };
+
+    window.submitStudentExport = function(event) {
+        event.preventDefault();
+        const form = event.target;
+        const selectedColumns = Array.from(form.querySelectorAll('.student-export-column:checked'))
+            .map(input => input.value);
+        if (!selectedColumns.length) {
+            if (typeof showToast === 'function') showToast('Select at least one column to export.', 'warning');
+            return;
+        }
+
+        const format = form.querySelector('input[name="doc_type"]:checked')?.value === 'csv' ? 'csv' : 'pdf';
+        window.exportStudentsDirectory(format, selectedColumns);
+        bootstrap.Modal.getInstance(document.getElementById('studentExportModal'))?.hide();
     };
 
     window.downloadCSV = function(csv, filename) {
@@ -3270,9 +3307,21 @@
             window.applyGlobalScore();
         }
 
-        const exportBtn = e.target.closest('[data-students-action="export"]');
-        if (exportBtn) {
-            window.exportStudentsDirectory(exportBtn.dataset.format || 'csv');
+        const exportAction = e.target.closest('[data-students-action]');
+        if (exportAction?.dataset.studentsAction === 'open-export-modal') {
+            window.openStudentExportModal();
+            return;
+        }
+        if (exportAction?.dataset.studentsAction === 'select-all-export-columns') {
+            window.setStudentExportColumns(true);
+            return;
+        }
+        if (exportAction?.dataset.studentsAction === 'clear-export-columns') {
+            window.setStudentExportColumns(false);
+            return;
+        }
+        if (exportAction?.dataset.studentsAction === 'export') {
+            window.exportStudentsDirectory(exportAction.dataset.format || 'csv');
             return;
         }
         if (e.target && e.target.id === 'downloadTemplateBtn') {
@@ -3302,7 +3351,17 @@
         }
     });
 
+    document.addEventListener('submit', function(e) {
+        if (e.target && e.target.id === 'studentExportForm') {
+            window.submitStudentExport(e);
+        }
+    });
+
         document.addEventListener('change', function(e) {
+            if (e.target?.classList?.contains('student-export-column')) {
+                updateStudentExportCount();
+                return;
+            }
             if (e.target && (e.target.id === 'selectAll' || e.target.id === 'selectAllMobile' || e.target.id === 'selectAllTable')) {
                 toggleAll(e.target.checked);
                 return;

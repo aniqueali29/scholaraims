@@ -1482,20 +1482,85 @@ class PreviewService {
 
         $rows = $filterData['students'] ?? [];
 
+        $sessionIds = [];
+        $technologyIds = [];
+        foreach ($rows as $row) {
+            $sessionId = (int)($row['admission_session_id'] ?? $row['session_id'] ?? 0);
+            $technologyId = (int)($row['technology_id'] ?? 0);
+            if ($sessionId > 0) $sessionIds[$sessionId] = true;
+            if ($technologyId > 0) $technologyIds[$technologyId] = true;
+        }
+
+        $sessionNames = [];
+        if ($sessionIds) {
+            $ids = array_keys($sessionIds);
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $this->conn->prepare("SELECT id, COALESCE(NULLIF(session_name, ''), name) AS label FROM academic_sessions WHERE institution_id = ? AND id IN ($placeholders)");
+            if ($stmt) {
+                $bind = array_merge([$this->institutionId], $ids);
+                $stmt->bind_param('i' . str_repeat('i', count($ids)), ...$bind);
+                $stmt->execute();
+                $result = $stmt->get_result();
+                while ($item = $result->fetch_assoc()) $sessionNames[(int)$item['id']] = (string)$item['label'];
+                $stmt->close();
+            }
+        }
+
+        $technologyNames = [];
+        if ($technologyIds) {
+            $ids = array_keys($technologyIds);
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $this->conn->prepare("SELECT t.id, t.name FROM technologies t JOIN departments d ON d.id = t.dept_id AND d.institution_id = ? WHERE t.id IN ($placeholders)");
+            if ($stmt) {
+                $bind = array_merge([$this->institutionId], $ids);
+                $stmt->bind_param('i' . str_repeat('i', count($ids)), ...$bind);
+                $stmt->execute();
+                $result = $stmt->get_result();
+                while ($item = $result->fetch_assoc()) $technologyNames[(int)$item['id']] = (string)$item['name'];
+                $stmt->close();
+            }
+        }
+
+        foreach ($rows as &$row) {
+            $sessionId = (int)($row['admission_session_id'] ?? $row['session_id'] ?? 0);
+            $technologyId = (int)($row['technology_id'] ?? 0);
+            $row['session_name'] = $sessionNames[$sessionId] ?? '';
+            $row['technology_name'] = $technologyNames[$technologyId] ?? '';
+            $row['roll_no'] = trim((string)($row['admission_roll'] ?? '')) ?: (string)($row['roll_no'] ?? '');
+            $row['class_name'] = trim((string)($row['session_class_name'] ?? '')) ?: (string)($row['class_name'] ?? '');
+            $row['section'] = trim((string)($row['session_section'] ?? '')) ?: (string)($row['section'] ?? '');
+            $row['shift'] = trim((string)($row['admission_shift'] ?? '')) ?: (string)($row['shift'] ?? '');
+            $row['admission_type_name'] = trim((string)($row['admission_type_name'] ?? '')) ?: (string)($row['admission_type'] ?? '');
+            $row['admission_status'] = trim((string)($row['admission_status'] ?? '')) ?: (string)($row['status'] ?? '');
+        }
+        unset($row);
+
         $columns = [
             ['key' => 'roll_no', 'label' => 'Roll No'],
-            ['key' => 'name', 'label' => 'Name'],
-            ['key' => 'father_name', 'label' => 'Father Name'],
+            ['key' => 'old_roll_no', 'label' => 'Previous Roll No'],
+            ['key' => 'name', 'label' => 'Student Name'],
+            ['key' => 'father_name', 'label' => 'Father / Guardian Name'],
+            ['key' => 'cnic', 'label' => 'CNIC'],
+            ['key' => 'gender', 'label' => 'Gender'],
+            ['key' => 'dob', 'label' => 'Date of Birth', 'type' => 'date'],
+            ['key' => 'session_name', 'label' => 'Session'],
+            ['key' => 'technology_name', 'label' => 'Technology / Department'],
             ['key' => 'class_name', 'label' => 'Class'],
             ['key' => 'section', 'label' => 'Section'],
-            ['key' => 'gender', 'label' => 'Gender'],
-            ['key' => 'dob', 'label' => 'DOB', 'type' => 'date'],
-            ['key' => 'email', 'label' => 'Email'],
+            ['key' => 'shift', 'label' => 'Shift'],
+            ['key' => 'admission_type_name', 'label' => 'Admission Type'],
+            ['key' => 'concession_type', 'label' => 'Concession'],
+            ['key' => 'previous_academic_record_status', 'label' => 'Academic Record Status', 'type' => 'status'],
             ['key' => 'phone', 'label' => 'Phone'],
-            ['key' => 'parent_phone', 'label' => 'Parent Phone'],
-            ['key' => 'enrollment_date', 'label' => 'Enroll Date', 'type' => 'date'],
+            ['key' => 'parent_phone', 'label' => 'Parent / Guardian Phone'],
+            ['key' => 'email', 'label' => 'Email'],
+            ['key' => 'address', 'label' => 'Address'],
+            ['key' => 'username', 'label' => 'Account Username'],
             ['key' => 'status', 'label' => 'Status', 'type' => 'status'],
+            ['key' => 'admission_status', 'label' => 'Admission Status', 'type' => 'status'],
+            ['key' => 'enrollment_date', 'label' => 'Enrollment Date', 'type' => 'date'],
         ];
+        $columns = self::selectExportColumns($columns, $params['export_columns'] ?? null);
 
         return [
             'source' => 'students_directory',

@@ -127,6 +127,13 @@ if (in_array($source, $financeSources, true)) {
         || checkPermission('performance')
         || checkPermission('admission_lifecycle')
         || in_array($userRole, ['admin', 'super_admin'], true);
+} elseif ($source === 'students_directory') {
+    $studentContext = strtolower(trim((string)($_GET['context'] ?? $_POST['context'] ?? 'academic')));
+    $hasPreviewPermission = $studentContext === 'admission'
+        ? (checkPermission('admission_students')
+            || (checkPermission('students') && checkPermission('admission_lifecycle'))
+            || in_array($userRole, ['admin', 'super_admin'], true))
+        : checkPermission('students');
 } elseif ($source === 'attendance_records') {
     $hasPreviewPermission = checkPermission('attendance_records') || checkPermission('attendance');
 } elseif (in_array($source, ['global_attendance', 'global_session_details'], true)) {
@@ -249,6 +256,35 @@ try {
         ]);
         if (!$auditRecorded) {
             throw new RuntimeException('Unable to record the invoice export audit event.');
+        }
+    } elseif ($source === 'students_directory' && $previewData) {
+        $auditService = new AuditEventService($conn);
+        $auditRecorded = $auditService->record([
+            'institution_id' => $institution_id,
+            'actor_user_id' => (int)($_SESSION['user_id'] ?? 0) ?: null,
+            'actor_email' => (string)($_SESSION['email'] ?? ''),
+            'action_code' => 'STUDENT_DIRECTORY_EXPORTED',
+            'module' => 'student',
+            'target_type' => 'export',
+            'outcome' => 'success',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'summary' => 'Prepared student directory ' . strtoupper($doc_type) . ' export',
+            'metadata' => [
+                'format' => $doc_type,
+                'row_count' => (int)($previewData['total_records'] ?? 0),
+                'columns' => array_values(array_map(
+                    static fn(array $column): string => (string)($column['key'] ?? ''),
+                    $previewData['columns'] ?? []
+                )),
+                'filters' => array_intersect_key($params, array_flip([
+                    'class', 'section', 'status', 'session', 'technology', 'concession',
+                    'academic_record', 'context', 'admission_queue', 'search_roll',
+                ])),
+            ],
+        ]);
+        if (!$auditRecorded) {
+            throw new RuntimeException('Unable to record the student directory export audit event.');
         }
     }
 } catch (InvalidArgumentException $e) {

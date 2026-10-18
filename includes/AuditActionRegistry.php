@@ -342,6 +342,15 @@ final class AuditActionRegistry {
             'actor_categories' => ['admin', 'staff'],
             'filter_visible' => true,
         ],
+        'STUDENT_DIRECTORY_EXPORTED' => [
+            'module' => 'student',
+            'label' => 'Student Directory Exported',
+            'severity' => 'notice',
+            'retention_class' => 'critical',
+            'target_type' => 'export',
+            'actor_categories' => ['admin', 'staff'],
+            'filter_visible' => true,
+        ],
         'STAFF_CREATED' => [
             'module' => 'staff',
             'label' => 'Staff Created',
