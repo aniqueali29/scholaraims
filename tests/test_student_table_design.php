@@ -39,7 +39,7 @@ $checks = [
     str_contains($styles, '#studentsGrid.student-list-view .student-missing-details-cell'),
     str_contains($styles, '.student-results-wrap.is-list-view.has-missing-details .students-list-header'),
     str_contains($styles, '.missing-detail-pill.is-critical'),
-    str_contains($styles, '.student-shift-icon'),
+    str_contains($styles, '.info-pill i.student-shift-icon'),
     str_contains($styles, 'border-radius: 0 0 14px 14px;'),
     str_contains($styles, '.students-page-wrap.students-list-active .student-filter-bar .select-all-wrap'),
     substr_count($script, "document.getElementById('selectAllTable')") >= 1,
