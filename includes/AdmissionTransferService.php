@@ -12,6 +12,7 @@ require_once __DIR__ . '/url_helpers.php';
 require_once __DIR__ . '/AcademicClassService.php';
 require_once __DIR__ . '/ProgramCapacityService.php';
 require_once __DIR__ . '/StudentCredentialService.php';
+require_once __DIR__ . '/AdmissionTransferFeeOverrideService.php';
 
 class AdmissionTransferService {
     private mysqli $conn;
@@ -1111,6 +1112,15 @@ class AdmissionTransferService {
                 ];
             }
 
+            $feeOverrideService = new AdmissionTransferFeeOverrideService($this->conn, $this->institutionId);
+            $feeResolution = $feeOverrideService->resolveFee($admissionId, 'technology', $userId, $data, $configuredFee);
+            if (empty($feeResolution['success'])) {
+                $this->conn->rollback();
+                return $feeResolution;
+            }
+            $feeToCharge = (float)$feeResolution['fee'];
+            $feeOverrideApplied = !empty($feeResolution['overridden']);
+
             if ($remarks === '') {
                 $remarks = "Requested technology transfer. Payment voucher must be collected before applying transfer.";
                 if ($newRollNumber !== $oldRollNumber) {
@@ -1213,6 +1223,7 @@ class AdmissionTransferService {
                     'department_id' => ['before' => $oldDeptId, 'after' => $newDeptId],
                     'technology_id' => ['before' => $oldTechId, 'after' => $newTechId],
                     'roll_number' => ['before' => $oldRollNumber, 'after' => $newRollNumber],
+                    'transfer_fee' => ['before' => $configuredFee, 'after' => $feeToCharge, 'otp_authorized' => $feeOverrideApplied],
                 ],
                 'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'invoice_id' => $invoiceId, 'fee' => $feeToCharge, 'reason' => $reason],
                 'idempotency_key' => "admission-technology-transfer-requested:{$requestId}",
@@ -1223,6 +1234,7 @@ class AdmissionTransferService {
             }
 
             $this->conn->commit();
+            if ($feeOverrideApplied) $feeOverrideService->consume();
             $isPending = $feeToCharge > 0;
             $res = [
                 'success' => true,
@@ -1347,6 +1359,15 @@ class AdmissionTransferService {
                 }
             }
 
+            $feeOverrideService = new AdmissionTransferFeeOverrideService($this->conn, $this->institutionId);
+            $feeResolution = $feeOverrideService->resolveFee($admissionId, 'shift', $userId, $data, $configuredFee);
+            if (empty($feeResolution['success'])) {
+                $this->conn->rollback();
+                return $feeResolution;
+            }
+            $feeToCharge = (float)$feeResolution['fee'];
+            $feeOverrideApplied = !empty($feeResolution['overridden']);
+
             $voucherData = null;
             if ($feeToCharge > 0) {
                 require_once __DIR__ . '/FeeInvoiceService.php';
@@ -1436,6 +1457,7 @@ class AdmissionTransferService {
                 'changes' => [
                     'shift' => ['before' => $oldShift, 'after' => $newShift],
                     'roll_number' => ['before' => $oldRollNumber, 'after' => $newRollNumber],
+                    'transfer_fee' => ['before' => $configuredFee, 'after' => $feeToCharge, 'otp_authorized' => $feeOverrideApplied],
                 ],
                 'metadata' => ['admission_id' => $admissionId, 'student_id' => $studentId, 'invoice_id' => $invoiceId, 'fee' => $feeToCharge, 'reason' => $reason],
                 'idempotency_key' => "admission-shift-transfer-requested:{$requestId}",
@@ -1446,6 +1468,7 @@ class AdmissionTransferService {
             }
 
             $this->conn->commit();
+            if ($feeOverrideApplied) $feeOverrideService->consume();
             $isPending = $feeToCharge > 0;
             $res = [
                 'success' => true,

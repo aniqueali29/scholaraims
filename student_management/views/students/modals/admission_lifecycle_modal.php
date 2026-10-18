@@ -380,6 +380,51 @@
         });
 
         document.addEventListener('click', function(e) {
+            const editFeeBtn = e.target.closest('.js-edit-transfer-fee');
+            if (!editFeeBtn) return;
+            e.preventDefault();
+
+            const formEl = editFeeBtn.closest('#lifecycleActionForm');
+            const transferType = editFeeBtn.dataset.transferType || '';
+            const admissionId = formEl?.elements['admission_id']?.value || '';
+            const csrfToken = formEl?.elements['csrf_token']?.value || '';
+            if (!formEl || !admissionId || !transferType || !csrfToken) {
+                if (typeof showToast === 'function') showToast('Unable to request fee-edit verification.', 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('action', 'request_transfer_fee_override_otp');
+            formData.append('csrf_token', csrfToken);
+            formData.append('admission_id', admissionId);
+            formData.append('transfer_type', transferType);
+            editFeeBtn.disabled = true;
+            editFeeBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i> Sending...';
+
+            fetch(getLifecycleEndpoint(), { method: 'POST', body: formData })
+                .then(res => res.json())
+                .then(data => {
+                    if (!data.success) throw new Error(data.message || 'Unable to send verification code.');
+                    const panel = formEl.querySelector(`.js-transfer-fee-edit[data-transfer-type="${transferType}"]`);
+                    const feeInput = panel?.querySelector('[name="transfer_fee"]');
+                    const otpInput = panel?.querySelector('[name="fee_override_otp"]');
+                    if (panel) panel.classList.remove('d-none');
+                    if (feeInput) feeInput.disabled = false;
+                    if (otpInput) {
+                        otpInput.disabled = false;
+                        otpInput.focus();
+                    }
+                    editFeeBtn.classList.add('d-none');
+                    if (typeof showToast === 'function') showToast(data.message || 'Verification code sent.', 'success');
+                })
+                .catch(err => {
+                    editFeeBtn.disabled = false;
+                    editFeeBtn.innerHTML = '<i class="fas fa-pen me-1"></i> Edit';
+                    if (typeof showToast === 'function') showToast(err.message || 'Unable to request fee-edit verification.', 'error');
+                });
+        });
+
+        document.addEventListener('click', function(e) {
             const cancelTransferBtn = e.target.closest('.js-cancel-pending-transfer');
             if (!cancelTransferBtn) return;
             e.preventDefault();
@@ -889,15 +934,27 @@
                 ? parseFloat(lifecycleData.transfer_fees.technology_transfer_fee)
                 : 0.00;
             const technologyDueDate = lifecycleData?.due_date_defaults?.technology_transfer_due_date || today;
+            const feeOverrideAvailable = !!lifecycleData?.fee_override?.available;
+            const feeOverrideEmail = lifecycleData?.fee_override?.otp_email || '';
 
             const feeHtml = `
                 <div class="col-md-6">
-                    <label class="form-label fw-semibold">Technology Transfer Fee</label>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                        <label class="form-label fw-semibold mb-0">Technology Transfer Fee</label>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 js-edit-transfer-fee" data-transfer-type="technology" ${feeOverrideAvailable ? '' : 'disabled'}><i class="fas fa-pen me-1"></i> Edit</button>
+                    </div>
                     <div class="lifecycle-money-field" aria-label="Technology Transfer Fee Rs. ${techFee.toFixed(2)}">
                         <span class="lifecycle-money-field__prefix">Rs.</span>
                         <span class="lifecycle-money-field__value">${techFee.toFixed(2)}</span>
                     </div>
-                    <div class="form-text small text-muted">Institutional policy fee. Change it from fee settings before transfer if needed.</div>
+                    <div class="form-text small text-muted">${feeOverrideAvailable ? `Editing requires a code sent to ${escapeLifecycleHtml(feeOverrideEmail)}.` : 'Registered license email is unavailable.'}</div>
+                    <div class="js-transfer-fee-edit d-none mt-2" data-transfer-type="technology">
+                        <div class="input-group mb-2">
+                            <span class="input-group-text">Rs.</span>
+                            <input type="number" name="transfer_fee" class="form-control" min="0" max="99999999.99" step="0.01" value="${techFee.toFixed(2)}" disabled required>
+                        </div>
+                        <input type="text" name="fee_override_otp" class="form-control" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter 6-digit verification code" disabled required>
+                    </div>
                 </div>
             `;
 
@@ -985,15 +1042,27 @@
                 ? parseFloat(lifecycleData.transfer_fees.shift_transfer_fee)
                 : 3000.00;
             const shiftDueDate = lifecycleData?.due_date_defaults?.shift_transfer_due_date || today;
+            const feeOverrideAvailable = !!lifecycleData?.fee_override?.available;
+            const feeOverrideEmail = lifecycleData?.fee_override?.otp_email || '';
 
             const feeHtml = `
                 <div class="col-md-6">
-                    <label class="form-label fw-semibold">Shift Transfer Fee</label>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                        <label class="form-label fw-semibold mb-0">Shift Transfer Fee</label>
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 js-edit-transfer-fee" data-transfer-type="shift" ${feeOverrideAvailable ? '' : 'disabled'}><i class="fas fa-pen me-1"></i> Edit</button>
+                    </div>
                     <div class="lifecycle-money-field" aria-label="Shift Transfer Fee Rs. ${shiftFee.toFixed(2)}">
                         <span class="lifecycle-money-field__prefix">Rs.</span>
                         <span class="lifecycle-money-field__value">${shiftFee.toFixed(2)}</span>
                     </div>
-                    <div class="form-text small text-muted">Institutional policy fee. Change it from fee settings before transfer if needed.</div>
+                    <div class="form-text small text-muted">${feeOverrideAvailable ? `Editing requires a code sent to ${escapeLifecycleHtml(feeOverrideEmail)}.` : 'Registered license email is unavailable.'}</div>
+                    <div class="js-transfer-fee-edit d-none mt-2" data-transfer-type="shift">
+                        <div class="input-group mb-2">
+                            <span class="input-group-text">Rs.</span>
+                            <input type="number" name="transfer_fee" class="form-control" min="0" max="99999999.99" step="0.01" value="${shiftFee.toFixed(2)}" disabled required>
+                        </div>
+                        <input type="text" name="fee_override_otp" class="form-control" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Enter 6-digit verification code" disabled required>
+                    </div>
                 </div>
             `;
 

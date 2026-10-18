@@ -403,6 +403,7 @@ class MailService
             'session_delete_otp',
             'backup_restore_otp',
             'student_permanent_delete_otp',
+            'lifecycle_transfer_fee_override_otp',
             'student_email_change_otp',
             'admission_approved',
             'admission_confirmed',
