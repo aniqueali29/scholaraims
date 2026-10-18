@@ -83,6 +83,10 @@ $classStmt->execute();
 $classStmt->bind_param('i', $instIdB);
 $classStmt->execute();
 $classStmt->close();
+$secondYearClassStmt = $conn->prepare("INSERT INTO academic_classes (institution_id, class_name, academic_year_no, sequence_no, is_active) VALUES (?, '2nd Year', 2, 2, 1)");
+$secondYearClassStmt->bind_param('i', $instIdA);
+$secondYearClassStmt->execute();
+$secondYearClassStmt->close();
 $sectionStmt = $conn->prepare("INSERT INTO academic_class_sections (institution_id, class_name, section, is_active) VALUES (?, '1st Year', 'A', 1)");
 $sectionStmt->bind_param('i', $instIdA);
 $sectionStmt->execute();
@@ -359,6 +363,22 @@ try {
     assertTest(($confirmed['status'] ?? '') === 'active' && (int)($confirmed['blocked'] ?? 1) === 0, "Final confirmation activates student and unblocks portal account");
     $queueCounts = $serviceA->getAdmissionQueueCounts($sessIdA, [], false);
     assertTest(($queueCounts['confirmed'] ?? 0) === 1 && ($queueCounts['ready'] ?? 0) === 0, "Admission queue moves activated student to confirmed state");
+
+    $conn->query("UPDATE students SET class_name = '2nd Year' WHERE institution_id = {$instIdA} AND id = " . (int)$rowA1['id']);
+    $conn->query("UPDATE student_admissions SET class_name = '2nd Year' WHERE institution_id = {$instIdA} AND student_id = " . (int)$rowA1['id']);
+    $secondYearQueueCounts = $serviceA->getAdmissionQueueCounts($sessIdA, [], false);
+    $secondYearQueueRows = $serviceA->getStudentsPaginated([
+        'context' => 'admission',
+        'admission_queue' => 'confirmed',
+        'session' => $sessIdA,
+        'limit' => 24,
+    ], [], false);
+    assertTest(
+        ($secondYearQueueCounts['confirmed'] ?? 0) === 0 && ($secondYearQueueRows['total'] ?? -1) === 0,
+        "Admission queue counts and rows exclude students beyond the first academic year"
+    );
+    $conn->query("UPDATE students SET class_name = '1st Year' WHERE institution_id = {$instIdA} AND id = " . (int)$rowA1['id']);
+    $conn->query("UPDATE student_admissions SET class_name = '1st Year' WHERE institution_id = {$instIdA} AND student_id = " . (int)$rowA1['id']);
 
     $histStmt = $conn->prepare("SELECT COUNT(*) AS total FROM student_admission_status_history WHERE institution_id = ? AND student_id = ? AND action_type = 'confirm_admission' AND status_before = 'pending_confirmation' AND status_after = 'active'");
     $histStmt->bind_param('ii', $instIdA, $rowA1['id']);
@@ -685,6 +705,7 @@ try {
     assertTest(strpos($studentCreateController, 'admissions/provisional?voucher_ref=') !== false, "Legacy voucher links redirect to provisional admission");
 
     $studentTableContent = file_get_contents(__DIR__ . '/../student_management/views/students/student_table.php');
+    $studentStylesContent = file_get_contents(__DIR__ . '/../student_management/assets/css/students.css');
     assertTest(strpos($studentTableContent, 'admission-form-vouchers') !== false, "Empty-state guidance still links to admission form vouchers");
     assertTest(strpos($studentTableContent, 'admission-readiness') !== false, "Admission list renders the readiness checklist");
     assertTest(strpos($studentTableContent, 'admission-payment-progress') !== false, "Admission list renders required payment progress");
@@ -692,6 +713,11 @@ try {
     assertTest(strpos($studentTableContent, 'View / Print Challans') !== false, "Admission list links to the generated challan bundle");
     assertTest(strpos($studentTableContent, 'js-btn-edit-missing-details') !== false, "Admission list provides an edit-missing-details action");
     assertTest(strpos($studentTableContent, 'Historical Record (read-only)') !== false, "Admission list disables editing for historical lifecycle rows");
+    assertTest(
+        strpos($studentStylesContent, 'max-height: min(430px, calc(100vh - 32px));') !== false
+        && strpos($studentStylesContent, 'overscroll-behavior: contain;') !== false,
+        "Student action menu keeps every action inside a compact viewport-contained scroller"
+    );
 
     $editStudentModalContent = file_get_contents(__DIR__ . '/../student_management/views/students/modals/edit_student_modal.php');
     $studentsLayoutContent = file_get_contents(__DIR__ . '/../student_management/views/students/students_layout.php');

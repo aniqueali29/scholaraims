@@ -533,10 +533,14 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 }
 
 .student-action-dropdown {
-    min-width: 190px;
+    width: 260px;
+    max-width: calc(100vw - 24px);
+    max-height: min(430px, calc(100vh - 32px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid #dbe3ef;
     border-radius: 10px;
-    padding: 6px;
+    padding: 5px;
     z-index: 1080;
     scrollbar-width: thin;
 }
@@ -552,9 +556,19 @@ h1, h2, h3, h4, h5, h6, p, span, a, b, i:not([class*="ti-"]):not([class*="fa-"])
 
 .student-action-dropdown .dropdown-item {
     border-radius: 8px;
-    font-size: 0.88rem;
+    font-size: 0.82rem;
     font-weight: 600;
-    padding: 8px 10px;
+    line-height: 1.2;
+    padding: 6px 9px;
+}
+
+.student-action-dropdown .dropdown-item i {
+    width: 16px;
+    text-align: center;
+}
+
+.student-action-dropdown .dropdown-divider {
+    margin: 4px 2px;
 }
 
 .student-action-dropdown .dropdown-item.student-action-highlight {
