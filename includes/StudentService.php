@@ -3579,6 +3579,14 @@ class StudentService {
             $params[] = $sessionId;
             $types .= 'i';
         }
+        $queueClassAlias = $sessionScopedLifecycle ? 'sa_scope' : 's';
+        $where .= " AND EXISTS (
+            SELECT 1
+            FROM academic_classes ac_admission_queue
+            WHERE ac_admission_queue.institution_id = {$queueClassAlias}.institution_id
+              AND ac_admission_queue.class_name = {$queueClassAlias}.class_name
+              AND ac_admission_queue.academic_year_no = 1
+        )";
         $allowedTechIds = array_values(array_filter(array_map('intval', $userTechIds), static fn(int $id): bool => $id > 0));
         if ($isRestrictedRole && $technologyId !== null && $technologyId > 0 && !in_array($technologyId, $allowedTechIds, true)) {
             $technologyId = null;
@@ -3695,6 +3703,17 @@ class StudentService {
             $where .= " AND students.session_id = ?";
             $params[] = $querySessionId;
             $types .= 'i';
+        }
+
+        if ($isAdmissionContext) {
+            $admissionClassAlias = $sessionScopedLifecycle ? 'sa_scope' : 'students';
+            $where .= " AND EXISTS (
+                SELECT 1
+                FROM academic_classes ac_admission_queue
+                WHERE ac_admission_queue.institution_id = {$admissionClassAlias}.institution_id
+                  AND ac_admission_queue.class_name = {$admissionClassAlias}.class_name
+                  AND ac_admission_queue.academic_year_no = 1
+            )";
         }
 
         if (!$isAdmissionContext) {
