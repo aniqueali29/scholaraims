@@ -43,6 +43,8 @@ $checks = [
     str_contains($styles, '.student-results-wrap.is-list-view.has-missing-details .students-list-header'),
     str_contains($styles, '.missing-detail-pill.is-critical'),
     str_contains($styles, '.missing-detail-pill.is-complete'),
+    str_contains($styles, 'flex-wrap: nowrap;'),
+    str_contains($styles, 'minmax(400px, 1.6fr)'),
     str_contains($styles, '.info-pill i.student-shift-icon'),
     str_contains($styles, '.info-pill i.student-class-icon'),
     str_contains($styles, '.info-pill i.student-section-icon'),
