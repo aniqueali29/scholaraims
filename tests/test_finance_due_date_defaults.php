@@ -28,6 +28,7 @@ try {
     $base = new DateTimeImmutable('today', $timezone);
     $values = [
         'small_payment_due_days' => 4,
+        'lifecycle_transfer_auto_cancel_days' => 7,
         'invoice_due_days' => 9,
         'scheduled_installment_due_days' => 17,
     ];
@@ -53,6 +54,9 @@ try {
     $invalid['invoice_due_days'] = 366;
     dueDateAssert(($service->saveDueDateDefaults($invalid)['status'] ?? '') === 'error', 'due periods longer than 365 days are rejected');
     $invalid = $values;
+    $invalid['lifecycle_transfer_auto_cancel_days'] = 366;
+    dueDateAssert(($service->saveDueDateDefaults($invalid)['status'] ?? '') === 'error', 'transfer auto-cancellation periods longer than 365 days are rejected');
+    $invalid = $values;
     $invalid['scheduled_installment_due_days'] = 61;
     dueDateAssert(($service->saveDueDateDefaults($invalid)['status'] ?? '') === 'error', 'scheduled installment due periods longer than 60 days are rejected');
 
@@ -60,9 +64,13 @@ try {
     $dueDateView = file_get_contents(__DIR__ . '/../student_management/views/finance_settings/partials/tab_due_date_defaults.php');
     dueDateAssert(!str_contains($challanView, 'name="billing_default_due_days"'), 'Challan & Print no longer duplicates the installment due-period control');
     dueDateAssert(str_contains($dueDateView, 'name="scheduled_installment_due_days"'), 'Due Dates owns the scheduled installment due-period control');
+    dueDateAssert(str_contains($dueDateView, 'name="lifecycle_transfer_auto_cancel_days"'), 'Due Dates exposes transfer reservation auto-cancellation');
 
     $financeJs = file_get_contents(__DIR__ . '/../student_management/assets/js/finance_settings.js');
     dueDateAssert(str_contains($financeJs, "bindAjaxForm('dueDateDefaultsForm'"), 'Finance Settings binds the due-date form to its AJAX save endpoint');
+
+    $worker = file_get_contents(__DIR__ . '/../tools/run_provisional_expiry_worker.php');
+    dueDateAssert(str_contains($worker, 'expireOverdueTransferRequests()'), 'Admission maintenance worker processes expired transfer reservations');
 } finally {
     if ($institutionId > 0) {
         $conn->query("DELETE FROM audit_events WHERE institution_id = {$institutionId}");

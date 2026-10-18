@@ -538,6 +538,14 @@ The original 17-item active set was reconciled against the live application code
 - **Implemented correction:** `MailService::dispatchStagedResult()` now dispatches only a genuinely queued result and preserves terminal staged results such as skipped, simulated, suppressed, and failed.
 - **Verification evidence:** PHP lint passes and `tests/test_admission_email_delivery.php` passes, including disabled secure retry, token preservation, no phantom queue row, queue isolation, and retry lifecycle behavior.
 
+### ADM-052 — Unpaid lifecycle transfers reserve destination rolls indefinitely
+
+- **Status:** Resolved and verified on 18 Oct 2026.
+- **Area:** Shift/COT transfer vouchers and destination-roll reservation lifecycle
+- **Risk:** An unpaid or overdue transfer remains `pending_payment`, so its destination roll stays reserved forever unless staff manually cancels the request.
+- **Implemented correction:** Finance Due Periods now includes an institution-scoped transfer reservation expiry (0–365 overdue days; `0` disables it). The existing admission maintenance worker automatically cancels only fully unpaid shift/COT vouchers after the threshold, preserves the cancelled voucher and audit/history records, and releases the destination roll. Partial payments are never auto-cancelled.
+- **Verification evidence:** The finance due-date suite verifies persistence, validation, UI ownership, and worker wiring. The lifecycle transfer suite verifies threshold enforcement, automatic cancellation, record preservation, and destination-roll reuse.
+
 ## Existing Data Integrity Findings
 
 A read-only reconciliation audit was run against the configured local ScholarAIMS installation. No database records were modified.

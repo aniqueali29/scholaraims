@@ -21,13 +21,13 @@ fi
 
 mkdir -p "$PROJECT_ROOT/storage/logs"
 CURRENT=$(crontab -l 2>/dev/null || true)
-CLEAN=$(printf '%s\n' "$CURRENT" | sed '/# ScholarAIMS Email Queue Worker$/d; /# ScholarAIMS Messaging Queue Worker$/d; /# ScholarAIMS Provisional Expiry Worker$/d')
+CLEAN=$(printf '%s\n' "$CURRENT" | sed '/# ScholarAIMS Email Queue Worker$/d; /# ScholarAIMS Messaging Queue Worker$/d; /# ScholarAIMS Provisional Expiry Worker$/d; /# ScholarAIMS Admission Maintenance Worker$/d')
 EMAIL="* * * * * cd \"$PROJECT_ROOT\" && \"$PHP_BIN\" tools/run_email_queue_worker.php 100 --daemon >> storage/logs/email-worker.log 2>&1 # ScholarAIMS Email Queue Worker"
 MESSAGING="* * * * * cd \"$PROJECT_ROOT\" && \"$PHP_BIN\" tools/run_sms_queue_worker.php 10 --daemon >> storage/logs/messaging-worker.log 2>&1 # ScholarAIMS Messaging Queue Worker"
-PROVISIONAL_EXPIRY="*/5 * * * * cd \"$PROJECT_ROOT\" && \"$PHP_BIN\" tools/run_provisional_expiry_worker.php >> storage/logs/provisional-expiry-worker.log 2>&1 # ScholarAIMS Provisional Expiry Worker"
+ADMISSION_MAINTENANCE="*/5 * * * * cd \"$PROJECT_ROOT\" && \"$PHP_BIN\" tools/run_provisional_expiry_worker.php >> storage/logs/admission-maintenance-worker.log 2>&1 # ScholarAIMS Admission Maintenance Worker"
 
-printf '%s\n%s\n%s\n%s\n' "$CLEAN" "$EMAIL" "$MESSAGING" "$PROVISIONAL_EXPIRY" | sed '/^[[:space:]]*$/d' | crontab -
+printf '%s\n%s\n%s\n%s\n' "$CLEAN" "$EMAIL" "$MESSAGING" "$ADMISSION_MAINTENANCE" | sed '/^[[:space:]]*$/d' | crontab -
 crontab -l | grep -Fq '# ScholarAIMS Email Queue Worker'
 crontab -l | grep -Fq '# ScholarAIMS Messaging Queue Worker'
-crontab -l | grep -Fq '# ScholarAIMS Provisional Expiry Worker'
-echo "ScholarAIMS email, messaging, and provisional expiry workers are scheduled."
+crontab -l | grep -Fq '# ScholarAIMS Admission Maintenance Worker'
+echo "ScholarAIMS email, messaging, and admission maintenance workers are scheduled."

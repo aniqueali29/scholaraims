@@ -2,6 +2,7 @@
 require_once __DIR__ . '/cli_only.php';
 require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/ProvisionalAdmissionService.php';
+require_once __DIR__ . '/../includes/AdmissionTransferService.php';
 
 $lockName = 'scholaraims:provisional-expiry';
 $lockStmt = $conn->prepare('SELECT GET_LOCK(?, 0)');
@@ -17,6 +18,7 @@ if (!$locked) {
 $failed = false;
 $expiredTotal = 0;
 $manualReviewTotal = 0;
+$cancelledTransferTotal = 0;
 try {
     $institutions = $conn->query("SELECT id, active_session_id, timezone FROM institutions WHERE approval_status = 'approved' ORDER BY id");
     if (!$institutions) {
@@ -40,6 +42,15 @@ try {
         }
         $expiredTotal += count($result['expired_student_ids'] ?? []);
         $manualReviewTotal += count($result['manual_review_student_ids'] ?? []);
+
+        $transferResult = (new AdmissionTransferService($conn, $institutionId, $sessionId))
+            ->expireOverdueTransferRequests();
+        if (empty($transferResult['success'])) {
+            $failed = true;
+            fwrite(STDERR, "Institution {$institutionId}: " . ($transferResult['message'] ?? 'transfer expiry failed') . PHP_EOL);
+            continue;
+        }
+        $cancelledTransferTotal += count($transferResult['cancelled_request_ids'] ?? []);
     }
 } catch (Throwable $e) {
     $failed = true;
@@ -51,5 +62,5 @@ try {
     $release->close();
 }
 
-echo "Provisional expiry processed: {$expiredTotal} | manual review: {$manualReviewTotal}\n";
+echo "Admission maintenance processed: provisional expired {$expiredTotal} | manual review {$manualReviewTotal} | transfer reservations cancelled {$cancelledTransferTotal}\n";
 exit($failed ? 1 : 0);

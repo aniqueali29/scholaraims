@@ -106,6 +106,11 @@ The packager automatically:
    Confirm `sms_worker_heartbeats.heartbeat_at` remains newer than 120 seconds;
    message delivery must not depend on an open browser session.
 
+   The packaged `tools/install_queue_workers.sh` also schedules admission maintenance
+   every five minutes. This expires stale provisional reservations and, when configured
+   under Finance Settings → Due Periods, cancels fully unpaid overdue transfer vouchers
+   so their destination rolls are released.
+
    Confirm Email Center reports `Worker healthy`. The runner uses a database singleton
    lock, writes a heartbeat every poll, releases ownership deterministically, recovers stale
    message leases, and retries only classified transient failures.

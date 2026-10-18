@@ -137,5 +137,6 @@ jobs:
             fi
             cd /home/u350652960/domains/jpikhi.edu.pk/public_html/lms
             php tools/run_database_migrations.php
+            sh tools/install_queue_workers.sh
             php tools/check_email_provider_health.php
           '

@@ -26,6 +26,7 @@
  * 22. Cancelling an unpaid request preserves records and releases its destination roll.
  * 23. A partially paid transfer request cannot be cancelled.
  * 24. A cancelled transfer can be requested again with the same voucher identity.
+ * 25. Configured overdue expiry auto-cancels unpaid transfers and releases their roll.
  */
 
 require_once __DIR__ . '/../connection/db_config.php';
@@ -834,6 +835,38 @@ try {
     ], $userId);
     assert_test(($reuseTransfer['success'] ?? false) === true, 'Cancelled request releases its destination roll for a new request');
     $createdInvoiceIds[] = (int)$reuseTransfer['invoice_id'];
+
+    // -------------------------------------------------------------------------
+    // TEST 25: Automatic Expiry Releases an Unpaid Transfer Roll
+    // -------------------------------------------------------------------------
+    echo "\n--- TEST 25: Automatic Expiry Releases Unpaid Transfer Roll ---\n";
+    $autoCancelCandidate = $createStudent($testPrefix . '_AUTO_CANCEL', 'Morning');
+    $autoReleasedRoll = $testPrefix . '_AUTO_RELEASED';
+    $autoTransfer = $transferService->transferShift($autoCancelCandidate['admission_id'], [
+        'new_shift' => 'Evening',
+        'new_roll_number' => $autoReleasedRoll,
+        'reason' => 'Automatic overdue cancellation test',
+    ], $userId);
+    assert_test(($autoTransfer['success'] ?? false) === true, 'Automatic-expiry transfer request created');
+    $autoInvoiceId = (int)$autoTransfer['invoice_id'];
+    $createdInvoiceIds[] = $autoInvoiceId;
+    $conn->query("UPDATE fee_invoices SET status = 'overdue', due_date = DATE_SUB(CURDATE(), INTERVAL 10 DAY) WHERE id = $autoInvoiceId AND institution_id = $institutionId");
+
+    $tooEarly = $transferService->expireOverdueTransferRequests(11);
+    assert_test(!in_array((int)$autoTransfer['request_id'], $tooEarly['cancelled_request_ids'] ?? [], true), 'Transfer is preserved before its configured overdue threshold');
+    $autoExpiry = $transferService->expireOverdueTransferRequests(7);
+    assert_test(in_array((int)$autoTransfer['request_id'], $autoExpiry['cancelled_request_ids'] ?? [], true), 'Transfer is automatically cancelled after its overdue threshold');
+    $autoCancelledRecord = $conn->query("SELECT r.status AS request_status, i.status AS invoice_status FROM student_transfer_requests r JOIN fee_invoices i ON i.id = r.invoice_id AND i.institution_id = r.institution_id WHERE r.id = " . (int)$autoTransfer['request_id'] . " AND r.institution_id = $institutionId")->fetch_assoc();
+    assert_test(($autoCancelledRecord['request_status'] ?? '') === 'cancelled' && ($autoCancelledRecord['invoice_status'] ?? '') === 'cancelled', 'Automatic expiry preserves both records as cancelled');
+
+    $autoReuseCandidate = $createStudent($testPrefix . '_AUTO_REUSE', 'Morning');
+    $autoReuse = $transferService->transferShift($autoReuseCandidate['admission_id'], [
+        'new_shift' => 'Evening',
+        'new_roll_number' => $autoReleasedRoll,
+        'reason' => 'Reuse automatically released roll',
+    ], $userId);
+    assert_test(($autoReuse['success'] ?? false) === true, 'Automatically cancelled transfer releases its destination roll');
+    $createdInvoiceIds[] = (int)($autoReuse['invoice_id'] ?? 0);
 
     // -------------------------------------------------------------------------
     // TEST 23: Partial Payments Block Transfer Cancellation

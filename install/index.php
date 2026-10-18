@@ -215,7 +215,7 @@ function install_provision_queue_workers(): array {
         'attempted' => true,
         'success' => $exitCode === 0,
         'message' => $exitCode === 0
-            ? 'Email and messaging workers were scheduled automatically.'
+            ? 'Email, messaging, and admission maintenance workers were scheduled automatically.'
             : 'Automatic worker setup was blocked by this host. Configure the included queue workers in the hosting cron panel.',
     ];
 }
