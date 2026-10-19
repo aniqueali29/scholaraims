@@ -600,7 +600,7 @@ $pageHeaderCssVersion = getAssetVersion() . '_' . (file_exists($pageHeaderCssFil
                                         <div class="<?= $docColClass ?>">
                                             <div class="form-check rounded-3 border bg-light bg-opacity-50 px-3 py-2 h-100 d-flex align-items-center gap-2">
                                                 <input class="form-check-input flex-shrink-0 mt-0 ms-0" type="checkbox" name="<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>" value="1" id="create_<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>" <?= !empty($formData[$field]) ? 'checked' : '' ?>>
-                                                <label class="form-check-label small lh-sm" for="create_<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?><?php if (in_array($field, ['docs_marks_sheet', 'docs_cnic_bform'], true)): ?> <span class="text-danger">*</span><?php endif; ?></label>
+                                                <label class="form-check-label small lh-sm" for="create_<?= htmlspecialchars($field, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></label>
                                             </div>
                                         </div>
                                     <?php endforeach; ?>

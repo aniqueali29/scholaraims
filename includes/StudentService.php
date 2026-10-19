@@ -2575,10 +2575,7 @@ class StudentService {
                 'ssc_grade' => 'Previous exam percentage',
                 'ssc_letter_grade' => 'Previous exam grade',
             ],
-            'documents' => [
-                'docs_marks_sheet' => 'Marks sheet document',
-                'docs_cnic_bform' => 'CNIC/B-Form document',
-            ],
+            'documents' => [],
         ];
     }
 
