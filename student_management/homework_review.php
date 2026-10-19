@@ -9,6 +9,7 @@ require_once('../includes/session_config.php');
 include('../connection/db_config.php');
 require_once('../includes/app_context.php');
 require_once('../includes/HomeworkService.php');
+require_once('../includes/DepartmentService.php');
 require_once('../includes/security.php');
 
 requireLogin($_SERVER['REQUEST_URI'] ?? null);
@@ -21,8 +22,7 @@ $institution = requireInstitutionApproval($conn, 'institution_register.php');
 $institution_id = (int)$institution['id'];
 $active_session_id = (int)($institution['active_session_id'] ?? 0);
 $user_id = (int)$_SESSION['user_id'];
-$admin_roles = ['admin', 'owner', 'super_admin'];
-$is_admin = in_array($_SESSION['role'] ?? '', $admin_roles, true);
+$is_admin = hasInstitutionWideAcademicScope();
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
 
 function exitHomeworkReviewError(string $message, bool $isAjax, int $statusCode = 403): void {
@@ -51,11 +51,10 @@ if (!$hw) {
     exitHomeworkReviewError('Homework not found or unauthorized access.', $isAjax, 404);
 }
 
-$user_role = strtolower($_SESSION['role'] ?? '');
-$user_tech_id = intval($_SESSION['technology_id'] ?? 0);
-$is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator'], true);
+$user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
+$is_restricted_role = !$is_admin;
 
-if ($is_restricted_role && $user_tech_id > 0 && intval($hw['technology_id']) !== $user_tech_id) {
+if ($is_restricted_role && (empty($user_tech_ids) || !in_array((int)$hw['technology_id'], array_map('intval', $user_tech_ids), true))) {
     exitHomeworkReviewError('Access Denied: You can only review homework for your assigned program.', $isAjax);
 }
 

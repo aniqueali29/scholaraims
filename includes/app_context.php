@@ -614,6 +614,11 @@ function checkPermission($module) {
     return false;
 }
 
+/** Institution-wide academic data access; every other staff role is program-scoped. */
+function hasInstitutionWideAcademicScope(): bool {
+    return in_array(strtolower((string)($_SESSION['role'] ?? '')), ['super_admin', 'owner', 'admin', 'principal'], true);
+}
+
 /**
  * Returns the institution's System Active session row (the one with is_active=1).
  * This always reflects the permanent system setting, regardless of any user override.

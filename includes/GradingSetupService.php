@@ -85,7 +85,7 @@ class GradingSetupService {
         return ['status' => 'error', 'message' => 'Database error: ' . $conn->error];
     }
     
-    public static function updateGradingSchemeStatus(mysqli $conn, int $institution_id, int $scheme_id, string $status): array {
+    public static function updateGradingSchemeStatus(mysqli $conn, int $institution_id, int $scheme_id, string $status, int $user_id = 0): array {
         $allowed = ['Draft', 'Active', 'Archived'];
         if (!in_array($status, $allowed)) return ['status' => 'error', 'message' => 'Invalid status.'];
         
@@ -113,6 +113,7 @@ class GradingSetupService {
             require_once __DIR__ . '/AuditEventService.php';
             (new AuditEventService($conn))->record([
                 'institution_id' => $institution_id,
+                'actor_user_id' => $user_id > 0 ? $user_id : null,
                 'action_code' => 'GRADING_SCHEME_STATUS_UPDATED',
                 'module' => 'exam',
                 'target_type' => 'grading_scheme',
@@ -128,6 +129,53 @@ class GradingSetupService {
             return ['status' => 'success', 'message' => 'Status updated to ' . $status];
         }
         return ['status' => 'error', 'message' => 'Database error.'];
+    }
+
+    public static function deleteScheme(mysqli $conn, int $institution_id, int $scheme_id, int $user_id): array {
+        $stmt = $conn->prepare("SELECT s.name, s.status,
+                                      (SELECT COUNT(*) FROM grading_categories c WHERE c.scheme_id = s.id) AS category_count
+                               FROM grading_schemes s
+                               WHERE s.id = ? AND s.institution_id = ?");
+        $stmt->bind_param('ii', $scheme_id, $institution_id);
+        $stmt->execute();
+        $scheme = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+
+        if (!$scheme) return ['status' => 'error', 'message' => 'Grading scheme not found.'];
+        if (!in_array($scheme['status'], ['Draft', 'Archived'], true)) return ['status' => 'error', 'message' => 'Archive this scheme first, then remove its unused categories.'];
+        if ((int)$scheme['category_count'] > 0) return ['status' => 'error', 'message' => 'Remove this scheme’s unused categories first, then remove the empty scheme.'];
+
+        $conn->begin_transaction();
+        try {
+            $delete = $conn->prepare("DELETE FROM grading_schemes WHERE id = ? AND institution_id = ? AND status IN ('Draft', 'Archived')");
+            $delete->bind_param('ii', $scheme_id, $institution_id);
+            if (!$delete->execute() || $delete->affected_rows !== 1) throw new RuntimeException('Scheme removal failed.');
+            $delete->close();
+
+            require_once __DIR__ . '/AuditEventService.php';
+            $audited = (new AuditEventService($conn))->record([
+                'institution_id' => $institution_id,
+                'actor_user_id' => $user_id > 0 ? $user_id : null,
+                'action_code' => 'GRADING_SCHEME_DELETED',
+                'module' => 'exam',
+                'target_type' => 'grading_scheme',
+                'target_id' => (string)$scheme_id,
+                'target_label' => (string)$scheme['name'],
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'operational',
+                'summary' => "Removed empty grading scheme '{$scheme['name']}'",
+                'details' => "Empty {$scheme['status']} grading scheme #{$scheme_id} was removed.",
+                'metadata' => ['scheme_id' => $scheme_id, 'status' => $scheme['status']],
+            ]);
+            if (!$audited) throw new RuntimeException('Scheme removal could not be audited.');
+            $conn->commit();
+            return ['status' => 'success', 'message' => 'Grading scheme removed.'];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            error_log('Grading scheme removal failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'The grading scheme could not be removed safely.'];
+        }
     }
     
     public static function getCategories(mysqli $conn, int $institution_id, int $scheme_id): array {
@@ -149,7 +197,7 @@ class GradingSetupService {
         return $categories;
     }
     
-    public static function addCategory(mysqli $conn, int $institution_id, int $scheme_id, string $name, float $weight, string $aggMethod): array {
+    public static function addCategory(mysqli $conn, int $institution_id, int $scheme_id, string $name, float $weight, string $aggMethod, int $user_id = 0): array {
         if (empty($name) || $weight <= 0 || $weight > 100) {
             return ['status' => 'error', 'message' => 'Valid category name and weight are required.'];
         }
@@ -181,6 +229,7 @@ class GradingSetupService {
             require_once __DIR__ . '/AuditEventService.php';
             (new AuditEventService($conn))->record([
                 'institution_id' => $institution_id,
+                'actor_user_id' => $user_id > 0 ? $user_id : null,
                 'action_code' => 'GRADING_CATEGORY_CREATED',
                 'module' => 'exam',
                 'target_type' => 'grading_category',
@@ -204,7 +253,7 @@ class GradingSetupService {
         return ['status' => 'error', 'message' => 'Database error.'];
     }
 
-    public static function deleteCategory(mysqli $conn, int $institution_id, int $category_id): array {
+    public static function deleteCategory(mysqli $conn, int $institution_id, int $category_id, int $user_id = 0): array {
         $check = $conn->prepare("
             SELECT COUNT(*) as c
             FROM assessment_events e
@@ -235,10 +284,9 @@ class GradingSetupService {
         if (!$row) {
             return ['status' => 'error', 'message' => 'Category not found.'];
         }
-        if ($row['status'] !== 'Draft') {
-            return ['status' => 'error', 'message' => 'Cannot delete category unless the scheme is in Draft status.'];
+        if (!in_array($row['status'], ['Draft', 'Archived'], true)) {
+            return ['status' => 'error', 'message' => 'Archive the active scheme before removing categories.'];
         }
-
         $stmt = $conn->prepare("
             DELETE c
             FROM grading_categories c
@@ -251,6 +299,7 @@ class GradingSetupService {
             require_once __DIR__ . '/AuditEventService.php';
             (new AuditEventService($conn))->record([
                 'institution_id' => $institution_id,
+                'actor_user_id' => $user_id > 0 ? $user_id : null,
                 'action_code' => 'GRADING_CATEGORY_DELETED',
                 'module' => 'exam',
                 'target_type' => 'grading_category',
@@ -271,11 +320,13 @@ class GradingSetupService {
 
     public static function getAssessmentEvents(mysqli $conn, int $institution_id, int $session_id): array {
         $events = [];
-        $q = "SELECT e.*, c.name as category_name, s.name as scheme_name 
+        $q = "SELECT e.*, c.name as category_name, s.name as scheme_name,
+                     (SELECT COUNT(*) FROM quizzes q WHERE q.assessment_event_id = e.id AND q.institution_id = e.institution_id) AS quiz_links,
+                     (SELECT COUNT(*) FROM homework h WHERE h.assessment_event_id = e.id AND h.institution_id = e.institution_id) AS homework_links
               FROM assessment_events e 
               JOIN grading_categories c ON e.category_id = c.id
               JOIN grading_schemes s ON c.scheme_id = s.id
-              WHERE e.institution_id = ? AND e.academic_session_id = ?
+              WHERE e.institution_id = ? AND e.academic_session_id = ? AND e.source_type = 'manual'
               ORDER BY e.created_at DESC";
         $stmt = $conn->prepare($q);
         $stmt->bind_param("ii", $institution_id, $session_id);
@@ -286,6 +337,59 @@ class GradingSetupService {
         }
         $stmt->close();
         return $events;
+    }
+
+    public static function deleteAssessmentEvent(mysqli $conn, int $institution_id, int $event_id, int $user_id): array {
+        $conn->begin_transaction();
+        try {
+            $stmt = $conn->prepare("SELECT e.title,
+                                          (SELECT COUNT(*) FROM performance p WHERE p.assessment_event_id = e.id AND p.institution_id = e.institution_id) AS record_count,
+                                          (SELECT COUNT(*) FROM quizzes q WHERE q.assessment_event_id = e.id AND q.institution_id = e.institution_id) AS quiz_links,
+                                          (SELECT COUNT(*) FROM homework h WHERE h.assessment_event_id = e.id AND h.institution_id = e.institution_id) AS homework_links
+                                   FROM assessment_events e
+                                   WHERE e.id = ? AND e.institution_id = ? AND e.source_type = 'manual'
+                                   FOR UPDATE");
+            $stmt->bind_param('ii', $event_id, $institution_id);
+            $stmt->execute();
+            $event = $stmt->get_result()->fetch_assoc();
+            $stmt->close();
+            if (!$event) throw new InvalidArgumentException('Manual exam not found.');
+            if ((int)$event['record_count'] > 0 || (int)$event['quiz_links'] > 0 || (int)$event['homework_links'] > 0) {
+                throw new InvalidArgumentException('This manual exam already has marks or linked work, so it cannot be removed.');
+            }
+
+            $delete = $conn->prepare("DELETE FROM assessment_events WHERE id = ? AND institution_id = ? AND source_type = 'manual'");
+            $delete->bind_param('ii', $event_id, $institution_id);
+            if (!$delete->execute() || $delete->affected_rows !== 1) throw new RuntimeException('Manual exam removal failed.');
+            $delete->close();
+
+            require_once __DIR__ . '/AuditEventService.php';
+            $audited = (new AuditEventService($conn))->record([
+                'institution_id' => $institution_id,
+                'actor_user_id' => $user_id > 0 ? $user_id : null,
+                'action_code' => 'ASSESSMENT_EVENT_DELETED',
+                'module' => 'exam',
+                'target_type' => 'assessment_event',
+                'target_id' => (string)$event_id,
+                'target_label' => (string)$event['title'],
+                'outcome' => 'success',
+                'severity' => 'notice',
+                'retention_class' => 'operational',
+                'summary' => "Removed unused manual exam '{$event['title']}'",
+                'details' => "Unused manual exam #{$event_id} was removed.",
+                'metadata' => ['event_id' => $event_id],
+            ]);
+            if (!$audited) throw new RuntimeException('Manual exam removal could not be audited.');
+            $conn->commit();
+            return ['status' => 'success', 'message' => 'Unused manual exam removed.'];
+        } catch (InvalidArgumentException $e) {
+            $conn->rollback();
+            return ['status' => 'error', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            $conn->rollback();
+            error_log('Assessment event removal failed: ' . $e->getMessage());
+            return ['status' => 'error', 'message' => 'The manual exam could not be removed safely.'];
+        }
     }
 
     public static function getAssessmentEventsWithCounts(mysqli $conn, int $institution_id, int $session_id): array {

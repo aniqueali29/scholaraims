@@ -43,8 +43,12 @@ switch ($action) {
     case 'update_status':
         $scheme_id = (int)($_POST['scheme_id'] ?? 0);
         $status = trim($_POST['status'] ?? '');
-        $res = GradingSetupService::updateGradingSchemeStatus($conn, $institution_id, $scheme_id, $status);
+        $res = GradingSetupService::updateGradingSchemeStatus($conn, $institution_id, $scheme_id, $status, $user_id);
         echo json_encode($res);
+        break;
+
+    case 'delete_scheme':
+        echo json_encode(GradingSetupService::deleteScheme($conn, $institution_id, (int)($_POST['scheme_id'] ?? 0), $user_id));
         break;
 
     case 'add_category':
@@ -52,13 +56,13 @@ switch ($action) {
         $name = trim($_POST['name'] ?? '');
         $weight = floatval($_POST['weight'] ?? 0);
         $aggMethod = trim($_POST['aggregation_method'] ?? 'Simple Average');
-        $res = GradingSetupService::addCategory($conn, $institution_id, $scheme_id, $name, $weight, $aggMethod);
+        $res = GradingSetupService::addCategory($conn, $institution_id, $scheme_id, $name, $weight, $aggMethod, $user_id);
         echo json_encode($res);
         break;
 
     case 'delete_category':
         $category_id = (int)($_POST['category_id'] ?? 0);
-        echo json_encode(GradingSetupService::deleteCategory($conn, $institution_id, $category_id));
+        echo json_encode(GradingSetupService::deleteCategory($conn, $institution_id, $category_id, $user_id));
         break;
         
     case 'get_events':
@@ -75,6 +79,10 @@ switch ($action) {
         $date = trim($_POST['date_conducted'] ?? date('Y-m-d'));
         
         echo json_encode(GradingSetupService::createAssessmentEvent($conn, $institution_id, $category_id, $title, $session_id, $subject_id, $max_marks, $date, $user_id));
+        break;
+
+    case 'delete_event':
+        echo json_encode(GradingSetupService::deleteAssessmentEvent($conn, $institution_id, (int)($_POST['event_id'] ?? 0), $user_id));
         break;
 
     default:

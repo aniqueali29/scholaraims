@@ -44,9 +44,8 @@ $csrf_token = $_SESSION['csrf_token'];
 
 // User Roles & Assigned Technologies
 $user_role = strtolower($_SESSION['role'] ?? '');
-$admin_roles = ['admin', 'owner', 'super_admin'];
-$is_admin = in_array($user_role, $admin_roles, true);
-$is_restricted_role = in_array($user_role, ['teacher', 'staff', 'hod', 'coordinator']);
+$is_admin = hasInstitutionWideAcademicScope();
+$is_restricted_role = !$is_admin;
 $user_tech_ids = DepartmentService::getUserTechnologyIds($conn, $user_id);
 
 $homeworkService = new HomeworkService($conn, $institution_id, $active_session_id, $user_id);

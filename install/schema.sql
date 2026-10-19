@@ -373,6 +373,8 @@ CREATE TABLE `assessment_events` (
   `date_conducted` date DEFAULT NULL,
   `status` enum('Active','Closed') DEFAULT 'Active',
   `created_by` int(11) DEFAULT NULL,
+  `source_type` varchar(20) NOT NULL DEFAULT 'manual',
+  `source_id` int(11) DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
@@ -3616,6 +3618,7 @@ ALTER TABLE `app_settings`
 --
 ALTER TABLE `assessment_events`
   ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uniq_assessment_event_source` (`institution_id`,`source_type`,`source_id`),
   ADD KEY `institution_id` (`institution_id`),
   ADD KEY `category_id` (`category_id`);
 

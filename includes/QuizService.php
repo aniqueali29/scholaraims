@@ -62,6 +62,28 @@ class QuizService {
         return $events;
     }
 
+    /** The active scheme's quiz bucket; individual quiz events are generated automatically. */
+    public function getAutomaticQuizGradeCategory(): ?array {
+        $stmt = $this->conn->prepare("SELECT gc.id, gc.name AS category_name, gs.name AS scheme_name
+                                     FROM grading_categories gc
+                                     JOIN grading_schemes gs ON gs.id = gc.scheme_id
+                                     WHERE gs.institution_id = ? AND gs.status = 'Active'
+                                       AND gs.id = (
+                                           SELECT MAX(active_gs.id)
+                                           FROM grading_schemes active_gs
+                                           WHERE active_gs.institution_id = ? AND active_gs.status = 'Active'
+                                       )
+                                       AND LOWER(REPLACE(REPLACE(gc.name, ' ', ''), '-', '')) LIKE '%quiz%'
+                                     ORDER BY gc.id
+                                     LIMIT 1");
+        if (!$stmt) return null;
+        $stmt->bind_param('ii', $this->institution_id, $this->institution_id);
+        $stmt->execute();
+        $category = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+        return $category;
+    }
+
     // ─────────────────────────────────────────────────────────────────────────
     // 1. TEACHER / ADMIN QUIZ MANAGEMENT
     // ─────────────────────────────────────────────────────────────────────────
@@ -302,7 +324,7 @@ class QuizService {
             $end_time = $quizData['end_time'];
             $duration = intval($quizData['duration_minutes'] ?? 30);
             $passing_percentage = intval($quizData['passing_percentage'] ?? 50);
-            $assessment_event_id = intval($quizData['assessment_event_id'] ?? 0);
+            $assessment_event_id = 0;
             $requestedSessionId = isset($quizData['session_id']) ? (int)$quizData['session_id'] : null;
             $session_id = $this->active_session_id > 0
                 ? $this->active_session_id
@@ -363,7 +385,7 @@ class QuizService {
                 if (!$technologyExists) throw new InvalidArgumentException('Invalid technology selected.');
             }
 
-            $isLegacyUngradedEdit = false;
+            $ownedQuiz = null;
             if ($edit_id && $edit_id > 0) {
                 $ownershipStmt = $this->conn->prepare('SELECT id, technology_id, assessment_event_id, (SELECT COUNT(*) FROM quiz_attempts WHERE quiz_id = quizzes.id) AS attempt_count FROM quizzes WHERE id = ? AND institution_id = ? FOR UPDATE');
                 $ownershipStmt->bind_param('ii', $edit_id, $this->institution_id);
@@ -377,7 +399,7 @@ class QuizService {
                 if ((int)$ownedQuiz['attempt_count'] > 0) {
                     throw new InvalidArgumentException('This quiz can no longer be edited because student attempts already exist.');
                 }
-                $isLegacyUngradedEdit = (int)($ownedQuiz['assessment_event_id'] ?? 0) <= 0;
+                $assessment_event_id = (int)($ownedQuiz['assessment_event_id'] ?? 0);
             }
 
             // Compute total marks from questions
@@ -414,40 +436,31 @@ class QuizService {
             }
             if ($validQuestionCount === 0) throw new InvalidArgumentException('Add at least one question before publishing.');
 
-            $gradeEvents = $this->getGradeAssessmentEvents();
-            if ($this->active_session_id > 0 && !$gradeEvents && !$isLegacyUngradedEdit) {
-                throw new InvalidArgumentException('Configure an active grade event for the current academic session before publishing quizzes.');
-            }
-            if ($gradeEvents && $assessment_event_id <= 0) {
-                throw new InvalidArgumentException('Select the grade event that this quiz should contribute to.');
+            $automaticGradeCategory = $session_id > 0 ? $this->getAutomaticQuizGradeCategory() : null;
+            if ($session_id > 0 && $assessment_event_id <= 0 && !$automaticGradeCategory) {
+                throw new InvalidArgumentException("Add a Quiz category to the active grading scheme before publishing quizzes.");
             }
             if ($assessment_event_id > 0) {
-                $eventStmt = $this->conn->prepare("SELECT ae.id, ae.max_marks
+                $eventStmt = $this->conn->prepare("SELECT ae.id, ae.max_marks, ae.source_type
                     FROM assessment_events ae
                     JOIN grading_categories gc ON gc.id = ae.category_id
                     JOIN grading_schemes gs ON gs.id = gc.scheme_id AND gs.institution_id = ae.institution_id
                     WHERE ae.id = ? AND ae.institution_id = ? AND ae.academic_session_id = ?
                       AND ae.status = 'Active' AND gs.status = 'Active'
-                      AND (ae.subject_id IS NULL OR ae.subject_id = ?)
-                      AND EXISTS (
-                          SELECT 1 FROM grading_scheme_assignments gsa
-                          WHERE gsa.scheme_id = gs.id AND gsa.academic_session_id = ae.academic_session_id
-                            AND (gsa.technology_id IS NULL OR gsa.technology_id = ?)
-                            AND (gsa.class_name IS NULL OR gsa.class_name = '' OR LOWER(TRIM(REPLACE(gsa.class_name, 'Class ', ''))) = LOWER(TRIM(REPLACE(?, 'Class ', ''))))
-                            AND (gsa.subject_id IS NULL OR gsa.subject_id = ?)
-                      )");
+                      AND (ae.subject_id IS NULL OR ae.subject_id = ?)");
                 if (!$eventStmt) throw new RuntimeException('Grade event validation could not be prepared.');
-                $eventStmt->bind_param('iiiiisi', $assessment_event_id, $this->institution_id, $session_id, $subject_id, $tech_id, $class_name, $subject_id);
+                $eventStmt->bind_param('iiii', $assessment_event_id, $this->institution_id, $session_id, $subject_id);
                 $eventStmt->execute();
                 $gradeEvent = $eventStmt->get_result()->fetch_assoc();
                 $eventStmt->close();
                 if (!$gradeEvent) {
                     throw new InvalidArgumentException('Selected grade event does not match this quiz session, subject, or audience.');
                 }
-                if ((float)$gradeEvent['max_marks'] !== (float)$total_marks) {
+                if (($gradeEvent['source_type'] ?? 'manual') !== 'quiz' && (float)$gradeEvent['max_marks'] !== (float)$total_marks) {
                     throw new InvalidArgumentException('Quiz marks must equal the selected grade event maximum of ' . rtrim(rtrim(number_format((float)$gradeEvent['max_marks'], 2, '.', ''), '0'), '.') . '.');
                 }
-            } else {
+            }
+            if ($assessment_event_id <= 0) {
                 $assessment_event_id = null;
             }
 
@@ -468,6 +481,32 @@ class QuizService {
                 if (!$stmt->execute()) throw new Exception("Execute failed: " . $stmt->error);
                 $quiz_id = $this->conn->insert_id;
                 $stmt->close();
+            }
+
+            if ($session_id > 0 && $automaticGradeCategory) {
+                $categoryId = (int)$automaticGradeCategory['id'];
+                $eventTitle = 'Quiz: ' . $title;
+                $eventDate = date('Y-m-d', strtotime($start_time));
+                if ($assessment_event_id > 0 && ($gradeEvent['source_type'] ?? 'manual') === 'quiz') {
+                    $eventStmt = $this->conn->prepare("UPDATE assessment_events
+                        SET category_id = ?, title = ?, academic_session_id = ?, subject_id = ?, max_marks = ?, date_conducted = ?, status = 'Active'
+                        WHERE id = ? AND institution_id = ? AND source_type = 'quiz' AND source_id = ?");
+                    $eventStmt->bind_param('isiiisiii', $categoryId, $eventTitle, $session_id, $subject_id, $total_marks, $eventDate, $assessment_event_id, $this->institution_id, $quiz_id);
+                    if (!$eventStmt->execute()) throw new RuntimeException('Automatic quiz grading record could not be updated.');
+                    $eventStmt->close();
+                } elseif ($assessment_event_id <= 0) {
+                    $eventStmt = $this->conn->prepare("INSERT INTO assessment_events
+                        (institution_id, category_id, title, academic_session_id, subject_id, max_marks, date_conducted, status, created_by, source_type, source_id)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, 'Active', ?, 'quiz', ?)");
+                    $eventStmt->bind_param('iisiiisii', $this->institution_id, $categoryId, $eventTitle, $session_id, $subject_id, $total_marks, $eventDate, $this->user_id, $quiz_id);
+                    if (!$eventStmt->execute()) throw new RuntimeException('Automatic quiz grading record could not be created.');
+                    $assessment_event_id = (int)$eventStmt->insert_id;
+                    $eventStmt->close();
+                    $linkStmt = $this->conn->prepare('UPDATE quizzes SET assessment_event_id = ? WHERE id = ? AND institution_id = ?');
+                    $linkStmt->bind_param('iii', $assessment_event_id, $quiz_id, $this->institution_id);
+                    if (!$linkStmt->execute() || $linkStmt->affected_rows !== 1) throw new RuntimeException('Quiz grading record could not be linked.');
+                    $linkStmt->close();
+                }
             }
 
             // Sync Questions (Detect deletions, update existing, insert new)
@@ -582,7 +621,7 @@ class QuizService {
     public function deleteQuiz(int $quiz_id, array $user_tech_ids = [], bool $is_restricted = false): bool {
         $this->last_error = '';
         $this->conn->begin_transaction();
-        $attemptStmt = $this->conn->prepare('SELECT q.technology_id, EXISTS(SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS has_attempts FROM quizzes q WHERE q.id = ? AND q.institution_id = ? FOR UPDATE');
+        $attemptStmt = $this->conn->prepare('SELECT q.technology_id, q.assessment_event_id, EXISTS(SELECT 1 FROM quiz_attempts qa WHERE qa.quiz_id = q.id) AS has_attempts FROM quizzes q WHERE q.id = ? AND q.institution_id = ? FOR UPDATE');
         if (!$attemptStmt) {
             $this->last_error = 'Quiz deletion could not be prepared. Please try again.';
             $this->conn->rollback();
@@ -623,6 +662,18 @@ class QuizService {
             $this->last_error = 'Quiz notifications could not be cleaned up, so deletion was safely cancelled.';
             $this->conn->rollback();
             return false;
+        }
+        $automaticEventId = (int)($lockedQuiz['assessment_event_id'] ?? 0);
+        if ($automaticEventId > 0) {
+            $eventStmt = $this->conn->prepare("DELETE FROM assessment_events WHERE id = ? AND institution_id = ? AND source_type = 'quiz' AND source_id = ?");
+            $eventStmt->bind_param('iii', $automaticEventId, $this->institution_id, $quiz_id);
+            if (!$eventStmt->execute()) {
+                $eventStmt->close();
+                $this->last_error = 'Quiz grading data could not be cleaned up, so deletion was safely cancelled.';
+                $this->conn->rollback();
+                return false;
+            }
+            $eventStmt->close();
         }
         $auditOk = $this->audit()->record([
             'institution_id' => $this->institution_id,

@@ -12,6 +12,7 @@ require_once __DIR__ . '/../connection/db_config.php';
 require_once __DIR__ . '/../includes/app_context.php';
 require_once __DIR__ . '/../includes/security.php';
 require_once __DIR__ . '/../includes/PerformanceService.php';
+require_once __DIR__ . '/../includes/DepartmentService.php';
 
 $isAjax = isset($_GET['ajax']) || (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && $_SERVER['HTTP_X_REQUESTED_WITH'] === 'XMLHttpRequest');
 
@@ -37,8 +38,12 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// Pre-fetch Filter Dropdown Data via Service Layer
-$filterData    = PerformanceService::getPerformanceFilterData($conn, $institution_id, $institution);
+// Pre-fetch Filter Dropdown Data via Service Layer. Custom staff roles are fail-closed
+// to their assigned technologies; only institution-wide academic roles are unrestricted.
+$allowedTechnologyIds = hasInstitutionWideAcademicScope()
+    ? null
+    : DepartmentService::getUserTechnologyIds($conn, (int)($_SESSION['user_id'] ?? 0));
+$filterData    = PerformanceService::getPerformanceFilterData($conn, $institution_id, $institution, $allowedTechnologyIds);
 $sessions_list = $filterData['sessions_list'];
 $technologies  = $filterData['technologies'];
 $exam_types    = $filterData['exam_types'];

@@ -47,8 +47,11 @@ class GradingEngine {
 
         // 3. Fetch all marks (Performance table, Quizzes, Homework)
         // A. Performance records
-        $pStmt = $conn->prepare("SELECT assessment_event_id, category_id, marks, max_marks FROM performance WHERE student_id = ? AND institution_id = ? AND category_id IS NOT NULL");
-        $pStmt->bind_param("ii", $studentId, $institutionId);
+        $pStmt = $conn->prepare("SELECT p.assessment_event_id, p.category_id, p.marks, p.max_marks
+                                 FROM performance p
+                                 JOIN assessment_events ae ON p.assessment_event_id = ae.id AND ae.institution_id = p.institution_id
+                                 WHERE p.student_id = ? AND p.institution_id = ? AND ae.academic_session_id = ? AND p.category_id IS NOT NULL");
+        $pStmt->bind_param("iii", $studentId, $institutionId, $sessionId);
         $pStmt->execute();
         $pRes = $pStmt->get_result();
         while ($row = $pRes->fetch_assoc()) {
@@ -91,8 +94,10 @@ class GradingEngine {
                                  FROM homework_submissions hs 
                                  JOIN homework h ON hs.homework_id = h.id 
                                  JOIN assessment_events ae ON h.assessment_event_id = ae.id
-                                 WHERE hs.student_id = ? AND h.assessment_event_id IS NOT NULL AND hs.grade IS NOT NULL");
-        $hStmt->bind_param("i", $studentId);
+                                 WHERE hs.student_id = ? AND h.institution_id = ? AND h.session_id = ?
+                                   AND ae.institution_id = h.institution_id AND ae.academic_session_id = h.session_id
+                                   AND h.assessment_event_id IS NOT NULL AND hs.grade IS NOT NULL");
+        $hStmt->bind_param("iii", $studentId, $institutionId, $sessionId);
         $hStmt->execute();
         $hRes = $hStmt->get_result();
         while ($row = $hRes->fetch_assoc()) {
@@ -198,11 +203,13 @@ class GradingEngine {
             }
 
             // Fetch bulk performance
-            $q = "SELECT student_id, assessment_event_id, category_id, marks, max_marks
-                  FROM performance
-                  WHERE institution_id = " . intval($institutionId) . "
-                    AND student_id IN ($idList)
-                    AND category_id IN ($categoryIdList)";
+            $q = "SELECT p.student_id, p.assessment_event_id, p.category_id, p.marks, p.max_marks
+                  FROM performance p
+                  JOIN assessment_events ae ON p.assessment_event_id = ae.id AND ae.institution_id = p.institution_id
+                  WHERE p.institution_id = " . intval($institutionId) . "
+                    AND ae.academic_session_id = " . intval($sessionId) . "
+                    AND p.student_id IN ($idList)
+                    AND p.category_id IN ($categoryIdList)";
             $res = $conn->query($q);
             if ($res) {
                 while ($row = $res->fetch_assoc()) {
@@ -249,6 +256,7 @@ class GradingEngine {
                     AND h.assessment_event_id IS NOT NULL
                     AND hs.grade IS NOT NULL
                     AND ae.institution_id = h.institution_id
+                    AND ae.academic_session_id = h.session_id
                     AND ae.category_id IN ($categoryIdList)";
             $res = $conn->query($q);
             if ($res) {
@@ -347,12 +355,14 @@ class GradingEngine {
             $studentSubjectCategories = [];
 
             // Fetch bulk performance
-            $q = "SELECT student_id, subject_id, assessment_event_id, category_id, marks, max_marks
-                  FROM performance
-                  WHERE institution_id = " . intval($institutionId) . "
-                    AND student_id IN ($idList)
-                    AND category_id IN ($categoryIdList)
-                    AND subject_id IS NOT NULL";
+            $q = "SELECT p.student_id, p.subject_id, p.assessment_event_id, p.category_id, p.marks, p.max_marks
+                  FROM performance p
+                  JOIN assessment_events ae ON p.assessment_event_id = ae.id AND ae.institution_id = p.institution_id
+                  WHERE p.institution_id = " . intval($institutionId) . "
+                    AND ae.academic_session_id = " . intval($sessionId) . "
+                    AND p.student_id IN ($idList)
+                    AND p.category_id IN ($categoryIdList)
+                    AND p.subject_id IS NOT NULL";
             $res = $conn->query($q);
             if ($res) {
                 while ($row = $res->fetch_assoc()) {
@@ -411,6 +421,7 @@ class GradingEngine {
                     AND h.subject_id IS NOT NULL
                     AND hs.grade IS NOT NULL
                     AND ae.institution_id = h.institution_id
+                    AND ae.academic_session_id = h.session_id
                     AND ae.category_id IN ($categoryIdList)";
             $res = $conn->query($q);
             if ($res) {

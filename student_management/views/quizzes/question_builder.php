@@ -121,21 +121,11 @@ require_once __DIR__ . '/../layout/page_header.php';
                     </div>
 
                     <?php if ($active_session_id > 0): ?>
-                    <div class="mb-3">
-                        <label class="form-label small fw-bold text-muted">Grade Event</label>
-                        <select name="assessment_event_id" class="form-select rounded-pill" required <?php echo empty($grade_events) ? 'disabled' : ''; ?>>
-                            <option value=""><?php echo empty($grade_events) && $is_editing_quiz && empty($quiz_data['assessment_event_id']) ? 'Legacy quiz — not graded' : (empty($grade_events) ? 'Configure grading first' : 'Select grade event'); ?></option>
-                            <?php foreach ($grade_events as $event): ?>
-                                <option value="<?php echo (int)$event['id']; ?>" <?php echo (int)($quiz_data['assessment_event_id'] ?? 0) === (int)$event['id'] ? 'selected' : ''; ?>>
-                                    <?php echo htmlspecialchars($event['scheme_name'] . ' · ' . $event['category_name'] . ' · ' . $event['title'] . ' (' . (float)$event['max_marks'] . ' marks)'); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                        <div class="form-text"><?php echo empty($grade_events)
-                            ? ($is_editing_quiz && empty($quiz_data['assessment_event_id'])
-                                ? 'This existing quiz can be updated without grading. Configure grading to map future quiz scores.'
-                                : 'No active grade event exists for this academic session.')
-                            : 'Completed, non-disqualified scores publish to this grade event.'; ?></div>
+                    <div class="quiz-audience-preview mb-3 <?php echo $quiz_grade_category ? '' : 'is-empty'; ?>" role="status">
+                        <i class="fas <?php echo $quiz_grade_category ? 'fa-chart-line' : 'fa-triangle-exclamation'; ?>" aria-hidden="true"></i>
+                        <span><?php echo $quiz_grade_category
+                            ? 'Grading is automatic: this quiz will count toward ' . htmlspecialchars($quiz_grade_category['category_name']) . ' (' . htmlspecialchars($quiz_grade_category['scheme_name']) . ').'
+                            : 'Add a Quiz category to the active grading scheme before publishing.'; ?></span>
                     </div>
                     <?php endif; ?>
 
