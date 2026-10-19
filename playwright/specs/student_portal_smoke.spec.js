@@ -118,6 +118,11 @@ test.describe('Student UI Portal & Workflow Review', () => {
     await expect(page.getByRole('heading', { name: 'Find your fee voucher' })).toBeVisible();
     await expect(page.getByLabel('Student roll number')).toBeVisible();
     await expect(page.getByLabel('Date of birth or full CNIC/B-Form')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /How to find your voucher/ })).toBeVisible();
     await expect(page.getByRole('button', { name: 'View my vouchers' })).toBeVisible();
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.locator('.voucher-lookup-card')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   });
 });

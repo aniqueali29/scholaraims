@@ -46,8 +46,17 @@ if (!defined('SCHOLARAIMS_EXEC')) {
             <div class="mb-3">
                 <label for="voucherVerification" class="form-label">Date of birth or full CNIC/B-Form</label>
                 <input id="voucherVerification" name="verification" class="form-control" maxlength="32" required value="<?php echo htmlspecialchars($verification, ENT_QUOTES, 'UTF-8'); ?>" placeholder="YYYY-MM-DD or 13-digit identity number">
-                <div class="form-text">You may also use the full father/guardian CNIC recorded by the institute.</div>
             </div>
+            <section class="voucher-guide" aria-labelledby="voucherFindGuideTitle">
+                <div class="voucher-guide-language">
+                    <h2 id="voucherFindGuideTitle">How to find your voucher</h2>
+                    <ol>
+                        <li>Enter your roll number.</li>
+                        <li>Enter your date of birth, CNIC/B-Form, or the father/guardian CNIC submitted during admission.</li>
+                        <li>Solve the security question and select <strong>View my vouchers</strong>.</li>
+                    </ol>
+                </div>
+            </section>
             <div class="mb-4">
                 <label for="voucherCaptcha" class="form-label">Security verification</label>
                 <div class="voucher-captcha-row">
@@ -66,6 +75,19 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <p>This student does not have any fee vouchers yet.</p>
                 </div>
             <?php else: ?>
+                <section class="voucher-guide voucher-payment-guide" aria-labelledby="voucherPaymentGuideTitle">
+                    <div class="voucher-guide-language">
+                        <h2 id="voucherPaymentGuideTitle">How to pay your fee</h2>
+                        <ol>
+                            <li>Open and download your <strong>latest unpaid voucher</strong>.</li>
+                            <li>Print it and pay at any <strong>Bank Alfalah branch</strong> before the due date.</li>
+                            <li>After payment, submit the complete bank-stamped voucher to the college office.</li>
+                        </ol>
+                    </div>
+                    <p class="voucher-guide-note">
+                        <span><strong>Important:</strong> Check the amount and due date before paying. Do not pay a voucher already marked <strong>Paid</strong>.</span>
+                    </p>
+                </section>
                 <div class="voucher-history" aria-label="Fee voucher history">
                     <?php foreach ($vouchers as $voucher): ?>
                         <?php
@@ -91,7 +113,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                             </dl>
                             <?php if (!empty($voucher['can_open']) && is_string($voucher['token'])): ?>
                                 <a class="btn btn-primary voucher-open-button" target="_blank" rel="noopener" href="<?php echo htmlspecialchars($appBase . 'print-challan?token=' . rawurlencode($voucher['token']), ENT_QUOTES, 'UTF-8'); ?>">
-                                    <i class="fas fa-file-invoice"></i>View voucher
+                                    <i class="fas fa-file-invoice"></i>View / Download voucher
                                 </a>
                             <?php else: ?>
                                 <span class="voucher-unavailable"><i class="fas fa-ban"></i>Voucher unavailable</span>
@@ -100,7 +122,7 @@ if (!defined('SCHOLARAIMS_EXEC')) {
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
-            <a class="btn voucher-secondary-button" href="<?php echo htmlspecialchars($appBase . 'fee-voucher', ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-arrow-left"></i>Check another student</a>
+            <a class="btn voucher-secondary-button" href="<?php echo htmlspecialchars($appBase . 'fee-voucher', ENT_QUOTES, 'UTF-8'); ?>"><i class="fas fa-arrow-left"></i>Go Back</a>
         <?php endif; ?>
 
         <?php if ($voucherLookup === null): ?>
