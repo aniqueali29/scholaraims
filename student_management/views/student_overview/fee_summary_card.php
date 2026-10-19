@@ -20,7 +20,7 @@ $accountPaid = (float)($accountSummary['paid_amount'] ?? ($inv['paid_amount'] ??
         </a>
     </div>
 
-    <div class="flex-grow-1 d-flex flex-column justify-content-center">
+    <div class="flex-grow-1 d-flex flex-column justify-content-start">
     <?php if ($inv): 
         $status = strtolower($inv['status'] ?? 'unpaid');
         $statusBadge = 'bg-danger-subtle text-danger';
