@@ -508,7 +508,7 @@ require_once __DIR__ . '/../layout/page_header.php';
     });
     document.getElementById('quizForm')?.addEventListener('submit', function(event) {
         if (this.checkValidity() && publishButton) {
-            const questions = Array.from(document.querySelectorAll('#questionsContainer .question-card')).map(card => ({
+            const questions = Array.from(container.querySelectorAll('.question-card')).map(card => ({
                 id: Number(card.querySelector('input[type="hidden"][name$="[id]"]')?.value || 0),
                 text: card.querySelector('textarea[name$="[text]"]')?.value || '',
                 options: {
