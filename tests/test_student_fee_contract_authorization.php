@@ -17,14 +17,14 @@ $modal = file_get_contents($root . '/student_management/views/students/modals/ed
 $client = file_get_contents($root . '/student_management/assets/js/students.js');
 
 contractAuthAssert($controller !== false && $service !== false && $plans !== false && $modal !== false && $client !== false, 'Unable to read student financial-contract sources.');
-contractAuthAssert(str_contains($controller, "if (!\$can_view_student_finance) {\n            http_response_code(403);"), 'Student fee-plan endpoint is not protected by finance authorization.');
+contractAuthAssert(str_contains($controller, 'if (!$can_access_admission_form || !$can_view_student_finance)'), 'Student fee-plan endpoint is not restricted to authorized Admission users.');
 contractAuthAssert(str_contains($controller, "\$all_fee_plans = \$can_view_student_finance ? \$filterOptions['fee_plans'] : [];"), 'Fee-plan catalog is exposed to non-finance users.');
 contractAuthAssert(str_contains($controller, "checkPermission('fee_plan_configure')"), 'Controller does not resolve the dedicated fee-plan configuration permission.');
 contractAuthAssert(str_contains($controller, '$can_access_admission_form, $can_edit_student_financial_contract'), 'Controller does not pass the dedicated financial-contract authorization to StudentService.');
 contractAuthAssert(str_contains($service, 'bool $canEditFinancialContract = true'), 'StudentService has no explicit financial-contract authorization boundary.');
 contractAuthAssert(str_contains($service, "if (!\$canEditFinancialContract && (array_key_exists('fee_plan_id', \$postData)"), 'StudentService does not reject unauthorized financial-contract fields.');
 contractAuthAssert(str_contains($service, 'Fee-plan configuration permission is required'), 'StudentService does not return an actionable permission error.');
-contractAuthAssert(str_contains($modal, '<?php if (!empty($can_view_student_finance)): ?>'), 'Financial package controls are visible without finance authorization.');
+contractAuthAssert(str_contains($modal, '<?php if (!empty($can_access_admission_form) && !empty($can_view_student_finance)): ?>'), 'Financial package controls are visible outside the authorized Admission context.');
 contractAuthAssert(str_contains($modal, '<?php if (!empty($can_edit_student_financial_contract)): ?>'), 'Financial mutation controls are not restricted to fee-plan configuration permission.');
 contractAuthAssert(str_contains($modal, 'window.canEditStudentFinancialContract'), 'The client does not receive the read-only financial-contract state.');
 contractAuthAssert(!str_contains($modal, 'json_encode(!empty($can_view_student_finance) ? ($all_fee_plans ?? []) : []'), 'Edit Student still embeds the institution-wide fee-plan catalogue.');
@@ -37,6 +37,7 @@ contractAuthAssert(str_contains($plans, '(fp.department_id IS NULL OR fp.departm
 contractAuthAssert(str_contains($plans, '(fp.technology_id IS NULL OR fp.technology_id = ?)'), 'Fee-plan catalogue is not technology scoped.');
 contractAuthAssert(str_contains($plans, 'LOWER(fp.applies_to_class) = LOWER(?)'), 'Fee-plan catalogue is not class scoped.');
 contractAuthAssert(str_contains($client, 'window.editStudentEligibleFeePlans || []'), 'Edit Student does not render the scoped fee-plan catalogue.');
+contractAuthAssert(substr_count($client, "fetch('students.php?context=admission'") >= 2, 'Financial-contract requests do not retain the Admission context.');
 contractAuthAssert(str_contains($client, 'if (feePlanInput) feePlanInput.value = data.plan;'), 'Edit Student crashes when financial controls are hidden from non-finance staff.');
 contractAuthAssert(!str_contains($client, 'const plans = window.allFeePlansData || [];'), 'Edit Student still renders the institution-wide fee-plan catalogue.');
 contractAuthAssert(!str_contains($client, 'window.addEditFeePlanRow({ fee_plan_id: defaultPlanId })'), 'Failed assignment fetch still reconstructs a financial contract from the legacy primary plan.');

@@ -98,7 +98,8 @@ $can_access_admission_form = $students_context === 'admission' && $can_manage_ad
 $can_view_student_finance = checkPermission('finance')
     || checkPermission('fee_invoices')
     || in_array($user_role, ['admin', 'super_admin', 'accountant'], true);
-$can_edit_student_financial_contract = checkPermission('fee_plan_configure') || $is_student_admin;
+$can_edit_student_financial_contract = $students_context === 'admission'
+    && (checkPermission('fee_plan_configure') || $is_student_admin);
 $can_collect_student_fees = $students_context === 'admission'
     && $can_view_student_finance;
 
@@ -155,9 +156,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action_fetch'])) {
     }
 
     if ($fetch_action === 'student_fee_plans') {
-        if (!$can_view_student_finance) {
+        if (!$can_access_admission_form || !$can_view_student_finance) {
             http_response_code(403);
-            echo json_encode(['status' => 'error', 'message' => 'Finance permission is required.']);
+            echo json_encode(['status' => 'error', 'message' => 'Student fee packages are managed from Admission only.']);
             exit;
         }
         $sid = intval($_POST['student_id'] ?? 0);
