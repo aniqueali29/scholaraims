@@ -58,7 +58,7 @@
                                 <td><span class="status-badge <?php echo $statusClass; ?>"><?php echo $statusLabel; ?></span></td>
                                 <td class="text-end">
                                     <div class="action-wrapper">
-                                        <?php if (($hw['sub_status'] ?? '') !== 'approved'): ?>
+                                        <?php if (empty($hw['sub_status'])): ?>
                                             <button type="button" class="action-btn action-btn-upload js-btn-open-submit" data-hw="<?php echo $safeData; ?>" title="Submit assignment" aria-label="Submit assignment">
                                                 <i class="fas fa-upload" aria-hidden="true"></i>
                                             </button>

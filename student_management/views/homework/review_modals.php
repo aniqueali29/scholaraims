@@ -4,12 +4,12 @@
  */
 ?>
 <!-- BULK GRADE MODAL -->
-<div class="modal fade" id="bulkGradeModal" tabindex="-1">
+<div class="modal fade homework-bulk-modal" id="bulkGradeModal" tabindex="-1" aria-labelledby="bulkGradeModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg rounded-4">
             <div class="modal-header border-bottom-0 pb-0 pt-4 px-4">
-                <h5 class="modal-title fw-bold">Set Grade for <span id="bulkModalCount">0</span> Students</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title fw-bold" id="bulkGradeModalTitle">Set Grade for <span id="bulkModalCount">0</span> Students</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
                 <div class="mb-3">
@@ -34,60 +34,71 @@
 </div>
 
 <!-- INDIVIDUAL REVIEW MODAL -->
-<div class="modal fade" id="reviewSubmissionModal" tabindex="-1">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-            <div class="modal-header border-bottom-0 py-3 px-4">
-                <h5 class="modal-title fw-bold d-flex align-items-center text-dark">
-                    <i class="fas fa-edit me-2 text-primary"></i> Grading & Feedback
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+<div class="modal fade homework-review-modal" id="reviewSubmissionModal" tabindex="-1" aria-labelledby="reviewSubmissionModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable homework-review-dialog">
+        <div class="modal-content">
+            <div class="modal-header review-modal-header">
+                <div class="review-modal-heading">
+                    <span class="review-modal-icon" aria-hidden="true"><i class="fas fa-clipboard-check"></i></span>
+                    <div>
+                        <h5 class="modal-title" id="reviewSubmissionModalTitle">Review submission</h5>
+                        <p>Check the student’s work, then record the result.</p>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body p-4">
-                <div class="row">
-                    <div class="col-lg-7 border-end">
-                        <div id="reviewStudentInfo" class="mb-3">
+            <div class="modal-body review-modal-body">
+                <div class="review-modal-grid">
+                    <section class="review-submission-panel" aria-label="Student submission">
+                        <div id="reviewStudentInfo" class="review-student-info">
                             <!-- Student details populated via JS -->
                         </div>
-                        <div id="submissionContentArea" class="mb-0">
+                        <div id="submissionContentArea" class="review-submission-content">
                             <!-- Submission content (Text, Attachment preview/download, Link) populated via JS -->
                         </div>
-                    </div>
-                    <div class="col-lg-5 ps-lg-4">
+                    </section>
+                    <aside class="review-grading-panel" aria-label="Grading and feedback">
+                        <div class="review-panel-title">
+                            <span><i class="fas fa-edit" aria-hidden="true"></i></span>
+                            <div>
+                                <h6>Grading &amp; feedback</h6>
+                                <p>Visible to the student after saving.</p>
+                            </div>
+                        </div>
                         <form id="gradingForm">
                             <input type="hidden" id="rev_sub_id">
-                            
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold text-primary mb-2">Grade / 100</label>
-                                <div class="input-group input-group-lg shadow-sm rounded-pill overflow-hidden border">
-                                    <input type="number" id="rev_grade" class="form-control border-0 px-4 bg-white" 
-                                           placeholder="e.g. 85" min="0" max="100" style="font-size: 0.95rem;">
-                                    <span class="input-group-text border-0 bg-light px-4 fw-bold text-muted">/ 100</span>
+
+                            <div class="review-field">
+                                <label for="rev_grade">Grade</label>
+                                <div class="input-group review-grade-input">
+                                    <input type="number" id="rev_grade" class="form-control"
+                                           placeholder="e.g. 85" min="0" max="100" inputmode="numeric">
+                                    <span class="input-group-text">/ 100</span>
                                 </div>
                             </div>
-                            
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold text-primary mb-2">Feedback</label>
-                                <textarea id="rev_feedback" class="form-control rounded-4 p-3 border shadow-sm bg-white" 
-                                          rows="3" placeholder="Notes for student..." style="font-size: 0.85rem; resize: none;"></textarea>
+
+                            <div class="review-field">
+                                <label for="rev_feedback">Feedback</label>
+                                <textarea id="rev_feedback" class="form-control"
+                                          rows="5" placeholder="Add clear, helpful notes for the student..."></textarea>
                             </div>
-                            
-                            <div class="mb-3">
-                                <label class="form-label small fw-bold text-primary mb-2">Set Status</label>
-                                <select id="rev_status" class="form-select form-select-md rounded-pill px-4 border shadow-sm bg-white" style="font-size: 0.9rem; cursor: pointer;"> 
+
+                            <div class="review-field">
+                                <label for="rev_status">Submission status</label>
+                                <select id="rev_status" class="form-select">
                                     <option value="submitted">Submitted</option>
                                     <option value="approved">Approved</option>
                                     <option value="rejected">Rejected</option>
                                 </select>
                             </div>
-                            
-                            <div class="d-grid pt-2">
-                                <button type="button" class="btn btn-primary btn-lg rounded-pill py-3 fw-bold shadow-sm js-save-grading">
-                                    Update Result
+
+                            <div class="review-save-area">
+                                <button type="button" class="btn btn-primary js-save-grading">
+                                    <i class="fas fa-check me-2" aria-hidden="true"></i>Save review
                                 </button>
                             </div>
                         </form>
-                    </div>
+                    </aside>
                 </div>
             </div>
         </div>

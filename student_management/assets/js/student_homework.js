@@ -128,51 +128,62 @@ function openSubmitModal(data) {
             const form = this;
             const btn = form.querySelector('button[type="submit"]');
             const originalText = btn ? btn.innerHTML : '';
-            
-            // UI Loading State
-            if (btn) {
-                btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting...';
-            }
 
-            const formData = new FormData(form);
-            formData.append('action', 'submit_assignment');
-
-            fetch('student_homework.php?ajax=1', {
-                method: 'POST',
-                body: formData,
-                headers: {
-                    'Accept': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest'
-                }
-            })
-            .then(async response => {
-                const raw = await response.text();
-                let data;
-                try {
-                    data = JSON.parse(raw);
-                } catch (error) {
-                    throw new Error('The server did not return a valid upload response. Please try again.');
-                }
-                if (!response.ok || !data.success) {
-                    throw new Error(data.message || 'The assignment could not be submitted.');
-                }
-                bootstrap.Modal.getInstance(document.getElementById('submitAssignmentModal'))?.hide();
-                form.reset();
-                updateFileLabel(form.querySelector('#fileInput'));
-                if (typeof showToast === 'function') showToast(data.message, 'success');
-                if (typeof loadModule === 'function') loadModule('student_homework.php');
-            })
-            .catch(err => {
-                console.error('Submission Error:', err);
-                if (typeof showToast === 'function') showToast('Error: ' + err.message, 'danger');
-            })
-            .finally(() => {
+            const submitOnce = function() {
                 if (btn) {
-                    btn.disabled = false;
-                    btn.innerHTML = originalText;
+                    btn.disabled = true;
+                    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Submitting...';
                 }
-            });
+
+                const formData = new FormData(form);
+                formData.append('action', 'submit_assignment');
+
+                fetch('student_homework.php?ajax=1', {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                })
+                .then(async response => {
+                    const raw = await response.text();
+                    let data;
+                    try {
+                        data = JSON.parse(raw);
+                    } catch (error) {
+                        throw new Error('The server did not return a valid upload response. Please try again.');
+                    }
+                    if (!response.ok || !data.success) {
+                        throw new Error(data.message || 'The assignment could not be submitted.');
+                    }
+                    bootstrap.Modal.getInstance(document.getElementById('submitAssignmentModal'))?.hide();
+                    form.reset();
+                    updateFileLabel(form.querySelector('#fileInput'));
+                    if (typeof showToast === 'function') showToast(data.message, 'success');
+                    if (typeof loadModule === 'function') loadModule('student_homework.php');
+                })
+                .catch(err => {
+                    console.error('Submission Error:', err);
+                    if (typeof showToast === 'function') showToast('Error: ' + err.message, 'danger');
+                })
+                .finally(() => {
+                    if (btn) {
+                        btn.disabled = false;
+                        btn.innerHTML = originalText;
+                    }
+                });
+            };
+
+            if (typeof window.smartConfirm === 'function') {
+                window.smartConfirm(
+                    'Submit Assignment',
+                    'Once submitted, you cannot replace or resubmit this assignment. Please review your file, link, and notes before continuing.',
+                    submitOnce
+                );
+            } else if (typeof showToast === 'function') {
+                showToast('Confirmation is unavailable. Refresh the page and try again.', 'danger');
+            }
         });
 
         $(document).on('change.studentHomework', '#fileInput', function() {
