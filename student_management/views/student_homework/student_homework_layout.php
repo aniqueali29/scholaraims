@@ -37,4 +37,4 @@ if (!defined('SCHOLARAIMS_EXEC')) {
     <?php include __DIR__ . '/modals.php'; ?>
 </div>
 
-<script src="assets/js/student_homework.js"></script>
+<script src="assets/js/student_homework.js?v=<?php echo getAssetVersion(); ?>"></script>

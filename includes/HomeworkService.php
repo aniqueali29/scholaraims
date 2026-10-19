@@ -963,7 +963,7 @@ class HomeworkService {
         $file_path = null;
         
         // 1. File Upload Processing
-        if ($file && isset($file['error']) && $file['error'] === UPLOAD_ERR_OK) {
+        if ($file && isset($file['error']) && $file['error'] !== UPLOAD_ERR_NO_FILE) {
             $validation = validateUploadedFile($file, ['document', 'image', 'archive'], 10 * 1024 * 1024);
             
             if (!$validation['valid']) {
