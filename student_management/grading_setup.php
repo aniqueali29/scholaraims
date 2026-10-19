@@ -149,7 +149,7 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
                     <h4 class="fw-bold m-0 text-dark">Events Directory</h4>
                     <div class="d-flex align-items-center bg-white rounded-pill px-3 py-1 shadow-sm border">
                         <i class="ti ti-filter text-muted me-2"></i>
-                        <select id="filterSessionEvents" class="form-select border-0 shadow-none bg-transparent fw-bold text-dark py-1" onchange="loadEvents()" style="min-width: 150px; cursor: pointer;">
+                        <select id="filterSessionEvents" class="form-select border-0 shadow-none bg-transparent fw-bold text-dark py-1" style="min-width: 150px; cursor: pointer;">
                             <?php
                             foreach ($gradingOptions['sessions'] as $s) {
                                 echo "<option value='{$s['id']}'>" . htmlspecialchars($s['session_name']) . "</option>";
@@ -199,7 +199,7 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-premium rounded-pill px-5" onclick="createScheme()">Create Scheme</button>
+                <button type="button" class="btn btn-premium rounded-pill px-5" data-grading-action="create-scheme">Create Scheme</button>
             </div>
         </div>
     </div>
@@ -264,7 +264,7 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
                                     <option value="Simple Average">Simple Avg (Default)</option>
                                     <option value="Marks-Weighted Average">Marks-Weighted</option>
                                 </select>
-                                <button type="button" class="btn btn-premium rounded-3 px-3 shadow-sm" onclick="addCategory()">Add</button>
+                                <button type="button" class="btn btn-premium rounded-3 px-3 shadow-sm" data-grading-action="add-category">Add</button>
                             </div>
                         </div>
                     </div>
@@ -332,7 +332,7 @@ $gradingOptions = GradingSetupService::getSetupOptions($conn, $institution_id);
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-premium rounded-pill px-5" onclick="createEvent()">Create Event</button>
+                <button type="button" class="btn btn-premium rounded-pill px-5" data-grading-action="create-event">Create Event</button>
             </div>
         </div>
     </div>
@@ -377,7 +377,7 @@ function loadSchemes() {
     })
     .catch(error => {
         const message = requestError(error);
-        document.getElementById('schemesContainer').innerHTML = `<div class="col-12 text-center p-5 text-danger"><i class="ti ti-alert-circle fs-2 d-block mb-2"></i>${escapeHtml(message)}<div><button type="button" class="btn btn-outline-primary rounded-pill mt-3" onclick="loadSchemes()">Retry</button></div></div>`;
+        document.getElementById('schemesContainer').innerHTML = `<div class="col-12 text-center p-5 text-danger"><i class="ti ti-alert-circle fs-2 d-block mb-2"></i>${escapeHtml(message)}<div><button type="button" class="btn btn-outline-primary rounded-pill mt-3" data-grading-action="retry-schemes">Retry</button></div></div>`;
     });
 }
 
@@ -438,13 +438,13 @@ function renderSchemes() {
                     </div>
                     
                     <div class="d-grid gap-2">
-                        <button class="btn btn-light border shadow-sm rounded-pill w-100 fw-bold text-primary" onclick="openManageCategories(${s.id})">
+                        <button class="btn btn-light border shadow-sm rounded-pill w-100 fw-bold text-primary" data-grading-action="manage-categories" data-scheme-id="${s.id}">
                             <i class="ti ti-edit me-2"></i>Manage Configuration
                         </button>
                         
                         <div class="d-flex gap-2 mt-2">
-                            ${s.status === 'Draft' ? `<button class="btn btn-outline-success border-2 shadow-sm rounded-pill w-100 fw-bold" onclick="updateSchemeStatus(${s.id}, 'Active')" ${total !== 100 ? 'disabled title="Weight must be exactly 100%"' : ''}><i class="ti ti-check me-1"></i> Activate</button>` : ''}
-                            ${s.status === 'Active' ? `<button class="btn btn-outline-danger border-2 shadow-sm rounded-pill w-100 fw-bold" onclick="updateSchemeStatus(${s.id}, 'Archived')"><i class="ti ti-archive me-1"></i> Archive</button>` : ''}
+                            ${s.status === 'Draft' ? `<button class="btn btn-outline-success border-2 shadow-sm rounded-pill w-100 fw-bold" data-grading-action="update-status" data-scheme-id="${s.id}" data-status="Active" ${total !== 100 ? 'disabled title="Weight must be exactly 100%"' : ''}><i class="ti ti-check me-1"></i> Activate</button>` : ''}
+                            ${s.status === 'Active' ? `<button class="btn btn-outline-danger border-2 shadow-sm rounded-pill w-100 fw-bold" data-grading-action="update-status" data-scheme-id="${s.id}" data-status="Archived"><i class="ti ti-archive me-1"></i> Archive</button>` : ''}
                         </div>
                     </div>
                 </div>
@@ -546,7 +546,7 @@ function renderCategoryTable(scheme) {
         scheme.categories.forEach(c => {
             let delBtn = '';
             if (scheme.status === 'Draft') {
-                delBtn = `<button class="btn btn-light text-danger border-0 rounded-circle shadow-sm" style="width:35px; height:35px; padding:0;" onclick="deleteCategory(${c.id})" title="Delete Category"><i class="ti ti-trash"></i></button>`;
+                delBtn = `<button class="btn btn-light text-danger border-0 rounded-circle shadow-sm" style="width:35px; height:35px; padding:0;" data-grading-action="delete-category" data-category-id="${c.id}" title="Delete Category"><i class="ti ti-trash"></i></button>`;
             } else {
                 delBtn = `<button class="btn btn-light text-muted border-0 rounded-circle opacity-50" style="width:35px; height:35px; padding:0;" disabled title="Cannot delete from active/archived schemes"><i class="ti ti-lock"></i></button>`;
             }
@@ -659,7 +659,7 @@ function loadEvents() {
     })
     .catch(error => {
         const message = requestError(error);
-        document.getElementById('eventsContainer').innerHTML = `<tr><td colspan="8" class="text-center p-4 text-danger">${escapeHtml(message)} <button type="button" class="btn btn-sm btn-outline-primary rounded-pill ms-2" onclick="loadEvents()">Retry</button></td></tr>`;
+        document.getElementById('eventsContainer').innerHTML = `<tr><td colspan="8" class="text-center p-4 text-danger">${escapeHtml(message)} <button type="button" class="btn btn-sm btn-outline-primary rounded-pill ms-2" data-grading-action="retry-events">Retry</button></td></tr>`;
     });
 }
 
@@ -699,14 +699,25 @@ function escapeHtml(unsafe) {
     return unsafe.toString().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
 }
 
-window.loadSchemes = loadSchemes;
-window.loadEvents = loadEvents;
-window.createScheme = createScheme;
-window.updateSchemeStatus = updateSchemeStatus;
-window.openManageCategories = openManageCategories;
-window.addCategory = addCategory;
-window.deleteCategory = deleteCategory;
-window.createEvent = createEvent;
+window.gradingSetupListeners?.abort();
+const gradingSetupListeners = new AbortController();
+window.gradingSetupListeners = gradingSetupListeners;
+
+document.getElementById('filterSessionEvents')?.addEventListener('change', loadEvents, { signal: gradingSetupListeners.signal });
+document.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-grading-action]');
+    if (!trigger) return;
+
+    const action = trigger.dataset.gradingAction;
+    if (action === 'create-scheme') createScheme();
+    else if (action === 'add-category') addCategory();
+    else if (action === 'create-event') createEvent();
+    else if (action === 'retry-schemes') loadSchemes();
+    else if (action === 'retry-events') loadEvents();
+    else if (action === 'manage-categories') openManageCategories(trigger.dataset.schemeId);
+    else if (action === 'update-status') updateSchemeStatus(trigger.dataset.schemeId, trigger.dataset.status);
+    else if (action === 'delete-category') deleteCategory(trigger.dataset.categoryId);
+}, { signal: gradingSetupListeners.signal });
 
 loadSchemes();
 loadEvents();
