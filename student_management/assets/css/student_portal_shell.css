@@ -288,7 +288,7 @@
              }
              .sidebar-icon-only .sidebar .nav .nav-item:hover > .nav-link,
              .sidebar-icon-only .sidebar .nav .nav-item.active > .nav-link {
-                 background: var(--brand) !important;
+                 background: var(--brand, #4361ee) !important;
                  color: #fff !important;
              }
              .sidebar-icon-only .sidebar .nav .nav-item .nav-link i.menu-icon {
